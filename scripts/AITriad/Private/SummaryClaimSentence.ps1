@@ -16,6 +16,12 @@ $script:FigureSmall = @{
 }
 $script:FigureScale = @{ thousand = 1e3; million = 1e6; billion = 1e9; trillion = 1e12; k = 1e3; m = 1e6; mn = 1e6; b = 1e9; bn = 1e9; tn = 1e12 }
 $script:FigureMonth = 'January|February|March|April|May|June|July|August|September|October|November|December'
+# A word whose number names the thing instead of counting it ("Interstate 66", "US 101"), with the earlier numbers of a list ("Interstates 66
+# and 95", "SB 24-205"). Short forms are read in capitals only, and road and law words only with a capital, so "gave us 20 buses" and "orders 500 buses" still count. Numbers joined to the letters of a name
+# (I-66, M25, COVID-19) never reach this; those further along one (gemma-3-27b, Qwen3.5-35B) are caught by $script:FigureInName.
+$script:FigureLabel = 'Section|Title|Article|Chapter|Round|Rule|Proposition|Phase|Level|Tier|Step|No\.|Route|(?-i:(?:Routes|Interstates?|Highways?|Freeways?|Motorways?|Hwy|Parts?|Orders?|Directives?|Annex|Recital|Bill|Act|US|SR|I|SB|HB|AB|HR|ISO|IEC|IEEE|FIPS|SP))'
+# The text before a number that is one more piece of a hyphenated name.
+$script:FigureInName = '(?<![\w.-])[A-Za-z][\w.]*(-[\w.]+)*-$'
 
 $script:FigurePattern = & {
     $Start = @($script:FigureSmall.Keys | Where-Object { $_ -notin 'a', 'an' }) -join '|'
@@ -27,7 +33,7 @@ $script:FigurePattern = & {
         '(?:(?:(?<=USD|GBP|EUR)|(?<![A-Za-z\d_]|[A-Za-z_]-|\d[.,]))(?<digits>\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)|\b(?<words>' + $Words + ')\b)' +
         '(?<scale>[\s-]?(?:thousand|million|billion|trillion)\b|\s?(?:bn|tn|mn)\b|[kmb](?![A-Za-z]))?' +
         '(?<joined>\s?(?:TWh|GWh|MWh|kWh|GW|MW|kW|km|kg|mph)\b)?' +
-        '(?<unit>\s?%|[\s-]?(?:percent|per\s+cent|percentage[\s-]points?)\b|\s(?:US\s)?(?:dollars?|euros?|pounds?|cents?)\b)?',
+        '(?<unit>x(?![A-Za-z\d])|×|\s?%|[\s-]?(?:percent|per\s+cent|percentage[\s-]points?)\b|\s(?:US\s)?(?:dollars?|euros?|pounds?|cents?)\b)?',
         [System.Text.RegularExpressions.RegexOptions]'IgnoreCase, Compiled')
 }
 
@@ -69,13 +75,14 @@ function Get-SummaryFigure {
         $Measured = $Money -or $Multiplier -gt 1 -or $M.Groups['joined'].Success -or $M.Groups['unit'].Success
         $IsFigure = $true
         if ($After -match '^[A-Za-z]' -and $M.Value -match '\d$') { $IsFigure = $false }   # 21st, 3D, 2030s
+        elseif ($Digits -and -not $M.Groups['before'].Success -and -not $M.Groups['unit'].Success -and $Before -match $script:FigureInName) { $IsFigure = $false }   # gemma-3-27b
         elseif ($M.Groups['words'].Success -and $After -match '^[\s-](first|second|third|fourth|fifth|sixth|seventh|eighth|ninth)\b') { $IsFigure = $false }   # twenty-first
         elseif (-not $Measured) {
             if ($Digits -match '^\d{4}$' -and $Number -ge 1800 -and $Number -le 2199) { $IsFigure = $false }
             elseif ($Number -le 10) { $IsFigure = $false }
             elseif ($After -match '^[/:]\d' -or $Before -match '\d[/:]$') { $IsFigure = $false }   # 24/7, 18:30
             elseif ($Digits -match '^\d{2}$' -and $Before -match '\d{4}-(\d{2}-)?$') { $IsFigure = $false }   # 2025-01-15
-            elseif ($Before -match "(\b(Section|Title|Article|Chapter|Round|Rule|Proposition|Phase|Level|Tier|Step|Route|No\.)\s|\b($($script:FigureMonth))\s|[\[#§]\s?)$") { $IsFigure = $false }
+            elseif ($Before -match "(\b($($script:FigureLabel))\s(\d{1,4}(,\s|,?\sand\s|-))*|\b($($script:FigureMonth))\s|[\[#§]\s?)$") { $IsFigure = $false }
             elseif ($After -cmatch "^\s($($script:FigureMonth))\b") { $IsFigure = $false }
         }
         [pscustomobject]@{ Text = $M.Value.Trim(); Number = $Number; Value = $Number * $Multiplier; Multiplier = $Multiplier; Money = [bool]$Money; Percent = $M.Groups['unit'].Value -match '%|percent|per\s+cent|percentage'; Index = $M.Index; End = $End; IsFigure = $IsFigure }
@@ -103,6 +110,41 @@ function Test-SummaryFigureHeld {
         if ([Math]::Abs($H.Value - $Figure.Value) -le 1e-9 * [Math]::Abs($Figure.Value)) { return $true }
     }
     $false
+}
+
+function Test-SummaryKeyPointReading {
+    <#
+    .SYNOPSIS
+        WARNs about key points whose camp reading ("For the <camp> camp, ...") states rather than suggests, or whose first words point back
+        at a passage the reader does not have. Drops and changes nothing.
+    .OUTPUTS
+        [int] The readings with none of would, could, may or might.
+    #>
+    [CmdletBinding()]
+    [OutputType([int])]
+    param([object]$SummaryObject, [string]$ThisDocId)
+    $Unhedged = 0
+    if (-not (Test-SummaryField $SummaryObject 'pov_summaries')) { return $Unhedged }
+    $Camps = Get-SummaryField $SummaryObject 'pov_summaries'
+    $Names = if ($Camps -is [System.Collections.IDictionary]) { @($Camps.Keys) } else { @($Camps.PSObject.Properties.Name) }
+    foreach ($Name in $Names) {
+        $Camp = Get-SummaryField $Camps $Name
+        if (-not (Test-SummaryField $Camp 'key_points')) { continue }
+        $Points = @(Get-SummaryField $Camp 'key_points' | ForEach-Object { $_ })
+        for ($I = 0; $I -lt $Points.Count; $I++) {
+            if (-not (Test-SummaryField $Points[$I] 'point')) { continue }
+            $Point = [string](Get-SummaryField $Points[$I] 'point')
+            if ($Point -cmatch '^\s*(However|This|These)\b') {
+                Write-Warning "Finalize-Summary: $ThisDocId $Name key_points[$I] opens on '$($Matches[1])', which may point at text the reader does not have (t/3395): $Point"
+            }
+            if ($Point -cmatch '(?s)\bFor the [^.]{1,60}? camp,(?<reading>.*)$' -and $Matches.reading -notmatch '\b(would|could|may|might)\b') {
+                $Unhedged++
+                Write-Warning "Finalize-Summary: $ThisDocId $Name key_points[$I] camp reading has none of would, could, may or might (t/3395): $Point"
+            }
+        }
+    }
+    if ($Unhedged) { Write-Warning "Finalize-Summary: $ThisDocId : $Unhedged camp reading(s) state rather than suggest; they are kept (t/3395)." }
+    $Unhedged
 }
 
 function Repair-SummaryClaimSentence {

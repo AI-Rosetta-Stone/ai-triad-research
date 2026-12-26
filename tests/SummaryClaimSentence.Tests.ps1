@@ -41,6 +41,14 @@ Describe 'What counts as a figure in a claim' {
         @{ Text = 'Between $5 and $7 million.'; Figures = @(5e6, 7e6) }
         @{ Text = 'Data centres want 24/7 carbon-free power.'; Figures = @() }
         @{ Text = 'Grids of the twenty-first century must adapt.'; Figures = @() }
+        @{ Text = 'I-66, US-101, M25, A4, CO2, COVID-19, GPT-4, F-35 and 5G are names.'; Figures = @() }
+        @{ Text = 'On Interstate 66, Interstates 95 and 495, Route 101, Highway 401, US 101 and SR 91.'; Figures = @() }
+        @{ Text = 'A `$5m fund, 40k riders, 3.4bn trips and a 10x rise.'; Figures = @(5e6, 40000, 3.4e9, 10) }
+        @{ Text = 'It gave us 20 buses.'; Figures = @(20) }
+        @{ Text = 'The city orders 500 buses a year.'; Figures = @(500) }
+        @{ Text = 'They bill 400 customers.'; Figures = @(400) }
+        @{ Text = 'gemma-3-27b and Qwen3.5-35B follow ISO/IEC 42001, SB 24-205 and California SB 222.'; Figures = @() }
+        @{ Text = 'A 2-3 year delay cost 40-50 million.'; Figures = @(40e6, 50e6) }
     ) {
         $Got = InModuleScope AITriad -Parameters @{ T = $Text } { param($T) @(Get-SummaryFigure -Text $T | Where-Object IsFigure | ForEach-Object Value) }
         @($Got) | Should -Be $Figures
@@ -117,5 +125,28 @@ Describe 'The check follows the request' {
         $Ai.Asked | Should -BeFalse
         $Other.Left | Should -Be 0
         $Other.Asked | Should -BeTrue
+    }
+}
+
+Describe 'Camp readings are warned about, never dropped (t/3395)' {
+    It 'counts readings that state, and names points that open on a pointer' {
+        $Summary = [pscustomobject]@{ pov_summaries = [pscustomobject]@{ alpha = [pscustomobject]@{ key_points = @(
+                        [pscustomobject]@{ point = 'London charged drivers. For the Alpha camp, this could matter.' }
+                        [pscustomobject]@{ point = 'However, Milan exempted some cars. For the Alpha camp, this proves the point.' }
+                        [pscustomobject]@{ point = 'These fees rose. For the Alpha camp, this might matter.' }) } } }
+        $Out = InModuleScope AITriad -Parameters @{ S = $Summary } {
+            param($S)
+            $Warned = @()
+            $N = Test-SummaryKeyPointReading -SummaryObject $S -ThisDocId 'd' 3>&1 | ForEach-Object {
+                if ($_ -is [System.Management.Automation.WarningRecord]) { $Warned += $_.Message } else { $_ }
+            }
+            [pscustomobject]@{ Count = $N; Warnings = $Warned -join "`n" }
+        }
+        $Out.Count | Should -Be 1
+        $Out.Warnings | Should -Match ([regex]::Escape('key_points[1] camp reading has none of would, could, may or might'))
+        $Out.Warnings | Should -Match ([regex]::Escape("key_points[1] opens on 'However'"))
+        $Out.Warnings | Should -Match ([regex]::Escape("key_points[2] opens on 'These'"))
+        $Out.Warnings | Should -Not -Match ([regex]::Escape('key_points[0]'))
+        @($Summary.pov_summaries.alpha.key_points).Count | Should -Be 3
     }
 }

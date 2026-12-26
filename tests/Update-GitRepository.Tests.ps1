@@ -184,6 +184,20 @@ Describe 'Update-GitRepository in a guarded checkout' -Tag 'unit' {
         $said | Should -Not -Match '(?i)\b(commit or|stash|reset|restore)\b'
     }
 
+    It 'names the side branch of a checkout that is ahead, and does not call it up to date (t/3400)' {
+        git -C $script:Local -c core.hooksPath=/dev/null switch -q -c data/local-updates 2>&1 | Out-Null
+        git -C $script:Local config user.email 'test@test.local'
+        git -C $script:Local config user.name 'test'
+        Set-Content -Path (Join-Path $script:Local 'file.txt') -Value 'mine'
+        git -C $script:Local -c core.hooksPath=/dev/null commit -am 'local' 2>&1 | Out-Null
+        $before = & $script:State
+        & $script:Run $script:Local | Should -BeFalse
+        (& $script:State) | Should -Be $before
+        $said = $script:Said -join "`n"
+        $said | Should -Match "is on branch 'data/local-updates', not main, and has 1 commit\(s\) that GitHub's main does not have"
+        $said | Should -Not -Match 'up to date'
+    }
+
     It 'recognises a half-updated checkout left by a refused pull and leaves it as it is' {
         & $script:Push 'v2'
         git -C $script:Local pull --ff-only 2>&1 | Out-Null

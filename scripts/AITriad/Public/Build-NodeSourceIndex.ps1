@@ -97,7 +97,7 @@ function Build-NodeSourceIndex {
     $ErrorActionPreference = 'Stop'
 
     $SchemaVersion = 1
-    $BuilderVersion = '1.3.0'   # bump on any output-shape/serialization change (NOT per run); 1.1.0: marksHash (t/4337); 1.2.0: duplicate-group evidence union, entries may carry via (t/4337, spec 7); 1.3.0: listed legacy chunks fold into their base, entries may carry chunk_of, header carries chunksHash (t/355, spec 6.2)
+    $BuilderVersion = '1.4.0'   # bump on any output-shape/serialization change (NOT per run); 1.1.0: marksHash (t/4337); 1.2.0: duplicate-group evidence union, entries may carry via (t/4337, spec 7); 1.3.0: listed legacy chunks fold into their base, entries may carry chunk_of, header carries chunksHash (t/355, spec 6.2); 1.4.0: node source_refs become citation links with their own total (t/3182, D-147)
 
     if (-not $SummariesDir) { $SummariesDir = Get-SummariesDir }
     if (-not $TaxonomyDir)  { $TaxonomyDir  = Get-TaxonomyDir }
@@ -133,7 +133,7 @@ function Build-NodeSourceIndex {
     # Get-SummariesInputHash so the t/3598 staleness gate can never drift from the builder.
     $byNode = @{}   # node_id -> List[entry]
     foreach ($id in $Live) { $byNode[$id] = [System.Collections.Generic.List[object]]::new() }
-    $nKp = 0; $nFc = 0
+    $nKp = 0; $nFc = 0; $nCitation = 0
 
     # duplicate_of (spec sections 6 and 7, t/4337): a marked copy's summary isn't read as its own
     # document. Its links come back through the group evidence union below: each copy link that
@@ -213,6 +213,31 @@ function Build-NodeSourceIndex {
     }
     if ($nUnion -gt 0) { Write-Verbose "Build-NodeSourceIndex: $nUnion entr(ies) added from marked copies and legacy chunks by the spec 7 evidence union." }
 
+    # D-147 / t/3182: a node's own source_refs are citations only when no passage from that
+    # document was linked by a summary (or the duplicate-group evidence union). They never
+    # count as evidence. The live AI pack stays citation-free until the #8527 reader is
+    # production; made-up and new-topic packs may use the citation link kind.
+    $emitCitations = [string](Get-AITriadTopicManifest)['topic']['id'] -ne 'ai-policy'
+    if ($emitCitations) {
+        foreach ($node in @($BeliefIds.Nodes)) {
+            if (-not $node.PSObject.Properties['source_refs']) { continue }
+            $resolved = [string](Resolve-NodeSourceIndexId ([string]$node.id) $BeliefIds.ResolveMap)
+            if (-not $resolved -or -not $Live.Contains($resolved)) { continue }
+            $evidenceSources = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
+            foreach ($entry in @($byNode[$resolved])) {
+                if ($entry.link_source -in @('key_point', 'factual_claim')) { [void]$evidenceSources.Add([string]$entry.source_id) }
+            }
+            foreach ($ref in @($node.source_refs)) {
+                $sourceId = ([string]$ref).Trim()
+                if (-not $sourceId -or $evidenceSources.Contains($sourceId)) { continue }
+                $byNode[$resolved].Add([pscustomobject]@{
+                    source_id = $sourceId; link_source = 'citation'; quote = $null
+                    doc_position = $null; evidence_level = $null; extraction_confidence = $null
+                })
+            }
+        }
+    }
+
     # CL (t/1112, p/70#379): a blank span in a stored array quote is an upstream defect and stays visible in the payload (not dropped); the build says how many it met.
     $nBlankSpans = 0
     foreach ($nid in @($byNode.Keys)) {
@@ -279,8 +304,17 @@ function Build-NodeSourceIndex {
         $totalEntries += $arr.Count
         # byLinkSource is counted POST-dedup (t/3596#8 fix — CL reconcile): the per-class
         # split must match `entries`, so it counts the kept entries, not raw pre-dedup links.
-        foreach ($e in $arr) { if ($e.link_source -eq 'key_point') { $nKp++ } else { $nFc++ } }
+        foreach ($e in $arr) {
+            if ($e.link_source -eq 'key_point') { $nKp++ }
+            elseif ($e.link_source -eq 'factual_claim') { $nFc++ }
+            elseif ($e.link_source -eq 'citation') { $nCitation++ }
+        }
     }
+
+    # A citation total, even 0, tells the reader this index can tell a cited node from an unsourced one (lib/sourceIndex
+    # indexDistinguishesCited). An index built without citation links must not carry it.
+    $byLinkSource = [ordered]@{ key_point = $nKp; factual_claim = $nFc }
+    if ($emitCitations) { $byLinkSource['citation'] = $nCitation }
 
     $result = [ordered]@{
         schemaVersion = $SchemaVersion
@@ -292,12 +326,12 @@ function Build-NodeSourceIndex {
         totals        = [ordered]@{
             nodes   = $nodeIds.Count
             entries = $totalEntries
-            byLinkSource = [ordered]@{ key_point = $nKp; factual_claim = $nFc }
+            byLinkSource = $byLinkSource
         }
         index = $index
     }
 
-    Write-Host "Build-NodeSourceIndex: $($nodeIds.Count) live nodes, $totalEntries entries (key_point=$nKp, factual_claim=$nFc), inputHash=$($inputHash.Substring(0,12))…"
+    Write-Host "Build-NodeSourceIndex: $($nodeIds.Count) live nodes, $totalEntries entries (key_point=$nKp, factual_claim=$nFc$(if ($emitCitations) { ", citation=$nCitation" })), inputHash=$($inputHash.Substring(0,12))…"
 
     # -Depth must exceed the deepest nesting (index → node → entry).
     $json = $result | ConvertTo-Json -Depth 8
