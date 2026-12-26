@@ -27,7 +27,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6
         with:
           repository: AI-Rosetta-Stone/ai-triad-research
-          ref: de30b14b84604ec65502f32fe0f31d36c9e9368d # pinned; change only by review
+          ref: 12dea444f57f05fe459705cab8cbfb62d3b9a746 # pinned; change only by review
           path: platform
           sparse-checkout: |
             scripts/RosettaStone
