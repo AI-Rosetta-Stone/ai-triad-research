@@ -314,6 +314,16 @@ export function createCLIAdapter(repoRoot: string, explicitApiKey?: string): Ext
     return isTimeoutOrNetworkError(err) && !(backend === 'ollama' && err instanceof ActionableError);
   }
 
+  /** t/3443: a call its caller stopped is neither sent, retried nor handed to a fallback model; the caller gets its own abort. */
+  function stopIfCallerAborted(options?: GenerateOptions): void {
+    const signal = options?.signal;
+    if (!signal?.aborted) return;
+    // A caller may abort with a text reason; what is thrown is always an Error.
+    const reason: unknown = signal.reason;
+    // (Where DOMException is not an Error subclass, the default abort reason is kept as it is.)
+    throw reason instanceof Error || reason instanceof DOMException ? reason : Object.assign(new Error(String(reason)), { name: 'AbortError' });
+  }
+
   function is4xxError(err: unknown): boolean {
     const msg = err instanceof Error ? err.message : String(err);
     return /\b4\d{2}\b/.test(msg);
@@ -368,6 +378,7 @@ export function createCLIAdapter(repoRoot: string, explicitApiKey?: string): Ext
 
   async function doGenerateText(prompt: string, model: string, options?: GenerateOptions): Promise<string> {
     await rateLimiter.waitIfNeeded(rateLimiterWarn);
+    stopIfCallerAborted(options);
     const { apiModelId, backend, fixedTemperature, baseUrl } = resolveModel(registry, model);
     const apiKey = resolveApiKey(backend, explicitApiKey);
     // Use registry-driven timeout (tiered default + minTimeoutMs floor from ai-models.json — t/3518 Phase 2).
@@ -389,7 +400,7 @@ export function createCLIAdapter(repoRoot: string, explicitApiKey?: string): Ext
       backend,
       (baseFetch) => withRetry(
         () => ledger.track({ model, apiModelId, backend }, baseFetch, send => callProvider(send, backend, prompt, apiModelId, apiKey, opts)),
-        CLI_RETRY_CONFIG, `${backend}/${apiModelId}`, retryLog,
+        CLI_RETRY_CONFIG, `${backend}/${apiModelId}`, retryLog, opts.signal,
       ),
       timeoutMs,
       options?.signal,
@@ -427,7 +438,8 @@ export function createCLIAdapter(repoRoot: string, explicitApiKey?: string): Ext
         return result.text;
       } catch (err) {
         lastErr = err;
-        if (attempt === 0 && isTimeoutOrNetworkError(err) && !is4xxError(err)) {
+        stopIfCallerAborted(options);
+        if (attempt === 0 && reportsAsTimeout(backend, err) && !is4xxError(err)) {
           const elapsed = Math.round(performance.now() - t0);
           getGlobalRecorder()?.record({
             type: 'ai.retry', component: 'ai-adapter', level: 'warn',
@@ -479,7 +491,7 @@ export function createCLIAdapter(repoRoot: string, explicitApiKey?: string): Ext
           fb.backend,
           (baseFetch) => withRetry(
             () => ledger.track({ model: fbModel, apiModelId: fb.apiModelId, backend: fb.backend }, baseFetch, send => callProvider(send, fb.backend, prompt, fb.apiModelId, fbKey, fbOpts)),
-            { ...CLI_RETRY_CONFIG, maxRetries: 2 }, `cascade:${fb.backend}/${fb.apiModelId}`, retryLog,
+            { ...CLI_RETRY_CONFIG, maxRetries: 2 }, `cascade:${fb.backend}/${fb.apiModelId}`, retryLog, fbOpts.signal,
           ),
           fbTimeoutMs,
           options?.signal,
@@ -489,6 +501,7 @@ export function createCLIAdapter(repoRoot: string, explicitApiKey?: string): Ext
         return fbResult.text;
       } catch (err) {
         if (isKeyRoutingRefusal(err)) throw err; // cond 6: a refusal is never absorbed by the cascade
+        stopIfCallerAborted(options);
         getGlobalRecorder()?.record({ type: 'ai.fallback', component: 'ai-adapter', level: 'warn', message: `Fallback provider ${fb.backend}/${fb.apiModelId} failed`, error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
         continue;
       }

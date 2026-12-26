@@ -124,3 +124,18 @@ describe('thinking tokens are billed output', () => {
     expect(ledger.totals()[0]).toMatchObject({ outputTokens: 45 });
   });
 });
+
+describe("Ollama's loaded-models query (t/3432)", () => {
+  it('is passed to the server and not counted as a request', async () => {
+    const ledger = createUsageLedger();
+    const seen: string[] = [];
+    const base = (async (input: unknown) => { seen.push(String(input)); return new Response('{}'); }) as typeof globalThis.fetch;
+    await ledger.track({ model: 'ollama-gemma', apiModelId: 'gemma4', backend: 'ollama' }, base, async send => {
+      await send('http://localhost:11434/api/ps');
+      await send('http://localhost:11434/api/chat', { method: 'POST' });
+      return { usage: { promptTokens: 7, completionTokens: 3 } };
+    });
+    expect(seen).toHaveLength(2);
+    expect(ledger.totals()).toMatchObject([{ calls: 1, callsWithoutUsage: 0, inputTokens: 7, outputTokens: 3 }]);
+  });
+});
