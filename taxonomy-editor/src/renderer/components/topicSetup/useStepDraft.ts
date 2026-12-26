@@ -8,7 +8,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { SetupFlow, StageId } from './setupTypes';
-import { useTopicStep } from './useTopicStep';
+import { topicIsWriting, useTopicStep, useTopicWriting, whenTopicIdle } from './useTopicStep';
 
 export const AUTOSAVE_MS = 1_000;
 
@@ -17,15 +17,16 @@ export function typedDraft<T>(flow: SetupFlow | null, stage: StageId): T | undef
   return (flow?.stages[stage]?.draft as { typed?: T } | undefined)?.typed;
 }
 
-export function useStepDraft(flow: SetupFlow | null, stage: StageId, typed: unknown, changed: boolean, onStored: () => void, /** A command is running on this step: don't save beside it. */ hold = false) {
+export function useStepDraft(flow: SetupFlow | null, stage: StageId, typed: unknown, changed: boolean, onStored: () => void) {
+  const writing = useTopicWriting(); // no save beside another command: it would be refused as Busy
   const save = useTopicStep(`draft-${stage}`);
   const [failed, setFailed] = useState(false);
   const [unsaved, setUnsaved] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const wanted = useRef<() => void>(() => {});
   const text = JSON.stringify(typed);
-  const latest = useRef({ flow, typed, text, changed, hold });
-  latest.current = { flow, typed, text, changed, hold };
+  const latest = useRef({ flow, typed, text, changed });
+  latest.current = { flow, typed, text, changed };
   const abandoned = useRef(false);
   const sent = useRef<string | null>(null);
   const queue = useRef<Promise<boolean>>(Promise.resolve(true));
@@ -40,6 +41,7 @@ export function useStepDraft(flow: SetupFlow | null, stage: StageId, typed: unkn
   /** One save at a time, of whatever is typed when its turn comes. False when it was refused. */
   const store = useCallback((): Promise<boolean> => {
     const next = queue.current.then(async () => {
+      await whenTopicIdle();
       const now = latest.current;
       if (!now.changed || abandoned.current || sent.current === now.text) return true;
       const outcome = await run('Save-TopicDraft', {
@@ -59,17 +61,22 @@ export function useStepDraft(flow: SetupFlow | null, stage: StageId, typed: unkn
   }, [run, clear, stage]);
 
   useEffect(() => {
-    if (hold || !changed || sent.current === text) return;
+    if (writing || !changed || sent.current === text) return;
     const timer = setTimeout(() => void store(), AUTOSAVE_MS);
     return () => clearTimeout(timer);
   // `read` too: a save refused because the draft moved on is tried again once the flow has been read again.
-  }, [hold, changed, text, read, store]);
+  }, [writing, changed, text, read, store]);
 
-  useEffect(() => () => { if (!latest.current.hold) void store(); }, [store]);
+  useEffect(() => () => { void store(); }, [store]);
+
+  /** Before a command: save now, unless one is running already, which the save would wait for. */
+  const flush = useCallback(() => (topicIsWriting() ? Promise.resolve(true) : store()), [store]);
 
   /** Saves first, then goes. A save that fails keeps the person here and says why; they can still go without saving. */
   const leave = async (go: () => void) => {
     if (!changed) { go(); return; }
+    // While a command runs (a test debate can take half an hour) the person goes now and the save follows it.
+    if (topicIsWriting()) { void store(); go(); return; }
     setLeaving(true);
     const kept = await store();
     setLeaving(false);
@@ -82,5 +89,5 @@ export function useStepDraft(flow: SetupFlow | null, stage: StageId, typed: unkn
   /** Goes where the person was going, without saving. */
   const leaveAnyway = () => { abandoned.current = true; dismiss(); wanted.current(); };
 
-  return { leave, leaveAnyway, flush: store, saving: leaving, unsaved, failure: failed ? save.result : null, dismiss };
+  return { leave, leaveAnyway, flush, saving: leaving, unsaved, failure: failed ? save.result : null, dismiss };
 }

@@ -24,7 +24,7 @@ export function useVoiceStep(flow: SetupFlow | null, onSaved: (approved: boolean
   const [reads, setReads] = useState(0);
   const draft = useTopicStep('voices-draft');
   const save = useTopicStep('voices-save');
-  const store = useStepDraft(flow, '5', { personas: typed }, changed, () => onSaved(false), draft.running || save.running);
+  const store = useStepDraft(flow, '5', { personas: typed }, changed, () => onSaved(false));
   const saved = useSavedRead(() => api.readTopicSetupVoices(), found => {
     setCamps(found.voices.map(v => v.camp));
     setApproved(Object.fromEntries(found.voices.flatMap(v => (v.persona ? [[v.camp, v.persona]] : []))));

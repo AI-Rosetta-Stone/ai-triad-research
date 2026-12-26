@@ -55,6 +55,25 @@ describe('step 1, the issue', () => {
   });
 });
 
+describe('step 1, Check wording while the automatic save runs (t/3194)', () => {
+  it('waits for the save, then is sent once', async () => {
+    const sent: string[] = [];
+    let finishSave = () => {};
+    h.run.mockImplementation(({ command }: { command: string }) => {
+      sent.push(command);
+      if (command !== 'Save-TopicDraft') return Promise.resolve(done({}));
+      return new Promise(end => { finishSave = () => end(done({})); });
+    });
+    await act(async () => { render(<FrameStep flow={flow()} {...props()} />); });
+    type(/The issue/, 'Tidal power is good?');
+    await vi.waitFor(() => expect(sent).toEqual(['Save-TopicDraft']), { timeout: 3000 });
+    await press('Check wording');
+    expect(sent).toEqual(['Save-TopicDraft']);
+    await act(async () => { finishSave(); });
+    expect(sent).toEqual(['Save-TopicDraft', 'Test-TopicIssue']);
+  });
+});
+
 describe('step 2, sub-topics', () => {
   const suggested = { subtopics: ['Cost', 'Wildlife', 'Grid', 'Jobs'].map(label => ({ label, description: `${label}.`, tensions: ['x'] })) };
 

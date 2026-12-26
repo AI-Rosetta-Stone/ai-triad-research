@@ -20,7 +20,7 @@ export function useStartingStep(flow: SetupFlow | null, onSaved: (approved: bool
   const [reads, setReads] = useState(0);
   const draft = useTopicStep('seed-draft');
   const apply = useTopicStep('seed-apply');
-  const store = useStepDraft(flow, '4', { choices }, changed, () => onSaved(false), draft.running || apply.running);
+  const store = useStepDraft(flow, '4', { choices }, changed, () => onSaved(false));
   const saved = useSavedRead(() => api.readTopicSetupSeeds(), found => setFiles(found.files), reads);
   const points = pointsFrom(files, choices);
 

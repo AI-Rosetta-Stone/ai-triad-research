@@ -23,11 +23,25 @@ vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => null }))
 
 import { VoiceStep } from './VoiceStep';
 import { __resetTopicRunsForTests } from './useTopicStep';
+import { AUTOSAVE_MS } from './useStepDraft';
 import { VOICE_FIELDS, summaryOf, toSave, withField, type Voice } from './voiceDraft';
 
 const full: Voice = VOICE_FIELDS.reduce<Voice>((voice, field) => withField(voice, field, field.path[0] === 'personality' ? 'Plain and practical. Says so.' : 'x'), {});
 const flow = (state: string) => ({ schemaVersion: 1 as const, revision: 1, budgetUsd: 5, stages: { '5': { state, draft: { suggested: { personas: { builders: full } } } } }, flagged: [] });
 const show = (state = 'in_progress') => render(<VoiceStep flow={flow(state) as never} onOpenStep={vi.fn()} onLeave={vi.fn()} onSaved={vi.fn()} onOpenSettings={vi.fn()} />);
+
+/** The app's runner: one command at a time, Busy to a second one. `finish` ends the one running. */
+function busyRunner() {
+  const sent: string[] = [];
+  let end: (() => void) | null = null;
+  h.run.mockImplementation(({ command }: { command: string }) => {
+    const answer = { command, calls: 0, costUsd: 0, done: [], remaining: [] };
+    if (end) return Promise.resolve({ ...answer, status: 'Failed' });
+    sent.push(command);
+    return new Promise(done => { end = () => { end = null; done({ ...answer, status: 'Completed' }); }; });
+  });
+  return { sent, finish: () => end?.() };
+}
 
 describe('VoiceStep (t/3194)', () => {
   beforeEach(() => {
@@ -71,6 +85,32 @@ describe('VoiceStep (t/3194)', () => {
     expect(await screen.findByText('Build it now.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Hear them debate' }));
     await waitFor(() => expect(h.run.mock.calls[0][0]).toMatchObject({ command: 'Test-CampPersona' }));
+  });
+
+  it('saves an edit made during a test debate once the debate ends', async () => {
+    h.voices.mockResolvedValue({ state: 'ok', voices: [{ camp: 'builders', persona: full }] });
+    const running = busyRunner();
+    show('approved');
+    fireEvent.click(await screen.findByRole('button', { name: 'Hear them debate' }));
+    await waitFor(() => expect(running.sent).toEqual(['Test-CampPersona']));
+    fireEvent.change(screen.getByLabelText('Style'), { target: { value: 'Longer.' } });
+    await new Promise(done => setTimeout(done, AUTOSAVE_MS + 300));
+    expect(running.sent).toEqual(['Test-CampPersona']);
+    running.finish();
+    await waitFor(() => expect(running.sent).toEqual(['Test-CampPersona', 'Save-TopicDraft']), { timeout: 3000 });
+    expect(screen.queryByText(/are not saved/)).toBeNull();
+  });
+
+  it('sends a command pressed during a save once, after the save', async () => {
+    const running = busyRunner();
+    show();
+    fireEvent.change(await screen.findByLabelText('Style'), { target: { value: 'Longer.' } });
+    await waitFor(() => expect(running.sent).toEqual(['Save-TopicDraft']), { timeout: 3000 });
+    fireEvent.click(screen.getByRole('button', { name: 'Approve this voice' }));
+    await new Promise(done => setTimeout(done, 50));
+    expect(running.sent).toEqual(['Save-TopicDraft']);
+    running.finish();
+    await waitFor(() => expect(running.sent).toEqual(['Save-TopicDraft', 'Set-CampPersona']));
   });
 
   it('keeps what it does not show', () => {
