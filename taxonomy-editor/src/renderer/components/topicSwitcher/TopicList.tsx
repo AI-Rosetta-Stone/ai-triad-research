@@ -155,6 +155,7 @@ export function TopicList({ onDone, takeFocus }: ListProps) {
   // A second click while one switch is under way would ask the restart question twice (Tech Lead, p/10#2230).
   const busy = status.kind === 'opening';
   return (
+    <>
     <div className="topic-list">
       {list?.disabled && <p className="topic-list-note">{list.disabled}</p>}
       <div ref={menu} role="menu" aria-label="Topics on this computer" onKeyDown={moveFocus}>
@@ -165,10 +166,11 @@ export function TopicList({ onDone, takeFocus }: ListProps) {
         <button type="button" role="menuitem" className="topic-list-open" aria-haspopup="dialog" aria-disabled={disabled} onClick={disabled || busy ? undefined : () => setAdding(true)}>New topic…</button>
         <button type="button" role="menuitem" className="topic-list-open" aria-disabled={disabled} onClick={disabled || busy ? undefined : () => void openFolder()}>Open a topic folder…</button>
       </div>
-      {adding && <NewTopicDialog onClose={() => setAdding(false)} />}
       {status.kind === 'problem' && <p className="topic-list-problem" role="alert">{status.text}</p>}
       {status.kind === 'opening' && <p className="topic-list-note" role="status">Opening {status.name}…</p>}
       <p className="topic-list-note">Switching restarts the app onto the other topic. You are asked first if work would be lost.</p>
     </div>
+    {adding && <NewTopicDialog onClose={() => setAdding(false)} />}
+    </>
   );
 }

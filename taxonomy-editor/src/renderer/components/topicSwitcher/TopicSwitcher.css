@@ -163,20 +163,23 @@
   }
 }
 
-/* t/3190: the New topic dialog. It sits inside the list, so it sets its own type and alignment. */
+/* t/3190: the New topic dialog. It opens from the list, so it sets its own alignment. */
 .new-topic-dialog {
   width: min(34rem, calc(100vw - 2rem));
   max-height: calc(100vh - 2rem);
   overflow-y: auto;
   text-align: left;
-  font-size: var(--text-sm);
+  color: var(--text-primary);
 }
 
 .new-topic-dialog label,
-.new-topic-field-name {
+.dialog.new-topic-dialog p.new-topic-field-name {
   display: flex;
   justify-content: space-between;
+  margin: 0 0 0.25rem;
+  font-size: var(--text-md);
   font-weight: 600;
+  color: var(--text-primary);
 }
 
 .new-topic-count {
@@ -187,6 +190,20 @@
 .new-topic-dialog input {
   width: 100%;
   box-sizing: border-box;
+  margin-bottom: 1rem;
+  padding: 0.5rem 0.625rem;
+  font: inherit;
+  font-size: var(--text-md);
+  color: var(--text-primary);
+  background: var(--bg-input);
+  border: 1px solid var(--text-muted);
+  border-radius: var(--radius-md);
+}
+
+.new-topic-dialog .btn[aria-disabled='true'] {
+  opacity: 0.35;
+  filter: grayscale(40%);
+  cursor: not-allowed;
 }
 
 .new-topic-place {
