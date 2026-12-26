@@ -1,0 +1,56 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// t/3194 step 5 (docs/ux/new-topic-flow.md 3.4): the tool drafts a voice for each perspective; the person adjusts and approves each,
+// then hears them in a short debate.
+
+import { useState } from 'react';
+import { api } from '@bridge';
+import { CostNote } from './CostNote';
+import { DraftFailure } from './DraftFailure';
+import { SetupFrame } from './SetupFrame';
+import { StepStatusPanel } from './StepStatusPanel';
+import { TestDebate } from './TestDebate';
+import { useSavedRead } from './useSavedRead';
+import { useVoiceStep } from './useVoiceStep';
+import { VoiceCard } from './VoiceCard';
+import type { SetupFlow, StageId } from './setupTypes';
+
+export function VoiceStep({ flow, onOpenStep, onLeave, onOpenSettings, onSaved }: {
+  flow: SetupFlow | null;
+  onOpenStep: (stage: StageId) => void;
+  onLeave: () => void;
+  onSaved: (approved: boolean) => void;
+  onOpenSettings: () => void;
+}) {
+  const step = useVoiceStep(flow, onSaved);
+  const { draft, save, store } = step;
+  const [names, setNames] = useState<Record<string, string>>({});
+  useSavedRead(() => api.readTopicSetupCamps(), found => setNames(Object.fromEntries(found.camps.map(c => [c.key, c.label]))));
+  const campName = (key: string) => names[key] ?? key;
+  const busy = draft.running || save.running || store.saving;
+  const approved = flow?.stages['5']?.state === 'approved';
+  const actions = { onCancel: draft.cancel, onRetry: () => void step.suggest(), onRaiseBudget: (usd: number) => void step.raiseBudget(usd), onStop: draft.clear, onOpenSettings };
+
+  return (
+    <SetupFrame flow={flow} stage="5" purpose="Adjust how each perspective's debater speaks, and approve each one."
+      onOpenStep={stage => step.leave(() => onOpenStep(stage))} onLeave={() => step.leave(onLeave)}
+      primary={{ label: approved ? 'Continue' : 'Continue (approve every voice first)', disabled: !approved || busy, onPress: () => step.leave(() => onSaved(true)) }}>
+      <DraftFailure failure={store.failure} onLeaveAnyway={store.leaveAnyway} onStay={store.dismiss} />
+      {step.problem && <p className="topic-status topic-status--error" role="alert">⚠ {step.problem}</p>}
+      {!step.loading && !step.problem && !step.drafted && !draft.running && (
+        <>
+          <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void step.suggest()}>Draft the voices</button>
+          <CostNote command="New-CampPersona" />
+        </>
+      )}
+      <StepStatusPanel running={draft.running} progress={draft.progress} result={draft.result} actions={actions} />
+      <StepStatusPanel running={false} progress={{}} result={save.result} actions={actions} />
+      {step.camps.map(camp => {
+        const voice = step.voiceOf(camp);
+        return voice && <VoiceCard key={camp} name={campName(camp)} voice={voice} approved={step.isApproved(camp)} busy={busy} onChange={next => step.edit(camp, next)} onApprove={() => void step.approve(camp)} />;
+      })}
+      {approved && <TestDebate campName={campName} actions={actions} />}
+    </SetupFrame>
+  );
+}

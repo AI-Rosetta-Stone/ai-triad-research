@@ -3,33 +3,17 @@
 
 // t/3194 step 4 (docs/ux/new-topic-flow.md 3.4): the tool drafts starting points; the person decides each one.
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { api } from '@bridge';
-import { getGlobalRecorder } from '@lib/flight-recorder/index';
-import type { TopicCallPlan } from '../../../shared/topicSetupContract';
+import { CostNote } from './CostNote';
 import { DraftFailure } from './DraftFailure';
 import { SetupFrame } from './SetupFrame';
 import { StartingList } from './StartingList';
 import { StepStatusPanel } from './StepStatusPanel';
-import { money } from './setupSteps';
 import { CATEGORIES, SITUATIONS, STATE_WORDS, groupsOf, type Point, type PointState } from './startingPoints';
 import { useSavedRead } from './useSavedRead';
 import { useStartingStep } from './useStartingStep';
 import type { SetupFlow, StageId } from './setupTypes';
-
-/** The cost of drafting, asked before the button is pressed. Nothing is written and no model is called. */
-function DraftCost() {
-  const [plan, setPlan] = useState<TopicCallPlan | null>(null);
-  useEffect(() => {
-    let live = true;
-    void Promise.resolve().then(() => api.planTopicCommand({ runId: crypto.randomUUID(), command: 'New-TopicSeed', params: {} })).then(
-      outcome => { if (live && outcome.ok) setPlan(outcome.plan); },
-      (err: unknown) => { getGlobalRecorder()?.record({ type: 'system.error', component: 'topic-setup', level: 'warn', message: 'Could not price the starting points', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } }); },
-    );
-    return () => { live = false; };
-  }, []);
-  return plan ? <p className="topic-status-note">{plan.calls} calls, about {money(plan.costUsdLow)} to {money(plan.costUsdHigh)}.</p> : null;
-}
 
 interface Filters { pov: string; category: string; state: PointState | '' }
 
@@ -111,7 +95,7 @@ export function StartingStep({ flow, onOpenStep, onLeave, onSaved, onOpenSetting
       {!step.loading && !step.problem && points.length === 0 && !draft.running && (
         <>
           <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void step.suggest()}>Draft starting points</button>
-          <DraftCost />
+          <CostNote command="New-TopicSeed" />
         </>
       )}
       <StepStatusPanel running={draft.running} progress={draft.progress} result={draft.result} actions={actions} />

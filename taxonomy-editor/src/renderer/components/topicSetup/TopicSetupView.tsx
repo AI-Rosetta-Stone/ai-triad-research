@@ -13,6 +13,7 @@ import { FrameStep } from './FrameStep';
 import { SetupFrame } from './SetupFrame';
 import { StartingStep } from './StartingStep';
 import { SubtopicStep } from './SubtopicStep';
+import { VoiceStep } from './VoiceStep';
 import { currentStage } from './setupSteps';
 import type { SetupFlow, StageId } from './setupTypes';
 
@@ -74,6 +75,7 @@ export function TopicSetupView({ onLeave, restartAfterCamps }: { onLeave: () => 
   if (stage === '3') return <CampStep {...step} />;
   const restart = stage === '4' && !!restartAfterCamps && flow?.stages['3']?.state === 'approved';
   if (stage === '4' && !restart) return <StartingStep {...step} />;
+  if (stage === '5') return <VoiceStep {...step} />;
   return (
     <SetupFrame flow={flow} stage={stage} purposeIsAction={restart} purpose={restart ? 'Perspectives saved. Restart the app to open your topic.' : 'This step is not in the app yet.'} onOpenStep={step.onOpenStep} onLeave={onLeave}
       primary={{ label: 'Approve and continue', disabled: true, onPress: () => {} }}>

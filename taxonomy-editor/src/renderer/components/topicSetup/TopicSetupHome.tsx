@@ -16,7 +16,7 @@ import { readSetupFlow, TopicSetupView } from './TopicSetupView';
 import './TopicSetup.css';
 
 /** The steps this screen can show. Past them the card has nothing to open. */
-const BUILT = 4;
+const BUILT = 5;
 const RESTART = 'Perspectives saved. Restart the app to open your topic.';
 
 /** True once this run has offered the setup: approving step 3 writes topic.json, which the app reads only at start. A restart clears it. */

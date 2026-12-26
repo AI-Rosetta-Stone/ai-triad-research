@@ -151,3 +151,10 @@
 .topic-point-head { display: flex; justify-content: space-between; gap: 8px; }
 .topic-point-state, .topic-point-reading { color: var(--text-secondary); font-size: var(--text-sm); }
 .topic-point-edit input { flex: 1; min-width: 200px; }
+
+/* t/3194 step 5: the voices. */
+.topic-voice { border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 8px 12px; margin: 12px 0; }
+.topic-voice h2 { font-size: var(--text-base); margin: 0 0 4px; }
+.topic-voice-field { display: block; margin: 8px 0; }
+.topic-voice-field textarea { display: block; width: 100%; box-sizing: border-box; }
+.topic-voice-lines { padding-left: 18px; }
