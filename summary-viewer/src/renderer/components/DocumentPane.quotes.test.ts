@@ -99,7 +99,7 @@ describe('t/3435: a key point that quotes several passages (verbatim is a list)'
   it('the text view shows every quote separately when none is found', () => {
     setDoc({ snapshot: 'nothing here', verbatim: ['absent one', 'absent two'] });
     const html = render();
-    expect(html).toContain('<div class="excerpt-quote-stack" tabindex="0" aria-label="2 quotes"><blockquote class="excerpt-banner-quote">“absent one”</blockquote><blockquote class="excerpt-banner-quote">“absent two”</blockquote></div>');
+    expect(html).toContain('<div class="excerpt-quote-stack" tabindex="0" role="group" aria-label="2 quotes"><blockquote class="excerpt-banner-quote">“absent one”</blockquote><blockquote class="excerpt-banner-quote">“absent two”</blockquote></div>');
   });
 
   it('the PDF view banner shows the stack, and the highlight note only with more than one quote', () => {
@@ -126,5 +126,12 @@ describe('t/3435: a key point that quotes several passages (verbatim is a list)'
     const html = renderToStaticMarkup(createElement(DocumentPane));
     expect(html.match(/highlight-match/g) ?? []).toHaveLength(1);
     expect(html).toContain('<mark class="highlight-match"><md data-plugins="GFM-PLUGIN">ABCD</md></mark>');
+  });
+
+  it('shows the unfound quotes in the banner when only some are found', () => {
+    setDoc({ snapshot: 'alpha TARGET one', verbatim: ['TARGET', 'absent quote'] });
+    const html = renderToStaticMarkup(createElement(DocumentPane));
+    expect(html).toContain('<mark class="highlight-match"><md data-plugins="GFM-PLUGIN">TARGET</md></mark>');
+    expect(html).toContain('<div class="excerpt-quote-stack" tabindex="0" role="group" aria-label="1 quote"><blockquote class="excerpt-banner-quote">“absent quote”</blockquote></div>');
   });
 });

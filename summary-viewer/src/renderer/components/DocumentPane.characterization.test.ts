@@ -169,7 +169,7 @@ describe('DocumentPane: the header and the excerpt banner', () => {
     const found = render();
     expect(found).toContain('<div class="excerpt-banner"><div class="excerpt-banner-label">Excerpt Context</div><div class="excerpt-banner-context">ctx one</div></div>');
     setDoc({ snapshot: 'elsewhere', verbatim: 'QUOTE', context: 'ctx two' });
-    expect(render()).toContain('<div class="excerpt-banner"><div class="excerpt-banner-label">Excerpt Context</div><div class="excerpt-banner-context">ctx two</div><div class="excerpt-quote-stack" tabindex="0" aria-label="1 quotes"><blockquote class="excerpt-banner-quote">“QUOTE”</blockquote></div></div>');
+    expect(render()).toContain('<div class="excerpt-banner"><div class="excerpt-banner-label">Excerpt Context</div><div class="excerpt-banner-context">ctx two</div><div class="excerpt-quote-stack" tabindex="0" role="group" aria-label="1 quote"><blockquote class="excerpt-banner-quote">“QUOTE”</blockquote></div></div>');
   });
 
   it('no banner without key point data: no summary, no pov, or an index past the end', () => {
@@ -202,7 +202,7 @@ describe('DocumentPane: the PDF view', () => {
 
   it('a pdf source with bytes renders the viewer and the banner with the quote, and no search controls', () => {
     setDoc({ sourceType: 'pdf', snapshot: 'has QUOTE', verbatim: 'QUOTE', context: 'pc' });
-    expect(render({ pdfData: bytes })).toBe('<div class="pane-header"><h2>The Title</h2></div><div class="excerpt-banner"><div class="excerpt-banner-label">Excerpt Context</div><div class="excerpt-banner-context">pc</div><div class="excerpt-quote-stack" tabindex="0" aria-label="1 quotes"><blockquote class="excerpt-banner-quote">“QUOTE”</blockquote></div></div><pdf-viewer data-bytes="7" data-verbatim="QUOTE"></pdf-viewer>');
+    expect(render({ pdfData: bytes })).toBe('<div class="pane-header"><h2>The Title</h2></div><div class="excerpt-banner"><div class="excerpt-banner-label">Excerpt Context</div><div class="excerpt-banner-context">pc</div><div class="excerpt-quote-stack" tabindex="0" role="group" aria-label="1 quote"><blockquote class="excerpt-banner-quote">“QUOTE”</blockquote></div></div><pdf-viewer data-bytes="7" data-verbatim="QUOTE"></pdf-viewer>');
   });
 
   it('without key point data: no banner, and verbatim undefined; the doc id when there is no title', () => {
