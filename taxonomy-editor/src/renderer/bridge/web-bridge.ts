@@ -774,6 +774,7 @@ const rawApi: AppAPI = {
   loadSnapshot: (sourceId) => snapshotOrSignIn(get(urlIdRequestPath('/api/snapshots', sourceId)), bridgeWarn('loadSnapshot failed', null)), // t/678: sign-in refusal → prompt
   // t/1513: the hosted server never fetches a user-supplied URL (HLD 2.6 option a): no Ollama server selection on the web build.
   listOllamaModels: async () => ({ models: [], error: 'Choosing an Ollama server is available in the desktop app only.' }),
+  getOllamaLoadedModels: async () => null, // t/3513: as above, no server of the user's is read from the web
   getSourceCard: (docId) => get(urlIdRequestPath('/api/source-card', docId)).then(r => r as SourceCardAnswer).catch((err: unknown) => { rethrowIfRateLimited(err); return bridgeWarn('getSourceCard failed', { available: false } as SourceCardAnswer)(err); }), // t/2402, t/2906
   resolveSourceDocument: (docId) => get(urlIdRequestPath('/api/source-documents', docId)).then(r => r as SourceDocumentResolution).catch(bridgeWarn('resolveSourceDocument failed', { available: false, type: null })),
 
