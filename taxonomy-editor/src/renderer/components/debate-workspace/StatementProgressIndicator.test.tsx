@@ -18,13 +18,13 @@ import { StatementProgressIndicator } from './StatementProgressIndicator';
 describe('StatementProgressIndicator wait line (t/3512)', () => {
   it('adds no line when there is nothing to say', () => {
     render(<StatementProgressIndicator />);
-    expect(screen.getByRole('status').textContent).toBe('');
+    expect(document.querySelector('.stmt-progress-sr')!.textContent).toBe('');
     expect(document.querySelector('.stmt-progress-wait')).toBeNull();
   });
   it('shows the line with its time and announces the sentence without it', () => {
     h.wait = { line: 'Still waiting for a reply from mine:7b (45 s so far).', sentence: 'Still waiting for a reply from mine:7b' };
     render(<StatementProgressIndicator />);
     expect(screen.getByText(h.wait.line)).toHaveAttribute('aria-hidden', 'true');
-    expect(screen.getByRole('status').textContent).toBe(h.wait.sentence);
+    expect(document.querySelector('.stmt-progress-sr')!.textContent).toBe(h.wait.sentence);
   });
 });

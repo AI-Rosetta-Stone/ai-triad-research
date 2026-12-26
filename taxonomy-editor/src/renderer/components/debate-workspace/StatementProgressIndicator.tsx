@@ -77,7 +77,7 @@ export function StatementProgressIndicator() {
     </div>
     {wait && <p className="stmt-progress-wait" aria-hidden="true">{wait.line}</p>}
     {/* Design t/3512#3: announced when the sentence changes, not on each tick of the time. */}
-    <span className="stmt-progress-sr" role="status">{wait?.sentence}</span>
+    <span className="stmt-progress-sr" aria-live="polite">{wait?.sentence}</span>
     </>
   );
 }
