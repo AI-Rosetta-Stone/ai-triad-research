@@ -96,7 +96,7 @@ Describe 'shared-folder-alerts.ps1' -Tag 'devops' {
         $script:Dir = Join-Path $script:Root 'state'
         $null = New-Item -ItemType Directory -Path $script:Dir
         $script:Repo = Join-Path $script:Root 'code'; New-Repo $script:Repo
-        $script:Data = @{ 'ai-triad-data' = (New-DataRepo 'data') }
+        $script:Data = @{ 'data-one' = (New-DataRepo 'data') }
         $script:DriftFile = Join-Path $script:Dir 'drift.json'
         $script:Mode.Clear(); Clear-Call
         Set-Drift
@@ -205,7 +205,7 @@ Describe 'shared-folder-alerts.ps1' -Tag 'devops' {
     }
 
     It 'names the oldest unsaved file, and leaves Python cache files out' {
-        $root = $script:Data['ai-triad-data']
+        $root = $script:Data['data-one']
         $null = New-Item -ItemType Directory -Path (Join-Path $root '__pycache__')
         $cache = Join-Path $root '__pycache__' 'x.cpython-312.pyc'
         Set-Content $cache 'cache'
@@ -220,17 +220,17 @@ Describe 'shared-folder-alerts.ps1' -Tag 'devops' {
     }
 
     It 'reports unsaved work older than a day in a data folder, and changes nothing there' {
-        $f = Join-Path $script:Data['ai-triad-data'] 'ingest @here.md'
+        $f = Join-Path $script:Data['data-one'] 'ingest @here.md'
         Set-Content $f 'unsaved'
         (Get-Item -LiteralPath $f).LastWriteTimeUtc = (Get-Date).ToUniversalTime().AddHours(-48)
         Invoke-Alerts | Should -Be 0 -Because $script:Output
-        (Get-Call)[0].body | Should -Match 'ai-triad-data: 1 uncommitted file\(s\), oldest 48 h'
+        (Get-Call)[0].body | Should -Match 'data-one: 1 uncommitted file\(s\), oldest 48 h'
         Test-Path -LiteralPath $f | Should -BeTrue
     }
 
     It 'reports a source it cannot read, never a clean result: <Name>' -ForEach @(
         @{ Name = 'no drift reading'; Break = { Set-Content -LiteralPath $script:DriftFile -Value '' }; Says = 'the drift check gave no reading' }
-        @{ Name = 'a data folder that is not there'; Break = { $script:Data = @{ 'ai-triad-sources' = (Join-Path $script:Root 'gone') } }; Says = 'ai-triad-sources: could not be checked' }
+        @{ Name = 'a data folder that is not there'; Break = { $script:Data = @{ 'data-two' = (Join-Path $script:Root 'gone') } }; Says = 'data-two: could not be checked' }
         @{ Name = 'a code folder that is not a repo'; Break = { $script:Repo = Join-Path $script:Root 'gone' }; Says = 'untracked files could not be listed' }
     ) {
         & $Break
