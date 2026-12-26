@@ -23,6 +23,11 @@ export interface CommandSpec {
   silenceMs: number;
   /** A command that takes its folder from a dialog; every other one works in the open pack. */
   choosesFolder?: true;
+  /**
+   * Changes nothing (t/3465): it runs beside another step on the same topic, is not work a restart would lose, and runs over
+   * the AI data folder too, which has no pack to open.
+   */
+  readOnly?: true;
   params: Record<string, Param>;
 }
 
@@ -47,7 +52,7 @@ export const COMMANDS: Record<TopicCommandName, CommandSpec> = {
   'Test-CampPersona': model({ SubTopic: text(200) }, 30 * MINUTE),
   'New-TopicPack': local({ Name: text(200) }, true),
   'Use-TopicPack': local({}, true),
-  'Get-TopicStatus': local({}),
+  'Get-TopicStatus': { ...local({ CheckIndex: flag }), readOnly: true },
   'Set-TopicIssue': local({
     Issue: text(), TopicId: text(64), DomainPhrase: text(200), ScopeIn: texts, ScopeOut: texts, CoreProposition: text(), Tension: texts, BudgetUsd: { type: 'money' },
   }),
@@ -56,7 +61,7 @@ export const COMMANDS: Record<TopicCommandName, CommandSpec> = {
   'Set-CampPersona': local({ Camp: camp, Persona: { type: 'object' } }),
   'Save-TopicDraft': local({ Stage: { type: 'integer', min: 1, max: 9 }, Draft: { type: 'object' }, DraftUpdatedAt: text(64) }),
   'Resolve-TopicFlag': local({ Kind: text(32), Id: text(200), Camp: camp }),
-  'Get-TopicCoverage': local({}),
+  'Get-TopicCoverage': { ...local({}), readOnly: true },
   'Test-TopicPack': local({}),
 };
 
@@ -76,6 +81,8 @@ function fits(spec: Param, v: unknown): boolean {
     case 'switch': return typeof v === 'boolean';
   }
 }
+
+export const isReadOnly = (command: string): boolean => Object.hasOwn(COMMANDS, command) && COMMANDS[command as TopicCommandName].readOnly === true;
 
 export type Checked = { ok: true; spec: CommandSpec; params: Record<string, unknown> } | { ok: false; problem: string };
 
