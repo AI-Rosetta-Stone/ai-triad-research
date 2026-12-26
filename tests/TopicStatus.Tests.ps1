@@ -110,6 +110,17 @@ Describe 'Get-TopicStatus and Get-TopicCoverage (t/3181)' -Tag 'topic' {
             (Get-TopicStatus -Path $data 3>$null).Measures.Documents | Should -Be 3
             # The configured context is cached and reused: a second call must not fail on it.
             (Get-TopicStatus -Path $data -ErrorAction Stop 3>$null).Measures.Documents | Should -Be 3
+            # A relative path is read from the PowerShell location, not the process's folder (t/3468).
+            $oldDirectory = [Environment]::CurrentDirectory
+            [Environment]::CurrentDirectory = $sources
+            Push-Location -LiteralPath (Split-Path -Parent $data)
+            try {
+                $relative = Join-Path '.' (Split-Path -Leaf $data)
+                (Get-TopicStatus -Path $relative 3>$null).Measures.Documents | Should -Be 3
+                (Get-TopicCoverage -Path $relative 3>$null) | Should -Not -BeNullOrEmpty
+                { Get-TopicStatus -Path './no-such-topic' } | Should -Throw '*does not exist*'
+            }
+            finally { Pop-Location; [Environment]::CurrentDirectory = $oldDirectory }
             # Another folder is not the configured data root: it keeps its own (empty) count.
             (Get-TopicStatus -Path $script:Pack 3>$null).Measures.Documents | Should -Be 3
         }
@@ -117,6 +128,31 @@ Describe 'Get-TopicStatus and Get-TopicCoverage (t/3181)' -Tag 'topic' {
             $env:AI_TRIAD_DATA_ROOT = $oldData; $env:AI_TRIAD_SOURCES_ROOT = $oldSources
             & (Get-Module AITriad) { Initialize-DataConfig; $script:TopicContextCache = @{}; $script:TopicManifestReadCache = @{} }
         }
+    }
+
+    It 'says the next step with the screens'' words and the camps'' and sub-topics'' names (t/3472)' {
+        $root = Join-Path $TestDrive 'next-step-words'
+        $null = New-Item -ItemType Directory -Force -Path (Join-Path $root 'setup')
+        '{ "subtopics": [ { "id": "st-1", "label": "Storage" } ] }' | Set-Content -LiteralPath (Join-Path $root 'setup' 'subtopics.json')
+        $r = & (Get-Module RosettaStone) {
+            param($root)
+            $context = [pscustomobject]@{ PackRoot = $root; Flow = $null; Manifest = @{ camps = @(@{ key = 'bld'; label = 'Grid builders' }); topic = @{ subtopics = @() } } }
+            $thresholds = @{ minDocumentsPerCamp = 0 }
+            $summary = [pscustomobject]@{ AwaitingReview = 0; DocumentsByCamp = @{}; ThinCells = @([pscustomobject]@{ Camp = 'bld'; Subtopic = 'st-1'; Documents = 1 }); Imbalance = $null; ReadyToDebate = $false }
+            (Get-TopicNextAction -Context $context -Summary $summary -Thresholds $thresholds).reason
+            $summary.ThinCells = @(); $summary.Imbalance = [pscustomobject]@{ Category = 'Beliefs'; SmallestCamp = 'bld'; Minimum = 2; Maximum = 9 }
+            (Get-TopicNextAction -Context $context -Summary $summary -Thresholds $thresholds).reason
+            $summary.AwaitingReview = 1
+            (Get-TopicNextAction -Context $context -Summary $summary -Thresholds $thresholds).reason
+            $context.Flow = @{ stages = @{} }
+            (Get-TopicNextAction -Context $context -Summary $summary -Thresholds $thresholds).reason
+        } $root
+        $r | Should -Be @(
+            'Find documents for Grid builders on Storage: it has only 1 document.'
+            'Add beliefs for Grid builders: only 2, where the largest perspective has 9.'
+            'Review the 1 item waiting for a decision.'
+            'Step 1 is not approved yet.'
+        )
     }
 
     It 'returns the setup contract and separates evidence states from unindexed nodes' {
