@@ -22,6 +22,21 @@ describe('figure check on an app turn (t/3398)', () => {
     expect(entry.unsupported_figures?.map((f) => f.text)).toEqual([expect.stringContaining('37')]);
   });
 
+  it('drops the first version\'s figures when the lookahead step rewrites the turn', () => {
+    let debate = {
+      id: 'd', topic: { original: 'A toll', final: 'A toll' }, source_content: '',
+      transcript: [{ id: 'e1', type: 'statement', speaker: 'skeptic', content: 'It cut traffic by 37%.' }],
+    } as unknown as DebateSession;
+    const get = () => ({ activeDebate: debate });
+    const set = (partial: { activeDebate: DebateSession }) => { debate = partial.activeDebate; };
+    recordDiagnostic(get, set, 'e1', { raw_response: 'It cut traffic by 37%.' });
+    expect(debate.diagnostics!.entries.e1.figures_found).toBe(1);
+    debate = { ...debate, transcript: [{ ...debate.transcript[0], content: 'It cut traffic by 52%.', metadata: { lookahead_regenerated: true } }] };
+    recordDiagnostic(get, set, 'e1', { lookahead: { stage: 'lookahead' } as never });
+    expect(debate.diagnostics!.entries.e1).not.toHaveProperty('figures_found');
+    expect(debate.diagnostics!.entries.e1).not.toHaveProperty('unsupported_figures');
+  });
+
   it('records nothing on what a person typed', () => {
     expect(record('user', 'statement', 'Traffic fell 37%.').figures_found).toBeUndefined();
   });

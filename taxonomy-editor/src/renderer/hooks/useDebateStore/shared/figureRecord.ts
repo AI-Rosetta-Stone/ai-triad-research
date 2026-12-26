@@ -24,12 +24,20 @@ function givenTexts(debate: DebateSession, entries: Record<string, EntryDiagnost
     .filter((text): text is string => !!text);
 }
 
-/** Writes `figures_found` and `unsupported_figures` onto `entries[entryId]` when `data` records a debater's turn (it carries the model's reply). */
+/** Writes `figures_found` and `unsupported_figures` onto `entries[entryId]` when `data` records a debater's turn (it carries the model's reply).
+ *  A turn the lookahead step rewrote gets neither: the rewrite runs the pipeline again and retrieves evidence that is not saved, so a
+ *  figure from it would be listed as unsupported, and the first version's numbers describe text the turn no longer has. */
 export function recordFigureCheck(debate: DebateSession, entries: Record<string, EntryDiagnostics>, entryId: string, data: Partial<EntryDiagnostics>): void {
-  if (data.raw_response === undefined) return;
+  if (data.raw_response === undefined && data.lookahead === undefined) return;
   try {
     const turn = debate.transcript.find((e) => e.id === entryId);
     if (!turn || turn.speaker === 'user' || (turn.type !== 'opening' && turn.type !== 'statement')) return;
+    if ((turn.metadata as { lookahead_regenerated?: boolean } | undefined)?.lookahead_regenerated) {
+      delete entries[entryId].figures_found;
+      delete entries[entryId].unsupported_figures;
+      return;
+    }
+    if (data.raw_response === undefined) return;
     const { found, unsupported } = checkFigures(turn.content, givenTexts(debate, entries, entryId));
     entries[entryId] = { ...entries[entryId], figures_found: found, unsupported_figures: unsupported };
     if (unsupported.length === 0) return;
