@@ -10,8 +10,9 @@ import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import { campFile } from '../../hooks/useTaxonomyStore/campFiles';
 import type { TabId } from '../../types/taxonomy';
 import { useSourceMarks, type SourceMarks } from './useSourceMarks';
+import { CampGlyph } from '../shared/CampGlyph';
 import { CITED_LABEL, NO_SOURCE_LABEL } from './SourceMark';
-import { unsourcedCsv, unsourcedRows, type Level, type UnsourcedRow } from './unsourcedRows';
+import { kindName, unsourcedCsv, unsourcedRows, type Level, type UnsourcedRow } from './unsourcedRows';
 import './UnsourcedNodesPage.css';
 
 type Tab = 'all' | Level;
@@ -33,10 +34,12 @@ function download(rows: readonly UnsourcedRow[]): void {
   URL.revokeObjectURL(url);
 }
 
+const counted = (n: number, unit: string): string => `${n} ${n === 1 ? unit : `${unit}s`}`;
+
 /** The column that fits the tab: documents cited, or debates that used the node. */
 function lastColumn(tab: Tab): { head: string; value: (r: UnsourcedRow) => string | number } {
-  if (tab === 'cited') return { head: 'Documents cited', value: (r) => r.documents };
-  if (tab === 'none') return { head: 'Debates that used it', value: (r) => r.debates };
+  if (tab === 'cited') return { head: 'Documents cited', value: (r) => counted(r.documents, 'document') };
+  if (tab === 'none') return { head: 'Debates that used it', value: (r) => counted(r.debates, 'debate') };
   return { head: 'State', value: (r) => (r.level === 'cited' ? CITED_LABEL : NO_SOURCE_LABEL) };
 }
 
@@ -51,8 +54,8 @@ function RowTable({ rows, tab }: { rows: readonly UnsourcedRow[]; tab: Tab }) {
         {rows.map((r) => (
           <tr key={r.id}>
             <td><button type="button" className="unsourced-node" onClick={() => open(r.campKey as TabId, r.id)}>{r.label}</button></td>
-            <td><span className="unsourced-camp" data-camp={r.campPrefix}>{r.camp}</span></td>
-            <td>{r.kind}</td>
+            <td><span className="unsourced-camp" data-camp={r.campPrefix}><CampGlyph camp={r.campKey} size={14} /> {r.camp}</span></td>
+            <td>{kindName(r.kind)}</td>
             <td>{column.value(r)}</td>
           </tr>
         ))}

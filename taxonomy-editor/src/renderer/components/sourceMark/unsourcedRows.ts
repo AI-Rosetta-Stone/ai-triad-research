@@ -40,6 +40,9 @@ export function unsourcedRows(marks: SourceMarks, camps: readonly CampNodes[]): 
   }));
 }
 
+/** A node's category is stored in the plural ('Beliefs'); one node is one of them. */
+export const kindName = (category: string): string => category.replace(/s$/, '');
+
 /** A cell that a spreadsheet reads as text: quoted, and never starting a formula. */
 function cell(value: string | number): string {
   const text = String(value);
@@ -48,6 +51,6 @@ function cell(value: string | number): string {
 
 export function unsourcedCsv(rows: readonly UnsourcedRow[]): string {
   const header = ['Node id', 'Node', 'Perspective', 'Kind', 'State', 'Documents cited', 'Debates that used it'];
-  const body = rows.map((r) => [r.id, r.label, r.camp, r.kind, r.level === 'cited' ? CITED_LABEL : NO_SOURCE_LABEL, r.documents, r.debates]);
+  const body = rows.map((r) => [r.id, r.label, r.camp, kindName(r.kind), r.level === 'cited' ? CITED_LABEL : NO_SOURCE_LABEL, r.documents, r.debates]);
   return [header, ...body].map((line) => line.map(cell).join(',')).join('\r\n');
 }
