@@ -58,14 +58,42 @@
 .topic-status button { margin-right: 8px; }
 .topic-status--warning, .topic-status--error { border-color: var(--warning-border); }
 .topic-status-budget { display: block; margin-bottom: 8px; }
+.topic-stepper-head, .topic-label-short { display: none; }
 @media (max-width: 900px) {
   .topic-setup { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; }
-  .topic-stepper { border-right: 0; border-bottom: 1px solid var(--border-color); }
+  .topic-stepper { border-right: 0; border-bottom: 1px solid var(--border-color); max-height: 60vh; }
+  .topic-stepper-head { display: flex; align-items: center; gap: 12px; }
+  .topic-stepper-head progress { flex: 1; }
+  .topic-stepper .topic-stepper-head button { width: auto; flex-shrink: 0; }
+  .topic-stepper ol, .topic-stepper > .topic-spent, .topic-stepper > progress { display: none; }
+  .topic-stepper--all ol, .topic-stepper--all > .topic-spent, .topic-stepper--all > progress { display: block; }
   .topic-setup-next span { display: none; } /* narrow: the two buttons only (spec 3.1) */
   .topic-setup-footer button { min-height: 44px; }
 }
+@media (max-width: 480px) {
+  .topic-label-long { display: none; }
+  .topic-label-short { display: inline; }
+}
+.topic-purpose.topic-purpose--action { color: var(--text-primary); font-size: 1rem; }
 .topic-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .topic-field { display: block; margin: 12px 0; }
+/* t/3408: the app's field look. The browser's own is small, in another font, and grey in dark themes. */
+.topic-setup :is(input:not([type='checkbox']):not([type='radio']), textarea, select) {
+  font: inherit;
+  font-size: var(--text-sm);
+  color: var(--text-primary);
+  background: var(--bg-primary);
+  border: 1px solid var(--input-border);
+  border-radius: var(--radius-md);
+  padding: 6px 8px;
+}
+.topic-field > :is(input, textarea, select) { margin-top: 4px; }
+.topic-field > select { display: block; max-width: 100%; }
+.topic-field > input[type='number'] { margin-left: 6px; width: 8em; }
+.topic-setup-main h3, .topic-setup-main h4 { margin: 20px 0 8px; }
+.topic-contrast { margin-bottom: 16px; }
+.topic-setup fieldset { padding: 8px 12px 10px; }
+.topic-setup legend { padding: 0 4px; }
 .topic-field textarea, .topic-field input:not([type='number']) { display: block; width: 100%; box-sizing: border-box; }
 .topic-card { border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 8px 12px; margin: 8px 0; }
 .topic-checks, .topic-subtopics { list-style: none; margin: 0; padding: 0; }
@@ -92,14 +120,17 @@
 
 /* t/3341: the card Home shows while a topic is in setup, above the usual page. The pane that holds Home is a row. */
 .topic-setup-host { display: flex; flex: 1; flex-direction: column; min-width: 0; height: 100%; }
-.topic-setup-host-page { flex: 1; min-height: 0; }
 .topic-setup-resume {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 12px 16px;
-  border-bottom: 1px solid var(--border-color);
+  margin: auto;
+  max-width: 420px;
+  padding: 24px;
+  text-align: center;
+  color: var(--text-primary);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
   background: var(--bg-secondary);
 }
+.topic-setup-resume button { margin-top: 12px; }
+.topic-camps + p { margin-top: 12px; }
+@media (max-width: 480px) { .topic-setup-resume { margin: auto 16px; } }
+.topic-setup-resume h1 { margin: 0 0 8px; font-size: 1.4rem; }

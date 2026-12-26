@@ -86,10 +86,27 @@ function recordLifecycle(id: string, message: string, data?: Record<string, unkn
   getGlobalRecorder()?.record({ type: 'lifecycle', component: 'debate-store', level: 'info', debate_id: id, message, ...(data ? { data } : {}) });
 }
 
-/** What the 100ms timer after an interrupted-turn recovery does: skip a socratic debate (user-driven), resume an editable idle debate through crossRespond, or record why it did not. */
+/** True when the session names a model that lives on an Ollama server (`ollama:<server>:<name>`). */
+function usesServerOllamaModel(session: DebateSession): boolean {
+  return [session.debate_model, ...Object.values(session.speaker_models ?? {}), ...Object.values(session.stage_models ?? {})].some((m) => m?.startsWith('ollama:'));
+}
+
+/** t/3428: list the Ollama server's models before a loaded session calls one. Does nothing for any other session. */
+export async function ensureSessionModels(session: DebateSession): Promise<void> {
+  if (!usesServerOllamaModel(session)) return;
+  try {
+    const { registerSavedOllamaModels } = await import('../../useAvailableModels');
+    await registerSavedOllamaModels();
+  } catch (err) {
+    getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-store', level: 'warn', debate_id: session.id, message: 'Could not list the Ollama models of a loaded debate', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
+  }
+}
+
+/** What the 100ms timer after an interrupted-turn recovery does: finish the openings if it was interrupted in them (t/3428), else skip a socratic debate (user-driven), resume an editable idle debate through crossRespond, or record why it did not. */
 function autoResumeInterruptedTurn(get: StoreGet, set: StoreSet, id: string, resumeSpeaker: SpeakerId, speakerLabel: string): void {
   const s = get();
-  if (s.activeDebate?.protocol_id === 'socratic') {
+  const inOpenings = s.activeDebate?.phase === 'opening';
+  if (!inOpenings && s.activeDebate?.protocol_id === 'socratic') {
     // Socratic is user-driven (ask/probe/summarize) with a single AI debater; crossRespond requires >=2 AI debaters and would bail with a
     // "Need at least 2 AI debaters" error toast. The interrupted_turn field is already cleared, so there is nothing to auto-resume. (t/2539)
     recordLifecycle(id, 'Interrupted-turn auto-resume skipped for socratic protocol');
@@ -100,6 +117,11 @@ function autoResumeInterruptedTurn(get: StoreGet, set: StoreSet, id: string, res
     return;
   }
   recordLifecycle(id, 'Auto-resuming after interrupted turn recovery');
+  if (inOpenings) {
+    // Delivered openings are skipped, and the run owns the generating indicator.
+    void s.runOpeningStatements('loadDebate:interrupted_turn');
+    return;
+  }
   // Engage the generating indicator up front so Continue is disabled during crossRespond's ramp-up; crossRespond owns the flag from here and clears it (t/1656).
   set({ debateGenerating: resumeSpeaker, debateActivity: `${speakerLabel} is resuming…`, debateStepStartedAt: Date.now() });
   void s.crossRespond().finally(() => {
@@ -130,5 +152,6 @@ export function recoverInterruptedTurn(get: StoreGet, set: StoreSet, session: De
     set({ activeDebate: cleaned as DebateSession });
   }
   void get().saveDebate('loadDebate:interrupted_turn_recovery');
-  setTimeout(() => autoResumeInterruptedTurn(get, set, id, resumeSpeaker, speakerLabel), 100);
+  const resume = (): void => autoResumeInterruptedTurn(get, set, id, resumeSpeaker, speakerLabel);
+  setTimeout(() => { if (usesServerOllamaModel(session)) void ensureSessionModels(session).then(resume); else resume(); }, 100);
 }
