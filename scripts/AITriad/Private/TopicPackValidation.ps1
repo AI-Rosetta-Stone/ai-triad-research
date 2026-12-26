@@ -104,7 +104,7 @@ function Get-TopicQuotedSourceFinding {
             Add-TopicPackFinding $Findings 'quote_limit_unverifiable' $relative "sources/$id/snapshot.md is missing, so the quoted words of '$id' cannot be counted against the limit. Restore it, or leave the document out."
             continue
         }
-        $text = [string](Get-Content -Raw -LiteralPath $snapshot) -replace "`r`n", "`n"
+        $text = (Read-SnapshotForModel -Path $snapshot -CallerName 'Test-TopicPack') -replace "`r`n", "`n"   # the text the summarizer quoted from
         $limit = [Math]::Min($Cap, [int][Math]::Floor($Share * [regex]::Matches($text, '\S+').Count))
         $words = Measure-TopicCopiedWord -Text $text -Quotes $quotes
         if ($words -gt $limit) {
