@@ -18,6 +18,8 @@ BeforeAll {
         New-Item -ItemType Directory -Path $dir -Force | Out-Null
         # A stub of the drift check the real script runs from the worktree: a fixed "ok" verdict that is not a new state.
         Set-Content -LiteralPath (Join-Path $dir 'check-shared-checkout-drift.mjs') -Value 'console.log(JSON.stringify({ verdict: "ok", isNewState: false, behind: 0, ahead: 0, reasons: [] }));'
+        # t/3531: a stub of the alert script the wrapper runs next; it says what it was given, and fails when the drift log's folder holds alerts.fail.
+        Set-Content -LiteralPath (Join-Path $dir 'shared-folder-alerts.ps1') -Value 'param($Repo, $DriftJson, [switch]$Live) "got live=$Live verdict=$((Get-Content -Raw $DriftJson | ConvertFrom-Json).verdict)"; if (Test-Path (Join-Path (Split-Path $DriftJson) ''alerts.fail'')) { exit 1 }'
         Invoke-Git $repo @('add', '-A'); Invoke-Git $repo @('commit', '-q', '-m', 'base')
         Invoke-Git $repo @('remote', 'add', 'origin', $origin); Invoke-Git $repo @('push', '-q', 'origin', 'main'); Invoke-Git $repo @('fetch', '-q', 'origin')
         [pscustomobject]@{ Base = $base; Repo = $repo; Log = (Join-Path $base 'drift.log') }
@@ -53,7 +55,12 @@ Describe 'shared-checkout-drift.ps1 (t/1383)' {
         # second run: the worktree now EXISTS, so the top-level guard runs on a real worktree and must accept it (no false refusal from path spelling)
         $r2 = Invoke-Drift $script:T 'budget-report'
         $r2.Exit | Should -Be 0 -Because $r2.Out
-        ([regex]::Matches($r2.Log, 'verdict=ok')).Count | Should -Be 2
+        ([regex]::Matches($r2.Log, 'verdict=ok new=')).Count | Should -Be 2
+        $r2.Log | Should -Match 'alerts: got live=True verdict=ok' -Because 't/3531: the alert script runs from the worktree, live, with the drift reading'
+        Set-Content -LiteralPath (Join-Path $script:T.Base 'alerts.fail') -Value 'x'
+        $r3 = Invoke-Drift $script:T 'budget-report'
+        $r3.Exit | Should -Be 1 -Because $r3.Out
+        $r3.Log | Should -Match 'ERROR: shared-folder-alerts.ps1 failed \(exit 1\)'
         Test-Path (Join-Path $script:T.Repo '.worktrees/budget-report/.git') | Should -BeTrue
         # the shared repo's own HEAD was never moved: a worktree add and the worktree's checkout do not touch the main reflog
         & $script:Reflog $script:T | Should -Be $before
