@@ -132,17 +132,18 @@ function Invoke-SummaryPipeline {
     $WordCount = ($SnapshotText -split '\s+').Count
     $EstimatedTokens = [int]($SnapshotText.Length / 4)
 
-    # ── Stage 1: CHESS + RAG taxonomy selection ───────────────────────────────
-    $TaxonomyJson = Get-PipelineTaxonomyJson -TaxonomyJsonOverride $TaxonomyJsonOverride `
-        -FullTaxonomy:$FullTaxonomy -Metadata $Metadata -SnapshotText $SnapshotText `
-        -ApiKey $ApiKey -RagMaxTotal $RagMaxTotal -CrossEncoderRerank:$CrossEncoderRerank
-
     # t/3437: a new topic's reply names sentences; FIRE would rewrite them in the model's words, so it is refused.
+    # Read before Stage 1, so a document with nothing to quote stops before the first model call (t/3455).
     $Sentences = Get-SentenceSummaryContext -SnapshotText $SnapshotText -Title $(if ($Metadata -and $Metadata.PSObject.Properties['title']) { [string]$Metadata.title })
     if ($Sentences -and ($IterativeExtraction -or $AutoFire)) {
         Write-Warning "WARN: ${DocId}: iterative extraction is not available on this topic (it rewrites claims in the model's words); running one extraction."
         $IterativeExtraction = $false; $AutoFire = $false
     }
+
+    # ── Stage 1: CHESS + RAG taxonomy selection ───────────────────────────────
+    $TaxonomyJson = Get-PipelineTaxonomyJson -TaxonomyJsonOverride $TaxonomyJsonOverride `
+        -FullTaxonomy:$FullTaxonomy -Metadata $Metadata -SnapshotText $SnapshotText `
+        -ApiKey $ApiKey -RagMaxTotal $RagMaxTotal -CrossEncoderRerank:$CrossEncoderRerank
 
     # ── Stage 2: AutoFire Stage 1 — pre-extraction sniff (always runs) ───────
     if (-not $IterativeExtraction -and -not $Sentences) {
