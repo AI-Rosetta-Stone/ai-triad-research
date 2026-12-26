@@ -10,6 +10,7 @@ import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import type { TopicCommandRequest, TopicProgressEvent } from '../../shared/topicSetupContract.js';
 import { internalFailure, type TopicSetupRunner } from '../topicSetup/runner.js';
 import { findPwsh } from '../topicSetup/psEnv.js';
+import { isSetupSourceOnly } from '../topicSetup/sourceOnly.js';
 import { isReadOnly } from '../topicSetup/commandTable.js';
 import { stageRunning } from '../topicSetup/stageLocks.js';
 
@@ -71,6 +72,10 @@ export function registerTopicSetupHandlers(runner?: Promise<TopicSetupRunner>, o
   trustedHandle('topic-setup-read-scope', async () => (await chosen).readScope()); // t/3332
   trustedHandle('topic-setup-read-subtopics', async () => (await chosen).readSubtopics()); // t/3332
   trustedHandle('topic-setup-read-camps', async () => (await chosen).readCamps()); // t/3341
+  trustedHandle('topic-setup-read-seeds', async () => (await chosen).readSeeds()); // t/3475
+  trustedHandle('topic-setup-read-voices', async () => (await chosen).readVoices()); // t/3475
+  trustedHandle('topic-setup-read-test-debate', async () => (await chosen).readTestDebate()); // t/3475
+  trustedHandle('topic-setup-source-only', () => isSetupSourceOnly()); // t/3469
   trustedHandle('topic-setup-powershell-present', () => findPwsh() !== null); // t/3456
   return chosen;
 }

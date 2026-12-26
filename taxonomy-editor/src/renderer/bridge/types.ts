@@ -775,6 +775,10 @@ export interface AppAPI {
   readTopicSetupScope: () => Promise<import('../../shared/topicSetupContract.js').TopicScopeRead>;
   readTopicSetupSubtopics: () => Promise<import('../../shared/topicSetupContract.js').TopicSubtopicsRead>;
   readTopicSetupCamps: () => Promise<import('../../shared/topicSetupContract.js').TopicCampsRead>;
+  isTopicSetupSourceOnly: () => Promise<boolean>; // t/3469
+  readTopicSetupSeeds: () => Promise<import('../../shared/topicSetupContract.js').TopicSeedsRead>;
+  readTopicSetupVoices: () => Promise<import('../../shared/topicSetupContract.js').TopicVoicesRead>;
+  readTopicSetupTestDebate: () => Promise<import('../../shared/topicSetupContract.js').TopicTestDebateRead>;
   /** t/3456: whether PowerShell 7, which runs the setup commands, is on this machine. The web answers false. */
   isPowerShellAvailable: () => Promise<boolean>;
   onTopicCommandProgress: (callback: (message: import('../../shared/topicSetupContract.js').TopicProgressMessage) => void) => () => void;

@@ -30,6 +30,8 @@ import { groupVisibleEdges } from './organizationEdgeGroups';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import { useCampColor } from '../shared/campOptions';
 import { keptPolicyMap } from '../../utils/policyRegistry';
+import { isBuiltinTopic } from '@lib/debate/seatInfo';
+import { useTopic } from '../../topic/TopicProvider';
 
 const INITIALS_PALETTE = [
   '#6366f1', '#ec4899', '#f59e0b', '#10b981', '#3b82f6',
@@ -410,6 +412,8 @@ export function OrganizationDetail({ org, onSelectOrg }: { org: Organization; on
     return map;
   }, [org.external_links]);
 
+  const isAiTopic = isBuiltinTopic(useTopic());
+
   return (
     <div className="org-detail">
       {/* Header */}
@@ -423,11 +427,13 @@ export function OrganizationDetail({ org, onSelectOrg }: { org: Organization; on
         </div>
       )}
 
-      {/* POV Alignment */}
-      <div>
-        <h3 className="od-section-h3-md">Perspective Alignment</h3>
-        <PovAlignmentBar alignment={org.pov_alignment} />
-      </div>
+      {/* POV Alignment: recorded against the AI camps only (t/3349) */}
+      {isAiTopic && (
+        <div>
+          <h3 className="od-section-h3-md">Perspective Alignment</h3>
+          <PovAlignmentBar alignment={org.pov_alignment} />
+        </div>
+      )}
 
       {/* Topic Engagement */}
       <TopicEngagementSection org={org} />

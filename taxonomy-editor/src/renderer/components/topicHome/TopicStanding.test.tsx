@@ -125,10 +125,11 @@ describe('TopicStanding (t/3195)', () => {
   });
 
   it.each([
-    [{ command: 'Approve-StageDraft', stage: 4, reason: 'Continue stage 4: it is not approved yet.' }, 'Step 4: Starting points', 'Step 4 is not approved yet.'],
-    [{ command: 'Approve-TaxonomyProposal', stage: 6, reason: 'Three items wait.' }, 'Review what is waiting', 'Three items wait.'],
-    [{ command: 'Get-IngestionPriority', stage: 7, reason: 'Continue stage 7: it is not approved yet.' }, 'Review the perspectives', null],
+    [{ command: 'Approve-StageDraft', stage: 4, reason: 'Step 4 is not approved yet.' }, 'Step 4: Starting points', 'Step 4 is not approved yet.'],
+    [{ command: 'Approve-TaxonomyProposal', stage: 6, reason: 'Review the 3 items waiting for a decision.' }, 'Review what is waiting', 'Review the 3 items waiting for a decision.'],
+    [{ command: 'Get-IngestionPriority', stage: 7, reason: 'The perspectives have not been reviewed yet.' }, 'Review the perspectives', 'The perspectives have not been reviewed yet.'],
     [{ command: 'Show-TopicDebate', stage: 8, reason: 'No debate yet.' }, 'Debate the topic', 'No debate yet.'],
+    [{ command: 'Test-TopicSharing', stage: 9, reason: 'The topic has not been checked for sharing yet.' }, 'Check the topic for sharing', 'The topic has not been checked for sharing yet.'],
   ])('words the next step %#', async (nextAction, title, reason) => {
     bridge.runTopicCommand.mockImplementation(async ({ command }: { command: string }) => answer(command === 'Get-TopicStatus' ? { ...STATUS, nextAction } : []));
     render(<TopicStanding />);

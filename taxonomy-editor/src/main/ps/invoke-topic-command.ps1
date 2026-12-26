@@ -52,14 +52,16 @@ $Data = ConvertFrom-RequestElement $Document.RootElement
 # The main process has its own table; this is the second check. A name outside this set throws.
 [ValidateSet('Test-TopicIssue', 'Find-TopicSubtopic', 'Find-TopicCamp', 'New-TopicSeed', 'New-CampPersona', 'Test-CampPersona',
     'New-TopicPack', 'Use-TopicPack', 'Get-TopicStatus', 'Set-TopicIssue', 'Set-TopicSubtopic', 'Set-TopicCamp', 'Set-CampPersona',
-    'Save-TopicDraft', 'Resolve-TopicFlag', 'Get-TopicCoverage', 'Test-TopicPack')][string]$Command = $Data['command']
+    'Save-TopicDraft', 'Resolve-TopicFlag', 'Get-TopicCoverage', 'Test-TopicPack', 'Approve-TaxonomyProposal')][string]$Command = $Data['command']
 
 try {
     foreach ($Manifest in $Data['modules']) { Import-Module -Name $Manifest -Force -DisableNameChecking }
 
-    $Target = Get-Command -Name $Command -Module AITriad, RosettaStone -ErrorAction Ignore | Select-Object -First 1
+    # t/3477: with RosettaStone loaded alone, AITriad's status wrapper is not there; its command is. Only reads run so.
+    $Run = if ($Data['alone'] -and $Command -eq 'Get-TopicStatus') { 'Get-RSTopicStatus' } else { $Command }
+    $Target = Get-Command -Name $Run -Module AITriad, RosettaStone -ErrorAction Ignore | Select-Object -First 1
     $Opener = Get-Command -Name 'Use-TopicPack' -Module AITriad, RosettaStone -ErrorAction Ignore | Select-Object -First 1
-    if (-not $Target -or -not $Opener) {
+    if (-not $Target -or (-not $Opener -and -not $Data['alone'])) {
         Write-TopicRefusal $Command 'MissingTool' 'This copy of the app does not have the command for this step yet.' @('Update the app.')
         exit 0
     }

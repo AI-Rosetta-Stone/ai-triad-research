@@ -2,7 +2,8 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { screen } from '@testing-library/react';
+import { renderWithTopic } from '../../topic/testing';
 import userEvent from '@testing-library/user-event';
 
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record: vi.fn() }) }));
@@ -40,7 +41,7 @@ describe('OpEdGettingStarted (t/4562, t/4637)', () => {
   });
 
   it('renders the card with exactly 3 chips, each drawn from the 15-item pool (AC2)', () => {
-    render(<OpEdGettingStarted hasNoOpEds={false} onPickStarter={vi.fn()} />);
+    renderWithTopic(<OpEdGettingStarted hasNoOpEds={false} onPickStarter={vi.fn()} />);
     const buttons = screen.getAllByRole('button').filter(b => TEXTS.includes(b.textContent ?? ''));
     expect(buttons).toHaveLength(3);
     expect(new Set(buttons.map(b => b.textContent)).size).toBe(3);
@@ -49,7 +50,7 @@ describe('OpEdGettingStarted (t/4562, t/4637)', () => {
   it('calls onPickStarter with the clicked chip\'s topic (not its displayed text)', async () => {
     const onPickStarter = vi.fn();
     const user = userEvent.setup();
-    render(<OpEdGettingStarted hasNoOpEds={false} onPickStarter={onPickStarter} />);
+    renderWithTopic(<OpEdGettingStarted hasNoOpEds={false} onPickStarter={onPickStarter} />);
     const buttons = screen.getAllByRole('button').filter(b => TEXTS.includes(b.textContent ?? ''));
     await user.click(buttons[0]);
     const starter = OPED_STARTERS.find(s => s.text === buttons[0].textContent);
@@ -57,7 +58,7 @@ describe('OpEdGettingStarted (t/4562, t/4637)', () => {
   });
 
   it('shows the same 3 chips across a re-render of the same mount (no reshuffle)', () => {
-    const { rerender } = render(<OpEdGettingStarted hasNoOpEds={false} onPickStarter={vi.fn()} />);
+    const { rerender } = renderWithTopic(<OpEdGettingStarted hasNoOpEds={false} onPickStarter={vi.fn()} />);
     const firstLabels = screen.getAllByRole('button')
       .filter(b => TEXTS.includes(b.textContent ?? ''))
       .map(b => b.textContent);
@@ -70,7 +71,7 @@ describe('OpEdGettingStarted (t/4562, t/4637)', () => {
 
   it('the toggle collapses the body and remembers the dismissal, across a remount', async () => {
     const user = userEvent.setup();
-    const { unmount } = render(<OpEdGettingStarted hasNoOpEds={false} onPickStarter={vi.fn()} />);
+    const { unmount } = renderWithTopic(<OpEdGettingStarted hasNoOpEds={false} onPickStarter={vi.fn()} />);
     const toggle = screen.getByRole('button', { name: /Hide examples/ });
 
     await user.click(toggle);
@@ -78,7 +79,7 @@ describe('OpEdGettingStarted (t/4562, t/4637)', () => {
     expect(localStorage.getItem(DISMISSED_KEY)).toBe('1');
 
     unmount();
-    render(<OpEdGettingStarted hasNoOpEds={false} onPickStarter={vi.fn()} />);
+    renderWithTopic(<OpEdGettingStarted hasNoOpEds={false} onPickStarter={vi.fn()} />);
     expect(screen.getByRole('button', { name: /Show examples/ })).toHaveAttribute('aria-expanded', 'false');
   });
 });

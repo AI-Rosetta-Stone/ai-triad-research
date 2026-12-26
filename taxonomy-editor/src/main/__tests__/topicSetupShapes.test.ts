@@ -4,7 +4,7 @@
 // t/3465: what the page reads back from a status, and the folders the commands are told about.
 
 import { describe, it, expect } from 'vitest';
-import { COMMANDS } from '../topicSetup/commandTable.js';
+import { checkRequest, COMMANDS } from '../topicSetup/commandTable.js';
 import { baseEnv } from '../topicSetup/psEnv.js';
 
 describe('Get-TopicStatus result', () => {
@@ -17,6 +17,21 @@ describe('Get-TopicStatus result', () => {
 
   it('leaves anything that is not an object as it is', () => {
     expect(shape('text')).toBe('text');
+  });
+});
+
+describe('Approve-TaxonomyProposal', () => {
+  it('takes more choices than other lists, and only a seed file\'s bare name', () => {
+    const Decision = Array.from({ length: 60 }, (_, index) => ({ index, approve: true }));
+    expect(checkRequest('Approve-TaxonomyProposal', { File: 'seed-20260101-000000000.json', Decision })).toMatchObject({ ok: true });
+    for (const File of ['../seed-1.json', 'C:/x/seed-1.json', 'proposal-1.json']) {
+      expect(checkRequest('Approve-TaxonomyProposal', { File, Decision })).toMatchObject({ ok: false });
+    }
+  });
+
+  it('gives its result the contract\'s names', () => {
+    expect(COMMANDS['Approve-TaxonomyProposal'].shapeResult!({ Applied: 1, Failures: [{ Index: 2, Reason: 'title used' }] }))
+      .toEqual({ applied: 1, failures: [{ index: 2, reason: 'title used' }] });
   });
 });
 

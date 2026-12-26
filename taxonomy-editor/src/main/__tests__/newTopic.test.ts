@@ -17,10 +17,10 @@ const before = vi.hoisted(() => {
 });
 const H = vi.hoisted(() => ({
   handlers: new Map<string, (...a: unknown[]) => unknown>(),
-  userData: '', home: '', picked: '', relaunch: 0, risks: [] as string[], answer: 1,
+  userData: '', home: '', picked: '', relaunch: 0, risks: [] as string[], answer: 1, packaged: false,
 }));
 vi.mock('electron', () => ({
-  app: { getPath: (what: string) => (what === 'home' ? H.home : H.userData), relaunch: () => { H.relaunch += 1; }, quit: () => {} },
+  app: { get isPackaged() { return H.packaged; }, getPath: (what: string) => (what === 'home' ? H.home : H.userData), relaunch: () => { H.relaunch += 1; }, quit: () => {} },
   dialog: {
     showOpenDialog: () => Promise.resolve({ canceled: !H.picked, filePaths: H.picked ? [H.picked] : [] }),
     showMessageBox: () => Promise.resolve({ response: H.answer }),
@@ -129,6 +129,13 @@ describe('a place in OneDrive', () => {
 });
 
 describe('creating', () => {
+  it('makes nothing in a packaged copy, which says why (t/3469)', async () => {
+    H.packaged = true;
+    try {
+      expect(await call('topic-new-create', 'Water')).toEqual({ ok: false, reason: expect.stringContaining('source code') });
+      expect(H.relaunch).toBe(0);
+    } finally { H.packaged = false; }
+  });
   it('runs New-TopicPack in the app\'s own folder for the name, lists it and restarts onto it', async () => {
     expect(await call('topic-new-create', 'Energy policy')).toEqual({ ok: true });
     const { folder } = newTopicPlace(path.dirname(run.mock.calls[0][3] as string), 'Energy policy');

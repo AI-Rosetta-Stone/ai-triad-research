@@ -32,12 +32,11 @@ function Header({ status }: { status: Standing['status'] }) {
 function NextStep({ status }: { status: Standing['status'] }) {
   const next = status.nextAction;
   if (!next) return null;
-  const reason = nextReason(next.reason);
   return (
     <section className="standing-card standing-next" aria-labelledby="standing-next-title">
       <p className="standing-label">Next step</p>
       <h2 id="standing-next-title">{nextTitle(next)}</h2>
-      {reason && <p>{reason}</p>}
+      {next.reason && <p>{next.reason}</p>}
     </section>
   );
 }
@@ -47,15 +46,8 @@ function nextTitle({ command, stage }: { command: string; stage: unknown }): str
   if (command === 'Approve-TaxonomyProposal') return 'Review what is waiting';
   const step = SETUP_STEPS.find(s => s.stage === String(stage));
   if (step) return `Step ${step.stage}: ${step.name}`;
-  const later: Record<string, string> = { 6: 'Add documents', 7: 'Review the perspectives', 8: 'Debate the topic' };
+  const later: Record<string, string> = { 6: 'Add documents', 7: 'Review the perspectives', 8: 'Debate the topic', 9: 'Check the topic for sharing' };
   return later[String(stage)] ?? 'Keep the topic up to date';
-}
-
-/** The command's reason as written, except "not approved yet", which the title already half says. */
-function nextReason(reason: string): string | null {
-  const stage = /^Continue stage (\d+): it is not approved yet\.$/.exec(reason)?.[1];
-  if (!stage) return reason;
-  return SETUP_STEPS.some(s => s.stage === stage) ? `Step ${stage} is not approved yet.` : null;
 }
 
 function Measure({ label, value, note }: { label: string; value: string; note: string }) {

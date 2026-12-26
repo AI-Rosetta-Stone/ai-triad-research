@@ -9,6 +9,7 @@ import { api } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { TopicStanding } from '../topicHome/TopicStanding';
 import { NeedsPowerShell, usePowerShellMissing } from './powerShellMissing';
+import { SourceOnlyNotice, useSetupSourceOnly } from './sourceOnly';
 import { currentStage, SETUP_STEPS } from './setupSteps';
 import type { SetupFlow } from './setupTypes';
 import { readSetupFlow, TopicSetupView } from './TopicSetupView';
@@ -46,11 +47,12 @@ export function TopicSetupHome({ children }: { children: ReactNode }) {
 /** The usual page is about the AI topic, so none of it shows while another topic is being set up (t/3408). */
 function SetupCard({ step, onContinue }: { /** Null once a restart is all that is left. */ step: number | null; onContinue: () => void }) {
   const noPowerShell = usePowerShellMissing();
+  const sourceOnly = useSetupSourceOnly();
   return (
     <div className="topic-setup-host">
       <section className="topic-setup-resume" aria-label="Topic setup">
         <h1>Set up your topic</h1>
-        {step === null ? <p role="status">{RESTART}</p> : noPowerShell ? <NeedsPowerShell /> : (
+        {step === null ? <p role="status">{RESTART}</p> : sourceOnly ? <SourceOnlyNotice /> : noPowerShell ? <NeedsPowerShell /> : (
           <>
             <p>Step {step} of {SETUP_STEPS.length}: {SETUP_STEPS[step - 1]?.name}</p>
             <button type="button" className="btn btn-primary" onClick={onContinue}>Continue setup</button>

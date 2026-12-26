@@ -19,6 +19,7 @@ import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import type {
   TopicCampsRead, TopicSetupCamp, TopicCommandName, TopicCommandRequest, TopicErrorCode, TopicFlowRead, TopicScopeRead, TopicSubtopicsRead, TopicPlanOutcome, TopicProgressEvent, TopicStepResult,
 } from '../../shared/topicSetupContract.js';
+import { createSetupReads } from './setupReads.js';
 import { internalFailure, type TopicSetupRunner } from './runner.js';
 import { checkRequest, type CommandSpec } from './commandTable.js';
 import { baseEnv, findPwsh, keysForModels, type KeyDeps } from './psEnv.js';
@@ -160,6 +161,18 @@ export function createPsRunner(deps: PsRunnerDeps): PsRunner {
   }
 
   sweep(deps.runRoot);
+  const { seedPath, ...reads } = createSetupReads(pack);
+
+  /**
+   * What the run loads and opens. A read over a pack that keeps its own documents needs the small module alone (t/3477):
+   * the large one takes seconds to load, and the read is given the pack by path, so there is nothing to open.
+   */
+  function loading(run: Invocation): { modules: string[]; pack: string; alone: boolean } {
+    const alone = run.opensPack && run.spec.readOnly === true && fs.existsSync(path.join(run.folder, 'sources'));
+    return alone
+      ? { modules: deps.modules.filter((m) => path.basename(m) === 'RosettaStone.psd1'), pack: '', alone }
+      : { modules: deps.modules, pack: run.opensPack ? run.folder : '', alone };
+  }
 
   /** One process: the request file, the run, and the folder gone again whatever happened. */
   async function launch(run: Invocation, how: Launch): Promise<Answer> {
@@ -183,8 +196,7 @@ export function createPsRunner(deps: PsRunnerDeps): PsRunner {
       if (how.whatIf) params.WhatIf = true;
       else if (run.spec.callsModel) Object.assign(params, { ProgressJson: true, CancelFile: cancelFile });
       fs.writeFileSync(requestFile, JSON.stringify({
-        command: run.request.command, callsModel: run.spec.callsModel, modules: deps.modules,
-        pack: run.opensPack ? run.folder : '', params,
+        command: run.request.command, callsModel: run.spec.callsModel, ...loading(run), params,
       }), { encoding: 'utf8', mode: 0o600 });
       how.cancel?.addEventListener('abort', askToStop);
       let spawned: ChildProcess | undefined;
@@ -209,6 +221,14 @@ export function createPsRunner(deps: PsRunnerDeps): PsRunner {
     }
   }
 
+  /** The command's `File` becomes the `-Path` of that seed file in the open pack. */
+  function onSeedFile(request: TopicCommandRequest, spec: CommandSpec, pwsh: string, folder: string | null, params: Record<string, unknown>): Invocation | TopicStepResult {
+    const { File: name, ...rest } = params;
+    const file = typeof name === 'string' ? seedPath(name) : null;
+    if (!folder || !file) return failure(request, 'InvalidInput', 'That file of drafted ideas is not in the open topic.');
+    return { request, spec, pwsh, folder, opensPack: true, params: { ...rest, Path: path.join(folder, file) } };
+  }
+
   /** Checks the request and finds what it runs on. A closed dialog is a cancel. */
   async function prepare(request: TopicCommandRequest, chosenFolder?: string): Promise<Invocation | TopicStepResult> {
     const checked = checkRequest(request.command, request.params);
@@ -224,6 +244,7 @@ export function createPsRunner(deps: PsRunnerDeps): PsRunner {
       return folder ? { request, spec, pwsh, folder, opensPack: false, params: { ...params, Path: folder } } : cancelled(request);
     }
     const folder = pack();
+    if (spec.takesSeedFile) return onSeedFile(request, spec, pwsh, folder, params);
     // A status is asked for by path: opening a pack still in setup leaves no session topic for it to fall back on (t/3465).
     if (folder) return { request, spec, pwsh, folder, opensPack: true, params: spec.readOnly ? { ...params, Path: folder } : params };
     const ai = spec.readOnly ? deps.aiFolder?.() : null;
@@ -300,6 +321,8 @@ export function createPsRunner(deps: PsRunnerDeps): PsRunner {
     async readCamps(): Promise<TopicCampsRead> {
       return readApprovedCamps();
     },
+
+    ...reads,
 
     dispose() { for (const child of children) killTree(child); },
   };
