@@ -5,11 +5,14 @@
 
 import { ActionableError } from '../../debate/errors.js';
 import { getGlobalRecorder } from '../../flight-recorder/index.js';
+import { NEVER_RETRY } from '../retry.js';
 
 /** `server|model` pairs that refused a thinking setting, so later calls leave it off. In memory, per process. */
 export const cannotThink = new Set<string>();
 
 export const REFUSED_THINKING = /does not support thinking/i;
+/** A server from before `think` took a level answers 400 to `"low"`: Go's decode error, or its list of values. */
+export const REFUSED_THINK_LEVEL = /into Go struct field \S*think of type bool|invalid think value/i;
 /** `/v1` and `/api/chat` word a too-long prompt differently. */
 export const PROMPT_TOO_LONG = /prompt is longer than the context length|exceeds the available context size/i;
 
@@ -29,6 +32,7 @@ export function refuseTooLong(detail: string, nextSteps: string[]): never {
     problem: `The prompt is too long for the context window this Ollama server is using. ${detail.slice(0, 300)}`,
     location: 'ai-client.generateViaOllama',
     nextSteps,
+    code: NEVER_RETRY,
   });
 }
 
@@ -39,6 +43,7 @@ export function refuseThinkingOnly(apiModelId: string, maxTokens: number, comple
     problem: `${apiModelId} exhausted its token budget on reasoning (finish_reason: "length", max_tokens: ${maxTokens}, completion_tokens: ${completionTokens ?? 'unknown'}), producing 0 output chars. Reasoning preview: ${reasoning.slice(0, 150)}`,
     location: 'ai-client.generateViaOllama',
     nextSteps: ['If completion_tokens is well under max_tokens, the context window filled up: use a shorter prompt or a model with a larger window', 'Use a model that reasons less, or one without thinking', 'Retry the request'],
+    code: NEVER_RETRY,
   });
 }
 

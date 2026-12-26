@@ -6,9 +6,10 @@
 
 import { ActionableError } from '../../debate/errors.js';
 import { utf8ByteLength } from '../instrumentation.js';
+import { NEVER_RETRY } from '../retry.js';
 import type { FetchFn, GenerateOptions, ProviderCallDiagnostics, ProviderResult } from '../types.js';
 import { normalizeStopReason } from './stopReason.js';
-import { PROMPT_TOO_LONG, REFUSED_THINKING, cannotThink, refuseThinkingOnly, refuseTooLong, refuseRuntimeLimit, rememberCannotThink, warnOllama } from './ollamaShared.js';
+import { PROMPT_TOO_LONG, REFUSED_THINKING, REFUSED_THINK_LEVEL, cannotThink, refuseThinkingOnly, refuseTooLong, refuseRuntimeLimit, rememberCannotThink, warnOllama } from './ollamaShared.js';
 
 /** The longest the model may send nothing once it has started to answer. Reasoning text counts as sending. */
 export const OLLAMA_SILENCE_MS = 180_000;
@@ -22,6 +23,8 @@ const LEAST_ANSWER_ROOM = 1024;
 /** Deliberately low, so the token estimate errs high. */
 const CHARS_PER_TOKEN = 3.5;
 const PS_TIMEOUT_MS = 3000;
+/** The most a reply may send, framing and reasoning included (t/3445). A full 65536-token window is well under half. */
+export const OLLAMA_MAX_REPLY_BYTES = 32 * 1024 * 1024;
 const OUT_OF_MEMORY = /more system memory|out of memory|unable to allocate|failed to allocate|cudamalloc/i;
 
 export interface OllamaChatRequest {
@@ -37,7 +40,9 @@ export interface OllamaChatRequest {
 
 /** The largest window used so far for a `server|model`, so it never shrinks and forces a reload. */
 const usedWindow = new Map<string, number>();
-export function resetOllamaWindowMemo(): void { usedWindow.clear(); }
+/** `server|model` pairs that take `think` as true or false only. */
+const noThinkLevels = new Set<string>();
+export function resetOllamaChatMemo(): void { usedWindow.clear(); noThinkLevels.clear(); }
 
 interface ChatLine {
   model?: string;
@@ -71,7 +76,18 @@ function watch(firstMs: number, caller: AbortSignal | undefined): Watch {
   };
 }
 
-/** The reply's lines, one JSON object each. Stops reading as soon as `signal` aborts, whether or not fetch does. */
+function replyTooBig(): never {
+  throw new ActionableError({
+    goal: 'Generate text via Ollama',
+    problem: `The server sent more than ${OLLAMA_MAX_REPLY_BYTES / 1024 / 1024} MB without finishing its reply, so reading stopped`,
+    location: 'ai-client.generateViaOllama',
+    nextSteps: ['Check the server URL points at Ollama', 'Restart the Ollama server, then try again'],
+    code: NEVER_RETRY,
+  });
+}
+
+/** The reply's lines, one JSON object each. Stops reading as soon as `signal` aborts, whether or not fetch does, and
+ *  once the reply passes `OLLAMA_MAX_REPLY_BYTES`. */
 async function* lines(body: ReadableStream<Uint8Array>, signal: AbortSignal): AsyncGenerator<string> {
   const reader = body.getReader();
   const aborted = new Promise<never>((_resolve, reject) => {
@@ -81,9 +97,12 @@ async function* lines(body: ReadableStream<Uint8Array>, signal: AbortSignal): As
   aborted.catch(() => { /* observed by the race below; a reply that ends first leaves it unread */ });
   const decoder = new TextDecoder();
   let buffer = '';
+  let received = 0;
   try {
     for (;;) {
       const { done, value } = await Promise.race([reader.read(), aborted]);
+      received += value?.byteLength ?? 0;
+      if (received > OLLAMA_MAX_REPLY_BYTES) replyTooBig();
       buffer += done ? decoder.decode() : decoder.decode(value, { stream: true });
       const parts = buffer.split('\n');
       buffer = done ? '' : parts.pop()!;
@@ -131,6 +150,14 @@ function cutShort(model: string): never {
   });
 }
 
+/** A refusal's body, under the same size cap as a reply. */
+async function errorBody(response: Response, signal: AbortSignal): Promise<string> {
+  if (!response.body) return '';
+  const kept: string[] = [];
+  for await (const line of lines(response.body, signal)) kept.push(line);
+  return kept.join('\n');
+}
+
 async function send(fetchFn: FetchFn, base: string, body: Record<string, unknown> & { model: string }, opts: GenerateOptions): Promise<Outcome> {
   const requestBody = JSON.stringify(body);
   const guard = watch(opts.timeoutMs!, opts.signal);
@@ -139,7 +166,7 @@ async function send(fetchFn: FetchFn, base: string, body: Record<string, unknown
     const response = await fetchFn(`${base}/api/chat`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: requestBody, signal: guard.signal });
     const headersMs = performance.now() - t0;
     if (!response.ok) {
-      const bodyText = await response.text();
+      const bodyText = await errorBody(response, guard.signal);
       if (lacksChatApi(response.status, bodyText)) return { kind: 'missing' };
       return { kind: 'refused', status: response.status, message: errorText(bodyText) || bodyText.slice(0, 500) };
     }
@@ -188,8 +215,11 @@ async function loadedWindow(fetchFn: FetchFn, base: string, model: string): Prom
 
 const tooLongSteps = ['Choose a model with a larger context window', 'Shorten the input'];
 
+/** The largest window that may be asked for. */
+const largestWindow = (request: OllamaChatRequest): number => Math.min(OLLAMA_WINDOW_STEPS[1], request.modelMaxWindow ?? OLLAMA_WINDOW_STEPS[1]);
+
 function chooseWindow(request: OllamaChatRequest, promptTokens: number): number {
-  const cap = Math.min(OLLAMA_WINDOW_STEPS[1], request.modelMaxWindow ?? OLLAMA_WINDOW_STEPS[1]);
+  const cap = largestWindow(request);
   if (promptTokens + LEAST_ANSWER_ROOM > cap) refuseTooLong(`It is about ${promptTokens} tokens, and the most that can be asked for is ${cap}.`, tooLongSteps);
   const need = promptTokens + (request.thinks ? THINKING_ANSWER_ROOM : ANSWER_ROOM);
   const step = need <= OLLAMA_WINDOW_STEPS[0] ? OLLAMA_WINDOW_STEPS[0] : OLLAMA_WINDOW_STEPS[1];
@@ -202,14 +232,19 @@ function formatFor(opts: GenerateOptions): Record<string, unknown> {
   return opts.jsonMode ? { format: 'json' } : {};
 }
 
-/** Send once, and once more without a thinking setting if the model says it can't think. */
+/** Send once, and once more without a thinking setting if the server or the model refuses the one sent. */
 async function sendThinking(fetchFn: FetchFn, base: string, body: Record<string, unknown> & { model: string }, opts: GenerateOptions): Promise<Outcome> {
   const key = `${base}|${body.model}`;
-  if (cannotThink.has(key)) return send(fetchFn, base, body, opts);
   // `false` with a JSON shape, as `none` is on `/v1` (t/3431#3); `low` for free text.
-  const first = await send(fetchFn, base, { ...body, think: 'format' in body ? false : 'low' }, opts);
-  if (first.kind !== 'refused' || !REFUSED_THINKING.test(first.message)) return first;
-  rememberCannotThink(key, body.model);
+  const think = 'format' in body ? false : 'low';
+  if (cannotThink.has(key) || (think === 'low' && noThinkLevels.has(key))) return send(fetchFn, base, body, opts);
+  const first = await send(fetchFn, base, { ...body, think }, opts);
+  if (first.kind !== 'refused') return first;
+  if (REFUSED_THINKING.test(first.message)) rememberCannotThink(key, body.model);
+  else if (think === 'low' && REFUSED_THINK_LEVEL.test(first.message)) {
+    noThinkLevels.add(key);
+    warnOllama(`generateViaOllama: the server at ${base} takes no thinking level; sending ${body.model} none, now and for the rest of this process`, { model: body.model });
+  } else return first;
   return send(fetchFn, base, body, opts);
 }
 
@@ -221,6 +256,7 @@ function refused(request: OllamaChatRequest, window: number, status: number, mes
       problem: `The Ollama server does not have the memory to load ${request.model} with a context window of ${window} tokens. Server reply: ${message.slice(0, 300)}`,
       location: 'ai-client.generateViaOllama',
       nextSteps: ['Choose a smaller model', 'Free memory on the Ollama server, or run it on a machine with more'],
+      code: NEVER_RETRY,
     });
   }
   throw new ActionableError({
@@ -257,6 +293,23 @@ function toResult(request: OllamaChatRequest, window: number, promptEstimate: nu
   };
 }
 
+/** The window to ask for once more after a refusal, if another one might work. */
+function otherWindow(request: OllamaChatRequest, window: number, promptEstimate: number, outcome: Outcome): number | undefined {
+  if (outcome.kind !== 'refused') return undefined;
+  const [smaller] = OLLAMA_WINDOW_STEPS;
+  if (OUT_OF_MEMORY.test(outcome.message) && window > smaller && promptEstimate + LEAST_ANSWER_ROOM <= smaller) {
+    warnOllama(`generateViaOllama: the server could not load ${request.model} with a window of ${window}; trying ${smaller}`, { model: request.model, window });
+    return smaller;
+  }
+  // The estimate can be low, as it is for text with few characters a token.
+  const larger = largestWindow(request);
+  if (PROMPT_TOO_LONG.test(outcome.message) && window < larger) {
+    warnOllama(`generateViaOllama: the prompt did not fit ${request.model} with a window of ${window}; trying ${larger}`, { model: request.model, window });
+    return larger;
+  }
+  return undefined;
+}
+
 /** The answer from `/api/chat`, or null if the server has no such endpoint. */
 export async function generateViaOllamaChat(fetchFn: FetchFn, request: OllamaChatRequest, opts: GenerateOptions): Promise<ProviderResult | null> {
   const promptEstimate = Math.ceil(request.messages.reduce((n, m) => n + m.content.length, 0) / CHARS_PER_TOKEN);
@@ -276,10 +329,9 @@ export async function generateViaOllamaChat(fetchFn: FetchFn, request: OllamaCha
   }, opts);
 
   let outcome = await ask(window);
-  const smaller = OLLAMA_WINDOW_STEPS[0];
-  if (outcome.kind === 'refused' && OUT_OF_MEMORY.test(outcome.message) && window > smaller && promptEstimate + LEAST_ANSWER_ROOM <= smaller) {
-    warnOllama(`generateViaOllama: the server could not load ${request.model} with a window of ${window}; trying ${smaller}`, { model: request.model, window });
-    window = smaller;
+  const other = otherWindow(request, window, promptEstimate, outcome);
+  if (other !== undefined) {
+    window = other;
     outcome = await ask(window);
   }
   if (outcome.kind === 'missing') return null;

@@ -10,7 +10,7 @@ import { clearDynamicModels, registerDynamicModels } from '../registry.js';
 import { CLI_RETRY_CONFIG, withRetry } from '../retry.js';
 import type { FetchFn, GenerateOptions } from '../types.js';
 import { generateViaOllama, resetOllamaThinkingMemo } from './ollama.js';
-import { OLLAMA_SILENCE_MS } from './ollamaChat.js';
+import { OLLAMA_MAX_REPLY_BYTES, OLLAMA_SILENCE_MS } from './ollamaChat.js';
 
 const BASE = 'http://box:11434';
 
@@ -253,3 +253,75 @@ describe("Node's 300 s limit on a reply beginning (t/3439)", () => {
   });
 });
 
+
+describe('a reply that never ends (t/3445)', () => {
+  const chunk = 1024 * 1024;
+  const endless = (piece: string, status = 200): { fetchFn: FetchFn; read: () => number; cancelled: () => boolean } => {
+    let read = 0;
+    let cancelled = false;
+    const bytes = new TextEncoder().encode(piece);
+    const fetchFn = (async (url: string) => {
+      if (url.endsWith('/api/ps')) return new Response(JSON.stringify({ models: [] }));
+      return new Response(new ReadableStream<Uint8Array>({
+        pull: (controller) => { read += bytes.byteLength; controller.enqueue(bytes); },
+        cancel: () => { cancelled = true; },
+      }), { status });
+    }) as unknown as FetchFn;
+    return { fetchFn, read: () => read, cancelled: () => cancelled };
+  };
+  const stopsAtTheCap = async (piece: string, status?: number): Promise<void> => {
+    const server = endless(piece, status);
+    const attempts = vi.fn(() => call(server.fetchFn, { timeoutMs: 30_000 }));
+    const error = await failure(withRetry(attempts, CLI_RETRY_CONFIG, 'x'));
+    expect(error.problem).toMatch(/more than 32 MB/);
+    expect(attempts).toHaveBeenCalledTimes(1);
+    expect(server.cancelled()).toBe(true);
+    expect(server.read()).toBeLessThan(OLLAMA_MAX_REPLY_BYTES + 3 * chunk);
+  };
+
+  it('stops an endless line', () => stopsAtTheCap('x'.repeat(chunk)));
+  it('stops endless lines', () => stopsAtTheCap(`${JSON.stringify({ message: { content: 'x'.repeat(chunk) } })}\n`));
+  it('stops an endless error body', () => stopsAtTheCap('x'.repeat(chunk), 500));
+});
+
+describe('follow-ups (t/3432#13)', () => {
+  it('never retries a too-long refusal, even when its numbers read as 429 or 503', async () => {
+    reasoner(8192);
+    const attempts = vi.fn(() => call(server([answer]), {}, promptOf(42_900)));
+    const error = await failure(withRetry(attempts, CLI_RETRY_CONFIG, 'x'));
+    expect(error.problem).toContain('42900');
+    expect(attempts).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    'json: cannot unmarshal string into Go struct field ChatRequest.think of type bool',
+    'invalid think value: "low"',
+  ])('sends free text no level to a server that refuses one, and keeps `false` for a JSON shape: %s', async (message) => {
+    const fetchFn = server([refusal(400, message), answer, answer, answer]);
+    expect((await call(fetchFn)).text).toBe('ok');
+    await call(fetchFn);
+    await call(fetchFn, { jsonMode: true });
+    expect(sent.map((b) => b.think)).toEqual(['low', undefined, undefined, false]);
+  });
+
+  const tooLong = refusal(400, 'request (40000 tokens) exceeds the available context size (32768 tokens)');
+
+  it('tries 65536 once when the server says the prompt is too long at 32768, then stays there', async () => {
+    const fetchFn = server([tooLong, answer, answer]);
+    expect((await call(fetchFn)).text).toBe('ok');
+    await call(fetchFn);
+    expect(sent.map((b) => b.options.num_ctx)).toEqual([32_768, 65_536, 65_536]);
+  });
+
+  it('gives up if 65536 is too small as well', async () => {
+    const error = await failure(call(server([tooLong])));
+    expect(error.problem).toMatch(/too long/);
+    expect(sent.map((b) => b.options.num_ctx)).toEqual([32_768, 65_536]);
+  });
+
+  it("does not go past the model's maximum", async () => {
+    reasoner(32_768);
+    await failure(call(server([tooLong])));
+    expect(sent).toHaveLength(1);
+  });
+});

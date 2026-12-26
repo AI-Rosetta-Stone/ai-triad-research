@@ -10,7 +10,7 @@ import { normalizeStopReason } from './stopReason.js';
 import { getGlobalRecorder } from '../../flight-recorder/index.js';
 import { OLLAMA_DEFAULT_BASE_URL, normalizeOllamaBaseUrl } from '../ollamaUrl.js';
 import { getDynamicModels, type DynamicModelEntry } from '../registry.js';
-import { generateViaOllamaChat, resetOllamaWindowMemo } from './ollamaChat.js';
+import { generateViaOllamaChat, resetOllamaChatMemo } from './ollamaChat.js';
 import { PROMPT_TOO_LONG, REFUSED_THINKING, cannotThink, refuseRuntimeLimit, refuseThinkingOnly, refuseTooLong, rememberCannotThink, warnOllama } from './ollamaShared.js';
 
 export { OLLAMA_DEFAULT_BASE_URL, normalizeOllamaBaseUrl };
@@ -52,7 +52,7 @@ export const OLLAMA_FORMAT_REASONING_EFFORT = 'none';
 const withoutChatApi = new Set<string>();
 
 /** Test hook: forgets which models can't think, which windows were used and which servers lack `/api/chat`. */
-export function resetOllamaThinkingMemo(): void { cannotThink.clear(); withoutChatApi.clear(); resetOllamaWindowMemo(); }
+export function resetOllamaThinkingMemo(): void { cannotThink.clear(); withoutChatApi.clear(); resetOllamaChatMemo(); }
 
 /** The JSON shape the answer must take. `/v1/chat/completions` reads `response_format`; it ignores `format` (t/3431). */
 function responseFormatFor(opts: GenerateOptions): Record<string, unknown> {

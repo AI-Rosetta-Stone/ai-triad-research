@@ -133,6 +133,15 @@ export const SERVER_RETRY_CONFIG: RetryConfig = {
 // Apply this as a floor so we don't hammer the API with rapid retries.
 const RATE_LIMIT_MIN_DELAY_S = 120;
 
+/** An `ActionableError.code` for a refusal that trying again can't change, whatever numbers or words its text holds. */
+export const NEVER_RETRY = 'NEVER_RETRY';
+
+/** A refusal that is a decision, not a transient failure: a key-routing one (t/4105 SO cond 6), or one marked
+ *  `NEVER_RETRY`, whose text may hold a token count such as 42900 that would read as HTTP 429 (t/3432). */
+function isDecision(err: unknown): boolean {
+  return isKeyRoutingRefusal(err) || (err as { code?: unknown } | null)?.code === NEVER_RETRY;
+}
+
 export async function withRetry<T>(
   fn: () => Promise<T>,
   config: RetryConfig,
@@ -154,8 +163,7 @@ export async function withRetry<T>(
       // AbortError is non-retryable — rethrow immediately (t/2507).
       // Use name-check rather than instanceof so DOMException works in all environments.
       if ((err as { name?: unknown } | null)?.name === 'AbortError') throw err;
-      // A key-routing refusal is a decision, not a transient failure: never retry it (t/4105 SO cond 6).
-      if (isKeyRoutingRefusal(err)) throw err;
+      if (isDecision(err)) throw err;
       const msg = err instanceof Error ? err.message : String(err);
       const lower = msg.toLowerCase();
       if (lower.includes('error 401') || lower.includes('error 403') ||
