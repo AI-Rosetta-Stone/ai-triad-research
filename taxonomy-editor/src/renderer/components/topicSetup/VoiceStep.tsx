@@ -16,6 +16,18 @@ import { useVoiceStep } from './useVoiceStep';
 import { VoiceCard } from './VoiceCard';
 import type { SetupFlow, StageId } from './setupTypes';
 
+/** A camp with no voice is named, so it can't drop off the screen, and can be drafted on its own run. */
+function MissingVoices({ names, all, busy, onDraft }: { names: string[]; all: boolean; busy: boolean; onDraft: () => void }) {
+  if (!names.length) return null;
+  return (
+    <>
+      {!all && <p>No voice yet for {names.join(', ')}.</p>}
+      <button type="button" className="btn btn-primary" disabled={busy} onClick={onDraft}>{all ? 'Draft the voices' : 'Draft the missing voices'}</button>
+      <CostNote command="New-CampPersona" />
+    </>
+  );
+}
+
 export function VoiceStep({ flow, onOpenStep, onLeave, onOpenSettings, onSaved }: {
   flow: SetupFlow | null;
   onOpenStep: (stage: StageId) => void;
@@ -38,11 +50,8 @@ export function VoiceStep({ flow, onOpenStep, onLeave, onOpenSettings, onSaved }
       primary={{ label: approved ? 'Continue' : 'Continue (approve every voice first)', disabled: !approved || busy, onPress: () => step.leave(() => onSaved(true)) }}>
       <DraftFailure failure={store.failure} onLeaveAnyway={store.leaveAnyway} onStay={store.dismiss} />
       {step.problem && <p className="topic-status topic-status--error" role="alert">⚠ {step.problem}</p>}
-      {!step.loading && !step.problem && !step.drafted && !draft.running && (
-        <>
-          <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void step.suggest()}>Draft the voices</button>
-          <CostNote command="New-CampPersona" />
-        </>
+      {!step.loading && !step.problem && !draft.running && (
+        <MissingVoices names={step.camps.filter(c => !step.voiceOf(c)).map(campName)} all={!step.drafted} busy={busy} onDraft={() => void step.suggest()} />
       )}
       <StepStatusPanel running={draft.running} progress={draft.progress} result={draft.result} actions={actions} />
       <StepStatusPanel running={false} progress={{}} result={save.result} actions={actions} />

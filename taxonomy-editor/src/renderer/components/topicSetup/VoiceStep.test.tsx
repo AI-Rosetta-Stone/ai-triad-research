@@ -48,6 +48,14 @@ describe('VoiceStep (t/3194)', () => {
     expect(h.run.mock.calls[0][0]).toMatchObject({ command: 'Set-CampPersona', params: { Camp: 'builders', Persona: { anti_patterns: ['Shouts', 'Sneers'] } } });
   });
 
+  it('names a camp that has no voice yet and offers to draft it', async () => {
+    h.voices.mockResolvedValue({ state: 'ok', voices: [{ camp: 'builders', persona: null }, { camp: 'keepers', persona: null }] });
+    show();
+    expect(await screen.findByText('No voice yet for keepers.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Draft the missing voices' }));
+    await waitFor(() => expect(h.run.mock.calls[0][0]).toMatchObject({ command: 'New-CampPersona' }));
+  });
+
   it('will not approve a voice with a field left empty', async () => {
     show();
     fireEvent.change(await screen.findByLabelText('Signature'), { target: { value: ' ' } });
