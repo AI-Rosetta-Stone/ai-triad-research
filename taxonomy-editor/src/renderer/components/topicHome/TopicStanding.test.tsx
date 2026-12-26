@@ -10,13 +10,14 @@ vi.mock('@bridge', () => ({ api: bridge }));
 const setActiveTab = vi.fn();
 vi.mock('../../hooks/useTaxonomyStore', () => ({ useTaxonomyStore: (select: (s: unknown) => unknown) => select({ setActiveTab }) }));
 
-const open = vi.hoisted(() => ({ id: 'energy' }));
+const open = vi.hoisted(() => ({ id: 'energy', manifest: { topic: { name: 'AI Triad', issue: 'Advanced AI' } } }));
 vi.mock('../../topic/TopicProvider', () => ({ useTopic: () => open }));
 vi.mock('@lib/debate/seatInfo', () => ({ isBuiltinTopic: (t: { id: string }) => t.id === 'ai' }));
 
 const marks = vi.hoisted(() => ({ kind: 'marks' }));
 vi.mock('../sourceMark/useSourceMarks', () => ({ useSourceMarks: () => marks }));
 
+import { resetStandingForTests } from './standingData';
 import { TopicStanding } from './TopicStanding';
 
 const STATUS = {
@@ -29,6 +30,7 @@ const answer = (result: unknown) => ({ status: 'Completed', result });
 
 beforeEach(() => {
   vi.resetAllMocks();
+  resetStandingForTests();
   marks.kind = 'marks';
   open.id = 'energy';
   bridge.runTopicCommand.mockImplementation(async ({ command, params }: { command: string; params: { CheckIndex?: boolean } }) =>
@@ -76,7 +78,8 @@ describe('TopicStanding (t/3195)', () => {
   it('titles the AI topic, whose headline does not name it', async () => {
     open.id = 'ai';
     render(<TopicStanding />);
-    expect((await screen.findByRole('heading', { level: 2, name: /Built in/ })).textContent).toBe('Energy policy Built in');
+    await screen.findByText('886 of 1,061');
+    expect(screen.getByRole('heading', { level: 2, name: /Built in/ }).textContent).toBe('Energy policy Built in');
   });
 
   it('offers no list where source marks are off', async () => {
@@ -86,11 +89,38 @@ describe('TopicStanding (t/3195)', () => {
     expect(screen.queryByRole('button', { name: /^See the/ })).toBeNull();
   });
 
-  it('says it is reading, then that it could not', async () => {
+  it('holds the place while reading, then says it could not', async () => {
     bridge.runTopicCommand.mockResolvedValue({ status: 'Failed', error: { problem: 'No topic is open.' } });
     render(<TopicStanding />);
     expect(screen.getByRole('status').textContent).toBe("Reading the topic's figures…");
+    expect(screen.getByText('Documents')).toBeTruthy();
+    expect(screen.queryByText('Next step')).toBeNull();
     await waitFor(() => expect(screen.getByRole('status').textContent).toBe("The topic's figures could not be read."));
+    expect(screen.queryByText('Documents')).toBeNull();
+  });
+
+  it('holds the AI topic\'s header and next step too', () => {
+    open.id = 'ai';
+    bridge.runTopicCommand.mockReturnValue(new Promise(() => {}));
+    render(<TopicStanding />);
+    expect(screen.getByRole('heading', { level: 2, name: /AI Triad/ })).toBeTruthy();
+    expect(screen.getByText('Next step')).toBeTruthy();
+  });
+
+  it('draws the last answer at once on return', async () => {
+    const first = render(<TopicStanding />);
+    await screen.findByText('886 of 1,061');
+    first.unmount();
+    bridge.runTopicCommand.mockReturnValue(new Promise(() => {}));
+    render(<TopicStanding />);
+    expect(screen.getByText('886 of 1,061')).toBeTruthy();
+  });
+
+  it('shares a run already going', () => {
+    bridge.runTopicCommand.mockReturnValue(new Promise(() => {}));
+    render(<TopicStanding />).unmount();
+    render(<TopicStanding />);
+    expect(bridge.runTopicCommand).toHaveBeenCalledTimes(1);
   });
 
   it.each([

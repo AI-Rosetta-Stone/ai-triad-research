@@ -4,7 +4,7 @@
 // t/3195 (docs/ux/new-topic-flow.md 5): Topic Home draws what Get-TopicStatus and Get-TopicCoverage answer and computes nothing
 // of its own beyond adding the three evidence classes to their total.
 
-import { useEffect, useState } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 import { api } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import type { TopicStatus, TopicWriteCommand } from '../../../shared/topicSetupContract';
@@ -62,25 +62,49 @@ async function checkIndex(): Promise<IndexCheck> {
 
 /** `reading` until the status answers; `failed` when it cannot be read. The hosted app asks nothing: `absent`. */
 export type Reading = 'absent' | 'reading' | 'failed';
+interface Kept { standing: Standing | null; index: IndexCheck; reading: Reading }
 
-export function useStanding(): { standing: Standing | null; index: IndexCheck; reading: Reading } {
-  const [standing, setStanding] = useState<Standing | null>(null);
-  const [index, setIndex] = useState<IndexCheck>('waiting');
-  const [reading, setReading] = useState<Reading>(import.meta.env.VITE_TARGET === 'web' ? 'absent' : 'reading');
-  useEffect(() => {
-    if (import.meta.env.VITE_TARGET === 'web') return;
-    let live = true;
-    void (async () => {
-      const status = await run('Get-TopicStatus');
-      if (!live) return;
-      if (!isStatus(status)) { setReading('failed'); return; } // run() has recorded why
-      const [cells, labels] = await Promise.all([run('Get-TopicCoverage'), names()]);
-      if (!live) return;
-      setStanding({ status, cells: readCells(cells), ...labels });
-      const checked = await checkIndex();
-      if (live) setIndex(checked);
-    })();
-    return () => { live = false; };
-  }, []);
-  return { standing, index, reading };
+// Home is unmounted by every other tab, and an answer takes many seconds, so the last one is kept for the life of the page:
+// it is drawn at once on return and refreshed behind. A topic switch restarts the app, so it is never another topic's.
+const start = (): Kept => ({ standing: null, index: 'waiting', reading: import.meta.env.VITE_TARGET === 'web' ? 'absent' : 'reading' });
+let kept = start();
+let asking = false;
+const listeners = new Set<() => void>();
+
+function keep(next: Partial<Kept>): void {
+  kept = { ...kept, ...next };
+  listeners.forEach(tell => tell());
+}
+
+const subscribe = (tell: () => void) => { listeners.add(tell); return () => { listeners.delete(tell); }; };
+
+/** One run at a time: a return while one is going waits for that one. */
+async function refresh(): Promise<void> {
+  if (asking || kept.reading === 'absent') return;
+  asking = true;
+  try {
+    if (!kept.standing) keep({ reading: 'reading' });
+    const status = await run('Get-TopicStatus');
+    if (!isStatus(status)) { // run() has recorded why; an answer already shown stays
+      if (!kept.standing) keep({ reading: 'failed' });
+      return;
+    }
+    const [cells, labels] = await Promise.all([run('Get-TopicCoverage'), names()]);
+    keep({ standing: { status, cells: cells === null && kept.standing ? kept.standing.cells : readCells(cells), ...labels } });
+    keep({ index: await checkIndex() });
+  } finally {
+    asking = false;
+  }
+}
+
+export function useStanding(): Kept {
+  const state = useSyncExternalStore(subscribe, () => kept);
+  useEffect(() => { void refresh(); }, []);
+  return state;
+}
+
+/** TEST ONLY. */
+export function resetStandingForTests(): void {
+  kept = start();
+  asking = false;
 }

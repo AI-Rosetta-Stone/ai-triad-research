@@ -144,17 +144,37 @@ function Coverage({ standing }: { standing: Standing }) {
   );
 }
 
+const PLACES = ['Evidenced', 'Documents', 'Waiting for review', 'Spend'];
+
+/** Holds the figures' place until they arrive, so little below moves (Design on #8841). The grid's is not held: not every
+ *  topic has one. */
+function Waiting({ failed, inSetup }: { failed: boolean; inSetup?: boolean }) {
+  const topic = useTopic();
+  if (failed) return <div className="standing"><p className="standing-card standing-muted" role="status">The topic's figures could not be read.</p></div>;
+  return (
+    <div className="standing">
+      {!inSetup && isBuiltinTopic(topic) && (
+        <>
+          <header className="standing-head">
+            <h2>{topic.manifest.topic.name} <span className="standing-tag">Built in</span></h2>
+            <p>{topic.manifest.topic.issue}</p>
+          </header>
+          <Measure label="Next step" value="–" note={' '} />
+        </>
+      )}
+      <div className="standing-measures">
+        {PLACES.map(label => <Measure key={label} label={label} value="–" note={' '} />)}
+      </div>
+      <div className="standing-card standing-hold">
+        <p className="standing-muted" role="status">Reading the topic's figures…</p>
+      </div>
+    </div>
+  );
+}
+
 export function TopicStanding({ inSetup }: { /** The Continue card is on the page, so it is the next step. */ inSetup?: boolean }) {
   const { standing, index, reading } = useStanding();
-  // Said at once, and about as tall as what follows, so the page does not jump far when it arrives.
-  if (!standing) {
-    if (reading === 'absent') return null;
-    return (
-      <div className={`standing standing-waiting${inSetup ? ' standing-waiting-setup' : ''}`} role="status">
-        <p className="standing-muted">{reading === 'failed' ? "The topic's figures could not be read." : "Reading the topic's figures…"}</p>
-      </div>
-    );
-  }
+  if (!standing) return reading === 'absent' ? null : <Waiting failed={reading === 'failed'} inSetup={inSetup} />;
   return (
     <div className="standing">
       {!inSetup && <Header status={standing.status} />}

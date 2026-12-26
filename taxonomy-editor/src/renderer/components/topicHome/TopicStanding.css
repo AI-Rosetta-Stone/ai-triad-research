@@ -3,8 +3,7 @@
 /* On the Home page the figures share the page's column. */
 .home-main > .standing { max-width: none; padding: 0; }
 .standing-head h2 { margin: 0; font-size: var(--text-xl); }
-.standing-waiting { min-height: 24rem; }
-.standing-waiting-setup { min-height: 7rem; }
+.standing-hold { min-height: 6rem; }
 .standing-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .standing h2 { margin: 0 0 0.25rem; font-size: var(--text-md); }
 .standing p { margin: 0 0 0.25rem; }
