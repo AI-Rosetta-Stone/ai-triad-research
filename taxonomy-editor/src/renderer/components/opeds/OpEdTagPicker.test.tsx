@@ -2,7 +2,8 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { screen, fireEvent } from '@testing-library/react';
+import { renderWithTopic } from '../../topic/testing';
 import { OpEdTagPicker, opEdTagSelection, opEdTagBlocksStart, taggableVoices } from './OpEdTagPicker';
 import type { PovKey } from '../../../../../lib/oped/types';
 import type { PovNode } from '@lib/debate/taxonomyTypes';
@@ -45,7 +46,7 @@ describe('op-ed tag selection helpers (t/3992)', () => {
 describe('OpEdTagPicker (t/3992)', () => {
   const picker = (voices: PovKey[], choice?: Parameters<typeof OpEdTagPicker>[0]['choice']) => {
     const onChange = vi.fn();
-    render(<OpEdTagPicker voices={voices} registry={REGISTRY} choice={choice} onChange={onChange} nodesFor={() => tagged(6)} />);
+    renderWithTopic(<OpEdTagPicker voices={voices} registry={REGISTRY} choice={choice} onChange={onChange} nodesFor={() => tagged(6)} />);
     return onChange;
   };
 
@@ -56,7 +57,7 @@ describe('OpEdTagPicker (t/3992)', () => {
   });
 
   it('the hint says "this voice" for a single voice (no others exist) and keeps the camp wording for several (Design t/961#4)', () => {
-    const { unmount } = render(<OpEdTagPicker voices={['skeptic']} registry={REGISTRY} choice={undefined} onChange={vi.fn()} nodesFor={() => tagged(6)} />);
+    const { unmount } = renderWithTopic(<OpEdTagPicker voices={['skeptic']} registry={REGISTRY} choice={undefined} onChange={vi.fn()} nodesFor={() => tagged(6)} />);
     expect(screen.getByText('Applies to this voice.')).toBeTruthy();
     expect(screen.queryByText(/the others write/)).toBeNull();
     unmount();

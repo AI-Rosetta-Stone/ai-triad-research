@@ -7,6 +7,7 @@ import {
 import { SignInNotice } from '../shared/SignInNotice';
 import { INQUIRY_ANON_NOTICE } from './inquirySignInCopy';
 import { useInquiryCamps } from './useInquiryCamps';
+import { useIntroCopy } from '../../topic/useIntroCopy';
 
 /**
  * Starter pool (t/4562; grown to 15 at t/4637 — PI request via parent t/4633, "15 examples per
@@ -56,12 +57,15 @@ interface InquiryGettingStartedProps {
 export function InquiryGettingStarted({ hasNoQuestions, onPickStarter, isAnonymous = false }: InquiryGettingStartedProps) {
   const { isAiTopic, topic } = useInquiryCamps();
   const camps = topic.camps.map((c) => c.label).join(', ');
+  // t/3349: another topic offers its own starters, never the AI questions
+  const { fields } = useIntroCopy();
+  const starters = isAiTopic ? QUESTION_STARTERS : (fields.starters ?? []);
   return (
     <LibraryGettingStarted
       storageKey={DISMISSED_KEY}
       heading="Get a reasoned answer, not a search result"
       why={`Ask a question and the ${isAiTopic ? 'three ' : ''}perspectives (${camps}) debate it, grounded in this project's taxonomy, with their points of agreement and disagreement called out.`}
-      examplePool={QUESTION_STARTERS.map((question) => ({ label: question, value: question }))}
+      examplePool={starters.map((question) => ({ label: question, value: question }))}
       exampleCount={3}
       onSelectChip={onPickStarter}
       insteadOfChips={isAnonymous ? <SignInNotice line={INQUIRY_ANON_NOTICE} /> : undefined}

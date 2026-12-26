@@ -11,6 +11,8 @@ import type { PovTagRegistry, TagSelection } from '@lib/schema/povTags';
 import { POV_META } from '@lib/electron-shared/povMeta';
 import type { PovKey } from '../../../../../lib/oped/types';
 import { SeatTagPicker, seatTagRefusal, type PovName } from '../debate/SeatTagPicker';
+import { isBuiltinTopic } from '@lib/debate/seatInfo';
+import { useTopic } from '../../topic/TopicProvider';
 
 /** The dialog's tag choice: which voice, and (once picked) its tag and mode. */
 export interface OpEdTagChoice {
@@ -47,8 +49,11 @@ export function OpEdTagPicker({ voices, registry, choice, onChange, nodesFor }: 
   onChange: (choice: OpEdTagChoice | undefined) => void;
   nodesFor: (pov: PovKey) => PovNode[];
 }) {
+  // t/3349: op-eds can only be written on the AI topic (t/3295), and these are its voices.
+  const isAiTopic = isBuiltinTopic(useTopic());
   const candidates = taggableVoices(voices, registry);
   const activePov = choice && candidates.includes(choice.pov) ? choice.pov : undefined;
+  if (!isAiTopic) return null;
 
   return (
     <div className="oped-tag-picker">

@@ -9,6 +9,8 @@ import { OrganizationDetail, OrgLogo } from './OrganizationDetail';
 import { DocLink } from '../shared/TheoryLink';
 import type { Organization, PovStance, PovAlignmentTier } from '../../bridge/types';
 import { useCampColor, useCampShort } from '../shared/campOptions';
+import { isBuiltinTopic } from '@lib/debate/seatInfo';
+import { useTopic } from '../../topic/TopicProvider';
 
 const TIER_TO_SCORE: Record<PovAlignmentTier, number> = {
   opposes: -1.0, leans_against: -0.5, mixed_or_silent: 0, leans_toward: 0.5, champions: 1.0,
@@ -20,7 +22,8 @@ const POV_OPTIONS = ['accelerationist', 'safetyist', 'skeptic'] as const;
 
 function PovDots({ alignment }: { alignment?: Organization['pov_alignment'] }) {
   const campColor = useCampColor();
-  if (!alignment) return null;
+  const isAiTopic = isBuiltinTopic(useTopic()); // t/3349: alignment is recorded against the AI camps only
+  if (!alignment || !isAiTopic) return null;
   return (
     <span className="orgs-tab-pov-dots">
       {(['accelerationist', 'safetyist', 'skeptic'] as const).map((pov) => {
@@ -45,6 +48,7 @@ function PovDots({ alignment }: { alignment?: Organization['pov_alignment'] }) {
 export function OrganizationsTab() {
   const campColor = useCampColor();
   const campShort = useCampShort();
+  const isAiTopic = isBuiltinTopic(useTopic());
   const {
     organizations, selectedOrg, loading, error,
     searchQuery, filters,
@@ -116,7 +120,7 @@ export function OrganizationsTab() {
             <option value="">All types</option>
             {TYPE_OPTIONS.map((t) => <option key={t} value={t}>{t.replace('_', ' ')}</option>)}
           </select>
-          {POV_OPTIONS.map((pov) => (
+          {isAiTopic && POV_OPTIONS.map((pov) => (
             <button
               key={pov}
               className={`btn-xs orgs-tab-pov-btn${filters.pov === pov ? '' : ' btn-ghost'}`}

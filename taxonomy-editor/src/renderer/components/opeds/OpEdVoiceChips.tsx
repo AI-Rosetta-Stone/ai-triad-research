@@ -11,6 +11,8 @@ import { POV_META } from '@lib/electron-shared/povMeta';
 import { POV_KEYS } from '@lib/debate/types';
 import { CampGlyph, useSpeakerCamp } from '../shared/CampGlyph';
 import { ANON_ONE_VOICE_LINE } from './anonOpEdCopy';
+import { isBuiltinTopic } from '@lib/debate/seatInfo';
+import { useTopic } from '../../topic/TopicProvider';
 
 function voiceLabels(voices: PovKey[]): string {
   return voices.map(v => POV_META[v].label).join(', ');
@@ -48,7 +50,10 @@ export function OpEdVoiceChips({ voices, orderedVoices, isAnonymous, toggleVoice
   isAnonymous: boolean;
   toggleVoice: (pov: PovKey) => void;
 }) {
+  // t/3349: op-eds can only be written on the AI topic (t/3295), and these are its voices.
+  const isAiTopic = isBuiltinTopic(useTopic());
   const speakerCamp = useSpeakerCamp();
+  if (!isAiTopic) return null;
   return (
     <div>
       <label className="oped-field-label" id="oped-voices-label">
