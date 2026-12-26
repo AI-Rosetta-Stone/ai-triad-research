@@ -37,7 +37,7 @@ const UNTOUCHED = { base_strength: 0.5, scoring_method: 'unscored' };
 describe('verifyPreciseClaims: search, then verdict (t/3397)', () => {
   it('asks for sources in plain words, then for a verdict on what came back', async () => {
     const { node, entry, generateText, generateTextWithSearch } = await check(SOURCES);
-    expect(generateTextWithSearch).toHaveBeenCalledWith(factCheckSearchPrompt('Drivers pay up to fifteen dollars daily.'), 'm');
+    expect(generateTextWithSearch).toHaveBeenCalledWith(factCheckSearchPrompt('Drivers pay up to fifteen dollars daily.'), 'm', 'Drivers pay up to fifteen dollars daily.');
     expect(generateText).toHaveBeenCalledWith(factCheckVerdictPrompt('Drivers pay up to fifteen dollars daily.', FOUND), 'm');
     expect(node).toMatchObject({ verification_status: 'disputed', scoring_method: 'fact_check', base_strength: 0.15 });
     expect(entry.metadata).toMatchObject({ verdict: 'disputed', web_search_used: true, web_search_query_count: 1, web_search_evidence: 'The implemented peak toll is $9 daily, not $15.' });

@@ -102,7 +102,8 @@ export interface AIAdapter {
  */
 export interface ExtendedAIAdapter extends AIAdapter {
   generate?(request: GenerateRequest): Promise<GenerateResponse>;
-  generateTextWithSearch?(prompt: string, model?: string): Promise<{ text: string; searchQueries?: string[]; citations?: GroundingCitation[] }>;
+  /** `searchQuery` is what a separate search engine (Tavily) is asked, when the prompt is longer than what it should search for (t/3511). */
+  generateTextWithSearch?(prompt: string, model?: string, searchQuery?: string): Promise<{ text: string; searchQueries?: string[]; citations?: GroundingCitation[] }>;
   nliClassify?(pairs: { text_a: string; text_b: string }[]): Promise<{ results: { nli_label: string; nli_entailment: number }[] }>;
   computeQueryEmbedding?(text: string): Promise<{ vector: number[] }>;
   /** t/3340: what every request this adapter sent used, per model. */
@@ -593,7 +594,7 @@ export function createCLIAdapter(repoRoot: string, explicitApiKey?: string): Ext
     generate: process.env.DEBATE_ENVELOPE !== '0' ? doGenerate : undefined,
     get lastProviderModel() { return _lastProviderModel; },
 
-    async generateTextWithSearch(prompt: string, model?: string): Promise<{ text: string; searchQueries?: string[]; citations?: GroundingCitation[] }> {
+    async generateTextWithSearch(prompt: string, model?: string, searchQuery?: string): Promise<{ text: string; searchQueries?: string[]; citations?: GroundingCitation[] }> {
       const resolved = model || DEFAULT_MODEL;
       const { backend, apiModelId } = resolveModel(registry, resolved);
 
@@ -605,8 +606,7 @@ export function createCLIAdapter(repoRoot: string, explicitApiKey?: string): Ext
 
       const tavilyKey = process.env.TAVILY_API_KEY;
       if (tavilyKey) {
-        const searchQuery = prompt.length > 400 ? prompt.slice(0, 400) : prompt;
-        const searchResult = await tavilySearch(searchQuery, tavilyKey, {
+        const searchResult = await tavilySearch((searchQuery ?? prompt).slice(0, 400), tavilyKey, {
           maxResults: 5,
           includeAnswer: true,
           searchDepth: 'basic',
