@@ -13,6 +13,9 @@ vi.mock('../../hooks/useTaxonomyStore', () => ({ useTaxonomyStore: (select: (s: 
 vi.mock('../../topic/TopicProvider', () => ({ useTopic: () => ({ id: 'energy' }) }));
 vi.mock('@lib/debate/seatInfo', () => ({ isBuiltinTopic: (t: { id: string }) => t.id === 'ai' }));
 
+const marks = vi.hoisted(() => ({ kind: 'marks' }));
+vi.mock('../sourceMark/useSourceMarks', () => ({ useSourceMarks: () => marks }));
+
 import { TopicStanding } from './TopicStanding';
 
 const STATUS = {
@@ -25,6 +28,7 @@ const answer = (result: unknown) => ({ status: 'Completed', result });
 
 beforeEach(() => {
   vi.resetAllMocks();
+  marks.kind = 'marks';
   bridge.runTopicCommand.mockImplementation(async ({ command, params }: { command: string; params: { CheckIndex?: boolean } }) =>
     answer(command !== 'Get-TopicStatus' ? CELLS : params.CheckIndex ? { ...STATUS, measures: { ...STATUS.measures, indexCurrent: false } } : STATUS));
   bridge.readTopicSetupCamps.mockResolvedValue({ state: 'ok', camps: [{ key: 'grower', label: 'Grower' }] });
@@ -53,6 +57,33 @@ describe('TopicStanding (t/3195)', () => {
     await screen.findByText('886 of 1,061');
     expect(screen.queryByText('Next step')).toBeNull();
     expect(screen.queryByRole('heading', { level: 1 })).toBeNull();
+  });
+
+  it('reads the capitals PowerShell answers with', async () => {
+    const real = { State: 'Ready', Name: 'Energy policy', BudgetUsd: 0, SpentUsd: 0, Stages: [], Flagged: [],
+      Measures: { Evidenced: 903, CitedNotEvidenced: 0, NoSource: 158, NodesNotIndexed: 0, IndexCurrent: true, Documents: 979, AwaitingReview: 0 },
+      NextAction: { command: 'Get-IngestionPriority', stage: 6, reason: 'Grow one category.' } };
+    bridge.runTopicCommand.mockImplementation(async ({ command }: { command: string }) => answer(command === 'Get-TopicStatus' ? real : []));
+    render(<TopicStanding />);
+    expect(await screen.findByText('903 of 1,061')).toBeTruthy();
+    expect(screen.getByText('No budget set')).toBeTruthy();
+    expect(screen.getByText('979')).toBeTruthy();
+    expect(screen.getByText('Grow one category.')).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 2, name: 'Add documents' })).toBeTruthy();
+  });
+
+  it('repeats no title where the page shows it already', async () => {
+    render(<TopicStanding titled={false} />);
+    await screen.findByText('886 of 1,061');
+    expect(screen.queryByRole('heading', { level: 1 })).toBeNull();
+    expect(screen.getByText('Next step')).toBeTruthy();
+  });
+
+  it('offers no list where source marks are off', async () => {
+    marks.kind = 'none';
+    render(<TopicStanding />);
+    await screen.findByText('886 of 1,061');
+    expect(screen.queryByRole('button', { name: /^See the/ })).toBeNull();
   });
 
   it('draws nothing where the status cannot be read', async () => {

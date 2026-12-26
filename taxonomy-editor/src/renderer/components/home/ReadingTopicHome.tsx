@@ -59,7 +59,7 @@ export function ReadingTopicHome() {
           <p className="rth-summary">{topic.summary}</p>
         </header>
         <DocumentsMissingNote />
-        <TopicStanding />
+        <TopicStanding titled={false} />
 
         <section className="rth-card" aria-labelledby="rth-search-label">
           <h2 className="rth-label" id="rth-search-label">Search this topic</h2>

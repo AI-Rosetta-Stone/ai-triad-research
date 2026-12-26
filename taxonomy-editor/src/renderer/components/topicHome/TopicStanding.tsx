@@ -7,6 +7,7 @@
 import { isBuiltinTopic } from '@lib/debate/seatInfo';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import { useTopic } from '../../topic/TopicProvider';
+import { useSourceMarks } from '../sourceMark/useSourceMarks';
 import { money, SETUP_STEPS } from '../topicSetup/setupSteps';
 import { useStanding, type IndexCheck, type Named, type Standing } from './standingData';
 import './TopicStanding.css';
@@ -30,14 +31,20 @@ function Header({ status }: { status: Standing['status'] }) {
 function NextStep({ status }: { status: Standing['status'] }) {
   const next = status.nextAction;
   if (!next) return null;
-  const step = SETUP_STEPS.find(s => s.stage === next.stage);
   return (
     <section className="standing-card standing-next" aria-labelledby="standing-next-title">
       <p className="standing-label">Next step</p>
-      <h2 id="standing-next-title">{step ? `Step ${step.stage}: ${step.name}` : next.command}</h2>
+      <h2 id="standing-next-title">{nextTitle(next)}</h2>
       <p>{next.reason}</p>
     </section>
   );
+}
+
+/** PowerShell answers the stage as a number. Past setup, stage 6 is documents; a command's name is never a title. */
+function nextTitle({ stage }: { stage: unknown }): string {
+  const step = SETUP_STEPS.find(s => s.stage === String(stage));
+  if (step) return `Step ${step.stage}: ${step.name}`;
+  return String(stage) === '6' ? 'Add documents' : 'Keep the topic up to date';
 }
 
 function Measure({ label, value, note }: { label: string; value: string; note: string }) {
@@ -58,7 +65,7 @@ function Measures({ status }: { status: Standing['status'] }) {
       <Measure label="Evidenced" value={nodes ? `${m.evidenced.toLocaleString('en-US')} of ${nodes.toLocaleString('en-US')}` : '0'} note={nodes ? `${(100 * m.evidenced / nodes).toFixed(1)}%` : 'Nothing to source yet'} />
       <Measure label="Documents" value={m.documents.toLocaleString('en-US')} note={m.documents ? 'summarised' : 'None yet'} />
       <Measure label="Waiting for review" value={(m.awaitingReview + flagged.length).toLocaleString('en-US')} note={flagged.length ? `${counted(flagged.length, 'item', 'items')} drafted from an earlier version` : 'for you to decide'} />
-      <Measure label="Spend" value={money(spentUsd)} note={budgetUsd === undefined ? 'No budget set' : `of ${money(budgetUsd)}`} />
+      <Measure label="Spend" value={money(spentUsd)} note={!budgetUsd ? 'No budget set' : `of ${money(budgetUsd)}`} />
     </div>
   );
 }
@@ -66,6 +73,7 @@ function Measures({ status }: { status: Standing['status'] }) {
 function Evidence({ measures: m, index }: { measures: Measures; index: IndexCheck }) {
   const openList = useTaxonomyStore(s => s.setActiveTab);
   const unevidenced = m.citedNotEvidenced + m.noSource;
+  const listed = useSourceMarks().kind === 'marks'; // with marks off the list page holds nothing, so no button leads there
   if (total(m) === 0) return null;
   return (
     <section className="standing-card" aria-label="Evidence">
@@ -75,7 +83,7 @@ function Evidence({ measures: m, index }: { measures: Measures; index: IndexChec
         {index === 'stale' && <p className="standing-muted">Documents were summarised since the index was last rebuilt. Rebuild the index to bring these figures up to date.</p>}
         {index === 'failed' && <p className="standing-muted">Could not check whether the index is up to date.</p>}
       </div>
-      {unevidenced > 0 && <button type="button" className="btn" onClick={() => openList('without-evidence')}>See the {counted(unevidenced, 'node', 'nodes')}</button>}
+      {listed && unevidenced > 0 && <button type="button" className="btn" onClick={() => openList('without-evidence')}>See the {counted(unevidenced, 'node', 'nodes')}</button>}
     </section>
   );
 }
@@ -123,12 +131,17 @@ function Coverage({ standing }: { standing: Standing }) {
   );
 }
 
-export function TopicStanding({ inSetup }: { /** The Continue card is on the page, so it is the next step. */ inSetup?: boolean }) {
+export function TopicStanding({ inSetup, titled = true }: {
+  /** The Continue card is on the page, so it is the next step. */
+  inSetup?: boolean;
+  /** False where the page already shows the topic's name and question. */
+  titled?: boolean;
+}) {
   const { standing, index } = useStanding();
   if (!standing) return null;
   return (
     <div className="standing">
-      {!inSetup && <Header status={standing.status} />}
+      {!inSetup && titled && <Header status={standing.status} />}
       {!inSetup && <NextStep status={standing.status} />}
       <Measures status={standing.status} />
       <Evidence measures={standing.status.measures} index={index} />
