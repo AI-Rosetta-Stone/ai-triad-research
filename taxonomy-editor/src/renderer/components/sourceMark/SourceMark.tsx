@@ -62,12 +62,12 @@ function MarkedNotice({ nodeId, marks, debates }: { nodeId: string; marks: Extra
   );
 }
 
-export function SourceNotice({ nodeId, debates = 0 }: { nodeId: string; debates?: number }) {
+export function SourceNotice({ nodeId, debateRefs }: { nodeId: string; debateRefs?: readonly string[] }) {
   const marks = useSourceMarks();
   if (marks.kind === 'unchecked') {
     return <div className="source-unchecked"><strong>{UNCHECKED_TITLE}</strong><div className="source-text">{UNCHECKED_SENTENCE} <SourceMarkExplanationLink /></div></div>;
   }
-  return marks.kind === 'marks' ? <MarkedNotice nodeId={nodeId} marks={marks} debates={debates} /> : null;
+  return marks.kind === 'marks' ? <MarkedNotice nodeId={nodeId} marks={marks} debates={debateRefs?.length ?? 0} /> : null;
 }
 
 /** The Help menu's way to the explanation; nothing where no marks are drawn. */
