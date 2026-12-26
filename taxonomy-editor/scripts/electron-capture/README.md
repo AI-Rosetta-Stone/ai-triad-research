@@ -52,7 +52,8 @@ CAPTURE_FIXTURES=/c/tmp/capture-fixtures \
 - `--built` (t/3194): launch this tree's **built** app unpackaged with `--review-mode`, which loads the renderer from
   `dist/`. No dev server and no port. Use it for screens a packaged copy refuses (topic setup, t/3469). Run `npm run build`
   first: it refuses (exit 2) when the main or renderer build is missing, but **can't tell an old build from a new one**, so
-  record the head and build time with the evidence. Refused together with `--dev` or `--exe`. Every other guard applies.
+  record the head and build time with the evidence. Refused together with `--dev` or `--exe`, and while anything listens on port 5173: the popout windows still load from it
+  in review mode (t/3494; that check goes when the app is fixed). Every other guard applies.
 - `--dev`: launch the dev build (`electron .`). **Build first**: run `npm run build:main` in the same tree
   (without `dist/`, Electron would show an "Error launching app" dialog; the harness now refuses with exit 2 and starts
   nothing). The app loads http://localhost:5173 (hardcoded), so run `npm run dev:vite` in the same tree. The harness

@@ -19,7 +19,7 @@ export function useSavedRead<T>(read: () => Promise<Read<T>>, apply: (found: T) 
     latest.current.read().then(found => {
       if (!live) return;
       if (found.state === 'ok') latest.current.apply(found);
-      if (found.state === 'invalid') setProblem(found.problem);
+      setProblem(found.state === 'invalid' ? found.problem : null); // a later read that works clears an earlier failure
       setLoading(false);
     }).catch((err: unknown) => {
       const e = err as Error;

@@ -136,7 +136,6 @@ export function FrameStep({ flow, onOpenStep, onLeave, onSaved, onOpenSettings }
   const approved = flow?.stages['1']?.state === 'approved';
   const [form, setForm] = useState(() => initialForm(flow));
   const [changed, setChanged] = useState(false);
-  const draft = useStepDraft(flow, '1', form, changed, () => onSaved(false));
   const [confirming, setConfirming] = useState(false);
   const [scope, setScope] = useState<SetupScope | null>(null);
   const saved = useSavedRead(() => api.readTopicSetupScope(), ({ scope: found }) => {
@@ -145,6 +144,7 @@ export function FrameStep({ flow, onOpenStep, onLeave, onSaved, onOpenSettings }
   });
   const check = useTopicStep('issue-check');
   const save = useTopicStep('issue-save');
+  const draft = useStepDraft(flow, '1', form, changed, () => onSaved(false), check.running || save.running);
   // A failed save's message belongs to what was on screen then: an edit or leaving drops it.
   const set = (patch: Partial<IssueForm>) => { save.clear(); setChanged(true); setForm(f => ({ ...f, ...patch })); };
   const leave = (go: () => void) => { save.clear(); void draft.leave(go); };

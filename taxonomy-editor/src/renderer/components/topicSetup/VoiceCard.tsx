@@ -26,7 +26,7 @@ export function VoiceCard({ name, voice, approved, busy, onChange, onApprove }: 
         ))}
       </details>
       {empty.length > 0 && <p className="topic-status-note">Still empty: {empty.join(', ')}.</p>}
-      <button type="button" className="btn btn-primary" disabled={busy || approved || empty.length > 0} onClick={onApprove}>Approve this voice</button>
+      {!approved && <button type="button" className="btn btn-primary" disabled={busy || empty.length > 0} onClick={onApprove}>Approve this voice</button>}
     </section>
   );
 }

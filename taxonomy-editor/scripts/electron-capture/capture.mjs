@@ -32,6 +32,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
+import { connect } from 'node:net';
 import { request } from 'node:http';
 
 const teDir = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -263,6 +264,20 @@ export function unbuiltRendererProblem(dir = teDir) {
   return `Goal: launch the built app from ${dir}\nProblem: ${index} does not exist, so the window would be empty; the renderer is not built\nLocation: ${dir}\nNext Steps: run \`npm run build\` in ${dir}, then retry`;
 }
 
+/** t/3194 (Security, until t/3494): under --review-mode the popout windows still load http://localhost:<port> with the app's
+ *  bridge, so --built refuses while anything at all listens there, on either loopback address. */
+export async function portTakenProblem(port = 5173, hosts = ['127.0.0.1', '::1']) {
+  const answers = (host) => new Promise((done) => {
+    const socket = connect({ host, port });
+    const end = (taken) => { socket.destroy(); done(taken); };
+    socket.setTimeout(2000, () => end(true)); // no answer either way: not known to be free
+    socket.once('connect', () => end(true));
+    socket.once('error', () => end(false));
+  });
+  if (!(await Promise.all(hosts.map(answers))).some(Boolean)) return null;
+  return `Goal: launch the built app\nProblem: something is listening on port ${port}, and the app's popout windows would load it (t/3494)\nLocation: localhost:${port}\nNext Steps: stop that server if it is yours, or run when the port is free; never stop one you didn't start`;
+}
+
 /** Renderer files compared against the dev server. Vite's root is src/renderer, so `/App.tsx?raw` is that file. */
 const DEV_FINGERPRINT_FILES = ['App.tsx', 'bridge/web-bridge.ts', 'hooks/useAuthStatus.ts'];
 
@@ -343,7 +358,7 @@ function defaultExe() {
 
 async function run({ args, out, dataRoot, sourcesRoot, timeoutMs, app: appInfo }) {
   // t/1373: refuse before anything is launched, so no Electron window can appear for an unlaunchable request.
-  const preflight = args.built ? unbuiltRendererProblem(appInfo.dir)
+  const preflight = args.built ? (unbuiltRendererProblem(appInfo.dir) ?? await portTakenProblem(appInfo.port))
     : args.dev ? (unbuiltProblem(appInfo.dir) ?? await devServerProblem(appInfo.dir, appInfo.port)) : (args.exe ? null : unbuiltPackProblem());
   if (preflight) { console.error(`capture: ${preflight}`); process.exit(2); }
   mkdirSync(out, { recursive: true });

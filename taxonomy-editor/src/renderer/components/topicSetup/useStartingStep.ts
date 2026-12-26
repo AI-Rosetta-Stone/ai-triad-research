@@ -6,7 +6,7 @@
 import { useState } from 'react';
 import { api } from '@bridge';
 import type { TopicApplyResult } from '../../../shared/topicSetupContract';
-import { decisionsByFile, errorLine, pointsFrom, type Choice, type Choices, type SeedFile } from './startingPoints';
+import { SITUATIONS, decisionsByFile, errorLine, pointsFrom, type Choice, type Choices, type SeedFile } from './startingPoints';
 import { typedDraft, useStepDraft } from './useStepDraft';
 import { useSavedRead } from './useSavedRead';
 import { useTopicStep } from './useTopicStep';
@@ -18,9 +18,9 @@ export function useStartingStep(flow: SetupFlow | null, onSaved: (approved: bool
   const [files, setFiles] = useState<SeedFile[]>([]);
   const [failures, setFailures] = useState<string[]>([]);
   const [reads, setReads] = useState(0);
-  const store = useStepDraft(flow, '4', { choices }, changed, () => onSaved(false));
   const draft = useTopicStep('seed-draft');
   const apply = useTopicStep('seed-apply');
+  const store = useStepDraft(flow, '4', { choices }, changed, () => onSaved(false), draft.running || apply.running);
   const saved = useSavedRead(() => api.readTopicSetupSeeds(), found => setFiles(found.files), reads);
   const points = pointsFrom(files, choices);
 
@@ -35,13 +35,23 @@ export function useStartingStep(flow: SetupFlow | null, onSaved: (approved: bool
     });
   };
 
-  const suggest = async () => {
-    const outcome = await draft.run('New-TopicSeed', {});
-    if (outcome) reread();
+  /** The perspectives, and the situations, with no drafted point. */
+  const missingIn = (camps: string[]) => [...camps, SITUATIONS].filter(part => !points.some(p => p.pov === part));
+
+  /** Everything when nothing is drafted; else only the missing parts, one run each, so no finished part is paid for twice. */
+  const suggest = async (camps: string[]) => {
+    await store.flush();
+    const runs = points.length === 0 ? [{}] : missingIn(camps).map(part => ({ Camp: part }));
+    for (const params of runs) {
+      const outcome = await draft.run('New-TopicSeed', params);
+      if (outcome) reread();
+      if (outcome?.status !== 'Completed') break;
+    }
   };
 
   const applyDecided = async () => {
     setFailures([]);
+    await store.flush(); // not alongside the command: both write the topic's setup record
     const refused: string[] = [];
     for (const params of decisionsByFile(points, choices)) {
       const outcome = await apply.run('Approve-TaxonomyProposal', params);
@@ -64,7 +74,7 @@ export function useStartingStep(flow: SetupFlow | null, onSaved: (approved: bool
   const leave = (go: () => void) => { void store.leave(go); };
 
   return {
-    points, choices, decide, suggest, applyDecided, raiseBudget, leave, store, draft, apply, failures,
+    points, choices, decide, suggest, missingIn, applyDecided, raiseBudget, leave, store, draft, apply, failures,
     loading: saved.loading, problem: saved.problem,
     toApply: decisionsByFile(points, choices).reduce((n, f) => n + f.Decision.length, 0),
     decided: points.filter(p => p.state !== 'undecided').length,

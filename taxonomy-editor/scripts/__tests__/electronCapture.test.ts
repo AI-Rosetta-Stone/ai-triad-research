@@ -7,10 +7,11 @@
 import { describe, it, expect, afterAll, vi } from 'vitest';
 import { copyFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { execFileSync, spawnSync } from 'node:child_process';
+import { createServer, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 // @ts-expect-error -- plain .mjs script without types
-import { allowlistedEnv, captureEnv, dataRootProblem, enclosingRepo, isWithin, protectedDataRoots, mainCheckoutOf, unbuiltProblem, unbuiltRendererProblem, devServerProblem, closeLaunchedApp, resolveAppDir, CAPTURE_APPS, protectedSourcesRoots, madeUpTopicProblem } from '../electron-capture/capture.mjs';
+import { allowlistedEnv, captureEnv, dataRootProblem, enclosingRepo, isWithin, protectedDataRoots, mainCheckoutOf, unbuiltProblem, unbuiltRendererProblem, portTakenProblem, devServerProblem, closeLaunchedApp, resolveAppDir, CAPTURE_APPS, protectedSourcesRoots, madeUpTopicProblem } from '../electron-capture/capture.mjs';
 
 const scratch = mkdtempSync(join(tmpdir(), 'capture-guard-'));
 afterAll(() => rmSync(scratch, { recursive: true, force: true }));
@@ -366,6 +367,15 @@ describe('--built (t/3194)', () => {
     expect(unbuiltRendererProblem(tree('built-none', ['renderer/index.html']))).toMatch(/not built/);
     expect(unbuiltRendererProblem(tree('built-main', ['main.js']))).toMatch(/renderer is not built/);
     expect(unbuiltRendererProblem(tree('built-both', ['main.js', 'renderer/index.html']))).toBeNull();
+  });
+
+  it('refuses while anything listens on the port, and passes once it is free', async () => {
+    const server = createServer();
+    await new Promise<void>(done => server.listen(0, '127.0.0.1', done));
+    const { port } = server.address() as AddressInfo;
+    expect(await portTakenProblem(port)).toMatch(/something is listening on port/);
+    await new Promise(done => server.close(done));
+    expect(await portTakenProblem(port)).toBeNull();
   });
 
   it.each([['--dev'], ['--exe', 'x.exe']])('is refused with %s', (...extra) => {

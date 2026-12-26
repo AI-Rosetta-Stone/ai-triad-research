@@ -44,8 +44,9 @@ describe('VoiceStep (t/3194)', () => {
     expect(screen.queryByRole('button', { name: 'Hear them debate' })).toBeNull();
     fireEvent.change(screen.getByLabelText('Never does (one per line)'), { target: { value: 'Shouts\n\nSneers\n' } });
     fireEvent.click(screen.getByRole('button', { name: 'Approve this voice' }));
-    await waitFor(() => expect(h.run).toHaveBeenCalled());
-    expect(h.run.mock.calls[0][0]).toMatchObject({ command: 'Set-CampPersona', params: { Camp: 'builders', Persona: { anti_patterns: ['Shouts', 'Sneers'] } } });
+    // The edit is saved first, then the voice.
+    await waitFor(() => expect(h.run).toHaveBeenCalledTimes(2));
+    expect(h.run.mock.calls[1][0]).toMatchObject({ command: 'Set-CampPersona', params: { Camp: 'builders', Persona: { anti_patterns: ['Shouts', 'Sneers'] } } });
   });
 
   it('names a camp that has no voice yet and offers to draft it', async () => {

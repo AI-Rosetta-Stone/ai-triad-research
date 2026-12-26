@@ -27,7 +27,7 @@ export function TestDebate({ campName, actions }: { campName: (key: string) => s
       <button type="button" className="btn btn-primary" disabled={run.running} onClick={() => void hear()}>Hear them debate</button>
       <CostNote command="Test-CampPersona" note="It cannot be stopped part-way." />
       {run.running && <p role="status">The debate is running. It can take several minutes, and you can leave this screen.</p>}
-      <StepStatusPanel running={false} progress={{}} result={run.result} actions={{ ...actions, onCancel: run.cancel, onRetry: () => void hear(), onStop: run.clear }} />
+      <StepStatusPanel running={false} progress={{}} result={run.result} actions={{ ...actions, onRaiseBudget: usd => { run.clear(); actions.onRaiseBudget(usd); }, onCancel: run.cancel, onRetry: () => void hear(), onStop: run.clear }} />
       {read.problem && <p className="topic-status topic-status--error" role="alert">⚠ {read.problem}</p>}
       {lines.length > 0 && (
         <ol className="topic-voice-lines">

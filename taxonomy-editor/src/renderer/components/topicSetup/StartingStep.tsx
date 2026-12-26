@@ -10,6 +10,7 @@ import { DraftFailure } from './DraftFailure';
 import { SetupFrame } from './SetupFrame';
 import { StartingList } from './StartingList';
 import { StepStatusPanel } from './StepStatusPanel';
+import { Unsaved } from './Unsaved';
 import { CATEGORIES, SITUATIONS, STATE_WORDS, groupsOf, type Point, type PointState } from './startingPoints';
 import { useSavedRead } from './useSavedRead';
 import { useStartingStep } from './useStartingStep';
@@ -19,11 +20,13 @@ interface Filters { pov: string; category: string; state: PointState | '' }
 /** Until the person picks a state, the view starts on what is not decided, and on everything once nothing is left. */
 type Picked = Omit<Filters, 'state'> & { state: Filters['state'] | null };
 
+// Situations belong to no one perspective or category, so those two filters are neither shown nor applied to them.
 const matches = (f: Filters) => (p: Point) => (!f.pov || p.pov === f.pov) && (!f.category || p.category === f.category) && (!f.state || p.state === f.state);
 
-function FilterRow({ filters, onChange, camps, campName }: { filters: Filters; onChange: (next: Filters) => void; camps: string[]; campName: (key: string) => string }) {
+function FilterRow({ filters, onChange, points, camps, campName }: { filters: Filters; onChange: (next: Filters) => void; points: boolean; camps: string[]; campName: (key: string) => string }) {
   return (
     <div className="topic-point-filters">
+      {points && <>
       <label>Perspective <select value={filters.pov} onChange={e => onChange({ ...filters, pov: e.target.value })}>
         <option value="">All</option>
         {camps.map(camp => <option key={camp} value={camp}>{campName(camp)}</option>)}
@@ -32,6 +35,7 @@ function FilterRow({ filters, onChange, camps, campName }: { filters: Filters; o
         <option value="">All</option>
         {CATEGORIES.map(category => <option key={category} value={category}>{category}</option>)}
       </select></label>
+      </>}
       <label>State <select value={filters.state} onChange={e => onChange({ ...filters, state: e.target.value as Filters['state'] })}>
         <option value="">All</option>
         {(Object.keys(STATE_WORDS) as PointState[]).map(state => <option key={state} value={state}>{STATE_WORDS[state]}</option>)}
@@ -66,11 +70,28 @@ function Review({ step, camps, campName, busy }: { step: ReturnType<typeof useSt
         <button type="button" role="tab" aria-selected={tab === 'points'} className="btn" onClick={() => setTab('points')}>Starting points</button>
         <button type="button" role="tab" aria-selected={tab === 'situations'} className="btn" onClick={() => setTab('situations')}>Situations</button>
       </div>
-      <FilterRow filters={shown} onChange={setFilters} camps={tab === 'points' ? camps : []} campName={campName} />
-      <StartingList groups={groupsOf(inTab, camps)} visible={matches(shown)} campName={campName} busy={busy} decide={step.decide} />
+      <FilterRow filters={shown} onChange={setFilters} points={tab === 'points'} camps={camps} campName={campName} />
+      <StartingList groups={groupsOf(inTab, camps)} visible={matches(tab === 'situations' ? { ...shown, pov: '', category: '' } : shown)} campName={campName} busy={busy} decide={step.decide} />
     </>
   );
 }
+
+/** What has no drafted point is named and can be drafted on its own, after a stopped run or a restart too. */
+function MissingPoints({ parts, all, campName, busy, onDraft }: { parts: string[]; all: boolean; campName: (key: string) => string; busy: boolean; onDraft: () => void }) {
+  if (!parts.length) return null;
+  return (
+    <>
+      {!all && <p>No starting points yet for {parts.map(part => (part === SITUATIONS ? 'Situations' : campName(part))).join(', ')}.</p>}
+      <button type="button" className="btn btn-primary" disabled={busy} onClick={onDraft}>{all ? 'Draft starting points' : 'Draft the missing starting points'}</button>
+      <CostNote command="New-TopicSeed" runs={all ? undefined : parts.map(part => ({ Camp: part }))} />
+    </>
+  );
+}
+
+const continueLabel = (approved: boolean, points: Point[]) => {
+  if (approved) return 'Continue';
+  return `Continue (${points.some(p => p.state === 'undecided') ? 'decide all' : 'apply your decisions'} first)`;
+};
 
 export function StartingStep({ flow, onOpenStep, onLeave, onSaved, onOpenSettings }: {
   flow: SetupFlow | null;
@@ -87,19 +108,17 @@ export function StartingStep({ flow, onOpenStep, onLeave, onSaved, onOpenSetting
   const busy = draft.running || apply.running || store.saving;
   const approved = flow?.stages['4']?.state === 'approved';
   const camps = Object.keys(names);
-  const actions = { onCancel: draft.cancel, onRetry: () => void step.suggest(), onRaiseBudget: (usd: number) => void step.raiseBudget(usd), onStop: draft.clear, onOpenSettings };
+  const actions = { onCancel: draft.cancel, onRetry: () => void step.suggest(camps), onRaiseBudget: (usd: number) => void step.raiseBudget(usd), onStop: draft.clear, onOpenSettings };
 
   return (
     <SetupFrame flow={flow} stage="4" purpose="Decide each starting point. Nothing here has a document behind it yet."
       onOpenStep={stage => step.leave(() => onOpenStep(stage))} onLeave={() => step.leave(onLeave)}
-      primary={{ label: approved ? 'Continue' : 'Continue (decide all first)', disabled: !approved || busy, onPress: () => onSaved(true) }}>
+      primary={{ label: continueLabel(approved, points), disabled: !approved || busy, onPress: () => onSaved(true) }}>
       <DraftFailure failure={store.failure} onLeaveAnyway={store.leaveAnyway} onStay={store.dismiss} />
+      <Unsaved show={store.unsaved && !store.failure} what="decisions" onRetry={() => void store.flush()} />
       {step.problem && <p className="topic-status topic-status--error" role="alert">⚠ {step.problem}</p>}
-      {!step.loading && !step.problem && points.length === 0 && !draft.running && (
-        <>
-          <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void step.suggest()}>Draft starting points</button>
-          <CostNote command="New-TopicSeed" />
-        </>
+      {!step.loading && !step.problem && !draft.running && camps.length > 0 && (
+        <MissingPoints parts={step.missingIn(camps)} all={points.length === 0} campName={campName} busy={busy} onDraft={() => void step.suggest(camps)} />
       )}
       <StepStatusPanel running={draft.running} progress={draft.progress} result={draft.result} actions={actions} />
       <StepStatusPanel running={false} progress={{}} result={apply.result} actions={{ ...actions, onRetry: () => void step.applyDecided() }} />

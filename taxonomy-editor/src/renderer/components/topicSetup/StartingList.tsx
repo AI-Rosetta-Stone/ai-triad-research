@@ -3,7 +3,7 @@
 
 // t/3194 step 4: the starting points by perspective and category. J and K move, A accepts, E edits, R rejects. There is no bulk accept.
 
-import { useState, type KeyboardEvent } from 'react';
+import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { scrollWithin } from '../../utils/scrollWithin';
 import { SITUATIONS, STATE_WORDS, type Choice, type Point, type PointGroup } from './startingPoints';
 
@@ -33,6 +33,20 @@ export function onListKey(e: KeyboardEvent<HTMLElement>, decide: Decide): void {
   if (!act || !item || item.dataset.applied === 'true') return;
   e.preventDefault();
   act(item, decide);
+}
+
+const rows = (list: HTMLElement | null) => [...list?.querySelectorAll<HTMLElement>('[data-point]') ?? []];
+
+/** A decision can take its row, or the button pressed, off the screen. The focus then goes to that row, else the next one shown,
+ *  else the one before, so the keys keep working. */
+function keepPlace(list: HTMLElement | null, from: { key: string; order: string[] }): void {
+  if (!list || list.contains(document.activeElement)) return;
+  const shown = new Map(rows(list).map(row => [row.dataset.point!, row]));
+  const at = from.order.indexOf(from.key);
+  const key = [...from.order.slice(at), ...from.order.slice(0, at).reverse()].find(k => shown.has(k));
+  const next = key === undefined ? undefined : shown.get(key);
+  next?.focus({ preventScroll: true });
+  scrollWithin(next, { block: 'nearest' });
 }
 
 function Item({ point, campName, busy, decide }: { point: Point; campName: (key: string) => string; busy: boolean; decide: Decide }) {
@@ -89,11 +103,21 @@ export function StartingList({ groups, visible, campName, busy, decide }: {
   busy: boolean;
   decide: Decide;
 }) {
+  const list = useRef<HTMLDivElement>(null);
+  const decidedAt = useRef<{ key: string; order: string[] } | null>(null);
+  const decideHere: Decide = (key, choice) => {
+    decidedAt.current ??= { key, order: rows(list.current).map(row => row.dataset.point!) };
+    decide(key, choice);
+  };
+  useLayoutEffect(() => {
+    if (decidedAt.current) keepPlace(list.current, decidedAt.current);
+    decidedAt.current = null;
+  });
   const shown = groups.map(group => ({ group, points: group.points.filter(visible) })).filter(g => g.points.length > 0);
   return (
-    <div className="topic-points" onKeyDown={e => onListKey(e, busy ? () => {} : decide)}>
+    <div ref={list} className="topic-points" onKeyDown={e => onListKey(e, busy ? () => {} : decideHere)}>
       {shown.length === 0 && <p className="topic-status-note">Nothing matches these filters.</p>}
-      {shown.map(({ group, points }) => <Group key={group.id} group={group} shown={points} campName={campName} busy={busy} decide={decide} />)}
+      {shown.map(({ group, points }) => <Group key={group.id} group={group} shown={points} campName={campName} busy={busy} decide={decideHere} />)}
     </div>
   );
 }

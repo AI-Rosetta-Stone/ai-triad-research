@@ -11,6 +11,7 @@ import { DraftFailure } from './DraftFailure';
 import { SetupFrame } from './SetupFrame';
 import { StepStatusPanel } from './StepStatusPanel';
 import { TestDebate } from './TestDebate';
+import { Unsaved } from './Unsaved';
 import { useSavedRead } from './useSavedRead';
 import { useVoiceStep } from './useVoiceStep';
 import { VoiceCard } from './VoiceCard';
@@ -41,7 +42,8 @@ export function VoiceStep({ flow, onOpenStep, onLeave, onOpenSettings, onSaved }
   useSavedRead(() => api.readTopicSetupCamps(), found => setNames(Object.fromEntries(found.camps.map(c => [c.key, c.label]))));
   const campName = (key: string) => names[key] ?? key;
   const busy = draft.running || save.running || store.saving;
-  const approved = flow?.stages['5']?.state === 'approved';
+  // An edited voice is not approved until it is saved again, whatever the step's record says.
+  const approved = flow?.stages['5']?.state === 'approved' && step.camps.every(step.isApproved);
   const actions = { onCancel: draft.cancel, onRetry: () => void step.suggest(), onRaiseBudget: (usd: number) => void step.raiseBudget(usd), onStop: draft.clear, onOpenSettings };
 
   return (
@@ -49,6 +51,7 @@ export function VoiceStep({ flow, onOpenStep, onLeave, onOpenSettings, onSaved }
       onOpenStep={stage => step.leave(() => onOpenStep(stage))} onLeave={() => step.leave(onLeave)}
       primary={{ label: approved ? 'Continue' : 'Continue (approve every voice first)', disabled: !approved || busy, onPress: () => step.leave(() => onSaved(true)) }}>
       <DraftFailure failure={store.failure} onLeaveAnyway={store.leaveAnyway} onStay={store.dismiss} />
+      <Unsaved show={store.unsaved && !store.failure} what="edits" onRetry={() => void store.flush()} />
       {step.problem && <p className="topic-status topic-status--error" role="alert">⚠ {step.problem}</p>}
       {!step.loading && !step.problem && !draft.running && (
         <MissingVoices names={step.camps.filter(c => !step.voiceOf(c)).map(campName)} all={!step.drafted} busy={busy} onDraft={() => void step.suggest()} />

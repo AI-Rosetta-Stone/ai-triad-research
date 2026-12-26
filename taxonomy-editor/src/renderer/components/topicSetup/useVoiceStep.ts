@@ -22,9 +22,9 @@ export function useVoiceStep(flow: SetupFlow | null, onSaved: (approved: boolean
   const [approved, setApproved] = useState<Voices>({});
   const [camps, setCamps] = useState<string[]>([]);
   const [reads, setReads] = useState(0);
-  const store = useStepDraft(flow, '5', { personas: typed }, changed, () => onSaved(false));
   const draft = useTopicStep('voices-draft');
   const save = useTopicStep('voices-save');
+  const store = useStepDraft(flow, '5', { personas: typed }, changed, () => onSaved(false), draft.running || save.running);
   const saved = useSavedRead(() => api.readTopicSetupVoices(), found => {
     setCamps(found.voices.map(v => v.camp));
     setApproved(Object.fromEntries(found.voices.flatMap(v => (v.persona ? [[v.camp, v.persona]] : []))));
@@ -44,6 +44,7 @@ export function useVoiceStep(flow: SetupFlow | null, onSaved: (approved: boolean
   const approve = async (camp: string) => {
     const voice = voiceOf(camp);
     if (!voice) return;
+    await store.flush();
     const outcome = await save.run('Set-CampPersona', { Camp: camp, Persona: toSave(voice) });
     if (outcome?.status !== 'Completed') return;
     setChanged(true); // so a copy of this voice left in the step's draft does not come back over the approved one
