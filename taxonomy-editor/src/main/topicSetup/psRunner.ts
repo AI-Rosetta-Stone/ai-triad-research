@@ -258,7 +258,7 @@ export function createPsRunner(deps: PsRunnerDeps): PsRunner {
     const result = readStep(answer.value, run.request.command);
     if (!result) return internalFailure(run.request, 'The command\'s result could not be read.');
     if (run.spec.choosesFolder && result.status === 'Completed') chosen = run.folder;
-    return result;
+    return run.spec.shapeResult && result.result !== undefined ? { ...result, result: run.spec.shapeResult(result.result) } : result;
   }
 
   return {

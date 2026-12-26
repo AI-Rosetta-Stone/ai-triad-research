@@ -16,6 +16,8 @@ const PASSED = [
   'SYSTEMROOT', 'SYSTEMDRIVE', 'WINDIR', 'COMSPEC', 'PATH', 'PATHEXT', 'TEMP', 'TMP', 'TMPDIR', 'USERPROFILE', 'HOMEDRIVE', 'HOMEPATH', 'HOME',
   'APPDATA', 'LOCALAPPDATA', 'PROGRAMDATA', 'PROGRAMFILES', 'PROGRAMFILES(X86)', 'PROGRAMW6432', 'NUMBER_OF_PROCESSORS',
   'PROCESSOR_ARCHITECTURE', 'OS', 'USERNAME', 'USER', 'LANG', 'LC_ALL',
+  // Folder paths, not secrets: the commands must read the same data and sources as the app (chosenTopic.ts sets the first).
+  'AI_TRIAD_DATA_ROOT', 'AI_TRIAD_SOURCES_ROOT',
 ];
 
 export function baseEnv(source: Env = process.env): Record<string, string> {
