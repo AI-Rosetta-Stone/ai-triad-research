@@ -20,9 +20,8 @@ export function StatementProgressIndicator() {
       debateError: s.debateError,
     }))
   );
-  const entries = useDebateStore(s => s.activeDebate?.transcript.length ?? 0);
-  // t/3512: any change the reader can see restarts the wait.
-  const wait = useOllamaWait(debateGenerating && !debateError ? `${debateStepStartedAt}|${debateActivity}|${entries}` : null);
+  const debateCall = useDebateStore(s => s.debateCall);
+  const wait = useOllamaWait(debateGenerating && !debateError ? debateCall : null);
 
   const [elapsed, setElapsed] = useState(0);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);

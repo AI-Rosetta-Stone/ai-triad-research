@@ -8,7 +8,7 @@ import { render, screen } from '@testing-library/react';
 
 const h = vi.hoisted(() => ({
   wait: null as { line: string; sentence: string } | null,
-  state: { debateGenerating: 'system', debateActivity: 'Synthesizing', debateStepStartedAt: 1, debateError: null, activeDebate: { transcript: [] } },
+  state: { debateGenerating: 'system', debateActivity: 'Synthesizing', debateStepStartedAt: 1, debateError: null, debateCall: null },
 }));
 vi.mock('../../hooks/useDebateStore', () => ({ useDebateStore: (pick: (s: unknown) => unknown) => pick(h.state) }));
 vi.mock('./useOllamaWait', () => ({ useOllamaWait: () => h.wait }));
