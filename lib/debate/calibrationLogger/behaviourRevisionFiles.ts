@@ -80,6 +80,9 @@ export function getBehaviourFiles(): string[] {
     path.join(debateDir, 'turnValidator', 'repair.ts'),
     path.join(debateDir, 'topicCritique.ts'),
     path.join(debateDir, 'moderator.ts'),
+    // t/3397 (CL): the fact check's wording sent to the model, and what a verdict or no search does to a claim.
+    path.join(debateDir, 'factCheckSearchPrompt.ts'),
+    path.join(debateDir, 'claimExtractionPipeline', 'gapAndDrift.ts'),
     // Cross-package: taxonomy-editor model config (debate engine reads this at runtime).
     // NOTE: CI must include this path in the debate: paths filter so the staleness test
     // runs when only modelConfig.ts changes (see ci.yml debate: paths).

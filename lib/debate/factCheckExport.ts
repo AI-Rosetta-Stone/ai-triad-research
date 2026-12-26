@@ -124,7 +124,8 @@ export function searchNote(entry: FactCheckEntryLike): { note: string; tag: stri
 export function factCheckExportLines(entry: FactCheckEntryLike, style: 'markdown' | 'text'): string[] {
   const v = factCheckExportView(entry);
   const unsearched = searchNote(entry);
-  const tail = unsearched ? ['', unsearched.note] : [];
+  // t/3397: an entry that kept the model's answer apart already says in its own text that no search ran.
+  const tail = unsearched && typeof entry.metadata?.model_answer !== 'string' ? ['', unsearched.note] : [];
   if (v.contentCarriesVerdict) return [entry.content, ...tail];
   const md = style === 'markdown';
   const lines = [md ? `**Fact check: ${v.label}**` : `Fact check: ${v.label}`];

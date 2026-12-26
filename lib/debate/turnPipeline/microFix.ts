@@ -489,7 +489,7 @@ export function buildRepairBlock(hints: string[], camps: CampSlice, failedStatem
   if (hints.some(h => !COMMITMENT_HINT_RE.test(h) && /abstract|number.*entity.*timeline/i.test(h))) {
     sections.push(
       `MANDATORY CORRECTION — ADD SPECIFICS:\n` +
-      `The rejected draft lacked concrete details. Include at least one: a specific number ("≥20%"), a named entity ("the EU AI Act"), or a timeline ("by 2028").`
+      `The rejected draft lacked concrete details. Include at least one specific number, named entity or timeline, taken from the material you were given.`
     );
   }
 
