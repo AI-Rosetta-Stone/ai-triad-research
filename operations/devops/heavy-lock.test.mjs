@@ -11,7 +11,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
   acquire, release, status, classify, clearStale, withHeavyLock, backoffMs, defaultProcInfo, parseCli, cli, readOwner, cleanCommandText, defaultCommandText, COMMAND_TEXT_MAX, DEFAULT_WAIT_MS,
-  HeavyLockError, OWNERLESS_GRACE_MS, DEFAULT_LOCK_DIR, resolveCommand, waitForMemory, memorySettings, MEM_POLL_MS,
+  HeavyLockError, OWNERLESS_GRACE_MS, DEFAULT_LOCK_DIR, resolveCommand, waitForMemory, memorySettings, MEM_POLL_MS, DEFAULT_MEM_WAIT_MS,
 } from './heavy-lock.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -620,8 +620,10 @@ test('t/3499: a floor of 0 does not read memory; an unreadable reading WARNs and
   assert.match(said[0], /WARN free memory cannot be read \(nope\)/);
 });
 
-test('t/3499: settings: 4 GB and 15 min by default; overridable; a private lock directory is off unless asked; a bad value WARNs and uses the default', () => {
-  assert.deepEqual(memorySettings({}), { minBytes: 4 * GB, waitMs: 900000, warnings: [] });
+test('t/3499: settings: 4 GB and 5 min by default; overridable; a private lock directory is off unless asked; a bad value WARNs and uses the default', () => {
+  assert.deepEqual(memorySettings({}), { minBytes: 4 * GB, waitMs: 300000, warnings: [] });
+  // t/3510: the holder waits for memory while others queue, so up to three such waits must still fit inside a queued run's wait
+  assert.ok(3 * DEFAULT_MEM_WAIT_MS < DEFAULT_WAIT_MS);
   assert.deepEqual(memorySettings({ HEAVY_LOCK_MIN_FREE_GB: '2', HEAVY_LOCK_MEM_WAIT_MS: '0' }), { minBytes: 2 * GB, waitMs: 0, warnings: [] });
   assert.equal(memorySettings({ HEAVY_LOCK_DIR: 'x' }).minBytes, 0);
   assert.equal(memorySettings({ HEAVY_LOCK_DIR: 'x', HEAVY_LOCK_MIN_FREE_GB: '1' }).minBytes, GB);

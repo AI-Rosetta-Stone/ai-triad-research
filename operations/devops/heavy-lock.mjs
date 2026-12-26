@@ -22,7 +22,7 @@
 // ever deleted recursively, and a directory with any other content is left in place and reported (a person decides).
 // Waiters poll with exponential backoff and jitter; the wait is BOUNDED (default 20 min; HEAVY_LOCK_WAIT_MS or --wait-ms) and ends loudly, naming the owner (exit 3).
 // t/3499 (TL t/2876#28): `run` also waits for FREE MEMORY before it starts the command (the PC at 0.5 GB free made a scheduled pwsh take 3 minutes to start).
-// Below HEAVY_LOCK_MIN_FREE_GB (default 4) it WARNs and waits, holding the lock; after HEAVY_LOCK_MEM_WAIT_MS (default 15 min) it WARNs and starts anyway, so
+// Below HEAVY_LOCK_MIN_FREE_GB (default 4) it WARNs and waits, holding the lock; after HEAVY_LOCK_MEM_WAIT_MS (default 5 min) it WARNs and starts anyway, so
 // nobody is stuck. 0 turns it off. It applies to the machine-wide lock; a private HEAVY_LOCK_DIR (tests) gets it only when HEAVY_LOCK_MIN_FREE_GB is set.
 // NEVER taken by the scheduled wrappers (the PR doctor, drift, sweep and the rest): they must run on a loaded machine, that is their purpose (a pin test).
 
@@ -38,7 +38,7 @@ export const OWNERLESS_GRACE_MS = 10000;
 export const DEFAULT_WAIT_MS = 20 * 60 * 1000;
 export const BACKOFF = { baseMs: 1000, maxMs: 15000 };
 export const DEFAULT_MIN_FREE_GB = 4;
-export const DEFAULT_MEM_WAIT_MS = 15 * 60 * 1000;
+export const DEFAULT_MEM_WAIT_MS = 5 * 60 * 1000; // t/3510: the holder waits while others queue, so keep this well below DEFAULT_WAIT_MS
 export const MEM_POLL_MS = 15000;
 const TOKEN_ENV = 'HEAVY_LOCK_TOKEN';
 
