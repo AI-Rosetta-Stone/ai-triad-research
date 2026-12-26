@@ -324,6 +324,7 @@ jobs:
       # t/391: 'false' only when a merge_group batch was positively judged to touch no shared code.
       full: ${{ steps.scope.outputs.full }}
     steps:
+      - run: exit 1  # t/2733 evidence only
       # push and merge_group events: paths-filter diffs with local git, so they need a full-history
       # checkout (PR events use the API).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
