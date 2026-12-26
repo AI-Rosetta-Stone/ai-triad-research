@@ -320,6 +320,12 @@ export const api: AppAPI = {
   // t/2749 / t/2751: the desktop answers for the open topic (no argument; `id` in the body says which). A resolver error comes back as a value,
   // because IPC drops a thrown error's `code`; it is thrown here.
   getSourceMarks: () => window.electronAPI.getSourceMarks(), // t/3303
+  // t/3371: the topic switcher (t/3344).
+  topicList: () => window.electronAPI.topicList() as ReturnType<NonNullable<AppAPI['topicList']>>,
+  topicPickFolder: () => window.electronAPI.topicPickFolder() as ReturnType<NonNullable<AppAPI['topicPickFolder']>>,
+  topicSwitch: (folder) => window.electronAPI.topicSwitch(folder) as ReturnType<NonNullable<AppAPI['topicSwitch']>>,
+  topicForget: (folder) => window.electronAPI.topicForget(folder),
+  topicShowFolder: (folder) => window.electronAPI.topicShowFolder(folder),
   getTopicPersonas: async () => {
     const answer = await window.electronAPI.getTopicPersonas();
     if ('error' in answer) {

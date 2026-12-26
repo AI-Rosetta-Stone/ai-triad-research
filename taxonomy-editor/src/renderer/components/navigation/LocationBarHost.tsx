@@ -22,6 +22,7 @@ import { windowActionFor } from '../../navigation/placeActions';
 import { NewWindowIcon } from './PlaceIcons';
 import { useBreakpoint } from '../../hooks/useBreakpoint';
 import { LocationBar } from './LocationBar';
+import { TopicChip } from '../topicSwitcher/TopicChip';
 import { LocationBarShareButton } from './LocationBarShareButton';
 import { MobileHelpButton } from '../shared/MobileHelpButton';
 import { backAction, historyButtonName, type BackAction } from './backAction';
@@ -167,6 +168,7 @@ export function LocationBarHost() {
 
       {helpInBar && <MobileHelpButton />}
       <span className="nav-locbar-trailing">
+        {isElectronMode() && <TopicChip fallbackName={topic.name} />}
         <LocationBarShareButton place={place} />
         <NewWindowIcon place={place} action={windowAction} desktop={isElectron} />
       </span>

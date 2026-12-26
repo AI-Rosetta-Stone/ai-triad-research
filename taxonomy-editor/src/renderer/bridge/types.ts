@@ -621,6 +621,13 @@ export interface AppAPI {
   getTopicPersonas: (topicId: string) => Promise<TopicPersonas>;
   /** t/3048, desktop only: the topic of the pack at the data root (t/3047). The web reads its topic from the page address. */
   getOpenTopic?: () => Promise<OpenTopicAnswer>;
+  /** t/3371, desktop only: the topics opened on this computer, and switching between them (t/3344). */
+  topicList?: () => Promise<import('./topicSwitchTypes').TopicListAnswer>;
+  topicPickFolder?: () => Promise<import('./topicSwitchTypes').TopicPick>;
+  topicSwitch?: (folder: string) => Promise<import('./topicSwitchTypes').TopicSwitch>;
+  topicForget?: (folder: string) => Promise<void>;
+  /** Shows a listed topic's folder in its parent folder (t/3460). */
+  topicShowFolder?: (folder: string) => Promise<void>;
   /** t/3155: web only. Absent on the desktop, which draws no hosted mark. */
   getSourceMarks?: () => Promise<SourceMarksAnswer>;
   // t/3258 (T3): server/main-side taxonomy relevance selection — the debate client stops fetching

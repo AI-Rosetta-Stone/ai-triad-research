@@ -124,6 +124,13 @@
   .nav-locbar-crumb:not(.nav-locbar-current) {
     display: none;
   }
+
+  /* A flex box does not end its own text in an ellipsis (t/3371, Design). */
+  .nav-locbar-current > .nav-locbar-link,
+  .nav-locbar-current > .nav-locbar-text {
+    display: block;
+    line-height: 1.5rem;
+  }
 }
 
 /* t/1767: a sub-crumb with onSelect is a button styled like the link crumbs (in-page navigation, no history). */
