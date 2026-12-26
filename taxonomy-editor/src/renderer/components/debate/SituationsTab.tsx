@@ -38,6 +38,7 @@ import { useTopic } from '../../topic/TopicProvider';
 import './SituationsTab.css';
 import { campFile, campKeysOf } from '../../hooks/useTaxonomyStore/campFiles'; // t/2674 PR1
 import { CampBadge } from '../shared/CampBadge';
+import { AiTopicOnly } from '../../topic/AiTopicOnly';
 
 // --- Presentational sub-components (props in → JSX out, NO hooks) ---------
 // Extracted from SituationsTab's render to keep each function's cyclomatic
@@ -679,10 +680,12 @@ export function SituationsTab() {
           <div className="lineage-detail-label">Example</div>
           <p className="lineage-detail-text">{info.example}</p>
         </div>
-        <div className="lineage-detail-section">
-          <div className="lineage-detail-label">Frequency</div>
-          <p className="lineage-detail-text">{info.frequency}</p>
-        </div>
+        <AiTopicOnly>
+          <div className="lineage-detail-section">
+            <div className="lineage-detail-label">Frequency</div>
+            <p className="lineage-detail-text">{info.frequency}</p>
+          </div>
+        </AiTopicOnly>
         {info.links && info.links.length > 0 && (
           <div className="lineage-detail-section">
             <div className="lineage-detail-label">Links</div>
