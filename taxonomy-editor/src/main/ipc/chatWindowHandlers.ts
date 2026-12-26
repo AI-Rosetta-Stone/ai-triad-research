@@ -13,6 +13,7 @@ import { BrowserWindow, screen, app } from 'electron';
 import path from 'path';
 import { PROJECT_ROOT } from '../fileIO.js';
 import { rendererIndexPath } from '../rendererIndex.js';
+import { devServerOrigin } from '../devServer.js';
 import { trustedHandle } from './trustedHandle.js';
 
 export const MAX_CHAT_WINDOWS = 5;
@@ -73,9 +74,9 @@ export function registerChatWindowHandlers(
     hardenWindow(win);
 
     const hashParams = `chat-window?id=${encodeURIComponent(chatId)}${source ? `&source=${encodeURIComponent(source)}` : ''}`;
-    const isDev = !app.isPackaged;
-    if (isDev) {
-      void win.loadURL(`http://localhost:5173#${hashParams}`);
+    const devOrigin = devServerOrigin(app);
+    if (devOrigin) {
+      void win.loadURL(`${devOrigin}#${hashParams}`);
     } else {
       void win.loadFile(rendererIndexPath(app, PROJECT_ROOT), { hash: hashParams });
     }
