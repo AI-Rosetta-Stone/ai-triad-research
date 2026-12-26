@@ -10,6 +10,8 @@ import { useDebateStore } from '../../useDebateStore';
 import { computeQbafStrengths } from '@lib/debate/qbaf'; // after the harness: it registers the mock of this module
 import { recomputeAnStrengths, refreshAnStrengths } from '../shared/anStrengths';
 import { runInlineFactCheck } from '../shared/argumentNetwork';
+import { NOT_SEARCHED } from '../shared/factCheckUnsearched';
+import { NOT_SEARCHED as ENGINE_NOT_SEARCHED } from '@lib/debate/claimExtractionPipeline/gapAndDrift';
 import { factChecksSinceSynthesis } from '../shared/synthesisFreshness';
 
 // The shared harness stubs computeQbafStrengths to an empty result; these tests need the real propagation.
@@ -116,7 +118,7 @@ describe('after a fact check on a closed debate', () => {
 
     it('a verified claim refreshes the strengths at once, with the phase left closed', async () => {
       useDebateStore.setState({ activeDebate: staleDebate() as never, communityReadOnly: false });
-      mockApi.generateTextWithSearch.mockResolvedValue({ text: 'evidence', searchQueries: [], citations: [] });
+      mockApi.generateTextWithSearch.mockResolvedValue({ text: 'evidence', searchQueries: ['measure states'], citations: [] });
       mockApi.generateText.mockResolvedValue({ text: JSON.stringify({ verdict: 'supported', explanation: 'confirmed' }) });
       await run([pNode()]);
       expect(strengthOfAn1()).toBeLessThan(0.5);
@@ -127,7 +129,7 @@ describe('after a fact check on a closed debate', () => {
       useDebateStore.setState({ activeDebate: staleDebate() as never, communityReadOnly: false });
       await run([{ id: 'p9', text: 'a policy', bdi_category: 'desire', specificity: 'precise' }]);
       expect(strengthOfAn1()).toBe(0.5);
-      mockApi.generateTextWithSearch.mockResolvedValue({ text: 'evidence', searchQueries: [], citations: [] });
+      mockApi.generateTextWithSearch.mockResolvedValue({ text: 'evidence', searchQueries: ['measure states'], citations: [] });
       mockApi.generateText.mockResolvedValue({ text: JSON.stringify({ explanation: 'no verdict given' }) });
       await run([pNode()]);
       expect(strengthOfAn1()).toBe(0.5);
@@ -135,11 +137,40 @@ describe('after a fact check on a closed debate', () => {
 
     it('a published community copy keeps its strengths even when a claim is verified', async () => {
       useDebateStore.setState({ activeDebate: staleDebate() as never, communityReadOnly: true });
-      mockApi.generateTextWithSearch.mockResolvedValue({ text: 'evidence', searchQueries: [], citations: [] });
+      mockApi.generateTextWithSearch.mockResolvedValue({ text: 'evidence', searchQueries: ['measure states'], citations: [] });
       mockApi.generateText.mockResolvedValue({ text: JSON.stringify({ verdict: 'supported', explanation: 'confirmed' }) });
       await run([pNode()]);
       expect(strengthOfAn1()).toBe(0.5);
       useDebateStore.setState({ communityReadOnly: false });
     });
+  });
+});
+
+describe('a fact check that ran no web search (t/3418)', () => {
+  const run = async () => {
+    useDebateStore.setState({ activeDebate: closedDebate() as never, activeDebateId: 'session-1', communityReadOnly: false });
+    await runInlineFactCheck([node('AN-1')] as never, () => useDebateStore.getState(), (p: unknown) => useDebateStore.setState(p as never), 'e1', useDebateStore.getState().activeDebate as never);
+    return useDebateStore.getState().activeDebate!;
+  };
+
+  it('records the claim unverifiable, keeps its strength and asks for no verdict, even when text came back', async () => {
+    mockApi.generateTextWithSearch.mockResolvedValue({ text: 'It did pass in twelve states.', searchQueries: [], citations: [] });
+    mockApi.generateText.mockClear();
+    const d = await run();
+    expect(d.argument_network!.nodes).toHaveLength(1); // no fact-check argument added
+    expect(d.argument_network!.edges).toEqual([]);
+    expect(d.argument_network!.nodes[0]).toMatchObject({ verification_status: 'unverifiable', verification_evidence: NOT_SEARCHED, base_strength: 0.5, scoring_method: 'unscored' });
+    expect(d.transcript.at(-1)!.metadata).toMatchObject({ fact_check: { verdict: 'unverifiable', web_search_used: false, model_answer: 'It did pass in twelve states.', target_an_id: 'AN-1' } });
+    expect(mockApi.generateText).not.toHaveBeenCalled();
+  });
+
+  it('a search that fails is unsearched too', async () => {
+    mockApi.generateTextWithSearch.mockRejectedValue(new Error('down'));
+    const d = await run();
+    expect(d.argument_network!.nodes[0]).toMatchObject({ verification_status: 'unverifiable', base_strength: 0.5 });
+  });
+
+  it('says the same words as the engine', () => {
+    expect(NOT_SEARCHED).toBe(ENGINE_NOT_SEARCHED);
   });
 });

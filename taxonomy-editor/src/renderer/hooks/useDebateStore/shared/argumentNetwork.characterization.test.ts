@@ -1306,7 +1306,7 @@ describe('#6755 pins: steelman, fact-check, verification and failure records', (
     it('a failed verification records the WARN, logs it, warns the user and leaves the node pending', async () => {
       h.anon.signedIn = true;
       h.api.generateText.mockResolvedValueOnce(beliefClaim).mockRejectedValue(new Error('verdict down'));
-      h.api.generateTextWithSearch.mockResolvedValue({ text: 'web', searchQueries: [], citations: [] });
+      h.api.generateTextWithSearch.mockResolvedValue({ text: 'web', searchQueries: ['q'], citations: [] });
       const s = makeStore({ audience: 'policymakers' } as any);
       await run(s);
       expect(h.record).toHaveBeenCalledWith(errorRecord('Inline verification failed for AN-1', 'warn', 'verdict down'));

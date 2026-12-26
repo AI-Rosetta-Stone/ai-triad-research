@@ -44,6 +44,8 @@ import { debateGenerateText, debateGenerateTextWithSearch } from './rateLimitRet
 import { skipForAnonymous } from '../../../utils/anonRouteGate';
 import { runPostExtractionAnalytics } from './postExtractionAnalytics';
 import { patchAnNode } from './anNodePatch';
+import { recordUnsearched } from './factCheckUnsearched';
+import { factCheckSearchPrompt } from '@lib/debate/factCheckSearchPrompt';
 
 // ── updateExtractionSummary helpers ──────────────────────────────────────────
 
@@ -878,9 +880,7 @@ async function searchInlineFactCheckEvidence(
   let webGrounding: SearchGrounding | undefined;
   // Pass 1: web search for evidence (same as manual path)
   try {
-    const searchResult = await debateGenerateTextWithSearch('fact check (web search)', `Fact-check this claim from an AI policy debate. Find recent, authoritative sources that support or contradict it. Be specific about what evidence you found.
-
-Claim: "${pNode.text}"`, fcModel);
+    const searchResult = await debateGenerateTextWithSearch('fact check (web search)', factCheckSearchPrompt(pNode.text, storeTopic().domainPhrase), fcModel);
     webContext = searchResult.text;
     webQueries = searchResult.searchQueries || [];
     webCitations = searchResult.citations || [];
@@ -904,6 +904,10 @@ ${webContext}` : '',
 async function verifyInlineFactCheckNode(pNode: NewAnNode, get: () => any, set: (partial: any) => void, entryId: string, debate: DebateSession): Promise<boolean> {
   const fcModel = getConfiguredModel();
   const { webContext, webQueries, webCitations, webGrounding } = await searchInlineFactCheckEvidence(pNode, debate, get, set, fcModel);
+  if (webCitations.length === 0 && webQueries.length === 0) { // t/3418: a failed search too
+    recordUnsearched(pNode, webContext === '(Web search unavailable)' ? '' : webContext, fcModel, debate.id, get, set);
+    return true;
+  }
   // Pass 2: structured verdict analysis with all evidence
   const { text: vText } = await debateGenerateText('fact check (verdict)', buildInlineFactCheckPrompt(pNode, webContext, get), fcModel);
   let vParsed = parseAIJson<{ verdict?: string; explanation?: string; evidence?: string; confidence?: string; discrepancy?: unknown }>(vText);
