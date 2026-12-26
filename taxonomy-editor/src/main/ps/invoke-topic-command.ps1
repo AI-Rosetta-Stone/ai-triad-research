@@ -52,7 +52,7 @@ $Data = ConvertFrom-RequestElement $Document.RootElement
 # The main process has its own table; this is the second check. A name outside this set throws.
 [ValidateSet('Test-TopicIssue', 'Find-TopicSubtopic', 'Find-TopicCamp', 'New-TopicSeed', 'New-CampPersona', 'Test-CampPersona',
     'New-TopicPack', 'Use-TopicPack', 'Get-TopicStatus', 'Set-TopicIssue', 'Set-TopicSubtopic', 'Set-TopicCamp', 'Set-CampPersona',
-    'Save-TopicDraft', 'Resolve-TopicFlag', 'Get-TopicCoverage', 'Test-TopicPack')][string]$Command = $Data['command']
+    'Save-TopicDraft', 'Resolve-TopicFlag', 'Get-TopicCoverage', 'Test-TopicPack', 'Approve-TaxonomyProposal')][string]$Command = $Data['command']
 
 try {
     foreach ($Manifest in $Data['modules']) { Import-Module -Name $Manifest -Force -DisableNameChecking }

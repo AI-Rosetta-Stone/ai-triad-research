@@ -161,6 +161,7 @@ export function createPsRunner(deps: PsRunnerDeps): PsRunner {
   }
 
   sweep(deps.runRoot);
+  const { seedPath, ...reads } = createSetupReads(pack);
 
   /** One process: the request file, the run, and the folder gone again whatever happened. */
   async function launch(run: Invocation, how: Launch): Promise<Answer> {
@@ -210,6 +211,14 @@ export function createPsRunner(deps: PsRunnerDeps): PsRunner {
     }
   }
 
+  /** The command's `File` becomes the `-Path` of that seed file in the open pack. */
+  function onSeedFile(request: TopicCommandRequest, spec: CommandSpec, pwsh: string, folder: string | null, params: Record<string, unknown>): Invocation | TopicStepResult {
+    const { File: name, ...rest } = params;
+    const file = typeof name === 'string' ? seedPath(name) : null;
+    if (!folder || !file) return failure(request, 'InvalidInput', 'That file of drafted ideas is not in the open topic.');
+    return { request, spec, pwsh, folder, opensPack: true, params: { ...rest, Path: path.join(folder, file) } };
+  }
+
   /** Checks the request and finds what it runs on. A closed dialog is a cancel. */
   async function prepare(request: TopicCommandRequest, chosenFolder?: string): Promise<Invocation | TopicStepResult> {
     const checked = checkRequest(request.command, request.params);
@@ -225,6 +234,7 @@ export function createPsRunner(deps: PsRunnerDeps): PsRunner {
       return folder ? { request, spec, pwsh, folder, opensPack: false, params: { ...params, Path: folder } } : cancelled(request);
     }
     const folder = pack();
+    if (spec.takesSeedFile) return onSeedFile(request, spec, pwsh, folder, params);
     // A status is asked for by path: opening a pack still in setup leaves no session topic for it to fall back on (t/3465).
     if (folder) return { request, spec, pwsh, folder, opensPack: true, params: spec.readOnly ? { ...params, Path: folder } : params };
     const ai = spec.readOnly ? deps.aiFolder?.() : null;
@@ -302,7 +312,7 @@ export function createPsRunner(deps: PsRunnerDeps): PsRunner {
       return readApprovedCamps();
     },
 
-    ...createSetupReads(pack),
+    ...reads,
 
     dispose() { for (const child of children) killTree(child); },
   };

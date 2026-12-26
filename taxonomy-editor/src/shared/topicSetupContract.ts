@@ -11,7 +11,7 @@ export type TopicModelCommand =
   | 'Test-TopicIssue' | 'Find-TopicSubtopic' | 'Find-TopicCamp' | 'New-TopicSeed' | 'New-CampPersona' | 'Test-CampPersona';
 export type TopicWriteCommand =
   | 'New-TopicPack' | 'Use-TopicPack' | 'Get-TopicStatus' | 'Set-TopicIssue' | 'Set-TopicSubtopic' | 'Set-TopicCamp'
-  | 'Set-CampPersona' | 'Save-TopicDraft' | 'Resolve-TopicFlag' | 'Get-TopicCoverage' | 'Test-TopicPack';
+  | 'Set-CampPersona' | 'Save-TopicDraft' | 'Resolve-TopicFlag' | 'Get-TopicCoverage' | 'Test-TopicPack' | 'Approve-TaxonomyProposal';
 export type TopicCommandName = TopicModelCommand | TopicWriteCommand;
 
 export interface TopicCommandRequest {
@@ -138,6 +138,15 @@ export type TopicTestDebateRead =
   | { state: 'ok'; file: string; transcript: { speaker: string; type: string; content: string }[] }
   | { state: 'absent' }
   | { state: 'invalid'; problem: string };
+
+/**
+ * t/3474: `Approve-TaxonomyProposal`'s params are `File` (a seed file's name, from the seed read) and `Decision`,
+ * a list of `{ index, approve, label? }` (`label` only with `approve: true`). This is its result's `result`.
+ */
+export interface TopicApplyResult {
+  applied: number; rejected: number; failed: number; skipped: number; pending: number;
+  failures: { index: number; reason: string }[];
+}
 
 /** `Get-TopicStatus`'s object, in a result's `result`. */
 export interface TopicStatus {
