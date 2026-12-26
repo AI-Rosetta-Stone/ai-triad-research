@@ -11,6 +11,7 @@ import { useSettingsDialog } from '../../hooks/useSettingsDialog';
 import { CampStep } from './CampStep';
 import { FrameStep } from './FrameStep';
 import { SetupFrame } from './SetupFrame';
+import { StartingStep } from './StartingStep';
 import { SubtopicStep } from './SubtopicStep';
 import { currentStage } from './setupSteps';
 import type { SetupFlow, StageId } from './setupTypes';
@@ -30,7 +31,7 @@ export async function readSetupFlow(): Promise<{ flow: SetupFlow | null; problem
   }
 }
 
-export function TopicSetupView({ onLeave }: { onLeave: () => void }) {
+export function TopicSetupView({ onLeave, restartAfterCamps }: { onLeave: () => void; /** This run of the app wrote the camps, so it has not loaded them yet. */ restartAfterCamps?: boolean }) {
   const [flow, setFlow] = useState<SetupFlow | null>(null);
   const [stage, setStage] = useState<StageId | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -71,7 +72,8 @@ export function TopicSetupView({ onLeave }: { onLeave: () => void }) {
   if (stage === '1') return <FrameStep {...step} />;
   if (stage === '2') return <SubtopicStep {...step} />;
   if (stage === '3') return <CampStep {...step} />;
-  const restart = stage === '4' && flow?.stages['3']?.state === 'approved';
+  const restart = stage === '4' && !!restartAfterCamps && flow?.stages['3']?.state === 'approved';
+  if (stage === '4' && !restart) return <StartingStep {...step} />;
   return (
     <SetupFrame flow={flow} stage={stage} purposeIsAction={restart} purpose={restart ? 'Perspectives saved. Restart the app to open your topic.' : 'This step is not in the app yet.'} onOpenStep={step.onOpenStep} onLeave={onLeave}
       primary={{ label: 'Approve and continue', disabled: true, onPress: () => {} }}>

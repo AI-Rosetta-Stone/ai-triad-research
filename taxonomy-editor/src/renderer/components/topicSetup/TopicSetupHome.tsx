@@ -16,7 +16,7 @@ import { readSetupFlow, TopicSetupView } from './TopicSetupView';
 import './TopicSetup.css';
 
 /** The steps this screen can show. Past them the card has nothing to open. */
-const BUILT = 3;
+const BUILT = 4;
 const RESTART = 'Perspectives saved. Restart the app to open your topic.';
 
 /** True once this run has offered the setup: approving step 3 writes topic.json, which the app reads only at start. A restart clears it. */
@@ -35,11 +35,11 @@ export function TopicSetupHome({ children }: { children: ReactNode }) {
     return () => { live = false; };
   }, [desktop, open]);
 
-  if (open) return <TopicSetupView onLeave={() => setOpen(false)} />;
+  if (open) return <TopicSetupView restartAfterCamps={setUpThisRun} onLeave={() => setOpen(false)} />;
   const step = flow ? Number(currentStage(flow)) : null;
   const waiting = step !== null && step <= BUILT && flow?.stages[currentStage(flow)]?.state !== 'approved';
-  if (waiting) setUpThisRun = true;
-  const restart = !waiting && setUpThisRun && flow?.stages['3']?.state === 'approved';
+  if (waiting && step <= 3) setUpThisRun = true;
+  const restart = setUpThisRun && flow?.stages['3']?.state === 'approved';
   if (!waiting && !restart) return <>{children}</>;
   return <SetupCard step={restart ? null : step} onContinue={() => setOpen(true)} />;
 }

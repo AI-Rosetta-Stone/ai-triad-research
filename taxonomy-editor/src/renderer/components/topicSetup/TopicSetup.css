@@ -137,3 +137,17 @@
 .topic-camps + p { margin-top: 12px; }
 @media (max-width: 480px) { .topic-setup-resume { margin: 16px 16px 0; } }
 .topic-setup-resume h1 { margin: 0 0 8px; font-size: 1.4rem; }
+
+/* t/3194 step 4: the starting points. */
+.topic-point-bar { position: sticky; top: -16px; display: flex; align-items: center; justify-content: space-between; gap: 8px; background: var(--bg-primary); z-index: 1; }
+.topic-point-tabs, .topic-point-filters, .topic-point-actions, .topic-point-edit { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.topic-point-tabs [aria-selected='true'], .topic-point-actions [aria-pressed='true'] { border: 2px solid var(--text-primary); font-weight: 600; }
+.topic-point-group { margin: 12px 0; }
+.topic-point-group summary { cursor: pointer; font-weight: 600; }
+.topic-point-group ul { list-style: none; margin: 8px 0; padding: 0; }
+.topic-point { border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 8px 12px; margin-bottom: 8px; }
+.topic-point:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.topic-point--rejected strong { text-decoration: line-through; }
+.topic-point-head { display: flex; justify-content: space-between; gap: 8px; }
+.topic-point-state, .topic-point-reading { color: var(--text-secondary); font-size: var(--text-sm); }
+.topic-point-edit input { flex: 1; min-width: 200px; }
