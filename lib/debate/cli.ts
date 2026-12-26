@@ -12,6 +12,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { createCLIAdapter } from './aiAdapter.js';
+import { useRemoteOllama } from './cliOllama.js';
 import type { ModelUsage } from './usageLedger.js';
 import { planDebate } from './debatePlan.js';
 import { assertPolicyIsOnlySource, topicFromPolicy } from './policyTopic.js';
@@ -54,6 +55,8 @@ interface CLIConfig {
   /** Directory holding a topic pack's topic.json (t/2813). Omitted: the built-in AI topic. */
   topicPack?: string;
   model?: string;
+  /** t/3489: a remote Ollama server. With it, any model field may say `ollama:<the server's model name>`. */
+  ollamaBaseUrl?: string;
   evaluatorModel?: string;
   rounds?: number;
   responseLength?: string;
@@ -442,6 +445,7 @@ async function main(): Promise<void> {
     })())
     : undefined;
 
+  const exploreModelArg = await useRemoteOllama(config, cliExploreModel); // before anything reads a model field
   const adapter = createCLIAdapter(repoRoot, config.apiKey);
   usageSoFar = () => adapter.usageTotals?.() ?? [];
   const model = config.model ?? process.env.AI_MODEL ?? 'gemini-3.5-flash-lite';
@@ -603,7 +607,7 @@ async function main(): Promise<void> {
     });
     log(`Resume complete: ${session.transcript.length} transcript entries`);
   } else if (useExploreFirst) {
-    const resolvedExploreModel = cliExploreModel ?? config.exploreModel ?? 'groq-openai-gpt-oss-120b';
+    const resolvedExploreModel = exploreModelArg ?? config.exploreModel ?? 'groq-openai-gpt-oss-120b';
     log(`Explore-first pipeline: "${topic.slice(0, 80)}..." with ${activePovers.join(', ')}`);
     const result = await runExploreFirstPipeline(
       engineConfig, adapter, taxonomy, topicSel.ctx, resolvedExploreModel, log,
