@@ -439,7 +439,7 @@ export function NodeDetail({ pov, node, readOnly: readOnlyProp, onPin, onSimilar
           update={update}
           labelContent={labelContent}
         />
-        <SourceNotice nodeId={node.id} />
+        <SourceNotice nodeId={node.id} debates={node.debate_refs?.length} />
         <NodeDetailMetaLine
           pov={pov}
           node={node}

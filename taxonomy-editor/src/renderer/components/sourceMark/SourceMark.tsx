@@ -36,12 +36,18 @@ export function SourceRowMark({ nodeId }: { nodeId: string }) {
   return marks.cited.has(nodeId) ? <CitedGlyph /> : <span className="source-glyph source-glyph--none" aria-hidden="true" />;
 }
 
-function MarkedNotice({ nodeId, marks }: { nodeId: string; marks: Extract<SourceMarks, { kind: 'marks' }> }) {
+/** A fact about use, not a kind of sourcing (8.2). */
+export function usedSentence(debates: number): string {
+  return `Debates have used this node ${debates === 1 ? '1 time' : `${debates} times`}.`;
+}
+
+function MarkedNotice({ nodeId, marks, debates }: { nodeId: string; marks: Extract<SourceMarks, { kind: 'marks' }>; debates: number }) {
   if (marks.noSource.has(nodeId)) {
     return (
       <div className="source-notice">
         <div className="source-notice-title"><NoSourceGlyph /> <strong>{NO_SOURCE_LABEL}</strong></div>
         <div className="source-text">{NO_SOURCE_SENTENCE} <SourceMarkExplanationLink /></div>
+        {debates > 0 && <div className="source-used">{usedSentence(debates)}</div>}
       </div>
     );
   }
@@ -56,12 +62,12 @@ function MarkedNotice({ nodeId, marks }: { nodeId: string; marks: Extract<Source
   );
 }
 
-export function SourceNotice({ nodeId }: { nodeId: string }) {
+export function SourceNotice({ nodeId, debates = 0 }: { nodeId: string; debates?: number }) {
   const marks = useSourceMarks();
   if (marks.kind === 'unchecked') {
     return <div className="source-unchecked"><strong>{UNCHECKED_TITLE}</strong><div className="source-text">{UNCHECKED_SENTENCE} <SourceMarkExplanationLink /></div></div>;
   }
-  return marks.kind === 'marks' ? <MarkedNotice nodeId={nodeId} marks={marks} /> : null;
+  return marks.kind === 'marks' ? <MarkedNotice nodeId={nodeId} marks={marks} debates={debates} /> : null;
 }
 
 /** The Help menu's way to the explanation; nothing where no marks are drawn. */
