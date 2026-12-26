@@ -2,18 +2,19 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 // t/3505: from a real unsaved edit in the store to the sentence the desktop app shows before it restarts.
+// Kept outside src/: it crosses the page and main processes, which may not import each other.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { setWindowReason, workAtRisk } from '../../main/runningWork';
+import { setWindowReason, workAtRisk } from '../../src/main/runningWork';
 
 vi.mock('@bridge', async (original) => {
   const real = await original<typeof import('@bridge')>();
   return { ...real, api: { ...real.api, setUnloadReason: (r: Parameters<typeof setWindowReason>[1]) => setWindowReason(1, r), setTopicDraftWaiting: vi.fn() } };
 });
 
-import { useTaxonomyStore } from '../hooks/useTaxonomyStore';
-import { useDebateStore } from '../hooks/useDebateStore';
-import { installUnloadReasonReport } from './unloadReason';
+import { useTaxonomyStore } from '../../src/renderer/hooks/useTaxonomyStore';
+import { useDebateStore } from '../../src/renderer/hooks/useDebateStore';
+import { installUnloadReasonReport } from '../../src/renderer/navigation/unloadReason';
 
 const node = { id: 'acc-beliefs-001', category: 'Beliefs', label: 'A made-up belief', description: 'Made up.', parent_id: null, children: [], situation_refs: [] };
 
