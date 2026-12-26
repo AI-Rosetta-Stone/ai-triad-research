@@ -6,7 +6,14 @@ function Resolve-TopicPackRoot {
     [OutputType([string])]
     param([AllowEmptyString()][string]$Path, [psobject]$TopicContext)
     Set-StrictMode -Version Latest
-    if ($Path) { return [System.IO.Path]::GetFullPath($Path) }
+    if ($Path) {
+        # t/3468: relative paths and '~' are PowerShell's, not the process's working directory.
+        $full = [System.IO.Path]::GetFullPath($PSCmdlet.GetUnresolvedProviderPathFromPSPath($Path))
+        if (-not [System.IO.Directory]::Exists($full)) {
+            Stop-RSTopic -Code 'InvalidInput' -Goal 'Read a topic folder' -Problem "The folder '$full' does not exist." -Location 'Resolve-TopicPackRoot' -NextSteps @('Check the path', 'Give the topic folder that holds topic.json or setup/flow.json')
+        }
+        return $full
+    }
     $ctx = Resolve-RSTopicContext -TopicContext $TopicContext
     return [string]$ctx.PackRoot
 }
@@ -150,6 +157,32 @@ function Get-TopicThresholds {
     $defaults
 }
 
+function Get-TopicDisplayName {
+    # The name the screens show for a camp or sub-topic; its key or id only when it has no name (t/3472).
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([AllowNull()]$Entries, [Parameter(Mandatory)][string]$Field, [Parameter(Mandatory)][string]$Value)
+    Set-StrictMode -Version Latest
+    foreach ($entry in @($Entries)) {
+        if ($entry -is [System.Collections.IDictionary] -and [string]$entry[$Field] -ceq $Value) {
+            foreach ($nameField in 'label', 'name') {
+                if (-not [string]::IsNullOrWhiteSpace([string]$entry[$nameField])) { return [string]$entry[$nameField] }
+            }
+        }
+    }
+    return $Value
+}
+
+function Get-TopicCountWords {
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][int]$Count, [Parameter(Mandatory)][string]$Noun)
+    Set-StrictMode -Version Latest
+    if ($Count -eq 1) { return "1 $Noun" }
+    $number = if ($Count -eq 0) { 'no' } else { [string]$Count }
+    return "$number ${Noun}s"
+}
+
 function Get-TopicNextAction {
     [CmdletBinding()]
     param([Parameter(Mandatory)]$Context, [Parameter(Mandatory)]$Summary, [Parameter(Mandatory)]$Thresholds)
@@ -157,35 +190,41 @@ function Get-TopicNextAction {
     $flow = $Context.Flow
     if ($null -ne $flow) {
         $commands = @{ 1 = 'Set-TopicIssue'; 2 = 'Set-TopicSubtopic'; 3 = 'Set-TopicCamp'; 4 = 'New-TopicSeed'; 5 = 'Set-CampPersona'; 6 = 'Invoke-BatchSummary'; 7 = 'Test-TopicPack'; 8 = 'Find-DebateTopic'; 9 = 'Test-TopicPack' }
+        # The reason is read by a person on Topic Home, under a heading that already names the step (t/3472): no command names.
+        $later = @{ 6 = 'The topic needs documents.'; 7 = 'The perspectives have not been reviewed yet.'; 8 = 'The starting points have not been debated yet.'; 9 = 'The topic has not been checked for sharing yet.' }
         $stages = $flow['stages']
         foreach ($n in 1..9) {
             $id = [string]$n
             $entry = if ($stages.Contains($id)) { $stages[$id] } else { $null }
             if (-not $entry -or $entry['state'] -ne 'approved') {
-                return [pscustomobject]@{ command = $commands[$n]; stage = $n; reason = "Continue stage ${n}: it is not approved yet." }
+                return [pscustomobject]@{ command = $commands[$n]; stage = $n; reason = $(if ($n -le 5) { "Step ${n} is not approved yet." } else { $later[$n] }) }
             }
         }
     }
     if ($Summary.AwaitingReview -gt 0) {
-        return [pscustomobject]@{ command = 'Approve-TaxonomyProposal'; stage = 6; reason = "Review the $($Summary.AwaitingReview) item(s) waiting for a decision." }
+        return [pscustomobject]@{ command = 'Approve-TaxonomyProposal'; stage = 6; reason = "Review the $(Get-TopicCountWords -Count $Summary.AwaitingReview -Noun 'item') waiting for a decision." }
     }
     $thinCamp = @($Summary.DocumentsByCamp.GetEnumerator() | Where-Object { $_.Value -lt $Thresholds.minDocumentsPerCamp } | Select-Object -First 1)
     if ($thinCamp.Count -gt 0) {
-        return [pscustomobject]@{ command = 'Get-IngestionPriority'; stage = 6; reason = "Find more documents for $($thinCamp[0].Key): it has $($thinCamp[0].Value) documents, below the starting target of $($Thresholds.minDocumentsPerCamp)." }
+        return [pscustomobject]@{ command = 'Get-IngestionPriority'; stage = 6; reason = "Find more documents for $(Get-TopicDisplayName -Entries $Context.Manifest['camps'] -Field 'key' -Value $thinCamp[0].Key): it has $(Get-TopicCountWords -Count $thinCamp[0].Value -Noun 'document'), below the starting target of $($Thresholds.minDocumentsPerCamp)." }
     }
     $thin = @($Summary.ThinCells | Sort-Object Documents, Camp, Subtopic | Select-Object -First 1)
     if ($thin.Count -gt 0) {
         $cell = $thin[0]
-        return [pscustomobject]@{ command = 'Get-IngestionPriority'; stage = 6; reason = "Find documents for $($cell.Camp) / $($cell.Subtopic): it has only $($cell.Documents) document(s)." }
+        # The cells' sub-topic ids are setup/subtopics.json's; topic.json may list them too.
+        $subtopics = @($Context.Manifest['topic']['subtopics'])
+        $subtopicsPath = Join-Path $Context.PackRoot 'setup' 'subtopics.json'
+        if (Test-Path -LiteralPath $subtopicsPath -PathType Leaf) { $subtopics = @((Read-TopicJsonFile -Path $subtopicsPath -AsHashtable)['subtopics']) + $subtopics }
+        return [pscustomobject]@{ command = 'Get-IngestionPriority'; stage = 6; reason = "Find documents for $(Get-TopicDisplayName -Entries $Context.Manifest['camps'] -Field 'key' -Value $cell.Camp) on $(Get-TopicDisplayName -Entries $subtopics -Field 'id' -Value $cell.Subtopic): it has $(if ($cell.Documents -eq 0) { '' } else { 'only ' })$(Get-TopicCountWords -Count $cell.Documents -Noun 'document')." }
     }
     if ($null -ne $Summary.Imbalance) {
         $b = $Summary.Imbalance
-        return [pscustomobject]@{ command = 'Get-IngestionPriority'; stage = 6; reason = "Grow $($b.SmallestCamp) / $($b.Category): its $($b.Minimum) nodes are far behind the largest camp's $($b.Maximum)." }
+        return [pscustomobject]@{ command = 'Get-IngestionPriority'; stage = 6; reason = "Add $($b.Category.ToLowerInvariant()) for $(Get-TopicDisplayName -Entries $Context.Manifest['camps'] -Field 'key' -Value $b.SmallestCamp): only $($b.Minimum), where the largest perspective has $($b.Maximum)." }
     }
     if ($Summary.ReadyToDebate) {
-        return [pscustomobject]@{ command = 'Invoke-AITDebate'; stage = 8; reason = 'The topic is ready to debate and the yield has not fallen off.' }
+        return [pscustomobject]@{ command = 'Invoke-AITDebate'; stage = 8; reason = 'The topic is ready to debate.' }
     }
-    return [pscustomobject]@{ command = 'Import-AITriadDocument'; stage = 6; reason = 'The last debates added little. Ingest more documents, or stop.' }
+    return [pscustomobject]@{ command = 'Import-AITriadDocument'; stage = 6; reason = 'The last debates added little. Add more documents, or stop.' }
 }
 
 function Get-TopicWords {

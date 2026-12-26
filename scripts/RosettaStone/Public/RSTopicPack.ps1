@@ -56,7 +56,7 @@ function New-RSTopicPack {
         $RealSynced = (Get-RSRealPath -Path $Synced).TrimEnd('\', '/') + [System.IO.Path]::DirectorySeparatorChar
         if ($RealPack.StartsWith($RealSynced, $Comparison)) {
             $Suggested = [System.IO.Path]::Combine($HOME, 'AI Triad topics', [System.IO.Path]::GetFileName($Pack))
-            Stop-RSTopic -Code 'InvalidInput' -Goal "Create the topic '$Name'" -Problem "That folder is synced to the cloud by OneDrive, and a topic can't be kept there. Choose another folder." -Location "New-RSTopicPack ($Pack)" -NextSteps @("Choose a folder outside OneDrive, such as '$Suggested'")
+            Stop-RSTopic -Code 'InvalidInput' -Goal "Create the topic '$Name'" -Problem "That folder is in OneDrive, and a topic can't be kept there. Choose another folder." -Location "New-RSTopicPack ($Pack)" -NextSteps @("Choose a folder outside OneDrive, such as '$Suggested'")
         }
     }
     if ([System.IO.File]::Exists($Pack) -or ([System.IO.Directory]::Exists($Pack) -and @([System.IO.Directory]::EnumerateFileSystemEntries($Pack)).Count -gt 0)) {

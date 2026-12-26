@@ -99,8 +99,8 @@ Describe 'New-TopicPack' {
             [Environment]::SetEnvironmentVariable($Variable, $Synced)
             try {
                 $Folder = Join-Path $Synced 'Documents' 'Energy policy'
-                { New-TopicPack -Path $Folder -Name 'Energy policy' } | Should -Throw "*synced to the cloud by OneDrive*AI Triad topics*"
-                { New-TopicPack -Path $Synced -Name 'x' } | Should -Throw '*synced to the cloud by OneDrive*'
+                { New-TopicPack -Path $Folder -Name 'Energy policy' } | Should -Throw "*is in OneDrive*AI Triad topics*"
+                { New-TopicPack -Path $Synced -Name 'x' } | Should -Throw '*is in OneDrive*'
                 @(Get-ChildItem -LiteralPath $Synced -Force) | Should -BeNullOrEmpty
             }
             finally { [Environment]::SetEnvironmentVariable($Variable, $Old) }
