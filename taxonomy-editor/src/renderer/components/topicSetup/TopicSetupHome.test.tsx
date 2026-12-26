@@ -4,7 +4,8 @@
 // t/3341: Home offers the setup flow while a topic is in setup, and opens it.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { screen, fireEvent } from '@testing-library/react';
+import { renderWithTopic as render } from '../../topic/testing';
 
 const h = vi.hoisted(() => ({ flow: vi.fn(), pwsh: vi.fn(), open: vi.fn() }));
 vi.mock('@bridge', () => ({
