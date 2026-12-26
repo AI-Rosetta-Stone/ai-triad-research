@@ -90,6 +90,33 @@ Describe 'New-TopicPack' {
         New-TopicPack -Path $Folder -Name 'x' -WhatIf
         Test-Path $Folder | Should -BeFalse
     }
+
+    It 'refuses a folder inside OneDrive and leaves nothing behind, by each of its variables (t/3467)' {
+        $Synced = Join-Path $TestDrive 'OneDrive'
+        $null = New-Item -ItemType Directory -Path $Synced
+        foreach ($Variable in 'OneDrive', 'OneDriveConsumer', 'OneDriveCommercial') {
+            $Old = [Environment]::GetEnvironmentVariable($Variable)
+            [Environment]::SetEnvironmentVariable($Variable, $Synced)
+            try {
+                $Folder = Join-Path $Synced 'Documents' 'Energy policy'
+                { New-TopicPack -Path $Folder -Name 'Energy policy' } | Should -Throw "*synced to the cloud by OneDrive*AI Triad topics*"
+                { New-TopicPack -Path $Synced -Name 'x' } | Should -Throw '*synced to the cloud by OneDrive*'
+                @(Get-ChildItem -LiteralPath $Synced -Force) | Should -BeNullOrEmpty
+            }
+            finally { [Environment]::SetEnvironmentVariable($Variable, $Old) }
+        }
+    }
+
+    It 'still creates a topic beside OneDrive, in a folder with spaces in its name (t/3467)' {
+        $Old = $env:OneDrive
+        $env:OneDrive = Join-Path $TestDrive 'OneDrive'
+        try {
+            $Folder = Join-Path $TestDrive 'OneDriveOther' 'Energy policy'
+            (New-TopicPack -Path $Folder -Name 'Energy policy' 6>$null).Name | Should -Be 'Energy policy'
+            Test-Path -LiteralPath (Join-Path $Folder 'setup' 'flow.json') | Should -BeTrue
+        }
+        finally { $env:OneDrive = $Old }
+    }
 }
 
 Describe 'Use-TopicPack' {

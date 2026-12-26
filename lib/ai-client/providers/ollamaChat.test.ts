@@ -10,6 +10,7 @@ import { clearDynamicModels, registerDynamicModels } from '../registry.js';
 import { CLI_RETRY_CONFIG, withRetry } from '../retry.js';
 import type { FetchFn, GenerateOptions } from '../types.js';
 import { generateViaOllama, resetOllamaThinkingMemo } from './ollama.js';
+import { listOllamaModels } from '../../electron-shared/modelDiscovery.js';
 import { OLLAMA_MAX_REPLY_BYTES, OLLAMA_SILENCE_MS } from './ollamaChat.js';
 
 const BASE = 'http://box:11434';
@@ -282,6 +283,39 @@ describe('a reply that never ends (t/3445)', () => {
   it('stops an endless line', () => stopsAtTheCap('x'.repeat(chunk)));
   it('stops endless lines', () => stopsAtTheCap(`${JSON.stringify({ message: { content: 'x'.repeat(chunk) } })}\n`));
   it('stops an endless error body', () => stopsAtTheCap('x'.repeat(chunk), 500));
+
+  describe('the model lists (t/3459)', () => {
+    const only = (path: string, other: Record<string, unknown>): { fetchFn: FetchFn; big: ReturnType<typeof endless> } => {
+      const big = endless('x'.repeat(chunk));
+      const fetchFn = (async (url: string) => url.endsWith(path)
+        ? big.fetchFn(`${BASE}/api/chat`)
+        : new Response(JSON.stringify(other))) as unknown as FetchFn;
+      return { fetchFn, big };
+    };
+
+    it('refuses an endless /api/tags reply', async () => {
+      const { fetchFn, big } = only('/api/tags', {});
+      const error = await failure(listOllamaModels(BASE, fetchFn));
+      expect(error.problem).toMatch(/more than 4 MB/);
+      expect(big.cancelled()).toBe(true);
+      expect(big.read()).toBeLessThan(8 * chunk);
+    });
+
+    it('keeps the model, with no details, when its /api/show reply is endless', async () => {
+      const { fetchFn, big } = only('/api/show', { models: [{ name: 'm' }] });
+      expect((await listOllamaModels(BASE, fetchFn)).map((m) => m.name)).toEqual(['m']);
+      expect(big.cancelled()).toBe(true);
+    });
+
+    it('carries on without an endless /api/ps reply', async () => {
+      const big = endless('x'.repeat(chunk));
+      const fetchFn = (async (url: string) => url.endsWith('/api/ps')
+        ? big.fetchFn(`${BASE}/api/chat`)
+        : new Response(`${JSON.stringify({ message: { content: 'ok' }, done: true })}\n`)) as unknown as FetchFn;
+      expect((await call(fetchFn, { timeoutMs: 30_000 })).text).toBe('ok');
+      expect(big.cancelled()).toBe(true);
+    });
+  });
 
   it('stops an endless reply on the /v1 path too (t/3452)', async () => {
     const big = endless('x'.repeat(chunk));
