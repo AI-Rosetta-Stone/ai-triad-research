@@ -23,6 +23,7 @@ import { InlineConfirm } from './InlineConfirm';
 import { earliestInstanceDate, campColorVarForNodeId } from './conflictMeta';
 import { allNodesById, isSuperseded } from '../../hooks/useTaxonomyStore/superseded';
 import './ConflictDetail.css';
+import { InstanceDocumentAction, useSourceIndex } from './InstanceDocumentAction';
 import { useTopic } from '../../topic/TopicProvider';
 import type { TopicContext } from '@lib/topic/browser';
 import { useCampShort } from '../shared/campOptions';
@@ -670,6 +671,7 @@ interface InstancesSectionProps {
 
 /** Instances — evidence cards with per-field click-to-edit (§3.6). */
 function InstancesSection({ claimId, instances, readOnly, updateConflictInstance, removeConflictInstance, addConflictInstance }: InstancesSectionProps) {
+  const sourceIndex = useSourceIndex(instances.length > 0);
   return (
     <section className="cd-section">
       <div className="cd-section-head">INSTANCES ({instances.length})</div>
@@ -736,6 +738,7 @@ function InstancesSection({ claimId, instances, readOnly, updateConflictInstance
               rows={3}
               renderRead={(v) => <blockquote className="cd-evidence-quote">{v || <span className="cd-empty">(no assertion)</span>}</blockquote>}
             />
+            <InstanceDocumentAction docId={inst.doc_id} index={sourceIndex} />
           </div>
         );
       })}

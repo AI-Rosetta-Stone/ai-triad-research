@@ -12,8 +12,7 @@ import { formatVerbatimDisplay } from '@lib/sourceIndex/verbatim';
 import { useFlag } from '../../hooks/useFeatureFlags';
 import type { Pov, Category } from '../../types/taxonomy';
 import { SearchWithHistory } from '../shared/SearchWithHistory';
-import { CardActions } from './FactSourceCard';
-import { safeExternalUrl } from '../policy/SourceCard';
+import { DocumentAction } from './DocumentAction';
 import { SourceSignInPrompt } from '../shared/SourceSignInPrompt'; // t/678
 import './SummariesTab.css';
 import { useCampColor, useCampShort } from '../shared/campOptions';
@@ -158,19 +157,6 @@ function SourceListBody({ sourcesLoading, filteredSources, selectedSourceId, sor
       )}
     </div>
   );
-}
-
-/** t/3483 (D-291): the page that quotes a document always offers the document: its stored address, else a search for it and a line saying no link is stored. */
-function SourceLink({ source }: { source: SourceInfo }) {
-  const url = safeExternalUrl(source.url);
-  const rejected = !url && !!source.url?.trim();
-  useEffect(() => {
-    if (!rejected) return;
-    getGlobalRecorder()?.record({ type: 'system.error', component: 'summaries-tab', level: 'warn', message: 'Stored source URL is not http(s); dropped, offering Search', data: { docId: source.id } });
-  }, [rejected, source.id]);
-  const title = source.title?.trim() ?? '';
-  const view = { url, title: title || source.id, titleIsSlug: !title, authors: source.authors ?? [] };
-  return <div className="sumt-source-link"><CardActions view={view} noTitleNoLink={false} /></div>;
 }
 
 function DetailMeta({ summary }: { summary: Summary }) {
@@ -628,7 +614,7 @@ export function SummariesTab() {
             <div className="panel-header sumt-flex-shrink0">
               <h3 className="sumt-detail-title">{selectedSource?.title}</h3>
               <DetailMeta summary={summary} />
-              {selectedSource && <SourceLink source={selectedSource} />}
+              {selectedSource && <div className="sumt-source-link"><DocumentAction source={selectedSource} /></div>}
             </div>
 
             {/* View mode tabs */}
