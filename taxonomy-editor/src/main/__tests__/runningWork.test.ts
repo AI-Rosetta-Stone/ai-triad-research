@@ -17,7 +17,7 @@ describe('what a restart or a close would lose', () => {
     setDraftWaiting(1, true);
     setDraftWaiting(1, false);
     const ask = vi.fn(() => false);
-    expect(mayClose([1], ask)).toBe(true);
+    expect(mayClose(1, true, ask)).toBe(true);
     expect(ask).not.toHaveBeenCalled();
   });
 
@@ -28,18 +28,27 @@ describe('what a restart or a close would lose', () => {
     expect(workAtRisk([8])).toEqual([]);
   });
 
-  it('stays on a no and asks again next time; a yes is not asked twice', async () => {
-    const { mayClose, leaveApproved, registerJob, setDraftWaiting } = await load();
+  it('asks about running work only when the last window closes, which is what stops it', async () => {
+    const { mayClose, registerJob } = await load();
     registerJob('A step is running.', () => true);
-    setDraftWaiting(1, true);
     const ask = vi.fn<(detail: string) => boolean>(() => false);
-    expect(mayClose([1], ask)).toBe(false);
-    expect(leaveApproved()).toBe(false);
-    expect(ask).toHaveBeenCalledWith('A change in topic setup is not saved yet.\nA step is running.');
+    expect(mayClose(1, false, ask)).toBe(true);
+    expect(ask).not.toHaveBeenCalled();
+    expect(mayClose(1, true, ask)).toBe(false);
+    expect(ask).toHaveBeenCalledWith('A step is running.');
+  });
+
+  it('asks again after a no; a yes is for that window alone and is not asked twice', async () => {
+    const { mayClose, leaveApproved, setDraftWaiting } = await load();
+    setDraftWaiting(1, true);
+    setDraftWaiting(2, true);
+    const ask = vi.fn<(detail: string) => boolean>(() => false);
+    expect(mayClose(1, false, ask)).toBe(false);
+    expect(leaveApproved(1)).toBe(false);
     ask.mockReturnValue(true);
-    expect(mayClose([1], ask)).toBe(true);
-    expect(mayClose([1], ask)).toBe(true);
+    expect(mayClose(1, false, ask)).toBe(true);
+    expect(mayClose(1, false, ask)).toBe(true);
     expect(ask).toHaveBeenCalledTimes(2);
-    expect(leaveApproved()).toBe(true);
+    expect([leaveApproved(1), leaveApproved(2), leaveApproved()]).toEqual([true, false, false]);
   });
 });

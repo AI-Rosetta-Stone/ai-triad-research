@@ -5,13 +5,13 @@
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ go: false, calls: [] as string[] }));
+const h = vi.hoisted(() => ({ go: false, calls: [] as string[], words: undefined as unknown }));
 vi.mock('../fileIO.js', () => ({
   isDataAvailable: vi.fn(), getDataRootPath: vi.fn(), loadDataConfig: () => ({}),
   setDataRootPath: () => { h.calls.push('set'); },
 }));
 vi.mock('../ipc/topicSwitchHandlers.js', () => ({
-  mayRestart: () => Promise.resolve(h.go),
+  mayRestart: (words: unknown) => { h.words = words; return Promise.resolve(h.go); },
   clearChosenTopic: () => { h.calls.push('clear'); },
   letWindowsClose: () => { h.calls.push('letClose'); },
   restartApp: () => { h.calls.push('restart'); },
@@ -33,6 +33,7 @@ describe('set-data-root', () => {
     h.go = false;
     await handler({}, '/some/folder');
     expect(h.calls).toEqual([]);
+    expect(h.words).toMatchObject({ title: 'Change data folder?', go: 'Change anyway' });
   });
 
   it('saves the folder and restarts when they go on, without the windows asking again', async () => {

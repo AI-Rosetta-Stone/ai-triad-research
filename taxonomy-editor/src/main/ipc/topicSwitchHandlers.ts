@@ -80,13 +80,15 @@ export function clearChosenTopic(): void {
   keepingGoing('the topic chosen before opens again next time', () => writeTopicList(listFile(), { ...list, open: null }));
 }
 
+const SWITCH_WORDS = { title: 'Switch topic?', message: 'Switching topics restarts the app. This will be lost or stopped:', go: 'Switch anyway' };
+
 /** Asked here, in the main process, so the page cannot skip it. True when nothing is at risk or the person says to go on. */
-export async function mayRestart(): Promise<boolean> {
+export async function mayRestart(words = SWITCH_WORDS): Promise<boolean> {
   const risks = workAtRisk(BrowserWindow.getAllWindows().map((w) => w.webContents.id));
   if (risks.length === 0) return true;
   const { response } = await dialog.showMessageBox({
-    type: 'warning', title: 'Switch topic?', buttons: ['Stay', 'Switch anyway'], defaultId: 0, cancelId: 0,
-    message: 'Switching topics restarts the app. This will be lost or stopped:', detail: risks.join('\n'),
+    type: 'warning', title: words.title, buttons: ['Stay', words.go], defaultId: 0, cancelId: 0,
+    message: words.message, detail: risks.join('\n'),
   });
   return response === 1;
 }
