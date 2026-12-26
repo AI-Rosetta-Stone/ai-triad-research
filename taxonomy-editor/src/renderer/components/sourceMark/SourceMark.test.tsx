@@ -40,7 +40,7 @@ describe('the No source mark (t/3155)', () => {
 
   it('says how many debates used a node with no source (t/3305)', async () => {
     h.read = marks;
-    render(<SourceNotice nodeId="acc-beliefs-001" debates={2} />);
+    render(<SourceNotice nodeId="acc-beliefs-001" debateRefs={['d1', 'd2']} />);
     expect(await screen.findByText('Debates have used this node 2 times.')).toBeInTheDocument();
   });
 
