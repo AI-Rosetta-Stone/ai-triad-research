@@ -85,7 +85,7 @@ function Listing({ marks }: { marks: SourceMarks & { kind: 'marks' } }) {
         <button type="button" className="btn btn-sm" onClick={() => download(inTab(tab))}>Export as a table</button>
       </div>
       <p className="unsourced-note">{TAB_LINES[tab]}</p>
-      <RowTable rows={inTab(tab)} tab={tab} />
+      <div className="unsourced-scroll"><RowTable rows={inTab(tab)} tab={tab} /></div>
     </>
   );
 }
@@ -97,7 +97,7 @@ export function UnsourcedNodesPage() {
   return (
     <div className="unsourced-page">
       <h1>Nodes without summary evidence</h1>
-      <p className="unsourced-note">{String(topic.manifest.name)}</p>
+      <p className="unsourced-note">{topic.manifest.topic.name}</p>
       {marks.kind === 'marks' && <Listing marks={marks} />}
       {marks.kind === 'unchecked' && <p className="unsourced-note">We could not check which nodes have a source.</p>}
       {marks.kind === 'none' && <p className="unsourced-note">Source marks are off for this topic.</p>}

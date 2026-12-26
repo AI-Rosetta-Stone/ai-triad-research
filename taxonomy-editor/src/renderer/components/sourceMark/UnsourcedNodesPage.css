@@ -10,3 +10,12 @@
 .unsourced-table th, .unsourced-table td { padding: 6px 8px; text-align: left; border-bottom: 1px solid var(--border-color); vertical-align: top; }
 .unsourced-node { padding: 0; background: none; border: 0; color: inherit; text-align: left; text-decoration: underline; cursor: pointer; }
 .unsourced-camp { color: var(--camp-color, var(--text-primary)); }
+.unsourced-scroll { overflow-x: auto; }
+/* Narrow: one block per node, so no word is broken or cut off. */
+@media (max-width: 600px) {
+  .unsourced-page { padding: 12px; }
+  .unsourced-table, .unsourced-table tbody, .unsourced-table tr, .unsourced-table td { display: block; }
+  .unsourced-table thead { display: none; }
+  .unsourced-table tr { padding: 8px 0; border-bottom: 1px solid var(--border-color); }
+  .unsourced-table td { padding: 0; border: 0; }
+}

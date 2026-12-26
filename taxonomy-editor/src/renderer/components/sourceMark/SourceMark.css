@@ -55,6 +55,6 @@
 }
 .source-filter-count { margin-left: auto; color: var(--text-secondary); }
 
-.source-filter-list { margin: 0 8px; padding: 0; background: none; border: 0; color: var(--text-secondary); text-decoration: underline; cursor: pointer; font-size: inherit; }
+.source-filter-row .source-filter-list { display: block; margin: 0 8px 6px auto; padding: 0; background: none; border: 0; color: var(--text-secondary); text-decoration: underline; cursor: pointer; font-size: 0.8rem; }
 
 .source-used { margin-top: 4px; color: var(--text-muted); font-size: 0.9em; }
