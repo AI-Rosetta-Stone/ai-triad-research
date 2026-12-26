@@ -4,6 +4,8 @@
 import { isBuiltinTopic } from '../seatInfo.js';
 import type { CampSlice } from '../campSlice.js';
 import { campLabel } from './shared-helpers.js';
+import { limitsParagraphOne } from '../openingRule.js';
+import { DEFAULT_AUDIENCE, type DebateAudience } from '../types.js';
 import type { DebatePhase } from '../types.js';
 import { DOC_TRUNCATION_LIMIT } from '../constants.js';
 
@@ -603,6 +605,45 @@ const COUNTER_TACTICS = `RECOGNIZE AND COUNTER THESE PATTERNS when opponents use
 
 When you detect one of these patterns, name it briefly in your statement before countering.
 Naming the tactic neutralizes it by making the rhetorical move visible to the audience.`;
+
+// ── t/3498: general-audience statements are capped at 350 words (PI) ──────────
+// The draft gets the length rule, the plan asks for no more than will fit. Every other audience's prompts are unchanged.
+
+/** Whether this turn takes the cap. A moderator move that sets its own form (COMPRESS, SEQUENCE and the rest) keeps it. */
+export function capsLength(audience: DebateAudience | undefined, pi?: Parameters<typeof limitsParagraphOne>[0]): boolean {
+  return (audience ?? DEFAULT_AUDIENCE) === 'general_public' && !(pi?.isTargeted && !limitsParagraphOne(pi));
+}
+
+const LENGTH_RULE = `LENGTH: at most 350 words, in 3 paragraphs: your reply to what was said; your main argument; one supporting point or a concession. An opening with nothing to reply to states your position first. Make one main point beyond the reply. If you are over, drop your weakest point whole; do not compress sentences. Keep one concrete figure, name or case in each paragraph, and the other side's strongest case in one or two sentences.`;
+
+/** The draft prompt's paragraph rules: STATEMENT_PARAGRAPHS, or with the cap, 3 paragraphs and the length rule. */
+export function statementParagraphs(audience: DebateAudience | undefined, pi?: Parameters<typeof limitsParagraphOne>[0]): string {
+  if (!capsLength(audience, pi)) return STATEMENT_PARAGRAPHS;
+  return `${LENGTH_RULE}\n\n${STATEMENT_PARAGRAPHS.replace('write it as 3 to 5 paragraphs', 'write it as 3 paragraphs')}`;
+}
+
+/** The plan prompt's line for a capped turn: plan no more than fits. */
+export const PLAN_LENGTH_RULE = `LENGTH: the statement will be at most 350 words. Plan your reply to what was said, if anything, plus ONE main point. Plan no other moves or claims: nothing extra that "must appear".`;
+
+/** What a plan prompt asks for: fewer moves and nodes on a capped turn, and the length line with the spacing each prompt needs. */
+export function planLength(capped: boolean): { moves: string; nodes: string; after: string; before: string; line: string } {
+  if (!capped) return { moves: '1-5', nodes: '3-5', after: '', before: '', line: '' };
+  return { moves: '1-2', nodes: '1-3', after: `${PLAN_LENGTH_RULE}\n\n`, before: `\n\n${PLAN_LENGTH_RULE}`, line: `\n${PLAN_LENGTH_RULE}\n` };
+}
+
+/** The opening draft's rule on the plan's anticipated challenges: the strongest one only on a capped turn. */
+export function openingChallengeRule(audience: DebateAudience | undefined): string {
+  if (capsLength(audience)) {
+    return `ADDRESS YOUR STRONGEST ANTICIPATED CHALLENGE: of the challenges in your plan's anticipated_challenges,
+pick the strongest and pre-empt it (concede-and-bound it, or plant the seed of your rebuttal).
+Leave the others unaddressed.`;
+  }
+  return `ADDRESS YOUR ANTICIPATED CHALLENGES: For each challenge in your plan's anticipated_challenges,
+make a deliberate choice - either (a) pre-empt it in your opening (concede-and-bound it, or
+plant the seed of your rebuttal so it can't land cold later), or (b) deliberately leave it
+unaddressed because raising it now costs more than it saves. Do not silently ignore them.
+Pre-empting your strongest anticipated objection is often the most persuasive move an opening can make.`;
+}
 
 const outputFormat = (camps: CampSlice): string => `## OUTPUT FORMAT
 Structure your response as the following JSON object. Every field must be present.

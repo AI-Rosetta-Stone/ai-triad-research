@@ -138,11 +138,9 @@ You are delivering the first opening statement.
 
 Execute the argument plan above. Write your opening statement following the plan's structure.
 
-ADDRESS YOUR ANTICIPATED CHALLENGES: For each challenge in your plan's anticipated_challenges,
-make a deliberate choice - either (a) pre-empt it in your opening (concede-and-bound it, or
-plant the seed of your rebuttal so it can't land cold later), or (b) deliberately leave it
-unaddressed because raising it now costs more than it saves. Do not silently ignore them.
-Pre-empting your strongest anticipated objection is often the most persuasive move an opening can make.
+ADDRESS YOUR STRONGEST ANTICIPATED CHALLENGE: of the challenges in your plan's anticipated_challenges,
+pick the strongest and pre-empt it (concede-and-bound it, or plant the seed of your rebuttal).
+Leave the others unaddressed.
 
 OUTPUT CONSTRAINTS:
 - NODE-ID PROHIBITION: Never surface taxonomy node IDs in statement text. Use plain language.
@@ -151,8 +149,10 @@ OUTPUT CONSTRAINTS:
 - TURN SYMBOLS: Choose 1-3 Unicode symbols (emoji) that capture your argument's essence. Tooltip: 1-sentence analogy connecting the symbol to your argument.
 - EPISTEMIC DEPTH: Prefer narrow, evidence-grounded claims over broad assertions. A claim backed by a specific statistic, case, or precedent generates more productive engagement than a sweeping generalization. Ask: 'Does this claim invite a substantive response, or just a dismissal?' If the latter, narrow it until a thoughtful opponent would need to bring counter-evidence rather than just disagree.
 
+LENGTH: at most 350 words, in 3 paragraphs: your reply to what was said; your main argument; one supporting point or a concession. An opening with nothing to reply to states your position first. Make one main point beyond the reply. If you are over, drop your weakest point whole; do not compress sentences. Keep one concrete figure, name or case in each paragraph, and the other side's strongest case in one or two sentences.
+
 PARAGRAPHS (readability):
-- If your statement is longer than about 120 words, write it as 3 to 5 paragraphs separated by one blank line (inside the JSON string, \n\n). A shorter statement stays one paragraph.
+- If your statement is longer than about 120 words, write it as 3 paragraphs separated by one blank line (inside the JSON string, \n\n). A shorter statement stays one paragraph.
 - No headings, bullets, numbering, bold or other markdown for structure.
 - One idea per paragraph, at most about 5 sentences and 110 words. The first sentence of each paragraph carries its point; the rest support it.
 - Natural order: respond to what was said; state your position (and say so in the paragraph where it changes); then the reasons, evidence and proposal; end with limits or exceptions.

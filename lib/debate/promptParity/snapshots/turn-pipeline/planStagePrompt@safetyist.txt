@@ -54,7 +54,7 @@ Each move should be an object: {"move": "MOVE_NAME", "target": "AN-ID (optional)
 
 Plan your argumentative strategy. Consider:
 1. What is your strategic goal for this turn? What should it accomplish?
-2. Which 1-5 dialectical moves will you use, and in what order?
+2. Which 1-2 dialectical moves will you use, and in what order?
 3. Which prior claims (by AN-ID) will you engage with?
 4. What is the structure of your argument — how will you open, develop, and close?
 5. How might opponents respond, and how does your plan account for that?
@@ -63,6 +63,8 @@ Plan your argumentative strategy. Consider:
 Match your argument mode to each claim's epistemic type and falsifiability level. Target the opponent's load-bearing assumptions first.
 
 NODE-ID ACCURACY: Copy taxonomy node IDs exactly as they appear in the situation brief. Do NOT modify, prefix, or "correct" them.
+
+LENGTH: the statement will be at most 350 words. Plan your reply to what was said, if anything, plus ONE main point. Plan no other moves or claims: nothing extra that "must appear".
 
 Respond ONLY with a JSON object (no markdown, no code fences):
 {
@@ -80,4 +82,4 @@ Respond ONLY with a JSON object (no markdown, no code fences):
 
 planned_claims: list each claim this turn will assert. strength is 0 to 1, how well you can support it; be strict. target and relation (attacks or supports) name the earlier claim it answers; leave both out if it answers none.
 
-target_nodes: Select 3-5 taxonomy nodes your strategy will explicitly engage. Choose nodes whose content you will directly reference, build on, or challenge in your argument. These will be threaded to the draft and cite stages for intentional grounding.
+target_nodes: Select 1-3 taxonomy nodes your strategy will explicitly engage. Choose nodes whose content you will directly reference, build on, or challenge in your argument. These will be threaded to the draft and cite stages for intentional grounding.

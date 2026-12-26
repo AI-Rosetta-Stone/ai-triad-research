@@ -9,6 +9,7 @@ import {
   STATEMENT_PARAGRAPHS, openingStatementPrompt, debateResponsePrompt, crossRespondPrompt,
   draftOpeningStagePrompt, draftStagePrompt, draftFromSelectedClaimsPrompt,
 } from './prompts.js';
+import { statementParagraphs } from './prompts/shared-instructions.js';
 import { POVER_INFO } from './types.js';
 import { warnUnparagraphed, UNPARAGRAPHED_WARN_WORDS } from './turnPipeline/assemble.js';
 import { runTurnPipeline } from './turnPipeline.js';
@@ -38,9 +39,11 @@ describe('every statement-writing prompt includes the paragraph rules', () => {
     ['draftStagePrompt', () => draftStagePrompt(stage as never, '{}', '{}')],
     ['draftFromSelectedClaimsPrompt', () => draftFromSelectedClaimsPrompt({ ...stage, selectedClaims: [{ text: 'c', classification: 'STRONG', dominant_component: 'x', reason: 'r' }], avoidClaims: [] } as never)],
   ];
-  it.each(builders)('%s', (_name, build) => {
+  /** These two take the general audience's cap (t/3498), which is the default. */
+  const capped = new Set(['draftOpeningStagePrompt', 'draftStagePrompt']);
+  it.each(builders)('%s', (name, build) => {
     const p = build();
-    expect(p).toContain(STATEMENT_PARAGRAPHS);
+    expect(p).toContain(capped.has(name) ? statementParagraphs(undefined) : STATEMENT_PARAGRAPHS);
     expect(p).not.toContain('A single unbroken block will be rejected'); // the old, contradictory rule is gone
   });
 });
@@ -169,7 +172,7 @@ describe('no statement-writing prompt keeps the old always-3-to-5 rule (Quality 
   it('the targeted-turn draft branch also carries the PARAGRAPHS block (it no longer says Total: 3-5)', () => {
     const targeted = { isTargeted: true, targetDebater: 'Skeptic', moderator: 'x', question: 'q' } as never;
     const p = draftStagePrompt({ ...stage, pendingIntervention: targeted } as never, '{}', '{}');
-    expect(p).toContain(STATEMENT_PARAGRAPHS);
+    expect(p).toContain(statementParagraphs(undefined, targeted));
     expect(p).not.toContain('Total: 3-5');
   });
 
