@@ -9,6 +9,7 @@ import { api } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import type { TopicListAnswer } from '../../bridge/topicSwitchTypes';
 import { SETUP_STEPS } from '../topicSetup/setupSteps';
+import { NewTopicDialog } from './NewTopicDialog';
 import './TopicSwitcher.css';
 
 /** The error half of a record; the record() call itself stays in each catch (ADR-003). */
@@ -67,6 +68,7 @@ function TopicRow({ topic, disabled, onChoose, onForget, onShowFolder }: RowProp
           <span className="topic-row-text">
             <span><strong>{topic.name}</strong>{tag && <span className="topic-row-tag"> {tag}</span>}</span>
             {topic.description && <span className="topic-row-description">{topic.description}</span>}
+            {topic.documentsMissing && <span className="topic-row-documents">Its documents aren&apos;t on this computer.</span>}
             <span className="topic-row-path">{topic.path}</span>
           </span>
         </button>
@@ -149,6 +151,7 @@ export function TopicList({ onDone, takeFocus }: ListProps) {
   };
 
   const disabled = list?.disabled != null;
+  const [adding, setAdding] = useState(false);
   // A second click while one switch is under way would ask the restart question twice (Tech Lead, p/10#2230).
   const busy = status.kind === 'opening';
   return (
@@ -159,8 +162,10 @@ export function TopicList({ onDone, takeFocus }: ListProps) {
         {list?.topics.map(t => (
           <TopicRow key={t.path} topic={t} disabled={disabled} onChoose={() => { if (t.open) onDone?.(); else if (!busy) void switchTo(t.path, t.name); }} onForget={() => void forget(t.path)} onShowFolder={() => void showFolder(t.path)} />
         ))}
+        <button type="button" role="menuitem" className="topic-list-open" aria-haspopup="dialog" aria-disabled={disabled} onClick={disabled || busy ? undefined : () => setAdding(true)}>New topic…</button>
         <button type="button" role="menuitem" className="topic-list-open" aria-disabled={disabled} onClick={disabled || busy ? undefined : () => void openFolder()}>Open a topic folder…</button>
       </div>
+      {adding && <NewTopicDialog onClose={() => setAdding(false)} />}
       {status.kind === 'problem' && <p className="topic-list-problem" role="alert">{status.text}</p>}
       {status.kind === 'opening' && <p className="topic-list-note" role="status">Opening {status.name}…</p>}
       <p className="topic-list-note">Switching restarts the app onto the other topic. You are asked first if work would be lost.</p>

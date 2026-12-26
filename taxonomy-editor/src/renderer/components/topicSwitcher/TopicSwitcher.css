@@ -130,6 +130,10 @@
   overflow: hidden;
 }
 
+.topic-row-documents {
+  color: var(--text-secondary);
+}
+
 .topic-row-path {
   color: var(--text-muted);
   overflow-wrap: anywhere;
@@ -157,4 +161,51 @@
   .topic-chip-name {
     max-width: 8ch;
   }
+}
+
+/* t/3190: the New topic dialog. It sits inside the list, so it sets its own type and alignment. */
+.new-topic-dialog {
+  width: min(34rem, calc(100vw - 2rem));
+  max-height: calc(100vh - 2rem);
+  overflow-y: auto;
+  text-align: left;
+  font-size: var(--text-sm);
+}
+
+.new-topic-dialog label,
+.new-topic-field-name {
+  display: flex;
+  justify-content: space-between;
+  font-weight: 600;
+}
+
+.new-topic-count {
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
+.new-topic-dialog input {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.new-topic-place {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.new-topic-folder {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.new-topic-hint {
+  color: var(--text-muted);
+}
+
+.new-topic-problem {
+  border-left: 3px solid var(--warning-border);
+  padding-left: 0.5rem;
 }
