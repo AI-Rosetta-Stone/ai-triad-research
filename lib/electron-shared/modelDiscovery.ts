@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { ActionableError, errorMessage } from '../debate/errors.js';
 import { OLLAMA_DEFAULT_BASE_URL, normalizeOllamaBaseUrl } from '../ai-client/ollamaUrl.js';
+import { capReply, OLLAMA_MAX_LIST_BYTES } from '../ai-client/providers/ollamaShared.js';
 import { registerDynamicModels, type DynamicModelEntry } from '../ai-client/registry.js';
 import type { FetchFn } from '../ai-client/types.js';
 import { assertKeyForBackend, isKeyRoutingRefusal, listingNotConfiguredHint, LISTING_WARN } from '../ai-client/apiKeyFallback.js';
@@ -553,12 +554,12 @@ interface OllamaShowInfo { numCtx?: number; capabilities?: string[] }
  *  capabilities known, is kept (see listOllamaModels). */
 async function ollamaShow(base: string, name: string, fetchFn: FetchFn): Promise<OllamaShowInfo> {
   try {
-    const res = await fetchFn(`${base}/api/show`, {
+    const res = capReply(await fetchFn(`${base}/api/show`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ model: name }),
       signal: AbortSignal.timeout(OLLAMA_SHOW_TIMEOUT_MS),
-    });
+    }), OLLAMA_MAX_LIST_BYTES);
     if (!res.ok) return {};
     const body = await res.json() as { model_info?: Record<string, unknown>; capabilities?: unknown };
     const info = body.model_info ?? {};
@@ -581,7 +582,7 @@ export async function listOllamaModels(baseUrl: string, fetchFn: FetchFn = fetch
   const base = normalizeOllamaBaseUrl(baseUrl);
   let resp: Response;
   try {
-    resp = await fetchFn(`${base}/api/tags`, { signal: AbortSignal.timeout(OLLAMA_LIST_TIMEOUT_MS) });
+    resp = capReply(await fetchFn(`${base}/api/tags`, { signal: AbortSignal.timeout(OLLAMA_LIST_TIMEOUT_MS) }), OLLAMA_MAX_LIST_BYTES);
   } catch (e) {
     throw new ActionableError({
       goal: 'List the models on an Ollama server',
