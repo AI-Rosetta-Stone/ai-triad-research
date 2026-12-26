@@ -103,7 +103,7 @@ function Invoke-TopicSecretRipgrep {
             @{ Code = 'secret_assignment'; Pattern = '(?i)["'']?(?:api[_-]?key|secret[_-]?(?:key|token)?|access[_-]?token|auth[_-]?token|password|passwd|pwd|client[_-]?secret)["'']?\s*(?:=|:)\s*(?:''([^'']+)''|"([^"]+)"|([^\s#;,}]+))'; Message = 'Hard-coded credential assignment found; remove it and rotate the credential if it is real.' }
         )
         foreach ($pattern in $patterns) {
-            $lines = & $RgPath '--no-config' '--text' '--json' '--no-ignore' '--hidden' '--max-filesize' '10M' '-g' '!**/.git/**' '-g' '!**/.worktrees/**' '-g' '!**/node_modules/**' '-e' $pattern.Pattern $Root 2>$null
+            $lines = & $RgPath '--no-config' '--text' '--json' '--no-ignore' '--hidden' '--max-filesize' '10M' '-g' '!**/.git/**' '-e' $pattern.Pattern $Root 2>$null
             if ($LASTEXITCODE -gt 1) { throw 'ripgrep failed to complete the secret scan' }
             foreach ($line in @($lines)) {
                 if (-not $line) { continue }
@@ -130,7 +130,9 @@ function Find-TopicSecret {
     Set-StrictMode -Version Latest
     $wanted = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
     foreach ($name in @($RelativePath)) { if ($name) { [void]$wanted.Add(($name -replace '[\\]', '/').TrimStart('/')) } }
-    $extensions = @('.json', '.md', '.txt', '.yml', '.yaml', '.ps1', '.psm1', '.psd1', '.js', '.jsx', '.ts', '.tsx', '.cs', '.py', '.xml', '.config', '.env', '.sh', '.toml', '.ini', '.csv', '.html', '.htm', '.properties', '.pem', '.key', '.ppk', '.asc', '.local')
+    # Every file is read unless its type is known to be binary (t/3522): a list of text types lets a
+    # new one (.jsonl, .log) pass unread.
+    $binary = @('.pdf', '.doc', '.docx', '.ppt', '.pptx', '.xls', '.xlsx', '.odt', '.epub', '.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp', '.ico', '.tif', '.tiff', '.zip', '.gz', '.tgz', '.7z', '.tar', '.rar', '.mp3', '.mp4', '.wav', '.mov', '.avi', '.woff', '.woff2', '.ttf', '.otf', '.eot', '.exe', '.dll', '.so', '.dylib', '.npy', '.npz', '.parquet', '.pyc')
     $files = [System.Collections.Generic.List[System.IO.FileInfo]]::new()
     $pending = [System.Collections.Generic.Stack[string]]::new()
     $pending.Push($Root)
@@ -138,11 +140,11 @@ function Find-TopicSecret {
         $folder = $pending.Pop()
         foreach ($name in [System.IO.Directory]::EnumerateFiles($folder)) {
             $extension = [System.IO.Path]::GetExtension($name).ToLowerInvariant()
-            if ($extensions -contains $extension -or -not $extension) { $files.Add([System.IO.FileInfo]::new($name)) }
+            if ($binary -notcontains $extension) { $files.Add([System.IO.FileInfo]::new($name)) }
         }
         foreach ($directory in [System.IO.Directory]::EnumerateDirectories($folder)) {
             $name = [System.IO.Path]::GetFileName($directory)
-            if ($name -in @('.git', '.worktrees', 'node_modules')) { continue }
+            if ($name -eq '.git') { continue }
             # Never follow a pack link outside the tree being scanned.
             if (([System.IO.File]::GetAttributes($directory) -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) { continue }
             $pending.Push($directory)

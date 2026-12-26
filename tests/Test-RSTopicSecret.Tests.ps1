@@ -100,6 +100,25 @@ Describe 'Test-RSTopicSecret (t/3205)' -Tag 'topic','security' {
         $r.Findings[0].Path | Should -Be '.env:1'
     }
 
+    It 'reads or reports every file that is not a known binary type, <Scanner> (t/3522)' -ForEach @(
+        @{ Scanner = 'with rg'; NoRg = $false }
+        @{ Scanner = 'without rg'; NoRg = $true }
+    ) {
+        if ($NoRg) { Mock -ModuleName RosettaStone Get-Command { } -ParameterFilter { $Name -eq 'rg' } }
+        # Only unlisted types, so nothing here depends on a listed one being present.
+        $root = Join-Path $TestDrive "unlisted-$NoRg"
+        New-Item -ItemType Directory -Path (Join-Path $root 'node_modules') -Force | Out-Null
+        $key = 'ghp_abcdefghijklmnopqrstuvwxyz1234'
+        foreach ($name in 'writes.jsonl', 'run.log', 'notes.rst', 'node_modules/kept.js') {
+            $key | Set-Content -LiteralPath (Join-Path $root $name)
+        }
+        [System.IO.File]::WriteAllText((Join-Path $root 'large.jsonl'), ('a' * (10MB + 1)))
+        $r = Test-RSTopicSecret -Path $root -WarningAction SilentlyContinue
+        $r.Passed | Should -BeFalse
+        @($r.Findings.Path | Sort-Object) | Should -Be @('large.jsonl', 'node_modules/kept.js:1', 'notes.rst:1', 'run.log:1', 'writes.jsonl:1')
+        @($r.Findings | Where-Object Path -EQ 'large.jsonl').Code | Should -Be 'secret_scan_file_too_large'
+    }
+
     It 'defaults to the session topic pack root' {
         $root = Join-Path $TestDrive 'session-pack'
         New-Item -ItemType Directory -Path $root -Force | Out-Null
