@@ -1,6 +1,8 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { onDebateCallChange } from '../shared/debateCall';
+import { DEFAULT_MODEL } from '@lib/ai-client/defaults';
 import type { StateCreator } from 'zustand';
 import type { DebateStore } from '../types';
 import type { DebateAudience, SpeakerId, GapInjection, CrossCuttingProposal, TaxonomyGapAnalysis } from '../../../types/debate';
@@ -21,6 +23,8 @@ export interface ConfigSlice {
   debateError: string | null;
   debateProgress: { attempt: number; maxRetries: number; backoffSeconds?: number; limitType?: string; limitMessage?: string; phase?: string } | null;
   debateActivity: string | null;
+  /** The model call the debate is waiting on (t/3530); null between calls. */
+  debateCall: { model: string; startedAt: number } | null;
 
   // Config
   responseLength: 'claims' | 'brief' | 'medium' | 'detailed' | 'reasoning' | 'convergence' | 'why';
@@ -100,13 +104,16 @@ export interface ConfigSlice {
   setErrorWithRetry: (error: string, retryAction: string) => void;
 }
 
-export const createConfigSlice: StateCreator<DebateStore, [], [], ConfigSlice> = (set, get) => ({
+export const createConfigSlice: StateCreator<DebateStore, [], [], ConfigSlice> = (set, get) => {
+  onDebateCallChange((call) => set({ debateCall: call && { model: call.model || get().debateModel || DEFAULT_MODEL, startedAt: call.startedAt } }));
+  return {
   debateGenerating: null,
   debateGeneratingStartedAt: null,
   debateStepStartedAt: null,
   debateError: null,
   debateProgress: null,
   debateActivity: null,
+  debateCall: null,
   responseLength: 'detailed',
   defaultDisplayTier: 'medium',
   audience: DEFAULT_AUDIENCE as DebateAudience,
@@ -245,4 +252,5 @@ export const createConfigSlice: StateCreator<DebateStore, [], [], ConfigSlice> =
   },
   setError: (error) => set({ debateError: error, debateRetryAction: error ? get().debateRetryAction : null, dailyLimitPaused: error ? get().dailyLimitPaused : false }),
   setErrorWithRetry: (error, retryAction) => set({ debateError: error, debateRetryAction: retryAction }),
-});
+  };
+};

@@ -162,7 +162,16 @@ async function assertCampShown(page, id, { prefix, key, labels, timeout = 30_000
   expect(new URL(page.url()).pathname, 'the address still names the camp').toBe(`/t/${id}/taxonomy/${prefix}`);
 }
 
-const AI_CAMP = { prefix: 'acc', key: 'accelerationist', labels: ['Accelerationist', 'Safetyist', 'Skeptic'] };
+// The AI camps' names are data (`topic.json`), so they are read from the topic the server answers with: a rename there must not fail this file (t/3529). Keys and prefixes are ids.
+const AI_CAMP = { prefix: 'acc', key: 'accelerationist' };
+const named = async (request, camp) => {
+  if (camp.labels) return camp;
+  const answer = await request.get(`${BASE}/t/${TOPIC}/api/topic`);
+  expect(answer.status(), 'the topic answers, so its camp names can be read').toBe(200);
+  const labels = (await answer.json()).manifest.camps.map((c) => c.label);
+  expect(labels.length, 'the topic has camps to compare the tabs with').toBeGreaterThan(0);
+  return { ...camp, labels };
+};
 const ORCHARD_CAMP = { prefix: 'grw', key: 'grower', labels: ['Grower', 'Broker', 'Critic'] };
 const LOADS = [{ id: TOPIC, camp: AI_CAMP, what: 'the default topic by its id' }, { id: ORCHARD, camp: ORCHARD_CAMP, what: 'a second topic with camps of its own' }];
 
@@ -173,11 +182,11 @@ for (const t of LOADS) {
     await assertTopicLoaded(page, seen, t.id);
   });
 
-  test(`${t.what}: a pasted /t/${t.id}/taxonomy/${t.camp.prefix} opens the camp, with the topic's own tabs`, async ({ page }) => {
+  test(`${t.what}: a pasted /t/${t.id}/taxonomy/${t.camp.prefix} opens the camp, with the topic's own tabs`, async ({ page, request }) => {
     const seen = topicRequests(page, t.id);
     await page.goto(`${BASE}/t/${t.id}/taxonomy/${t.camp.prefix}`, { waitUntil: 'domcontentloaded' });
     await assertTopicLoaded(page, seen, t.id);
-    await assertCampShown(page, t.id, t.camp);
+    await assertCampShown(page, t.id, await named(request, t.camp));
   });
 }
 
@@ -246,25 +255,28 @@ test('gate: the topic-load check fails on a second request that is still pending
   await expectCheckFails('a second /api/topic request is pending', () => assertTopicLoaded(page, seen, TOPIC, SHORT), EXACTLY_ONE);
 });
 
-test('gate: the topic-load and camp checks fail when the server answers the topic with an error', async ({ page }) => {
+test('gate: the topic-load and camp checks fail when the server answers the topic with an error', async ({ page, request }) => {
+  const ai = await named(request, AI_CAMP);
   const seen = topicRequests(page, TOPIC);
   await page.route(`**/t/${TOPIC}/api/topic`, (route) => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'This topic is not available right now' }) }));
   await page.goto(`${BASE}/t/${TOPIC}/taxonomy/${AI_CAMP.prefix}`, { waitUntil: 'domcontentloaded' });
   await expectCheckFails('the topic answers 503', () => assertTopicLoaded(page, seen, TOPIC, SHORT), EXACTLY_ONE);
-  await expectCheckFails('the topic answers 503 (no camp tabs)', () => assertCampShown(page, TOPIC, { ...AI_CAMP, timeout: SHORT }), NO_TABS);
+  await expectCheckFails('the topic answers 503 (no camp tabs)', () => assertCampShown(page, TOPIC, { ...ai, timeout: SHORT }), NO_TABS);
 });
 
-test('gate: the camp check fails when a deep link lands on Home (the t/2714 shape)', async ({ page }) => {
+test('gate: the camp check fails when a deep link lands on Home (the t/2714 shape)', async ({ page, request }) => {
+  const ai = await named(request, AI_CAMP);
   await page.goto(`${BASE}/t/${TOPIC}/`, { waitUntil: 'domcontentloaded' }); // Home, where the camp should be
   await page.locator('nav[aria-label="Primary"]').first().waitFor({ timeout: 30_000 });
-  await expectCheckFails('the page shows Home where the camp was asked for', () => assertCampShown(page, TOPIC, { ...AI_CAMP, timeout: SHORT }), NO_TABS);
+  await expectCheckFails('the page shows Home where the camp was asked for', () => assertCampShown(page, TOPIC, { ...ai, timeout: SHORT }), NO_TABS);
 });
 
-test('gate: the camp check fails when the wrong camp is selected or the tabs are another topic\'s', async ({ page }) => {
+test('gate: the camp check fails when the wrong camp is selected or the tabs are another topic\'s', async ({ page, request }) => {
+  const ai = await named(request, AI_CAMP);
   await page.goto(`${BASE}/t/${TOPIC}/taxonomy/saf`, { waitUntil: 'domcontentloaded' });
   // Wait for a non-zero category count, which shows only once the taxonomy has loaded: the tabs also show BEFORE the load, then the loading screen replaces them (t/3216).
   await page.getByText(/^\([1-9]\d*\)$/).first().waitFor({ timeout: 30_000 });
-  await assertCampShown(page, TOPIC, { ...AI_CAMP, prefix: 'saf', key: 'safetyist' }); // the clean arm passes first, so the failures below are the faults
-  await expectCheckFails('the Safetyist camp is open where the Accelerationist was asked for', () => assertCampShown(page, TOPIC, { ...AI_CAMP, timeout: SHORT }), /exactly the wanted camp tab is selected/);
+  await assertCampShown(page, TOPIC, { ...ai, prefix: 'saf', key: 'safetyist' }); // the clean arm passes first, so the failures below are the faults
+  await expectCheckFails('the Safetyist camp is open where the Accelerationist was asked for', () => assertCampShown(page, TOPIC, { ...ai, timeout: SHORT }), /exactly the wanted camp tab is selected/);
   await expectCheckFails('the AI topic is checked against the orchard camps', () => assertCampShown(page, TOPIC, { ...ORCHARD_CAMP, key: 'safetyist', timeout: SHORT }), /the camp tabs are the topic/);
 });

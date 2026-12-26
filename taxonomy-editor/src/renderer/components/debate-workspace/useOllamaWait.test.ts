@@ -4,19 +4,18 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 
-const h = vi.hoisted(() => ({ read: vi.fn(), model: 'ollama-mine' }));
+const h = vi.hoisted(() => ({ read: vi.fn() }));
 vi.mock('@bridge', () => ({ api: { getOllamaLoadedModels: h.read } }));
-vi.mock('../../hooks/useDebateStore/shared/modelConfig', () => ({ getConfiguredModel: () => h.model }));
 
 import { useOllamaWait, WAIT_AFTER_MS, REREAD_MS } from './useOllamaWait';
 
 const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
-const render = (step: string | null = 'a') => renderHook(({ s }) => useOllamaWait(s), { initialProps: { s: step } });
+const call = (model = 'ollama-mine') => ({ model, startedAt: Date.now() });
+const render = (first = call()) => renderHook(({ c }) => useOllamaWait(c), { initialProps: { c: first as ReturnType<typeof call> | null } });
 
 describe('useOllamaWait (t/3512)', () => {
   beforeEach(() => {
     vi.useFakeTimers();
-    h.model = 'ollama-mine';
     h.read.mockReset().mockResolvedValue({ target: 'mine:7b', loaded: ['big:35b'] });
   });
   afterEach(() => vi.useRealTimers());
@@ -24,21 +23,20 @@ describe('useOllamaWait (t/3512)', () => {
   it('says nothing and reads nothing for a quick reply', async () => {
     const { result, rerender } = render();
     await pass(WAIT_AFTER_MS - 1000);
-    rerender({ s: 'b' });
+    rerender({ c: call() });
     await pass(WAIT_AFTER_MS - 1000);
     expect(result.current).toBeNull();
     expect(h.read).not.toHaveBeenCalled();
   });
 
   it('says nothing for a cloud model', async () => {
-    h.model = 'gemini-3.1-flash-lite';
-    const { result } = render();
+    const { result } = render(call('gemini-3.1-flash-lite'));
     await pass(WAIT_AFTER_MS * 3);
     expect(result.current).toBeNull();
     expect(h.read).not.toHaveBeenCalled();
   });
 
-  it('shows the line after 30 s, reads again every 15 s, and clears when the step moves on', async () => {
+  it('shows the line after 30 s, reads again every 15 s, and clears when the call ends', async () => {
     const { result, rerender } = render();
     await pass(WAIT_AFTER_MS);
     expect(result.current?.line).toBe('Waiting: the Ollama server has another model loaded, big:35b (30 s so far).');
@@ -46,8 +44,16 @@ describe('useOllamaWait (t/3512)', () => {
     await pass(REREAD_MS);
     expect(result.current?.sentence).toBe('Still waiting for a reply from mine:7b');
     expect(h.read).toHaveBeenCalledTimes(2);
-    rerender({ s: 'b' });
+    rerender({ c: null });
     expect(result.current).toBeNull();
+  });
+
+  it("reads for the call's own model and counts from its start", async () => {
+    const earlier = { model: 'ollama-stage', startedAt: Date.now() - 100_000 };
+    const { result } = render(earlier);
+    await pass(1000);
+    expect(h.read).toHaveBeenCalledWith('ollama-stage');
+    expect(result.current?.line).toContain('(1 min 41 s so far)');
   });
 
   it('still says it is waiting when the read fails', async () => {
