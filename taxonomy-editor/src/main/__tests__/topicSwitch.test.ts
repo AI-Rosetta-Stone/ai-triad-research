@@ -299,6 +299,13 @@ describe('a row of the topic list', () => {
     expect(unreadable).toMatchObject({ state: null, step: null, description: null });
   });
 
+  it('says nothing about a listed folder that is gone, or is a file', async () => {
+    const file = path.join(folder({ 'a.txt': 'x' }), 'a.txt');
+    for (const row of await rows(path.join(base, 'gone'), file)) {
+      expect(row).toMatchObject({ state: null, step: null, description: null });
+    }
+  });
+
   it('shows a listed folder, and no other', async () => {
     const listed = aiFolder();
     await rows(listed);

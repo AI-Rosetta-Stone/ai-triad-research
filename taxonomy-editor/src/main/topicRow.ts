@@ -4,6 +4,7 @@
 // What a row of the topic switcher says about a folder (docs/ux/new-topic-flow.md section 7). Reads files only: no git runs
 // in a folder for being on the list. No Electron import.
 
+import fs from 'fs';
 import { BUILTIN_AI_CONTEXT } from '../../../lib/topic/browser.js';
 import { createFsTopicReader } from '../../../lib/topic/reader.js';
 import { packFolderState } from '../../../lib/topic/setupState.js';
@@ -30,8 +31,12 @@ function stepToDo(flow: SetupFlow): number | null {
   return stage ? Number(stage) : null;
 }
 
+/** A folder that is gone reads as one with no topic files, which would call it built in. */
+const isFolder = (folder: string): boolean => fs.statSync(folder, { throwIfNoEntry: false })?.isDirectory() ?? false;
+
 export async function describeTopicFolder(folder: string): Promise<TopicRow> {
   try {
+    if (!isFolder(folder)) return UNKNOWN;
     const state = await packFolderState(createFsTopicReader(folder), (message) => console.warn(`WARN topicRow: ${message}`));
     if (state.kind === 'broken') return UNKNOWN;
     if (state.kind === 'not_a_pack') return builtIn();
