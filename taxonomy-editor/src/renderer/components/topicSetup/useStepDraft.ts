@@ -13,13 +13,13 @@ import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { clearLostSave, reportLostSave } from './lostSaves';
 import { readSetupFlow } from './readSetupFlow';
 import type { SetupFlow, StageId } from './setupTypes';
-import { topicIsWriting, useTopicStep, useTopicWriting, whenTopicIdle } from './useTopicStep';
+import { heldTyped, topicIsWriting, useTopicStep, useTopicWriting, whenTopicIdle } from './useTopicStep';
 
 export const AUTOSAVE_MS = 1_000;
 
 /** What was typed into this stage and not approved, if anything. Approving removes the draft, so one found on an approved stage was typed since. */
 export function typedDraft<T>(flow: SetupFlow | null, stage: StageId): T | undefined {
-  return (flow?.stages[stage]?.draft as { typed?: T } | undefined)?.typed;
+  return (heldTyped.get(stage) as T | undefined) ?? (flow?.stages[stage]?.draft as { typed?: T } | undefined)?.typed;
 }
 
 /** Waits until no other command runs. When one ran, also reads what it left for this stage; null if that can't be read. */
@@ -78,6 +78,9 @@ export function useStepDraft(flow: SetupFlow | null, stage: StageId, typed: unkn
   const { run, clear } = save;
   /** One save at a time, of whatever is typed when its turn comes. False when it was refused. */
   const store = useCallback((): Promise<boolean> => {
+    // Behind a running command: hold it where a screen opened meanwhile will find it.
+    const held = latest.current;
+    if (topicIsWriting() && held.changed && !abandoned.current && sent.current !== held.text) heldTyped.set(stage, held.typed);
     const next = queue.current.then(async () => {
       const after = await settled(stage);
       const now = latest.current;
@@ -95,6 +98,7 @@ export function useStepDraft(flow: SetupFlow | null, stage: StageId, typed: unkn
       if (after.waited && gone.current) stored.current();
       return true;
     });
+    void next.finally(() => { if (heldTyped.get(stage) === held.typed) heldTyped.delete(stage); });
     queue.current = next;
     return next;
   }, [run, clear, stage]);

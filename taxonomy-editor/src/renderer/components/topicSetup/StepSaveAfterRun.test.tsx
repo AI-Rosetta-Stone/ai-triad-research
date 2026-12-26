@@ -70,8 +70,15 @@ describe('leaving a step while its command runs (t/3497)', () => {
     const run = await leftDuringARun(refused);
     await run.finish();
     await act(async () => { render(<FrameStep flow={flow('after', 'new-idea')} onOpenStep={vi.fn()} onLeave={vi.fn()} onSaved={vi.fn()} onOpenSettings={vi.fn()} />); });
-    await vi.waitFor(() => expect(screen.getByText(/in step 1 while the AI was working was not saved/)).toBeInTheDocument());
+    await vi.waitFor(() => expect(screen.getByText(/Your last changes in step 1 were not saved/)).toBeInTheDocument());
     await press('Dismiss');
-    expect(screen.queryByText(/was not saved/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/were not saved/)).not.toBeInTheDocument();
+  });
+
+  it('shows the held edit when the step is opened again before the run ends', async () => {
+    const run = await leftDuringARun(done);
+    await act(async () => { render(<FrameStep flow={flow('before', 'old-idea')} onOpenStep={vi.fn()} onLeave={vi.fn()} onSaved={vi.fn()} onOpenSettings={vi.fn()} />); });
+    expect(screen.getByRole('textbox', { name: /The issue/ })).toHaveValue('Tidal power, edited during the run?');
+    await run.finish();
   });
 });

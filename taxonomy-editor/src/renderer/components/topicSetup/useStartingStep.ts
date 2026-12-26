@@ -17,6 +17,7 @@ export function useStartingStep(flow: SetupFlow | null, onSaved: (approved: bool
   const [changed, setChanged] = useState(false);
   const [files, setFiles] = useState<SeedFile[]>([]);
   const [failures, setFailures] = useState<string[]>([]);
+  const [refusedKeys, setRefusedKeys] = useState<ReadonlySet<string>>(new Set());
   const [reads, setReads] = useState(0);
   const draft = useTopicStep('seed-draft');
   const apply = useTopicStep('seed-apply');
@@ -28,6 +29,7 @@ export function useStartingStep(flow: SetupFlow | null, onSaved: (approved: bool
 
   const decide = (key: string, choice: Choice | null) => {
     setChanged(true);
+    setRefusedKeys(current => new Set([...current].filter(k => k !== key))); // decided again, so no longer the refused decision
     setChoices(current => {
       const next = { ...current };
       if (choice) next[key] = choice; else delete next[key];
@@ -51,18 +53,23 @@ export function useStartingStep(flow: SetupFlow | null, onSaved: (approved: bool
 
   const applyDecided = async () => {
     setFailures([]);
+    setRefusedKeys(new Set());
     await store.flush(); // not alongside the command: both write the topic's setup record
     const refused: string[] = [];
+    const keys = new Set<string>();
     for (const params of decisionsByFile(points, choices)) {
       const outcome = await apply.run('Approve-TaxonomyProposal', params);
       if (outcome?.status !== 'Completed') break;
       const result = outcome.result as TopicApplyResult | undefined;
       for (const failure of result?.failures ?? []) {
-        const label = points.find(p => p.file === params.File && p.index === failure.index)?.label ?? `Item ${failure.index + 1}`;
+        const point = points.find(p => p.file === params.File && p.index === failure.index);
+        if (point) keys.add(point.key);
+        const label = point?.label ?? `Item ${failure.index + 1}`;
         refused.push(`${label}: ${errorLine(failure.reason)}`);
       }
     }
     setFailures(refused);
+    setRefusedKeys(keys);
     reread();
   };
 
@@ -74,7 +81,7 @@ export function useStartingStep(flow: SetupFlow | null, onSaved: (approved: bool
   const leave = (go: () => void) => { void store.leave(go); };
 
   return {
-    points, choices, decide, suggest, missingIn, applyDecided, raiseBudget, leave, store, draft, apply, failures,
+    points, choices, decide, suggest, missingIn, applyDecided, raiseBudget, leave, store, draft, apply, failures, refusedKeys,
     loading: saved.loading, problem: saved.problem,
     toApply: decisionsByFile(points, choices).reduce((n, f) => n + f.Decision.length, 0),
     decided: points.filter(p => p.state !== 'undecided').length,

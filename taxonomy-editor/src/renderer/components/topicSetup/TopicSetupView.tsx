@@ -14,6 +14,7 @@ import { SubtopicStep } from './SubtopicStep';
 import { VoiceStep } from './VoiceStep';
 import { currentStage } from './setupSteps';
 import { readSetupFlow } from './readSetupFlow';
+import { NEXT_STEP } from './Unsaved';
 import type { SetupFlow, StageId } from './setupTypes';
 
 export function TopicSetupView({ onLeave, restartAfterCamps }: { onLeave: () => void; /** This run of the app wrote the camps, so it has not loaded them yet. */ restartAfterCamps?: boolean }) {
@@ -40,6 +41,7 @@ export function TopicSetupView({ onLeave, restartAfterCamps }: { onLeave: () => 
       <div className="topic-setup">
         <main className="topic-setup-main">
           <p role="alert">{problem}</p>
+          <p>{NEXT_STEP}</p>
           <button type="button" className="btn" onClick={onLeave}>Back to Home</button>
         </main>
       </div>

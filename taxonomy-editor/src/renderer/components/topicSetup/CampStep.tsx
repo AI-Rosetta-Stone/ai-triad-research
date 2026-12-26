@@ -14,6 +14,7 @@ import { useCampStep } from './useCampStep';
 import type { SetupFlow, StageId } from './setupTypes';
 import { SetupFrame } from './SetupFrame';
 import { StepStatusPanel } from './StepStatusPanel';
+import { ReadProblem } from './Unsaved';
 
 const HINT = 'topic-key-texts-hint';
 
@@ -50,7 +51,7 @@ export function CampStep({ flow, onOpenStep, onLeave, onSaved, onOpenSettings }:
       onOpenStep={stage => step.leave(() => onOpenStep(stage))} onLeave={() => step.leave(onLeave)}
       primary={{ label: 'Approve and continue', disabled: busy || store.saving || camps.problem !== null || !!blocker, onPress: () => void step.approve() }}>
       <DraftFailure failure={store.failure} onLeaveAnyway={store.leaveAnyway} onStay={store.dismiss} />
-      {problem && <p className="topic-status topic-status--error" role="alert">⚠ {problem}</p>}
+      <ReadProblem problem={problem} />
       {draft.camps.length === 0 && !approved && <button type="button" className="btn" disabled={busy} onClick={() => void step.suggest()}>Suggest perspectives</button>}
       <StepStatusPanel running={find.running} progress={find.progress} result={find.result} actions={actions} />
       <StepStatusPanel running={false} progress={{}} result={save.result} actions={{ ...actions, onRetry: () => void step.approve() }} />

@@ -59,7 +59,7 @@ describe('StartingStep (t/3194)', () => {
     h.run.mockResolvedValue(done({ applied: 0, rejected: 0, failed: 1, skipped: 0, pending: 2, failures: [{ index: 0, reason: 'Goal: apply\nError: The title is taken.\nLocation: x' }] }));
     show();
     await screen.findByText('Demand is rising');
-    fireEvent.click(screen.getAllByRole('button', { name: 'Edit' })[0]);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Edit title' })[0]);
     fireEvent.change(screen.getByLabelText('Title of Demand is rising'), { target: { value: 'Demand will double' } });
     fireEvent.click(screen.getByRole('button', { name: 'Keep the edit' }));
     fireEvent.click(screen.getByRole('button', { name: 'Apply 1 decided' }));
