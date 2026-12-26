@@ -45,6 +45,7 @@ vi.mock('./useTaxonomyStore', () => ({
       safetyist: { nodes: [] },
       skeptic: { nodes: taxonomyNodes.skeptic },
       situations: { nodes: [] },
+      grower: null, // t/3508: another topic's camp, not loaded yet
       aiBackend: 'gemini',
       geminiModel: 'gemini-flash-lite-latest',
       getLabelForId: mockGetLabelForId,
@@ -77,6 +78,8 @@ vi.mock('@lib/flight-recorder/index', () => ({
 import { useChatStore, parseChatResponse, chatTagSelection, chatSoul } from './useChatStore';
 import { chatSystemPrompt } from '../prompts/chat';
 import { POVER_INFO } from '@lib/debate/poverInfo';
+import { BUILTIN_AI_CONTEXT } from '@lib/topic/browser';
+import { bindDocumentTopic, resetDocumentTopicForTests } from '../topic/documentTopic';
 import skepticCritical from '@lib/debate/soul-docs/skeptic.critical.soul.json';
 import { formatTaxonomyContext } from '../utils/taxonomyContext';
 
@@ -702,6 +705,19 @@ describe('useChatStore', () => {
     afterEach(() => {
       // Restore the suite-wide "every id resolves" default other describe blocks rely on.
       mockGetLabelForId.mockImplementation((id: string) => (id ? 'resolved-label' : ''));
+    });
+
+    it("keeps a ref to another topic's camp that has not loaded yet (t/3508)", () => {
+      resetDocumentTopicForTests();
+      bindDocumentTopic({ ...BUILTIN_AI_CONTEXT, id: 'tidal-power', campKeys: ['grower'], camps: [{ ...BUILTIN_AI_CONTEXT.camps[0]!, key: 'grower', nodePrefix: 'grw-' }] } as typeof BUILTIN_AI_CONTEXT);
+      mockGetLabelForId.mockReturnValue('');
+      try {
+        const r = parseChatResponse('{"response":"hi","taxonomy_refs":[{"node_id":"grw-beliefs-001","relevance":"x"}]}');
+        expect(r.taxonomyRefs).toEqual([{ node_id: 'grw-beliefs-001', relevance: 'x' }]);
+      } finally {
+        resetDocumentTopicForTests();
+        bindDocumentTopic(BUILTIN_AI_CONTEXT);
+      }
     });
 
     it('keeps a ref whose id resolves', () => {
