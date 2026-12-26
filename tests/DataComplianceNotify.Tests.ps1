@@ -81,7 +81,7 @@ exit $(if (Test-Path -LiteralPath $code) { [int](Get-Content -Raw -LiteralPath $
         $LASTEXITCODE
     }
     function Invoke-Watchdog([string]$Uri = $script:ChatUri) {
-        $null = & $script:Pwsh -NoProfile -File $script:Watchdog -Dir $script:Dir -ChatUri $Uri -TaskName '' 2>&1
+        $null = & $script:Pwsh -NoProfile -File $script:Watchdog -Dir $script:Dir -ChatUri $Uri -TaskName '' -CiAlertTaskName '' 2>&1
         $LASTEXITCODE
     }
     function Get-Sent { @($script:Sent.ToArray() | ForEach-Object { $_ | ConvertFrom-Json }) }
@@ -406,7 +406,7 @@ Describe 'data-compliance notifier watchdog' {
         @{ Task = '$null'; Reason = 'scheduler-unavailable' }
     ) {
         Set-Record 30
-        $null = & $script:Pwsh -NoProfile -Command "& '$($script:Watchdog)' -Dir '$($script:Dir)' -ChatUri '$($script:ChatUri)' -GetTaskInfo { $Task }" 2>&1
+        $null = & $script:Pwsh -NoProfile -Command "& '$($script:Watchdog)' -Dir '$($script:Dir)' -ChatUri '$($script:ChatUri)' -CiAlertTaskName '' -GetTaskInfo { $Task }" 2>&1
         $LASTEXITCODE | Should -Be 0
         (Get-Sent)[0].body | Should -Match ": $Reason\."
     }
@@ -416,7 +416,7 @@ Describe 'data-compliance notifier watchdog' {
         @{ Name = 'running'; Task = "@{ State = 'Running'; Result = 267009 }" }
     ) {
         Set-Record 30
-        $null = & $script:Pwsh -NoProfile -Command "& '$($script:Watchdog)' -Dir '$($script:Dir)' -ChatUri '$($script:ChatUri)' -GetTaskInfo { $Task }" 2>&1
+        $null = & $script:Pwsh -NoProfile -Command "& '$($script:Watchdog)' -Dir '$($script:Dir)' -ChatUri '$($script:ChatUri)' -CiAlertTaskName '' -GetTaskInfo { $Task }" 2>&1
         @(Get-Sent).Count | Should -Be 0
     }
 
@@ -426,6 +426,49 @@ Describe 'data-compliance notifier watchdog' {
         $null = & $script:Pwsh -NoProfile -Command $cmd 2>&1
         $LASTEXITCODE | Should -Be 0
         (Get-Sent)[0].body | Should -Match ': scheduler-unavailable\.'
+    }
+
+    Context 'the CI alert job (t/3479)' {
+        BeforeAll {
+            function Set-CiStamp([double]$MinutesAgo) {
+                Set-Content (Join-Path $script:Dir 'ci-alert-notify-last-success.json') (@{ at = (Get-Date).ToUniversalTime().AddMinutes(-$MinutesAgo).ToString('yyyy-MM-ddTHH:mm:ssZ') } | ConvertTo-Json)
+            }
+            function Invoke-CiWatch([string]$CiTask = "@{ State = 'Ready'; Result = 0 }") {
+                $task = "param(`$n) if (`$n -eq 'ci') { $CiTask } else { @{ State = 'Ready'; Result = 0 } }"
+                $null = & $script:Pwsh -NoProfile -Command "& '$($script:Watchdog)' -Dir '$($script:Dir)' -ChatUri '$($script:ChatUri)' -CiAlertTaskName 'ci' -GetTaskInfo { $task }" 2>&1
+                $LASTEXITCODE
+            }
+        }
+
+        It 'is quiet when both jobs are healthy' {
+            Set-Record 30; Set-CiStamp 30
+            Invoke-CiWatch | Should -Be 0
+            @(Get-Sent).Count | Should -Be 0
+        }
+
+        It 'reports <Reason> and does not blame the data-compliance notifier' -ForEach @(
+            @{ Stamp = -1; Task = "@{ State = 'Ready'; Result = 0 }"; Reason = 'ci-alert-no-success-ever' }
+            @{ Stamp = 200; Task = "@{ State = 'Ready'; Result = 0 }"; Reason = 'ci-alert-stale' }
+            @{ Stamp = 30; Task = "@{ State = 'Missing' }"; Reason = 'ci-alert-task-missing' }
+            @{ Stamp = 30; Task = "@{ State = 'Disabled' }"; Reason = 'ci-alert-task-disabled' }
+            @{ Stamp = 30; Task = "@{ State = 'Ready'; Result = 1 }"; Reason = 'ci-alert-task-result-1' }
+            @{ Stamp = 30; Task = "throw 'access denied'"; Reason = 'ci-alert-task-unreadable' }
+        ) {
+            Set-Record 30
+            if ($Stamp -ge 0) { Set-CiStamp $Stamp }
+            Invoke-CiWatch $Task | Should -Be 0
+            (Get-Sent)[0].to | Should -Be $script:Lead
+            (Get-Sent)[0].body | Should -Match "CI alert job WATCHDOG.*: $Reason\."
+            (Get-Sent)[0].body | Should -Not -Match 'Data-compliance notifier WATCHDOG'
+        }
+
+        It 'reports both jobs in one message when both are broken' {
+            Set-CiStamp 200
+            Invoke-CiWatch | Should -Be 0
+            @(Get-Sent).Count | Should -Be 1
+            (Get-Sent)[0].body | Should -Match 'Data-compliance notifier WATCHDOG'
+            (Get-Sent)[0].body | Should -Match 'CI alert job WATCHDOG.*: ci-alert-stale\.'
+        }
     }
 
     It 'does not record a ping that was written but not delivered, and redelivers it' {

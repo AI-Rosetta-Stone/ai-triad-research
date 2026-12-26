@@ -3,6 +3,7 @@
 # finished (started over -RunLimitMinutes ago); or the notifier's scheduled task is missing, disabled, ended with an error or cannot be checked (no Task
 # Scheduler cmdlets). Only an explicit -TaskName '' (tests) skips the task check.
 # Once per new state, then again every 24 h while the state lasts. A message not DELIVERED is kept and redelivered by the next run.
+# t/3479: the same run also watches the hourly CI alert job (ci-alert-notify.ps1): its last complete success and its scheduled task. -CiAlertTaskName '' skips it.
 # It shares this machine and the chat daemon with what it watches: with either down, nothing here can speak. The off-machine leg is the data repo's
 # data-compliance-watchdog.yml (a GitHub mention; that it is read is not established).
 [CmdletBinding()]
@@ -12,6 +13,7 @@ param(
     [int]$StaleMinutes = 150,
     [int]$RunLimitMinutes = 15,
     [string]$TaskName = 'AITriad data-compliance notify',
+    [string]$CiAlertTaskName = 'AITriad CI alert notify',
     # $null from here means "no Task Scheduler here", which is reported: an unchecked task is not a healthy one.
     [scriptblock]$GetTaskInfo = {
         param($name)
@@ -73,19 +75,41 @@ try {
         } catch { $reasons.Add('task-unreadable'); Log "WARN: could not read the notifier task: $($_.Exception.Message)" }
     }
 
-    if ($reasons.Count -eq 0) {
+    $ciReasons = [System.Collections.Generic.List[string]]::new()
+    $ciStamp = 'never'
+    if ($CiAlertTaskName) {
+        $ciStampPath = Join-Path $Dir 'ci-alert-notify-last-success.json'
+        if (Test-Path -LiteralPath $ciStampPath) {
+            try {
+                $ciStamp = [string](Get-Content -Raw -LiteralPath $ciStampPath | ConvertFrom-Json -DateKind String).at
+                if (($now - (ConvertTo-Utc $ciStamp)).TotalMinutes -gt $StaleMinutes) { $ciReasons.Add('ci-alert-stale') }
+            } catch { $ciReasons.Add('ci-alert-stamp-unreadable'); Log "WARN: could not read the CI alert job's success stamp: $($_.Exception.Message)" }
+        } else { $ciReasons.Add('ci-alert-no-success-ever') }
+        try {
+            $ciTask = & $GetTaskInfo $CiAlertTaskName
+            if ($null -eq $ciTask) { $ciReasons.Add('ci-alert-scheduler-unavailable'); Log 'WARN: no Task Scheduler here; the CI alert task could not be checked' }
+            elseif ($ciTask.State -eq 'Missing') { $ciReasons.Add('ci-alert-task-missing') }
+            elseif ($ciTask.State -eq 'Disabled') { $ciReasons.Add('ci-alert-task-disabled') }
+            elseif ($ciTask.Result -notin 0, 267009, 267011) { $ciReasons.Add("ci-alert-task-result-$($ciTask.Result)") }
+        } catch { $ciReasons.Add('ci-alert-task-unreadable'); Log "WARN: could not read the CI alert task: $($_.Exception.Message)" }
+    }
+
+    if ($reasons.Count -eq 0 -and $ciReasons.Count -eq 0) {
         if (Test-Path -LiteralPath $statePath) { Remove-Item -LiteralPath $statePath -Force }
         Log 'healthy: no alert'
         exit 0
     }
-    $key = $reasons -join ','
+    $key = @($reasons) + @($ciReasons) -join ','
     $prior = $null
     if (Test-Path -LiteralPath $statePath) {
         try { $prior = Get-Content -Raw -LiteralPath $statePath | ConvertFrom-Json -AsHashtable -DateKind String }
         catch { Log 'WARN: watchdog state unreadable; treating this alert as new' }
     }
     if ($prior -and $prior['key'] -eq $key -and $prior['at'] -and ($now - (ConvertTo-Utc $prior['at'])).TotalHours -lt 24) { Log "already pinged for this state ($key)"; exit 0 }
-    $body = "Data-compliance notifier WATCHDOG (automated, t/2951): open data-compliance issues may not be reaching anyone: $key.`n`n- last complete success: $stamp`n- last error: $(if ($lastError) { $lastError } else { 'none recorded' })`n- log: data-compliance-notify.log in %LOCALAPPDATA%\aitriad"
+    $parts = @()
+    if ($reasons.Count) { $parts += "Data-compliance notifier WATCHDOG (automated, t/2951): open data-compliance issues may not be reaching anyone: $($reasons -join ',').`n`n- last complete success: $stamp`n- last error: $(if ($lastError) { $lastError } else { 'none recorded' })`n- log: data-compliance-notify.log in %LOCALAPPDATA%\aitriad" }
+    if ($ciReasons.Count) { $parts += "CI alert job WATCHDOG (automated, t/3479): owners may not be told about open build alerts: $($ciReasons -join ',').`n`n- last complete success: $ciStamp`n- log: ci-alert-notify.log in %LOCALAPPDATA%\aitriad" }
+    $body = $parts -join "`n`n"
     $pending = if ($prior -and $prior['key'] -eq $key) { [string]$prior['pending'] } else { '' }
     $r = Send-DeliveredChat -To $lead -Body $body -PendingPing $pending
     if (-not $r.Delivered) {
