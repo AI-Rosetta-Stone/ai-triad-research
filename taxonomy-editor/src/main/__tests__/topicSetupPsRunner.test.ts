@@ -155,12 +155,14 @@ describe('the real setup runner', { timeout: 60_000 }, () => {
   it('runs one step at a time for a topic, and cancels nothing it has not started', async () => {
     const one = runner();
     const cancel = new AbortController();
-    const first = one.run(request('Get-TopicStatus'), () => {}, cancel.signal);
-    await vi.waitFor(async () => expect((await one.run(request('Get-TopicStatus'), () => {}, cancel.signal)).error?.code).toBe('Busy'));
+    const first = one.run(request('Set-TopicIssue'), () => {}, cancel.signal);
+    await vi.waitFor(async () => expect((await one.run(request('Set-TopicIssue'), () => {}, cancel.signal)).error?.code).toBe('Busy'));
+    // A status changes nothing, so it is not made to wait (t/3465).
+    expect((await one.run(request('Get-TopicStatus'), () => {}, cancel.signal)).status).toBe('Completed');
     await first;
     const stopped = new AbortController();
     stopped.abort();
-    expect((await one.run(request('Get-TopicStatus'), () => {}, stopped.signal)).status).toBe('Cancelled');
+    expect((await one.run(request('Set-TopicIssue'), () => {}, stopped.signal)).status).toBe('Cancelled');
   });
 
   it('asks a running step to stop through the cancel file', async () => {
