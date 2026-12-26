@@ -30,7 +30,7 @@ Describe 'Approve-TaxonomyProposal rename (t/3384)' -Tag 'taxonomy','topic' {
             [pscustomobject]@{ Success = $true; Error = $null; PovTagReview = @() }
         }
         Mock RosettaStone\Save-RSProposalFile -ModuleName AITriad {
-            $script:SavedDocs.Add($Document)
+            if (-not $CheckOnly) { $script:SavedDocs.Add($Document) }
         }
     }
 
@@ -150,5 +150,46 @@ Describe 'Approve-TaxonomyProposal rename (t/3384)' -Tag 'taxonomy','topic' {
         $output | Should -Match 'Fairer title'
         [System.IO.File]::ReadAllText($script:File) | Should -Be $before
         $script:ApplyCalls.Count | Should -Be 0
+    }
+
+    It 'applies a list of saved choices in one run and returns the counts (t/3474)' {
+        $choices = @{ index = 0; approve = $true; label = 'Fairer title' }, [ordered]@{ index = [long]1; approve = $false }
+        $r = @(Approve-TaxonomyProposal -Path $script:File -Decision $choices -Confirm:$false 6>$null)
+        $r.Count | Should -Be 1
+        "$($r[0].Applied) $($r[0].Rejected) $($r[0].Failed) $($r[0].Skipped) $($r[0].Pending)" | Should -Be '1 1 0 0 0'
+        $script:ApplyCalls.Count | Should -Be 1
+        $script:ApplyCalls[0].label | Should -Be 'Fairer title'
+        $script:SavedDocs.Count | Should -Be 1
+        @($script:SavedDocs[-1].proposals.status) | Should -Be @('approved', 'rejected')
+    }
+
+    It 'skips a choice already carried out, and reports one that cannot be while running the rest (t/3474)' {
+        $data = Get-Content -Raw -LiteralPath $script:File | ConvertFrom-Json
+        $data.proposals[0] | Add-Member -NotePropertyName status -NotePropertyValue 'approved' -Force
+        $data | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $script:File
+        $r = Approve-TaxonomyProposal -Path $script:File -Decision @{ index = 0; approve = $true }, @{ index = 1; approve = $true; label = 'Existing title' } -Confirm:$false 6>$null
+        "$($r.Applied) $($r.Failed) $($r.Skipped) $($r.Pending)" | Should -Be '0 1 1 1'
+        $r.Failures[0].Index | Should -Be 1
+        $r.Failures[0].Reason | Should -Match 'already used'
+        $script:ApplyCalls.Count | Should -Be 0
+    }
+
+    It 'keeps what was applied when a later choice throws (t/3474)' {
+        Mock Invoke-ProposalApply -ModuleName AITriad { if ($Proposal.suggested_id -eq 'acc-beliefs-998') { throw 'disk full' }; [pscustomobject]@{ Success = $true; Error = $null; PovTagReview = @() } }
+        $r = Approve-TaxonomyProposal -Path $script:File -Decision @{ index = 0; approve = $true }, @{ index = 1; approve = $true } -Confirm:$false 6>$null
+        "$($r.Applied) $($r.Failed)" | Should -Be '1 1'
+        $r.Failures[0].Reason | Should -Match 'disk full'
+        $script:SavedDocs[-1].proposals[0].status | Should -Be 'approved'
+    }
+
+    It 'applies nothing when any entry of the list is malformed (t/3474)' {
+        $good = @{ index = 0; approve = $true }
+        foreach ($bad in @{ index = 9; approve = $true }, @{ index = 1 }, @{ index = 1; approve = 'yes' }, @{ approve = $true }, @{ index = 1; aprove = $true; approve = $true }, @{ index = 0; approve = $false }, @{ index = 1; approve = $false; label = 'x' }) {
+            { Approve-TaxonomyProposal -Path $script:File -Decision $good, $bad -Confirm:$false 6>$null } | Should -Throw '*Nothing was applied*'
+        }
+        { Approve-TaxonomyProposal -Path $script:File -Decision @() -Confirm:$false } | Should -Throw '*empty*'
+        { Approve-TaxonomyProposal -Path $script:File -Decision $good -ApproveAll -Confirm:$false } | Should -Throw '*cannot be combined*'
+        $script:ApplyCalls.Count | Should -Be 0
+        $script:SavedDocs.Count | Should -Be 0
     }
 }
