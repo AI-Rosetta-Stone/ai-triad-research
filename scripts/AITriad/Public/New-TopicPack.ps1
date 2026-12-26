@@ -8,8 +8,10 @@ function New-TopicPack {
     <#
     .SYNOPSIS
         Creates an empty topic pack and makes its first commit. It does not open it: run Use-TopicPack.
+    .DESCRIPTION
+        A folder inside OneDrive (the OneDrive, OneDriveConsumer and OneDriveCommercial environment variables) is refused.
     .EXAMPLE
-        New-TopicPack -Path ~/Documents/energy-policy-data -Name 'Energy policy' | ForEach-Object { Use-TopicPack $_.Path }
+        New-TopicPack -Path '~/AI Triad topics/Energy policy' -Name 'Energy policy' | ForEach-Object { Use-TopicPack $_.Path }
     #>
     [CmdletBinding(SupportsShouldProcess)]
     [OutputType([pscustomobject])]
@@ -18,5 +20,5 @@ function New-TopicPack {
         [Parameter(Mandatory, Position = 1)][string]$Name
     )
     Set-StrictMode -Version Latest
-    RosettaStone\New-RSTopicPack @PSBoundParameters
+    RosettaStone\New-RSTopicPack @PSBoundParameters -SyncedFolder $env:OneDrive, $env:OneDriveConsumer, $env:OneDriveCommercial
 }

@@ -57,5 +57,5 @@
     )
     CmdletsToExport   = @()
     VariablesToExport = @()
-    AliasesToExport   = @('Get-TopicCoverage', 'Get-TopicStatus')
+    AliasesToExport   = @('Get-TopicCoverage')
 }

@@ -37,15 +37,28 @@ function New-RSTopicPack {
         The folder to create.
     .PARAMETER Name
         The topic's working name (up to 80 characters).
+    .PARAMETER SyncedFolder
+        Cloud-synced folders (OneDrive) a pack must not be made in. Blank entries are ignored.
     #>
     [CmdletBinding(SupportsShouldProcess)]
     [OutputType([pscustomobject])]
     param(
         [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$Path,
-        [Parameter(Mandatory)][ValidateLength(1, 80)][ValidatePattern('^[^<>\x00-\x1f\x7f-\x9f\u2028\u2029]+$')][string]$Name
+        [Parameter(Mandatory)][ValidateLength(1, 80)][ValidatePattern('^[^<>\x00-\x1f\x7f-\x9f\u2028\u2029]+$')][string]$Name,
+        [AllowEmptyCollection()][AllowEmptyString()][AllowNull()][string[]]$SyncedFolder = @()
     )
     Set-StrictMode -Version Latest
     $Pack = $PSCmdlet.GetUnresolvedProviderPathFromPSPath($Path).TrimEnd('\', '/')
+    # t/3467: git is refused in a pack once the sync client marks its folders (reparse points), and the sources would be uploaded.
+    $Comparison = if ($IsWindows) { [System.StringComparison]::OrdinalIgnoreCase } else { [System.StringComparison]::Ordinal }
+    $RealPack = (Get-RSRealPath -Path $Pack).TrimEnd('\', '/') + [System.IO.Path]::DirectorySeparatorChar
+    foreach ($Synced in @($SyncedFolder | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })) {
+        $RealSynced = (Get-RSRealPath -Path $Synced).TrimEnd('\', '/') + [System.IO.Path]::DirectorySeparatorChar
+        if ($RealPack.StartsWith($RealSynced, $Comparison)) {
+            $Suggested = [System.IO.Path]::Combine($HOME, 'AI Triad topics', [System.IO.Path]::GetFileName($Pack))
+            Stop-RSTopic -Code 'InvalidInput' -Goal "Create the topic '$Name'" -Problem "That folder is synced to the cloud by OneDrive, and a topic can't be kept there. Choose another folder." -Location "New-RSTopicPack ($Pack)" -NextSteps @("Choose a folder outside OneDrive, such as '$Suggested'")
+        }
+    }
     if ([System.IO.File]::Exists($Pack) -or ([System.IO.Directory]::Exists($Pack) -and @([System.IO.Directory]::EnumerateFileSystemEntries($Pack)).Count -gt 0)) {
         Stop-RSTopic -Code 'InvalidInput' -Goal "Create the topic '$Name'" -Problem "'$Pack' already exists and is not an empty folder." -Location 'New-RSTopicPack' -NextSteps @('Choose a new folder')
     }
