@@ -123,6 +123,7 @@ export interface ElectronAPI {
   loadSnapshot: (sourceId: string) => Promise<{ content: string } | null>;
   /** t/1513: live-list the models on an Ollama server (omitted: the saved ollamaBaseUrl). An unreachable host is `error`, not a rejection. */
   listOllamaModels: (baseUrl?: string) => Promise<{ models: DynamicModelEntry[]; error?: string }>;
+  getOllamaLoadedModels: (modelId: string) => Promise<{ target: string; loaded: string[] } | null>;
   resolveSourceDocument: (docId: string) => Promise<{ available: boolean; type: 'pdf' | 'markdown' | null; content?: string; path?: string }>;
   loadSourceEvidenceIndex: () => Promise<Record<string, unknown> | null>;
   loadDocTitles: () => Promise<Record<string, string> | null>;
