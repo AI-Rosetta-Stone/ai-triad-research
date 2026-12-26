@@ -59,6 +59,13 @@ export interface ExportableDebateSession {
 
 export type DebateExportFormat = 'json' | 'markdown' | 'text' | 'pdf' | 'package';
 
+/** The topic's source marks (t/3454), in the shape `get-source-marks` answers with status 'marks'. */
+export interface ExportSourceMarks {
+  noSourceNodeIds: readonly string[];
+  /** Node id to the number of documents it cites, for cited nodes no passage evidences yet. The hosted site sends none (D-148). */
+  citedDocumentCounts?: Readonly<Record<string, number>>;
+}
+
 export interface DebateExportOptions {
   /** Include the per-turn taxonomy refs list. Default: true. */
   includeTaxonomyRefs?: boolean;
@@ -68,13 +75,22 @@ export interface DebateExportOptions {
   /** The debate topic's camps (t/2778, PA t/2778#33): the synthesis brief keeps the topic's debaters, with its labels. Each app edge passes
    *  its own topic. */
   camps: CampSlice;
+  /** Marks the taxonomy refs whose node has no source (docs/ux/new-topic-flow.md 8.1). Absent: no marks, as on a topic with them off. */
+  sourceMarks?: ExportSourceMarks;
 }
 
-function resolveOptions(options: DebateExportOptions): Required<DebateExportOptions> {
+/** " (No source)" or " (Cited, not yet evidenced)" after a referenced node's id; '' for any other node. */
+function sourceMarkOf(nodeId: string, marks: ExportSourceMarks | undefined): string {
+  if (marks?.noSourceNodeIds.includes(nodeId)) return ' (No source)';
+  return marks?.citedDocumentCounts && Object.hasOwn(marks.citedDocumentCounts, nodeId) ? ' (Cited, not yet evidenced)' : '';
+}
+
+function resolveOptions(options: DebateExportOptions): Required<Omit<DebateExportOptions, 'sourceMarks'>> & Pick<DebateExportOptions, 'sourceMarks'> {
   return {
     includeTaxonomyRefs: options.includeTaxonomyRefs ?? true,
     includeReasoning: options.includeReasoning ?? true,
     camps: options.camps,
+    sourceMarks: options.sourceMarks,
   };
 }
 
@@ -183,7 +199,7 @@ export function debateToText(input: ExportableDebateSession, options: DebateExpo
       lines.push('  Taxonomy refs:');
       for (const ref of entry.taxonomy_refs) {
         const rel = opts.includeReasoning && ref.relevance ? ` — ${ref.relevance}` : '';
-        lines.push(`    [${ref.node_id}]${rel}`);
+        lines.push(`    [${ref.node_id}]${sourceMarkOf(ref.node_id, opts.sourceMarks)}${rel}`);
       }
     }
   }
@@ -276,7 +292,7 @@ export function debateToMarkdown(input: ExportableDebateSession, options: Debate
       lines.push('');
       const refs = entry.taxonomy_refs.map(r => {
         const rel = opts.includeReasoning && r.relevance ? `: ${r.relevance}` : '';
-        return `\`${r.node_id}\`${rel}`;
+        return `\`${r.node_id}\`${sourceMarkOf(r.node_id, opts.sourceMarks)}${rel}`;
       });
       lines.push(`> **Taxonomy refs:** ${refs.join(' | ')}`);
     }
