@@ -2449,7 +2449,7 @@
       ],
       "error_types": [],
       "default_parameter_set": "",
-      "help_sha256": "aa4da1967b70979ee12ece31cb512a5dbdd6145db4fe3948db6bcc9fbb4350bf"
+      "help_sha256": "6ec7d45db2336e2f6aae8d9b6deb9c055e465221875839d950c7b7088cafd7ec"
     },
     "Get-SituationBdiViolationsFromJson": {
       "syntax": [
