@@ -92,7 +92,7 @@ export async function mayRestart(): Promise<boolean> {
 }
 
 /** Lets every window close: a restart that one of them silently blocked would leave the app half switched. */
-function letWindowsClose(): void {
+export function letWindowsClose(): void {
   approveLeaving();
   for (const w of BrowserWindow.getAllWindows()) w.webContents.on('will-prevent-unload', (event) => event.preventDefault());
 }

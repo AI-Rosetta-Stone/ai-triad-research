@@ -15,7 +15,7 @@ import { cloneFailure, gitCloneArgs, gitCloneEnv, resolveDataRepoUrl } from '../
 import { checkForDataUpdates, pullDataUpdates, getChangedFiles, getFileDiff } from '../dataUpdateChecker.js';
 import { SafePath } from '../ipcSchemas.js';
 import { trustedHandle } from './trustedHandle.js';
-import { clearChosenTopic, restartApp } from './topicSwitchHandlers.js';
+import { clearChosenTopic, letWindowsClose, mayRestart, restartApp } from './topicSwitchHandlers.js';
 
 export function registerDataRepoHandlers(): void {
   trustedHandle('is-data-available', () => {
@@ -26,11 +26,13 @@ export function registerDataRepoHandlers(): void {
     return getDataRootPath();
   });
 
-  trustedHandle('set-data-root', (_event, newRoot: string) => {
+  trustedHandle('set-data-root', async (_event, newRoot: string) => {
     SafePath.parse(newRoot);
+    if (!await mayRestart()) return; // t/3504: as a topic switch does, before anything is changed
     setDataRootPath(path.resolve(newRoot));
     clearChosenTopic();
     // Relaunch so module-level cached paths are re-derived from the updated config
+    letWindowsClose();
     restartApp();
   });
 

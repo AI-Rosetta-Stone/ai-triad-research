@@ -17,7 +17,7 @@ const __dirname = path.dirname(__filename);
 console.log('[main] Core imports OK');
 import { chooseServedTopic } from './servedTopic.js';
 import { tellReopenFailure } from './reopenNotice.js';
-import { leaveApproved, setWindowReason, type UnloadReason } from './runningWork.js';
+import { leaveApproved, mayClose, setDraftWaiting, setWindowReason, type UnloadReason } from './runningWork.js';
 import { PRODUCT_NAME } from '../../../lib/electron-shared/productName.js';
 import { registerIpcHandlers } from './ipcHandlers.js';
 import { configureTrustedPages } from './ipc/trustedHandle.js';
@@ -275,6 +275,21 @@ function createWindow(): void {
   trustedOn('set-unload-reason', (_event, reason: UnloadReason) => {
     unloadReason = reason;
     setWindowReason(_event.sender.id, reason);
+  });
+
+  // t/3504: closing also stops what the main process runs itself, which the page's unload guard knows nothing of. `close`
+  // comes before that guard, so a yes here is not asked again below.
+  windowForUnloadDialog.on('close', (event) => {
+    const open = BrowserWindow.getAllWindows().map((w) => w.webContents.id);
+    const leave = mayClose(open, (detail) => dialog.showMessageBoxSync(windowForUnloadDialog, {
+      type: 'warning', buttons: ['Stay', 'Leave'], defaultId: 0, cancelId: 0,
+      title: `Close ${PRODUCT_NAME}?`, message: detail,
+    }) === 1);
+    if (!leave) event.preventDefault();
+  });
+
+  trustedOn('set-topic-draft-waiting', (event, waiting: boolean) => {
+    setDraftWaiting(event.sender.id, waiting === true);
   });
 
   mainWindow.on('unresponsive', () => {

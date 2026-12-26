@@ -412,6 +412,7 @@ export interface ElectronAPI {
   focusNodeInMainWindow: (nodeId: string) => void;
   /** t/4775/t/4761: pushed whenever the renderer's computed unload reason changes. */
   setUnloadReason: (reason: 'edits' | 'debate' | 'both' | null) => void;
+  setTopicDraftWaiting: (waiting: boolean) => void;
   captureScreenshot: (opts?: { width?: number; height?: number; defaultName?: string }) => Promise<{ cancelled: boolean; filePath?: string }>;
 
   // Community
