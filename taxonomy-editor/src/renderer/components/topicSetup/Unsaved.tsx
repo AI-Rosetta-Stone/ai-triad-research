@@ -14,11 +14,24 @@ export function Unsaved({ show, what, onRetry }: { show: boolean; what: string; 
   );
 }
 
+export const NEXT_STEP = 'Leave and open setup again. If it still fails, check the topic\u2019s setup files.';
+
+/** t/3495: a saved file that could not be read, and what to do about it. */
+export function ReadProblem({ problem }: { problem: string | null }) {
+  if (!problem) return null;
+  return (
+    <div className="topic-status topic-status--error" role="alert">
+      <p>⚠ <span>{problem}</span></p>
+      <p>{NEXT_STEP}</p>
+    </div>
+  );
+}
+
 /** t/3497: saves that failed after their screen had gone. */
 export function LostSaves() {
   return useLostSaves().map(stage => (
     <p key={stage} className="topic-status topic-status--warning" role="alert">
-      ⚠ What you changed in step {stage} while the AI was working was not saved. Check that step and enter it again.{' '}
+      ⚠ Your last changes in step {stage} were not saved. Check that step and enter them again.{' '}
       <button type="button" className="btn" onClick={() => clearLostSave(stage)}>Dismiss</button>
     </p>
   ));

@@ -143,6 +143,8 @@
 .topic-point-tabs, .topic-point-filters, .topic-point-actions, .topic-point-edit { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
 .topic-point-tabs [aria-selected='true'], .topic-point-actions [aria-pressed='true'] { border: 2px solid var(--text-primary); font-weight: 600; }
 .topic-point-group { margin: 12px 0; }
+.topic-point-confirm button { margin-right: 8px; }
+.topic-point--refused { border-color: var(--warning-border); border-width: 2px; }
 .topic-point-group summary { cursor: pointer; font-weight: 600; }
 .topic-point-group ul { list-style: none; margin: 8px 0; padding: 0; }
 .topic-point { border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 8px 12px; margin-bottom: 8px; }

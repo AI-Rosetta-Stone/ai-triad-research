@@ -45,6 +45,8 @@ let draftSave: Promise<unknown> | null = null;
 let writing = 0;
 const idle: (() => void)[] = [];
 const stopped = new Set<string>();
+/** What was typed into a stage and waits for a running command before it can be saved (t/3495). */
+export const heldTyped = new Map<string, unknown>();
 
 /** Whether a command other than a draft save is running, or waiting to. */
 export const topicIsWriting = () => writing > 0;
@@ -52,7 +54,7 @@ export const whenTopicIdle = () => (writing === 0 ? Promise.resolve() : new Prom
 export const useTopicWriting = () => useSyncExternalStore(subscribe, topicIsWriting);
 
 /** Test hook: forget every run. */
-export function __resetTopicRunsForTests(): void { runs.clear(); draftSave = null; writing = 0; idle.length = 0; stopped.clear(); }
+export function __resetTopicRunsForTests(): void { runs.clear(); draftSave = null; writing = 0; idle.length = 0; stopped.clear(); heldTyped.clear(); }
 
 function brokenBridge(command: TopicCommandName): TopicStepResult {
   return {

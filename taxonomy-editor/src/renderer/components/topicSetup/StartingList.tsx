@@ -49,14 +49,14 @@ function keepPlace(list: HTMLElement | null, from: { key: string; order: string[
   scrollWithin(next, { block: 'nearest' });
 }
 
-function Item({ point, campName, busy, decide }: { point: Point; campName: (key: string) => string; busy: boolean; decide: Decide }) {
+function Item({ point, campName, busy, decide, refused }: { point: Point; campName: (key: string) => string; busy: boolean; decide: Decide; refused: boolean }) {
   const [editing, setEditing] = useState<string | null>(null);
   const keep = () => { if (editing?.trim()) decide(point.key, { approve: true, label: editing.trim() }); setEditing(null); };
   return (
-    <li className={`topic-point topic-point--${point.state}`} tabIndex={0} data-point={point.key} data-applied={point.applied}>
+    <li className={`topic-point topic-point--${point.state}${refused ? ' topic-point--refused' : ''}`} tabIndex={0} data-point={point.key} data-applied={point.applied}>
       <div className="topic-point-head">
         <strong>{point.label}</strong>
-        <span className="topic-point-state">{STATE_WORDS[point.state]}{point.applied ? ', applied' : ''}</span>
+        <span className="topic-point-state">{STATE_WORDS[point.state]}{point.applied ? ', applied' : ''}{refused ? ', not applied' : ''}</span>
       </div>
       <p>{point.description}</p>
       {point.interpretations.map(([camp, text]) => <p key={camp} className="topic-point-reading"><strong>{campName(camp)}:</strong> {text}</p>)}
@@ -69,7 +69,7 @@ function Item({ point, campName, busy, decide }: { point: Point; campName: (key:
       ) : !point.applied && (
         <div className="topic-point-actions">
           <button type="button" className="btn" disabled={busy} aria-pressed={point.state === 'accepted'} onClick={() => decide(point.key, { approve: true })}>Accept</button>
-          <button type="button" className="btn" disabled={busy} data-edit onClick={() => setEditing(point.label)}>Edit</button>
+          <button type="button" className="btn" disabled={busy} data-edit onClick={() => setEditing(point.label)}>Edit title</button>
           <button type="button" className="btn" disabled={busy} aria-pressed={point.state === 'rejected'} onClick={() => decide(point.key, { approve: false })}>Reject</button>
         </div>
       )}
@@ -77,16 +77,16 @@ function Item({ point, campName, busy, decide }: { point: Point; campName: (key:
   );
 }
 
-function Group({ group, shown, campName, busy, decide }: { group: PointGroup; shown: Point[]; campName: (key: string) => string; busy: boolean; decide: Decide }) {
+function Group({ group, shown, campName, busy, decide, refused }: { group: PointGroup; shown: Point[]; campName: (key: string) => string; busy: boolean; decide: Decide; refused: ReadonlySet<string> }) {
   const [asking, setAsking] = useState(false);
   const undecided = group.points.filter(p => p.state === 'undecided');
   const title = group.pov === SITUATIONS ? 'Situations' : `${campName(group.pov)}: ${group.category}`;
   return (
     <details className="topic-point-group" open>
       <summary>{title} <span className="topic-status-note">{group.points.length - undecided.length} of {group.points.length} decided</span></summary>
-      <ul>{shown.map(point => <Item key={point.key} point={point} campName={campName} busy={busy} decide={decide} />)}</ul>
+      <ul>{shown.map(point => <Item key={point.key} point={point} campName={campName} busy={busy} decide={decide} refused={refused.has(point.key)} />)}</ul>
       {undecided.length > 0 && (asking ? (
-        <p role="alert">
+        <p role="alert" className="topic-point-confirm">
           Reject {undecided.length} undecided in {title}?{' '}
           <button type="button" className="btn" onClick={() => { undecided.forEach(p => decide(p.key, { approve: false })); setAsking(false); }}>Reject {undecided.length}</button>
           <button type="button" className="btn" onClick={() => setAsking(false)}>Keep them</button>
@@ -96,12 +96,14 @@ function Group({ group, shown, campName, busy, decide }: { group: PointGroup; sh
   );
 }
 
-export function StartingList({ groups, visible, campName, busy, decide }: {
+export function StartingList({ groups, visible, campName, busy, decide, refused }: {
   groups: PointGroup[];
   visible: (point: Point) => boolean;
   campName: (key: string) => string;
   busy: boolean;
   decide: Decide;
+  /** The points the last apply refused. */
+  refused: ReadonlySet<string>;
 }) {
   const list = useRef<HTMLDivElement>(null);
   const decidedAt = useRef<{ key: string; order: string[] } | null>(null);
@@ -117,7 +119,7 @@ export function StartingList({ groups, visible, campName, busy, decide }: {
   return (
     <div ref={list} className="topic-points" onKeyDown={e => onListKey(e, busy ? () => {} : decideHere)}>
       {shown.length === 0 && <p className="topic-status-note">Nothing matches these filters.</p>}
-      {shown.map(({ group, points }) => <Group key={group.id} group={group} shown={points} campName={campName} busy={busy} decide={decideHere} />)}
+      {shown.map(({ group, points }) => <Group key={group.id} group={group} shown={points} campName={campName} busy={busy} decide={decideHere} refused={refused} />)}
     </div>
   );
 }

@@ -12,6 +12,7 @@ import type { SetupFlow, StageId } from './setupTypes';
 import { SetupFrame } from './SetupFrame';
 import { StepStatusPanel } from './StepStatusPanel';
 import { useTopicStep } from './useTopicStep';
+import { ReadProblem } from './Unsaved';
 
 export interface SubtopicRow {
   /** Set once saved; sent back so a rename keeps it. */
@@ -145,7 +146,7 @@ export function SubtopicStep({ flow, onOpenStep, onLeave, onSaved, onOpenSetting
       onOpenStep={stage => leave(() => onOpenStep(stage))} onLeave={() => leave(onLeave)}
       primary={{ label: 'Approve and continue', disabled: busy || draft.saving || saved.problem !== null || !!note?.blocks || blank.length > 0 || chosen.some(r => !r.label.trim()), onPress: () => void approve() }}>
       <DraftFailure failure={draft.failure} onLeaveAnyway={draft.leaveAnyway} onStay={draft.dismiss} />
-      {saved.problem && <p className="topic-status topic-status--error" role="alert">⚠ {saved.problem}</p>}
+      <ReadProblem problem={saved.problem} />
       <button type="button" className="btn" disabled={busy} onClick={() => void suggest()}>{rows.length === 0 ? 'Suggest sub-topics' : 'Suggest again'}</button>
       <StepStatusPanel running={find.running} progress={find.progress} result={find.result} actions={actions} />
       <StepStatusPanel running={false} progress={{}} result={save.result} actions={{ ...actions, onRetry: () => void approve() }} />

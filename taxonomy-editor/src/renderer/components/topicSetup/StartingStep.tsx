@@ -10,7 +10,7 @@ import { DraftFailure } from './DraftFailure';
 import { SetupFrame } from './SetupFrame';
 import { StartingList } from './StartingList';
 import { StepStatusPanel } from './StepStatusPanel';
-import { Unsaved } from './Unsaved';
+import { ReadProblem, Unsaved } from './Unsaved';
 import { CATEGORIES, SITUATIONS, STATE_WORDS, groupsOf, type Point, type PointState } from './startingPoints';
 import { useSavedRead } from './useSavedRead';
 import { useStartingStep } from './useStartingStep';
@@ -63,7 +63,7 @@ function Review({ step, camps, campName, busy }: { step: ReturnType<typeof useSt
     <>
       <div className="topic-point-bar">
         <p aria-live="polite">{step.decided} of {step.points.length} decided</p>
-        <button type="button" className="btn btn-primary" disabled={busy || step.toApply === 0} onClick={() => void step.applyDecided()}>Apply {step.toApply} decided</button>
+        {step.toApply > 0 && <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void step.applyDecided()}>Apply {step.toApply} decided</button>}
       </div>
       <p className="topic-status-note">No model is called when you decide. Keys: J and K move, A accepts, E edits, R rejects.</p>
       <div role="tablist" aria-label="Kind of starting point" className="topic-point-tabs">
@@ -71,7 +71,7 @@ function Review({ step, camps, campName, busy }: { step: ReturnType<typeof useSt
         <button type="button" role="tab" aria-selected={tab === 'situations'} className="btn" onClick={() => setTab('situations')}>Situations</button>
       </div>
       <FilterRow filters={shown} onChange={setFilters} points={tab === 'points'} camps={camps} campName={campName} />
-      <StartingList groups={groupsOf(inTab, camps)} visible={matches(tab === 'situations' ? { ...shown, pov: '', category: '' } : shown)} campName={campName} busy={busy} decide={step.decide} />
+      <StartingList groups={groupsOf(inTab, camps)} visible={matches(tab === 'situations' ? { ...shown, pov: '', category: '' } : shown)} campName={campName} busy={busy} decide={step.decide} refused={step.refusedKeys} />
     </>
   );
 }
@@ -116,7 +116,7 @@ export function StartingStep({ flow, onOpenStep, onLeave, onSaved, onOpenSetting
       primary={{ label: continueLabel(approved, points), disabled: !approved || busy, onPress: () => onSaved(true) }}>
       <DraftFailure failure={store.failure} onLeaveAnyway={store.leaveAnyway} onStay={store.dismiss} />
       <Unsaved show={store.unsaved && !store.failure} what="decisions" onRetry={() => void store.flush()} />
-      {step.problem && <p className="topic-status topic-status--error" role="alert">⚠ {step.problem}</p>}
+      <ReadProblem problem={step.problem} />
       {!step.loading && !step.problem && !draft.running && camps.length > 0 && (
         <MissingPoints parts={step.missingIn(camps)} all={points.length === 0} campName={campName} busy={busy} onDraft={() => void step.suggest(camps)} />
       )}

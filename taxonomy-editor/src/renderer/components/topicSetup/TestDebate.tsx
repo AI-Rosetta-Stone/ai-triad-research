@@ -9,6 +9,7 @@ import { CostNote } from './CostNote';
 import { StepStatusPanel, type StepStatusActions } from './StepStatusPanel';
 import { useSavedRead } from './useSavedRead';
 import { useTopicStep } from './useTopicStep';
+import { ReadProblem } from './Unsaved';
 
 interface Line { speaker: string; type: string; content: string }
 
@@ -28,7 +29,7 @@ export function TestDebate({ campName, actions }: { campName: (key: string) => s
       <CostNote command="Test-CampPersona" note="It cannot be stopped part-way." />
       {run.running && <p role="status">The debate is running. It can take several minutes, and you can leave this screen.</p>}
       <StepStatusPanel running={false} progress={{}} result={run.result} actions={{ ...actions, onRaiseBudget: usd => { run.clear(); actions.onRaiseBudget(usd); }, onCancel: run.cancel, onRetry: () => void hear(), onStop: run.clear }} />
-      {read.problem && <p className="topic-status topic-status--error" role="alert">⚠ {read.problem}</p>}
+      <ReadProblem problem={read.problem} />
       {lines.length > 0 && (
         <ol className="topic-voice-lines">
           {lines.map((line, i) => <li key={i}><strong>{campName(line.speaker)}</strong><p>{line.content}</p></li>)}

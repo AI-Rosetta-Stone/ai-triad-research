@@ -15,6 +15,7 @@ import type { TopicStepResult } from '../../../shared/topicSetupContract';
 import { SetupFrame } from './SetupFrame';
 import { StepStatusPanel } from './StepStatusPanel';
 import { useTopicStep } from './useTopicStep';
+import { ReadProblem } from './Unsaved';
 
 const DEFAULT_BUDGET = 5;
 /** Set-TopicIssue's own limits (lib/topic/schema.ts), said here so nobody meets them as a failed save. */
@@ -180,7 +181,7 @@ export function FrameStep({ flow, onOpenStep, onLeave, onSaved, onOpenSettings }
       onOpenStep={stage => leave(() => onOpenStep(stage))} onLeave={() => leave(onLeave)}
       primary={{ label: 'Approve and continue', disabled: busy || draft.saving || saved.loading || saved.problem !== null || !isReady(form, approved), onPress: () => (approved ? void approve() : setConfirming(true)) }}>
       <DraftFailure failure={draft.failure} onLeaveAnyway={draft.leaveAnyway} onStay={draft.dismiss} />
-      {saved.problem && <p className="topic-status topic-status--error" role="alert">⚠ {saved.problem}</p>}
+      <ReadProblem problem={saved.problem} />
       <label className="topic-field">The issue
         <textarea rows={2} maxLength={300} value={form.issue} onChange={e => set({ issue: e.target.value })} />
         <span className="topic-status-note">{form.issue.length} of 300</span>
