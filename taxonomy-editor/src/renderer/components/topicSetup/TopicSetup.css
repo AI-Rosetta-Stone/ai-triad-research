@@ -119,9 +119,12 @@
 .topic-pair { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }
 
 /* t/3341: the card Home shows while a topic is in setup, above the usual page. The pane that holds Home is a row. */
-.topic-setup-host { display: flex; flex: 1; flex-direction: column; min-width: 0; height: 100%; }
+.topic-setup-host { display: flex; flex: 1; flex-direction: column; min-width: 0; height: 100%; overflow-y: auto; }
+/* t/3195: card and figures start at the top, so the button does not move when the figures arrive. */
+.topic-setup-host > .standing { flex-shrink: 0; margin: 0 auto; padding-bottom: 1rem; }
 .topic-setup-resume {
-  margin: auto;
+  flex-shrink: 0;
+  margin: 24px auto 0;
   max-width: 420px;
   padding: 24px;
   text-align: center;
@@ -132,5 +135,5 @@
 }
 .topic-setup-resume button { margin-top: 12px; }
 .topic-camps + p { margin-top: 12px; }
-@media (max-width: 480px) { .topic-setup-resume { margin: auto 16px; } }
+@media (max-width: 480px) { .topic-setup-resume { margin: 16px 16px 0; } }
 .topic-setup-resume h1 { margin: 0 0 8px; font-size: 1.4rem; }

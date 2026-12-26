@@ -4,6 +4,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { screen, fireEvent } from '@testing-library/react';
 import { renderWithTopic } from '../../topic/testing';
+import { BUILTIN_AI_CONTEXT } from '@lib/topic/browser';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let attributeInfo: any;
@@ -38,5 +39,14 @@ describe('AttributeInfoPanel (t/1025)', () => {
     renderWithTopic(<AttributeInfoPanel />);
     fireEvent.click(screen.getByText(/Find nodes with this value/));
     expect(runAttributeFilter).toHaveBeenCalledWith('rhetorical_strategy', 'zzz_unknown_strategy');
+  });
+
+  it('hides the Frequency section on a non-AI topic (t/3463)', () => {
+    attributeInfo = { field: 'rhetorical_strategy', value: 'analogical_reasoning' };
+    const ai = renderWithTopic(<AttributeInfoPanel />);
+    expect(screen.getByText('Frequency')).toBeInTheDocument();
+    ai.unmount();
+    renderWithTopic(<AttributeInfoPanel />, { ...BUILTIN_AI_CONTEXT, id: 'other-topic' });
+    expect(screen.queryByText('Frequency')).not.toBeInTheDocument();
   });
 });

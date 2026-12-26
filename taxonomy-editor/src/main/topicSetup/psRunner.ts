@@ -34,6 +34,8 @@ export interface PsRunnerDeps extends KeyDeps {
   runRoot: string;
   /** The folder of the topic pack the app has open, or null. */
   openPack: () => string | null;
+  /** The AI data folder when the AI topic is open, else null: only a read-only command runs there. */
+  aiFolder?: () => string | null;
   /** Asks the person for a folder; null when they close the dialog. */
   chooseFolder: (command: TopicCommandName) => Promise<string | null>;
   pwsh?: () => string | null;
@@ -65,8 +67,10 @@ interface Invocation {
   request: TopicCommandRequest;
   spec: CommandSpec;
   pwsh: string;
-  /** The open pack, or the chosen folder. */
+  /** The open pack, the chosen folder, or the AI data folder. */
   folder: string;
+  /** The folder is opened as a topic pack before the command runs. */
+  opensPack: boolean;
   params: Record<string, unknown>;
 }
 
@@ -180,7 +184,7 @@ export function createPsRunner(deps: PsRunnerDeps): PsRunner {
       else if (run.spec.callsModel) Object.assign(params, { ProgressJson: true, CancelFile: cancelFile });
       fs.writeFileSync(requestFile, JSON.stringify({
         command: run.request.command, callsModel: run.spec.callsModel, modules: deps.modules,
-        pack: run.spec.choosesFolder ? '' : run.folder, params,
+        pack: run.opensPack ? run.folder : '', params,
       }), { encoding: 'utf8', mode: 0o600 });
       how.cancel?.addEventListener('abort', askToStop);
       let spawned: ChildProcess | undefined;
@@ -217,10 +221,14 @@ export function createPsRunner(deps: PsRunnerDeps): PsRunner {
     const { spec, params } = checked;
     if (spec.choosesFolder) {
       const folder = chosenFolder ?? await deps.chooseFolder(request.command);
-      return folder ? { request, spec, pwsh, folder, params: { ...params, Path: folder } } : cancelled(request);
+      return folder ? { request, spec, pwsh, folder, opensPack: false, params: { ...params, Path: folder } } : cancelled(request);
     }
     const folder = pack();
-    return folder ? { request, spec, pwsh, folder, params } : failure(request, 'InvalidPack', 'No topic folder is open.', ['Open or create a topic first.']);
+    // A status is asked for by path: opening a pack still in setup leaves no session topic for it to fall back on (t/3465).
+    if (folder) return { request, spec, pwsh, folder, opensPack: true, params: spec.readOnly ? { ...params, Path: folder } : params };
+    const ai = spec.readOnly ? deps.aiFolder?.() : null;
+    if (ai) return { request, spec, pwsh, folder: ai, opensPack: false, params: { ...params, Path: ai } };
+    return failure(request, 'InvalidPack', 'No topic folder is open.', ['Open or create a topic first.']);
   }
 
   async function planFor(run: Invocation): Promise<TopicPlanOutcome> {
@@ -250,7 +258,7 @@ export function createPsRunner(deps: PsRunnerDeps): PsRunner {
     const result = readStep(answer.value, run.request.command);
     if (!result) return internalFailure(run.request, 'The command\'s result could not be read.');
     if (run.spec.choosesFolder && result.status === 'Completed') chosen = run.folder;
-    return result;
+    return run.spec.shapeResult && result.result !== undefined ? { ...result, result: run.spec.shapeResult(result.result) } : result;
   }
 
   return {
@@ -264,6 +272,7 @@ export function createPsRunner(deps: PsRunnerDeps): PsRunner {
     async run(request, onProgress, cancel, chosenFolder) {
       const run = await prepare(request, chosenFolder);
       if ('status' in run) return run;
+      if (run.spec.readOnly) return execute(run, onProgress, cancel);
       if (busy.has(run.folder)) return failure(request, 'Busy', 'Another step is already running for this topic.', ['Wait for it to finish.']);
       busy.add(run.folder);
       try {

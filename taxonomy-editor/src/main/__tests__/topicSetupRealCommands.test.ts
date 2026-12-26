@@ -9,7 +9,7 @@ import os from 'os';
 import path from 'path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { guardedFs } from '../../../../lib/electron-shared/__tests__/tempRootGuard.js';
-import { createPsRunner } from '../topicSetup/psRunner.js';
+import { createPsRunner, type PsRunnerDeps } from '../topicSetup/psRunner.js';
 import type { TopicCommandName, TopicCommandRequest } from '../../shared/topicSetupContract.js';
 
 const repo = path.resolve(__dirname, '../../../..');
@@ -18,7 +18,7 @@ const tfs = guardedFs(root);
 const pack = path.join(root, 'pack');
 tfs.mkdirSync(pack);
 
-const runner = createPsRunner({
+const deps: PsRunnerDeps = {
   script: path.resolve(__dirname, '../ps/invoke-topic-command.ps1'),
   modules: [path.join(repo, 'scripts', 'AITriad', 'AITriad.psd1'), path.join(repo, 'scripts', 'RosettaStone', 'RosettaStone.psd1')],
   runRoot: path.join(root, 'runs'),
@@ -30,7 +30,8 @@ const runner = createPsRunner({
     ...process.env, AI_TRIAD_DATA_ROOT: undefined,
     GIT_AUTHOR_NAME: 'test', GIT_AUTHOR_EMAIL: 'test@example.invalid', GIT_COMMITTER_NAME: 'test', GIT_COMMITTER_EMAIL: 'test@example.invalid',
   },
-});
+};
+const runner = createPsRunner(deps);
 
 const run = (command: TopicCommandName, params: Record<string, unknown> = {}) =>
   runner.run({ runId: 'r', command, params } as TopicCommandRequest, () => {}, new AbortController().signal);
@@ -55,5 +56,21 @@ describe('the real topic commands through the app runner (t/3192)', () => {
       .toMatchObject({ status: 'Failed', error: { code: 'Changed' } });
 
     expect(await runner.readFlow()).toMatchObject({ state: 'ok', flow: { stages: { 1: { draft: { issue: 'Should grids be public?' } } } } });
+  }, 600_000);
+
+  // t/3465: the home page's two read-only commands, at once, in a pack and over the AI data folder.
+  it('Get-TopicStatus and Get-TopicCoverage run side by side, in the pack and over the AI data folder', async () => {
+    const [status, coverage] = await Promise.all([run('Get-TopicStatus', { CheckIndex: true }), run('Get-TopicCoverage')]);
+    expect(status).toMatchObject({ status: 'Completed', result: { state: 'InSetup', measures: { documents: expect.any(Number) } } });
+    expect(coverage).toMatchObject({ status: 'Completed' });
+
+    const data = path.join(root, 'ai-data');
+    tfs.mkdirSync(path.join(data, 'taxonomy', 'Origin'), { recursive: true });
+    const ai = createPsRunner({ ...deps, openPack: () => null, aiFolder: () => data });
+    const answer = await ai.run({ runId: 'a', command: 'Get-TopicStatus', params: {} } as TopicCommandRequest, () => {}, new AbortController().signal);
+    expect(answer).toMatchObject({ status: 'Completed', result: { topicId: 'ai-policy', state: 'Ready' } });
+    expect(await ai.run({ runId: 'b', command: 'Test-TopicPack', params: {} } as TopicCommandRequest, () => {}, new AbortController().signal))
+      .toMatchObject({ status: 'Failed', error: { code: 'InvalidPack' } });
+    ai.dispose();
   }, 600_000);
 });

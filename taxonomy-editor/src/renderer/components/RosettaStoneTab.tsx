@@ -11,6 +11,7 @@ import { TopicSetupHome } from './topicSetup/TopicSetupHome';
 import { HomeStatusStrip } from './home/HomeStatusStrip';
 import { HomeHero } from './home/HomeHero';
 import { HomePerspectives, HomeSynthesis, HomeMoreWays, HomePersonas, HomeFeatured, HomeFooter } from './home/HomeSections';
+import { TopicStanding } from './topicHome/TopicStanding';
 import { ReadingTopicHome } from './home/ReadingTopicHome';
 import { HomeLoading } from './home/HomeLoading';
 import { offersOnlyReading, useOfferedTools } from '../hooks/useOfferedTools';
@@ -36,6 +37,7 @@ function HomePage() {
     <div className="rosetta-tab">
       <HomeStatusStrip onDebate={toDebateBox} />
       <main className="rosetta-tab-inner home-main">
+        <TopicStanding />
         <HomeHero ref={topicRef} />
         <HomePerspectives />
         <HomeSynthesis />

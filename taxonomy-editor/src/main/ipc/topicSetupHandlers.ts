@@ -10,6 +10,7 @@ import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import type { TopicCommandRequest, TopicProgressEvent } from '../../shared/topicSetupContract.js';
 import { internalFailure, type TopicSetupRunner } from '../topicSetup/runner.js';
 import { findPwsh } from '../topicSetup/psEnv.js';
+import { isReadOnly } from '../topicSetup/commandTable.js';
 import { stageRunning } from '../topicSetup/stageLocks.js';
 
 const realRunner = async (): Promise<TopicSetupRunner> => (await import('../topicSetup/electronRunner.js')).createElectronRunner();
@@ -33,9 +34,11 @@ export function registerTopicSetupHandlers(runner?: Promise<TopicSetupRunner>, o
     });
   });
   const running = new Map<string, AbortController>();
+  /** Runs that could leave something half done; a read-only one is not among them (t/3465). */
+  const changing = new Set<string>();
   registerJob('A topic setup step is still running.', () => {
     const folder = openFolder();
-    return running.size > 0 || (folder !== null && stageRunning(folder)); // t/3190: also one started in a terminal
+    return changing.size > 0 || (folder !== null && stageRunning(folder)); // t/3190: also one started in a terminal
   });
 
   trustedHandle('topic-setup-plan', async (_event, request: TopicCommandRequest) => (await chosen).plan(request));
@@ -44,6 +47,7 @@ export function registerTopicSetupHandlers(runner?: Promise<TopicSetupRunner>, o
     if (running.has(request.runId)) return internalFailure(request, 'A run with this id is already going.');
     const cancel = new AbortController();
     running.set(request.runId, cancel);
+    if (!isReadOnly(request.command)) changing.add(request.runId);
     const onProgress = (progress: TopicProgressEvent) => {
       if (!event.sender.isDestroyed()) event.sender.send('topic-setup-progress', { runId: request.runId, progress });
     };
@@ -57,6 +61,7 @@ export function registerTopicSetupHandlers(runner?: Promise<TopicSetupRunner>, o
       return internalFailure(request, 'The command stopped without a result.');
     } finally {
       running.delete(request.runId);
+      changing.delete(request.runId);
     }
   });
 

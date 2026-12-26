@@ -13,6 +13,8 @@ import { resolveCampKey } from '../opeds/povResolve';
 import { OpEdCampTags } from '../opeds/OpEdCampTags';
 import { PerspectiveChip } from '../debate-workspace/PerspectiveCard';
 import { getPerspectiveProfile, type PerspectiveCamp } from '@lib/electron-shared/perspectiveProfiles';
+import { isBuiltinTopic } from '@lib/debate/seatInfo';
+import { useTopic } from '../../topic/TopicProvider';
 
 const MODE_LABELS: Record<ChatMode, string> = {
   brainstorm: 'Brainstorm',
@@ -25,10 +27,11 @@ const MODE_LABELS: Record<ChatMode, string> = {
  *  `pover` lives on `ChatSessionSummary` (My) and, since t/4721, on `CommunityChat` too — both optional, so a
  *  missing/unresolvable value (old rows) renders no tag rather than an empty one. The full camp name stays as the
  *  tag's title and accessible name (PovShortLabel).
- *  Quality (#8465 on t/3098): the guard is AI-only — the chip's two renderers know only the three AI camps,
+ *  Quality (#8465 on t/3098): the chip's guard is AI-only — the chip's two renderers know only the three AI camps,
  *  so a `pover` that is a camp of a non-AI topic (NewChatDialog defaults `pover` to the topic's first camp
  *  tab) would draw an empty chip whose card throws when pressed. Draw only when both renderers can render it;
- *  revisit when OpEdCampTags and PerspectiveCard are topic-aware (t/2757).
+ *  the PerspectiveChip wrapper stays AI-only — its card is the AI camp's About card (t/2757). Off the built-in
+ *  topic the row draws the topic's own camp tag instead (t/3464, OpEdCampTags TopicTag from #8837).
  */
 export function rowCampChip(row: ChatSessionSummary | CommunityChat, variant: LibraryVariant) {
   return <RowCampChip row={row} variant={variant} />;
@@ -36,12 +39,21 @@ export function rowCampChip(row: ChatSessionSummary | CommunityChat, variant: Li
 
 function RowCampChip({ row, variant }: { row: ChatSessionSummary | CommunityChat; variant: LibraryVariant }) {
   const pover = variant === 'my' ? (row as ChatSessionSummary).pover : (row as CommunityChat).pover;
-  // Quality (#8465 on t/3098): draw the chip only when its renderers can render this pover —
-  // OpEdCampTags needs resolveCampKey to produce a tag label, PerspectiveCard needs a perspective
-  // profile for the card on press. A pover that is a camp of a non-AI topic fails both, and drawing
-  // it anyway gives an empty chip that throws when pressed. Keep this AI-only until those two are
-  // topic-aware (t/2757).
-  if (!pover || !resolveCampKey(pover) || !getPerspectiveProfile(pover as PerspectiveCamp)) return null;
+  const topic = useTopic();
+  // t/3464: off the built-in AI topic, OpEdCampTags draws the open topic's own camps itself (its
+  // TopicTag, t/3348/#8837) — draw the bare tags with no PerspectiveChip wrapper: the chip's card
+  // is the AI camp's About card, which is wrong for a pack topic's camp. A pover that is not a camp
+  // of the topic on screen draws nothing, as before.
+  if (!pover) return null;
+  if (!isBuiltinTopic(topic)) {
+    const known = topic.campByKey(pover) ?? topic.campByPrefix(pover);
+    return known ? <OpEdCampTags camps={[pover]} /> : null;
+  }
+  // Quality (#8465 on t/3098): on the AI topic draw the chip only when its renderers can render
+  // this pover — OpEdCampTags needs resolveCampKey to produce a tag label, PerspectiveCard needs a
+  // perspective profile for the card on press. An unresolvable pover (old rows) draws no chip rather
+  // than an empty one that throws when pressed.
+  if (!resolveCampKey(pover) || !getPerspectiveProfile(pover as PerspectiveCamp)) return null;
   return <PerspectiveChip camp={pover as PerspectiveCamp} className="perspective-chip--plain"><OpEdCampTags camps={[pover]} /></PerspectiveChip>;
 }
 
