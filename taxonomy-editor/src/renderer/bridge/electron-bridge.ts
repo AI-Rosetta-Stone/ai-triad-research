@@ -325,6 +325,7 @@ export const api: AppAPI = {
   topicPickFolder: () => window.electronAPI.topicPickFolder() as ReturnType<NonNullable<AppAPI['topicPickFolder']>>,
   topicSwitch: (folder) => window.electronAPI.topicSwitch(folder) as ReturnType<NonNullable<AppAPI['topicSwitch']>>,
   topicForget: (folder) => window.electronAPI.topicForget(folder),
+  topicShowFolder: (folder) => window.electronAPI.topicShowFolder(folder),
   getTopicPersonas: async () => {
     const answer = await window.electronAPI.getTopicPersonas();
     if ('error' in answer) {

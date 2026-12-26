@@ -6,7 +6,15 @@
 export interface TopicListAnswer {
   /** Why switching is off, or null. */
   disabled: string | null;
-  topics: { path: string; id: string; name: string; open: boolean; missing: boolean }[];
+  topics: TopicListRow[];
+}
+export interface TopicListRow {
+  path: string; id: string; name: string; open: boolean; missing: boolean;
+  /** Null when the folder is missing or cannot be read (t/3460). */
+  state: 'builtin' | 'setup' | 'ready' | null;
+  /** 1 to 5 while the state is 'setup'. */
+  step: number | null;
+  description: string | null;
 }
 export type TopicPick = { cancelled: true } | ({ cancelled: false; path: string } & ({ ok: true; id: string; name: string } | { ok: false; reason: string }));
 export type TopicSwitch = { ok: true } | { ok: false; reason: string; cancelled?: true };

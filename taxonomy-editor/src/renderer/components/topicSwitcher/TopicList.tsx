@@ -8,6 +8,7 @@ import { useCallback, useEffect, useState, type KeyboardEvent } from 'react';
 import { api } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import type { TopicListAnswer } from '../../bridge/topicSwitchTypes';
+import { SETUP_STEPS } from '../topicSetup/setupSteps';
 import './TopicSwitcher.css';
 
 /** The error half of a record; the record() call itself stays in each catch (ADR-003). */
@@ -21,6 +22,7 @@ type Status = { kind: 'idle' } | { kind: 'problem'; text: string } | { kind: 'op
 
 const UNREADABLE = 'The list of topics could not be read.';
 const NOT_OPENED = 'That topic could not be opened.';
+const NOT_SHOWN = 'That folder could not be shown.';
 const NOT_REMOVED = 'That topic could not be taken off the list.';
 
 function moveFocus(event: KeyboardEvent<HTMLDivElement>): void {
@@ -32,21 +34,47 @@ function moveFocus(event: KeyboardEvent<HTMLDivElement>): void {
   items[(at + step + items.length) % items.length]?.focus({ preventScroll: true });
 }
 
-function TopicRow({ topic, disabled, onChoose, onForget }: { topic: Topic; disabled: boolean; onChoose: () => void; onForget: () => void }) {
-  const off = disabled || topic.missing;
+const STATE_TAG = { builtin: 'Built in', ready: 'Ready' } as const;
+
+function tagOf(topic: Topic): string | null {
+  if (topic.missing) return 'Folder not found';
+  if (topic.state === 'setup') return topic.step === null ? 'Setting up' : `Setting up: step ${topic.step} of ${SETUP_STEPS.length}`;
+  return topic.state === null ? null : STATE_TAG[topic.state];
+}
+
+interface RowProps { topic: Topic; disabled: boolean; onChoose: () => void; onForget: () => void; onShowFolder: () => void }
+
+/** The row's own actions, behind its ⋯ button. The open topic stays on the list, so it offers no removal. */
+function RowActions({ topic, onForget, onShowFolder }: Pick<RowProps, 'topic' | 'onForget' | 'onShowFolder'>) {
   return (
-    <div className="topic-row" role="none">
-      <button type="button" role="menuitemradio" aria-checked={topic.open} aria-disabled={off && !topic.open} className="topic-row-choose" onClick={off && !topic.open ? undefined : onChoose}>
-        <span className="topic-row-check" aria-hidden="true">{topic.open ? '✓' : ''}</span>
-        <span className="topic-row-text">
-          <strong>{topic.name}</strong>
-          {topic.missing && <span className="topic-row-tag">Folder not found</span>}
-          <span className="topic-row-path">{topic.path}</span>
-        </span>
-      </button>
-      {!topic.open && (
-        <button type="button" role="menuitem" className="topic-row-remove" aria-label={`Remove ${topic.name} from the list`} title="Takes it off this list. The folder is left alone." onClick={onForget}>Remove</button>
-      )}
+    <div className="topic-row-actions" role="none">
+      {!topic.missing && <button type="button" role="menuitem" onClick={onShowFolder}>Show in folder</button>}
+      {!topic.open && <button type="button" role="menuitem" title="The folder is left alone." onClick={onForget}>Remove from the list</button>}
+    </div>
+  );
+}
+
+function TopicRow({ topic, disabled, onChoose, onForget, onShowFolder }: RowProps) {
+  const [more, setMore] = useState(false);
+  // The open topic only closes the list, so it is never marked off.
+  const off = !topic.open && (disabled || topic.missing);
+  const tag = tagOf(topic);
+  return (
+    <div role="none">
+      <div className="topic-row" role="none">
+        <button type="button" role="menuitemradio" aria-checked={topic.open} aria-disabled={off} className="topic-row-choose" onClick={off ? undefined : onChoose}>
+          <span className="topic-row-check" aria-hidden="true">{topic.open ? '✓' : ''}</span>
+          <span className="topic-row-text">
+            <span><strong>{topic.name}</strong>{tag && <span className="topic-row-tag"> {tag}</span>}</span>
+            {topic.description && <span className="topic-row-description">{topic.description}</span>}
+            <span className="topic-row-path">{topic.path}</span>
+          </span>
+        </button>
+        {!(topic.open && topic.missing) && (
+          <button type="button" role="menuitem" className="topic-row-more" aria-expanded={more} aria-label={`More actions for ${topic.name}`} onClick={() => setMore(m => !m)}>⋯</button>
+        )}
+      </div>
+      {more && <RowActions topic={topic} onForget={onForget} onShowFolder={onShowFolder} />}
     </div>
   );
 }
@@ -98,6 +126,15 @@ export function TopicList({ onDone }: { /** The open topic was chosen: there is 
     }
   };
 
+  const showFolder = async (path: string) => {
+    try {
+      await api.topicShowFolder!(path);
+    } catch (err) {
+      getGlobalRecorder()?.record({ type: 'system.error', component: 'topic-switcher', level: 'error', message: NOT_SHOWN, error: errorParts(err) });
+      fail(NOT_SHOWN);
+    }
+  };
+
   const disabled = list?.disabled != null;
   return (
     <div className="topic-list">
@@ -105,7 +142,7 @@ export function TopicList({ onDone }: { /** The open topic was chosen: there is 
       <div role="menu" aria-label="Topics on this computer" onKeyDown={moveFocus}>
         <p className="topic-list-title" aria-hidden="true">Topics on this computer</p>
         {list?.topics.map(t => (
-          <TopicRow key={t.path} topic={t} disabled={disabled} onChoose={() => { if (t.open) onDone?.(); else void switchTo(t.path, t.name); }} onForget={() => void forget(t.path)} />
+          <TopicRow key={t.path} topic={t} disabled={disabled} onChoose={() => { if (t.open) onDone?.(); else void switchTo(t.path, t.name); }} onForget={() => void forget(t.path)} onShowFolder={() => void showFolder(t.path)} />
         ))}
         <button type="button" role="menuitem" className="topic-list-open" aria-disabled={disabled} onClick={disabled ? undefined : () => void openFolder()}>Open a topic folder…</button>
       </div>

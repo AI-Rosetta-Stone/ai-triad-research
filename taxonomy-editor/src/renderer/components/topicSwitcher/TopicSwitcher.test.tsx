@@ -6,7 +6,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const bridge = vi.hoisted(() => ({
-  topicList: vi.fn(), topicPickFolder: vi.fn(), topicSwitch: vi.fn(), topicForget: vi.fn(), readTopicSetupFlow: vi.fn(),
+  topicList: vi.fn(), topicPickFolder: vi.fn(), topicSwitch: vi.fn(), topicForget: vi.fn(), topicShowFolder: vi.fn(),
 }));
 vi.mock('@bridge', () => ({ api: bridge, isElectronMode: () => true }));
 
@@ -14,15 +14,14 @@ import { TopicChip } from './TopicChip';
 import { TopicList } from './TopicList';
 import { TopicLoadError } from '../../topic/TopicLoadError';
 
-const HERE = { path: 'C:\\topics\\zoning', id: 'zoning', name: 'Zoning', open: true, missing: false };
-const OTHER = { path: 'C:\\topics\\water', id: 'water', name: 'Water', open: false, missing: false };
-const GONE = { path: 'C:\\topics\\gone', id: 'gone', name: 'Gone', open: false, missing: true };
+const HERE = { path: 'C:\\topics\\zoning', id: 'zoning', name: 'Zoning', open: true, missing: false, state: 'builtin', step: null, description: 'Planning the harbour.' };
+const OTHER = { path: 'C:\\topics\\water', id: 'water', name: 'Water', open: false, missing: false, state: 'setup', step: 3, description: null };
+const GONE = { path: 'C:\\topics\\gone', id: 'gone', name: 'Gone', open: false, missing: true, state: null, step: null, description: null };
 
 beforeEach(() => {
   vi.resetAllMocks();
   bridge.topicList.mockResolvedValue({ disabled: null, topics: [HERE, OTHER, GONE] });
   bridge.topicSwitch.mockResolvedValue({ ok: true });
-  bridge.readTopicSetupFlow.mockResolvedValue({ state: 'none' });
 });
 afterEach(cleanup);
 
@@ -41,8 +40,20 @@ describe('TopicList', () => {
     render(<TopicList />);
     fireEvent.click(await row('Gone'));
     expect(bridge.topicSwitch).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Remove Gone from the list' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'More actions for Gone' }));
+    expect(screen.queryByRole('menuitem', { name: 'Show in folder' })).toBeNull();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Remove from the list' }));
     await waitFor(() => expect(bridge.topicForget).toHaveBeenCalledWith(GONE.path));
+  });
+
+  it('says what state each topic is in, and shows a folder', async () => {
+    render(<TopicList />);
+    expect((await row('Water')).textContent).toContain('Setting up: step 3 of 5');
+    expect((await row('Zoning')).textContent).toContain('Planning the harbour.');
+    fireEvent.click(screen.getByRole('menuitem', { name: 'More actions for Zoning' }));
+    expect(screen.queryByRole('menuitem', { name: 'Remove from the list' })).toBeNull();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Show in folder' }));
+    expect(bridge.topicShowFolder).toHaveBeenCalledWith(HERE.path);
   });
 
   it('shows why a picked folder is not opened', async () => {
@@ -82,7 +93,7 @@ describe('TopicChip', () => {
   });
 
   it('marks a topic that is still being set up', async () => {
-    bridge.readTopicSetupFlow.mockResolvedValue({ state: 'ok', flow: { stages: {} } });
+    bridge.topicList.mockResolvedValue({ disabled: null, topics: [{ ...HERE, state: 'setup', step: 2 }] });
     render(<TopicChip fallbackName="AI policy" />);
     expect(await screen.findByText('Setting up')).toBeTruthy();
   });

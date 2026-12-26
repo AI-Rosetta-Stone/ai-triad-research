@@ -57,7 +57,8 @@
 }
 
 .topic-row-choose,
-.topic-row-remove,
+.topic-row-more,
+.topic-row-actions button,
 .topic-list-open {
   background: none;
   border: 1px solid transparent;
@@ -83,7 +84,8 @@
 }
 
 .topic-row-choose:hover,
-.topic-row-remove:hover,
+.topic-row-more:hover,
+.topic-row-actions button:hover,
 .topic-list-open:hover {
   background: var(--bg-secondary);
 }
@@ -105,6 +107,19 @@
 
 .topic-row-tag {
   color: var(--text-muted);
+}
+
+.topic-row-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.25rem;
+}
+
+.topic-row-description {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 
 .topic-row-path {

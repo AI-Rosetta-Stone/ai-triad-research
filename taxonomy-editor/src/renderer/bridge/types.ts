@@ -626,6 +626,8 @@ export interface AppAPI {
   topicPickFolder?: () => Promise<import('./topicSwitchTypes').TopicPick>;
   topicSwitch?: (folder: string) => Promise<import('./topicSwitchTypes').TopicSwitch>;
   topicForget?: (folder: string) => Promise<void>;
+  /** Shows a listed topic's folder in its parent folder (t/3460). */
+  topicShowFolder?: (folder: string) => Promise<void>;
   /** t/3155: web only. Absent on the desktop, which draws no hosted mark. */
   getSourceMarks?: () => Promise<SourceMarksAnswer>;
   // t/3258 (T3): server/main-side taxonomy relevance selection — the debate client stops fetching

@@ -5,7 +5,6 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { api } from '@bridge';
-import { readSetupFlow } from '../topicSetup/TopicSetupView';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { errorParts, TopicList } from './TopicList';
 import './TopicSwitcher.css';
@@ -15,9 +14,8 @@ interface Open { name: string | null; path: string | null; settingUp: boolean }
 /** The list names the open folder, which the page's topic context does not while a topic is in setup. */
 async function readOpen(): Promise<Open> {
   try {
-    const [list, read] = await Promise.all([api.topicList!(), readSetupFlow()]);
-    const row = list.topics.find(t => t.open);
-    return { name: row?.name ?? null, path: row?.path ?? null, settingUp: read.flow !== null && read.flow.stages['3']?.state !== 'approved' };
+    const row = (await api.topicList!()).topics.find(t => t.open);
+    return { name: row?.name ?? null, path: row?.path ?? null, settingUp: row?.state === 'setup' };
   } catch (err) {
     getGlobalRecorder()?.record({ type: 'system.error', component: 'topic-switcher', level: 'error', message: 'The open topic could not be read.', error: errorParts(err) });
     return { name: null, path: null, settingUp: false };
