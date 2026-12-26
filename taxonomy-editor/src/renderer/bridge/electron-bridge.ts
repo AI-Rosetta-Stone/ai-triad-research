@@ -20,6 +20,7 @@ import {
 import { ActionableError } from '@lib/debate/errors';
 import { assertSingleRegistryAdd, prepareLinkSearch } from './linkTargets';
 import type { OpEdSet } from '../../../../lib/oped/types';
+import { withSourceMarks } from './exportSourceMarks';
 
 // Fire-and-forget: start local embedding init on module load.
 // Bridge is always available in Electron, so WASM-init-failed is harmless noise.
@@ -326,6 +327,9 @@ export const api: AppAPI = {
   topicSwitch: (folder) => window.electronAPI.topicSwitch(folder) as ReturnType<NonNullable<AppAPI['topicSwitch']>>,
   topicForget: (folder) => window.electronAPI.topicForget(folder),
   topicShowFolder: (folder) => window.electronAPI.topicShowFolder(folder),
+  topicNewPlace: (name) => window.electronAPI.topicNewPlace(name),
+  topicNewChangePlace: () => window.electronAPI.topicNewChangePlace(),
+  topicNewCreate: (name) => window.electronAPI.topicNewCreate(name),
   getTopicPersonas: async () => {
     const answer = await window.electronAPI.getTopicPersonas();
     if ('error' in answer) {
@@ -382,7 +386,7 @@ export const api: AppAPI = {
   saveDebateDelta: async (delta) => ({ newVersion: delta.baseVersion + 1 }),
   deleteDebateSession: (id) => window.electronAPI.deleteDebateSession(id),
   // t/2778: the main process exports with the topic its handlers were registered with, so the camps never cross IPC (a topic context does not clone).
-  exportDebateToFile: (s, format, exportOptions) => { const { camps: _camps, ...rest } = exportOptions ?? {}; return window.electronAPI.exportDebateToFile(s, format, rest); },
+  exportDebateToFile: async (s, format, exportOptions) => { const { camps: _camps, ...rest } = exportOptions ?? {}; return window.electronAPI.exportDebateToFile(s, format, await withSourceMarks(format, api.getSourceMarks!, rest)); },
   getDebateLeadImage: (id) => window.electronAPI.getDebateLeadImage(id),
   pickDebateLeadImage: (id) => window.electronAPI.pickDebateLeadImage(id),
   runDebateRoundTitles: (id) => window.electronAPI.runDebateRoundTitles(id),

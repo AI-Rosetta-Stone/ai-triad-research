@@ -16,6 +16,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 console.log('[main] Core imports OK');
 import { chooseServedTopic } from './servedTopic.js';
+import { tellReopenFailure } from './reopenNotice.js';
 import { leaveApproved, setWindowReason, type UnloadReason } from './runningWork.js';
 import { PRODUCT_NAME } from '../../../lib/electron-shared/productName.js';
 import { registerIpcHandlers } from './ipcHandlers.js';
@@ -486,6 +487,7 @@ void app.whenReady().then(async () => {
   }
 
   createWindow();
+  void tellReopenFailure(mainWindow, served);
 
   // Buffer the last diagnostics state so popouts that reload (HMR) get it resent.
   let _lastDiagnosticsState: unknown = null;

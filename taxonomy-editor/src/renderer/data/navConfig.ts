@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { countWord } from '../utils/countWord';
 import { createLucideIcon, type LucideIcon } from 'lucide-react';
 import {
   Search, LayoutGrid, MessageSquare, MessageCircle,
@@ -149,3 +150,6 @@ export function getSecondaryByGroup(items: readonly NavItem[]): { group: NavGrou
     .map(g => ({ group: g, items: secondary.filter(i => i.group === g) }))
     .filter(g => g.items.length > 0);
 }
+
+/** A rail hint for the open topic: the debate's says how many perspectives argue (t/3348). */
+export const hintFor = (hint: string | undefined, camps: number): string | undefined => hint?.replace('three perspectives', `${countWord(camps)} perspectives`);

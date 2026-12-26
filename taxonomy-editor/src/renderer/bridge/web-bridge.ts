@@ -20,7 +20,7 @@ import { exportInquiryToFileWeb } from './inquiryExportWeb';
 import { instrumentBridge } from './instrumentBridge'; import { makeCancellationError } from './cancellation';
 import { parseRetryAfterS, rethrowIfRateLimited } from './retryAfter';
 import { ActionableError } from '@lib/debate/errors';
-import { briefExportOptions } from './webExportCamps'; // t/2778: the web export's camps check
+import { briefExportOptions } from './webExportCamps'; import { withSourceMarks } from './exportSourceMarks'; // t/2778: the web export's camps check; t/3305
 import { desktopOnlyError } from './desktopOnly';
 import { withTopicRefusal } from './topicRouteRefusal';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
@@ -972,7 +972,7 @@ const rawApi: AppAPI = {
   shareOpEdSet: (id) => post<{ shareId: string; url: string }>(`/api/oped-sets/${encodeURIComponent(id)}/share`, {}), // t/2728: publish/revoke a public share link (routes/oped.ts)
   unshareOpEdSet: (id) => del<{ ok: boolean }>(`/api/oped-sets/${encodeURIComponent(id)}/share`),
   shareCommunityOpEd: (id) => post<{ shareId: string; url: string }>(`/api/community/opeds/${encodeURIComponent(id)}/share`, {}), // t/3315: public link for a community op-ed
-  exportDebateToFile: async (session, format = 'json', exportOptions) => {
+  exportDebateToFile: async (session, format = 'json', askedOptions) => { const exportOptions = await withSourceMarks(format, getSourceMarks, askedOptions);
     const { debateToText, debateToMarkdown, debateToHtml, debateToPackage, debateExportFilename } = await import('@lib/debate/debateExport');
     const debate = session as Parameters<typeof debateToText>[0] & { diagnostics?: unknown };
     let content: string;

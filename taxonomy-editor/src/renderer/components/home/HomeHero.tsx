@@ -11,6 +11,7 @@ import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import { useSettingsDialog } from '../../hooks/useSettingsDialog';
 import { useServedByFreePool } from '../shared/FreeTierDisclosure';
 import { HOME_FREE_TIER_LINE } from '../shared/freeTierDisclosureCopy';
+import { DocumentsMissingNote } from './DocumentsMissingNote';
 import './HomeHero.css';
 
 export const HomeHero = forwardRef<HTMLTextAreaElement>(function HomeHero(_props, textareaRef) {
@@ -35,6 +36,7 @@ export const HomeHero = forwardRef<HTMLTextAreaElement>(function HomeHero(_props
     <section className="home-hero" aria-labelledby="home-hero-title">
       <h1 className="home-hero-title" id="home-hero-title">{fields.heroTitle}</h1>
       <p className="home-hero-body">{fields.heroBody}</p>
+      <DocumentsMissingNote />
       <div className="home-hero-card">
         <label className="home-hero-label" htmlFor="home-hero-topic">{HOME_HERO_LABEL}</label>
         <textarea

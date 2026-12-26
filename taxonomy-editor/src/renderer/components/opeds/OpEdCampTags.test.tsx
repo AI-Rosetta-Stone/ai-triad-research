@@ -7,6 +7,8 @@ import { resolve } from 'node:path';
 import { screen, fireEvent, within } from '@testing-library/react';
 import { renderWithTopic as render } from '../../topic/testing';
 import userEvent from '@testing-library/user-event';
+import { createTopicContext, type TopicManifest } from '@lib/topic/browser';
+const packA = JSON.parse(readFileSync(resolve(__dirname, '../../../../../lib/topic/__fixtures__/two-pack/pack-a/topic.json'), 'utf-8')) as TopicManifest;
 
 const shared = vi.hoisted(() => ({ open: vi.fn() }));
 vi.mock('../perspectiveProfile/openPerspectiveProfile', () => ({ openPerspectiveProfile: shared.open }));
@@ -94,5 +96,18 @@ describe('OpEdCampTags target size (t/1451)', () => {
     const css = readFileSync(resolve(__dirname, 'OpEdCampTags.css'), 'utf8');
     const rule = /\.oped-camptag\.perspective-chip\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
     expect(rule).toMatch(/min-height:\s*24px/);
+  });
+});
+
+describe('OpEdCampTags on another topic (t/3348)', () => {
+  const topic = createTopicContext(packA as TopicManifest, { packRoot: '<test>' });
+
+  it('draws the topic\'s own camps by key or prefix, coloured by data-camp, with no AI profile button', () => {
+    const [first, second] = topic.camps;
+    const { container } = render(<OpEdCampTags camps={[first!.key, second!.prefix, 'acc'] as never} about />, topic);
+    const tags = [...container.querySelectorAll('.oped-camptag')];
+    expect(tags.map(t => t.getAttribute('data-camp'))).toEqual([first!.prefix, second!.prefix]);
+    expect(tags[0]!.textContent).toContain(first!.label);
+    expect(screen.queryByRole('button')).toBeNull();
   });
 });

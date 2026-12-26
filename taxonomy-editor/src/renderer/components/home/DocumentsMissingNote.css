@@ -1,0 +1,2 @@
+/* t/3462: said above the debate box for as long as it is true. */
+.home-documents-missing { margin: 0 0 12px; font-size: var(--text-sm); color: var(--text-secondary); border-left: 3px solid var(--warning-border); padding-left: 0.5rem; }

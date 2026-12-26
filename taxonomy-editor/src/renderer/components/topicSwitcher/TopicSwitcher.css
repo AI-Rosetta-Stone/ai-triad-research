@@ -130,6 +130,10 @@
   overflow: hidden;
 }
 
+.topic-row-documents {
+  color: var(--text-secondary);
+}
+
 .topic-row-path {
   color: var(--text-muted);
   overflow-wrap: anywhere;
@@ -157,4 +161,79 @@
   .topic-chip-name {
     max-width: 8ch;
   }
+}
+
+/* t/3190: the New topic dialog. It opens from the list, so it sets its own alignment. */
+.new-topic-dialog {
+  width: min(34rem, calc(100vw - 2rem));
+  max-height: calc(100vh - 2rem);
+  overflow-y: auto;
+  text-align: left;
+  color: var(--text-primary);
+}
+
+.new-topic-dialog label,
+.dialog.new-topic-dialog p.new-topic-field-name {
+  display: flex;
+  justify-content: space-between;
+  margin: 0 0 0.25rem;
+  font-size: var(--text-md);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.new-topic-count {
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
+.new-topic-dialog input {
+  width: 100%;
+  box-sizing: border-box;
+  margin-bottom: 1rem;
+  padding: 0.5rem 0.625rem;
+  font: inherit;
+  font-size: var(--text-md);
+  color: var(--text-primary);
+  background: var(--bg-input);
+  border: 1px solid var(--input-border);
+  border-radius: var(--radius-md);
+}
+
+.new-topic-dialog input + .new-topic-problem {
+  margin-top: -0.5rem;
+}
+
+@media (max-width: 600px) {
+  .new-topic-place {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+.new-topic-dialog .btn[aria-disabled='true'] {
+  opacity: 0.35;
+  filter: grayscale(40%);
+  cursor: not-allowed;
+}
+
+.new-topic-place {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.new-topic-folder {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.new-topic-hint {
+  color: var(--text-muted);
+}
+
+.new-topic-problem {
+  border-left: 3px solid var(--warning-border);
+  padding-left: 0.5rem;
 }

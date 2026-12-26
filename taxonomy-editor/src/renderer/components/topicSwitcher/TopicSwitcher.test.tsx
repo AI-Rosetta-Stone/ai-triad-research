@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const bridge = vi.hoisted(() => ({
   topicList: vi.fn(), topicPickFolder: vi.fn(), topicSwitch: vi.fn(), topicForget: vi.fn(), topicShowFolder: vi.fn(),
+  topicNewPlace: vi.fn(async () => ({ folder: '', problem: null })), isPowerShellAvailable: vi.fn(async () => true),
 }));
 vi.mock('@bridge', () => ({ api: bridge, isElectronMode: () => true }));
 
@@ -14,9 +15,9 @@ import { TopicChip } from './TopicChip';
 import { TopicList } from './TopicList';
 import { TopicLoadError } from '../../topic/TopicLoadError';
 
-const HERE = { path: 'C:\\topics\\zoning', id: 'zoning', name: 'Zoning', open: true, missing: false, state: 'builtin', step: null, description: 'Planning the harbour.' };
-const OTHER = { path: 'C:\\topics\\water', id: 'water', name: 'Water', open: false, missing: false, state: 'setup', step: 3, description: null };
-const GONE = { path: 'C:\\topics\\gone', id: 'gone', name: 'Gone', open: false, missing: true, state: null, step: null, description: null };
+const HERE = { path: 'C:\\topics\\zoning', id: 'zoning', name: 'Zoning', open: true, missing: false, state: 'builtin', step: null, description: 'Planning the harbour.', documentsMissing: false };
+const OTHER = { path: 'C:\\topics\\water', id: 'water', name: 'Water', open: false, missing: false, state: 'setup', step: 3, description: null, documentsMissing: false };
+const GONE = { path: 'C:\\topics\\gone', id: 'gone', name: 'Gone', open: false, missing: true, state: null, step: null, description: null, documentsMissing: false };
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -28,6 +29,19 @@ afterEach(cleanup);
 const row = (name: string) => screen.findByRole('menuitemradio', { name: new RegExp(name) });
 
 describe('TopicList', () => {
+  it('says on the row that a topic\'s documents are not on this computer (t/3462)', async () => {
+    bridge.topicList.mockResolvedValue({ disabled: null, topics: [{ ...HERE, documentsMissing: true }, OTHER] });
+    render(<TopicList />);
+    expect((await row('Zoning')).textContent).toContain('Its documents aren\'t on this computer.');
+    expect((await row('Water')).textContent).not.toContain('documents');
+  });
+
+  it('offers a new topic (t/3190)', async () => {
+    render(<TopicList />);
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'New topic…' }));
+    expect(screen.getByRole('dialog', { name: 'New topic' })).toBeTruthy();
+  });
+
   it('lists the topics with the open one checked, and switches to another', async () => {
     render(<TopicList />);
     expect((await row('Zoning')).getAttribute('aria-checked')).toBe('true');

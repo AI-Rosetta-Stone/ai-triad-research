@@ -151,6 +151,9 @@ export interface ElectronAPI {
   topicSwitch: (folder: string) => Promise<unknown>;
   topicForget: (folder: string) => Promise<void>;
   topicShowFolder: (folder: string) => Promise<void>;
+  topicNewPlace: (name: string) => Promise<import('../bridge/topicSwitchTypes').NewTopicPlace>;
+  topicNewChangePlace: () => Promise<{ cancelled: boolean }>;
+  topicNewCreate: (name: string) => Promise<import('../bridge/topicSwitchTypes').TopicSwitch>;
   pickDirectory: (defaultPath?: string) => Promise<{ cancelled: boolean; path?: string }>;
   checkDataUpdates: () => Promise<unknown>;
   pullDataUpdates: () => Promise<unknown>;

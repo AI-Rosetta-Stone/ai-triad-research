@@ -15,6 +15,14 @@ export interface TopicListRow {
   /** 1 to 5 while the state is 'setup'. */
   step: number | null;
   description: string | null;
+  /** Documents were read into this topic, and they are not on this computer (t/3462). */
+  documentsMissing: boolean;
 }
 export type TopicPick = { cancelled: true } | ({ cancelled: false; path: string } & ({ ok: true; id: string; name: string } | { ok: false; reason: string }));
 export type TopicSwitch = { ok: true } | { ok: false; reason: string; cancelled?: true };
+/** Where a new topic would go (t/3190). `problem` is why it can't be made, or null. */
+export interface NewTopicPlace {
+  folder: string; problem: string | null;
+  /** 'place' when the problem is where it would be kept (OneDrive); absent for a problem with the name. */
+  about?: 'place';
+}

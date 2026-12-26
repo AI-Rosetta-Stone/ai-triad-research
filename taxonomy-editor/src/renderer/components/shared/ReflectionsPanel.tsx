@@ -10,7 +10,7 @@ import { allNodesById } from '../../hooks/useTaxonomyStore/superseded';
 import { useShallow } from 'zustand/react/shallow';
 import type { ReflectionEdit, ReflectionResult } from '../../hooks/useDebateStore';
 import type { NewPovItemProposal } from '@lib/debate/types/session';
-import { POVER_INFO } from '../../types/debate';
+import { useTopicSeats } from '../../topic/seats';
 import type { SpeakerId } from '../../types/debate';
 import { checkDolceCompliance, type ComplianceViolation } from '../../utils/dolceCompliance';
 import { DescriptionToggle, resolveDescription, useDescriptionMode } from './DescriptionToggle';
@@ -1023,7 +1023,7 @@ function EditCard({ edit, pover, editIndex }: {
 }
 
 function PoverReflection({ result }: { result: ReflectionResult }) {
-  const info = POVER_INFO[result.pover as Exclude<SpeakerId, 'user'>];
+  const info = useTopicSeats().find(seat => seat.key === result.pover);
   const color = info?.color || '#888';
   const pending = result.edits.filter(e => e.status === 'pending').length;
   const approved = result.edits.filter(e => e.status === 'approved').length;
@@ -1110,7 +1110,7 @@ function ProposalCard({ proposal, pover, proposalIndex }: {
   const [applyError, setApplyError] = useState<string | null>(null);
   const [createdNodeId, setCreatedNodeId] = useState<string | null>(null);
   const resolved = status === 'approved' || status === 'dismissed';
-  const info = POVER_INFO[proposal.pov as Exclude<SpeakerId, 'user'>];
+  const info = useTopicSeats().find(seat => seat.key === proposal.pov);
   const { tagOptions, povTags, setPovTags, applyArgs } = useProposalTags(pover, proposal.pov);
 
   return (
