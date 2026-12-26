@@ -321,6 +321,10 @@ describe('a row of the topic list', () => {
     const here = packCopy({ 'summaries/report.json': '{}', 'sources/report/snapshot.md': 'x' });
     const none = packCopy({ 'summaries/.gitkeep': '' });
     for (const dir of [elsewhere, none]) tfs.rmSync(path.join(dir, 'sources'), { recursive: true, force: true });
+    // The sample pack ships summaries of its own.
+    tfs.rmSync(path.join(none, 'summaries'), { recursive: true, force: true });
+    tfs.mkdirSync(path.join(none, 'summaries'), { recursive: true });
+    tfs.writeFileSync(path.join(none, 'summaries', '.gitkeep'), '');
     const starting = folder({ 'setup/flow.json': flow(['1']), 'summaries/.gitkeep': '' });
     H.root = elsewhere;
     const answers = await rows(elsewhere, here, none, starting, aiFolder());
