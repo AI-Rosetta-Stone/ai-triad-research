@@ -205,6 +205,9 @@ function runGetOpEdConvert(
 // ── Markdown renderer ─────────────────────────────────────────────────────────
 
 function renderOpEdSetMarkdown(set: OpEdSet): string {
+  // t/3478: a camp's name as the open topic gives it, not its key. A key the topic does not know stays as it is.
+  const { ctx } = servedTopic();
+  const campName = (key: string): string => ctx.campByKey(key)?.label ?? key;
   const lines: string[] = [
     `# Op-Ed Studies Set: ${set.topic}`,
     '',
@@ -213,10 +216,10 @@ function renderOpEdSetMarkdown(set: OpEdSet): string {
   ];
   for (const member of set.opeds) {
     if (member.status !== 'complete') {
-      lines.push(`## ${member.pov} — ${member.status}`, '');
+      lines.push(`## ${campName(member.pov)} — ${member.status}`, '');
       continue;
     }
-    lines.push(`## ${member.pov}`, '', `### ${member.headline}`);
+    lines.push(`## ${campName(member.pov)}`, '', `### ${member.headline}`);
     if (member.subtitle) lines.push('', `*${member.subtitle}*`);
     if (member.byline) lines.push('', `_${member.byline}_`);
     if (member.disclosure) lines.push('', `> ${member.disclosure}`);
@@ -225,7 +228,7 @@ function renderOpEdSetMarkdown(set: OpEdSet): string {
     if (member.grounding?.length) {
       lines.push('', '**Grounding:**', '');
       for (const g of member.grounding) {
-        lines.push(`- ${g.label} (${g.pov}): ${g.how_reflected}`);
+        lines.push(`- ${g.label} (${campName(g.pov)}): ${g.how_reflected}`);
       }
     }
     lines.push('', '---', '');
