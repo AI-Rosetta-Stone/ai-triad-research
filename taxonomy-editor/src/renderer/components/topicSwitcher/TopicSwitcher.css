@@ -96,6 +96,7 @@
 }
 
 .topic-row-check {
+  flex-shrink: 0;
   width: 1em;
 }
 
@@ -134,4 +135,19 @@
 .topic-list-problem {
   border-left: 3px solid var(--warning-border);
   padding-left: 0.5rem;
+}
+
+/* A narrow window: the chip is not at the right edge, so the list is placed against the window instead. */
+@media (max-width: 600px) {
+  .topic-popover {
+    position: fixed;
+    top: 2.5rem;
+    left: 0.5rem;
+    right: 0.5rem;
+    width: auto;
+  }
+
+  .topic-chip-name {
+    max-width: 10ch;
+  }
 }
