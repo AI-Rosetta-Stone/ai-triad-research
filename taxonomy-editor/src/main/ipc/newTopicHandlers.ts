@@ -14,6 +14,7 @@ import { externalDataRoot } from '../chosenTopic.js';
 import { getDataRootPath } from '../fileIO.js';
 import { servedTopic } from '../servedTopic.js';
 import { newTopicPlace } from '../newTopicPlace.js';
+import { isSetupSourceOnly, SOURCE_ONLY } from '../topicSetup/sourceOnly.js';
 import { inspectTopicFolder, shown } from '../topicCheck.js';
 import { remember } from '../topicList.js';
 import type { TopicSetupRunner } from '../topicSetup/runner.js';
@@ -44,6 +45,7 @@ function whyNotCreated(problem: string, folder: string): string {
 }
 
 async function create(runner: Promise<TopicSetupRunner>, name: string): Promise<TopicSwitch> {
+  if (isSetupSourceOnly()) return { ok: false, reason: SOURCE_ONLY }; // before anything is made
   if (externalDataRoot) return { ok: false, reason: DISABLED };
   const place = newTopicPlace(parent(), name);
   if (place.problem) return { ok: false, reason: place.problem };

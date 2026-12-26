@@ -497,6 +497,7 @@ export const api: AppAPI = {
   readTopicSetupScope: () => window.electronAPI.readTopicSetupScope(),
   readTopicSetupSubtopics: () => window.electronAPI.readTopicSetupSubtopics(),
   readTopicSetupCamps: () => window.electronAPI.readTopicSetupCamps(),
+  isTopicSetupSourceOnly: () => window.electronAPI.isTopicSetupSourceOnly(),
   readTopicSetupSeeds: () => window.electronAPI.readTopicSetupSeeds(),
   readTopicSetupVoices: () => window.electronAPI.readTopicSetupVoices(),
   readTopicSetupTestDebate: () => window.electronAPI.readTopicSetupTestDebate(),

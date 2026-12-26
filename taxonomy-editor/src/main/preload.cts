@@ -932,6 +932,8 @@ function buildElectronApi() {
     ipcRenderer.invoke('topic-setup-read-subtopics'),
   readTopicSetupCamps: (): Promise<import('../shared/topicSetupContract.js').TopicCampsRead> =>
     ipcRenderer.invoke('topic-setup-read-camps'),
+  isTopicSetupSourceOnly: (): Promise<boolean> =>
+    ipcRenderer.invoke('topic-setup-source-only'),
   readTopicSetupSeeds: (): Promise<import('../shared/topicSetupContract.js').TopicSeedsRead> =>
     ipcRenderer.invoke('topic-setup-read-seeds'),
   readTopicSetupVoices: (): Promise<import('../shared/topicSetupContract.js').TopicVoicesRead> =>
