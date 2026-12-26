@@ -29,9 +29,9 @@ export function setupFolder(): string | null {
 const Name = z.string().max(500);
 const NOT_CREATED = 'The topic could not be created.';
 
-/** Where new topics are kept: under Documents until the person picks another folder. For this run only. */
+/** Where new topics are kept until the person picks another folder, for this run only. Not under Documents, which OneDrive often holds. */
 let chosenParent: string | null = null;
-const parent = (): string => chosenParent ?? path.join(app.getPath('documents'), 'AI Triad topics');
+const parent = (): string => chosenParent ?? path.join(app.getPath('home'), 'AI Triad topics');
 
 /**
  * A create that stopped part way leaves its folder, and the same name is then refused as taken. It was empty or absent before

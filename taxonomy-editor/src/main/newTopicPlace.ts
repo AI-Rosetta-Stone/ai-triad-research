@@ -18,15 +18,45 @@ export function folderName(name: string): string {
   return DEVICE.test(cleaned) ? '' : cleaned;
 }
 
+/** The environment's names for the OneDrive folders: personal, and work or school. */
+const ONEDRIVE = ['OneDrive', 'OneDriveConsumer', 'OneDriveCommercial'];
+const IN_ONEDRIVE = 'That folder is in OneDrive, and a topic can\'t be kept there. Choose another folder.';
+
+/** Where the path really leads; the part that does not exist yet is kept as written. */
+function realPath(target: string): string {
+  const full = path.resolve(target);
+  if (fs.existsSync(full)) return fs.realpathSync.native(full);
+  const above = path.dirname(full);
+  return above === full ? full : path.join(realPath(above), path.basename(full));
+}
+
+const within = (folder: string, root: string): boolean => {
+  const to = path.relative(root, folder);
+  return to !== '..' && !to.startsWith(`..${path.sep}`) && !path.isAbsolute(to);
+};
+
+/**
+ * A topic does not work in a synced folder: OneDrive marks its folders as reparse points, which the topic commands refuse as
+ * links, and it would upload other people's documents from sources/.
+ */
+function inOneDrive(folder: string, env: NodeJS.ProcessEnv): boolean {
+  const real = realPath(folder);
+  return ONEDRIVE.some((name) => Boolean(env[name]) && within(real, realPath(env[name] as string)));
+}
+
 const taken = (folder: string): boolean => {
   const found = fs.statSync(folder, { throwIfNoEntry: false });
   return found !== undefined && !(found.isDirectory() && fs.readdirSync(folder).length === 0);
 };
 
-export function newTopicPlace(parent: string, name: string): { folder: string; problem: string | null } {
+export interface NewTopicPlace { folder: string; problem: string | null; /** The problem is where it would be kept, not the name. */ about?: 'place' }
+
+export function newTopicPlace(parent: string, name: string, env: NodeJS.ProcessEnv = process.env): NewTopicPlace {
   const trimmed = name.trim();
   const leaf = folderName(trimmed);
   const folder = leaf ? path.join(parent, leaf) : parent;
+  // Before the name: it is true whatever the name is.
+  if (inOneDrive(folder, env)) return { folder, problem: IN_ONEDRIVE, about: 'place' };
   if (!trimmed) return { folder, problem: 'Give the topic a name.' };
   if (trimmed.length > NAME_MAX) return { folder, problem: `A topic name can be up to ${NAME_MAX} characters.` };
   if (NAME_REFUSED.test(trimmed) || !leaf) return { folder, problem: 'That name can\'t be used. Use letters, numbers and spaces.' };

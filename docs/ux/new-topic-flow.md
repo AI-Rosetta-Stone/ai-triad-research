@@ -44,7 +44,7 @@ Stages 6 to 9 never appear in the stepper: they are a loop (documents, checks, d
 
 ### 3.3 Starting a topic (mock 02)
 
-`New topic…` in the switcher opens a dialog: **Name** (80 characters, counter), **Where to keep it** (a default folder under Documents, `Change…`), and a plain note: when you press `Create and restart` the app restarts and opens the new topic at step 1; the current topic stays as it is. A name that makes an existing folder is refused inline ("There is already a topic folder with that name"). The tool never deletes a topic; `Remove from the list` (section 7) leaves the folder alone.
+`New topic…` in the switcher opens a dialog: **Name** (80 characters, counter), **Where to keep it** (by default `AI Triad topics` directly under your home folder, `Change…`; a folder in OneDrive is refused there: "That folder is in OneDrive, and a topic can't be kept there. Choose another folder."), and a plain note: when you press `Create and restart` the app restarts and opens the new topic at step 1; the current topic stays as it is. A name that makes an existing folder is refused inline ("There is already a topic folder with that name"). The tool never deletes a topic; `Remove from the list` (section 7) leaves the folder alone.
 
 ### 3.4 The five steps
 

@@ -260,7 +260,7 @@ function buildElectronApi() {
 
   topicForget: (folder: string): Promise<void> =>
     ipcRenderer.invoke('topic-forget', folder),
-  topicNewPlace: (name: string): Promise<{ folder: string; problem: string | null }> => ipcRenderer.invoke('topic-new-place', name),
+  topicNewPlace: (name: string): Promise<{ folder: string; problem: string | null; about?: 'place' }> => ipcRenderer.invoke('topic-new-place', name),
   topicNewChangePlace: (): Promise<{ cancelled: boolean }> => ipcRenderer.invoke('topic-new-change-place'),
   topicNewCreate: (name: string): Promise<{ ok: true } | { ok: false; reason: string; cancelled?: true }> => ipcRenderer.invoke('topic-new-create', name),
   topicShowFolder: (folder: string): Promise<void> =>

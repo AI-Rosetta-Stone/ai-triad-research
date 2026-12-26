@@ -17,10 +17,10 @@ const before = vi.hoisted(() => {
 });
 const H = vi.hoisted(() => ({
   handlers: new Map<string, (...a: unknown[]) => unknown>(),
-  userData: '', documents: '', picked: '', relaunch: 0, risks: [] as string[], answer: 1,
+  userData: '', home: '', picked: '', relaunch: 0, risks: [] as string[], answer: 1,
 }));
 vi.mock('electron', () => ({
-  app: { getPath: (what: string) => (what === 'documents' ? H.documents : H.userData), relaunch: () => { H.relaunch += 1; }, quit: () => {} },
+  app: { getPath: (what: string) => (what === 'home' ? H.home : H.userData), relaunch: () => { H.relaunch += 1; }, quit: () => {} },
   dialog: {
     showOpenDialog: () => Promise.resolve({ canceled: !H.picked, filePaths: H.picked ? [H.picked] : [] }),
     showMessageBox: () => Promise.resolve({ response: H.answer }),
@@ -58,7 +58,8 @@ registerNewTopicHandlers(Promise.resolve({ run } as unknown as TopicSetupRunner)
 
 beforeEach(() => {
   H.userData = fresh();
-  H.documents = fresh();
+  H.home = fresh();
+  for (const name of ['OneDrive', 'OneDriveConsumer', 'OneDriveCommercial']) vi.stubEnv(name, '');
   H.picked = '';
   H.relaunch = 0;
   H.risks = [];
@@ -66,13 +67,16 @@ beforeEach(() => {
   run.mockReset().mockResolvedValue({ status: 'Completed' });
 });
 afterAll(() => {
+  vi.unstubAllEnvs();
   if (before !== undefined) process.env.AI_TRIAD_DATA_ROOT = before;
   tfs.rmSync(base, { recursive: true, force: true });
 });
 
 describe('where a new topic goes', () => {
-  it('is a folder of its name, under Documents until another place is picked', async () => {
-    expect(await call('topic-new-place', '  Energy policy ')).toEqual({ folder: path.join(H.documents, 'AI Triad topics', 'Energy policy'), problem: null });
+  it('is a folder of its name, under the home folder until another place is picked', async () => {
+    // As on a computer whose Documents folder OneDrive holds: the default is beside it, not in it.
+    vi.stubEnv('OneDrive', path.join(H.home, 'OneDrive'));
+    expect(await call('topic-new-place', '  Energy policy ')).toEqual({ folder: path.join(H.home, 'AI Triad topics', 'Energy policy'), problem: null });
     H.picked = fresh();
     expect(await call('topic-new-change-place')).toEqual({ cancelled: false });
     expect(await call('topic-new-place', 'Water')).toMatchObject({ folder: path.join(H.picked, 'Water') });
@@ -96,6 +100,31 @@ describe('where a new topic goes', () => {
     tfs.mkdirSync(path.join(parent, 'Empty'), { recursive: true });
     expect(newTopicPlace(parent, 'Full').problem).toBe('There is already a topic folder with that name.');
     expect(newTopicPlace(parent, 'Empty').problem).toBeNull();
+  });
+});
+
+describe('a place in OneDrive', () => {
+  const refused = 'That folder is in OneDrive, and a topic can\'t be kept there. Choose another folder.';
+
+  it.each(['OneDrive', 'OneDriveConsumer', 'OneDriveCommercial'])('is refused under %s, whether or not the folder exists yet, and nothing is made', async (variable) => {
+    const cloud = fresh();
+    vi.stubEnv(variable, cloud);
+    for (const parent of [cloud, path.join(cloud, 'Documents', 'AI Triad topics')]) {
+      expect(newTopicPlace(parent, 'Water')).toEqual({ folder: path.join(parent, 'Water'), problem: refused, about: 'place' });
+    }
+    expect(newTopicPlace(cloud, '')).toMatchObject({ about: 'place' });
+    H.picked = cloud;
+    await call('topic-new-change-place');
+    expect(await call('topic-new-place', 'Water')).toMatchObject({ problem: refused, about: 'place' });
+    expect(await call('topic-new-create', 'Water')).toEqual({ ok: false, reason: refused });
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it('is told apart from a sibling whose name starts the same, and from a problem with the name', () => {
+    const root = fresh();
+    vi.stubEnv('OneDrive', path.join(root, 'OneDrive'));
+    expect(newTopicPlace(path.join(root, 'OneDriveOther'), 'Water').problem).toBeNull();
+    expect(newTopicPlace(root, '')).toEqual({ folder: root, problem: 'Give the topic a name.' });
   });
 });
 
