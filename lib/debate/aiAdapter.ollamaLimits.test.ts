@@ -3,6 +3,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 // t/3442: the adapter's total timer does not apply to Ollama; the provider's own signal and the caller's abort reach the request.
+// t/3443: a stopped call is not sent again, and an Ollama error that explains itself is not retried for its wording.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
@@ -70,6 +71,34 @@ describe('Ollama calls in the command-line adapter (t/3442)', () => {
     caller.abort();
     await failed;
     expect(held.signal()?.aborted).toBe(true);
+  });
+
+  it('are sent once when the caller stops them, and end with the abort (t/3443)', async () => {
+    heldRequest();
+    const caller = new AbortController();
+    const failed = expect((await adapter()).generateText('p', 'ollama-gemma', { signal: caller.signal })).rejects.toMatchObject({ name: 'AbortError' });
+    await vi.advanceTimersByTimeAsync(10);
+    caller.abort();
+    await failed;
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('are not sent at all when already stopped (t/3443)', async () => {
+    const caller = new AbortController();
+    caller.abort();
+    await expect((await adapter()).generateText('p', 'ollama-gemma', { signal: caller.signal })).rejects.toMatchObject({ name: 'AbortError' });
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  // ECONNREFUSED is a word only the adapter's retry reads (not withRetry's), so one request means the adapter did not retry.
+  it('are not retried for the wording of an error that explains itself (t/3443)', async () => {
+    const cli = await adapter();
+    const { ActionableError } = await import('./errors.js');   // the class the adapter just loaded: modules are reset between tests
+    mockFetch.mockRejectedValue(new ActionableError({ goal: 'g', problem: 'connect ECONNREFUSED, as explained', location: 'l', nextSteps: ['n'] }));
+    const failed = expect(cli.generateText('p', 'ollama-gemma')).rejects.toThrow(/connect ECONNREFUSED, as explained/);
+    await vi.advanceTimersByTimeAsync(600_000);
+    await failed;
+    expect(mockFetch).toHaveBeenCalledTimes(1);
   });
 
   it("treat the provider's own time limit as a timeout: one more try, then the plain message", async () => {
