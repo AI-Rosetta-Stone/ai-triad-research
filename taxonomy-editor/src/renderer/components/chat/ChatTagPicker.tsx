@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { useIsAiTopic } from '../../topic/useIsAiTopic';
 import { checkTagScope } from '@lib/debate/relevanceSelection';
 import type { SeatTag, TagMode } from '@lib/debate/types/session';
 import { loadPovTagRegistry, type PovTagRegistry } from '@lib/schema/povTags';
@@ -43,7 +44,8 @@ interface ChatTagPickerProps {
 /** POV tag + Scope/Prioritize picker for chat setup (t/3959; spec §4). Renders nothing when the
  *  registry has no tags for `pov` — tag souls ship per-POV, so an untagged POV shows no picker. */
 export function ChatTagPicker({ pov, seatTag, onChange }: ChatTagPickerProps) {
-  const entries = loadPovTagRegistry().povs[pov] ?? [];
+  const aiTopic = useIsAiTopic();
+  const entries = aiTopic ? loadPovTagRegistry().povs[pov] ?? [] : []; // t/3509
   if (entries.length === 0) return null;
 
   const povNodes = campFile(useTaxonomyStore.getState(), pov)?.nodes ?? [];

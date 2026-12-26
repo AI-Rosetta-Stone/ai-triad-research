@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { renderWithTopic } from '../../topic/testing';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -31,7 +32,7 @@ describe('ChatTagPicker (t/3959)', () => {
 
   it('renders nothing when the registry has no entries for the POV', () => {
     mockRegistry.povs = {};
-    const { container } = render(<ChatTagPicker pov="accelerationist" seatTag={undefined} onChange={vi.fn()} />);
+    const { container } = renderWithTopic(<ChatTagPicker pov="accelerationist" seatTag={undefined} onChange={vi.fn()} />);
     expect(container).toBeEmptyDOMElement();
   });
 
@@ -39,7 +40,7 @@ describe('ChatTagPicker (t/3959)', () => {
     mockRegistry.povs = { accelerationist: [{ id: 'critical', label: 'Critical' }] };
     const user = userEvent.setup();
     const onChange = vi.fn();
-    render(<ChatTagPicker pov="accelerationist" seatTag={undefined} onChange={onChange} />);
+    renderWithTopic(<ChatTagPicker pov="accelerationist" seatTag={undefined} onChange={onChange} />);
     await user.selectOptions(screen.getByLabelText('accelerationist tag'), 'critical');
     expect(onChange).toHaveBeenCalledWith({ pov_tag: 'critical', tag_mode: 'scope' });
   });
@@ -51,7 +52,7 @@ describe('ChatTagPicker (t/3959)', () => {
       { id: 'a2', pov_tags: ['critical'] },
       { id: 'a3' },
     ];
-    render(
+    renderWithTopic(
       <ChatTagPicker
         pov="accelerationist"
         seatTag={{ pov_tag: 'critical', tag_mode: 'scope' }}
@@ -72,7 +73,7 @@ describe('ChatTagPicker (t/3959)', () => {
   it('shows a zero-nodes refuse message in Prioritize mode (TL t/3959#5)', () => {
     mockRegistry.povs = { accelerationist: [{ id: 'critical', label: 'Critical' }] };
     mockNodes.accelerationist = [{ id: 'a1' }, { id: 'a2' }]; // none carry the tag
-    render(
+    renderWithTopic(
       <ChatTagPicker
         pov="accelerationist"
         seatTag={{ pov_tag: 'critical', tag_mode: 'prioritize' }}
@@ -90,7 +91,7 @@ describe('ChatTagPicker (t/3959)', () => {
       { id: 'a2', pov_tags: ['institutional'] }, // carries a different tag — not "untagged"
       { id: 'a3' },
     ];
-    render(
+    renderWithTopic(
       <ChatTagPicker
         pov="accelerationist"
         seatTag={{ pov_tag: 'critical', tag_mode: 'scope' }}

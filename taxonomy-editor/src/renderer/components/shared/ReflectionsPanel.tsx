@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { useTopic } from '../../topic/TopicProvider';
 import { UncheckedRegenerate, hasRegenerateToggle, regenerates, useRegenerateChoice } from './regenerateChoice';
 import { useState, useMemo, useRef, useCallback, useEffect } from 'react';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
@@ -1086,7 +1087,8 @@ const NEW_ITEM_COLOR = '#22c55e';
  */
 function useProposalTags(pover: string, pov: string) {
   const seatTag = useDebateStore(s => s.activeDebate?.seat_tags?.[pover as SpeakerId]?.pov_tag);
-  const tagOptions = useMemo(() => povTagOptionsFor(pov), [pov]);
+  const topic = useTopic();
+  const tagOptions = useMemo(() => povTagOptionsFor(pov, topic), [pov, topic]);
   const [povTags, setPovTags] = useState<string[]>(() => (seatTag ? [seatTag] : []));
   const applyArgs: [] | [{ povTags: string[] }] = tagOptions.length > 0 ? [{ povTags }] : [];
   return { tagOptions, povTags, setPovTags, applyArgs };

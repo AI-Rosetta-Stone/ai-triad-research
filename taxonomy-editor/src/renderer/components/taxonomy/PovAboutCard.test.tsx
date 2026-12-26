@@ -4,6 +4,7 @@
 // t/1395: the camp introduction card: words verbatim from the profiles data, one button that opens the profile, the same on all
 // three camps, and absent for any other Taxonomy tab.
 
+import { renderWithTopic } from '../../topic/testing';
 import { describe, it, expect, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -21,7 +22,7 @@ describe('PovAboutCard (t/1395)', () => {
     ['safetyist', 'Safetyist'],
     ['skeptic', 'Skeptic'],
   ] as const)('%s: a labelled region with the heading, the full summary and one button', (camp, name) => {
-    render(<PovAboutCard pov={camp} />);
+    renderWithTopic(<PovAboutCard pov={camp} />);
     const region = screen.getByRole('region', { name: `About the ${name} perspective` });
     expect(region.textContent).toContain(getPerspectiveProfile(camp).summary);
     expect(screen.getAllByRole('button')).toHaveLength(1);
@@ -29,20 +30,20 @@ describe('PovAboutCard (t/1395)', () => {
   });
 
   it('matches the camp case-insensitively (the Taxonomy tab passes the POV as the tab names it)', () => {
-    render(<PovAboutCard pov="Skeptic" />);
+    renderWithTopic(<PovAboutCard pov="Skeptic" />);
     expect(screen.getByRole('region', { name: 'About the Skeptic perspective' })).toBeTruthy();
   });
 
   it('renders nothing for a tab that is not a camp (Situations, Conflicts, an unknown POV)', () => {
     for (const pov of ['situations', 'conflicts', '']) {
-      const { container, unmount } = render(<PovAboutCard pov={pov} />);
+      const { container, unmount } = renderWithTopic(<PovAboutCard pov={pov} />);
       expect(container.innerHTML).toBe('');
       unmount();
     }
   });
 
   it('the button opens that camp\'s Perspective profile', () => {
-    render(<><PovAboutCard pov="safetyist" /><PerspectiveProfileHost /></>);
+    renderWithTopic(<><PovAboutCard pov="safetyist" /><PerspectiveProfileHost /></>);
     fireEvent.click(screen.getByRole('button', { name: 'Read the profile: Safetyist' }));
     expect(screen.getByRole('dialog', { name: 'Safetyist perspective profile' })).toBeTruthy();
   });

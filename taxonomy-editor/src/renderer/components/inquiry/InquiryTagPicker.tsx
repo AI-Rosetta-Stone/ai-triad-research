@@ -6,6 +6,7 @@
 // rules as chat apply (tagBlockedReason). Only camps whose registry has tags are offered; with no
 // tags anywhere, nothing renders.
 
+import { useIsAiTopic } from '../../topic/useIsAiTopic';
 import { useState } from 'react';
 import { checkTagScope } from '@lib/debate/relevanceSelection';
 import { loadPovTagRegistry, type PovName, type TagMode, type TagSelection } from '@lib/schema/povTags';
@@ -52,7 +53,8 @@ export function inquiryTagBlocked(sel: TagSelection | undefined): string | undef
 
 export function InquiryTagPicker({ value, onChange }: { value: TagSelection | undefined; onChange: (sel: TagSelection | undefined) => void }) {
   const { campKeys } = useTopic();
-  const povs = taggedPovs().filter(p => campKeys.includes(p)); // t/3116: the registry's tags are the AI camps'
+  const aiTopic = useIsAiTopic(); // t/3509: the registry's tags are the AI camps', whatever another topic calls its own
+  const povs = aiTopic ? taggedPovs().filter(p => campKeys.includes(p)) : [];
   // With no selection, the camp menu only steers which tags the tag menu lists.
   const [browsePov, setBrowsePov] = useState<PovName | undefined>(undefined);
   if (povs.length === 0) return null;

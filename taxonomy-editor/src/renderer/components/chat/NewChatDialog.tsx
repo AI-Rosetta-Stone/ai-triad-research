@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { useIsAiTopic } from '../../topic/useIsAiTopic';
 import { useState, useEffect, useRef } from 'react';
 import { useChatStore } from '../../hooks/useChatStore';
 import { useTaxonomyStore, AI_BACKENDS } from '../../hooks/useTaxonomyStore';
@@ -67,6 +68,7 @@ function seatPersonality(topic: TopicContext, id: Exclude<SpeakerId, 'user'>): s
 
 export function NewChatDialog({ onClose, onCreated, initialMode, initialTopic, initialCamp }: NewChatDialogProps) {
   const { dialogRef, titleId } = useDialog({ onCancel: onClose });
+  const aiTopic = useIsAiTopic(); // t/3509: no 'About' for another topic's camp
   const topicContext = useTopic(); // t/2763: the active topic — the default camp comes from it, not a platform union
   const speakerCamp = useSpeakerCamp(); // t/3098: the speaker's camp in the topic on screen
   const seats = useTopicSeats(); // t/3129: the open topic's seats, not the deprecated AI-three table
@@ -197,7 +199,7 @@ export function NewChatDialog({ onClose, onCreated, initialMode, initialTopic, i
               </label>
               {/* t/1399 (Design p/53#82): the trigger sits beside the option, never inside the radio's label, so the
                   option keeps its name and the chip is its own tab stop that does not select the radio. */}
-              {camp && getPerspectiveProfile(id) && (
+              {aiTopic && camp && getPerspectiveProfile(id) && (
                 <PerspectiveChip camp={id} className="perspective-chip--plain new-chat-pover-about" nameSuffix={`${seat.label} perspective`}>
                   About
                 </PerspectiveChip>
