@@ -520,6 +520,12 @@ export interface AppAPI {
   getSourceCard: (docId: string) => Promise<SourceCardAnswer>;
   /** t/1513: live-list the models on an Ollama server (desktop only; omitted baseUrl = the saved ollamaBaseUrl). */
   listOllamaModels: (baseUrl?: string) => Promise<{ models: DynamicModelEntry[]; error?: string }>;
+  /**
+   * t/3513: what the server behind `modelId` has loaded now. `target` is that server's name for the model; it and every
+   * `loaded` entry carry a tag, so `loaded.includes(target)` compares them. `loaded: []` is a server with nothing loaded;
+   * null is not an Ollama model, a server that cannot be read, or the web build.
+   */
+  getOllamaLoadedModels: (modelId: string) => Promise<{ target: string; loaded: string[] } | null>;
 
   // --- Data management ---
   isDataAvailable: () => Promise<boolean>;

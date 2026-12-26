@@ -945,12 +945,12 @@ export function PovTab({ pov }: PovTabProps) {
             </div>
           </div>
           {/* t/2153 pattern A: on phone the doc link is its own 44px line under the header, not in the action row */}
-          <div className="theory-link-row theory-link-row-flush"><TheoryLink docPath="research/comp-linguist/analyses/epistemic-infrastructure-framing.md" text="Epistemic infrastructure framing" /></div>
+          {aiTopic && <div className="theory-link-row theory-link-row-flush"><TheoryLink docPath="research/comp-linguist/analyses/epistemic-infrastructure-framing.md" text="Epistemic infrastructure framing" /></div>}
           </>
         ) : (
           <div className="detail-panel-collapse-row">
             {/* t/2453 (PI, Design): the detail pane has no Collapse button (the open detail is the point of the page); the edge-detail auto-collapse and its 'Expand detail' stub stay. */}
-            <span className="theory-link-row theory-link-row-flush"><TheoryLink docPath="research/comp-linguist/analyses/epistemic-infrastructure-framing.md" text="Epistemic infrastructure framing" /></span>
+            {aiTopic && <span className="theory-link-row theory-link-row-flush"><TheoryLink docPath="research/comp-linguist/analyses/epistemic-infrastructure-framing.md" text="Epistemic infrastructure framing" /></span>}
           </div>
         )}
         {selectedNode ? (

@@ -13,6 +13,7 @@ vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => null }))
 
 import { FrameStep } from './FrameStep';
 import { clearLostSave } from './lostSaves';
+import { readSetupFlow } from './readSetupFlow';
 import { __resetWaitingEditsForTests } from './waitingEdits';
 import { __resetTopicRunsForTests } from './useTopicStep';
 
@@ -90,5 +91,24 @@ describe('leaving a step while its command runs (t/3497)', () => {
     await act(async () => { render(<FrameStep flow={flow('before', 'old-idea')} onOpenStep={vi.fn()} onLeave={vi.fn()} onSaved={vi.fn()} onOpenSettings={vi.fn()} />); });
     expect(screen.getByRole('textbox', { name: /The issue/ })).toHaveValue('Tidal power, edited during the run?');
     await run.finish();
+  });
+});
+
+describe('coming back while the save is still writing (t/3514)', () => {
+  it('reads the progress only once the save is done', async () => {
+    let finish = () => {};
+    h.run.mockImplementation(() => new Promise(end => { finish = () => end(done); }));
+    h.flow.mockResolvedValue({ state: 'ok', flow: flow('after', 'new-idea') });
+    const view = render(<FrameStep flow={flow('before', 'old-idea')} onOpenStep={vi.fn()} onLeave={vi.fn()} onSaved={vi.fn()} onOpenSettings={vi.fn()} />);
+    await act(async () => {});
+    fireEvent.change(screen.getByRole('textbox', { name: /The issue/ }), { target: { value: 'Tidal power, left at once?' } });
+    view.unmount(); // the left rail
+    await act(async () => {});
+    const read = vi.fn();
+    void readSetupFlow().then(read);
+    await act(async () => {});
+    expect(h.flow).not.toHaveBeenCalled();
+    await act(async () => { finish(); });
+    expect(read).toHaveBeenCalledOnce();
   });
 });

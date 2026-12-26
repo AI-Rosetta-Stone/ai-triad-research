@@ -1167,5 +1167,6 @@ describe('PovTab: the crux pane and the container', () => {
     expect(screen.getByRole('tab', { name: 'Utilities' })).toBeInTheDocument();
     expect(screen.getByTestId('node-detail')).toHaveTextContent('utl-beliefs-001');
     expect(document.body.textContent).not.toContain('page_context_no_pack_layout');
+    expect(screen.queryByRole('link', { name: 'Epistemic infrastructure framing' })).toBeNull(); // t/3514: AI research
   });
 });

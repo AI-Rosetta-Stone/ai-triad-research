@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useDebateStore } from '../../hooks/useDebateStore';
+import { useOllamaWait } from './useOllamaWait';
 import './StatementProgressIndicator.css';
 
 function formatElapsed(ms: number): string {
@@ -19,6 +20,9 @@ export function StatementProgressIndicator() {
       debateError: s.debateError,
     }))
   );
+  const entries = useDebateStore(s => s.activeDebate?.transcript.length ?? 0);
+  // t/3512: any change the reader can see restarts the wait.
+  const wait = useOllamaWait(debateGenerating && !debateError ? `${debateStepStartedAt}|${debateActivity}|${entries}` : null);
 
   const [elapsed, setElapsed] = useState(0);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -63,6 +67,7 @@ export function StatementProgressIndicator() {
   }
 
   return (
+    <>
     <div className="stmt-progress stmt-progress--generating" aria-live="polite">
       <span className="stmt-progress-spinner" aria-hidden="true" />
       <span className="stmt-progress-label">{debateActivity ?? 'Generating…'}</span>
@@ -70,5 +75,9 @@ export function StatementProgressIndicator() {
         {formatElapsed(elapsed)}
       </span>
     </div>
+    {wait && <p className="stmt-progress-wait" aria-hidden="true">{wait.line}</p>}
+    {/* Design t/3512#3: announced when the sentence changes, not on each tick of the time. */}
+    <span className="stmt-progress-sr" aria-live="polite">{wait?.sentence}</span>
+    </>
   );
 }
