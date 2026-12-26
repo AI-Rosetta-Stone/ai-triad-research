@@ -35,7 +35,9 @@ function SearchBox({ value, onApply }: { value: string; onApply: (v: string) => 
   const [draft, setDraft] = useState(value);
   const latest = useRef(onApply);
   latest.current = onApply;
-  useEffect(() => { setDraft(value); }, [value]);
+  // Taken while rendering, not in an effect: a late effect wrote the old value back over text typed just after a search applied (t/3535).
+  const [applied, setApplied] = useState(value);
+  if (value !== applied) { setApplied(value); setDraft(value); }
   useEffect(() => {
     if (draft === value) return undefined;
     const t = setTimeout(() => latest.current(draft), SEARCH_DELAY_MS);
