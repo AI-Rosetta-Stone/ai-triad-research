@@ -19,8 +19,10 @@ Intentions; a desired end-state without a mechanism is Desires; a claim that cou
 shown true or false is Beliefs.
 
 FOR EACH KEY POINT
-  "sentences": 1 to 3 numbers, the sentences that carry the point. Choose sentences a
-      reader can understand on their own: who, what and where should be clear.
+  "sentences": 1 to 3 numbers, the sentences that carry the point, as few as do it.
+      Choose sentences a reader can understand on their own: who, what and where should
+      be clear. Check what words like "this policy" or "these restrictions" refer to; if
+      an earlier sentence says it, include that sentence.
   "other_side": REQUIRED. The numbers of the sentences in the same paragraph that
       answer, limit or dispute the chosen ones (often beginning "However", "But",
       "Although"). Write [] only when the paragraph has none. Never pick a
@@ -30,6 +32,8 @@ FOR EACH KEY POINT
       require, support, oppose, demand, limit, fund, test, study, exempt, publish,
       delay, expand. Use no number and no name that the chosen sentences do not
       contain. It is the camp's view, not the document's: do not restate a fact.
+      Do not slip a fact into the request: "oppose rules that crush small firms" says
+      that they do. Ask only about what the chosen sentences discuss.
   "canonical_proposition": one sentence, at most 30 words, understandable on its own.
       Beliefs: "X is the case". Desires: "X ought to be the case". Intentions:
       "Achieve X by means of Y". State nothing the chosen sentences do not.
@@ -53,7 +57,8 @@ WHICH POINTS
 
 FACTUAL CLAIMS
   List every specific empirical or factual assertion. For each, give "sentences" (1 to
-  3 numbers) and a "claim_label" of 5-10 words that does not contradict them. Do not
+  3 numbers) and a "claim_label" of 5-10 words that does not contradict them.
+  If someone reported, estimated or forecast it, include the sentence that says who. Do not
   write the claim: the program copies the sentences.
 
 COVERAGE
