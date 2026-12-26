@@ -105,7 +105,14 @@ describe('step 2, sub-topics', () => {
     await act(async () => { render(<SubtopicStep flow={flow()} {...props()} />); });
     for (const name of ['Sleep', 'Grades', 'Transport']) { type(/Add your own/, name); await press('Add'); }
     expect(screen.getByRole('button', { name: 'Approve and continue' })).toBeDisabled();
-    expect(screen.getByText(/Add a description to: Sleep, Grades, Transport\./)).toBeInTheDocument();
+    // The whole line: the count advice ends in its own full stop (Tech Lead, p/10#2241).
+    const line = () => screen.getByText(/chosen \(5 to 8/).textContent;
+    expect(line()).toBe('3 chosen (5 to 8 works well). Fewer than 5 may leave gaps. Add a description to: Sleep, Grades, Transport.');
+    for (const name of ['Sport', 'Clubs']) { type(/Add your own/, name); await press('Add'); }
+    expect(line()).toBe('5 chosen (5 to 8 works well). Add a description to: Sleep, Grades, Transport, Sport, Clubs.');
+    fireEvent.change(screen.getAllByRole('textbox', { name: 'Sub-topic name' })[4]!, { target: { value: '' } });
+    expect(line()).toBe('5 chosen (5 to 8 works well). Add a description to: Sleep, Grades, Transport, Sport, an unnamed sub-topic.');
+    for (const name of ['Sport', 'Clubs']) fireEvent.click(screen.getByRole('checkbox', { name: name === 'Clubs' ? 'Choose' : `Choose ${name}` }));
     for (const name of ['Sleep', 'Grades', 'Transport']) type(new RegExp(`Description of ${name}`), `About ${name}.`);
     await press('Approve and continue');
     expect(h.run.mock.calls[0]![0].params.Subtopic.map((t: { description: string }) => t.description)).toEqual(['About Sleep.', 'About Grades.', 'About Transport.']);

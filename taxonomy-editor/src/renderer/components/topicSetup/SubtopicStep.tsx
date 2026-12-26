@@ -141,7 +141,7 @@ export function SubtopicStep({ flow, onOpenStep, onLeave, onSaved, onOpenSetting
       <button type="button" className="btn" disabled={busy} onClick={() => void suggest()}>{rows.length === 0 ? 'Suggest sub-topics' : 'Suggest again'}</button>
       <StepStatusPanel running={find.running} progress={find.progress} result={find.result} actions={actions} />
       <StepStatusPanel running={false} progress={{}} result={save.result} actions={{ ...actions, onRetry: () => void approve() }} />
-      <p aria-live="polite">{chosen.length} chosen ({GOOD_MIN} to {GOOD_MAX} works well){note && `. ${note.text}`}{blank.length > 0 && `. Add a description to: ${blank.map(r => r.label).join(', ')}.`}</p>
+      <p aria-live="polite">{chosen.length} chosen ({GOOD_MIN} to {GOOD_MAX} works well){note && `. ${note.text}`}{blank.length > 0 && `${note ? '' : '.'} Add a description to: ${blank.map(r => r.label.trim() || 'an unnamed sub-topic').join(', ')}.`}</p>
       <ul className="topic-subtopics">
         {rows.map((row, i) => <Row key={i} row={row} onChange={next => { edited(); setRows(current => current.map((r, j) => (j === i ? next : r))); }} />)}
       </ul>
