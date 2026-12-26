@@ -5,6 +5,7 @@ import React from 'react';
 import type { EntryDiagnostics, ArgumentNetworkNode, ArgumentNetworkEdge } from '../../../../types/debate';
 import type { Verbatim } from '@lib/sourceIndex/types';
 import { formatVerbatimDisplay } from '@lib/sourceIndex/verbatim';
+import { classifyUrl } from '@lib/debate/urlClassify';
 import { Highlight, Section, CopyButton } from '../helpers';
 import { httpHref } from './safeHref';
 import './EvidenceTab.css';
@@ -155,6 +156,31 @@ function SourceFactsSection({ evidenceWP }: { evidenceWP: EvidenceWP | undefined
 }
 
 // -- 3. Key Points --
+/** The document's stored address, from the citation pipeline. A search-page fallback is not one. */
+function storedSourceHref(evidenceWP: EvidenceWP, docId: string): string | undefined {
+  const pipeline = (evidenceWP as Record<string, unknown>).citation_pipeline as Array<{ doc_id: string; resolved_url: string | null }> | undefined;
+  const url = pipeline?.find(p => p.doc_id === docId)?.resolved_url;
+  if (!url || classifyUrl(url).endsWith('_fallback')) return undefined;
+  return httpHref(url);
+}
+
+/** A quoted document: linked to its stored address (D-291), or saying none is stored. */
+function QuotedDocSource({ docId, href }: { docId: string; href: string | undefined }) {
+  if (!href) {
+    return (
+      <>
+        <span className="evid-doc-link">{docId}</span>
+        <span className="evid-muted-2xs">No source link stored</span>
+      </>
+    );
+  }
+  return (
+    <a href={href} target="_blank" rel="noopener noreferrer" className="evid-doc-link" title={`Open source: ${docId}`}>
+      {docId}
+    </a>
+  );
+}
+
 function KeyPointsSection({ evidenceWP }: { evidenceWP: EvidenceWP | undefined }) {
   if (!evidenceWP?.keyPoints || evidenceWP.keyPoints.length === 0) return null;
   return (
@@ -178,15 +204,7 @@ function KeyPointsSection({ evidenceWP }: { evidenceWP: EvidenceWP | undefined }
                 color: stanceColor, background: `color-mix(in srgb, ${stanceColor} 9%, transparent)`,
               }}>{kp.stance?.toUpperCase() ?? 'POINT'}</span>
               <span className="evid-muted-2xs">{kp.pov}</span>
-              <a
-                href={`https://scholar.google.com/scholar?q=${encodeURIComponent(kp.doc_id.replace(/-/g, ' ').replace(/\d{4}$/, ''))}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="evid-doc-link"
-                title={`Search for: ${kp.doc_id}`}
-              >
-                {kp.doc_id}
-              </a>
+              <QuotedDocSource docId={kp.doc_id} href={storedSourceHref(evidenceWP, kp.doc_id)} />
             </div>
             <div className="evid-claim">{kp.point}</div>
             {/* t/1228: a multi-span quote is an array; formatVerbatimDisplay quotes each span and joins them with ' ... ' (t/1222). */}

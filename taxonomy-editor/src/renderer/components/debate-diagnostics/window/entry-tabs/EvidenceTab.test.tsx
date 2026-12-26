@@ -250,3 +250,38 @@ describe('EvidenceTab', () => {
     expect(screen.getByText('AN Delta')).toBeInTheDocument();
   });
 });
+
+describe('EvidenceTab — a quoted document carries its stored link (t/3538)', () => {
+  const props = (resolved_url: string | null | undefined) => makeProps({
+    diag: {
+      stage_diagnostics: [{
+        stage: 'evidence', model: 'm', response_time_ms: 1, raw_response: '',
+        work_product: {
+          keyPoints: [{ stance: 'for', point: 'A point', doc_id: 'doc-1', pov: 'acc' }],
+          ...(resolved_url === undefined ? {} : { citation_pipeline: [
+            { doc_id: 'doc-1', resolved_title: 'Doc one', resolved_url, url_type: 'direct', provenance_label: null, cited: false, match_type: null, linkified: false },
+          ] }),
+        },
+      }],
+    } as unknown as EvidenceTabProps['diag'],
+  });
+  // The pipeline table has its own link for the same document; look at the key point's.
+  const keyPointLink = () => screen.queryByTitle('Open source: doc-1');
+
+  it('links to the stored address', () => {
+    render(<EvidenceTab {...props('https://example.org/paper')} />);
+    expect(keyPointLink()).toHaveAttribute('href', 'https://example.org/paper');
+    expect(screen.queryByText('No source link stored')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['no pipeline entry', undefined],
+    ['no stored address', null],
+    ['only a search page', 'https://scholar.google.com/scholar?q=doc'],
+    ['a non-web address', 'javascript:alert(1)'],
+  ])('says none is stored for %s', (_why, url) => {
+    render(<EvidenceTab {...props(url)} />);
+    expect(screen.getByText('No source link stored')).toBeInTheDocument();
+    expect(keyPointLink()).not.toBeInTheDocument();
+  });
+});
