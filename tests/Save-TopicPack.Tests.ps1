@@ -74,6 +74,20 @@ Describe 'Save-TopicPack (t/3520)' -Tag 'topic' {
         (script:Save $root).Saved | Should -Be @('summaries/half.json')
     }
 
+    It 'leaves out a file with a finding after a case-only rename' {
+        $root = script:New-Topic 'case'
+        script:Put $root 'debates/notes.md' 'nothing yet'
+        $null = script:Save $root
+        $head = git -C $root rev-parse HEAD
+        Rename-Item (Join-Path $root 'debates' 'notes.md') 'Notes.md'
+        script:Put $root 'debates/Notes.md' ('api key: ' + 'AIza' + 'Sy' + ('A1b2C3d4' * 4) + 'E')
+
+        $r = script:Save $root
+        $r.Saved | Should -BeNullOrEmpty
+        @($r.LeftOut).Count | Should -Be 1
+        git -C $root rev-parse HEAD | Should -Be $head
+    }
+
     It 'records deleted files by name, and saves nothing when more than 10 are gone' {
         $root = script:New-Topic 'deleted'
         foreach ($n in 1..14) { script:Put $root "debates/d$n.json" '{}' }

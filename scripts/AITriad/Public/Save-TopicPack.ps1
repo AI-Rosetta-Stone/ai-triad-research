@@ -97,10 +97,11 @@ function Save-TopicPack {
                 $errors = @((Test-RSTopicChange -Path $repository.Folder -Files $present).Findings | Where-Object Severity -EQ 'error')
                 foreach ($finding in $errors) {
                     $file = ([string]$finding.Path) -replace ':\d+$', ''
-                    $hit = @($changed | Where-Object { $_.File -ceq $file })
+                    # Ignoring case: the check names a file as it is on disk, git as it was first saved.
+                    $hit = @($changed | Where-Object { $_.File -ieq $file })
                     if (-not $hit.Count) { continue }
-                    $leftOut.Add([pscustomobject]@{ Path = "$($repository.Prefix)$file"; Reason = [string]$finding.Message })
-                    $null = $changed.Remove($hit[0])
+                    $leftOut.Add([pscustomobject]@{ Path = "$($repository.Prefix)$($hit[0].File)"; Reason = [string]$finding.Message })
+                    foreach ($item in $hit) { $null = $changed.Remove($item) }
                 }
             }
             [pscustomobject]@{ Repository = $repository; Changed = $changed; Deleted = $deleted }
