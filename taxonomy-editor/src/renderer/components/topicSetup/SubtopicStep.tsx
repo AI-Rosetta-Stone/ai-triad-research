@@ -87,10 +87,10 @@ export function SubtopicStep({ flow, onOpenStep, onLeave, onSaved, onOpenSetting
   const typed = typedDraft<SubtopicRow[]>(flow, '2');
   const [rows, setRows] = useState<SubtopicRow[]>(() => typed ?? stored(flow));
   const [changed, setChanged] = useState(false);
-  const draft = useStepDraft(flow, '2', rows, changed, () => onSaved(false));
   const [own, setOwn] = useState('');
   const find = useTopicStep('subtopics-find');
   const save = useTopicStep('subtopics-save');
+  const draft = useStepDraft(flow, '2', rows, changed, () => onSaved(false));
   const chosen = rows.filter(r => r.chosen);
   const note = subtopicCountNote(chosen.length);
   const blank = chosen.filter(undescribed);

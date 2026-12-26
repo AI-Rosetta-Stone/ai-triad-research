@@ -82,7 +82,7 @@ describe('TopicSetupHome', () => {
   });
 
   it('offers nothing once the steps this screen has are approved', async () => {
-    h.flow.mockResolvedValue(flow({ '1': { state: 'approved' }, '2': { state: 'approved' }, '3': { state: 'approved' } }));
+    h.flow.mockResolvedValue(flow(Object.fromEntries(['1', '2', '3', '4', '5'].map(n => [n, { state: 'approved' }]))));
     show();
     await vi.waitFor(() => expect(h.flow).toHaveBeenCalled());
     expect(screen.queryByRole('button', { name: 'Continue setup' })).toBeNull();

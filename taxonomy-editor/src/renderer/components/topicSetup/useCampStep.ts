@@ -25,9 +25,9 @@ export function useCampStep(flow: SetupFlow | null, onSaved: (approved: boolean)
   const suggested = suggestedIn(flow);
   const [draft, setDraft] = useState<CampDraft>(() => typed ?? { camps: cardsFrom(suggested.camps?.camps) });
   const [changed, setChanged] = useState(false);
-  const store = useStepDraft(flow, '3', draft, changed, () => onSaved(false));
   const find = useTopicStep('camps-find');
   const save = useTopicStep('camps-save');
+  const store = useStepDraft(flow, '3', draft, changed, () => onSaved(false));
 
   // A proposal fills empty cards only: what the person has is theirs. An effect, so a run that finishes after they left still lands.
   const found = find.result?.status === 'Completed' ? find.result : null;

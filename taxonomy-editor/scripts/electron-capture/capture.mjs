@@ -15,8 +15,9 @@
 //   - --out must be outside the repo.
 //
 // Usage (from taxonomy-editor/):
-//   node scripts/electron-capture/capture.mjs --scenario <file.mjs> --out <dir> --data-root <scratch dir> [--exe <path> | --dev]
+//   node scripts/electron-capture/capture.mjs --scenario <file.mjs> --out <dir> --data-root <scratch dir> [--exe <path> | --built | --dev]
 //     --exe        the app to launch; default: release/win-unpacked/<product>.exe (run `npm run pack` first)
+//     --built      launch this tree's built app unpackaged with --review-mode: no dev server, no port (t/3194; needs `npm run build`)
 //     --dev        launch the dev build instead (`electron .`; needs `npm run build:main` and `npm run dev:vite` of THIS tree
 //                  on :5173; the app hardcodes that port, so the harness checks the server on it serves this tree's files)
 //     --timeout-ms  stop the run, and close the app, after this long (default 300000)
@@ -208,16 +209,17 @@ function main() {
   const { values: args } = parseArgs({
     options: {
       scenario: { type: 'string' }, out: { type: 'string' }, exe: { type: 'string' },
-      dev: { type: 'boolean', default: false }, 'data-root': { type: 'string' }, 'timeout-ms': { type: 'string' }, 'app-dir': { type: 'string' }, 'sources-root': { type: 'string' },
+      dev: { type: 'boolean', default: false }, built: { type: 'boolean', default: false }, 'data-root': { type: 'string' }, 'timeout-ms': { type: 'string' }, 'app-dir': { type: 'string' }, 'sources-root': { type: 'string' },
       'made-up-topic': { type: 'boolean', default: false },
     },
   });
   const usage = (why) => {
     if (why) console.error(`capture: ${why}`);
-    console.error('usage: capture.mjs --scenario <file.mjs> --out <dir outside the repo> --data-root <scratch copy> --sources-root <scratch dir> [--exe <path> | --dev [--app-dir taxonomy-editor|summary-viewer]] [--made-up-topic]');
+    console.error('usage: capture.mjs --scenario <file.mjs> --out <dir outside the repo> --data-root <scratch copy> --sources-root <scratch dir> [--exe <path> | --built | --dev [--app-dir taxonomy-editor|summary-viewer]] [--made-up-topic]');
     process.exit(2);
   };
   if (!args.scenario || !args.out || !args['data-root']) usage('--scenario, --out and --data-root are required');
+  if (args.built && (args.dev || args.exe !== undefined)) usage('--built is its own way to launch; drop --dev and --exe');
   if (args['app-dir'] !== undefined && !args.dev) usage('--app-dir only applies with --dev (a packed app is chosen with --exe)');
   const app = resolveAppDir(args['app-dir']);
   if (app.problem) usage(app.problem);
@@ -250,6 +252,15 @@ export function unbuiltProblem(dir = teDir) {
   const file = resolve(dir, main);
   if (existsSync(file)) return null;
   return `Goal: launch the dev build of ${dir}\nProblem: ${file} (package.json "main") does not exist, so Electron would show an error dialog; this tree is not built\nLocation: ${dir}\nNext Steps: run \`npm run build:main\` in ${dir} (and \`npm run dev:vite\` for --dev), then retry`;
+}
+
+/** t/3194: --built loads the built renderer from disk, so both builds must be there. It can't tell an old build from a new one. */
+export function unbuiltRendererProblem(dir = teDir) {
+  const main = unbuiltProblem(dir);
+  if (main) return main;
+  const index = join(dir, 'dist', 'renderer', 'index.html');
+  if (existsSync(index)) return null;
+  return `Goal: launch the built app from ${dir}\nProblem: ${index} does not exist, so the window would be empty; the renderer is not built\nLocation: ${dir}\nNext Steps: run \`npm run build\` in ${dir}, then retry`;
 }
 
 /** Renderer files compared against the dev server. Vite's root is src/renderer, so `/App.tsx?raw` is that file. */
@@ -332,7 +343,8 @@ function defaultExe() {
 
 async function run({ args, out, dataRoot, sourcesRoot, timeoutMs, app: appInfo }) {
   // t/1373: refuse before anything is launched, so no Electron window can appear for an unlaunchable request.
-  const preflight = args.dev ? (unbuiltProblem(appInfo.dir) ?? await devServerProblem(appInfo.dir, appInfo.port)) : (args.exe ? null : unbuiltPackProblem());
+  const preflight = args.built ? unbuiltRendererProblem(appInfo.dir)
+    : args.dev ? (unbuiltProblem(appInfo.dir) ?? await devServerProblem(appInfo.dir, appInfo.port)) : (args.exe ? null : unbuiltPackProblem());
   if (preflight) { console.error(`capture: ${preflight}`); process.exit(2); }
   mkdirSync(out, { recursive: true });
   const { _electron: electron } = createRequire(join(teDir, 'package.json'))('@playwright/test');
@@ -343,10 +355,12 @@ async function run({ args, out, dataRoot, sourcesRoot, timeoutMs, app: appInfo }
   const userDataDir = mkdtempSync(join(tmpdir(), 'electron-capture-profile-'));
   const env = captureEnv(process.env, dataRoot, sourcesRoot);
   const appArgs = [`--user-data-dir=${userDataDir}`];
-  const launch = args.dev
-    ? { args: [appInfo.dir, ...appArgs], cwd: appInfo.dir, env }
+  // --built: the unpackaged app with --review-mode, which loads the built renderer instead of the dev server (src/main/main.ts).
+  const fromTree = args.dev || args.built;
+  const launch = fromTree
+    ? { args: [appInfo.dir, ...(args.built ? ['--review-mode'] : []), ...appArgs], cwd: appInfo.dir, env }
     : { executablePath: args.exe ? resolve(args.exe) : defaultExe(), args: appArgs, env };
-  note(`launching ${args.dev ? 'dev build' : launch.executablePath}; data root ${dataRoot}; profile ${userDataDir}; env ${Object.keys(env).length} allowlisted vars`);
+  note(`launching ${args.built ? 'built app (--review-mode)' : args.dev ? 'dev build' : launch.executablePath}; data root ${dataRoot}; profile ${userDataDir}; env ${Object.keys(env).length} allowlisted vars`);
 
   // t/3470: the run itself must not have given a made-up topic somewhere to be pushed, however it ends.
   const checkTopicAfter = () => {

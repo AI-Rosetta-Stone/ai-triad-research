@@ -10,7 +10,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 // @ts-expect-error -- plain .mjs script without types
-import { allowlistedEnv, captureEnv, dataRootProblem, enclosingRepo, isWithin, protectedDataRoots, mainCheckoutOf, unbuiltProblem, devServerProblem, closeLaunchedApp, resolveAppDir, CAPTURE_APPS, protectedSourcesRoots, madeUpTopicProblem } from '../electron-capture/capture.mjs';
+import { allowlistedEnv, captureEnv, dataRootProblem, enclosingRepo, isWithin, protectedDataRoots, mainCheckoutOf, unbuiltProblem, unbuiltRendererProblem, devServerProblem, closeLaunchedApp, resolveAppDir, CAPTURE_APPS, protectedSourcesRoots, madeUpTopicProblem } from '../electron-capture/capture.mjs';
 
 const scratch = mkdtempSync(join(tmpdir(), 'capture-guard-'));
 afterAll(() => rmSync(scratch, { recursive: true, force: true }));
@@ -352,3 +352,27 @@ describe('--made-up-topic (t/3470, Security t/3195#18)', () => {
     expect(res.stdout).not.toMatch(/launching/);
   });
 });
+
+describe('--built (t/3194)', () => {
+  const tree = (name: string, built: string[]) => {
+    const dir = join(scratch, name);
+    mkdirSync(join(dir, 'dist', 'renderer'), { recursive: true });
+    writeFileSync(join(dir, 'package.json'), JSON.stringify({ main: 'dist/main.js' }));
+    for (const file of built) writeFileSync(join(dir, 'dist', file), '');
+    return dir;
+  };
+
+  it('refuses a tree whose main or renderer is not built, and passes a built one', () => {
+    expect(unbuiltRendererProblem(tree('built-none', ['renderer/index.html']))).toMatch(/not built/);
+    expect(unbuiltRendererProblem(tree('built-main', ['main.js']))).toMatch(/renderer is not built/);
+    expect(unbuiltRendererProblem(tree('built-both', ['main.js', 'renderer/index.html']))).toBeNull();
+  });
+
+  it.each([['--dev'], ['--exe', 'x.exe']])('is refused with %s', (...extra) => {
+    const script = join(__dirname, '..', 'electron-capture', 'capture.mjs');
+    const res = spawnSync(process.execPath, [script, '--scenario', 'x.mjs', '--out', join(scratch, 'built-out'), '--data-root', scratch, '--built', ...extra], { encoding: 'utf8', timeout: 60_000, windowsHide: true });
+    expect(res.status).toBe(2);
+    expect(res.stderr).toMatch(/--built is its own way to launch/);
+  });
+});
+
