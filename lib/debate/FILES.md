@@ -15,6 +15,7 @@ Reference index of the key modules in `lib/debate/` (the debate engine core). **
 | `debateEngine/phases/crossRespondRecord.ts` | What a round records about a saved turn: its frame similarity, its diagnostics, drift telemetry and move counts |
 | `debateEngine/phases/crossRespondClaims.ts` | What a round does once a turn's claims are extracted: the revoiced claim, the lookahead gate, the checks it does not wait for, and the moderator's state |
 | `debateEngine/phases/crossRespondLoopSteps.ts` | The steps around each round of the fixed and adaptive loops: peaks, scores, phase changes, pruning and the mid-debate steps |
+| `factCheckSearchPrompt.ts` | The automatic fact check's two requests: a plain one that makes the model search, and the verdict on what it found |
 | `unsupportedFigures.ts` | Which figures a turn states that nothing it was given states (t/3394); the one definition of a figure |
 | `figureLabels.ts` | Whether a figure's sentence reads as a proposal or a what-if (t/3394) |
 | `debateEngine/phases/figureRecord.ts` | Writes a turn's unsupported figures into its diagnostics (t/3394) |

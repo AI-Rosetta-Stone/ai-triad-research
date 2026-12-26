@@ -178,3 +178,18 @@ describe('exports carry the verdict once (t/771 regression)', () => {
     expect(out).not.toContain('unknown');
   });
 });
+
+describe('an unsearched check that kept the model answer apart (t/3397)', () => {
+  const entry = {
+    type: 'fact-check',
+    content: 'Claim AN-3 — unverifiable: no web search ran.',
+    metadata: { source: 'auto', verdict: 'unverifiable', claim_text: 'The toll is $15.', model_answer: 'It is $15.', web_search_used: false },
+  };
+
+  it('says once that no search ran, and never prints the model answer', () => {
+    const out = factCheckExportLines(entry, 'markdown').join('\n');
+    expect(out).toContain('no web search ran');
+    expect(out).not.toContain(NO_SEARCH_NOTE);
+    expect(out).not.toContain('It is $15.');
+  });
+});
