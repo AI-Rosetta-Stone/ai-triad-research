@@ -318,6 +318,9 @@ describe('--made-up-topic (t/3470, Security t/3195#18)', () => {
     const linked = topic('mu-link');
     symlinkSync(scratch, join(linked, 'out'), 'junction');
     expect(madeUpTopicProblem(linked, [])).toMatch(/holds a link/);
+    const inside = topic('mu-link-git');
+    symlinkSync(scratch, join(inside, 'sources', '.git', 'linked-objects'), 'junction');
+    expect(madeUpTopicProblem(inside, [])).toMatch(/\.git holds a link/);
   });
 
   it('refuses a topic outside a throwaway folder, such as a real one in the home folder', () => {

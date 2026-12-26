@@ -161,6 +161,8 @@ const DESTINATION_SETTING = /^(core\.worktree|remote\.pushdefault|branch\..*\.(p
 function repositoryProblem(dotGit) {
   const stat = lstatSync(dotGit);
   if (!stat.isDirectory()) return `${dotGit} is not a real folder, so it points at another repository`;
+  const [link] = walkTopic(dotGit).links; // e.g. objects or refs linked into another repository (Quality on #8843)
+  if (link) return `${dotGit} holds a link: ${link}`;
   for (const pointer of ['commondir', join('objects', 'info', 'alternates')]) {
     if (existsSync(join(dotGit, pointer))) return `${dotGit} has ${pointer.replaceAll('\\', '/')}, which points at another repository`;
   }
