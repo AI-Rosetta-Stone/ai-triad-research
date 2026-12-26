@@ -4,7 +4,7 @@
 // t/3344: the topic switcher's channels. The page never supplies a path to open: it picks from the list the app keeps, or from
 // a folder the app's own dialog returned.
 
-import { app, BrowserWindow, dialog } from 'electron';
+import { app, BrowserWindow, dialog, shell } from 'electron';
 import fs from 'fs';
 import path from 'path';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
@@ -14,13 +14,14 @@ import { externalDataRoot, releaseChosenTopic } from '../chosenTopic.js';
 import { inspectTopicFolder, shown, type TopicFolderCheck } from '../topicCheck.js';
 import { forget, readTopicList, remember, sameFolder, topicListFile, writeTopicList } from '../topicList.js';
 import { SafePath } from '../ipcSchemas.js';
+import { describeTopicFolder, type TopicRow } from '../topicRow.js';
 import { approveLeaving, workAtRisk } from '../runningWork.js';
 import { trustedHandle } from './trustedHandle.js';
 
 export interface TopicListAnswer {
   /** Why switching is off, or null. */
   disabled: string | null;
-  topics: { path: string; id: string; name: string; open: boolean; missing: boolean }[];
+  topics: ({ path: string; id: string; name: string; open: boolean; missing: boolean } & TopicRow)[];
 }
 export type TopicPick = { cancelled: true } | ({ cancelled: false; path: string } & TopicFolderCheck);
 export type TopicSwitch = { ok: true } | { ok: false; reason: string; /** The person chose to stay. */ cancelled?: true };
@@ -92,14 +93,20 @@ export function registerTopicSwitchHandlers(): void {
   /** Folders the dialog returned in this run: the only paths not on the list that may be opened. */
   const picked: string[] = [];
 
-  trustedHandle('topic-list', (): TopicListAnswer => {
+  trustedHandle('topic-list', async (): Promise<TopicListAnswer> => {
     const current = getDataRootPath();
-    return {
-      disabled: externalDataRoot ? DISABLED : null,
-      topics: readTopicList(listFile()).topics.map((t) => ({
-        path: t.path, id: t.id, name: t.name, open: sameFolder(t.path, current), missing: !fs.existsSync(t.path),
-      })),
-    };
+    const topics = readTopicList(listFile()).topics.map(async (t) => ({
+      path: t.path, id: t.id, name: t.name, open: sameFolder(t.path, current), missing: !fs.existsSync(t.path),
+      ...await describeTopicFolder(t.path),
+    }));
+    return { disabled: externalDataRoot ? DISABLED : null, topics: await Promise.all(topics) };
+  });
+
+  // Only a folder on the list, and shown in its parent: nothing is opened or run.
+  trustedHandle('topic-show-folder', (_event, folder: string): void => {
+    SafePath.parse(folder);
+    const known = readTopicList(listFile()).topics.find((t) => sameFolder(t.path, folder));
+    if (known && fs.existsSync(known.path)) shell.showItemInFolder(path.resolve(known.path));
   });
 
   trustedHandle('topic-pick-folder', async (): Promise<TopicPick> => {

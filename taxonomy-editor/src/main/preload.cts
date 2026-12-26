@@ -260,6 +260,8 @@ function buildElectronApi() {
 
   topicForget: (folder: string): Promise<void> =>
     ipcRenderer.invoke('topic-forget', folder),
+  topicShowFolder: (folder: string): Promise<void> =>
+    ipcRenderer.invoke('topic-show-folder', folder),
 
   pickDirectory: (defaultPath?: string): Promise<{ cancelled: boolean; path?: string }> =>
     ipcRenderer.invoke('pick-directory', defaultPath),
