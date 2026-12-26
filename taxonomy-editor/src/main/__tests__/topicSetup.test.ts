@@ -127,6 +127,7 @@ describe('the channels', () => {
 });
 
 describe('whether PowerShell 7 is there (t/3456)', () => {
+  const failed = (code: string): Error => Object.assign(new Error(code), { code });
   const ask = (): unknown => {
     registerTopicSetupHandlers(Promise.resolve(stand));
     return handlers.get('topic-setup-powershell-present')!({});
@@ -135,13 +136,38 @@ describe('whether PowerShell 7 is there (t/3456)', () => {
   it('answers yes where findPwsh finds it, and no where it finds nothing', () => {
     expect(ask()).toBe(findPwsh() !== null);
     const found = vi.spyOn(fs, 'existsSync').mockReturnValue(false);
+    const entry = vi.spyOn(fs, 'lstatSync').mockImplementation(() => { throw failed('ENOENT'); });
     try {
       expect(ask()).toBe(false);
       found.mockReturnValue(true);
       expect(ask()).toBe(true);
     } finally {
       found.mockRestore();
+      entry.mockRestore();
     }
+  });
+
+  // A Store install is an app alias: existsSync denies it, lstat sees it, and following it is refused.
+  const find = (platform: NodeJS.Platform, followed: string): string | null => {
+    const spies = [
+      vi.spyOn(fs, 'existsSync').mockReturnValue(false),
+      vi.spyOn(fs, 'lstatSync').mockReturnValue({} as never),
+      vi.spyOn(fs, 'statSync').mockImplementation(() => { throw failed(followed); }),
+    ];
+    try {
+      return findPwsh({ PATH: path.resolve('WindowsApps') }, platform);
+    } finally {
+      spies.forEach((spy) => spy.mockRestore());
+    }
+  };
+
+  it('finds an app alias that existsSync denies', () => {
+    expect(find('win32', 'EACCES')).toBe(path.join(path.resolve('WindowsApps'), 'pwsh.exe'));
+  });
+
+  it('does not count a link to something that is gone, or look for aliases off Windows', () => {
+    expect(find('win32', 'ENOENT')).toBeNull();
+    expect(find('linux', 'EACCES')).toBeNull();
   });
 });
 

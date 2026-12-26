@@ -65,6 +65,25 @@ export function keysForModels(models: string[], deps: KeyDeps): Keys {
   return { ok: true, env, secrets };
 }
 
+/**
+ * A Microsoft Store install is an app alias, which runs but which `existsSync` denies: following it is refused (EACCES).
+ * So an entry that is there counts, unless it is a link to something that is gone.
+ */
+function isAlias(full: string): boolean {
+  try {
+    fs.lstatSync(full);
+  } catch {
+    return false; /* telemetry — silent by design: nothing is there, and the next folder is tried */
+  }
+  try {
+    fs.statSync(full);
+    return true;
+  } catch (err) {
+    /* telemetry — silent by design: the code is the answer */
+    return !['ENOENT', 'ELOOP'].includes((err as NodeJS.ErrnoException).code ?? '');
+  }
+}
+
 /** PowerShell 7 by absolute path: the usual install folder first, then absolute PATH entries. */
 export function findPwsh(source: Env = process.env, platform: NodeJS.Platform = process.platform): string | null {
   const name = platform === 'win32' ? 'pwsh.exe' : 'pwsh';
@@ -73,7 +92,7 @@ export function findPwsh(source: Env = process.env, platform: NodeJS.Platform = 
   for (const dir of [...installed, ...onPath]) {
     if (!path.isAbsolute(dir)) continue;
     const full = path.join(dir, name);
-    if (fs.existsSync(full)) return full;
+    if (fs.existsSync(full) || (platform === 'win32' && isAlias(full))) return full;
   }
   return null;
 }
