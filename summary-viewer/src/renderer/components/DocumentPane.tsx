@@ -8,6 +8,7 @@ import remarkGfm from 'remark-gfm';
 import { useStore } from '../store/useStore';
 import { buildSearchRegex, type SearchMode } from '../utils/searchRegex';
 import { cosineSimilarity } from '../utils/similarity';
+import { asQuoteList, type VerbatimQuotes } from '../utils/quotes';
 import PdfViewer from './PdfViewer';
 
 /** The snapshot split around the highlighted quote. */
@@ -56,30 +57,73 @@ function normalizedMatch(snapshotText: string, verbatim: string): RenderedConten
   return null;
 }
 
-/** Find the verbatim quote in the snapshot: exact, then with whitespace collapsed, then by its first 80 characters (t/2201). */
-function locateVerbatim(snapshotText: string, verbatim: string | undefined): RenderedContent | null {
-  if (!snapshotText) return null;
-  if (!verbatim) return { before: snapshotText, match: '', after: '' };
+/** The [start, end) range one quote occupies in the snapshot; null when it cannot be found (t/2201's three attempts, per quote). */
+function locateQuoteRange(snapshotText: string, verbatim: string): [number, number] | null {
+  if (!snapshotText || !verbatim) return null;
 
   // Try exact match first
-  let matchIdx = snapshotText.indexOf(verbatim);
+  const exactIdx = snapshotText.indexOf(verbatim);
+  if (exactIdx !== -1) return [exactIdx, exactIdx + verbatim.length];
 
   // Try with normalized whitespace if exact match fails
-  if (matchIdx === -1) {
-    const normalized = normalizedMatch(snapshotText, verbatim);
-    if (normalized) return normalized;
+  const normalized = normalizedMatch(snapshotText, verbatim);
+  if (normalized) return [normalized.before.length, normalized.before.length + normalized.match.length];
 
-    // Try substring match (first 80 chars of verbatim)
-    const snippet = verbatim.slice(0, 80);
-    matchIdx = snapshotText.indexOf(snippet);
-    if (matchIdx !== -1) {
-      return splitAt(snapshotText, matchIdx, matchIdx + verbatim.length);
-    }
+  // Try substring match (first 80 chars of the quote)
+  const snippetIdx = snapshotText.indexOf(verbatim.slice(0, 80));
+  if (snippetIdx !== -1) return [snippetIdx, snippetIdx + verbatim.length];
 
-    return { before: snapshotText, match: '', after: '' };
+  return null;
+}
+
+/** The pane's render of a key point's quote(s): text runs and found quotes, in document order (t/3435). */
+interface QuoteLayout {
+  /** null when there is no snapshot text; text segments render as-is, highlight segments as marks. */
+  segments: Array<{ text: string; highlight: boolean }> | null;
+  /** The normalised non-empty quotes, in stored order. */
+  quotes: string[];
+  /** How many quotes were located in the snapshot, before overlap merging. */
+  foundCount: number;
+  /** The quotes not located in the snapshot, in stored order (Design, p/426#33): the banner shows these. */
+  unfound: string[];
+}
+
+/**
+ * Normalise the stored shape (one quote or a list) and locate every quote in the snapshot (t/3435):
+ * overlapping ranges merge, and an unfindable quote is dropped so it cannot hide the others.
+ */
+function buildQuoteLayout(snapshotText: string, verbatim: VerbatimQuotes): QuoteLayout {
+  const quotes = asQuoteList(verbatim);
+  if (!snapshotText) return { segments: null, quotes, foundCount: 0, unfound: quotes };
+
+  const ranges = quotes.map(q => locateQuoteRange(snapshotText, q));
+  const unfound = quotes.filter((_, i) => ranges[i] === null);
+  const found = ranges.filter((r): r is [number, number] => r !== null);
+  found.sort((a, b) => a[0] - b[0]);
+
+  const merged: Array<[number, number]> = [];
+  for (const [start, end] of found) {
+    const last = merged[merged.length - 1];
+    if (last && start <= last[1]) last[1] = Math.max(last[1], end);
+    else merged.push([start, end]);
   }
 
-  return splitAt(snapshotText, matchIdx, matchIdx + verbatim.length);
+  const segments: Array<{ text: string; highlight: boolean }> = [];
+  if (found.length === 0) {
+    // Nothing located: main's render kept the whole text as "before" plus an empty "after"
+    // (two md elements); keep that shape byte-for-byte — DocumentPane.characterization.test.ts pins it.
+    segments.push({ text: snapshotText, highlight: false });
+    segments.push({ text: '', highlight: false });
+    return { segments, quotes, foundCount: 0, unfound };
+  }
+  let pos = 0;
+  for (const [start, end] of merged) {
+    segments.push({ text: snapshotText.slice(pos, start), highlight: false });
+    segments.push({ text: snapshotText.slice(start, end), highlight: true });
+    pos = end;
+  }
+  segments.push({ text: snapshotText.slice(pos), highlight: false });
+  return { segments, quotes, foundCount: found.length, unfound };
 }
 
 /** The selected document's snapshot text and source, and whether it is a PDF (t/2201). */
@@ -150,12 +194,12 @@ export default function DocumentPane() {
     return () => { cancelled = true; };
   }, [selectedKeyPoint, isPdfSource]);
 
-  // Find and highlight the verbatim quote in the snapshot
-  const renderedContent = useMemo(() => locateVerbatim(snapshotText, keyPointData?.verbatim), [snapshotText, keyPointData]);
+  // Find and highlight the key point's quote(s) in the snapshot (t/3435: one quote or a list)
+  const quoteLayout = useMemo(() => buildQuoteLayout(snapshotText, keyPointData?.verbatim), [snapshotText, keyPointData]);
 
-  // Scroll to highlighted match
+  // Scroll to the first highlighted match
   useEffect(() => {
-    if (!renderedContent?.match) return;
+    if (!quoteLayout.foundCount) return;
     const timer = setTimeout(() => {
       const mark = contentRef.current?.querySelector('.highlight-match');
       if (mark) {
@@ -163,7 +207,7 @@ export default function DocumentPane() {
       }
     }, 100);
     return () => clearTimeout(timer);
-  }, [renderedContent, selectedKeyPoint]);
+  }, [quoteLayout, selectedKeyPoint]);
 
   // ── Search: clear when document changes, or auto-populate from claim/concept click
   const prevDocRef = useRef(selectedKeyPoint?.docId);
@@ -420,7 +464,7 @@ export default function DocumentPane() {
     // Small delay so ReactMarkdown finishes rendering
     const timer = setTimeout(highlightMatches, 50);
     return () => clearTimeout(timer);
-  }, [highlightMatches, renderedContent]);
+  }, [highlightMatches, quoteLayout]);
 
   // ── Search: scroll to current match ───────────────────────────────
   useEffect(() => {
@@ -566,14 +610,14 @@ export default function DocumentPane() {
         />
       </div>
 
-      <ExcerptBanner keyPointData={keyPointData} renderedContent={renderedContent} />
+      <ExcerptBanner keyPointData={keyPointData} quoteLayout={quoteLayout} />
 
       <div
         className="pane-body document-body"
         ref={contentRef}
         onContextMenu={handleContextMenu}
       >
-        <SnapshotView snapshotText={snapshotText} renderedContent={renderedContent} />
+        <SnapshotView snapshotText={snapshotText} segments={quoteLayout.segments} />
 
         <DocContextMenu ctxMenu={ctxMenu} ctxMenuRef={ctxMenuRef} handleCopyFromMenu={handleCopyFromMenu} />
       </div>
@@ -586,7 +630,7 @@ export default function DocumentPane() {
 // ── DocumentPane's render, by part (t/2201: moved out unchanged, no hooks) ──
 
 /** The excerpt fields the pane shows for the selected key point. */
-interface ExcerptData { excerpt_context: string; verbatim?: string }
+interface ExcerptData { excerpt_context: string; verbatim?: string | string[] }
 
 function DocumentEmptyState() {
   return (
@@ -604,6 +648,7 @@ function DocumentEmptyState() {
 }
 
 function PdfDocumentView({ title, keyPointData, pdfData }: { title: string; keyPointData: ExcerptData | null; pdfData: ArrayBuffer }) {
+  const quotes = asQuoteList(keyPointData?.verbatim);
   return (
     <>
       <div className="pane-header">
@@ -613,9 +658,10 @@ function PdfDocumentView({ title, keyPointData, pdfData }: { title: string; keyP
         <div className="excerpt-banner">
           <div className="excerpt-banner-label">Excerpt Context</div>
           <div className="excerpt-banner-context">{keyPointData.excerpt_context}</div>
-          {keyPointData.verbatim && (
-            <div className="excerpt-banner-quote">
-              &ldquo;{keyPointData.verbatim}&rdquo;
+          {quotes.length > 0 && <QuoteStack quotes={quotes} />}
+          {quotes.length > 1 && (
+            <div className="excerpt-pdf-highlight-note">
+              Only the first quote found is highlighted in the PDF.
             </div>
           )}
         </div>
@@ -707,17 +753,15 @@ function DocumentSearchControls({
   );
 }
 
-function ExcerptBanner({ keyPointData, renderedContent }: { keyPointData: ExcerptData | null; renderedContent: RenderedContent | null }) {
+function ExcerptBanner({ keyPointData, quoteLayout }: { keyPointData: ExcerptData | null; quoteLayout: QuoteLayout }) {
   return (
     <>
       {keyPointData && (
         <div className="excerpt-banner">
           <div className="excerpt-banner-label">Excerpt Context</div>
           <div className="excerpt-banner-context">{keyPointData.excerpt_context}</div>
-          {keyPointData.verbatim && !renderedContent?.match && (
-            <div className="excerpt-banner-quote">
-              &ldquo;{keyPointData.verbatim}&rdquo;
-            </div>
+          {quoteLayout.unfound.length > 0 && (
+            <QuoteStack quotes={quoteLayout.unfound} />
           )}
         </div>
       )}
@@ -725,22 +769,37 @@ function ExcerptBanner({ keyPointData, renderedContent }: { keyPointData: Excerp
   );
 }
 
-function SnapshotView({ snapshotText, renderedContent }: { snapshotText: string; renderedContent: RenderedContent | null }) {
+/** t/3435: one blockquote per quote, 8px apart, the stack capped at 30vh and scrolled inside itself (Design, p/426#29). */
+function QuoteStack({ quotes }: { quotes: string[] }) {
+  return (
+    <div className="excerpt-quote-stack" tabIndex={0} role="group" aria-label={`${quotes.length} ${quotes.length === 1 ? 'quote' : 'quotes'}`}>
+      {quotes.map((q, i) => (
+        <blockquote className="excerpt-banner-quote" key={i}>
+          &ldquo;{q}&rdquo;
+        </blockquote>
+      ))}
+    </div>
+  );
+}
+
+function SnapshotView({ snapshotText, segments }: { snapshotText: string; segments: Array<{ text: string; highlight: boolean }> | null }) {
   return (
     <>
         {!snapshotText && (
           <div className="empty-state">No snapshot available for this source</div>
         )}
 
-        {renderedContent && (
+        {segments && (
           <div className="snapshot-text">
-            <ReactMarkdown remarkPlugins={[remarkGfm]}>{renderedContent.before}</ReactMarkdown>
-            {renderedContent.match && (
-              <mark className="highlight-match">
-                <ReactMarkdown remarkPlugins={[remarkGfm]}>{renderedContent.match}</ReactMarkdown>
-              </mark>
+            {segments.map((seg, i) =>
+              seg.highlight ? (
+                <mark key={i} className="highlight-match">
+                  <ReactMarkdown remarkPlugins={[remarkGfm]}>{seg.text}</ReactMarkdown>
+                </mark>
+              ) : (
+                <ReactMarkdown key={i} remarkPlugins={[remarkGfm]}>{seg.text}</ReactMarkdown>
+              )
             )}
-            <ReactMarkdown remarkPlugins={[remarkGfm]}>{renderedContent.after}</ReactMarkdown>
           </div>
         )}
     </>
