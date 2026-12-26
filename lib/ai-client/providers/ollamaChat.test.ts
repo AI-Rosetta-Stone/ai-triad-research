@@ -282,6 +282,18 @@ describe('a reply that never ends (t/3445)', () => {
   it('stops an endless line', () => stopsAtTheCap('x'.repeat(chunk)));
   it('stops endless lines', () => stopsAtTheCap(`${JSON.stringify({ message: { content: 'x'.repeat(chunk) } })}\n`));
   it('stops an endless error body', () => stopsAtTheCap('x'.repeat(chunk), 500));
+
+  it('stops an endless reply on the /v1 path too (t/3452)', async () => {
+    const big = endless('x'.repeat(chunk));
+    const fetchFn = (async (url: string, init?: RequestInit) =>
+      url.endsWith('/api/chat') ? new Response('404 page not found', { status: 404 }) : big.fetchFn(url, init)) as unknown as FetchFn;
+    const attempts = vi.fn(() => call(fetchFn, { timeoutMs: 30_000 }));
+    const error = await failure(withRetry(attempts, CLI_RETRY_CONFIG, 'x'));
+    expect(error.problem).toMatch(/more than 32 MB/);
+    expect(attempts).toHaveBeenCalledTimes(1);
+    expect(big.cancelled()).toBe(true);
+    expect(big.read()).toBeLessThan(OLLAMA_MAX_REPLY_BYTES + 3 * chunk);
+  });
 });
 
 describe('follow-ups (t/3432#13)', () => {

@@ -11,7 +11,7 @@ import { getGlobalRecorder } from '../../flight-recorder/index.js';
 import { OLLAMA_DEFAULT_BASE_URL, normalizeOllamaBaseUrl } from '../ollamaUrl.js';
 import { getDynamicModels, type DynamicModelEntry } from '../registry.js';
 import { generateViaOllamaChat, resetOllamaChatMemo } from './ollamaChat.js';
-import { PROMPT_TOO_LONG, REFUSED_THINKING, cannotThink, refuseRuntimeLimit, refuseThinkingOnly, refuseTooLong, rememberCannotThink, warnOllama } from './ollamaShared.js';
+import { capReply, PROMPT_TOO_LONG, REFUSED_THINKING, cannotThink, refuseRuntimeLimit, refuseThinkingOnly, refuseTooLong, rememberCannotThink, warnOllama } from './ollamaShared.js';
 
 export { OLLAMA_DEFAULT_BASE_URL, normalizeOllamaBaseUrl };
 /** Alias of OLLAMA_DEFAULT_BASE_URL, kept for existing importers. */
@@ -64,7 +64,8 @@ type OllamaReply = Awaited<ReturnType<typeof fetchWithDiagnostics>>;
 
 /** POST the chat request with `reasoning_effort`, once more without it if the model says it can't think. */
 async function postChat(fetchFn: FetchFn, base: string, reqBody: Record<string, unknown> & { model: string }, timeoutMs: number, signal: AbortSignal | undefined): Promise<OllamaReply> {
-  const post = (body: Record<string, unknown>): Promise<OllamaReply> => fetchWithDiagnostics(fetchFn, `${base}/v1/chat/completions`, {
+  const capped: FetchFn = async (url, init) => capReply(await fetchFn(url, init));
+  const post = (body: Record<string, unknown>): Promise<OllamaReply> => fetchWithDiagnostics(capped, `${base}/v1/chat/completions`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
