@@ -288,7 +288,7 @@ export const api: AppAPI = {
       );
     });
   },
-  generateTextWithSearch: (prompt, model) => window.electronAPI.generateTextWithSearch(prompt, model),
+  generateTextWithSearch: (prompt, model, searchQuery) => window.electronAPI.generateTextWithSearch(prompt, model, searchQuery),
   startChatStream: (sys, msgs, model, temp, urlContext) => window.electronAPI.startChatStream(sys, msgs, model, temp, urlContext),
   onChatStreamChunk: (cb) => window.electronAPI.onChatStreamChunk(cb),
   onChatStreamDone: (cb) => window.electronAPI.onChatStreamDone(cb),

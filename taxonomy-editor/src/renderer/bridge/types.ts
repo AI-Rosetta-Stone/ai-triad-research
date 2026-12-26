@@ -595,7 +595,8 @@ export interface AppAPI {
    *  forensics-only. Reading it here would lapse its no-consumer exemption. So a run marked
    *  'tracked' on this field is failover-tracked, NOT identity-verified (TL review, #3061). */
   generateText: (prompt: string, model?: string, timeoutMs?: number, temperature?: number, opts?: GenerateTextOptions) => Promise<{ text: string; stopReason?: StopReason; tokenUsage?: { inputTokens: number; outputTokens: number; totalTokens: number }; diagnostics?: ProviderCallDiagnostics; servedModel?: string }>;
-  generateTextWithSearch: (prompt: string, model?: string) => Promise<{
+  /** `searchQuery` is what a separate search engine is asked, when the prompt is longer than what it should search for (t/3523). */
+  generateTextWithSearch: (prompt: string, model?: string, searchQuery?: string) => Promise<{
     text: string;
     searchQueries?: string[];
     citations?: GroundingCitation[];

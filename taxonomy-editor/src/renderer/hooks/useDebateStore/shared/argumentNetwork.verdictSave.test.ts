@@ -28,6 +28,7 @@ vi.mock('../../../lib/flightRecorderInit', () => ({ triggerManualDump: vi.fn() }
 
 const { extractClaimsAndUpdateAN } = await import('./argumentNetwork');
 const { sameDebateOnly } = await import('./sameDebate');
+const { patchAnNode } = await import('./anNodePatch');
 
 const CLAIM = 'Open weights models accelerate beneficial innovation across industry';
 const STATEMENT = `${CLAIM} and science quickly`;
@@ -165,5 +166,20 @@ describe('the reader opens another debate while the step runs (t/3420)', () => {
     s.state.activeDebate = first; // the reader is back
     expect(first.argument_network.nodes).toEqual([older]);
     expect(s.state.saveDebate).not.toHaveBeenCalled();
+  });
+});
+
+describe('a claim number that now holds another claim (t/3523)', () => {
+  it('leaves that claim as it was', () => {
+    const state: Record<string, any> = { activeDebate: { id: 'deb-1', argument_network: { nodes: [{ id: 'AN-1', text: 'a newer claim' }], edges: [] } } };
+    patchAnNode(() => state, (p) => Object.assign(state, p), { id: 'AN-1', text: 'the claim that was checked' }, { verification_status: 'disputed' });
+    expect(state.activeDebate.argument_network.nodes).toEqual([{ id: 'AN-1', text: 'a newer claim' }]);
+  });
+});
+
+describe('the automatic check asks the search engine for the claim (t/3523)', () => {
+  it('passes the claim text as the search query', async () => {
+    await savedClaim();
+    expect(h.api.generateTextWithSearch).toHaveBeenCalledWith(expect.stringContaining(CLAIM), 'test-model', CLAIM);
   });
 });

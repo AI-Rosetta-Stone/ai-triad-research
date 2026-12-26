@@ -456,7 +456,7 @@ export type { SharedGroundingCitation as GroundingCitation };
 export type { GroundingSegment } from '../../../../lib/ai-client/providers/gemini-search.js';
 
 export async function generateTextWithSearch(
-  prompt: string, model?: string, explicitApiKey?: string | string[],
+  prompt: string, model?: string, explicitApiKey?: string | string[], searchQuery?: string,
 ): Promise<SearchResult> {
   const resolved = model || DEFAULT_MODEL;
   const generatePlain = (p: string) => generateText(p, resolved, undefined, undefined, explicitApiKey);
@@ -470,7 +470,7 @@ export async function generateTextWithSearch(
     const configuredTavilyKey = await getApiKey('tavily');
     const anonymous = isAnonymousUser();
     const tavilyKey = anonymous ? null : configuredTavilyKey;
-    if (tavilyKey) return generateWithTavilySearch(prompt, resolved, tavilyKey, generatePlain);
+    if (tavilyKey) return generateWithTavilySearch(prompt, resolved, tavilyKey, generatePlain, searchQuery);
     // t/3176 (Fallback-Path Logging): no Tavily key → search is silently omitted and we degrade to
     // plain generation. WARN so a missing-key regression (answers ungrounded) is visible, not silent.
     log.api.warn({ model: resolved, backend, anonymous }, anonymous && configuredTavilyKey
@@ -512,7 +512,7 @@ export async function generateTextWithSearch(
   ).then(
     (result): SearchResult => ({ ...result, grounding: 'google' }),
     (err: unknown) => {
-      if (err instanceof GroundingQuotaError) return degradeGroundedSearch(err, prompt, resolved, generatePlain);
+      if (err instanceof GroundingQuotaError) return degradeGroundedSearch(err, prompt, resolved, generatePlain, searchQuery);
       throw err;
     },
   );
@@ -588,6 +588,7 @@ export async function generateTextWithSearchByUsage(
   values: Record<string, string>,
   overrides?: Partial<UsageConfig>,
   explicitApiKey?: string | string[],
+  searchQuery?: string,
 ): Promise<SearchResult> {
   const repoRoot = getProjectRoot();
   const config = getUsage(usageId, repoRoot);
@@ -607,7 +608,7 @@ export async function generateTextWithSearchByUsage(
   // .then(onFulfilled, onRejected) settle-side-effect pattern as generateTextByUsage (no double-record).
   // t/4088: derive model/backend/keySource up-front; generateTextWithSearch doesn't expose chain links.
   if (!isAICallLogEnabled()) {
-    return generateTextWithSearch(prompt, merged.model, explicitApiKey);
+    return generateTextWithSearch(prompt, merged.model, explicitApiKey, searchQuery);
   }
   const searchModel = merged.model ?? DEFAULT_MODEL;
   const searchBackend = resolveBackend(searchModel, getModelRegistry());
@@ -616,7 +617,7 @@ export async function generateTextWithSearchByUsage(
     ? classifyKeySource(normalizedSearchKeys[0] ?? '', searchBackend)
     : await getApiKeySource(searchBackend);
   const logCtx = { scenario: usageId, promptId: usageId, promptStart: prompt, model: searchModel, backend: searchBackend, keySource: searchKeySource };
-  return await generateTextWithSearch(prompt, merged.model, explicitApiKey).then(
+  return await generateTextWithSearch(prompt, merged.model, explicitApiKey, searchQuery).then(
     (result) => { writeAICallLogEntry({ ...logCtx, retryCount: 0, status: '200' }); return result; },
     (err: unknown) => { writeAICallLogEntry({ ...logCtx, retryCount: 0, status: deriveCallLogStatus(err) }); throw err; },
   );

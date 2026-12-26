@@ -884,7 +884,7 @@ async function searchInlineFactCheckEvidence(
   let webGrounding: SearchGrounding | undefined;
   // Pass 1: web search for evidence (same as manual path)
   try {
-    const searchResult = await debateGenerateTextWithSearch('fact check (web search)', factCheckSearchPrompt(pNode.text, storeTopic().domainPhrase), fcModel);
+    const searchResult = await debateGenerateTextWithSearch('fact check (web search)', factCheckSearchPrompt(pNode.text, storeTopic().domainPhrase), fcModel, pNode.text);
     webContext = searchResult.text;
     webQueries = searchResult.searchQueries || [];
     webCitations = searchResult.citations || [];

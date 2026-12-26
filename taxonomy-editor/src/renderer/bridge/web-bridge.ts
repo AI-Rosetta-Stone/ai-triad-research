@@ -822,9 +822,10 @@ const rawApi: AppAPI = {
     // the request; the server also aborts the provider call on client disconnect (t/2510).
     return pacedAi(isAnonymous, () => post('/api/ai/generate', body, { signal: opts?.signal }, { 'x-request-id': requestId }), opts?.signal); // t/972: an anonymous run is paced under the per-user RPM
   },
-  generateTextWithSearch: (prompt, model) => {
+  generateTextWithSearch: (prompt, model, searchQuery) => {
     const requestId = crypto.randomUUID();
     const body: Record<string, unknown> = { prompt, model, search: true };
+    if (searchQuery) body.searchQuery = searchQuery;
     const byokKey = sessionStorage.getItem('byok-api-key');
     if (byokKey) body.apiKey = byokKey;
     if (_activeDebateId) body.debateId = _activeDebateId;

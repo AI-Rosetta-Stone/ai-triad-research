@@ -72,3 +72,13 @@ describe('non-Gemini search path: Tavily is for signed-in callers only (t/1177)'
     expect(apiWarn.mock.calls.some(c => /no Tavily key — falling back/.test(String(c[1])))).toBe(true);
   });
 });
+
+describe('the caller\'s search query (t/3523)', () => {
+  it('replaces the prompt in the Tavily query, and is not sent for an anonymous caller', async () => {
+    await runWithUser(user(false), () => generateTextWithSearch('a long request', NON_GEMINI, 'key', 'the claim'));
+    expect(mockTavily.mock.calls[0]?.[0]).toBe('the claim');
+    mockTavily.mockClear();
+    await runWithUser(user(true), () => generateTextWithSearch('a long request', NON_GEMINI, 'key', 'the claim'));
+    expect(mockTavily).not.toHaveBeenCalled();
+  });
+});

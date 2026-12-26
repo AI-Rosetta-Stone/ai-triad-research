@@ -421,9 +421,9 @@ export function registerAiHandlers(): void {
     return fullText;
   });
 
-  trustedHandle('generate-text-with-search', async (_event, prompt: string, model?: string) => {
+  trustedHandle('generate-text-with-search', async (_event, prompt: string, model?: string, searchQuery?: unknown) => {
     try {
-      return await generateTextWithSearch(prompt, model);
+      return await generateTextWithSearch(prompt, model, typeof searchQuery === 'string' ? searchQuery : undefined);
     } catch (err) {
       const problem = err instanceof ActionableError ? err.problem : (err instanceof Error ? err.message : String(err));
       getGlobalRecorder()?.record({
