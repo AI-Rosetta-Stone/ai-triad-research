@@ -9,6 +9,8 @@ import { planStagePrompt, draftStagePrompt } from './turn-pipeline.js';
 import { planOpeningStagePrompt, draftOpeningStagePrompt } from './opening.js';
 import { planStageEnvelope, draftStageEnvelope } from '../envelopes.js';
 import { stageInput, openingInput } from '../promptParity/scenario.js';
+import { buildRepairBlock } from '../turnPipeline/microFix.js';
+import { BUILTIN_AI_CONTEXT } from '../../topic/browser.js';
 
 const AUDIENCES = ['general_public', 'policymakers', 'technical_researchers', 'industry_leaders', 'academic_community'] as const;
 const text = (p: unknown) => JSON.stringify(p);
@@ -44,5 +46,14 @@ describe('a move that sets its own form', () => {
     expect(statementParagraphs(compress as never)).toBe(STATEMENT_PARAGRAPHS);
     expect(capsLength(challenge as never)).toBe(true);
     expect(capsLength({ ...compress, isTargeted: false } as never)).toBe(true);
+  });
+});
+
+// t/3502: the retry for a one-block draft leaves the count to the draft prompt, so it can't contradict the cap.
+describe('the one-paragraph retry', () => {
+  it('names no paragraph count of its own', () => {
+    const block = buildRepairBlock(['Statement is a single paragraph; split into paragraphs'], BUILTIN_AI_CONTEXT);
+    expect(block).toContain("as many as your task's paragraph rules ask for");
+    expect(block).not.toMatch(/\d\s*(-|to)\s*\d+ (separate )?paragraphs/);
   });
 });
