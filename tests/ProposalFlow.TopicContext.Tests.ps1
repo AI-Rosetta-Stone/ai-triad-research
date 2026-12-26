@@ -7,7 +7,7 @@
 <#
 .SYNOPSIS
     Approving a proposal, and the commands that follow it (Find-PolicyAction, Invoke-AttributeExtraction, Invoke-EdgeDiscovery, Export-AggregatedCruxes), take their
-    camps from the active topic; Invoke-AITDebate refuses a topic it cannot serve.
+    camps from the active topic.
 .DESCRIPTION
     Every case runs twice on the same small world: under the built-in AI topic, and under fixture pack-a (tidal-power), whose Steward camp keeps its taxonomy in
     steward-camp.json. The model and the embeddings are stubs. The AI cases passed on the code before t/2798 slice 3.
@@ -188,7 +188,7 @@ Describe 'approving a proposal and what follows it, on <Topic> (t/2798 slice 3)'
     }
 }
 
-Describe 'Invoke-AITDebate serves the built-in AI topic only, until t/2742 (t/2798 slice 3)' -Tag 'unit' {
+Describe 'Invoke-AITDebate runs on the open topic (t/2798 slice 3, t/3450)' -Tag 'unit' {
     AfterEach {
         $env:AI_TRIAD_DATA_ROOT = $script:IsoRoot
         $env:AI_TRIAD_SOURCES_ROOT = Join-Path $script:IsoRoot 'sources'
@@ -197,14 +197,36 @@ Describe 'Invoke-AITDebate serves the built-in AI topic only, until t/2742 (t/27
         script:Enter-World
         { Invoke-AITDebate -Topic 'T' -Debaters 'Skeptic' } | Should -Throw 'At least 2 debaters are required*'
     }
-    It 'refuses another topic, naming itself and the topic, before it writes anything' {
+    It 'takes another topic''s camps as debaters (t/3450)' {
         script:Enter-World -Pack
+        { Invoke-AITDebate -Topic 'T' -Debaters 'builder' } | Should -Throw 'At least 2 debaters are required*'
+    }
+    It 'says which camps have no debater voice, before it writes anything (t/3450)' {
+        script:Enter-World -Pack
+        Remove-Item -LiteralPath (Join-Path $script:Root 'personas' 'steward.soul.json') -ErrorAction SilentlyContinue
         $out = Join-Path $script:Root 'debate-out'
-        # One debater, so that a build without the refusal stops at the next check and never starts a debate.
-        $e = { Invoke-AITDebate -Topic 'T' -Debaters 'Skeptic' -OutputDirectory $out } | Should -Throw -PassThru
-        $e.Exception.Message | Should -BeLike '*Invoke-AITDebate*'
-        $e.Exception.Message | Should -BeLike "*'tidal-power'*"
+        $e = { Invoke-AITDebate -Topic 'T' -OutputDirectory $out } | Should -Throw -PassThru
+        $e.Exception.Message | Should -BeLike '*no debater voice yet for:*steward*'
         Test-Path -LiteralPath $out | Should -BeFalse
+    }
+    It 'sends the engine the topic''s camps, all of them by default, and the topic''s folder (t/3450)' {
+        script:Enter-World -Pack
+        $personas = Join-Path $script:Root 'personas'
+        $null = New-Item -ItemType Directory -Path $personas -Force
+        foreach ($camp in 'builder', 'steward', 'witness') { Set-Content -LiteralPath (Join-Path $personas "$camp.soul.json") -Value '{}' }
+        $seen = Join-Path $script:Root 'seen.json'
+        $stub = Join-Path $script:Root 'stub.ps1'
+        Set-Content -LiteralPath $stub -Value @"
+`$config = Get-Content -Raw -LiteralPath `$args[1] | ConvertFrom-Json
+@{ povers = `$config.activePovers; out = `$config.outputDir; root = `$env:AI_TRIAD_DATA_ROOT } | ConvertTo-Json | Set-Content -LiteralPath '$seen'
+'{"success":true,"debateId":"i","name":"n","slug":"s","topic":"T","stats":{"rounds":0,"entries":0,"apiCalls":0,"totalTimeMs":1,"claimsAccepted":0,"claimsRejected":0},"files":{"debate":"d","transcript":"t","diagnostics":"g","harvest":"h","markdown":"m"}}'
+"@
+        $env:AITRIAD_DEBATE_CLI_OVERRIDE = $stub
+        try { $null = Invoke-AITDebate -Topic 'T' 6>$null } finally { Remove-Item env:AITRIAD_DEBATE_CLI_OVERRIDE }
+        $got = Get-Content -Raw -LiteralPath $seen | ConvertFrom-Json
+        @($got.povers) | Should -Be @('builder', 'steward', 'witness')
+        $got.root | Should -Be $script:Root
+        $got.out | Should -BeLike "$($script:Root)*cli-runs"
     }
     It '<Name> refuses a topic.json that cannot be read, instead of taking it for the AI topic' -ForEach @(
         @{ Name = 'Invoke-AITDebate'; Run = { Invoke-AITDebate -Topic 'T' -Debaters 'Skeptic' } }
