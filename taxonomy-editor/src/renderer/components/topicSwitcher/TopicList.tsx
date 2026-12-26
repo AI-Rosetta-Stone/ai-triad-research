@@ -4,7 +4,7 @@
 // t/3371 (docs/ux/new-topic-flow.md 7): the topics opened on this computer. Shown under the location bar's chip, and on the page a
 // topic that cannot be loaded shows, so it needs no topic context. The main process asks before a restart that would lose work (t/3365).
 
-import { useCallback, useEffect, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { api } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import type { TopicListAnswer } from '../../bridge/topicSwitchTypes';
@@ -79,7 +79,15 @@ function TopicRow({ topic, disabled, onChoose, onForget, onShowFolder }: RowProp
   );
 }
 
-export function TopicList({ onDone }: { /** The open topic was chosen: there is nothing to do. */ onDone?: () => void }) {
+interface ListProps {
+  /** The open topic was chosen: there is nothing to do. */
+  onDone?: () => void;
+  /** The popover takes the keyboard (spec 7); the list on the error page does not. */
+  takeFocus?: boolean;
+}
+
+export function TopicList({ onDone, takeFocus }: ListProps) {
+  const menu = useRef<HTMLDivElement>(null);
   const [list, setList] = useState<TopicListAnswer | null>(null);
   const [status, setStatus] = useState<Status>({ kind: 'idle' });
 
@@ -93,6 +101,11 @@ export function TopicList({ onDone }: { /** The open topic was chosen: there is 
     }
   }, [fail]);
   useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    if (!takeFocus || !list) return;
+    const open = menu.current?.querySelector<HTMLElement>('[aria-checked="true"]');
+    (open ?? menu.current?.querySelector<HTMLElement>('[role^="menuitem"]'))?.focus({ preventScroll: true });
+  }, [takeFocus, list]);
 
   const switchTo = async (path: string, name: string) => {
     setStatus({ kind: 'opening', name });
@@ -136,15 +149,17 @@ export function TopicList({ onDone }: { /** The open topic was chosen: there is 
   };
 
   const disabled = list?.disabled != null;
+  // A second click while one switch is under way would ask the restart question twice (Tech Lead, p/10#2230).
+  const busy = status.kind === 'opening';
   return (
     <div className="topic-list">
       {list?.disabled && <p className="topic-list-note">{list.disabled}</p>}
-      <div role="menu" aria-label="Topics on this computer" onKeyDown={moveFocus}>
+      <div ref={menu} role="menu" aria-label="Topics on this computer" onKeyDown={moveFocus}>
         <p className="topic-list-title" aria-hidden="true">Topics on this computer</p>
         {list?.topics.map(t => (
-          <TopicRow key={t.path} topic={t} disabled={disabled} onChoose={() => { if (t.open) onDone?.(); else void switchTo(t.path, t.name); }} onForget={() => void forget(t.path)} onShowFolder={() => void showFolder(t.path)} />
+          <TopicRow key={t.path} topic={t} disabled={disabled} onChoose={() => { if (t.open) onDone?.(); else if (!busy) void switchTo(t.path, t.name); }} onForget={() => void forget(t.path)} onShowFolder={() => void showFolder(t.path)} />
         ))}
-        <button type="button" role="menuitem" className="topic-list-open" aria-disabled={disabled} onClick={disabled ? undefined : () => void openFolder()}>Open a topic folder…</button>
+        <button type="button" role="menuitem" className="topic-list-open" aria-disabled={disabled} onClick={disabled || busy ? undefined : () => void openFolder()}>Open a topic folder…</button>
       </div>
       {status.kind === 'problem' && <p className="topic-list-problem" role="alert">{status.text}</p>}
       {status.kind === 'opening' && <p className="topic-list-note" role="status">Opening {status.name}…</p>}

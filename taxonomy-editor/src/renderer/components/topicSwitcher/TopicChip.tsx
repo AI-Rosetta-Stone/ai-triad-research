@@ -60,7 +60,7 @@ export function TopicChip({ fallbackName }: { fallbackName: string }) {
         {topic.settingUp && <span className="topic-row-tag">Setting up</span>}
         <span aria-hidden="true">▾</span>
       </button>
-      {open && <div className="topic-popover"><TopicList onDone={close} /></div>}
+      {open && <div className="topic-popover"><TopicList onDone={close} takeFocus /></div>}
     </span>
   );
 }

@@ -36,6 +36,16 @@ describe('TopicList', () => {
     expect(screen.getByRole('status').textContent).toBe('Opening Water…');
   });
 
+  it('takes no second choice while one topic is opening', async () => {
+    bridge.topicSwitch.mockReturnValue(new Promise(() => {}));
+    render(<TopicList />);
+    fireEvent.click(await row('Water'));
+    fireEvent.click(await row('Water'));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Open a topic folder…' }));
+    expect(bridge.topicSwitch).toHaveBeenCalledTimes(1);
+    expect(bridge.topicPickFolder).not.toHaveBeenCalled();
+  });
+
   it('does not switch to a folder that has gone, but lets it be removed', async () => {
     render(<TopicList />);
     fireEvent.click(await row('Gone'));
@@ -92,6 +102,14 @@ describe('TopicChip', () => {
     expect(document.activeElement).toBe(chip);
   });
 
+  it('puts the keyboard on the open topic, so the arrows move', async () => {
+    render(<TopicChip fallbackName="AI policy" />);
+    fireEvent.click(await screen.findByRole('button', { name: /Switch topic/ }));
+    await waitFor(async () => expect(document.activeElement).toBe(await row('Zoning')));
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' });
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('More actions for Zoning');
+  });
+
   it('marks a topic that is still being set up', async () => {
     bridge.topicList.mockResolvedValue({ disabled: null, topics: [{ ...HERE, state: 'setup', step: 2 }] });
     render(<TopicChip fallbackName="AI policy" />);
@@ -102,7 +120,9 @@ describe('TopicChip', () => {
 describe('a topic that cannot be loaded', () => {
   it('still offers the other topics (Quality, p/57#1364)', async () => {
     render(<TopicLoadError error="load" detail="topic.json is not valid." restart />);
-    fireEvent.click(await row('Water'));
+    const water = await row('Water');
+    expect(document.activeElement?.getAttribute('role')).not.toBe('menuitemradio');
+    fireEvent.click(water);
     await waitFor(() => expect(bridge.topicSwitch).toHaveBeenCalledWith(OTHER.path));
   });
 });

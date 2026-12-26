@@ -92,6 +92,13 @@
 
 .topic-list [aria-disabled='true'] {
   cursor: default;
+}
+
+/* The tag keeps its full colour: it says why the row is off. */
+.topic-list-open[aria-disabled='true'],
+.topic-list [aria-disabled='true'] strong,
+.topic-list [aria-disabled='true'] .topic-row-description,
+.topic-list [aria-disabled='true'] .topic-row-path {
   opacity: 0.6;
 }
 
@@ -148,6 +155,6 @@
   }
 
   .topic-chip-name {
-    max-width: 10ch;
+    max-width: 8ch;
   }
 }
