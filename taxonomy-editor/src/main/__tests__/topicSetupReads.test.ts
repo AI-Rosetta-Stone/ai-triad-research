@@ -14,7 +14,7 @@ const fixture = path.resolve(__dirname, '../../../../lib/topic/__fixtures__/two-
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'topic-reads-'));
 const tfs = guardedFs(root);
 const pack = path.join(root, 'pack');
-const manifest = JSON.parse(fs.readFileSync(path.join(fixture, 'topic.json'), 'utf8')) as { topic: { taxonomyDir: string }; camps: { key: string }[] };
+const manifest = JSON.parse(fs.readFileSync(path.join(fixture, 'topic.json'), 'utf8')) as { topic: { taxonomyDir: string }; camps: { key: string; label: string; persona?: string }[] };
 const reads = createSetupReads(() => pack);
 
 const write = (file: string, value: unknown) => {
@@ -48,6 +48,14 @@ describe('the step 4 and 5 reads', () => {
     expect(read).toMatchObject({ state: 'ok' });
     if (read.state !== 'ok') return;
     expect(read.voices.map((v) => v.camp)).toEqual(manifest.camps.map((c) => c.key));
+  });
+
+  it('name the camp, not its key, when a voice cannot be read', async () => {
+    const camp = manifest.camps[manifest.camps.length - 1];
+    const file = camp.persona ?? `personas/${camp.key}.soul.json`;
+    write(file, '{');
+    expect(await reads.readVoices()).toEqual({ state: 'invalid', problem: `The voice for ${camp.label} could not be read.` });
+    tfs.rmSync(path.join(pack, file));
   });
 
   it('give the newest voice check only, and say a broken one cannot be read', async () => {

@@ -107,7 +107,8 @@ export function createSetupReads(pack: () => string | null) {
       const voices: Extract<TopicVoicesRead, { state: 'ok' }>['voices'] = [];
       for (const camp of topic.value.camps) {
         const read = readJson(folder, camp.persona ?? `personas/${camp.key}.soul.json`, voiceFile, `${camp.key} voice`);
-        if (read.state === 'invalid') return read;
+        // The person knows the camp by its name; the log line above keeps the key.
+        if (read.state === 'invalid') return { state: 'invalid', problem: `The voice for ${camp.label} could not be read.` };
         voices.push({ camp: camp.key, persona: read.state === 'ok' ? read.value : null });
       }
       return { state: 'ok', voices };
