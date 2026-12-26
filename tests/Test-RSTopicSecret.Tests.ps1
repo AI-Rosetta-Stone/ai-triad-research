@@ -112,10 +112,14 @@ Describe 'Test-RSTopicSecret (t/3205)' -Tag 'topic','security' {
         foreach ($name in 'writes.jsonl', 'run.log', 'notes.rst', 'node_modules/kept.js') {
             $key | Set-Content -LiteralPath (Join-Path $root $name)
         }
-        [System.IO.File]::WriteAllText((Join-Path $root 'large.jsonl'), ('a' * (10MB + 1)))
+        $stream = [System.IO.File]::Create((Join-Path $root 'large.jsonl'))
+        try { $stream.SetLength(100MB + 1) } finally { $stream.Dispose() }
+        # Over 10 MB is read, not refused: saved debates are often that big.
+        [System.IO.File]::WriteAllText((Join-Path $root 'debate.json'), (("a line of debate
+" * 700000) + $key))
         $r = Test-RSTopicSecret -Path $root -WarningAction SilentlyContinue
         $r.Passed | Should -BeFalse
-        @($r.Findings.Path | Sort-Object) | Should -Be @('large.jsonl', 'node_modules/kept.js:1', 'notes.rst:1', 'run.log:1', 'writes.jsonl:1')
+        @($r.Findings.Path | Sort-Object) | Should -Be @('debate.json:700001', 'large.jsonl', 'node_modules/kept.js:1', 'notes.rst:1', 'run.log:1', 'writes.jsonl:1')
         @($r.Findings | Where-Object Path -EQ 'large.jsonl').Code | Should -Be 'secret_scan_file_too_large'
     }
 

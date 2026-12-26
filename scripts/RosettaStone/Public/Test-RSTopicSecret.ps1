@@ -8,7 +8,7 @@ function Test-RSTopicSecret {
     .DESCRIPTION
         Reports the file and line of each suspected secret, never the matched value. A non-empty finding
         list means the pack must not be pushed. Every file is scanned except .git contents and known binary
-        types (documents, images, archives, media, fonts, executables). Files over 10 MB and unreadable
+        types (documents, images, archives, media, fonts, executables). Files over 100 MB and unreadable
         files are findings rather than silent passes.
     .PARAMETER Path
         Pack folder to scan. Defaults to the session topic's PackRoot.

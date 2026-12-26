@@ -103,7 +103,7 @@ function Invoke-TopicSecretRipgrep {
             @{ Code = 'secret_assignment'; Pattern = '(?i)["'']?(?:api[_-]?key|secret[_-]?(?:key|token)?|access[_-]?token|auth[_-]?token|password|passwd|pwd|client[_-]?secret)["'']?\s*(?:=|:)\s*(?:''([^'']+)''|"([^"]+)"|([^\s#;,}]+))'; Message = 'Hard-coded credential assignment found; remove it and rotate the credential if it is real.' }
         )
         foreach ($pattern in $patterns) {
-            $lines = & $RgPath '--no-config' '--text' '--json' '--no-ignore' '--hidden' '--max-filesize' '10M' '-g' '!**/.git/**' '-e' $pattern.Pattern $Root 2>$null
+            $lines = & $RgPath '--no-config' '--text' '--json' '--no-ignore' '--hidden' '--max-filesize' '100M' '-g' '!**/.git/**' '-e' $pattern.Pattern $Root 2>$null
             if ($LASTEXITCODE -gt 1) { throw 'ripgrep failed to complete the secret scan' }
             foreach ($line in @($lines)) {
                 if (-not $line) { continue }
@@ -122,6 +122,9 @@ function Invoke-TopicSecretRipgrep {
             }
         }
 }
+
+# The largest file the scan reads: GitHub refuses a bigger one. Saved debates are often over 10 MB.
+$script:TopicSecretScanLimit = 100MB
 
 function Find-TopicSecret {
     [CmdletBinding()]
@@ -154,12 +157,12 @@ function Find-TopicSecret {
     $rg = @(Get-Command rg -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1)
     if ($wanted.Count -eq 0 -and $rg.Count -gt 0) {
         try {
-            $smallFiles = @($files | Where-Object { $_.Length -le 10MB })
+            $smallFiles = @($files | Where-Object { $_.Length -le $script:TopicSecretScanLimit })
             if ($smallFiles.Count -gt 0) { Invoke-TopicSecretRipgrep -Root $Root -RgPath $rg[0].Source -Files $smallFiles }
-            $largeFiles = @($files | Where-Object { $_.Length -gt 10MB })
+            $largeFiles = @($files | Where-Object { $_.Length -gt $script:TopicSecretScanLimit })
             foreach ($file in $largeFiles) {
                 $relative = $file.FullName.Substring($Root.Length).TrimStart([char]92, [char]47) -replace '[\\]', '/'
-                New-TopicSecretFinding -RelativePath $relative -Line 0 -Code 'secret_scan_file_too_large' -Message 'Text file exceeds the 10 MB secret-scan limit; split it or scan it explicitly before pushing.'
+                New-TopicSecretFinding -RelativePath $relative -Line 0 -Code 'secret_scan_file_too_large' -Message 'Text file exceeds the 100 MB secret-scan limit; split it or scan it explicitly before pushing.'
             }
             return
         }
@@ -169,8 +172,8 @@ function Find-TopicSecret {
     foreach ($file in $files) {
         $relative = $file.FullName.Substring($Root.Length).TrimStart([char]92, [char]47) -replace '[\\]', '/'
         if ($wanted.Count -gt 0 -and -not $wanted.Contains($relative)) { continue }
-        if ($file.Length -gt 10MB) {
-            New-TopicSecretFinding -RelativePath $relative -Line 0 -Code 'secret_scan_file_too_large' -Message 'Text file exceeds the 10 MB secret-scan limit; split it or scan it explicitly before pushing.'
+        if ($file.Length -gt $script:TopicSecretScanLimit) {
+            New-TopicSecretFinding -RelativePath $relative -Line 0 -Code 'secret_scan_file_too_large' -Message 'Text file exceeds the 100 MB secret-scan limit; split it or scan it explicitly before pushing.'
             continue
         }
         try {

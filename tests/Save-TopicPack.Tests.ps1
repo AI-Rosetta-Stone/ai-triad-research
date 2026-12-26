@@ -88,6 +88,31 @@ Describe 'Save-TopicPack (t/3520)' -Tag 'topic' {
         git -C $root rev-parse HEAD | Should -Be $head
     }
 
+    It 'saves an 11 MB debate, leaves one with a key out, and leaves out any file over 100 MB' {
+        $root = script:New-Topic 'big'
+        $text = "a line of debate`n" * 700000
+        script:Put $root 'debates/clean.md' $text
+        script:Put $root 'debates/keyed.md' ($text + 'api key: ' + 'AIza' + 'Sy' + ('A1b2C3d4' * 4) + 'E')
+        $stream = [System.IO.File]::Create((Join-Path $root 'debates' 'video.mp4'))
+        try { $stream.SetLength(100MB + 1) } finally { $stream.Dispose() }
+
+        $r = script:Save $root
+        $r.Saved | Should -Be @('debates/clean.md')
+        $r.LeftOut.Path | Sort-Object | Should -Be @('debates/keyed.md', 'debates/video.mp4')
+        ($r.LeftOut | Where-Object Path -EQ 'debates/video.mp4').Reason | Should -Match 'over 100 MB'
+    }
+
+    It 'saves nothing when a key is found in a file that matches no changed one' {
+        $root = script:New-Topic 'unmatched'
+        script:Put $root 'debates/notes.md' 'some notes'
+        $head = git -C $root rev-parse HEAD
+        Mock -ModuleName AITriad Test-RSTopicChange {
+            [pscustomobject]@{ Findings = @([pscustomobject]@{ Severity = 'error'; Code = 'secret_token'; Path = 'elsewhere.md:1'; Message = 'made up' }) }
+        }
+        { script:Save $root } | Should -Throw '*matches no changed file*'
+        git -C $root rev-parse HEAD | Should -Be $head
+    }
+
     It 'records deleted files by name, and saves nothing when more than 10 are gone' {
         $root = script:New-Topic 'deleted'
         foreach ($n in 1..14) { script:Put $root "debates/d$n.json" '{}' }

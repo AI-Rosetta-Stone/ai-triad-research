@@ -10,8 +10,10 @@ function Save-TopicPack {
         then of its sources/ repository, naming each file, and never pushes.
 
         A file is left out, and named in LeftOut, when the topic check finds an error in it (a key or password,
-        for one) or when it is a .json file that does not parse, as a file being written does not. The rest is
-        saved. Deleted files are recorded and listed; if more than 10 are gone, nothing is saved.
+        for one), when it is over 100 MB, which GitHub refuses, or when it is a .json file that does not parse,
+        as a file being written does not. The rest is saved. Deleted files are recorded and listed; if more
+        than 10 are gone, nothing is saved, and nothing is saved if the check finds a key in a file that cannot
+        be matched to a changed one.
 
         It refuses while a setup step is running. With nothing changed it commits nothing and says so.
     .PARAMETER Path
@@ -32,6 +34,7 @@ function Save-TopicPack {
     Set-StrictMode -Version Latest
     $ErrorActionPreference = 'Stop'
     $maxDeleted = 10
+    $maxBytes = 100MB   # GitHub refuses a push holding a bigger file, and every push after it.
 
     $root = if ($Path) { $PSCmdlet.GetUnresolvedProviderPathFromPSPath($Path) } else { [string](Get-DataRoot) }
     $root = [System.IO.Path]::GetFullPath($root).TrimEnd('\', '/')
@@ -82,6 +85,10 @@ function Save-TopicPack {
                     continue
                 }
                 if (-not $exists) { $deleted.Add($file) }
+                elseif ((Get-Item -LiteralPath $full -Force).Length -gt $maxBytes) {
+                    $leftOut.Add([pscustomobject]@{ Path = $name; Reason = 'It is over 100 MB, which GitHub refuses to accept.' })
+                    continue
+                }
                 elseif ([System.IO.Path]::GetExtension($file) -eq '.json') {
                     try { [System.Text.Json.JsonDocument]::Parse([System.IO.File]::ReadAllText($full)).Dispose() }
                     catch {
@@ -99,7 +106,13 @@ function Save-TopicPack {
                     $file = ([string]$finding.Path) -replace ':\d+$', ''
                     # Ignoring case: the check names a file as it is on disk, git as it was first saved.
                     $hit = @($changed | Where-Object { $_.File -ieq $file })
-                    if (-not $hit.Count) { continue }
+                    if (-not $hit.Count) {
+                        # A key that cannot be tied to a file must not be passed over: that file could be committed.
+                        if ($finding.Code -like 'secret_*' -or $finding.Code -eq 'private_key') {
+                            throw (& $refuse "The check found a key, or could not read a file, at '$($repository.Prefix)$file', which matches no changed file. Nothing was saved." 'Look at that file, then run the command again. If its name looks right, report this as a fault in Save-TopicPack.')
+                        }
+                        continue
+                    }
                     $leftOut.Add([pscustomobject]@{ Path = "$($repository.Prefix)$($hit[0].File)"; Reason = [string]$finding.Message })
                     foreach ($item in $hit) { $null = $changed.Remove($item) }
                 }
