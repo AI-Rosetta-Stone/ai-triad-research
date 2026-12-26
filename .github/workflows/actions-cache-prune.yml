@@ -49,7 +49,7 @@ jobs:
       - name: Self-health — unit suite
         run: node --test operations/devops/actions-cache-prune.test.mjs operations/devops/actions-cache-prune-workflow.test.mjs
 
-      - name: Plan (and, on a dispatched delete, remove) superseded caches on main
+      - name: Plan, and on a schedule or dispatched delete remove, superseded caches on main
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3  # v9
         env:
           # A schedule run deletes (t/3527). A manual dispatch deletes only with mode=delete.

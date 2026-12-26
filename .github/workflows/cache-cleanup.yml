@@ -37,6 +37,9 @@ jobs:
           # A list that cannot be read stops here, with nothing deleted.
           CACHES=$(gh cache list -R "$REPO" --limit 200 --json id,key,sizeInBytes,lastAccessedAt)
 
+          # Read into a variable: a jq failure inside `< <(...)` would be lost and the run would end green (t/3527).
+          ROWS=$(jq -r '.[] | "\(.id)\t\(.key)\t\(.sizeInBytes)\t\(.lastAccessedAt)"' <<<"$CACHES")
+
           DELETED=0
           FAILED=0
           FREED_KB=0
@@ -70,7 +73,7 @@ jobs:
               echo "::error::cache-cleanup: could not delete $KEY (id $ID)."
               FAILED=$((FAILED + 1))
             fi
-          done < <(jq -r '.[] | "\(.id)\t\(.key)\t\(.sizeInBytes)\t\(.lastAccessedAt)"' <<<"$CACHES")
+          done <<<"$ROWS"
 
           echo ""
           echo "Deleted $DELETED entries, about $((FREED_KB / 1024)) MB."
