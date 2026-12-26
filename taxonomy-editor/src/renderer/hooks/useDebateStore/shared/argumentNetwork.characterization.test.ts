@@ -1079,7 +1079,7 @@ describe('fact-check finding fields', () => {
   });
 
   it('omits the limit when there is none, and the whole finding when the opener contradicts the verdict', () => {
-    const s = makeStore();
+    const s = makeStore({ argument_network: { nodes: [pNode()], edges: [] } as any }); // the checked claim holds its number, as in the app (t/3528)
     performFactCheckVerdict(pNode(), { verdict: 'supported', explanation: 'e', finding: FINDING.finding, finding_points: FINDING.finding_points } as any, '', [], [], s.get, s.set, 'entry-1', 'deb-1');
     const fc = s.state.addTranscriptEntry.mock.calls[0][0].metadata.fact_check;
     expect(fc.finding).toBe(FINDING.finding);

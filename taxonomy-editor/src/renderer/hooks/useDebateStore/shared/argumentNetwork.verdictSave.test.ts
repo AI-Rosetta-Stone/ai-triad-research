@@ -29,6 +29,8 @@ vi.mock('../../../lib/flightRecorderInit', () => ({ triggerManualDump: vi.fn() }
 const { extractClaimsAndUpdateAN } = await import('./argumentNetwork');
 const { sameDebateOnly } = await import('./sameDebate');
 const { patchAnNode } = await import('./anNodePatch');
+const { performFactCheckVerdict } = await import('./argumentNetwork');
+const { recordUnsearched } = await import('./factCheckUnsearched');
 
 const CLAIM = 'Open weights models accelerate beneficial innovation across industry';
 const STATEMENT = `${CLAIM} and science quickly`;
@@ -174,6 +176,28 @@ describe('a claim number that now holds another claim (t/3523)', () => {
     const state: Record<string, any> = { activeDebate: { id: 'deb-1', argument_network: { nodes: [{ id: 'AN-1', text: 'a newer claim' }], edges: [] } } };
     patchAnNode(() => state, (p) => Object.assign(state, p), { id: 'AN-1', text: 'the claim that was checked' }, { verification_status: 'disputed' });
     expect(state.activeDebate.argument_network.nodes).toEqual([{ id: 'AN-1', text: 'a newer claim' }]);
+  });
+});
+
+describe('a check kept off a reused claim number adds nothing under it (t/3528)', () => {
+  const setup = () => {
+    const nodes = [{ id: 'AN-1', text: 'a newer claim' }];
+    const state: Record<string, any> = { activeDebate: { id: 'deb-1', transcript: [], argument_network: { nodes, edges: [] } }, addTranscriptEntry: vi.fn() };
+    return { state, nodes, get: () => state, set: (p: Record<string, unknown>) => { Object.assign(state, p); } };
+  };
+  const checked = () => ({ id: 'AN-1', text: 'the claim that was checked' }) as any;
+
+  it('for a verdict: no transcript entry and no evidence claim', () => {
+    const s = setup();
+    expect(performFactCheckVerdict(checked(), { verdict: 'disputed', explanation: 'no' }, 'x', ['q'], [], s.get, s.set, 'entry-1', 'deb-1')).toBe(false);
+    expect(s.state.addTranscriptEntry).not.toHaveBeenCalled();
+    expect(s.state.activeDebate.argument_network).toEqual({ nodes: s.nodes, edges: [] });
+  });
+
+  it('for a check with no search: no transcript entry', () => {
+    const s = setup();
+    expect(recordUnsearched(checked(), '', 'test-model', 'deb-1', s.get, s.set)).toBe(false);
+    expect(s.state.addTranscriptEntry).not.toHaveBeenCalled();
   });
 });
 

@@ -305,3 +305,6 @@
   font-family: var(--font-mono, monospace);
   margin: 0;
 }
+
+/* t/3483: the document link under the heading; the button and note are the source card's */
+.sumt-source-link { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; font-size: var(--text-xs); }

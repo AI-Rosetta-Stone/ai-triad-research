@@ -863,12 +863,13 @@ export function performFactCheckVerdict(
   const verdict = validated.verdict;
   const fcConfidence = vParsed.confidence as string | undefined;
 
-  patchAnNode(get, set, pNode, {
+  const written = patchAnNode(get, set, pNode, {
     verification_status: verdict,
     verification_evidence: explanation,
     base_strength: factCheckToBaseStrength(verdict, fcConfidence),
     scoring_method: 'fact_check',
   });
+  if (!written) return false; // t/3528: no transcript entry or evidence claim against a number another claim holds
 
   if (verdict === 'disputed' || verdict === 'supported') {
     recordFactCheckTranscriptEntry(verdict, explanation, pNode, webContext, webQueries, webCitations, get, set, entryId, validated, webGrounding);
@@ -910,8 +911,7 @@ async function verifyInlineFactCheckNode(pNode: NewAnNode, get: () => any, set: 
   const { webContext, webQueries, webCitations, webGrounding } = await searchInlineFactCheckEvidence(pNode, debate, get, set, fcModel);
   if (!get().activeDebate) return false; // t/3420: left during the search; no verdict call
   if (webCitations.length === 0 && webQueries.length === 0) { // t/3418: a failed search too
-    recordUnsearched(pNode, webContext === '(Web search unavailable)' ? '' : webContext, fcModel, debate.id, get, set);
-    return true;
+    return recordUnsearched(pNode, webContext === '(Web search unavailable)' ? '' : webContext, fcModel, debate.id, get, set);
   }
   // Pass 2: structured verdict analysis with all evidence
   const { text: vText } = await debateGenerateText('fact check (verdict)', buildInlineFactCheckPrompt(pNode, webContext, get), fcModel);

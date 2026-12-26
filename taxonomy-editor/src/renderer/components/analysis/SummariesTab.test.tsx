@@ -11,6 +11,7 @@ vi.mock('@bridge', () => ({
     discoverSources: vi.fn(() => Promise.resolve([])),
     loadSummary: vi.fn(() => Promise.resolve(null)),
     loadSnapshot: vi.fn(() => Promise.resolve(null)),
+    openExternal: vi.fn(() => Promise.resolve()),
   },
 }));
 vi.mock('../../hooks/useTaxonomyStore', () => ({
@@ -75,5 +76,35 @@ describe('SummariesTab (t/1025)', () => {
       expect(renderView(undefined).container.querySelector('.sumt-verbatim')).toBeNull();
       expect(renderView([]).container.querySelector('.sumt-verbatim')).toBeNull();
     });
+  });
+});
+
+describe('the link to the quoted document (t/3483)', () => {
+  const open = async (url: string | null) => {
+    const { api } = await import('@bridge');
+    vi.mocked(api.openExternal).mockClear();
+    vi.mocked(api.discoverSources).mockResolvedValueOnce([
+      { id: 'src-1', title: 'Grid study', url, authors: ['A. Author'], tags: [], datePublished: '', dateIngested: '', hasSummary: true },
+    ]);
+    vi.mocked(api.loadSummary).mockResolvedValueOnce({ pov_summaries: {} });
+    renderWithTopic(<SummariesTab />);
+    fireEvent.click(await screen.findByText('Grid study'));
+    await screen.findByRole('heading', { name: 'Grid study' });
+    return api;
+  };
+
+  it('opens the stored address', async () => {
+    const api = await open('https://example.org/grid');
+    fireEvent.click(screen.getByRole('button', { name: /Open document/ }));
+    expect(api.openExternal).toHaveBeenCalledWith('https://example.org/grid');
+    expect(screen.queryByText(/No link is stored/)).toBeNull();
+  });
+
+  it.each([null, 'file:///c:/x.pdf'])('says there is no link and offers a search when the address is %s', async (url) => {
+    const api = await open(url);
+    expect(screen.getByText(/No link is stored for this document/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Open document/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Search for it/ }));
+    expect(api.openExternal).toHaveBeenCalledWith(expect.stringContaining('Grid%20study'));
   });
 });

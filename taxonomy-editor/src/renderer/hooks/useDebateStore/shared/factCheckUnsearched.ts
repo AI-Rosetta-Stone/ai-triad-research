@@ -16,10 +16,10 @@ export const NOT_SEARCHED = 'No web search ran, so this claim is not checked.';
 export function recordUnsearched(
   claim: Pick<ArgumentNetworkNode, 'id' | 'text'>, modelAnswer: string, model: string | undefined, debateId: string,
   get: () => any, set: (partial: any) => void,
-): void {
+): boolean {
   getGlobalRecorder()?.record({ type: 'ai.fallback', component: 'debate-store', level: 'warn', debate_id: debateId, message: `Fact check ran no web search; recorded unverifiable. claim=${claim.id} model=${model}` });
   console.warn(`WARN fact check ran no web search; recorded unverifiable. claim=${claim.id}`);
-  patchAnNode(get, set, claim, { verification_status: 'unverifiable', verification_evidence: NOT_SEARCHED });
+  if (!patchAnNode(get, set, claim, { verification_status: 'unverifiable', verification_evidence: NOT_SEARCHED })) return false; // t/3528
   get().addTranscriptEntry?.({
     type: 'fact-check',
     speaker: 'system',
@@ -29,4 +29,5 @@ export function recordUnsearched(
       fact_check: { verdict: 'unverifiable', explanation: NOT_SEARCHED, checked_text: claim.text, model_answer: modelAnswer, web_search_used: false, target_an_id: claim.id },
     },
   });
+  return true;
 }
