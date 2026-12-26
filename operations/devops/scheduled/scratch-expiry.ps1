@@ -3,7 +3,7 @@
 #   - REPORT-ONLY BY DEFAULT: without -Remove it lists what it WOULD delete (with sizes) and deletes nothing. -Remove is the explicit live mode.
 #   - It only ever looks two levels down: <Root>\<role>\<ticket>. A <role> folder is one that holds a `.scratch-role` marker file, or that has no
 #     files of its own and whose child folders ALL look like tickets (t<digits>...). Anything else directly under Root is LEGACY (flat) and is only
-#     REPORTED to the TL, with sizes, once per state change (a human call); it is never deleted here.
+#     REPORTED to the TL, with sizes and each folder's owner, when the set changes and at most once every 7 days (t/3018); it is never deleted here.
 #   - Never touched: a git worktree (a `.git` entry at its root or anywhere below it, or listed by `git worktree list`), a folder with a file modified
 #     inside the idle window, a path that resolves outside Root, and any folder holding a link, junction or symlink (links are never followed; such a
 #     folder is skipped with a WARN). When the ticket folder is itself a link, only the link is removed (never its target), and only when idle.
@@ -170,12 +170,50 @@ function Test-RoleFolder {
 
 function Format-Gb { param([long]$Bytes) '{0:N2} GB' -f ($Bytes / 1GB) }
 
+function Invoke-ScratchApp {
+    param([string]$App, [string]$Command, [hashtable]$Arguments)
+    $a = $Arguments | ConvertTo-Json -Compress
+    $rpc = @{ jsonrpc = '2.0'; id = 1; method = 'tools/call'; params = @{ name = 'app_run'; arguments = @{ app = $App; command = $Command; args = @($a) } } } | ConvertTo-Json -Depth 6 -Compress
+    $resp = Invoke-RestMethod -Uri 'http://127.0.0.1:7420/api/mcp' -Method Post -ContentType 'application/json' -Headers @{ Accept = 'application/json, text/event-stream' } -Body $rpc -TimeoutSec 30
+    [string]$resp.result.structuredContent.result.stdout
+}
+
 function Send-ScratchPing {
     param([string]$To, [string]$Body)
-    $a = @{ sender = $script:Sender; to = $To; body = $Body } | ConvertTo-Json -Compress
-    $rpc = @{ jsonrpc = '2.0'; id = 1; method = 'tools/call'; params = @{ name = 'app_run'; arguments = @{ app = 'chat'; command = 'send'; args = @($a) } } } | ConvertTo-Json -Depth 6 -Compress
-    $resp = Invoke-RestMethod -Uri 'http://127.0.0.1:7420/api/mcp' -Method Post -ContentType 'application/json' -Headers @{ Accept = 'application/json, text/event-stream' } -Body $rpc
-    [string]$resp.result.structuredContent.result.stdout
+    Invoke-ScratchApp -App 'chat' -Command 'send' -Arguments @{ sender = $script:Sender; to = $To; body = $Body }
+}
+
+# t/3018: who clears a flat folder. A folder named after a ticket (t1234, sv-t3004, t2581-tabs) belongs to the ticket's assignee; one named after a collaborator (rosetta-stone,
+# electron-main) to that collaborator. Anything else is 'owner unknown'. Returns @{ Owners = @{ <path> = <text> }; Problems = @(<why a lookup failed>) }; a failed lookup never stops the report.
+$script:LocalTeamId = '832d32a2-720b-4e06-93a7-84a1498143e9'
+function Get-ScratchOwners {
+    param([string[]]$Paths, [scriptblock]$Call = { param($app, $command, $a) Invoke-ScratchApp -App $app -Command $command -Arguments $a })
+    $owners = @{}; $problems = [System.Collections.Generic.List[string]]::new()
+    $names = @{}
+    try {
+        $team = (& $Call 'org-chart' 'collaborators' @{ localTeamId = $script:LocalTeamId }) | ConvertFrom-Json
+        foreach ($c in @($team.collaborators | Where-Object { -not $_.archived })) { $names[($c.name.ToLowerInvariant() -replace '[^a-z0-9]', '')] = [string]$c.name }
+        if (-not $names.Count) { $problems.Add('the collaborator list came back empty') }
+    } catch { $problems.Add("the collaborator list could not be read ($($_.Exception.Message))") }
+    foreach ($p in $Paths) {
+        $leaf = Split-Path $p -Leaf
+        $owners[$p] = 'owner unknown'
+        if ($leaf -ieq 'c') { $owners[$p] = 'shared work folder; it stays (t/3018)'; continue }
+        if ($leaf -match '(?:^|-)t(\d{3,})(?:$|[-_.])') {
+            $id = "t/$($Matches[1])"
+            try {
+                $t = (& $Call 'tickets' 'get' @{ id = $id }) | ConvertFrom-Json
+                # A refusal is a reply, not an exception: without this it would read as 'no assignee' and no problem would be logged.
+                if (-not $t) { throw 'the reply was empty' }
+                if ($t.PSObject.Properties['error']) { throw "the app refused: $($t.error.message)" }
+                if ($t.PSObject.Properties['assignee'] -and $t.assignee) { $owners[$p] = "$($t.assignee.name) ($id)" } else { $owners[$p] = "owner unknown ($id has no assignee)" }
+            } catch { $problems.Add("$id could not be read ($($_.Exception.Message))") }
+            continue
+        }
+        $key = $leaf.ToLowerInvariant() -replace '[^a-z0-9]', ''
+        if ($names.ContainsKey($key)) { $owners[$p] = $names[$key] }
+    }
+    @{ Owners = $owners; Problems = @($problems) }
 }
 
 function Get-WorktreePaths {
@@ -192,6 +230,7 @@ function Invoke-ScratchExpiry {
         [datetime]$NowUtc = [datetime]::UtcNow,
         [scriptblock]$GetWorktrees = { param($r) Get-WorktreePaths -Repo $r },
         [scriptblock]$Send = { param($to, $body) Send-ScratchPing -To $to -Body $body },
+        [scriptblock]$GetOwners = { param($paths) Get-ScratchOwners -Paths $paths },
         [scriptblock]$RemoveFolder = { param($p, $isLink) if ($isLink) { [IO.Directory]::Delete($p) } else { Remove-Item -LiteralPath $p -Recurse -Force -ErrorAction Stop } }
     )
     function Log([string]$m) { Add-Content -Path $LogPath -Value ("{0} {1}" -f (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ'), $m) }
@@ -285,7 +324,7 @@ function Invoke-ScratchExpiry {
         } else { Log "(report only: no -Notify, the TL was not pinged about $($expiredNew.Count) expired KEEP folder(s); they are recorded as reported)"; $confirmed = $true }
         if ($confirmed) { foreach ($p in $expiredNew) { $next["keep:$p"] = (Get-Date).ToUniversalTime().ToString('yyyy-MM-dd') } }
     }
-    # Legacy flat folders: reported to the TL once per state change (the set of names), never deleted.
+    # Legacy flat folders: reported to the TL when the set of names changes, at most once every 7 days (t/3018), with each folder's owner; never deleted.
     $result.Legacy = @($legacy | Sort-Object Bytes -Descending)
     if ($legacy.Count -gt 0) {
         $total = ($legacy | Measure-Object Bytes -Sum).Sum
@@ -293,13 +332,30 @@ function Invoke-ScratchExpiry {
         Log "legacy flat folders under ${Root}: $($legacy.Count), $(Format-Gb $total) in total (reported, never deleted here)"
         foreach ($l in $lines) { Log "  legacy $l" }
         $key = ($result.Legacy | ForEach-Object { $_.Path } | Sort-Object) -join ','
+        $sentAt = $null
+        if ($state.ContainsKey('legacySentAt')) {
+            # ConvertFrom-Json gives a DateTime for an ISO string on some versions and the string on others.
+            try { $sentAt = if ($state['legacySentAt'] -is [datetime]) { $state['legacySentAt'].ToUniversalTime() } else { [datetime]::Parse([string]$state['legacySentAt'], [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::RoundtripKind).ToUniversalTime() } }
+            catch { & $warn "the last legacy-report time in the state file is unreadable ($($state['legacySentAt'])); the report is treated as due" }
+        }
+        # What the state already holds is kept until a new report is confirmed.
+        if ($state.ContainsKey('legacy')) { $next['legacy'] = $state['legacy'] }
+        if ($sentAt) { $next['legacySentAt'] = $sentAt.ToString('o') }
         if ($Notify -and $state['legacy'] -ne $key) {
-            try {
-                $out = & $Send $script:TechLead "Scratch expiry (t/1595): $($legacy.Count) legacy flat folder(s) under $Root ($(Format-Gb $total) in total) are not in the <role>\<ticket> layout, so they never expire. They are a human call:`n$($lines -join "`n")"
-                if ($out -and $out -match '"ping"') { $next['legacy'] = $key } else { & $warn "the legacy-folder report was not confirmed ($out); will retry" }
-            } catch { & $warn "the legacy-folder report failed ($($_.Exception.Message)); will retry" }
-        } elseif ($state['legacy'] -eq $key) { $next['legacy'] = $key }
-    }
+            if ($sentAt -and ($NowUtc - $sentAt).TotalDays -lt 7) { Log ('the legacy set changed; the last report was {0:N1} days ago, so the next one waits until 7 days' -f ($NowUtc - $sentAt).TotalDays) }
+            else {
+                try {
+                    $who = & $GetOwners @($result.Legacy | ForEach-Object { $_.Path })
+                    foreach ($pr in $who.Problems) { & $warn "owner lookup: $pr; those folders are listed as 'owner unknown'" }
+                } catch { & $warn "owner lookup failed ($($_.Exception.Message)); every folder is listed as 'owner unknown'"; $who = @{ Owners = @{} } }
+                $listed = @(for ($i = 0; $i -lt $lines.Count; $i++) { $o = $who.Owners[$result.Legacy[$i].Path]; '{0} : {1}' -f $lines[$i], $(if ($o) { $o } else { 'owner unknown' }) })
+                try {
+                    $out = & $Send $script:TechLead "Scratch expiry (t/1595): $($legacy.Count) legacy flat folder(s) under $Root ($(Format-Gb $total) in total) are not in the <role>\<ticket> layout, so they never expire. Each owner clears their own; this job deletes none of them. Sent when the set changes, at most weekly.`n$($listed -join "`n")"
+                    if ($out -and $out -match '"ping"') { $next['legacy'] = $key; $next['legacySentAt'] = $NowUtc.ToUniversalTime().ToString('o') } else { & $warn "the legacy-folder report was not confirmed ($out); will retry" }
+                } catch { & $warn "the legacy-folder report failed ($($_.Exception.Message)); will retry" }
+            }
+        }
+    } elseif ($state.ContainsKey('legacySentAt')) { $next['legacySentAt'] = $state['legacySentAt'] }
     try { $next | ConvertTo-Json -Compress | Set-Content -LiteralPath $StatePath } catch { & $warn "could not write the state file ($($_.Exception.Message)); reports may repeat" }
     Log ("done: {0} {1}, {2} kept, {3} expired KEEP, {4} legacy, {5} WARN" -f $(if ($Remove) { $result.Deleted.Count } else { $result.WouldDelete.Count }), $(if ($Remove) { 'deleted' } else { 'would be deleted' }), $result.Kept, $result.ExpiredKeep.Count, $legacy.Count, $result.Warns)
     $result

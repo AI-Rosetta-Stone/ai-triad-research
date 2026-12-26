@@ -47,7 +47,8 @@ BeforeAll {
         $gw = if ($WorktreesReadable) { { param($r) $w }.GetNewClosure() } else { { param($r) throw 'git is gone' } }
         $send = { param($to, $body) $pl.Add([pscustomobject]@{ To = $to; Body = $body }); $a }.GetNewClosure()
         $rm = { param($p, $isLink) $rl.Add("$p|$isLink"); if ($isLink) { [IO.Directory]::Delete($p) } else { Remove-Item -LiteralPath $p -Recurse -Force } }.GetNewClosure()
-        Invoke-ScratchExpiry -Root $S.Root -IdleDays $IdleDays -Remove:$Remove -Notify:$Notify -Repo 'C:\nope' -ScanBudgetSeconds 30 -NeverDeleteSearchSeconds $SearchSeconds -LogPath $S.Log -StatePath $S.State -NowUtc $script:Now -GetWorktrees $gw -Send $send -RemoveFolder $rm
+        $gown = { param($paths) @{ Owners = @{}; Problems = @() } }   # never the real apps
+        Invoke-ScratchExpiry -Root $S.Root -IdleDays $IdleDays -Remove:$Remove -Notify:$Notify -Repo 'C:\nope' -ScanBudgetSeconds 30 -NeverDeleteSearchSeconds $SearchSeconds -LogPath $S.Log -StatePath $S.State -NowUtc $script:Now -GetWorktrees $gw -Send $send -GetOwners $gown -RemoveFolder $rm
     }
     $script:LogText = { param($S) Get-Content -Raw -LiteralPath $S.Log }
 }
@@ -297,8 +298,33 @@ Describe 'Invoke-ScratchExpiry on a temp root' {
         Invoke-Expiry $script:S -Remove -Notify | Out-Null
         $script:Pings.Count | Should -Be 0 -Because 'same set, not repeated'
         New-Item -ItemType Directory -Path (Join-Path $script:S.Root 'another') | Out-Null
-        Invoke-Expiry $script:S -Notify | Out-Null
-        $script:Pings.Count | Should -Be 1 -Because 'the set changed'
+        $sent = $script:Now
+        try {
+            $script:Now = $sent.AddDays(6.9)
+            Invoke-Expiry $script:S -Notify | Out-Null
+            $script:Pings.Count | Should -Be 0 -Because 'the set changed, but the last report was under 7 days ago (t/3018)'
+            $script:Now = $sent.AddDays(7)
+            Invoke-Expiry $script:S -Notify | Out-Null
+            $script:Pings.Count | Should -Be 1 -Because 'the change is reported once 7 days have passed; the wait did not lose it'
+            $script:Pings[0].Body | Should -Match 'another : owner unknown'
+            $script:Now = $sent.AddDays(30)
+            Invoke-Expiry $script:S -Notify | Out-Null
+            $script:Pings.Count | Should -Be 0 -Because 'an unchanged set is not repeated, however long ago'
+        } finally { $script:Now = $sent }
+    }
+    It 'owners (t/3018): a ticket folder names the ticket assignee, a collaborator folder the collaborator, c stays, the rest are unknown, and a failed lookup is reported' {
+        $call = { param($app, $command, $a)
+            if ($app -eq 'org-chart') { return '{"collaborators":[{"name":"Rosetta Stone","archived":false},{"name":"ElectronMain","archived":false},{"name":"Old One","archived":true}]}' }
+            if ($a.id -eq 't/3004') { return '{"id":"t/3004","assignee":{"name":"Diagnostics"}}' }
+            if ($a.id -eq 't/2581') { return '{"id":"t/2581","assignee":null}' }
+            if ($a.id -eq 't/2580') { return '{"error":{"code":"NotFound","message":"no such ticket"}}' }
+            throw 'no app' }
+        $paths = 'C:\tmp\rosetta-stone', 'C:\tmp\electron-main', 'C:\tmp\sv-t3004', 'C:\tmp\t2581-tabs', 'C:\tmp\t2579', 'C:\tmp\c', 'C:\tmp\old-one', 'C:\tmp\web-after', 'C:\tmp\t2580' | ForEach-Object { $_.Replace('\', [IO.Path]::DirectorySeparatorChar) }
+        $r = Get-ScratchOwners -Paths $paths -Call $call
+        @($paths | ForEach-Object { $r.Owners[$_] }) | Should -Be @('Rosetta Stone', 'ElectronMain', 'Diagnostics (t/3004)', 'owner unknown (t/2581 has no assignee)', 'owner unknown', 'shared work folder; it stays (t/3018)', 'owner unknown', 'owner unknown', 'owner unknown')
+        $r.Problems.Count | Should -Be 2
+        $r.Problems[0] | Should -Match 't/2579 could not be read'
+        $r.Problems[1] | Should -Match 't/2580 could not be read.*no such ticket'
     }
     It 'nothing deeper or shallower than <root>\<role>\<ticket> is ever a deletion candidate' {
         $d = New-Ticket $script:S
