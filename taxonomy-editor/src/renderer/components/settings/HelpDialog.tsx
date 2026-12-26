@@ -487,13 +487,13 @@ function TopicCampList() {
 function useHelpTabs(activeTab: HelpTab, advanced: boolean) {
   const aiTopic = isBuiltinTopic(useTopic());
   const visibleTabs = TABS.filter((t) => (!t.dev || advanced || t.id === activeTab) && (aiTopic || t.id !== 'perspectives'));
-  return { visibleTabs, aiTopic };
+  return { visibleTabs, showPerspectives: aiTopic && activeTab === 'perspectives' };
 }
 
 export function HelpDialog({ onClose, initialTab }: HelpDialogProps) {
   const [activeTab, setActiveTab] = useState<HelpTab>(initialTab ?? 'overview');
   const advanced = usePreferencesStore((st) => st.viewMode) === 'advanced';
-  const { visibleTabs, aiTopic } = useHelpTabs(activeTab, advanced);
+  const { visibleTabs, showPerspectives } = useHelpTabs(activeTab, advanced);
   const [showSupportForm, setShowSupportForm] = useState(false);
   const { unreadCount, fetchCases: fetchSupportCases } = useSupportStore();
   const [pos, setPos] = useState({ x: 0, y: 0 });
@@ -797,7 +797,7 @@ export function HelpDialog({ onClose, initialTab }: HelpDialogProps) {
 
         {activeTab === 'licenses' && <LicensesPanel />}
 
-        {activeTab === 'perspectives' && aiTopic && <PerspectivesPanel />}
+        {showPerspectives && <PerspectivesPanel />}
         {activeTab === 'changelog' && <ChangelogPanel />}
 
         {activeTab === 'my-cases' && <MyCases />}
