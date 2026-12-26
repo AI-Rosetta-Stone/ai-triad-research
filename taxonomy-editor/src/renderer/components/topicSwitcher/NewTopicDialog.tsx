@@ -80,13 +80,13 @@ function NewTopicForm({ name, setName, state, onClose }: { name: string; setName
     <form onSubmit={e => { e.preventDefault(); if (ready) void create(); }}>
       <label htmlFor={nameId}>Name <span className="new-topic-count" aria-hidden="true">{name.length} / {NAME_MAX}</span></label>
       <input id={nameId} type="text" maxLength={NAME_MAX} value={name} readOnly={busy} aria-invalid={problem !== null} aria-describedby={problem ? problemId : undefined} onChange={e => { setFailure(null); setName(e.target.value); }} />
+      {problem && <p id={problemId} className="new-topic-problem" role="alert">{problem}</p>}
       <p className="new-topic-field-name">Where to keep it</p>
       <div className="new-topic-place">
         <span className="new-topic-folder">{place.folder}</span>
         <button type="button" className="btn" disabled={busy} onClick={() => void place.change()}>Change…</button>
       </div>
       <p className="new-topic-hint">The app makes this folder for you. Everything the topic needs goes in it.</p>
-      {problem && <p id={problemId} className="new-topic-problem" role="alert">{problem}</p>}
       <p>When you press <strong>Create and restart</strong>, the app restarts and opens the new topic at step 1. Your current topic stays as it is.</p>
       {failure && <p className="new-topic-problem" role="alert">{failure}</p>}
       {busy && <p role="status">Creating {name.trim()}…</p>}
@@ -102,8 +102,13 @@ export function NewTopicDialog({ onClose }: { onClose: () => void }) {
   const [name, setName] = useState('');
   const state = useCreate(name);
   const noPowerShell = usePowerShellMissing();
-  const close = useCallback(() => onClose(), [onClose]);
-  const { dialogRef, titleId } = useDialog({ onCancel: close, closeOnEscape: !state.busy });
+  // Esc is taken but does nothing while creating: left alone it reaches the list, which would close and take the answer with it.
+  const close = useCallback(() => { if (!state.busy) onClose(); }, [state.busy, onClose]);
+  const { dialogRef, titleId } = useDialog({ onCancel: close });
+  // The answer comes after the dialog has focused the Name field, which the swap removes (Design, t/3190#11).
+  useEffect(() => {
+    if (noPowerShell) dialogRef.current?.querySelector<HTMLElement>('.btn-primary')?.focus({ preventScroll: true });
+  }, [noPowerShell, dialogRef]);
   return (
     <div className="dialog-overlay">
       <div ref={dialogRef} className="dialog new-topic-dialog" role="dialog" aria-modal aria-labelledby={titleId}>

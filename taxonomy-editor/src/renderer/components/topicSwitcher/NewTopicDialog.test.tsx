@@ -44,6 +44,21 @@ describe('NewTopicDialog (t/3190)', () => {
     expect(screen.getByRole('status').textContent).toBe('Creating Energy…');
   });
 
+  it('keeps Esc to itself while creating, and closes on it otherwise', async () => {
+    bridge.topicNewCreate.mockReturnValue(new Promise(() => {}));
+    const onClose = vi.fn();
+    const outer = vi.fn();
+    render(<div onKeyDown={outer}><NewTopicDialog onClose={onClose} /></div>);
+    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+    type('Energy');
+    await ready();
+    fireEvent.click(create());
+    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(outer).not.toHaveBeenCalled();
+  });
+
   it('refuses a taken name inline and does not create it', async () => {
     render(<NewTopicDialog onClose={() => {}} />);
     type('Water');
@@ -78,6 +93,7 @@ describe('NewTopicDialog (t/3190)', () => {
     render(<NewTopicDialog onClose={onClose} />);
     expect((await screen.findByRole('alert')).textContent).toContain('PowerShell 7');
     expect(screen.queryByRole('textbox')).toBeNull();
+    await waitFor(() => expect(document.activeElement?.textContent).toBe('Open the download page'));
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     expect(onClose).toHaveBeenCalled();
   });
