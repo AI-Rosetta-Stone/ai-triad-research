@@ -25,6 +25,11 @@ describe('nodes without summary evidence (t/3305)', () => {
     expect(unsourcedRows({ kind: 'unchecked' }, camps)).toEqual([]);
   });
 
+  it('also treats a leading tab or carriage return as a formula start (Security, #8823)', () => {
+    const rows = unsourcedRows(marks, [{ ...camps[0], nodes: [{ id: 'acc-001', label: '\t=1+1', category: 'Beliefs' }] }]);
+    expect(unsourcedCsv(rows)).toContain('"\'\t=1+1"');
+  });
+
   it('exports quoted cells, and a label that looks like a formula as text', () => {
     const csv = unsourcedCsv(unsourcedRows(marks, camps)).split('\r\n');
     expect(csv).toHaveLength(3);

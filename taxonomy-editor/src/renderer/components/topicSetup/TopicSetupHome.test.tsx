@@ -6,10 +6,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 
-const h = vi.hoisted(() => ({ flow: vi.fn() }));
+const h = vi.hoisted(() => ({ flow: vi.fn(), pwsh: vi.fn(), open: vi.fn() }));
 vi.mock('@bridge', () => ({
   api: {
     readTopicSetupFlow: h.flow,
+    isPowerShellAvailable: h.pwsh,
+    openExternal: h.open,
     readTopicSetupScope: () => Promise.resolve({ state: 'absent' }),
     readTopicSetupSubtopics: () => Promise.resolve({ state: 'absent' }),
     runTopicCommand: vi.fn(), cancelTopicCommand: vi.fn(), onTopicCommandProgress: () => () => {},
@@ -23,7 +25,7 @@ const flow = (stages: Record<string, { state: string }>) => ({ state: 'ok', flow
 const show = () => render(<TopicSetupHome><p>the usual home</p></TopicSetupHome>);
 
 describe('TopicSetupHome', () => {
-  beforeEach(() => { h.flow.mockReset(); resetSetupRun(); });
+  beforeEach(() => { h.flow.mockReset(); h.pwsh.mockReset().mockResolvedValue(true); h.open.mockReset(); resetSetupRun(); });
 
   it('leaves Home alone for a topic with no setup progress', async () => {
     h.flow.mockResolvedValue({ state: 'absent' });
@@ -40,6 +42,16 @@ describe('TopicSetupHome', () => {
     expect(await screen.findByRole('heading', { name: 'Step 2 of 5: Sub-topics' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Leave and continue later' }));
     expect(await screen.findByRole('button', { name: 'Continue setup' })).toBeTruthy();
+  });
+
+  it('does not offer the flow without PowerShell 7, and opens the download page (t/3193)', async () => {
+    h.pwsh.mockResolvedValue(false);
+    h.flow.mockResolvedValue(flow({ '1': { state: 'approved' } }));
+    show();
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Continue setup' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Open the download page' }));
+    expect(h.open).toHaveBeenCalledWith(expect.stringContaining('powershell'));
   });
 
   it('shows only the card while the topic is in setup', async () => {

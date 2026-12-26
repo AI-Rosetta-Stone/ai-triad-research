@@ -84,6 +84,8 @@ interface QuoteLayout {
   quotes: string[];
   /** How many quotes were located in the snapshot, before overlap merging. */
   foundCount: number;
+  /** The quotes not located in the snapshot, in stored order (Design, p/426#33): the banner shows these. */
+  unfound: string[];
 }
 
 /**
@@ -92,11 +94,11 @@ interface QuoteLayout {
  */
 function buildQuoteLayout(snapshotText: string, verbatim: VerbatimQuotes): QuoteLayout {
   const quotes = asQuoteList(verbatim);
-  if (!snapshotText) return { segments: null, quotes, foundCount: 0 };
+  if (!snapshotText) return { segments: null, quotes, foundCount: 0, unfound: quotes };
 
-  const found = quotes
-    .map(q => locateQuoteRange(snapshotText, q))
-    .filter((r): r is [number, number] => r !== null);
+  const ranges = quotes.map(q => locateQuoteRange(snapshotText, q));
+  const unfound = quotes.filter((_, i) => ranges[i] === null);
+  const found = ranges.filter((r): r is [number, number] => r !== null);
   found.sort((a, b) => a[0] - b[0]);
 
   const merged: Array<[number, number]> = [];
@@ -112,7 +114,7 @@ function buildQuoteLayout(snapshotText: string, verbatim: VerbatimQuotes): Quote
     // (two md elements); keep that shape byte-for-byte — DocumentPane.characterization.test.ts pins it.
     segments.push({ text: snapshotText, highlight: false });
     segments.push({ text: '', highlight: false });
-    return { segments, quotes, foundCount: 0 };
+    return { segments, quotes, foundCount: 0, unfound };
   }
   let pos = 0;
   for (const [start, end] of merged) {
@@ -121,7 +123,7 @@ function buildQuoteLayout(snapshotText: string, verbatim: VerbatimQuotes): Quote
     pos = end;
   }
   segments.push({ text: snapshotText.slice(pos), highlight: false });
-  return { segments, quotes, foundCount: found.length };
+  return { segments, quotes, foundCount: found.length, unfound };
 }
 
 /** The selected document's snapshot text and source, and whether it is a PDF (t/2201). */
@@ -758,8 +760,8 @@ function ExcerptBanner({ keyPointData, quoteLayout }: { keyPointData: ExcerptDat
         <div className="excerpt-banner">
           <div className="excerpt-banner-label">Excerpt Context</div>
           <div className="excerpt-banner-context">{keyPointData.excerpt_context}</div>
-          {quoteLayout.quotes.length > 0 && quoteLayout.foundCount === 0 && (
-            <QuoteStack quotes={quoteLayout.quotes} />
+          {quoteLayout.unfound.length > 0 && (
+            <QuoteStack quotes={quoteLayout.unfound} />
           )}
         </div>
       )}
@@ -770,7 +772,7 @@ function ExcerptBanner({ keyPointData, quoteLayout }: { keyPointData: ExcerptDat
 /** t/3435: one blockquote per quote, 8px apart, the stack capped at 30vh and scrolled inside itself (Design, p/426#29). */
 function QuoteStack({ quotes }: { quotes: string[] }) {
   return (
-    <div className="excerpt-quote-stack" tabIndex={0} aria-label={`${quotes.length} quotes`}>
+    <div className="excerpt-quote-stack" tabIndex={0} role="group" aria-label={`${quotes.length} ${quotes.length === 1 ? 'quote' : 'quotes'}`}>
       {quotes.map((q, i) => (
         <blockquote className="excerpt-banner-quote" key={i}>
           &ldquo;{q}&rdquo;
