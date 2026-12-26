@@ -60,7 +60,7 @@ export function buildFactSourceView(docId: string, data: NodeSourcesData | null)
 }
 
 /** `"{title}" {first author}`; with no title the slug with hyphens as spaces (spec §3). */
-export function searchUrlFor(view: FactSourceView): string {
+export function searchUrlFor(view: Pick<FactSourceView, 'title' | 'titleIsSlug' | 'authors'>): string {
   const q = view.titleIsSlug
     ? humanizeSlug(view.title)
     : [`"${view.title}"`, view.authors[0]].filter(Boolean).join(' ');

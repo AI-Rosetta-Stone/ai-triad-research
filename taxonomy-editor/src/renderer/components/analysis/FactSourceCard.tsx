@@ -96,7 +96,7 @@ function CardMeta({ view, parts }: { view: FactSourceView; parts: MetaPart[] }) 
 }
 
 /** The action under the card and the note that goes with it. With no title and no link the id is not a search term: no button, one sentence. */
-function CardActions({ view, noTitleNoLink }: { view: FactSourceView; noTitleNoLink: boolean }) {
+export function CardActions({ view, noTitleNoLink }: { view: Pick<FactSourceView, 'url' | 'title' | 'titleIsSlug' | 'authors'>; noTitleNoLink: boolean }) {
   const note = noTitleNoLink ? 'No title or link is recorded for this document in this topic.' : 'No link is stored for this document. The search opens in your browser.';
   return (
     <>
