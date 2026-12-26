@@ -24,10 +24,16 @@ vi.mock('fs', () => {
 
 const ok = () => new Response(JSON.stringify({ choices: [{ message: { content: 'written slowly' }, finish_reason: 'stop' }] }), { status: 200, headers: { 'content-type': 'application/json' } });
 const mockFetch = vi.fn<(url: unknown, init?: RequestInit) => Promise<Response>>();
+/** The server here has no `/api/chat`, so the provider uses `/v1` (t/3432). `mockFetch` sees only the `/v1` calls. */
+const server = async (url: unknown, init?: RequestInit): Promise<Response> => {
+  if (String(url).endsWith('/api/ps')) return new Response(JSON.stringify({ models: [] }));
+  if (String(url).endsWith('/api/chat')) return new Response('404 page not found', { status: 404 });
+  return mockFetch(url, init);
+};
 
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
-  vi.stubGlobal('fetch', mockFetch);
+  vi.stubGlobal('fetch', server);
   mockFetch.mockReset();
 });
 afterEach(() => {
