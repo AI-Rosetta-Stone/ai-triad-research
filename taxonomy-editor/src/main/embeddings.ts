@@ -945,8 +945,10 @@ async function generateWithTavily(
   prompt: string,
   model: string,
   tavilyKey: string,
+  askFor?: string,
 ): Promise<{ text: string; searchQueries?: string[]; citations?: GroundingCitation[] }> {
-  const searchQuery = prompt.length > 400 ? prompt.slice(0, 400) : prompt;
+  // t/3523: a fact check passes its claim, so the search is not the prompt's fixed wording with the claim cut off behind it.
+  const searchQuery = (askFor?.trim() ? askFor : prompt).slice(0, 400);
   console.log(`[AI] Tavily search for model=${model}, query length=${searchQuery.length}`);
 
   const searchResult = await tavilySearch(searchQuery, tavilyKey, {
@@ -1057,6 +1059,7 @@ function buildGroundingResult(candidate: GroundedCandidate): { text: string; sea
 export async function generateTextWithSearch(
   prompt: string,
   model?: string,
+  searchQuery?: string, // t/3523: what Tavily is asked; Gemini's own search reads the whole prompt
 ): Promise<{ text: string; searchQueries?: string[]; citations?: GroundingCitation[] }> {
   const resolvedModel = model || DEFAULT_MODEL;
   // registry passed explicitly (t/4141): see generateText's identical comment.
@@ -1066,7 +1069,7 @@ export async function generateTextWithSearch(
   if (backend !== 'gemini') {
     const tavilyKey = loadApiKey('tavily') || process.env.TAVILY_API_KEY;
     if (tavilyKey) {
-      return generateWithTavily(prompt, resolvedModel, tavilyKey);
+      return generateWithTavily(prompt, resolvedModel, tavilyKey, searchQuery);
     }
     const { text } = await generateText(prompt, resolvedModel);
     return { text };

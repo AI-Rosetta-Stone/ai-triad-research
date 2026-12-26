@@ -132,6 +132,29 @@ describe('generateChatStream: backend is the registry value, not a prefix guess 
   });
 });
 
+describe('generateTextWithSearch: what Tavily is asked (t/3523)', () => {
+  beforeEach(() => {
+    mockLoadApiKey.mockImplementation((backend?: string) => (backend === 'tavily' ? 'fake-tavily-key' : 'fake-api-key'));
+    // The search result is all this needs: the generation after it is not under test.
+    mockTavilySearch.mockRejectedValue(new Error('stop after the search'));
+  });
+  const asked = async (prompt: string, searchQuery?: string): Promise<unknown> => {
+    await expect(generateTextWithSearch(prompt, 'gemini-lookalike-t4141', searchQuery)).rejects.toThrow('stop after the search'); // model-lint:allow-nonselect synthetic registry entry (t/4141)
+    return mockTavilySearch.mock.calls.at(-1)![0];
+  };
+  const prompt = `${'Fixed wording. '.repeat(40)}The claim is at the end.`;
+
+  it('asks the search query when one is given, cut at 400 characters', async () => {
+    expect(await asked(prompt, 'The claim is at the end.')).toBe('The claim is at the end.');
+    expect(await asked(prompt, 'c'.repeat(500))).toBe('c'.repeat(400));
+  });
+
+  it('asks the start of the prompt without one, or with a blank one', async () => {
+    expect(await asked(prompt)).toBe(prompt.slice(0, 400));
+    expect(await asked(prompt, '  ')).toBe(prompt.slice(0, 400));
+  });
+});
+
 describe('generateTextWithSearch: backend is the registry value, not a prefix guess (t/4141)', () => {
   it("an id prefixed 'claude' but registered as 'gemini' takes the Gemini grounded-search branch, never Tavily", async () => {
     mockNetFetch.mockResolvedValue({
