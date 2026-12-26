@@ -10,6 +10,8 @@ import { clearDynamicModels, registerDynamicModels } from '../registry.js';
 import { CLI_RETRY_CONFIG, withRetry } from '../retry.js';
 import type { FetchFn, GenerateOptions } from '../types.js';
 import { generateViaOllama, resetOllamaThinkingMemo } from './ollama.js';
+import { clearGlobalRecorder, setGlobalRecorder } from '../../flight-recorder/index.js';
+import type { FlightRecorder } from '../../flight-recorder/flightRecorder.js';
 import { listOllamaModels } from '../../electron-shared/modelDiscovery.js';
 import { OLLAMA_MAX_REPLY_BYTES, OLLAMA_SILENCE_MS } from './ollamaChat.js';
 
@@ -164,6 +166,89 @@ describe('a server without /api/chat', () => {
   it('is not what a missing model means', async () => {
     await expect(call(server([refusal(404, "model 'm' not found")]))).rejects.toThrow(/not found/);
     expect(urls).toHaveLength(1);
+  });
+});
+
+describe('a reply that is all reasoning is asked for once more (t/3423)', () => {
+  const thought = (reason = 'stop'): Reply => ({ lines: [{ message: { thinking: 'hmm' } }, done({ done_reason: reason, prompt_eval_count: 10, eval_count: 100 })] });
+  const warnings: { message: string; data?: Record<string, unknown> }[] = [];
+  beforeEach(() => {
+    warnings.length = 0;
+    setGlobalRecorder({ record: (e: { message: string; data?: Record<string, unknown> }) => { warnings.push(e); } } as unknown as FlightRecorder);
+  });
+  afterEach(() => { clearGlobalRecorder(); });
+
+  it.each(['stop', 'length'])('with thinking off, when it ended %s; both calls are counted and a WARN says what was lost', async (reason) => {
+    const result = await call(server([thought(reason), answer]));
+    expect(result).toMatchObject({ text: 'ok', stopReason: 'stop', usage: { promptTokens: 15, completionTokens: 102, totalTokens: 117 } });
+    expect(sent.map((b) => b.think)).toEqual(['low', false]);
+    expect(sent[1].options).toEqual(sent[0].options);
+    expect(warnings[0].message).toMatch(/reasoning and no answer/);
+    expect(warnings[0].data).toMatchObject({ model: 'm', rawStopReason: reason, promptTokens: 10, completionTokens: 100, lostMs: expect.any(Number) });
+  });
+
+  it('but not when the answer has text, even cut off, or when there was no reasoning', async () => {
+    await call(server([{ lines: [{ message: { thinking: 'hmm', content: 'half' } }, done({ done_reason: 'length' })] }]));
+    await call(server([{ lines: [done()] }]));
+    expect(sent).toHaveLength(2);
+  });
+
+  it('once only: a second empty reply that stopped is returned empty, as before, with both calls counted', async () => {
+    const result = await call(server([thought(), thought()]));
+    expect(result).toMatchObject({ text: '', stopReason: 'stop', usage: { promptTokens: 20, completionTokens: 200 } });
+    expect(sent).toHaveLength(2);
+  });
+
+  it('once only: after a cut-off, the plain error, which is not retried', async () => {
+    const fetchFn = server([thought('length'), { lines: [done({ done_reason: 'length' })] }]);
+    const attempts = vi.fn(() => call(fetchFn));
+    const error = await failure(withRetry(attempts, CLI_RETRY_CONFIG, 'x'));
+    expect(error.problem).toContain('exhausted its token budget on reasoning');
+    expect(error.problem).toContain('completion_tokens: 100');
+    expect(attempts).toHaveBeenCalledTimes(1);
+    expect(sent).toHaveLength(2);
+  });
+
+  it('keeps the first reply when the server refuses the second request', async () => {
+    const result = await call(server([thought(), refusal(500, 'runner crashed')]));
+    expect(result).toMatchObject({ text: '', usage: { promptTokens: 10, completionTokens: 100 } });
+    expect(warnings[1].data).toMatchObject({ refusal: 'runner crashed' });
+  });
+
+  it("stops on the caller's Stop while asking again", async () => {
+    const stop = new AbortController();
+    let asked = 0;
+    const fetchFn = (async (url: string) => {
+      if (url.endsWith('/api/ps')) return new Response('{}');
+      if (++asked === 1) return new Response(thought().lines!.map((l) => JSON.stringify(l)).join('\n'));
+      setTimeout(() => stop.abort(), 0);
+      return new Response(new ReadableStream({ start() { /* never answers */ } }));
+    }) as unknown as FetchFn;
+    await expect(call(fetchFn, { signal: stop.signal })).rejects.toMatchObject({ name: 'AbortError' });
+    expect(asked).toBe(2);
+  });
+
+  it('has no total time limit over the two calls', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      let asked = 0;
+      const fetchFn = (async (url: string) => {
+        if (url.endsWith('/api/ps')) return new Response('{}');
+        const lines = (++asked === 1 ? thought() : answer).lines!;
+        // Each reply begins just inside the time allowed for one.
+        return new Response(new ReadableStream({
+          start(c) { setTimeout(() => { c.enqueue(new TextEncoder().encode(lines.map((l) => JSON.stringify(l)).join('\n'))); c.close(); }, 900); },
+        }));
+      }) as unknown as FetchFn;
+      let value: unknown;
+      let error: unknown;
+      void call(fetchFn, { timeoutMs: 1000 }).then((v) => { value = v; }, (e: unknown) => { error = e; });
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(error).toBeUndefined();
+      expect(value).toMatchObject({ text: 'ok' });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

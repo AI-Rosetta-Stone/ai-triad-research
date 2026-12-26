@@ -54,7 +54,8 @@ interface ChatLine {
   error?: unknown;
 }
 
-interface Answer { text: string; thinking: string; last: ChatLine; diagnostics: ProviderCallDiagnostics }
+/** `unused`: the last line of a call made for this answer whose reply was not used; its tokens were spent all the same. */
+interface Answer { text: string; thinking: string; last: ChatLine; diagnostics: ProviderCallDiagnostics; unused?: ChatLine }
 /** `missing`: the server has no `/api/chat`. `refused`: it said why it would not answer, before answering anything. */
 type Outcome = { kind: 'answer'; answer: Answer } | { kind: 'refused'; status: number; message: string } | { kind: 'missing' };
 
@@ -257,13 +258,33 @@ function refused(request: OllamaChatRequest, window: number, status: number, mes
   });
 }
 
-function toResult(request: OllamaChatRequest, window: number, promptEstimate: number, { text, thinking, last, diagnostics }: Answer): ProviderResult {
+/** The tokens of every call made for one answer. */
+function usageOf(calls: ChatLine[]): ProviderResult['usage'] {
+  if (calls.every((c) => c.prompt_eval_count === undefined && c.eval_count === undefined)) return undefined;
+  const promptTokens = calls.reduce((n, c) => n + (c.prompt_eval_count ?? 0), 0);
+  const completionTokens = calls.reduce((n, c) => n + (c.eval_count ?? 0), 0);
+  return { promptTokens, completionTokens, totalTokens: promptTokens + completionTokens };
+}
+
+/**
+ * t/3423: a reply that is all reasoning is asked for once more with thinking off, never twice. If the second reply has no
+ * answer either, the first stands, so the caller gets what it got before. Both calls are counted.
+ */
+async function resendIfOnlyReasoning(request: OllamaChatRequest, first: Answer, lostMs: number, resend: () => Promise<Outcome>): Promise<Answer> {
+  if (first.text.trim() || !first.thinking) return first;
+  const { done_reason: reason, prompt_eval_count: promptTokens, eval_count: completionTokens } = first.last;
+  warnOllama(`generateViaOllama: ${request.model} replied with reasoning and no answer (${reason}), after ${Math.round(lostMs / 1000)} s and ${promptTokens ?? 'unknown'} prompt and ${completionTokens ?? 'unknown'} output tokens; asking once more with thinking off`,
+    { model: request.model, rawStopReason: reason, lostMs: Math.round(lostMs), promptTokens, completionTokens });
+  const second = await resend();
+  if (second.kind === 'answer' && second.answer.text.trim()) return { ...second.answer, unused: first.last };
+  warnOllama(`generateViaOllama: asking ${request.model} again with thinking off gave no answer either`,
+    { model: request.model, refusal: second.kind === 'refused' ? second.message : undefined });
+  return second.kind === 'answer' ? { ...first, unused: second.answer.last } : first;
+}
+
+function toResult(request: OllamaChatRequest, window: number, promptEstimate: number, { text, thinking, last, diagnostics, unused }: Answer): ProviderResult {
   const { prompt_eval_count: promptTokens, eval_count: completionTokens, done_reason: rawStopReason } = last;
-  const usage = promptTokens === undefined && completionTokens === undefined ? undefined : {
-    promptTokens,
-    completionTokens,
-    totalTokens: (promptTokens ?? 0) + (completionTokens ?? 0),
-  };
+  const usage = usageOf(unused ? [unused, last] : [last]);
   if (promptTokens !== undefined && promptTokens > promptEstimate) {
     warnOllama(`generateViaOllama: the prompt was ${promptTokens} tokens, over the estimate of ${promptEstimate} used to choose the window`, { model: request.model, promptTokens, promptEstimate });
   }
@@ -307,7 +328,7 @@ export async function generateViaOllamaChat(fetchFn: FetchFn, request: OllamaCha
   const wanted = chooseWindow(request, promptEstimate);
   let window = Math.max(wanted, usedWindow.get(key) ?? 0, await loadedWindow(fetchFn, request.base, request.model));
 
-  const ask = (numCtx: number): Promise<Outcome> => sendThinking(fetchFn, request.base, {
+  const body = (numCtx: number) => ({
     model: request.model,
     messages: request.messages,
     stream: true,
@@ -316,16 +337,21 @@ export async function generateViaOllamaChat(fetchFn: FetchFn, request: OllamaCha
     shift: false,
     options: { num_ctx: numCtx, num_predict: request.maxTokens, temperature: request.temperature },
     ...formatFor(opts),
-  }, opts);
+  });
+  const ask = (numCtx: number): Promise<Outcome> => sendThinking(fetchFn, request.base, body(numCtx), opts);
 
+  let started = performance.now();
   let outcome = await ask(window);
   const other = otherWindow(request, window, promptEstimate, outcome);
   if (other !== undefined) {
     window = other;
+    started = performance.now();
     outcome = await ask(window);
   }
   if (outcome.kind === 'missing') return null;
   if (outcome.kind === 'refused') refused(request, window, outcome.status, outcome.message);
   usedWindow.set(key, window);
-  return toResult(request, window, promptEstimate, outcome.answer);
+  const answer = await resendIfOnlyReasoning(request, outcome.answer, performance.now() - started,
+    () => send(fetchFn, request.base, { ...body(window), think: false }, opts));
+  return toResult(request, window, promptEstimate, answer);
 }
