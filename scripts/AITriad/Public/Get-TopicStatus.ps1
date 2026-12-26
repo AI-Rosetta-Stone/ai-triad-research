@@ -29,7 +29,7 @@ function Get-TopicStatus {
     Set-StrictMode -Version Latest
 
     if ($Path -and -not $TopicContext) {
-        $Full = [System.IO.Path]::GetFullPath($Path).TrimEnd('\', '/')
+        $Full = [System.IO.Path]::GetFullPath($PSCmdlet.GetUnresolvedProviderPathFromPSPath($Path)).TrimEnd('\', '/')
         if (-not (Test-Path -LiteralPath (Join-Path $Full 'sources') -PathType Container)) {
             $Configured = [System.IO.Path]::GetFullPath([string](Get-DataRoot)).TrimEnd('\', '/')
             $Compare = if ($IsWindows) { [System.StringComparison]::OrdinalIgnoreCase } else { [System.StringComparison]::Ordinal }

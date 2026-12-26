@@ -110,6 +110,17 @@ Describe 'Get-TopicStatus and Get-TopicCoverage (t/3181)' -Tag 'topic' {
             (Get-TopicStatus -Path $data 3>$null).Measures.Documents | Should -Be 3
             # The configured context is cached and reused: a second call must not fail on it.
             (Get-TopicStatus -Path $data -ErrorAction Stop 3>$null).Measures.Documents | Should -Be 3
+            # A relative path is read from the PowerShell location, not the process's folder (t/3468).
+            $oldDirectory = [Environment]::CurrentDirectory
+            [Environment]::CurrentDirectory = $sources
+            Push-Location -LiteralPath (Split-Path -Parent $data)
+            try {
+                $relative = Join-Path '.' (Split-Path -Leaf $data)
+                (Get-TopicStatus -Path $relative 3>$null).Measures.Documents | Should -Be 3
+                (Get-TopicCoverage -Path $relative 3>$null) | Should -Not -BeNullOrEmpty
+                { Get-TopicStatus -Path './no-such-topic' } | Should -Throw '*does not exist*'
+            }
+            finally { Pop-Location; [Environment]::CurrentDirectory = $oldDirectory }
             # Another folder is not the configured data root: it keeps its own (empty) count.
             (Get-TopicStatus -Path $script:Pack 3>$null).Measures.Documents | Should -Be 3
         }
