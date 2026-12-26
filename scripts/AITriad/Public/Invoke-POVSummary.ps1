@@ -239,6 +239,7 @@ function Invoke-POVSummary {
         Write-POVSummaryMetadataFile -Paths $paths -DocId $DocId -TaxonomyVersion $taxonomyVersion -SummaryObject $summaryObject `
             -FactualClaimCount $factualClaimCount -UnmappedConceptCount $unmappedConceptCount `
             -ContextRotStages $contextRot.Stages -ContextRotObj $contextRot.Obj
+        Save-TopicSourceCommit -DocId $DocId -Message "Record the summary of $DocId"   # t/3231
 
         # -- STEP 6 — Conflict detection --------------------------------------
         Write-Step "Running conflict detection"
