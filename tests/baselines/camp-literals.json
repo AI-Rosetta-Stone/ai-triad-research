@@ -1,12 +1,12 @@
 {
   "_doc": "Camp-literal baseline for scripts/AITriad outside tests (t/1953). Must equal a fresh count (t/3266); rewrite with scripts/Measure-CampLiteral.ps1. Lines per category, not occurrences.",
   "totals": {
-    "files": 56,
-    "ValidateSetCamp": 2,
+    "files": 55,
+    "ValidateSetCamp": 1,
     "TaxonomyFileName": 7,
     "IdPrefixMap": 79,
-    "CampNameLiteral": 53,
-    "total": 141,
+    "CampNameLiteral": 48,
+    "total": 135,
     "filesNamingTaxonomyJson": 6
   },
   "files": [
@@ -321,14 +321,6 @@
       "IdPrefixMap": 1,
       "CampNameLiteral": 0,
       "total": 1
-    },
-    {
-      "file": "scripts/AITriad/Public/Invoke-AITDebate.ps1",
-      "ValidateSetCamp": 1,
-      "TaxonomyFileName": 0,
-      "IdPrefixMap": 0,
-      "CampNameLiteral": 5,
-      "total": 6
     },
     {
       "file": "scripts/AITriad/Public/Invoke-AphorismBatch.ps1",
