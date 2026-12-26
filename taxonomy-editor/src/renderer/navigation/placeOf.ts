@@ -145,6 +145,7 @@ const PLACE_RESOLVERS: Record<string, PlaceResolver> = {
   'summaries': () => place('summaries', '/summaries', 'summaries:none', [{ text: 'Summaries' }]),
   'validation': () => place('validation', '/validation', 'validation:none', [{ text: 'Validation' }]),
   'organizations': () => place('organizations', '/organizations', 'organizations:none', [{ text: 'Organizations' }]),
+  'without-evidence': () => place('taxonomy', '/without-evidence', 'without-evidence:none', [{ text: 'Without evidence' }]),
 };
 
 /**
