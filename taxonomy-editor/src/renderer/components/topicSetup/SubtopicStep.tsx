@@ -125,8 +125,9 @@ export function SubtopicStep({ flow, onOpenStep, onLeave, onSaved, onOpenSetting
   };
 
   const approve = async () => {
+    const taken = draft.taking();
     const outcome = await save.run('Set-TopicSubtopic', { Subtopic: chosen.map(({ id, label, description, tensions }) => ({ ...(id ? { id } : {}), label: label.trim(), description, tensions })) });
-    if (outcome?.status === 'Completed') { setChanged(false); onSaved(true); }
+    if (outcome?.status === 'Completed') { taken(); setChanged(false); onSaved(true); }
   };
 
   const add = () => {

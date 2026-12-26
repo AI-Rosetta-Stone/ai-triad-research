@@ -56,8 +56,9 @@ export function useCampStep(flow: SetupFlow | null, onSaved: (approved: boolean)
   };
 
   const approve = async () => {
+    const taken = store.taking();
     const outcome = await save.run('Set-TopicCamp', { Camp: draft.camps.map(toSaved), PolicyActions: !!draft.policyActions, FactCheck: !!draft.factCheck });
-    if (outcome?.status === 'Completed') { setChanged(false); onSaved(true); }
+    if (outcome?.status === 'Completed') { taken(); setChanged(false); onSaved(true); }
   };
 
   /** What was approved (topic.json), shown unless the person has typed since. */

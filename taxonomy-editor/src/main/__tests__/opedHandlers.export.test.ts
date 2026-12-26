@@ -51,9 +51,17 @@ describe('export-oped-set names each camp (t/3478)', () => {
     expect(md).toContain('- An idea (Accelerationist): used');
   });
 
+  it('names a camp that an older set stored as its short code', async () => {
+    open.ctx = BUILTIN_AI_CONTEXT;
+    const md = await exported('acc', 'skp');
+    expect(md).toContain('## Accelerationist\n');
+    expect(md).toContain('## Skeptic — failed');
+    expect(md).toContain('- An idea (Accelerationist): used');
+  });
+
   it('uses the open topic\'s names, and keeps a key the topic does not have', async () => {
     const names: Record<string, string> = { builder: 'Grid builder' };
-    open.ctx = { campByKey: (key: string) => (names[key] ? { label: names[key] } : undefined) };
+    open.ctx = { campByKey: (key: string) => (names[key] ? { label: names[key] } : undefined), campByPrefix: () => undefined };
     const md = await exported('builder', 'gone');
     expect(md).toContain('## Grid builder\n');
     expect(md).toContain('## gone — failed');

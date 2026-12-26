@@ -161,8 +161,9 @@ export function FrameStep({ flow, onOpenStep, onLeave, onSaved, onOpenSettings }
 
   const approve = async () => {
     setConfirming(false);
+    const taken = draft.taking();
     const outcome = await save.run('Set-TopicIssue', approveParams(form, fresh, scope, stored(flow)));
-    if (outcome?.status === 'Completed') { setChanged(false); onSaved(true); }
+    if (outcome?.status === 'Completed') { taken(); setChanged(false); onSaved(true); }
   };
 
   const raiseBudget = async (usd: number) => {
