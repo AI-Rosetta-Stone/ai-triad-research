@@ -129,7 +129,7 @@ export function planStageEnvelope(input: StagePromptInput, brief: string): Promp
   // Build intervention block for plan stage
   let interventionBlock = '';
   const pi = input.pendingIntervention;
-  const length = planLength(capsLength(input.audience, pi));
+  const length = planLength(capsLength(pi));
   if (pi) {
     if (pi.isTargeted) {
       interventionBlock = `=== MODERATOR DIRECTIVE — DIRECTED AT YOU ===\nThe moderator issued a ${pi.move} intervention directed at you.${pi.directResponsePattern ? `\nDirective: ${pi.directResponsePattern}` : ''}\nYou MUST plan how to respond to this directive. Your plan must include a directive_response_plan that describes how your first paragraph will directly address the moderator's request.\n`;
@@ -270,7 +270,7 @@ export function draftStageEnvelope(
 The moderator issued a ${pi.move} intervention directed at you.
 
 ${pi.directResponsePattern}
-${limitsParagraphOne(pi) ? `\nCRITICAL: Your first paragraph IS your response to the moderator. It must be unambiguous — a reader should know your answer from those 2-3 sentences alone, without reading further. Do not bury your answer in qualifications. Do not hedge across multiple paragraphs. State your position, give one reason, stop. Your substantive argument goes in paragraphs ${capsLength(input.audience, pi) ? '2-3' : '2-4'}.\n` : ''}`;
+${limitsParagraphOne(pi) ? `\nCRITICAL: Your first paragraph IS your response to the moderator. It must be unambiguous — a reader should know your answer from those 2-3 sentences alone, without reading further. Do not bury your answer in qualifications. Do not hedge across multiple paragraphs. State your position, give one reason, stop. Your substantive argument goes in paragraphs 2-3.\n` : ''}`;
     } else if (!pi.isTargeted) {
       interventionBlock = `\n=== MODERATOR DIRECTIVE — DIRECTED AT ${pi.targetDebater.toUpperCase()} ===
 The moderator issued a ${pi.move} intervention directed at ${pi.targetDebater} (not you).
@@ -279,7 +279,7 @@ Your first sentence should briefly acknowledge the moderator's point as it relat
   }
 
   const paragraphNote = limitsParagraphOne(pi)
-    ? ' The first paragraph is your direct response to the moderator (short — 2-3 sentences max). Paragraphs 2-4 are your substantive argument.'.replace('2-4', capsLength(input.audience, pi) ? '2-3' : '2-4')
+    ? ' The first paragraph is your direct response to the moderator (short — 2-3 sentences max). Paragraphs 2-3 are your substantive argument.'
     : '';
 
   return {
@@ -307,7 +307,7 @@ Your first sentence should briefly acknowledge the moderator's point as it relat
       phaseDirective,
       `Execute the argument plan above. Write your debate statement following the plan's structure and moves. Stay in character as ${input.label}.
 
-${statementParagraphs(input.audience, pi)}${paragraphNote}
+${statementParagraphs(pi)}${paragraphNote}
 
 NODE-ID PROHIBITION: Never surface AN-IDs or taxonomy node IDs in your statement text. Use plain language.
 

@@ -39,11 +39,11 @@ describe('every statement-writing prompt includes the paragraph rules', () => {
     ['draftStagePrompt', () => draftStagePrompt(stage as never, '{}', '{}')],
     ['draftFromSelectedClaimsPrompt', () => draftFromSelectedClaimsPrompt({ ...stage, selectedClaims: [{ text: 'c', classification: 'STRONG', dominant_component: 'x', reason: 'r' }], avoidClaims: [] } as never)],
   ];
-  /** These two take the general audience's cap (t/3498), which is the default. */
+  /** These two take the length cap (t/3498, t/3503). */
   const capped = new Set(['draftOpeningStagePrompt', 'draftStagePrompt']);
   it.each(builders)('%s', (name, build) => {
     const p = build();
-    expect(p).toContain(capped.has(name) ? statementParagraphs(undefined) : STATEMENT_PARAGRAPHS);
+    expect(p).toContain(capped.has(name) ? statementParagraphs() : STATEMENT_PARAGRAPHS);
     expect(p).not.toContain('A single unbroken block will be rejected'); // the old, contradictory rule is gone
   });
 });
@@ -172,7 +172,7 @@ describe('no statement-writing prompt keeps the old always-3-to-5 rule (Quality 
   it('the targeted-turn draft branch also carries the PARAGRAPHS block (it no longer says Total: 3-5)', () => {
     const targeted = { isTargeted: true, targetDebater: 'Skeptic', moderator: 'x', question: 'q' } as never;
     const p = draftStagePrompt({ ...stage, pendingIntervention: targeted } as never, '{}', '{}');
-    expect(p).toContain(statementParagraphs(undefined, targeted));
+    expect(p).toContain(statementParagraphs(targeted));
     expect(p).not.toContain('Total: 3-5');
   });
 

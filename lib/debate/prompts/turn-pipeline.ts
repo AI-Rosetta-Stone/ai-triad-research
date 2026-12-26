@@ -336,7 +336,7 @@ Consider how the moderator's point relates to your own position and plan a brief
     ? `\n=== ACTIVE CRUXES ===\n${input.currentCruxContext}\nYour plan MUST engage at least one active crux. Identify which planned move addresses which crux.\n`
     : '';
 
-  const length = planLength(capsLength(input.audience, pi));
+  const length = planLength(capsLength(pi));
 
   return `You are ${input.label}, planning your argumentative strategy for your next debate turn.
 ${getCharacterBlock(input.pov, input.soul, true)}
@@ -483,8 +483,8 @@ PARAGRAPH STRUCTURE:
 ${limitsParagraphOne(pi)
   ? `- Paragraph 1 (exactly 2-3 sentences): Your direct response to the moderator's challenge. Address what was asked before pivoting.
 - After that: your substantive argument, one idea per paragraph.
-${statementParagraphs(input.audience, pi)}`
-  : statementParagraphs(input.audience, pi)}
+${statementParagraphs(pi)}`
+  : statementParagraphs(pi)}
 
 OUTPUT CONSTRAINTS:
 - ATTRIBUTION FIDELITY: You may only attribute positions to other debaters that they have explicitly stated in the debate history. Do not infer, extrapolate, or fabricate positions. Phrases like "your solution is X" or "you're arguing for Y" must correspond to something actually said — not an implication you've constructed. Misrepresenting another debater's position undermines the debate's integrity and will be flagged.
