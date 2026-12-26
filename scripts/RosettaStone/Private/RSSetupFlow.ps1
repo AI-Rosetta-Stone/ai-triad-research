@@ -107,6 +107,9 @@ function Open-RSFileLock {
         $true
     }
     catch [System.IO.IOException] { $false }
+    # Windows refuses the create this way while the last holder's file is still being deleted. A lasting refusal (permissions)
+    # looks the same here, so the reason is kept for Lock-RSFile to say if it gives up.
+    catch [System.UnauthorizedAccessException] { $script:RSLockDenied = $_.Exception.Message; $false }
 }
 
 function Test-RSLockStale {
@@ -153,6 +156,7 @@ function Lock-RSFile {
     [OutputType([bool])]
     param([Parameter(Mandatory)][string]$File, [int]$WaitSeconds = 0)
     $Until = [datetime]::UtcNow.AddSeconds($WaitSeconds)
+    $script:RSLockDenied = $null
     while ($true) {
         if (Open-RSFileLock -File $File) { return $true }
         if (Test-RSLockStale -File $File) {
@@ -160,7 +164,10 @@ function Lock-RSFile {
             try { [System.IO.File]::Delete($File) } catch { Write-Warning "RosettaStone: the stale lock '$File' could not be removed: $($_.Exception.Message)" }
             if (Open-RSFileLock -File $File) { return $true }
         }
-        if ([datetime]::UtcNow -ge $Until) { return $false }
+        if ([datetime]::UtcNow -ge $Until) {
+            if ($script:RSLockDenied) { Write-Warning "WARN: RosettaStone: the lock '$File' could not be created; check the folder's permissions if this repeats: $($script:RSLockDenied)" }
+            return $false
+        }
         Start-Sleep -Milliseconds 100
     }
 }
