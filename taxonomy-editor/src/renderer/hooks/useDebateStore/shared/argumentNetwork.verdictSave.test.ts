@@ -27,6 +27,7 @@ vi.mock('./modelConfig', () => ({ getConfiguredModel: () => 'test-model' }));
 vi.mock('../../../lib/flightRecorderInit', () => ({ triggerManualDump: vi.fn() }));
 
 const { extractClaimsAndUpdateAN } = await import('./argumentNetwork');
+const { sameDebateOnly } = await import('./sameDebate');
 
 const CLAIM = 'Open weights models accelerate beneficial innovation across industry';
 const STATEMENT = `${CLAIM} and science quickly`;
@@ -130,6 +131,39 @@ describe('the reader opens another debate while the step runs (t/3420)', () => {
 
     expect(s.state.activeDebate).toEqual(other());
     expect(savedOther).toEqual([]);
+    if (wait === 'the search') expect(h.api.generateText.mock.calls.filter(([p]) => String(p).includes('WEB SEARCH RESULTS'))).toEqual([]); // not paid for
     expect(s.state.addTranscriptEntry).not.toHaveBeenCalled();
+  });
+
+  it('once left, stays stopped even when the first debate is opened again', () => {
+    const first = { id: 'deb-1' };
+    const state: Record<string, any> = { activeDebate: first, saveDebate: vi.fn() };
+    const set = vi.fn((p: Record<string, unknown>) => { Object.assign(state, p); });
+    const open = sameDebateOnly(() => state, set);
+    state.activeDebate = { id: 'deb-2' };
+    expect(open.get().activeDebate).toBeNull();
+    state.activeDebate = first;
+    expect(open.get().activeDebate).toBeNull();
+    open.set({ activeDebate: { id: 'deb-1', changed: true } });
+    expect(state.activeDebate).toBe(first);
+  });
+
+  // Tech Lead's case: a claim added while away would be numbered AN-1, and its verdict would land on the first debate's own AN-1.
+  it('away during the extraction and back again leaves an older claim of the same number as it was', async () => {
+    const s = makeStore();
+    const first = s.state.activeDebate;
+    const older = { ...other().argument_network.nodes[0]!, text: 'an older claim of the first debate' };
+    first.argument_network = { nodes: [older], edges: [] };
+    const answer = h.api.generateText.getMockImplementation()!;
+    h.api.generateText.mockImplementation(async (prompt: string) => {
+      if (!prompt.includes('WEB SEARCH RESULTS')) s.state.activeDebate = other();
+      return answer(prompt);
+    });
+    h.api.generateTextWithSearch.mockImplementation(async () => { s.state.activeDebate = first; return { text: 'x', searchQueries: ['q'], citations: [] }; });
+    h.api.computeQueryEmbedding.mockImplementation(async () => { s.state.activeDebate = first; return { vector: [0.1, 0.2] }; });
+    await extractClaimsAndUpdateAN(STATEMENT, 'accelerationist', 'entry-1', ['acc-b-001'], s.get, s.set);
+    s.state.activeDebate = first; // the reader is back
+    expect(first.argument_network.nodes).toEqual([older]);
+    expect(s.state.saveDebate).not.toHaveBeenCalled();
   });
 });

@@ -730,7 +730,10 @@ export async function runSteelmanValidation(newNodes: NewAnNode[], get: () => an
       return;
     }
     try {
-      for (const sNode of steelmanNodes) await validateSteelmanNode(sNode, get, set, speaker);
+      for (const sNode of steelmanNodes) {
+        if (!get().activeDebate) return; // t/3420: left the debate
+        await validateSteelmanNode(sNode, get, set, speaker);
+      }
     } catch (nliErr) {
       getGlobalRecorder()?.record({
         type: 'system.error',
@@ -905,6 +908,7 @@ ${webContext}` : '',
 async function verifyInlineFactCheckNode(pNode: NewAnNode, get: () => any, set: (partial: any) => void, entryId: string, debate: DebateSession): Promise<boolean> {
   const fcModel = getConfiguredModel();
   const { webContext, webQueries, webCitations, webGrounding } = await searchInlineFactCheckEvidence(pNode, debate, get, set, fcModel);
+  if (!get().activeDebate) return false; // t/3420: left during the search; no verdict call
   if (webCitations.length === 0 && webQueries.length === 0) { // t/3418: a failed search too
     recordUnsearched(pNode, webContext === '(Web search unavailable)' ? '' : webContext, fcModel, debate.id, get, set);
     return true;
@@ -924,6 +928,7 @@ export async function runInlineFactCheck(newNodes: NewAnNode[], get: () => any, 
     const preciseBeliefs = newNodes.filter(n => n.bdi_category === 'belief' && n.specificity === 'precise');
     let factCheckMutated = false;
     for (const pNode of preciseBeliefs.slice(0, 2)) {
+      if (!get().activeDebate) return; // t/3420: left the debate
       try {
         if (await verifyInlineFactCheckNode(pNode, get, set, entryId, debate)) factCheckMutated = true;
       } catch (verifyErr) {
@@ -1385,6 +1390,7 @@ async function commitAcceptedClaims(
   speakerCommits: CommitmentStore,
 ): Promise<void> {
   const { get, set, debate, entryId, speaker, speakerLabel, priorClaims, model, an, extractionTrace, commitTrace } = run;
+  if (!get().activeDebate) return; // t/3420: another debate was opened, so nothing more is written or paid for
   const { newNodes, newEdges } = claimsResult;
   const diagAccepted = claimsResult.accepted;
   const diagRejected = claimsResult.rejected;
