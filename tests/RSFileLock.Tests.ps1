@@ -16,7 +16,7 @@ Describe 'Removing a lock file (t/3441)' -Tag 'unit', 'topic' {
         Test-Path -LiteralPath $lock | Should -BeFalse
     }
 
-    It 'reports the lock as held, and says why, when access to it is refused' {
+    It 'reports the lock as held, and says why, when access to it is refused' -Skip:(-not $IsWindows) {
         # A folder where the lock file goes refuses the create with UnauthorizedAccessException, as a file being deleted can.
         $lock = Join-Path $TestDrive 'denied.lock'
         $null = New-Item -ItemType Directory -Path $lock
