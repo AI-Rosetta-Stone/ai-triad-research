@@ -190,15 +190,14 @@ function Get-TopicNextAction {
     $flow = $Context.Flow
     if ($null -ne $flow) {
         $commands = @{ 1 = 'Set-TopicIssue'; 2 = 'Set-TopicSubtopic'; 3 = 'Set-TopicCamp'; 4 = 'New-TopicSeed'; 5 = 'Set-CampPersona'; 6 = 'Invoke-BatchSummary'; 7 = 'Test-TopicPack'; 8 = 'Find-DebateTopic'; 9 = 'Test-TopicPack' }
-        # The reason is read by a person on Topic Home: the screens' words, no command names (t/3472).
-        $steps = @{ 1 = 'Frame the topic'; 2 = 'Sub-topics'; 3 = 'Perspectives'; 4 = 'Starting points'; 5 = 'Voices' }
-        $later = @{ 6 = 'Add documents to the topic.'; 7 = 'Review the perspectives.'; 8 = 'Debate to improve the starting points.'; 9 = 'Check the topic before you share it.' }
+        # The reason is read by a person on Topic Home, under a heading that already names the step (t/3472): no command names.
+        $later = @{ 6 = 'The topic needs documents.'; 7 = 'The perspectives have not been reviewed yet.'; 8 = 'The starting points have not been debated yet.'; 9 = 'The topic has not been checked for sharing yet.' }
         $stages = $flow['stages']
         foreach ($n in 1..9) {
             $id = [string]$n
             $entry = if ($stages.Contains($id)) { $stages[$id] } else { $null }
             if (-not $entry -or $entry['state'] -ne 'approved') {
-                return [pscustomobject]@{ command = $commands[$n]; stage = $n; reason = $(if ($n -le 5) { "Finish step ${n}, $($steps[$n]): it is not approved yet." } else { $later[$n] }) }
+                return [pscustomobject]@{ command = $commands[$n]; stage = $n; reason = $(if ($n -le 5) { "Step ${n} is not approved yet." } else { $later[$n] }) }
             }
         }
     }

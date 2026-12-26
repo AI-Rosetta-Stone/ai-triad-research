@@ -151,7 +151,7 @@ Describe 'Get-TopicStatus and Get-TopicCoverage (t/3181)' -Tag 'topic' {
             'Find documents for Grid builders on Storage: it has only 1 document.'
             'Add beliefs for Grid builders: only 2, where the largest perspective has 9.'
             'Review the 1 item waiting for a decision.'
-            'Finish step 1, Frame the topic: it is not approved yet.'
+            'Step 1 is not approved yet.'
         )
     }
 
