@@ -316,7 +316,12 @@ export function createCLIAdapter(repoRoot: string, explicitApiKey?: string): Ext
 
   /** t/3443: a call its caller stopped is neither sent, retried nor handed to a fallback model; the caller gets its own abort. */
   function stopIfCallerAborted(options?: GenerateOptions): void {
-    options?.signal?.throwIfAborted();
+    const signal = options?.signal;
+    if (!signal?.aborted) return;
+    // A caller may abort with a text reason; what is thrown is always an Error.
+    const reason: unknown = signal.reason;
+    // (Where DOMException is not an Error subclass, the default abort reason is kept as it is.)
+    throw reason instanceof Error || reason instanceof DOMException ? reason : Object.assign(new Error(String(reason)), { name: 'AbortError' });
   }
 
   function is4xxError(err: unknown): boolean {
