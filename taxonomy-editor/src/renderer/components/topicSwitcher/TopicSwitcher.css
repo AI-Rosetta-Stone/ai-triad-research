@@ -209,6 +209,10 @@
     flex-direction: column;
     align-items: flex-start;
   }
+
+  .new-topic-place .btn {
+    align-self: flex-start;
+  }
 }
 
 .new-topic-dialog .btn[aria-disabled='true'] {
