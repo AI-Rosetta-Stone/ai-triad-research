@@ -17,14 +17,18 @@ export type GroundingSource = 'google' | 'tavily' | 'none';
 export interface SearchResult { text: string; searchQueries?: string[]; citations?: GroundingCitation[]; grounding?: GroundingSource }
 type Generate = (prompt: string) => Promise<{ text: string }>;
 
+/** The longest query Tavily is asked (t/3523). */
+export const SEARCH_QUERY_MAX_CHARS = 400;
+
 // How many grounded-search calls degraded off Gemini grounding, by what they degraded to (per process; /health reads it).
 const fallbacks = { tavily: 0, none: 0 };
 export function getGroundingFallbackCounts(): { tavily: number; none: number } { return { ...fallbacks }; }
 export function _resetGroundingFallbackCountsForTest(): void { fallbacks.tavily = 0; fallbacks.none = 0; }
 
 /** Tavily search folded into the prompt, then plain generation: the non-Gemini search path, and the fallback when Gemini's grounding quota is spent. */
-export async function generateWithTavilySearch(prompt: string, model: string, tavilyKey: string, generate: Generate): Promise<SearchResult> {
-  const searchQuery = prompt.length > 400 ? prompt.slice(0, 400) : prompt;
+export async function generateWithTavilySearch(prompt: string, model: string, tavilyKey: string, generate: Generate, query?: string): Promise<SearchResult> {
+  // t/3523: the caller's own query (a claim), or the start of the prompt when it gives none.
+  const searchQuery = (query || prompt).slice(0, SEARCH_QUERY_MAX_CHARS);
   log.api.info({ model, queryLength: searchQuery.length }, 'Tavily search');
   const searchResult = await tavilySearch(searchQuery, tavilyKey, { maxResults: 5, includeAnswer: true, searchDepth: 'basic' });
   const { augmentedPrompt, searchQueries, citations: searchCitations } = buildSearchAugmentedPrompt(prompt, searchResult);
@@ -41,12 +45,12 @@ export async function generateWithTavilySearch(prompt: string, model: string, ta
 /** Gemini's grounded-search quota is spent on every key: degrade, observably (WARN with the reason, a counter, the result's `grounding`).
  *  Tavily when configured AND the caller is signed in, otherwise plain generation with the search omitted. An ANONYMOUS visitor's prompt never goes to
  *  Tavily on this path (TL, t/1107#14: a new third party for anonymous text, and the app has no privacy notice); isAnonymousUser() is true with no request context. */
-export async function degradeGroundedSearch(err: GroundingQuotaError, prompt: string, model: string, generate: Generate): Promise<SearchResult> {
+export async function degradeGroundedSearch(err: GroundingQuotaError, prompt: string, model: string, generate: Generate, query?: string): Promise<SearchResult> {
   const anonymous = isAnonymousUser();
   const tavilyKey = anonymous ? null : await getApiKey('tavily');
   fallbacks[tavilyKey ? 'tavily' : 'none']++;
   log.api.warn({ model, fallback: tavilyKey ? 'tavily' : 'none', anonymous, retry_after_ms: err.retryAfterMs, provider_detail: err.providerDetail },
     'generateTextWithSearch: Gemini grounded-search quota spent — falling back to ' + (tavilyKey ? 'Tavily search' : 'plain generation (search omitted)'));
-  if (tavilyKey) return generateWithTavilySearch(prompt, model, tavilyKey, generate);
+  if (tavilyKey) return generateWithTavilySearch(prompt, model, tavilyKey, generate, query);
   return { text: (await generate(prompt)).text, grounding: 'none' };
 }

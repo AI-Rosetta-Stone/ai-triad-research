@@ -35,6 +35,7 @@ import { freshLoginLocation } from './freshLoginReturn.js';
 import { reserveDailyTokens, refuseDailyReserve, settleDailyTokens, assumedOutputCapTokens, estimateUsage, getDailyTokenBudget, reservePaidFallback, estimateCallTokens } from './dailyTokenGate.js';
 import type { TokenHold } from '../security/dailyTokenBudget.js';
 import * as ai from '../ai/aiBackends.js';
+import { SEARCH_QUERY_MAX_CHARS } from '../ai/groundedSearch.js';
 import { callerHasKey } from '../ai/keyPresenceForCaller.js';
 import { resolveGenerationContext, enforceBackendAllowed, enforceAnonDebateGate } from './generationContext.js';
 import { warnModelSubstitution } from '../ai/modelSubstitution.js';
@@ -447,12 +448,12 @@ export async function generateWithSearch(
   prompt: string,
   effectiveModel: string | undefined,
   explicitKey: string | string[] | undefined,
-  ctx: { isFree: boolean; backend: AIBackend; requestModel: string; t0: number },
+  ctx: { isFree: boolean; backend: AIBackend; requestModel: string; t0: number; searchQuery?: string },
 ): Promise<Awaited<ReturnType<typeof ai.generateTextWithSearchByUsage>>> {
-  const { isFree, backend, requestModel, t0 } = ctx;
+  const { isFree, backend, requestModel, t0, searchQuery } = ctx;
   const overrides = effectiveModel ? { model: effectiveModel } : undefined;
   try {
-    const result = await ai.generateTextWithSearchByUsage('server.search', { prompt }, overrides, explicitKey);
+    const result = await ai.generateTextWithSearchByUsage('server.search', { prompt }, overrides, explicitKey, searchQuery);
     recordSearchSuccess(result, backend, requestModel, t0);
     return result;
   } catch (searchErr) {
@@ -460,7 +461,7 @@ export async function generateWithSearch(
     if (!paidKey) throw searchErr; // non-free, non-429, or no paid key → outer catch maps to 429
     const paidReservation = await beginSearchPaidFallback(prompt, searchErr, backend, requestModel);
     try {
-      const result = await ai.generateTextWithSearchByUsage('server.search:paid-fallback', { prompt }, overrides, paidKey);
+      const result = await ai.generateTextWithSearchByUsage('server.search:paid-fallback', { prompt }, overrides, paidKey, searchQuery);
       await settleDailyTokens(paidReservation.hold, (result as { tokenUsage?: { inputTokens: number; outputTokens: number } }).tokenUsage ?? estimateUsage(Buffer.byteLength(prompt, 'utf8'), (result as { text?: string }).text));
       recordSearchSuccess(result, backend, requestModel, t0, 'paid');
       return result;
@@ -587,8 +588,19 @@ function generateUsageOverrides(effectiveModel: string | undefined, timeout: num
 }
 
 /** t/1631: the generate body as an object. A body that is not one (malformed JSON arrives as a raw string, or null) is treated as empty. */
-function generateBodyOf(body: unknown): { prompt?: unknown; model?: string; timeout?: number; apiKey?: string; search?: boolean; debateId?: string; maxTokens?: unknown } {
+function generateBodyOf(body: unknown): { prompt?: unknown; model?: string; timeout?: number; apiKey?: string; search?: boolean; searchQuery?: unknown; debateId?: string; maxTokens?: unknown } {
   return body !== null && typeof body === 'object' ? body as Record<string, never> : {};
+}
+
+/** t/3523: the caller's optional search query for a search=true call, an untrusted input sent to a third party. Absent, blank or not a string: undefined
+ *  (the start of the prompt is searched, as before). A long one is cut to what Tavily is asked (SEARCH_QUERY_MAX_CHARS). */
+function searchQueryOf(raw: unknown): string | undefined {
+  if (raw === undefined) return undefined;
+  if (typeof raw !== 'string' || !raw.trim()) {
+    log.server.warn({ component: 'ai-generate', type: typeof raw }, 'generate: ignoring invalid searchQuery (must be a non-blank string); the prompt is searched');
+    return undefined;
+  }
+  return raw.slice(0, SEARCH_QUERY_MAX_CHARS);
 }
 
 /** True for the two expected AI search failures: an over-long context and an upstream 429 (a WARN, not an ERROR). */
@@ -832,11 +844,11 @@ async function admitGenerateCall(req: http.IncomingMessage, res: http.ServerResp
 }
 
 /** POST /api/ai/generate with search: the grounded call, the pool commit and the answer. */
-async function generateSearchResponse(res: http.ServerResponse, call: GenerateCall, run: GenerateRun, t0: number): Promise<void> {
+async function generateSearchResponse(res: http.ServerResponse, call: GenerateCall, run: GenerateRun, t0: number, searchQuery: string | undefined): Promise<void> {
   const { prompt, isFree, effectiveModel, backend, explicitKey, requestModel, promptBytes } = call;
   // generateWithSearch returns { text, searchQueries?, citations? } — no servedModel.
   // Speaker turns never use search=true; servedModel is not required on this path (t/4125 AC).
-  const searchResult = await generateWithSearch(prompt, effectiveModel, explicitKey, { isFree, backend, requestModel, t0 });
+  const searchResult = await generateWithSearch(prompt, effectiveModel, explicitKey, { isFree, backend, requestModel, t0, searchQuery });
   await run.freePoolBudget.commit((searchResult as { tokenUsage?: { inputTokens: number; outputTokens: number } }).tokenUsage);
   run.dailyUsage = (searchResult as { tokenUsage?: { inputTokens: number; outputTokens: number } }).tokenUsage ?? estimateUsage(promptBytes, (searchResult as { text?: string }).text);
   json(res, searchResult);
@@ -961,7 +973,7 @@ export function registerAiRoutes(r: Router, ctx: ServerCtx): void {
   // ── AI generation ──
 
   post('/api/ai/generate', async (req, res, body) => {
-    const { prompt, model, timeout, apiKey: clientKey, search, debateId, maxTokens } = generateBodyOf(body);
+    const { prompt, model, timeout, apiKey: clientKey, search, searchQuery, debateId, maxTokens } = generateBodyOf(body);
     // t/1631: reject a missing, non-string or blank prompt BEFORE any access check, key choice, reservation or provider call, so an empty
     // request can never spend the free pool. The auth and anonymous-route gates run before this handler, so the gate order is unchanged.
     if (!isUsablePrompt(prompt)) { rejectGenerateInput(res); return; }
@@ -994,7 +1006,7 @@ export function registerAiRoutes(r: Router, ctx: ServerCtx): void {
     try {
       const call = await admitGenerateCall(req, res, { prompt, model, timeout, clientKey, search: search === true, debateId, maxTokens }, run, { applyGeminiAllowlistFallback, recordGenerateRequest, topic: () => ctx.topic.current() });
       if (!call) return;
-      if (search) await generateSearchResponse(res, call, run, t0);
+      if (search) await generateSearchResponse(res, call, run, t0, searchQueryOf(searchQuery));
       else await generateChatResponse(res, call, run, t0, { onRetry: (p) => ctx.emitToUser(userId, 'generate-text-progress', p), signal: abort.signal /* t/2510: client disconnect → abort the provider fetch */ });
     } catch (err) {
       const modelLabel = generateModelLabel(model);

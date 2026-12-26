@@ -123,6 +123,14 @@ describe('grounding quota: search-only cooldown, then Tavily or ungrounded (t/11
     expect(getGroundingFallbackCounts()).toEqual({ tavily: 1, none: 0 });
   });
 
+  it('that fallback asks Tavily the caller\'s search query when there is one (t/3523)', async () => {
+    tavilyKeyRef.key = 'tvly-key';
+    mockGroundedSearch.mockRejectedValue(geminiSearchError(429, GROUNDING_QUOTA));
+    mockTavily.mockResolvedValue({ answer: 'a', results: [] });
+    await signedIn(() => generateTextWithSearch('a long request', MODEL, POOL, 'the claim'));
+    expect(mockTavily.mock.calls[0]?.[0]).toBe('the claim');
+  });
+
   it('an ANONYMOUS caller never reaches Tavily even with a Tavily key: grounding none, no Tavily fetch, WARN says anonymous (TL t/1107#14)', async () => {
     tavilyKeyRef.key = 'tvly-key';
     mockGroundedSearch.mockRejectedValue(geminiSearchError(429, GROUNDING_QUOTA));
