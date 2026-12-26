@@ -1,8 +1,7 @@
 # t/557 (TL p/9#556, same pattern as the PI-approved t/564 report): hourly shared-checkout drift check.
 # Run by the Windows scheduled task "AITriad shared-checkout drift hourly".
-# Read-only on GitHub and on the shared checkout (git fetch, rev-list, status). On a NEW drift state it
-# pings the DevOps Lead once over the local Interweave daemon, then records the state so the same state
-# isn't pinged again. Never syncs, resets or stashes: syncing stays the manual procedure.
+# Reads the shared checkout (git fetch, rev-list, status), then runs operations/devops/shared-folder-alerts.ps1 (t/3531), which tells the DevOps Lead
+# over the local Interweave daemon and, while the checkout is only behind, tries the safe fast-forward (t/604). Never resets or stashes.
 # Remove: schtasks /Delete /TN "AITriad shared-checkout drift hourly" /F ; then delete this file.
 # t/1383: versioned here. The Windows task runs a copy in %LOCALAPPDATA%\aitriad (Install-ScheduledTaskScripts.ps1 puts it there). The parameters
 # exist so the Pester test can point the script at a temp repo; the defaults are what the task uses.
@@ -333,38 +332,20 @@ try {
     $script = Join-Path $wt 'operations\devops\check-shared-checkout-drift.mjs'
     $json = (& node $script --repo $repo 2>$null | Out-String).Trim()
     $code = $LASTEXITCODE
-    if (-not $json) { Log "ERROR: no output from the drift check (exit $code)"; exit 1 }
-    $r = $json | ConvertFrom-Json
-    Log ("verdict={0} new={1} behind={2} ahead={3} reasons={4}" -f $r.verdict, $r.isNewState, $r.behind, $r.ahead, (@($r.reasons) -join ','))
-    # t/604 (TL standing rule p/9#583): a behind-only alert goes to shared-checkout-ff.mjs, which checks the
-    # five safe-case conditions, notices recent writers, waits 5 min for a hold, re-checks and fast-forwards
-    # with git hooks off. Exit 0 = fast-forwarded, 3 = stopped or held (it already pinged the Lead): both
-    # record the state. Exit 2 = not the safe case, 1 = error: fall through to the plain alert ping below.
-    $behindOnly = $r.isNewState -and (@($r.reasons) | Where-Object { $_ -notin @('behind-too-many-commits', 'behind-too-long') }).Count -eq 0
-    if ($behindOnly) {
-        $ff = Join-Path $wt 'operations\devops\shared-checkout-ff.mjs'
-        $ffOut = (& node $ff --repo $repo --sender $sender --lead $lead 2>&1 | Out-String).Trim()
-        $ffCode = $LASTEXITCODE
-        Log "shared-checkout-ff exit=${ffCode}: $($ffOut -replace '\s+', ' ')"
-        if ($ffCode -eq 0 -or $ffCode -eq 3) {
-            & node $script --repo $repo --record 2>$null | Out-Null
-            Log "recorded after shared-checkout-ff (exit $ffCode)"
-            exit 0
-        }
-    }
-    if ($r.isNewState) {
-        $body = "Shared-checkout drift ALERT (automated, t/557; ``check-shared-checkout-drift.mjs``): $(@($r.reasons) -join ', '). Sync per docs/shared-tree-divergence.md.`n`n``````json`n$json`n``````"
-        $args = @{ sender = $sender; to = $lead; body = $body } | ConvertTo-Json -Compress
-        $rpc = @{ jsonrpc = '2.0'; id = 1; method = 'tools/call'; params = @{ name = 'app_run'; arguments = @{ app = 'chat'; command = 'send'; args = @($args) } } } | ConvertTo-Json -Depth 6 -Compress
-        $resp = Invoke-RestMethod -Uri 'http://127.0.0.1:7420/api/mcp' -Method Post -ContentType 'application/json' -Headers @{ Accept = 'application/json, text/event-stream' } -Body $rpc
-        $out = $resp.result.structuredContent.result.stdout
-        if ($out -and $out -match '"ping"') {
-            & node $script --repo $repo --record 2>$null | Out-Null
-            Log "pinged and recorded: $out"
-        } else {
-            Log "WARN: ping not confirmed; state NOT recorded, so the next run retries: $out"
-        }
-    }
+    # t/3531: a check that printed nothing, or not JSON, still goes to the alert script below, which says so; the run then exits 1.
+    $r = $null
+    if ($json) { try { $r = $json | ConvertFrom-Json } catch { Log "ERROR: the drift check's output is not JSON (exit $code)" } }
+    else { Log "ERROR: no output from the drift check (exit $code)" }
+    if ($r) { Log ("verdict={0} new={1} behind={2} ahead={3} reasons={4}" -f $r.verdict, $r.isNewState, $r.behind, $r.ahead, (@($r.reasons) -join ',')) }
+    # t/3531: the alert (at once when new, then daily) and, while the checkout is only behind, the safe fast-forward (t/604) are in shared-folder-alerts.ps1,
+    # run from this task's own worktree at origin/main, so a change to them needs no install.
+    $driftFile = Join-Path (Split-Path $log) 'shared-checkout-drift-last.json'
+    Set-Content -LiteralPath $driftFile -Value $json
+    $alerts = Join-Path $wt 'operations\devops\shared-folder-alerts.ps1'
+    $a = Invoke-BoundedProcess -File 'pwsh' -ArgumentList @('-NoProfile', '-NonInteractive', '-File', $alerts, '-Repo', $repo, '-DriftJson', $driftFile, '-Live') -TimeoutSeconds 900 -Stage 'folder alerts'
+    @($a.Out) | ForEach-Object { Log "alerts: $_" }
+    if ($a.TimedOut -or $a.Code -ne 0) { Log "ERROR: shared-folder-alerts.ps1 failed (exit $($a.Code)); the lines above say why, and the next run tries again"; exit 1 }
+    if (-not $r) { exit 1 }
     exit 0
 } catch {
     Log "ERROR: $($_.Exception.Message)"

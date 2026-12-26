@@ -268,42 +268,12 @@ try {
     # which is why 0-byte shell-fragment junk with these names accumulated unseen.
     $untrackedRaw = Invoke-Git @('-C', $RepoRoot, '-c', 'core.quotePath=false', 'ls-files', '--others', '--exclude-standard', '-z')
     $untracked = @((($untrackedRaw -join '') -split "`0") | Where-Object { $_ })
-    # Shell-metacharacter set (t/3634 TL spec) + control chars — used to name the ShellFragmentPaths finding.
-    $shellMetaChars = [char[]]('`', '{', '}', '[', ']', '(', ')', '$', '|', [char]39, [char]34)
-    $sourceDirs = @('taxonomy-editor/src/', 'taxonomy-editor/lib/', 'lib/', 'engineering/', 'operations/', 'research/')
-    # OS-locked files confirmed as junk but un-deletable until host restart.
-    # Entries here suppress SuspiciousPaths alarm. Remove when the file clears.
-    $knownOsLocked = @(
-        'engineering/tech-lead/fail-open'   # vim TUI artifact, OS handle lock — clears on host restart
-    )
-    $junkPaths = @()
-    $shellFragmentPaths = @()
-    $suspiciousPaths = @()
-    foreach ($f in $untracked) {
-        # Skip anything under .worktrees/ — other agents' in-worktree files are not shared-tree drift
-        if ($f -match '^\.worktrees[\\/]') { continue }
-        $fullPath = Join-Path $RepoRoot $f
-        try {
-            # t/3634: -LiteralPath so `[`, `]`, backtick etc. in the name are NOT treated as
-            # PowerShell wildcards (the old non-literal Get-Item silently errored on these).
-            $item = Get-Item -LiteralPath $fullPath -ErrorAction Stop
-            if ($item.Length -eq 0) {
-                $junkPaths += $f
-                # t/3634: a 0-byte untracked file whose NAME carries a shell metacharacter/control
-                # char is the t/2112 word-split signature — surface it as a distinct named finding
-                # (it still feeds the auto-remove below; this just makes the class explicit).
-                $leaf = [System.IO.Path]::GetFileName($f)
-                $hasControl = @($leaf.ToCharArray() | Where-Object { [int]$_ -lt 32 }).Count -gt 0
-                if ($leaf.IndexOfAny($shellMetaChars) -ge 0 -or $hasControl) { $shellFragmentPaths += $f }
-            } else {
-                # Non-0-byte: flag if extension-less file found under a source directory
-                $normalizedF = $f -replace '\\', '/'
-                $inSourceDir = @($sourceDirs | Where-Object { $normalizedF.StartsWith($_) })
-                $hasNoExtension = [System.IO.Path]::GetExtension($item.Name) -eq ''
-                if ($inSourceDir.Count -gt 0 -and $hasNoExtension -and ($normalizedF -notin $knownOsLocked)) { $suspiciousPaths += $f }
-            }
-        } catch { continue }
-    }
+    # The classification is shared with shared-folder-alerts.ps1 (t/3531); the lists stay arrays this script appends to and removes from.
+    . (Join-Path $PSScriptRoot 'SharedUntrackedJunk.ps1')
+    $classes = Get-SharedUntrackedJunk -RepoRoot $RepoRoot -Untracked $untracked
+    $junkPaths = @($classes.JunkPaths)
+    $shellFragmentPaths = @($classes.ShellFragmentPaths)
+    $suspiciousPaths = @($classes.SuspiciousPaths)
     $result.SuspiciousPaths = $suspiciousPaths
     $result.ShellFragmentPaths = $shellFragmentPaths   # t/3634: detected this run (also auto-removed below)
 

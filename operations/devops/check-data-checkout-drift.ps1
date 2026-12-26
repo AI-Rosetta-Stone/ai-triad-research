@@ -212,6 +212,7 @@ foreach ($name in $Checkouts.Keys) {
         ProtectedWip    = @()
         SyncReason      = $null
         MissingPaths    = @()
+        OldestPath      = $null
     }
     try {
         if (-not (Test-Path -LiteralPath $root)) {
@@ -247,7 +248,8 @@ foreach ($name in $Checkouts.Keys) {
         # function-return boundary, not here.
         $entries = ConvertFrom-PorcelainZ -RawBytes $statusResult.Bytes
         $tracked = @($entries | Where-Object { $_.Status -ne '??' } | ForEach-Object { $_.Path })
-        $untracked = @($entries | Where-Object { $_.Status -eq '??' } | ForEach-Object { $_.Path })
+        # t/3531: Python's cache files are not work anyone has to save; one untracked .pyc kept the age alarm on for good.
+        $untracked = @($entries | Where-Object { $_.Status -eq '??' } | ForEach-Object { $_.Path } | Where-Object { $_ -notmatch '(^|/)__pycache__/|\.py[co]$' })
         $checkoutResult.TrackedModified = $tracked
         $checkoutResult.Untracked = $untracked
 
@@ -267,6 +269,7 @@ foreach ($name in $Checkouts.Keys) {
             if ($null -ne $mt -and ($null -eq $oldestMtime -or $mt -lt $oldestMtime)) { $oldestMtime = $mt; $oldestPath = $relPath }
         }
         $checkoutResult.MissingPaths = @($missing)
+        $checkoutResult.OldestPath = $oldestPath
 
         $aheadRaw = Invoke-GitBounded -GitArgs @('-C', $root, 'rev-list', '--count', 'origin/main..HEAD')
         $behindRaw = Invoke-GitBounded -GitArgs @('-C', $root, 'rev-list', '--count', 'HEAD..origin/main')
