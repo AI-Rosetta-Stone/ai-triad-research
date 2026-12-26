@@ -1,6 +1,6 @@
 # Debate System Overview
 
-**Last updated:** 2026-12-25  **Author:** Documentation
+**Last updated:** 2026-12-26  **Author:** Documentation
 
 **Status:** Current as of 2026-04-30.
 
@@ -1048,11 +1048,11 @@ Five interventions address LLM-specific debate failure modes. All are non-blocki
 
 | | Command-line engine (`verifyPreciseClaims`) | Desktop and web app (`runInlineFactCheck`) |
 |---|---|---|
-| How | Tries passages from the source corpus first; otherwise one request with a web search tool offered | A search call, then a verdict call |
+| How | Tries passages from the source corpus first; otherwise a search call, then a verdict call | A search call, then a verdict call |
 | Result | Sets the claim's `base_strength`, `verification_status` and `verification_evidence` | A supported or disputed verdict adds a separate supporting or attacking claim |
-| Transcript | A `[Fact-check]` entry for every web verdict it can read | An entry for supported and disputed verdicts |
+| Transcript | A `[Fact-check]` entry for every web verdict it can read, and for a check that ran no search | An entry for supported and disputed verdicts |
 
-The search tool is Gemini's `google_search`, or Tavily (`lib/search/tavily.ts`) for other backends when `TAVILY_API_KEY` is set; without the key those backends do not search. Offering the tool is not the same as searching: in saved command-line debates, 1,230 of the 1,306 web checks that record it (94%) ran no search, so those verdicts rest on the model's training knowledge (counted 2026-12-25, t/3416).
+The search tool is Gemini's `google_search`, or Tavily (`lib/search/tavily.ts`) for other backends when `TAVILY_API_KEY` is set; without the key those backends do not search. A command-line check that returns no citations and no search queries is recorded `unverifiable`, with the claim's strength unchanged (t/3397, 2026-12-26). Debates run before then only offered the tool in a single request: of the 1,306 such web checks in saved debates that record it, 1,230 (94%) ran no search, so those verdicts rest on the model's training knowledge (counted 2026-12-25, t/3416).
 
 **Known fault (t/3420):** in saved app debates the checked claim does not carry the verdict; its `base_strength` is unchanged, although the added claim moves its computed strength.
 
