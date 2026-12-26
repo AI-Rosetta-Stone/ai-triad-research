@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { useIsAiTopic } from '../../topic/useIsAiTopic';
 import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { filterByPovTag, povTagFilterOptions, type PovTagFilter } from '../../utils/povTagFilter';
 import { PovTagFilterSelect } from './PovTagFilterSelect';
@@ -501,6 +502,7 @@ export function PovTab({ pov }: PovTabProps) {
   // t/2749 (t/2750#7): a topic's personas are served to its Debate and Chat tools only; a topic with neither has none to show, so no control for them.
   const offersDebate = useTopicOffers('debate');
   const offersChat = useTopicOffers('chat');
+  const aiTopic = useIsAiTopic(); // t/3509
   const edgeWords = useEdgeWording();
   const {
     selectedNodeId, setSelectedNodeId, pinnedStack, pinAtDepth,
@@ -952,7 +954,7 @@ export function PovTab({ pov }: PovTabProps) {
         )}
         {selectedNode ? (
           <><SupersededBanner node={selectedNode} />
-          <NodeDetail pov={pov} node={selectedNode} readOnly={isSupersededNode(selectedNode)} onPin={handlePin} onSimilarSearch={handleSimilarSearch} onRelated={handleRelated} onOpenSoulDoc={!(offersDebate || offersChat) ? undefined : (nodeTags) => {
+          <NodeDetail pov={pov} node={selectedNode} readOnly={isSupersededNode(selectedNode)} onPin={handlePin} onSimilarSearch={handleSimilarSearch} onRelated={handleRelated} onOpenSoulDoc={!(aiTopic && (offersDebate || offersChat)) ? undefined : (nodeTags) => {
             // t/1384: the Advanced scroll icon opens the shared Perspective profile, on the node's Skeptic variant if it has one.
             const camp = POV_TO_SPEAKER[pov.toLowerCase()];
             if (!camp) return;

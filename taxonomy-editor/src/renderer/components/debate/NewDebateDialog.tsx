@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { useIsAiTopic } from '../../topic/useIsAiTopic';
 import { topicKey } from '../../topic/rememberedState';
 import { useState, useMemo, useEffect, useRef, useLayoutEffect } from 'react';
 import type { TextareaHTMLAttributes, Dispatch, SetStateAction, ReactNode } from 'react';
@@ -33,7 +34,7 @@ import { SettingsToggleRow } from './SettingsToggleRow';
 import { AnonPresetNote, AnonCustomiseNote, AnonStartRefusal, anonLockedProps, isAnonLockedPreset, ANON_PRESET_LOCKED_TIME } from './NewDebateAnon';
 import { anonRefusalOf, type AnonRefusal } from '../../bridge/anonLimit';
 import { useAnonDebatesOff } from '../../hooks/useAnonDebatesOff'; // t/961, t/968
-import { SeatTagPicker, seatTagLabel, seatTagRefusal, seatTagIssueMessage, registryOrNull } from './SeatTagPicker';
+import { SeatTagPicker, seatTagLabel, seatTagRefusal, seatTagIssueMessage, registryOrNull, useTagRegistry } from './SeatTagPicker';
 import { pageAddress } from '../../lib/siteAddress';
 import { campFile } from '../../hooks/useTaxonomyStore/campFiles'; // t/2674 PR1
 import { useTopicSeats, type SeatKey } from '../../topic/seats';
@@ -503,6 +504,7 @@ interface VoicesAudienceProps {
 }
 function VoicesAudienceSection({ isSocratic, localSelected, setLocalSelected, toggleDebater, localSeatTags, setLocalSeatTags, povTagRegistry, localUserIsPover, setLocalUserIsPover, localAudience, setLocalAudience, localSeatTagIssue }: VoicesAudienceProps) {
   const speakerCamp = useSpeakerCamp();
+  const aiTopic = useIsAiTopic();
   const seats = useTopicSeats();
   return (
     <>
@@ -522,7 +524,7 @@ function VoicesAudienceSection({ isSocratic, localSelected, setLocalSelected, to
                   <span className="ndd-debater-chip-icon" aria-hidden="true"><CampGlyph camp={camp!} size={12} /></span>
                   {label}{tagLabel && ` · ${tagLabel}`}
                 </span>
-                <span className="ndd-step-help" style={{ margin: 0 }}>{debaterLine(id)}</span>
+                <span className="ndd-step-help" style={{ margin: 0 }}>{debaterLine(id, aiTopic)}</span>
               </label>
               {/* t/1393: outside the <label>, so opening the profile never toggles the choice. */}
               <ProfileLink pov={id} seatTag={localSeatTags[id]?.pov_tag} />
@@ -652,7 +654,7 @@ function DebateSettingsDialog({
   // Voices
   const [localSelected, setLocalSelected] = useState(() => new Set(initSelected));
   const [localSeatTags, setLocalSeatTags] = useState(initSeatTags);
-  const povTagRegistry = registryOrNull();
+  const povTagRegistry = useTagRegistry();
   const [localUserIsPover, setLocalUserIsPover] = useState(initUserIsPover);
   const [localAudience, setLocalAudience] = useState(initAudience);
   // Format
@@ -1020,7 +1022,7 @@ export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialA
   const [selected, setSelected] = useState<Set<SpeakerId>>(seed.povers);
   const [userIsPover, setUserIsPover] = useState(false);
   const [seatTags, setSeatTags] = useState<Partial<Record<SpeakerId, SeatTag>>>({});
-  const povTagRegistry = registryOrNull();
+  const povTagRegistry = useTagRegistry();
 
   // Audience — persisted to localStorage
   const [audience, setAudience] = useState<DebateAudience>(() =>
