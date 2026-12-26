@@ -85,7 +85,7 @@ function Get-AITDebate {
         [ValidateSet('topic', 'document', 'situations', 'url')]
         [string]$SourceType,
 
-        [ValidateSet('Accelerationist', 'Safetyist', 'Skeptic')]
+        [ValidateSet([AITriadCampValues])]
         [string]$Debater,
 
         [ValidateScript({ Test-AIModelId $_ })]
