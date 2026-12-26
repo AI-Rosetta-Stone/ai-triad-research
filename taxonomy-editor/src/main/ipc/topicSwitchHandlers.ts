@@ -76,7 +76,7 @@ async function mayRestart(): Promise<boolean> {
   if (risks.length === 0) return true;
   const { response } = await dialog.showMessageBox({
     type: 'warning', title: 'Switch topic?', buttons: ['Stay', 'Switch anyway'], defaultId: 0, cancelId: 0,
-    message: 'Switching topics restarts the app.', detail: risks.join('\n'),
+    message: 'Switching topics restarts the app. This will be lost or stopped:', detail: risks.join('\n'),
   });
   return response === 1;
 }
