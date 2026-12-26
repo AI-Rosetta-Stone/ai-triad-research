@@ -381,12 +381,12 @@ function buildElectronApi() {
 
   setDebateTemperature: (temp: number | null): Promise<void> =>
     ipcRenderer.invoke('set-debate-temperature', temp),
-  generateTextWithSearch: (prompt: string, model?: string): Promise<{
+  generateTextWithSearch: (prompt: string, model?: string, searchQuery?: string): Promise<{
     text: string;
     searchQueries?: string[];
     citations?: { uri: string; title: string; segments: { startIndex: number; endIndex: number; text?: string; confidence?: number }[] }[];
   }> =>
-    ipcRenderer.invoke('generate-text-with-search', prompt, model),
+    ipcRenderer.invoke('generate-text-with-search', prompt, model, searchQuery),
 
   // Harvest
   harvestCreateConflict: (conflict: Record<string, unknown>): Promise<{ created: boolean }> =>
