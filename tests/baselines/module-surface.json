@@ -4243,7 +4243,7 @@
       ],
       "error_types": [],
       "default_parameter_set": "",
-      "help_sha256": "bfc8656d7b74ade57b4580e01d641ecbb2364fb0ca89eae44d4128d71db41f28"
+      "help_sha256": "9f10a47865be8da665c400350b94dcc93de231e2689af6ac21f00c76fca14eeb"
     },
     "New-TopicSeed": {
       "syntax": [
