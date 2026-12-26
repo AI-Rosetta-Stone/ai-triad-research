@@ -37,7 +37,7 @@ vi.mock('react-markdown', async () => {
 vi.mock('./PdfViewer', async () => {
   const { createElement: ce } = await vi.importActual<typeof import('react')>('react');
   return {
-    default: (p: { data: ArrayBuffer; verbatim?: string }) =>
+    default: (p: { data: ArrayBuffer; verbatim?: string | string[] }) =>
       ce('pdf-viewer', { 'data-bytes': String(p.data.byteLength), 'data-verbatim': p.verbatim === undefined ? '(undefined)' : p.verbatim }),
   };
 });
@@ -58,7 +58,7 @@ const esc = (t: string): string => t.replace(/&/g, '&amp;').replace(/</g, '&lt;'
 const split = (before: string, match: string, after: string): string =>
   `<div class="snapshot-text">${md(esc(before))}${match ? `<mark class="highlight-match">${md(esc(match))}</mark>` : ''}${md(esc(after))}</div>`;
 
-function setDoc(opts: { snapshot?: string; verbatim?: string | null; context?: string; title?: string | null; sourceType?: string; kp?: boolean; search?: string | null } = {}): void {
+function setDoc(opts: { snapshot?: string; verbatim?: string | string[] | null; context?: string; title?: string | null; sourceType?: string; kp?: boolean; search?: string | null } = {}): void {
   const kp = { taxonomy_node_id: null, category: 'Beliefs', point: 'p', excerpt_context: opts.context ?? 'the context', ...(opts.verbatim ? { verbatim: opts.verbatim } : {}) };
   h.state = {
     selectedKeyPoint: { docId: 'doc-1', pov: 'safetyist', index: 0 },
@@ -169,7 +169,7 @@ describe('DocumentPane: the header and the excerpt banner', () => {
     const found = render();
     expect(found).toContain('<div class="excerpt-banner"><div class="excerpt-banner-label">Excerpt Context</div><div class="excerpt-banner-context">ctx one</div></div>');
     setDoc({ snapshot: 'elsewhere', verbatim: 'QUOTE', context: 'ctx two' });
-    expect(render()).toContain('<div class="excerpt-banner"><div class="excerpt-banner-label">Excerpt Context</div><div class="excerpt-banner-context">ctx two</div><div class="excerpt-banner-quote">“QUOTE”</div></div>');
+    expect(render()).toContain('<div class="excerpt-banner"><div class="excerpt-banner-label">Excerpt Context</div><div class="excerpt-banner-context">ctx two</div><div class="excerpt-quote-stack" tabindex="0" aria-label="1 quotes"><blockquote class="excerpt-banner-quote">“QUOTE”</blockquote></div></div>');
   });
 
   it('no banner without key point data: no summary, no pov, or an index past the end', () => {
@@ -202,7 +202,7 @@ describe('DocumentPane: the PDF view', () => {
 
   it('a pdf source with bytes renders the viewer and the banner with the quote, and no search controls', () => {
     setDoc({ sourceType: 'pdf', snapshot: 'has QUOTE', verbatim: 'QUOTE', context: 'pc' });
-    expect(render({ pdfData: bytes })).toBe('<div class="pane-header"><h2>The Title</h2></div><div class="excerpt-banner"><div class="excerpt-banner-label">Excerpt Context</div><div class="excerpt-banner-context">pc</div><div class="excerpt-banner-quote">“QUOTE”</div></div><pdf-viewer data-bytes="7" data-verbatim="QUOTE"></pdf-viewer>');
+    expect(render({ pdfData: bytes })).toBe('<div class="pane-header"><h2>The Title</h2></div><div class="excerpt-banner"><div class="excerpt-banner-label">Excerpt Context</div><div class="excerpt-banner-context">pc</div><div class="excerpt-quote-stack" tabindex="0" aria-label="1 quotes"><blockquote class="excerpt-banner-quote">“QUOTE”</blockquote></div></div><pdf-viewer data-bytes="7" data-verbatim="QUOTE"></pdf-viewer>');
   });
 
   it('without key point data: no banner, and verbatim undefined; the doc id when there is no title', () => {

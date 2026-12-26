@@ -22,7 +22,8 @@ export interface KeyPoint {
   taxonomy_node_id: string | null;
   category: string;
   point: string;
-  verbatim?: string;
+  /** One quote (old summaries) or a list of them (t/3395 format; t/3435 accepts both). */
+  verbatim?: string | string[];
   excerpt_context: string;
   stance: string;
   retrieval_confidence?: number;

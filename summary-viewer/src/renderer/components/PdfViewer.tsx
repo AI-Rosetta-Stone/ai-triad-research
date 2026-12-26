@@ -22,6 +22,7 @@ import pdfjsWorkerUrl from 'pdfjs-dist/build/pdf.worker.mjs?url';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { buildSearchRegex, type SearchMode } from '../utils/searchRegex';
 import { cosineSimilarity } from '../utils/similarity';
+import { selectSeedQuote, type VerbatimQuotes } from '../utils/quotes';
 import './PdfViewer.css';
 
 // Configure pdf.js worker — version-locked via Vite ?url import from pdfjs-dist
@@ -34,8 +35,8 @@ type PDFPageProxy = Awaited<ReturnType<PDFDocumentProxy['getPage']>>;
 interface Props {
   /** Raw PDF bytes shipped from the main process over IPC. */
   data: ArrayBuffer;
-  /** Verbatim key-point quote to auto-highlight + scroll to, if any. */
-  verbatim?: string | null;
+  /** Verbatim key-point quote(s) to auto-highlight + scroll to, if any: one quote or a list (t/3435). */
+  verbatim?: VerbatimQuotes;
 }
 
 interface SimilarResult {
@@ -501,10 +502,13 @@ export default function PdfViewer({ data, verbatim }: Props) {
 
   // ── Verbatim: auto-seed a literal find when a key point is selected ─
   useEffect(() => {
-    if (!verbatim || !pageTextsReady) return;
-    // Seed a literal (raw) find with the verbatim quote and open the bar so the
-    // user sees why the view jumped. Trim very long verbatims to a findable head.
-    const q = verbatim.trim().slice(0, 60);
+    if (!pageTextsReady) return;
+    // Seed a literal (raw) find with the first quote that is actually in the page text
+    // (t/3435: the stored shape is one quote or a list; TL p/163#118, Design p/426#29),
+    // and open the bar so the user sees why the view jumped. Trim to a findable head.
+    const seed = selectSeedQuote(verbatim, pageTextsRef.current);
+    if (!seed) return;
+    const q = seed.trim().slice(0, 60);
     if (q.length < 3) return;
     setSearchMode('raw');
     setSearchQuery(q);
