@@ -39,4 +39,13 @@ describe('web-bridge generate calls for a signed-in session (t/972)', () => {
     await api.generateTextWithSearch('hello', 'gemini-3.5-flash-lite');
     expect(run).not.toHaveBeenCalled();
   });
+
+  it('sends the search query only when one is given (t/3523)', async () => {
+    const fetchMock = stubFetch(false);
+    await api.generateTextWithSearch('a long request', 'm', 'the claim');
+    await api.generateTextWithSearch('a long request', 'm');
+    const bodies = fetchMock.mock.calls.filter(([url]) => String(url).includes('/api/ai/generate')).map(c => JSON.parse(String((c as unknown[] as [string, RequestInit])[1].body)));
+    expect(bodies[0]).toMatchObject({ prompt: 'a long request', searchQuery: 'the claim' });
+    expect(bodies[1]).not.toHaveProperty('searchQuery');
+  });
 });

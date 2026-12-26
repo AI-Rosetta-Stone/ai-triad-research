@@ -198,7 +198,8 @@ export interface ElectronAPI {
   // unconditionally implemented since; required-ness verified t/3532. electron-bridge.ts's
   // `?.()` call site is harmless on a required function and left as-is.
   cancelGenerate: (requestId: string) => void;
-  generateTextWithSearch: (prompt: string, model?: string) => Promise<{
+  /** `searchQuery` is what a separate search engine is asked, when the prompt is longer than what it should search for (t/3523). */
+  generateTextWithSearch: (prompt: string, model?: string, searchQuery?: string) => Promise<{
     text: string;
     searchQueries?: string[];
     citations?: { uri: string; title: string; segments: { startIndex: number; endIndex: number; text?: string; confidence?: number }[] }[];

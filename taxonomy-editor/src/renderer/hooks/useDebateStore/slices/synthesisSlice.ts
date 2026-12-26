@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { factCheckSearchPrompt } from '@lib/debate/factCheckSearchPrompt';
 import { storeSeatLabel } from '../shared/storeSeatLabel';
 import type { StateCreator } from 'zustand';
 import type { DebateStore } from '../types';
@@ -619,8 +620,9 @@ async function runFactCheckWebSearch(
   let webGrounding: import('../../../bridge/types').SearchGrounding | undefined;
   try {
     const searchResult = await debateGenerateTextWithSearch('fact check (web search)', 
-      `Fact-check this claim from an AI policy debate. Find recent, authoritative sources that support or contradict it. Be specific about what evidence you found.\n\nClaim: "${selectedText}"\n\nContext: ${statementContext.slice(0, 500)}`,
+      `${factCheckSearchPrompt(selectedText, storeTopic().domainPhrase)}\n\nContext: ${statementContext.slice(0, 500)}`,
       model,
+      selectedText,
     );
     webContext = searchResult.text;
     searchQueries = searchResult.searchQueries || [];

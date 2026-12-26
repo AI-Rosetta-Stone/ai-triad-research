@@ -125,6 +125,13 @@ describe('fact-check card fields (t/766)', () => {
     expect(args[6]).toBe(false);
   });
 
+  it('manual path: the search engine is asked for the selected claim (t/3523)', async () => {
+    const claim = setupDebate();
+    mockApi.generateText.mockResolvedValue({ text: JSON.stringify({ verdict: 'supported', explanation: 'confirmed', sources: [] }) });
+    await useDebateStore.getState().factCheckSelection(claim, 'entry-1');
+    expect(mockApi.generateTextWithSearch.mock.calls.at(-1)?.[2]).toBe(claim);
+  });
+
   it('manual path: a successful web search is passed through as ran, with its results block', async () => {
     const claim = setupDebate();
     vi.mocked(factCheckPrompt).mockClear();
