@@ -315,6 +315,19 @@ describe('a row of the topic list', () => {
     expect(unreadable).toMatchObject({ state: null, step: null, description: null });
   });
 
+  // t/3462: missing only when documents were read into the topic; the open one is flagged like any other.
+  it('says a topic\'s documents are not here when it has summaries and no sources folder, and not before it has any', async () => {
+    const elsewhere = packCopy({ 'summaries/report.json': '{}' });
+    const here = packCopy({ 'summaries/report.json': '{}', 'sources/report/snapshot.md': 'x' });
+    const none = packCopy({ 'summaries/.gitkeep': '' });
+    for (const dir of [elsewhere, none]) tfs.rmSync(path.join(dir, 'sources'), { recursive: true, force: true });
+    const starting = folder({ 'setup/flow.json': flow(['1']), 'summaries/.gitkeep': '' });
+    H.root = elsewhere;
+    const answers = await rows(elsewhere, here, none, starting, aiFolder());
+    expect(answers[0]).toMatchObject({ open: true });
+    expect(answers.map((row) => row.documentsMissing)).toEqual([true, false, false, false, false]);
+  });
+
   it('says nothing about a listed folder that is gone, or is a file', async () => {
     const file = path.join(folder({ 'a.txt': 'x' }), 'a.txt');
     for (const row of await rows(path.join(base, 'gone'), file)) {
