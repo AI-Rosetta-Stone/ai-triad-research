@@ -273,6 +273,9 @@ function Get-CmFallbackDedupPoints {
         if ($KpPoint) { $PointText = $KpPoint } else { $PointText = '' }
         if ($PointText.Length -gt 80) { $PointPrefix = $PointText.Substring(0, 80) } else { $PointPrefix = $PointText }
         $DedupKey = "$(Get-SummaryProp $kp 'taxonomy_node_id')|$($PointPrefix.ToLowerInvariant().Trim())"
+        # t/3437: a copied point opens with its sentences, so two different choices can share their first 80 characters.
+        $Ids = @(Get-SummaryProp $kp 'sentence_ids' | Where-Object { $_ })
+        if ($Ids) { $DedupKey = "$(Get-SummaryProp $kp 'taxonomy_node_id')|$($Ids -join ',')" }
         if ($SeenKeys.Add($DedupKey)) { $FinalPoints.Add($kp) }
     }
     return ,$FinalPoints
@@ -342,7 +345,7 @@ function Get-CmLongestPointIndex {
 function New-CmKeyPointSpan {
     param($M)
     $Span = [ordered]@{}
-    foreach ($Field in 'point', 'canonical_proposition', 'verbatim', 'excerpt_context', 'taxonomy_node_id') {
+    foreach ($Field in 'point', 'canonical_proposition', 'verbatim', 'excerpt_context', 'taxonomy_node_id', 'sentence_ids', 'camp_reading') {
         $V = Get-SummaryProp $M $Field
         if ($null -ne $V) { $Span[$Field] = $V }
     }
@@ -429,6 +432,9 @@ function Get-CmFallbackDedupClaims {
             if ($ClaimRaw.Length -gt 60) { $ClaimText = $ClaimRaw.Substring(0, 60) } else { $ClaimText = $ClaimRaw }
             $ClaimKey = $ClaimText.ToLowerInvariant().Trim()
         }
+        # t/3437: copied claims on other sentences are other claims, whatever their labels say.
+        $Ids = @(Get-SummaryProp $Claim 'sentence_ids' | Where-Object { $_ })
+        if ($Ids) { $ClaimKey += "|$($Ids -join ',')" }
         if ($SeenClaimLabels.Add($ClaimKey)) { $AllClaims.Add($Claim) }
     }
     return ,$AllClaims
@@ -448,12 +454,21 @@ function Test-CmClaimFold {
     return $false
 }
 
+# t/3437: two claims copied from the same sentences have the same text; they are one claim only when their labels match.
+function Test-CmCopiedClaimApart {
+    param($Claim, $Other)
+    $Ids = @(Get-SummaryProp $Claim 'sentence_ids' | Where-Object { $_ }) -join ','
+    if (-not $Ids -or $Ids -cne (@(Get-SummaryProp $Other 'sentence_ids' | Where-Object { $_ }) -join ',')) { return $false }
+    return "$(Get-SummaryProp $Claim 'claim_label')".Trim() -ne "$(Get-SummaryProp $Other 'claim_label')".Trim()
+}
+
 # Find the first existing claim cluster $Claim folds into, or $null.
 function Find-CmMatchingClaimCluster {
-    param($Vec, $Tokens, $ClaimClusters, $Embeddings)
+    param($Vec, $Tokens, $ClaimClusters, $Embeddings, $Claim)
     if (-not $Vec) { return $null }
     foreach ($Cl in $ClaimClusters) {
         $PrimaryClaim = $Cl.Members[$Cl.PrimaryIdx]
+        if (Test-CmCopiedClaimApart $Claim $PrimaryClaim) { continue }
         $PrimaryText = Get-SummaryProp $PrimaryClaim 'claim'
         $PrimaryVec = $null
         if (-not [string]::IsNullOrWhiteSpace($PrimaryText) -and $Embeddings.ContainsKey($PrimaryText)) { $PrimaryVec = $Embeddings[$PrimaryText] }
@@ -489,7 +504,7 @@ function Get-CmClaimClusters {
         $Vec = $null
         if (-not [string]::IsNullOrWhiteSpace($ClaimText) -and $Embeddings.ContainsKey($ClaimText)) { $Vec = $Embeddings[$ClaimText] }
         $Tokens = @(Get-CmNumericTokens $ClaimText)
-        $MatchedCluster = Find-CmMatchingClaimCluster -Vec $Vec -Tokens $Tokens -ClaimClusters $ClaimClusters -Embeddings $Embeddings
+        $MatchedCluster = Find-CmMatchingClaimCluster -Vec $Vec -Tokens $Tokens -ClaimClusters $ClaimClusters -Embeddings $Embeddings -Claim $Claim
         if ($MatchedCluster) {
             $MatchedCluster.Members.Add($Claim)
             $MatchedCluster.PrimaryIdx = Get-CmClaimPrimaryIndex $MatchedCluster.Members
@@ -504,7 +519,9 @@ function Get-CmClaimClusters {
 function New-CmClaimSpan {
     param($M)
     $Span = [ordered]@{}
-    foreach ($Field in 'claim', 'claim_label', 'doc_position') {
+    $Fields = @('claim', 'claim_label', 'doc_position')
+    if (Get-SummaryProp $M 'sentence_ids') { $Fields += 'verbatim', 'sentence_ids' }   # t/3437: a copied claim keeps its own quote
+    foreach ($Field in $Fields) {
         $V = Get-SummaryProp $M $Field
         if ($null -ne $V) { $Span[$Field] = $V }
     }

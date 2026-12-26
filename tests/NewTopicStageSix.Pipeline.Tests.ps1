@@ -58,15 +58,18 @@ Describe 'stage 6 on a topic that is not the AI one (t/2799)' -Tag 'unit' {
         }
 
         $text = "# Array Siting Notes`n`nOutput rose with each new turbine design. The harbour landing silted after dredging. Nobody has published measured costs for a second array."
+        # A summary copies at most a fifth of a document's words (t/3437), so the three sentences above need text around them.
+        $text += "`n`n" + ((1..12 | ForEach-Object { "Site log entry $_ records the weather, the crew on duty and the tide table that was in use." }) -join ' ')
         $inbox = Join-Path $TestDrive 'array-siting-notes.md'
         [System.IO.File]::WriteAllText($inbox, $text, $script:Utf8)
 
-        $kp = { param($Point, $Node, $Quote) [ordered]@{ point = $Point; stance = 'aligned'; category = 'Beliefs'; taxonomy_node_id = $Node; verbatim = $Quote; excerpt_context = 'Body'; extraction_confidence = 0.9 } }
+        # A new topic's reply names sentences (t/3437); the program writes the words.
+        $kp = { param($Node, $Sentence, $Reading) [ordered]@{ sentences = @($Sentence); other_side = @(); reading = $Reading; stance = 'aligned'; category = 'Beliefs'; taxonomy_node_id = $Node; extraction_confidence = 0.9 } }
         $script:SummaryReply = [ordered]@{
             pov_summaries     = [ordered]@{
-                builder = [ordered]@{ key_points = @(, (& $kp 'Each turbine design produced more than the last.' 'bld-beliefs-002' 'Output rose with each new turbine design.')) }
-                steward = [ordered]@{ key_points = @(, (& $kp 'Dredging silted a harbour landing.' 'stw-beliefs-002' 'The harbour landing silted after dredging.')) }
-                witness = [ordered]@{ key_points = @(, (& $kp 'No measured cost exists for a second array.' 'wit-beliefs-002' 'Nobody has published measured costs for a second array.')) }
+                builder = [ordered]@{ key_points = @(, (& $kp 'bld-beliefs-002' 'S1' 'fund further turbine designs')) }
+                steward = [ordered]@{ key_points = @(, (& $kp 'stw-beliefs-002' 'S2' 'study dredging before repeating it')) }
+                witness = [ordered]@{ key_points = @(, (& $kp 'wit-beliefs-002' 'S3' 'publish measured costs')) }
             }
             factual_claims    = @()
             unmapped_concepts = @([ordered]@{ concept = 'Who pays for decommissioning'; suggested_label = 'Decommissioning liability'; suggested_pov = 'witness'; suggested_category = 'Beliefs'; reason = 'no node covers it' })
@@ -134,6 +137,14 @@ Describe 'stage 6 on a topic that is not the AI one (t/2799)' -Tag 'unit' {
         }
         $prompt = @($script:Prompts | Where-Object { $_ -like '*PROMPT:pov-summary*' }) -join "`n"
         foreach ($id in 'bld-beliefs-002', 'stw-beliefs-002', 'wit-beliefs-002') { $prompt | Should -Match $id }
+    }
+
+    It 'holds the document''s own words, a camp reason written by the program, and the sentence numbers' {
+        $point = $script:Summary.pov_summaries.builder.key_points[0]
+        $point.verbatim | Should -BeExactly 'Output rose with each new turbine design.'
+        $point.point | Should -BeExactly 'Output rose with each new turbine design. (Section: Array Siting Notes) For the Builder camp, this could be a reason to fund further turbine designs.'
+        $point.sentence_ids | Should -Be @('S1')
+        $point.PSObject.Properties.Name | Should -Not -Contain 'sentences'
     }
 
     It 'applies the accepted proposal to that camp''s file with that camp''s id prefix' {

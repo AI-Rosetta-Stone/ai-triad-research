@@ -115,7 +115,7 @@ Describe 'The check follows the request' {
             InModuleScope AITriad {
                 $S = [pscustomobject]@{ factual_claims = @([pscustomobject]@{ claim = 'It cost 40 million.' }) }
                 Invoke-FinalizeClaimSentenceCheck -SummaryObject $S -SnapshotText 'It cost 40 million.' -ThisDocId 'd' 3>$null 6>$null
-                [pscustomobject]@{ Left = @($S.factual_claims).Count; Asked = (Get-AITSummaryPrompt -Name 'pov-summary-schema' 3>$null).Contains('REQUIRED when the claim states a figure') }
+                [pscustomobject]@{ Left = @($S.factual_claims).Count; Asked = (Get-AITSummaryPrompt -Name 'pov-summary-schema' 3>$null).Contains('"sentences"') }
             }
         }
         $Ai = & $Run

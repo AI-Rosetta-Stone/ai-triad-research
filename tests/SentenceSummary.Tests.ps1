@@ -102,3 +102,55 @@ The fare structure of the scheme was left unchanged throughout that whole period
         $got.Missing | Should -Be @('C')
     }
 }
+
+Describe 'The chunked path on a new topic (t/3437)' -Tag 'unit', 'topic' {
+    BeforeAll {
+        Import-Module (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1') -Force -WarningAction SilentlyContinue
+        $script:OldRoot = $env:AI_TRIAD_DATA_ROOT
+        $env:AI_TRIAD_DATA_ROOT = Join-Path $TestDrive 'pack-a'
+        Copy-Item -LiteralPath (Join-Path $PSScriptRoot '..' 'lib' 'topic' '__fixtures__' 'two-pack' 'pack-a') -Destination $env:AI_TRIAD_DATA_ROOT -Recurse
+        $filler = (1..30 | ForEach-Object { "Site log entry $_ records the weather, the crew on duty and the tide table." }) -join ' '
+        $script:LongDoc = "## North`n`nOutput rose with each new turbine design.`n`n$filler`n`n## South`n`nThe harbour landing silted after dredging.`n`n$filler"
+
+        $script:Run = InModuleScope AITriad -Parameters @{ T = $script:LongDoc; Dir = $TestDrive } { param($T, $Dir)
+            $script:Doc = $T
+            $script:Asked = [System.Collections.Generic.List[string]]::new()
+            $script:Saved = $null
+            $script:ContextRotStages = @()
+            Mock Read-SnapshotForModel { $script:Doc }
+            Mock Split-DocumentChunks { $at = $Text.IndexOf('## South'); @($Text.Substring(0, $at).Trim(), $Text.Substring($at)) }
+            Mock Get-RelevantTaxonomyNodes { $null }
+            Mock Invoke-BatchEmbeddings { @{} }
+            Mock Get-TextEmbedding { $null }
+            Mock Invoke-AIApi {
+                $script:Asked.Add($Prompt)
+                # Each part's reply names the sentence that part holds.
+                $id = [regex]::Match($Prompt, '\[(S\d+)\] (?:Output rose|The harbour landing)').Groups[1].Value
+                $camp = if ($script:Asked.Count -eq 1) { 'builder' } else { 'steward' }
+                $reply = @{ pov_summaries = @{ $camp = @{ key_points = @(@{ sentences = @($id); other_side = @(); reading = 'study this further'; taxonomy_node_id = $null; category = 'Beliefs' }) } }; factual_claims = @(@{ sentences = @($id); claim_label = 'a claim' }); unmapped_concepts = @() }
+                [pscustomobject]@{ Text = ($reply | ConvertTo-Json -Depth 10); Backend = 'stub'; Truncated = $false; Usage = $null }
+            }
+            Mock Finalize-Summary { $script:Saved = $SummaryObject; @{ Success = $true } }
+            $null = Invoke-ChunkedSummary -Doc @{ DocId = 'd'; PovTags = @('builder', 'steward'); Meta = [pscustomobject]@{ title = 'T'; pov_tags = @('builder', 'steward'); topic_tags = @('t') }; SnapshotFile = 's.md' } -ApiKey 'k' -Model 'gemini-3.5-flash-lite' -Temperature 0.1 `
+                -TaxonomyVersion 'v1' -TaxonomyJson '{}' -SystemPromptTemplate 'SYS' -OutputSchema '{}' -SummariesDir $Dir -Now '2026-01-01' 3>$null 6>$null
+            [pscustomobject]@{ Asked = $script:Asked.ToArray(); Saved = $script:Saved }
+        }
+    }
+    AfterAll { $env:AI_TRIAD_DATA_ROOT = $script:OldRoot }
+
+    It 'numbers the sentences once over the whole document, so each part has its own numbers' {
+        @($script:Run.Asked).Count | Should -Be 2
+        $first = @([regex]::Matches($script:Run.Asked[0], '\[S(\d+)\] ') | ForEach-Object { [int]$_.Groups[1].Value })
+        $second = @([regex]::Matches($script:Run.Asked[1], '\[S(\d+)\] ') | ForEach-Object { [int]$_.Groups[1].Value })
+        ($second | Measure-Object -Minimum).Minimum | Should -BeGreaterThan ($first | Measure-Object -Maximum).Maximum
+    }
+
+    It 'saves copied points and claims from both parts' {
+        $b = $script:Run.Saved.pov_summaries.builder.key_points[0]
+        $s = $script:Run.Saved.pov_summaries.steward.key_points[0]
+        $b.verbatim | Should -BeExactly 'Output rose with each new turbine design.'
+        $s.point | Should -BeExactly 'The harbour landing silted after dredging. (Section: South) For the Steward camp, this could be a reason to study this further.'
+        @($script:Run.Saved.factual_claims.claim) | Should -Be @('Output rose with each new turbine design.', 'The harbour landing silted after dredging.')
+        "$($script:Run.Saved | ConvertTo-Json -Depth 20)" | Should -Not -Match 'sections_without_points|"other_side"|"sentences"|\[S\d+\]'
+    }
+}

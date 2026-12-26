@@ -23,11 +23,18 @@ function Get-SentenceUnitLine {
         $Lines.Add([pscustomobject]@{ Start = $M.Index + ($M.Value.Length - $M.Value.TrimStart().Length); Text = $T; Kind = $(if ($T) { 'body' } else { 'blank' }) })
     }
 
+    # HTML comments and the header an import writes on top of a saved document are not the document's words.
+    $Comments = @([regex]::Matches($Text, '(?s)<!--.*?-->'))
+    foreach ($L in $Lines) {
+        $Inside = @($Comments | Where-Object { $L.Start -ge $_.Index -and $L.Start + $L.Text.Length -le $_.Index + $_.Length }).Count
+        if ($L.Text -and ($Inside -or $L.Text -match '^>\s*\*\*(Snapshot captured|Source|Type):\*\*')) { $L.Kind = 'furniture' }
+    }
+
     # Running headers, footers and page numbers: a short line that repeats, digits aside, many times.
     $Seen = @{}
     foreach ($L in $Lines) { if ($L.Text -and $L.Text.Length -le 80) { $K = $L.Text -replace '\d+', '#'; $Seen[$K] = 1 + [int]$Seen[$K] } }
     foreach ($L in $Lines) {
-        if (-not $L.Text) { continue }
+        if (-not $L.Text -or $L.Kind -eq 'furniture') { continue }
         if ($L.Text -match '^\d{1,4}$' -or $L.Text -notmatch '[\p{L}\p{Nd}]') { $L.Kind = 'furniture' }
         elseif ($L.Text.Length -le 80 -and $Seen[($L.Text -replace '\d+', '#')] -ge 4 -and $L.Text -notmatch $script:SentenceUnitBulletMark -and $L.Text -notmatch $script:SentenceUnitHeadingMark -and $L.Text -notmatch '^\d{1,3}\s+Ibid\b') { $L.Kind = 'furniture' }
         elseif ($L.Text -match '\.{4,}\s*\d{1,4}$') { $L.Kind = 'toc' }

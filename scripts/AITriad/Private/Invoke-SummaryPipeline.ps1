@@ -137,8 +137,15 @@ function Invoke-SummaryPipeline {
         -FullTaxonomy:$FullTaxonomy -Metadata $Metadata -SnapshotText $SnapshotText `
         -ApiKey $ApiKey -RagMaxTotal $RagMaxTotal -CrossEncoderRerank:$CrossEncoderRerank
 
+    # t/3437: a new topic's reply names sentences; FIRE would rewrite them in the model's words, so it is refused.
+    $Sentences = Get-SentenceSummaryContext -SnapshotText $SnapshotText
+    if ($Sentences -and ($IterativeExtraction -or $AutoFire)) {
+        Write-Warning "WARN: ${DocId}: iterative extraction is not available on this topic (it rewrites claims in the model's words); running one extraction."
+        $IterativeExtraction = $false; $AutoFire = $false
+    }
+
     # ── Stage 2: AutoFire Stage 1 — pre-extraction sniff (always runs) ───────
-    if (-not $IterativeExtraction) {
+    if (-not $IterativeExtraction -and -not $Sentences) {
         $Sniff1 = Test-PipelineFireStage1 -Metadata $Metadata -WordCount $WordCount -EstimatedTokens $EstimatedTokens
         if ($Sniff1.ShouldFire) {
             Write-Verbose "Pipeline AutoFire Stage 1: $($Sniff1.Reason) — switching to FIRE"
@@ -180,7 +187,7 @@ POV tags (pre-classified): $PovTagLine
 Topic tags: $TopicTagLine
 
 --- DOCUMENT CONTENT ---
-$SnapshotText
+$(if ($Sentences) { Format-SentenceRequest -Context $Sentences -MarkedText $Sentences.Marked } else { $SnapshotText })
 "@
 
     Write-Verbose "Pipeline: system instruction ($([int]($SysInstruction.Length / 4)) tokens est.) + prompt ($([int]($FullPrompt.Length / 4)) tokens est.)"
@@ -261,17 +268,25 @@ $SnapshotText
         }
     }
 
-    # ── Stage 5: AutoFire Stage 2 — post-extraction sniff (always runs) ──────
-    $AutoFire2 = Invoke-PipelineAutoFireStage2 -IterativeExtraction:$IterativeExtraction -SummaryObject $SummaryObject `
-        -FullPrompt $FullPrompt -SysInstruction $SysInstruction -Model $Model -ApiKey $ApiKey `
-        -Temperature $Temperature -ExtractionMaxTokens $ExtractionMaxTokens `
-        -CurrentBackend $AiBackend -CurrentFireStats $FireStats
-    $SummaryObject = $AutoFire2.Summary
-    $AiBackend = $AutoFire2.Backend
-    $FireStats = $AutoFire2.FireStats
-    if ($AutoFire2 -is [System.Collections.IDictionary] -and $AutoFire2['total_api_calls'] -gt 0) {
-        Add-TopicResultUsage -Total $UsageTotal -Result $AutoFire2
-        $TotalApiCalls += [int]$AutoFire2['total_api_calls']
+    if ($Sentences) {
+        # A new topic's reply holds sentence numbers: code writes the points and claims from the document.
+        # No FIRE re-run here, it has no sentence form.
+        Add-SentenceReply -Context $Sentences -Reply $SummaryObject
+        Complete-SentenceSummary -Context $Sentences -Summary $SummaryObject -DocId $DocId
+    }
+    else {
+        # ── Stage 5: AutoFire Stage 2 — post-extraction sniff (always runs) ──────
+        $AutoFire2 = Invoke-PipelineAutoFireStage2 -IterativeExtraction:$IterativeExtraction -SummaryObject $SummaryObject `
+            -FullPrompt $FullPrompt -SysInstruction $SysInstruction -Model $Model -ApiKey $ApiKey `
+            -Temperature $Temperature -ExtractionMaxTokens $ExtractionMaxTokens `
+            -CurrentBackend $AiBackend -CurrentFireStats $FireStats
+        $SummaryObject = $AutoFire2.Summary
+        $AiBackend = $AutoFire2.Backend
+        $FireStats = $AutoFire2.FireStats
+        if ($AutoFire2 -is [System.Collections.IDictionary] -and $AutoFire2['total_api_calls'] -gt 0) {
+            Add-TopicResultUsage -Total $UsageTotal -Result $AutoFire2
+            $TotalApiCalls += [int]$AutoFire2['total_api_calls']
+        }
     }
 
     # ── Stage 5b: Confidence backfill for single-shot claims ───────────────

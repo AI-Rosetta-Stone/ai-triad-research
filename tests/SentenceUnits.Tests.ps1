@@ -105,4 +105,9 @@ However, some urban roads do earn enough to pay for their own upkeep and improve
         $r.Second.Ids | Should -Be @('S1', 'S3')
         $r.Alone.Ids | Should -Be @('S5')
     }
+
+    It 'numbers nothing in the header an import writes on top of a saved document' {
+        $text = InModuleScope AITriad { Add-SnapshotHeader -Markdown 'The charge cut traffic in the central zone during its first year.' -Title 'A Study' -SourceUrl 'https://example.org/a-long-address/study.pdf' -SourceType 'pdf' -CapturedAt '2026-12-01' }
+        @((Get-Units $text).Units.Text) | Should -Be @('The charge cut traffic in the central zone during its first year.')
+    }
 }

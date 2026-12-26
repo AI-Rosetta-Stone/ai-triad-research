@@ -132,6 +132,9 @@ BeforeAll {
         }
         Mock Get-AIModelKeyStatus -ModuleName AITriad { [pscustomobject]@{ HasKey = $true; Backend = 'stub'; EnvHint = 'STUB' } }
         Mock Get-Prompt -ModuleName AITriad { "PROMPT:$Name" }   # the prompt files' own wording is not pinned here
+        # A new topic's replies name sentences (t/3437, tested in SentenceSummary.Tests.ps1). This file pins which topic's camps the
+        # commands follow, so both topics answer in the same form.
+        Mock Get-SentenceSummaryContext -ModuleName AITriad { $null }
         Mock Resolve-AIApiKey -ModuleName AITriad { 'stub-key' }
         Mock Assert-DataWriteAllowed -ModuleName AITriad { }
         Mock Update-AITSourceIndex -ModuleName AITriad { }
@@ -176,7 +179,7 @@ BeforeAll {
         if ($r.Metadata.PSObject.Properties['context_rot'] -and $r.Metadata.context_rot.PSObject.Properties['extraction_density']) { $r.Metadata.context_rot.extraction_density = '<LENGTH>' }
         foreach ($t in $script:Prompts) {
             # Intended (t/3361): a new topic's relevance question names its own domain.
-            if ($Pack) { $t = $t -replace '(?<=Classify which ).+?(?= perspectives)', 'AI policy' }
+            if ($Pack) { $t = $t -replace '(?<=Classify which ).+?(?= perspectives)', 'AI policy' -replace '(?<=PROMPT:pov-summary)-sentences', '' }
             foreach ($w in ($t -split '[^\w.-]+')) { if ($w) { $lines.Add("prompt word: $w") } }
         }
         foreach ($l in @(script:Get-ValueLine $r.Summary 'summary') + @(script:Get-ValueLine $r.Metadata 'metadata')) { if ($l -notmatch '\.camp_bridge_(dropped|trimmed) = ') { $lines.Add($l) } }

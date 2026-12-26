@@ -258,3 +258,58 @@ function Get-UncoveredSection {
         })
     foreach ($S in $Sections) { if ($S -notin $Have -and $S -notin $Excused) { $S } }
 }
+
+function Get-SentenceSummaryContext {
+    # What a new topic's summary of this text needs, or $null on the AI topic, whose requests stay as they were.
+    param([Parameter(Mandatory)][AllowEmptyString()][string]$SnapshotText)
+    Set-StrictMode -Version Latest
+    $Manifest = Get-AITriadTopicManifestForRead -DataRoot ([string](Get-DataRoot))
+    if ([string]$Manifest['topic']['id'] -ceq 'ai-policy') { return $null }
+    $Read = Get-SentenceUnit -Text $SnapshotText
+    $Labels = @{}; foreach ($C in @($Manifest['camps'])) { $Labels[[string]$C['key']] = [string]$C['label'] }
+    @{
+        Text = $SnapshotText; Units = $Read.Units; Tables = $Read.Tables; Labels = $Labels
+        Marked = Add-SentenceMarker -Text $SnapshotText -Units $Read.Units
+        Sections = @(Get-CoverageSection -Units $Read.Units)
+        Stat = New-CopiedStat
+        Explained = [System.Collections.Generic.List[object]]::new()
+    }
+}
+
+function Format-SentenceRequest {
+    # The marked text of the document or of one part of it, followed by the sections in it that need attention.
+    param([Parameter(Mandatory)][hashtable]$Context, [Parameter(Mandatory)][AllowEmptyString()][string]$MarkedText)
+    Set-StrictMode -Version Latest
+    $Here = [System.Collections.Generic.HashSet[string]]::new()
+    foreach ($M in [regex]::Matches($MarkedText, '\[(S\d+)\] ')) { $null = $Here.Add($M.Groups[1].Value) }
+    $Sections = @($Context.Units | Where-Object { $Here.Contains($_.Id) -and $_.Section -in $Context.Sections } | ForEach-Object Section | Select-Object -Unique)
+    if (-not $Sections) { return $MarkedText }
+    "$MarkedText`n`n--- SECTIONS THAT EACH NEED A POINT, A CLAIM OR A REASON ---`n$($Sections -join "`n")"
+}
+
+function Add-SentenceReply {
+    # Rewrites one reply in place and keeps the sections it explained.
+    param([Parameter(Mandatory)][hashtable]$Context, [Parameter(Mandatory)]$Reply)
+    Set-StrictMode -Version Latest
+    if ($Reply.PSObject.Properties['sections_without_points']) {
+        foreach ($E in @($Reply.sections_without_points)) { $Context.Explained.Add($E) }
+        $Reply.PSObject.Properties.Remove('sections_without_points')
+    }
+    $null = Convert-SentenceReply -Reply $Reply -Units $Context.Units -Text $Context.Text -CampLabels $Context.Labels -Stat $Context.Stat
+}
+
+function Complete-SentenceSummary {
+    # The limit and the coverage count over the whole summary, and one line for everything that was left out.
+    param([Parameter(Mandatory)][hashtable]$Context, [Parameter(Mandatory)]$Summary, [Parameter(Mandatory)][string]$DocId)
+    Set-StrictMode -Version Latest
+    $Stat = $Context.Stat
+    $Limit = Limit-CopiedText -Summary $Summary -Units $Context.Units -Text $Context.Text
+    $Missing = @(Get-UncoveredSection -Sections $Context.Sections -Summary $Summary -Units $Context.Units -Explained $Context.Explained.ToArray())
+    Write-Host "  │  copied from the document: $($Limit.Words) of $($Limit.Limit) words; tables skipped: $($Context.Tables); linked sentences added: $($Stat.Added); items with a contrast left out: $($Stat.Warned)" -ForegroundColor Gray
+    if ($Stat.Dropped.Count) { Write-Warning "WARN: ${DocId}: $($Stat.Dropped.Count) point(s) or claim(s) dropped: $(@($Stat.Dropped | Group-Object | ForEach-Object { "$($_.Name) ($($_.Count))" }) -join '; ')" }
+    if ($Limit.Dropped) { Write-Warning "WARN: ${DocId}: $($Limit.Dropped) point(s) or claim(s) left out by the copy limit of $($Limit.Limit) words" }
+    if ($Stat.ReadingsRefused.Count) { Write-Warning "WARN: ${DocId}: $($Stat.ReadingsRefused.Count) camp reason(s) refused: $(@($Stat.ReadingsRefused | Group-Object | ForEach-Object { "$($_.Name) ($($_.Count))" }) -join '; ')" }
+    if ($Stat.Unsourced.Count) { Write-Warning "WARN: ${DocId}: $($Stat.Unsourced.Count) model sentence(s) state what the copied sentences do not: $($Stat.Unsourced -join '; ')" }
+    if ($Stat.NoOtherSideField) { Write-Warning "WARN: ${DocId}: $($Stat.NoOtherSideField) point(s) came without the required other_side field" }
+    if ($Missing) { Write-Warning "WARN: ${DocId}: $($Missing.Count) long section(s) have no point, claim or reason: $($Missing -join '; ')" }
+}
