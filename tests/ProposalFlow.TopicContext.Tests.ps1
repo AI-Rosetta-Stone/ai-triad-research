@@ -218,7 +218,8 @@ Describe 'Invoke-AITDebate runs on the open topic (t/2798 slice 3, t/3450)' -Tag
         $stub = Join-Path $script:Root 'stub.ps1'
         Set-Content -LiteralPath $stub -Value @"
 `$config = Get-Content -Raw -LiteralPath `$args[1] | ConvertFrom-Json
-@{ povers = `$config.activePovers; out = `$config.outputDir; root = `$env:AI_TRIAD_DATA_ROOT } | ConvertTo-Json | Set-Content -LiteralPath '$seen'
+@{ povers = `$config.activePovers; pack = `$config.topicPack; out = `$config.outputDir; root = `$env:AI_TRIAD_DATA_ROOT } | ConvertTo-Json | Set-Content -LiteralPath '$seen'
+'[TurnPipeline] a progress line'
 '{"success":true,"debateId":"i","name":"n","slug":"s","topic":"T","stats":{"rounds":0,"entries":0,"apiCalls":0,"totalTimeMs":1,"claimsAccepted":0,"claimsRejected":0},"files":{"debate":"d","transcript":"t","diagnostics":"g","harvest":"h","markdown":"m"}}'
 "@
         $env:AITRIAD_DEBATE_CLI_OVERRIDE = $stub
@@ -226,6 +227,7 @@ Describe 'Invoke-AITDebate runs on the open topic (t/2798 slice 3, t/3450)' -Tag
         $got = Get-Content -Raw -LiteralPath $seen | ConvertFrom-Json
         @($got.povers) | Should -Be @('builder', 'steward', 'witness')
         $got.root | Should -Be $script:Root
+        $got.pack | Should -Be $script:Root
         $got.out | Should -BeLike "$($script:Root)*cli-runs"
     }
     It '<Name> refuses a topic.json that cannot be read, instead of taking it for the AI topic' -ForEach @(

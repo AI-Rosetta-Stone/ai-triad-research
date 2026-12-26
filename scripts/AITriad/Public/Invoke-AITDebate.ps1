@@ -304,6 +304,8 @@ Install Node.js from https://nodejs.org (v18+), then verify: npx --version
     }
 
     if ($Name) { $Config.name = $Name }
+    # The engine takes its topic from topicPack; without it, it runs the AI topic.
+    if ($TopicId -cne 'ai-policy') { $Config.topicPack = [string](Get-DataRoot) }
 
     switch ($PSCmdlet.ParameterSetName) {
         'Topic'        { $Config.topic = $Topic }
@@ -595,11 +597,11 @@ This usually means the CLI crashed before producing results. Run with -Verbose f
 "@
         }
 
-        try {
-            $Result = $ResultJson | ConvertFrom-Json -ErrorAction Stop
-        } catch {
+        # The engine can print progress lines before its result, on the same stream (t/3392).
+        $Result = ConvertFrom-TopicCliOutput -Text $ResultJson
+        if ($null -eq $Result) {
             throw @"
-Failed to parse debate CLI response as JSON: $_
+Failed to parse debate CLI response as JSON.
 First 300 chars of output: $($ResultJson.Substring(0, [Math]::Min(300, $ResultJson.Length)))
 
 This usually means the CLI produced non-JSON output. Check stderr above for errors.
