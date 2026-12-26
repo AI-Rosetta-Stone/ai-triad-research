@@ -54,3 +54,5 @@
   color: var(--text-primary);
 }
 .source-filter-count { margin-left: auto; color: var(--text-secondary); }
+
+.source-filter-list { margin: 0 8px; padding: 0; background: none; border: 0; color: var(--text-secondary); text-decoration: underline; cursor: pointer; font-size: inherit; }
