@@ -43,6 +43,7 @@ import { refreshAnStrengths } from './anStrengths';
 import { debateGenerateText, debateGenerateTextWithSearch } from './rateLimitRetry'; // t/916: short-429 retry
 import { skipForAnonymous } from '../../../utils/anonRouteGate';
 import { runPostExtractionAnalytics } from './postExtractionAnalytics';
+import { patchAnNode } from './anNodePatch';
 
 // ── updateExtractionSummary helpers ──────────────────────────────────────────
 
@@ -688,16 +689,17 @@ function getSteelmanAssertions(sNode: NewAnNode, get: () => any, speaker: Speake
 async function validateSteelmanNode(sNode: NewAnNode, get: () => any, set: (partial: any) => void, speaker: SpeakerId): Promise<void> {
   const { targetPover, asserted } = getSteelmanAssertions(sNode, get, speaker);
   if (!targetPover || asserted.length === 0) {
-    sNode.steelman_check = { verdict: 'unchecked', reason: targetPover ? 'Target has no recorded assertions yet' : `"${sNode.steelman_of}" is not a steelman target` };
+    patchAnNode(get, set, sNode, { steelman_check: { verdict: 'unchecked', reason: targetPover ? 'Target has no recorded assertions yet' : `"${sNode.steelman_of}" is not a steelman target` } });
     return;
   }
 
   const pairs = asserted.map(assertion => ({ text_a: sNode.text, text_b: assertion }));
   const nliResult = await api.nliClassify(pairs);
-  sNode.steelman_check = steelmanVerdict(asserted, nliResult.results.map(r => r.nli_entailment));
-  const maxEntailment = sNode.steelman_check.max_entailment ?? 0;
+  const check = steelmanVerdict(asserted, nliResult.results.map(r => r.nli_entailment));
+  patchAnNode(get, set, sNode, { steelman_check: check });
+  const maxEntailment = check.max_entailment ?? 0;
 
-  if (sNode.steelman_check.verdict === 'diverges') {
+  if (check.verdict === 'diverges') {
     handleSteelmanDivergence(sNode, speaker, targetPover, asserted, maxEntailment, get, set);
   }
 }
@@ -705,7 +707,7 @@ async function validateSteelmanNode(sNode: NewAnNode, get: () => any, set: (part
 function recordSteelmanValidationFailure(nliErr: unknown, steelmanNodes: NewAnNode[], get: () => any, set: (partial: any) => void): void {
   console.warn('[Steelman] NLI validation failed (non-blocking):', nliErr);
   for (const sNode of steelmanNodes) {
-    sNode.steelman_check ??= { verdict: 'unchecked', reason: 'NLI check failed this turn' };
+    patchAnNode(get, set, sNode, { steelman_check: sNode.steelman_check ?? { verdict: 'unchecked', reason: 'NLI check failed this turn' } });
   }
   pushWarning(get, set, 'Steelman validation skipped this turn');
 }
@@ -720,9 +722,8 @@ export async function runSteelmanValidation(newNodes: NewAnNode[], get: () => an
       // t/723: the server blocks the whole /api/nli/ prefix for anonymous callers, so a request is a wasted 403 and
       // console noise (about 15 per Quick Take). Record an honest verdict instead.
       for (const sNode of steelmanNodes) {
-        sNode.steelman_check ??= { verdict: 'unchecked', reason: 'The steelman check needs a signed-in session' };
+        patchAnNode(get, set, sNode, { steelman_check: sNode.steelman_check ?? { verdict: 'unchecked', reason: 'The steelman check needs a signed-in session' } });
       }
-      phaseGuardedSet(get, set, {});
       return;
     }
     try {
@@ -738,7 +739,6 @@ export async function runSteelmanValidation(newNodes: NewAnNode[], get: () => an
       });
       recordSteelmanValidationFailure(nliErr, steelmanNodes, get, set);
     }
-    phaseGuardedSet(get, set, {}); // re-render: verdicts were written onto committed nodes
 }
 
 
@@ -772,6 +772,7 @@ function buildFactCheckAnPair(
     source: 'pending-fc-node',
     target: pNode.id,
     type: attackType,
+    weight: 0, // t/3420: the verdict sets the claim's own strength; counting the edge too would count the evidence twice
     attack_type: attackType === 'attacks' ? 'rebut' : undefined,
     scheme: attackType === 'attacks' ? 'EMPIRICAL CHALLENGE' : 'EXTEND',
     warrant: `Inline fact-check evidence (web search): ${String(explanation).slice(0, 100)}`,
@@ -856,11 +857,12 @@ export function performFactCheckVerdict(
   const verdict = validated.verdict;
   const fcConfidence = vParsed.confidence as string | undefined;
 
-  pNode.verification_status = verdict;
-  pNode.verification_evidence = explanation;
-  pNode.base_strength = factCheckToBaseStrength(verdict, fcConfidence);
-  pNode.scoring_method = 'fact_check';
-  phaseGuardedSet(get, set, {});  // trigger re-render without clobbering phase
+  patchAnNode(get, set, pNode, {
+    verification_status: verdict,
+    verification_evidence: explanation,
+    base_strength: factCheckToBaseStrength(verdict, fcConfidence),
+    scoring_method: 'fact_check',
+  });
 
   if (verdict === 'disputed' || verdict === 'supported') {
     recordFactCheckTranscriptEntry(verdict, explanation, pNode, webContext, webQueries, webCitations, get, set, entryId, validated, webGrounding);
@@ -923,7 +925,7 @@ export async function runInlineFactCheck(newNodes: NewAnNode[], get: () => any, 
         getGlobalRecorder()?.record({ type: 'system.error', debate_id: debate.id, component: 'debate-store', level: 'warn', message: `Inline verification failed for ${pNode.id}`, error: { name: (verifyErr as Error).name ?? 'Error', message: String(verifyErr), stack: (verifyErr as Error).stack } });
         console.warn(`[Verify] Inline verification failed for ${pNode.id} (non-blocking):`, verifyErr);
         pushWarning(get, set, 'Claim verification skipped');
-        pNode.verification_status = 'pending';
+        patchAnNode(get, set, pNode, { verification_status: 'pending' });
       }
     }
     if (factCheckMutated) refreshAnStrengths(get, set, 'inline'); // t/1634: strengths follow the verdict at once

@@ -1,0 +1,14 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+import type { DebateSession, ArgumentNetworkNode } from '../../../types/debate';
+import { phaseGuardedSet } from './generation';
+
+/** t/3420: write a check's result on the claim that is in the debate, found by id. The analytics step replaces every node
+ *  with a copy, so writing only on the object the caller holds loses the result. */
+export function patchAnNode(get: () => any, set: (partial: any) => void, node: { id: string }, patch: Partial<ArgumentNetworkNode>): void {
+  Object.assign(node, patch);
+  const an = (get().activeDebate as DebateSession | null)?.argument_network;
+  // Always set, so the view re-renders even when there is no network to patch.
+  phaseGuardedSet(get, set, an ? { argument_network: { ...an, nodes: an.nodes.map(n => (n.id === node.id ? { ...n, ...patch } : n)) } } : {});
+}
