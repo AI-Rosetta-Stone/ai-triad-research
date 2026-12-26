@@ -28,6 +28,8 @@ export interface CommandSpec {
    * the AI data folder too, which has no pack to open.
    */
   readOnly?: true;
+  /** Turns the command's own object into the contract's, where the two differ. */
+  shapeResult?: (value: unknown) => unknown;
   params: Record<string, Param>;
 }
 
@@ -40,6 +42,17 @@ const texts: Param = { type: 'texts', max: 2_000 };
 const camp = text(64);
 const flag: Param = { type: 'switch' };
 
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const lowerFirst = (v: Record<string, unknown>): Record<string, unknown> =>
+  Object.fromEntries(Object.entries(v).map(([key, entry]) => [key.charAt(0).toLowerCase() + key.slice(1), entry]));
+
+/** `State`, `Measures.Documents` as `state`, `measures.documents`: the names the contract's `TopicStatus` gives. */
+function statusShape(value: unknown): unknown {
+  if (!isRecord(value)) return value;
+  const status = lowerFirst(value);
+  if (status.nextAction === null) delete status.nextAction;
+  return isRecord(status.measures) ? { ...status, measures: lowerFirst(status.measures) } : status;
+}
 const model = (params: CommandSpec['params'], silenceMs = 10 * MINUTE): CommandSpec => ({ callsModel: true, silenceMs, params });
 const local = (params: CommandSpec['params'], choosesFolder?: true): CommandSpec => ({ callsModel: false, silenceMs: 2 * MINUTE, params, choosesFolder });
 
@@ -52,7 +65,7 @@ export const COMMANDS: Record<TopicCommandName, CommandSpec> = {
   'Test-CampPersona': model({ SubTopic: text(200) }, 30 * MINUTE),
   'New-TopicPack': local({ Name: text(200) }, true),
   'Use-TopicPack': local({}, true),
-  'Get-TopicStatus': { ...local({ CheckIndex: flag }), readOnly: true },
+  'Get-TopicStatus': { ...local({ CheckIndex: flag }), readOnly: true, shapeResult: statusShape },
   'Set-TopicIssue': local({
     Issue: text(), TopicId: text(64), DomainPhrase: text(200), ScopeIn: texts, ScopeOut: texts, CoreProposition: text(), Tension: texts, BudgetUsd: { type: 'money' },
   }),
@@ -65,7 +78,6 @@ export const COMMANDS: Record<TopicCommandName, CommandSpec> = {
   'Test-TopicPack': local({}),
 };
 
-const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isText = (v: unknown, max: number): boolean => typeof v === 'string' && v.length <= max && !v.includes('\0');
 const isList = (v: unknown, each: (item: unknown) => boolean): boolean => Array.isArray(v) && v.length <= MAX_ITEMS && v.every(each);
 const isSmall = (v: unknown): boolean => JSON.stringify(v).length <= MAX_JSON;

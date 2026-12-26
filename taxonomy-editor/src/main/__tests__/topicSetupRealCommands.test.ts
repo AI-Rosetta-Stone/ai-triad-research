@@ -61,14 +61,14 @@ describe('the real topic commands through the app runner (t/3192)', () => {
   // t/3465: the home page's two read-only commands, at once, in a pack and over the AI data folder.
   it('Get-TopicStatus and Get-TopicCoverage run side by side, in the pack and over the AI data folder', async () => {
     const [status, coverage] = await Promise.all([run('Get-TopicStatus', { CheckIndex: true }), run('Get-TopicCoverage')]);
-    expect(status).toMatchObject({ status: 'Completed', result: { State: 'InSetup' } });
+    expect(status).toMatchObject({ status: 'Completed', result: { state: 'InSetup', measures: { documents: expect.any(Number) } } });
     expect(coverage).toMatchObject({ status: 'Completed' });
 
     const data = path.join(root, 'ai-data');
     tfs.mkdirSync(path.join(data, 'taxonomy', 'Origin'), { recursive: true });
     const ai = createPsRunner({ ...deps, openPack: () => null, aiFolder: () => data });
     const answer = await ai.run({ runId: 'a', command: 'Get-TopicStatus', params: {} } as TopicCommandRequest, () => {}, new AbortController().signal);
-    expect(answer).toMatchObject({ status: 'Completed', result: { TopicId: 'ai-policy', State: 'Ready' } });
+    expect(answer).toMatchObject({ status: 'Completed', result: { topicId: 'ai-policy', state: 'Ready' } });
     expect(await ai.run({ runId: 'b', command: 'Test-TopicPack', params: {} } as TopicCommandRequest, () => {}, new AbortController().signal))
       .toMatchObject({ status: 'Failed', error: { code: 'InvalidPack' } });
     ai.dispose();
