@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const bridge = vi.hoisted(() => ({
   topicNewPlace: vi.fn(), topicNewChangePlace: vi.fn(), topicNewCreate: vi.fn(), isPowerShellAvailable: vi.fn(), openExternal: vi.fn(),
+  isTopicSetupSourceOnly: vi.fn(),
 }));
 vi.mock('@bridge', () => ({ api: bridge }));
 
@@ -19,6 +20,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   parent = 'C:\\Topics';
   bridge.isPowerShellAvailable.mockResolvedValue(true);
+  bridge.isTopicSetupSourceOnly.mockResolvedValue(false);
   bridge.topicNewPlace.mockImplementation(async (name: string) => ({
     folder: name ? `${parent}\\${name}` : parent,
     problem: !name ? 'Give the topic a name.' : name === 'Water' ? TAKEN : null,
@@ -98,6 +100,16 @@ describe('NewTopicDialog (t/3190)', () => {
     expect(screen.queryByRole('alert')).toBeNull();
     fireEvent.click(create());
     expect((await screen.findByRole('alert')).textContent).toBe('The topic could not be created.');
+  });
+
+  it('says an installed copy cannot create a topic, with only Close (t/3469)', async () => {
+    bridge.isTopicSetupSourceOnly.mockResolvedValue(true);
+    bridge.isPowerShellAvailable.mockResolvedValue(false);
+    render(<NewTopicDialog onClose={() => {}} />);
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('Show-TaxonomyEditor -Dev'));
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(screen.getAllByRole('button').map(b => b.textContent)).toEqual(['Close']);
+    await waitFor(() => expect(document.activeElement?.textContent).toBe('Close'));
   });
 
   it('says what to install instead of the form when PowerShell 7 is missing', async () => {
