@@ -15,6 +15,7 @@
 #        cves   - Trivy (the install-trivy composite action, pinned v0.74.0 + sha256) on the PINNED and the
 #                 LATEST base digests; operations/devops/docker/base-pin-cves.mjs routes issue|pr.
 #                 No environment, no secrets, read-only.
+#        frontend-pin - (t/3210) is the pinned `# syntax=` frontend digest still what Docker Hub serves? Read-only.
 #        issue  - route=issue: open or update the ONE "Base image pin drift" issue.  No secrets.
 #        repin  - route=pr, or the cves job did not succeed: the author-App re-pin PR.  The ONLY job
 #                 with `environment: author-app` (main-only), so the App key never sits beside
@@ -211,6 +212,69 @@ jobs:
             --jq '.[] | select(.title | startswith("Node image pin parity")) | .number' |
             while read -r n; do
               gh issue close "$n" --comment "node-pin-parity PASS: both Dockerfiles pin the same node image. Run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+            done
+
+  # t/3210: both Dockerfiles pin the `# syntax=` frontend by digest, which never moves by itself. Read only: ask Docker Hub what the pinned tag resolves to now and keep
+  # ONE "Dockerfile frontend pin check" issue while it differs, or while the lookup fails (never a clean match). Changes no pin. Its own job, like node-parity.
+  frontend-pin:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
+        with:
+          ref: main
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v6
+        with:
+          node-version: '22'
+
+      - name: Frontend pin against Docker Hub (both Dockerfiles)
+        id: frontend
+        run: |
+          node --test operations/devops/docker/frontend-pin-drift.test.mjs
+          node operations/devops/docker/frontend-pin-drift.mjs check taxonomy-editor/Dockerfile deploy/azure/Dockerfile.base
+
+      - name: Open or update the frontend pin issue
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERDICT: ${{ steps.frontend.outputs.verdict }}
+          REASON: ${{ steps.frontend.outputs.reason }}
+        run: |
+          set -euo pipefail
+          why="${REASON:-no verdict reason (the check step or its unit tests failed; see the run log)}"
+          run_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          {
+            echo "frontend-pin-drift ${VERDICT:-has no verdict}: $why"
+            echo
+            echo "Next step (owner DevOps): FAIL means a newer frontend is published under the pinned tag. Review it, then change the \`# syntax=\` digest in BOTH taxonomy-editor/Dockerfile and deploy/azure/Dockerfile.base (DeployAzure owns Dockerfile.base). GATE-UNREADABLE means the pin was not checked. Run: $run_url"
+          } > "$RUNNER_TEMP/frontend.md"
+          n=$(gh issue list --state open --search 'in:title "Dockerfile frontend pin check"' --json number,title \
+                --jq '[.[] | select(.title | startswith("Dockerfile frontend pin check"))][0].number // empty')
+          if [ -z "$n" ]; then
+            gh issue create --title "Dockerfile frontend pin check: ${VERDICT:-no verdict}" --body-file "$RUNNER_TEMP/frontend.md" | tee -a "$GITHUB_STEP_SUMMARY"
+          elif gh issue view "$n" --json body,comments --jq '[.body] + [.comments[].body] | join("\n")' | grep -qF -- "$why"; then
+            echo "Issue #$n already reports this reason." | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            gh issue comment "$n" --body-file "$RUNNER_TEMP/frontend.md"
+            echo "Updated issue #$n" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Close the frontend pin issue once the pin matches
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh issue list --state open --search 'in:title "Dockerfile frontend pin check"' --json number,title \
+            --jq '.[] | select(.title | startswith("Dockerfile frontend pin check")) | .number' |
+            while read -r n; do
+              gh issue close "$n" --comment "frontend-pin-drift PASS: the pinned digest is current. Run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
             done
 
   # t/605: which CVEs does the drift fix, and does any reach the shipped image? No environment, no
