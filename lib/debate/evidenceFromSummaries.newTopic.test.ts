@@ -32,10 +32,39 @@ describe('new-topic key points (t/3438)', () => {
     expect(out).not.toContain('study who pays');
   });
 
-  it('keys on the whole point, so items that share their first sentence stay two', () => {
+  it('keys on the quoted sentences, so items that share only their first sentence stay two', () => {
     const two = [copied, kp('doc-1', { sentence_ids: ['S41', 'S42'], point: point('Second.') })];
     expect(rankAndDedupKeyPoints(two, 'safetyist')).toHaveLength(2);
     expect(rankAndDedupKeyPoints(two.map(({ sentence_ids: _ids, ...rest }) => rest), 'safetyist')).toHaveLength(1);
+  });
+});
+
+describe('an entry with an empty point', () => {
+  it('prints no empty summary line', () => {
+    expect(block([kp('doc-1', { point: '' })])).not.toContain('Summary of the quote');
+  });
+});
+
+describe('two camps quoting the same sentences (t/3447)', () => {
+  const mine = kp('doc-1', { sentence_ids: ['S41'], stance: 'aligned', pov: 'safetyist' });
+  const theirs = kp('doc-1', { sentence_ids: ['S41'], stance: 'opposed', pov: 'skeptic', point: point('Worded differently.') });
+  const both = '"doc-1" (safetyist, aligned; skeptic, opposed)';
+
+  it('are one item, quoted once, naming each camp with its own stance', () => {
+    const out = block([theirs, mine]);
+    expect(out.split(QUOTE)).toHaveLength(2);
+    expect(out).toContain(both);
+  });
+
+  it("stay one item when the other camp's entry is filed under the opponent's node", () => {
+    const index: SourceEvidenceIndex = { n1: { facts: [], keyPoints: [mine] }, n2: { facts: [], keyPoints: [theirs] } };
+    const out = retrieveSourceEvidence(['n1'], 'safetyist', index, 3, 2, undefined, { opponentNodeIds: ['n2'], maxContradicting: 1 }).formattedBlock;
+    expect(out.split(QUOTE)).toHaveLength(2);
+    expect(out).toContain(both);
+  });
+
+  it('the same sentence ids in another document are another quote', () => {
+    expect(rankAndDedupKeyPoints([mine, { ...theirs, doc_id: 'doc-2' }], 'safetyist')).toHaveLength(2);
   });
 });
 
