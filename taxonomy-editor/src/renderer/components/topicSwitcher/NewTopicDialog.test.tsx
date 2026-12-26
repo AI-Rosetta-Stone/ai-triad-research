@@ -67,6 +67,19 @@ describe('NewTopicDialog (t/3190)', () => {
     expect(bridge.topicNewCreate).not.toHaveBeenCalled();
   });
 
+  it('says a folder problem under the folder, on Change…, and leaves the name alone', async () => {
+    const refused = "That folder is in OneDrive, and a topic can't be kept there. Choose another folder.";
+    bridge.topicNewPlace.mockResolvedValue({ folder: 'C:\\OneDrive\\Topics', problem: refused, about: 'place' });
+    render(<NewTopicDialog onClose={() => {}} />);
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toBe(refused);
+    expect(screen.getByRole('button', { name: 'Change…' }).getAttribute('aria-describedby')).toBe(alert.id);
+    type('Energy');
+    await screen.findByRole('alert');
+    expect(screen.getByRole('textbox').getAttribute('aria-invalid')).toBe('false');
+    expect(create().getAttribute('aria-disabled')).toBe('true');
+  });
+
   it('asks again where the topic goes after the folder is changed', async () => {
     bridge.topicNewChangePlace.mockImplementation(async () => { parent = 'D:\\Work'; return { cancelled: false }; });
     render(<NewTopicDialog onClose={() => {}} />);

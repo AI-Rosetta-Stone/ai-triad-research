@@ -44,7 +44,7 @@ function usePlace(name: string, fail: (text: string) => void) {
       fail(NOT_CHANGED);
     }
   };
-  return { folder: answer?.folder ?? '', problem: answer?.problem ?? null, current: answer?.name === name, change };
+  return { folder: answer?.folder ?? '', problem: answer?.problem ?? null, about: answer?.about, current: answer?.name === name, change };
 }
 
 /** Creating restarts the app, so a good answer leaves the dialog as it is. */
@@ -73,8 +73,9 @@ function NewTopicForm({ name, setName, state, onClose }: { name: string; setName
   const nameId = useId();
   const problemId = useId();
   const named = name.trim() !== '';
-  // An empty name is not yet a mistake; the button is simply off.
-  const problem = named && place.current ? place.problem : null;
+  // The folder's problem is Change…'s to fix, whatever the name (Design, p/25#1719). An empty name is not yet a mistake: the button is off.
+  const placeProblem = place.current && place.about === 'place' ? place.problem : null;
+  const problem = named && place.current && place.about !== 'place' ? place.problem : null;
   const ready = named && place.current && !place.problem && !busy;
   return (
     <form onSubmit={e => { e.preventDefault(); if (ready) void create(); }}>
@@ -84,8 +85,9 @@ function NewTopicForm({ name, setName, state, onClose }: { name: string; setName
       <p className="new-topic-field-name">Where to keep it</p>
       <div className="new-topic-place">
         <span className="new-topic-folder">{place.folder}</span>
-        <button type="button" className="btn" disabled={busy} onClick={() => void place.change()}>Change…</button>
+        <button type="button" className="btn" disabled={busy} aria-describedby={placeProblem ? problemId : undefined} onClick={() => void place.change()}>Change…</button>
       </div>
+      {placeProblem && <p id={problemId} className="new-topic-problem" role="alert">{placeProblem}</p>}
       <p className="new-topic-hint">The app makes this folder for you. Everything the topic needs goes in it.</p>
       <p>When you press <strong>Create and restart</strong>, the app restarts and opens the new topic at step 1. Your current topic stays as it is.</p>
       {failure && <p className="new-topic-problem" role="alert">{failure}</p>}
