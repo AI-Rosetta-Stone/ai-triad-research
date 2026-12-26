@@ -165,6 +165,18 @@ export function createFakeRunner(source: string, options: { stepMs?: number } = 
       return { state: 'ok', subtopics: { schemaVersion: 1, subtopics: [{ id: 'grid-and-storage', label: 'Grid and storage', description: 'What the network needs to carry a new mix.', tensions: ['Who pays for the lines'] }] } };
     },
 
+    async readSeeds() {
+      return { state: 'ok', files: [{ file: 'seed-20260101-000000000.json', proposals: [{ index: 0, pov: 'builders', category: 'Beliefs', suggested_id: 'bld-beliefs-001', label: 'Demand is rising', description: 'Electricity demand grows faster than supply.', status: 'pending' }] }] };
+    },
+
+    async readVoices() {
+      return { state: 'ok', voices: ['builders', 'stewards'].map((camp) => ({ camp, persona: camp === 'builders' ? { personality: 'Plain and practical.' } : null })) };
+    },
+
+    async readTestDebate() {
+      return { state: 'ok', file: 'persona-test-20260101-000000-debate.json', transcript: [{ speaker: 'builders', type: 'statement', content: 'Build it now.' }] };
+    },
+
     async readCamps() {
       if (current() === 'failed:InvalidPack') return { state: 'invalid', problem: PROBLEMS.InvalidPack };
       const camp = (key: string, prefix: string, label: string, role: string, slot: string) => ({

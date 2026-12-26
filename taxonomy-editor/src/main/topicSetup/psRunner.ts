@@ -19,6 +19,7 @@ import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import type {
   TopicCampsRead, TopicSetupCamp, TopicCommandName, TopicCommandRequest, TopicErrorCode, TopicFlowRead, TopicScopeRead, TopicSubtopicsRead, TopicPlanOutcome, TopicProgressEvent, TopicStepResult,
 } from '../../shared/topicSetupContract.js';
+import { createSetupReads } from './setupReads.js';
 import { internalFailure, type TopicSetupRunner } from './runner.js';
 import { checkRequest, type CommandSpec } from './commandTable.js';
 import { baseEnv, findPwsh, keysForModels, type KeyDeps } from './psEnv.js';
@@ -300,6 +301,8 @@ export function createPsRunner(deps: PsRunnerDeps): PsRunner {
     async readCamps(): Promise<TopicCampsRead> {
       return readApprovedCamps();
     },
+
+    ...createSetupReads(pack),
 
     dispose() { for (const child of children) killTree(child); },
   };
