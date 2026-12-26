@@ -70,6 +70,16 @@ function manifest(folder: string) {
 
 export function createSetupReads(pack: () => string | null) {
   return {
+    /** The pack-relative path of one seed file that is there, or null. */
+    seedPath(name: string): string | null {
+      const folder = pack();
+      const topic = folder ? manifest(folder) : null;
+      if (!folder || topic?.state !== 'ok') return null;
+      const dir = `${topic.value.topic.taxonomyDir ?? 'taxonomy'}/proposals`;
+      const found = names(folder, dir, SEED_FILE, 'drafted ideas');
+      return found.state === 'ok' && found.value.includes(name) ? `${dir}/${name}` : null;
+    },
+
     async readSeeds(): Promise<TopicSeedsRead> {
       const folder = pack();
       if (!folder) return { state: 'absent' };

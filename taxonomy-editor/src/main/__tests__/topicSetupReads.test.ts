@@ -58,6 +58,12 @@ describe('the step 4 and 5 reads', () => {
     expect(await reads.readTestDebate()).toMatchObject({ state: 'invalid' });
   });
 
+  it('name a seed file only when the topic has it', () => {
+    expect(reads.seedPath('seed-20260101-000000000.json')).toBe(`${manifest.topic.taxonomyDir}/proposals/seed-20260101-000000000.json`);
+    expect(reads.seedPath('seed-20990101-000000000.json')).toBeNull();
+    expect(reads.seedPath('proposal-20260101.json')).toBeNull();
+  });
+
   it('are absent with no topic open', async () => {
     const none = createSetupReads(() => null);
     expect([await none.readSeeds(), await none.readVoices(), await none.readTestDebate()]).toEqual([{ state: 'absent' }, { state: 'absent' }, { state: 'absent' }]);

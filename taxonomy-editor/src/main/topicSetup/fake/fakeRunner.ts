@@ -64,6 +64,7 @@ const STATUS: TopicStatus = {
 /** Made-up results with the field names the contract lists. A command not named here answers with an empty object. */
 const RESULTS: Partial<Record<TopicCommandName, unknown>> = {
   'Get-TopicStatus': STATUS,
+  'Approve-TaxonomyProposal': { applied: 1, rejected: 0, failed: 0, skipped: 0, pending: 0, failures: [] },
   'Test-TopicIssue': {
     issue: STATUS.issue, rewrites: [],
     checks: {
