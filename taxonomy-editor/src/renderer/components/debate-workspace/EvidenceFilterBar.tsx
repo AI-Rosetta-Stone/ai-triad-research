@@ -35,12 +35,14 @@ function SearchBox({ value, onApply }: { value: string; onApply: (v: string) => 
   const [draft, setDraft] = useState(value);
   const latest = useRef(onApply);
   latest.current = onApply;
-  // Taken while rendering, not in an effect: a late effect wrote the old value back over text typed just after a search applied (t/3535).
+  // t/3535: the box takes only a value it didn't send itself. Its own search comes back after the reader may have typed on, so writing it would lose those keys.
+  // Taken while rendering: a late effect would write over text typed after the redraw.
+  const sent = useRef(value);
   const [applied, setApplied] = useState(value);
-  if (value !== applied) { setApplied(value); setDraft(value); }
+  if (value !== applied) { setApplied(value); if (value !== sent.current) setDraft(value); }
   useEffect(() => {
     if (draft === value) return undefined;
-    const t = setTimeout(() => latest.current(draft), SEARCH_DELAY_MS);
+    const t = setTimeout(() => { sent.current = draft; latest.current(draft); }, SEARCH_DELAY_MS);
     return () => clearTimeout(t);
   }, [draft, value]);
   return (
@@ -48,7 +50,7 @@ function SearchBox({ value, onApply }: { value: string; onApply: (v: string) => 
       Search evidence
       <input
         type="search" value={draft} onChange={e => setDraft(e.target.value)}
-        onKeyDown={e => { if (e.key === 'Escape' && draft !== '') { e.stopPropagation(); setDraft(''); latest.current(''); } }}
+        onKeyDown={e => { if (e.key === 'Escape' && draft !== '') { e.stopPropagation(); setDraft(''); sent.current = ''; latest.current(''); } }}
       />
     </label>
   );
