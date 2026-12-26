@@ -66,8 +66,8 @@ try {
             $mode = $meta[1]; $oid = $meta[3]; $name = $fields[$i + 1]
             if ($meta[4] -eq 'D') { continue }
             if ($mode -eq '160000') { throw "Commit $short adds a submodule ($name); its content cannot be scanned." }
-            # The scanner picks files by extension: it skips a text type it does not list (.jsonl) without rg, and does not flag
-            # one that is too large to scan. It reads and flags every file with NO extension, so only binary types keep theirs.
+            # The scanner picks files by extension. It reads, and flags when too large, every file with NO extension, so only
+            # the common binary types keep theirs and no text file depends on the scanner's own list.
             $extension = [System.IO.Path]::GetExtension($name).ToLowerInvariant()
             if ($extension -notin $binary) { $extension = '' }
             $key = "$oid|$extension"

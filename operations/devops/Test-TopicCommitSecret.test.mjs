@@ -80,9 +80,32 @@ test('a key in a small file of an unlisted type fails when rg is not on PATH', (
   assert.match(r.out, /FINDING secret_token: commit [0-9a-f]{9} rows\.jsonl, line 1/);
 });
 
-test('a file of an unlisted type too large to scan fails, with and without rg', (t) => {
+// A made-up debate of about `megabytes` MB, one turn to a line.
+const debate = (megabytes, lastTurn = 'Made-up last turn.') => {
+  const turn = '{ "speaker": "keeper", "text": "Made-up turn about lighthouses." },\n';
+  return `[\n${turn.repeat(Math.ceil((megabytes * 1024 * 1024) / turn.length))}{ "speaker": "keeper", "text": "${lastTurn}" }\n]\n`;
+};
+
+test('an 11 MB debate with no key passes (real debates are often over 10 MB)', (t) => {
   const { dir, save } = topic(t);
-  save('rows.jsonl', `{ "note": "${fakeKey()}" }\n${'{ "row": "lighthouse" }\n'.repeat(500_000)}`);
+  save('debate.json', debate(11));
+  for (const environment of [env, envWithoutRg]) {
+    const r = scanWith(environment, dir);
+    assert.equal(r.status, 0, r.out);
+  }
+});
+
+test('a key at the end of an 11 MB debate fails', (t) => {
+  const { dir, save } = topic(t);
+  save('debate.json', debate(11, fakeKey()));
+  const r = scan(dir);
+  assert.equal(r.status, 1, r.out);
+  assert.match(r.out, /FINDING secret_token: commit [0-9a-f]{9} debate\.json, line \d+/);
+});
+
+test('a file of an unlisted type too large to scan (over 100 MB) fails, with and without rg', (t) => {
+  const { dir, save } = topic(t);
+  save('rows.jsonl', `{ "note": "${fakeKey()}" }\n${'{ "row": "lighthouse" }\n'.repeat(4_500_000)}`);
   for (const environment of [env, envWithoutRg]) {
     const r = scanWith(environment, dir);
     assert.equal(r.status, 1, r.out);
