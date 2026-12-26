@@ -7,6 +7,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { api } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
+import { TopicStanding } from '../topicHome/TopicStanding';
 import { NeedsPowerShell, usePowerShellMissing } from './powerShellMissing';
 import { currentStage, SETUP_STEPS } from './setupSteps';
 import type { SetupFlow } from './setupTypes';
@@ -56,6 +57,7 @@ function SetupCard({ step, onContinue }: { /** Null once a restart is all that i
           </>
         )}
       </section>
+      <TopicStanding inSetup />
     </div>
   );
 }
