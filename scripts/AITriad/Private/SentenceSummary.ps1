@@ -313,6 +313,12 @@ function Get-SentenceSummaryContext {
     $Manifest = Get-AITriadTopicManifestForRead -DataRoot ([string](Get-DataRoot))
     if ([string]$Manifest['topic']['id'] -ceq 'ai-policy') { return $null }
     $Read = Get-SentenceUnit -Text $SnapshotText
+    # Said before any paid call: a point is made of sentences, so without one there is nothing to save (t/3455).
+    if (-not @($Read.Units | Where-Object Selectable)) {
+        $Name = if ("$Title".Trim()) { "'$("$Title".Trim())'" } else { 'the document' }
+        New-ActionableError -Goal "Summarize $Name" -Problem 'It has no sentence that can be quoted (only headings, tables or short fragments), so there is nothing to summarize' `
+            -Location 'Get-SentenceSummaryContext' -NextSteps @('Check the converted text of the document: the conversion may have lost its paragraphs', 'Leave the document out of this topic') -Throw
+    }
     $Labels = @{}; foreach ($C in @($Manifest['camps'])) { $Labels[[string]$C['key']] = [string]$C['label'] }
     @{
         Text = $SnapshotText; Title = "$Title".Trim(); Units = $Read.Units; Tables = $Read.Tables; Labels = $Labels

@@ -16,13 +16,11 @@ function Test-CuiAi001 {
 
     # Check 1: GET current key state for gemini
     $r = Invoke-RemoteCheck -BaseUrl $BaseUrl -Path '/api/keys/has?backend=gemini' -TimeoutSec $TimeoutSec
-    $KeyStateOk = $r.Success
-    $OriginalHasKey = $false
-    if ($r.Success -and $r.Body.PSObject.Properties['has']) {
-        $OriginalHasKey = [bool]$r.Body.has
-    }
+    # A reply without a 'has' field says nothing about the key, so it is not read as "no key" (t/3436).
+    $KeyStateOk = [bool]($r.Success -and $r.Body -and $r.Body.PSObject.Properties['has'])
+    $OriginalHasKey = if ($KeyStateOk) { [bool]$r.Body.has } else { $false }
     $Checks.Add((New-CuiCheckResult -Check 'GET key state' -Pass $KeyStateOk `
-        -Detail $(if ($KeyStateOk) { "has=$OriginalHasKey" } else { "Failed: $($r.Error)" }) -Ms $r.ResponseMs))
+        -Detail $(if ($KeyStateOk) { "has=$OriginalHasKey" } elseif ($r.Success) { "Failed: the reply has no 'has' field" } else { "Failed: $($r.Error)" }) -Ms $r.ResponseMs))
 
     # The write checks replace and then delete the gemini key, so they run only when the server says there is none (t/3436).
     if (-not $KeyStateOk -or $OriginalHasKey) {

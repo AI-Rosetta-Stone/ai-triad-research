@@ -233,6 +233,13 @@ Describe 'The chunked path on a new topic (t/3437)' -Tag 'unit', 'topic' {
         ($second | Measure-Object -Minimum).Minimum | Should -BeGreaterThan ($first | Measure-Object -Maximum).Maximum
     }
 
+    It 'says there is nothing to quote, before any call, for a document of headings and tables (t/3455)' {
+        InModuleScope AITriad {
+            { Get-SentenceSummaryContext -SnapshotText "# Fees`n`n| City | Fee |`n|---|---|`n| Leeds | 12 |`n" -Title 'Fee table' } |
+                Should -Throw '*Fee table*no sentence that can be quoted*'
+        }
+    }
+
     It 'saves copied points and claims from both parts' {
         $b = $script:Run.Saved.pov_summaries.builder.key_points[0]
         $s = $script:Run.Saved.pov_summaries.steward.key_points[0]

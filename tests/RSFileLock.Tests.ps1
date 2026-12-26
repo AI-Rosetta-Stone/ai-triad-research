@@ -16,6 +16,15 @@ Describe 'Removing a lock file (t/3441)' -Tag 'unit', 'topic' {
         Test-Path -LiteralPath $lock | Should -BeFalse
     }
 
+    It 'reports the lock as held, and says why, when access to it is refused' {
+        # A folder where the lock file goes refuses the create with UnauthorizedAccessException, as a file being deleted can.
+        $lock = Join-Path $TestDrive 'denied.lock'
+        $null = New-Item -ItemType Directory -Path $lock
+        $said = @(& (Get-Module RosettaStone) { param($F) Lock-RSFile -File $F } $lock 3>&1)
+        $said[-1] | Should -BeFalse
+        @($said | Where-Object { $_ -is [System.Management.Automation.WarningRecord] }).Count | Should -Be 1
+    }
+
     It 'warns and does not throw when the file stays held' -Skip:(-not $IsWindows) {
         $lock = Join-Path $TestDrive 'held.lock'
         [System.IO.File]::WriteAllText($lock, "$PID 1")
@@ -41,6 +50,14 @@ Describe 'The key check leaves a stored key alone (t/3436)' -Tag 'health' {
         $r = InModuleScope AITriad { Test-CuiAi001 -BaseUrl 'http://localhost:1' }
         Should -Invoke Invoke-WebRequest -ModuleName AITriad -Times 0 -Exactly
         $r.Pass | Should -Be $Pass
+    }
+
+    It 'writes and deletes nothing when a successful reply has no has field' {
+        Mock Invoke-RemoteCheck -ModuleName AITriad -MockWith { [pscustomobject]@{ Success = $true; Body = '<html>'; Error = ''; ResponseMs = 1 } }
+        Mock Invoke-WebRequest -ModuleName AITriad -MockWith { [pscustomobject]@{ StatusCode = 200 } }
+        $r = InModuleScope AITriad { Test-CuiAi001 -BaseUrl 'http://localhost:1' }
+        Should -Invoke Invoke-WebRequest -ModuleName AITriad -Times 0 -Exactly
+        $r.Pass | Should -BeFalse
     }
 
     It 'stores and deletes its own key when none is stored' {
