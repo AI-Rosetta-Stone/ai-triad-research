@@ -9,7 +9,9 @@ import { utf8ByteLength } from '../instrumentation.js';
 import { NEVER_RETRY } from '../retry.js';
 import type { FetchFn, GenerateOptions, ProviderCallDiagnostics, ProviderResult } from '../types.js';
 import { normalizeStopReason } from './stopReason.js';
-import { PROMPT_TOO_LONG, REFUSED_THINKING, REFUSED_THINK_LEVEL, cannotThink, refuseThinkingOnly, refuseTooLong, refuseRuntimeLimit, rememberCannotThink, warnOllama } from './ollamaShared.js';
+import { OLLAMA_MAX_REPLY_BYTES, replyTooBig, PROMPT_TOO_LONG, REFUSED_THINKING, REFUSED_THINK_LEVEL, cannotThink, refuseThinkingOnly, refuseTooLong, refuseRuntimeLimit, rememberCannotThink, warnOllama } from './ollamaShared.js';
+
+export { OLLAMA_MAX_REPLY_BYTES };
 
 /** The longest the model may send nothing once it has started to answer. Reasoning text counts as sending. */
 export const OLLAMA_SILENCE_MS = 180_000;
@@ -23,8 +25,6 @@ const LEAST_ANSWER_ROOM = 1024;
 /** Deliberately low, so the token estimate errs high. */
 const CHARS_PER_TOKEN = 3.5;
 const PS_TIMEOUT_MS = 3000;
-/** The most a reply may send, framing and reasoning included (t/3445). A full 65536-token window is well under half. */
-export const OLLAMA_MAX_REPLY_BYTES = 32 * 1024 * 1024;
 const OUT_OF_MEMORY = /more system memory|out of memory|unable to allocate|failed to allocate|cudamalloc/i;
 
 export interface OllamaChatRequest {
@@ -74,16 +74,6 @@ function watch(firstMs: number, caller: AbortSignal | undefined): Watch {
     // Not every fetch rejects with the signal's reason, so the reason is taken from the signal.
     failure: () => signal.aborted ? signal.reason : undefined,
   };
-}
-
-function replyTooBig(): never {
-  throw new ActionableError({
-    goal: 'Generate text via Ollama',
-    problem: `The server sent more than ${OLLAMA_MAX_REPLY_BYTES / 1024 / 1024} MB without finishing its reply, so reading stopped`,
-    location: 'ai-client.generateViaOllama',
-    nextSteps: ['Check the server URL points at Ollama', 'Restart the Ollama server, then try again'],
-    code: NEVER_RETRY,
-  });
 }
 
 /** The reply's lines, one JSON object each. Stops reading as soon as `signal` aborts, whether or not fetch does, and
