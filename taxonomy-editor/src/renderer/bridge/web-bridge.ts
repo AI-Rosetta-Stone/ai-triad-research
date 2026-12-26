@@ -967,6 +967,7 @@ const rawApi: AppAPI = {
   readTopicSetupScope: () => Promise.reject(new Error('Setting up a topic is available in the desktop app only.')),
   readTopicSetupSubtopics: () => Promise.reject(new Error('Setting up a topic is available in the desktop app only.')),
   readTopicSetupCamps: () => Promise.reject(new Error('Setting up a topic is available in the desktop app only.')),
+  isTopicSetupSourceOnly: () => Promise.resolve(false), // no setup screens are offered on the web
   readTopicSetupSeeds: () => Promise.reject(new Error('Setting up a topic is available in the desktop app only.')),
   readTopicSetupVoices: () => Promise.reject(new Error('Setting up a topic is available in the desktop app only.')),
   readTopicSetupTestDebate: () => Promise.reject(new Error('Setting up a topic is available in the desktop app only.')),

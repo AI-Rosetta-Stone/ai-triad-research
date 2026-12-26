@@ -284,6 +284,7 @@ export interface ElectronAPI {
   readTopicSetupScope: () => Promise<import('../../shared/topicSetupContract.js').TopicScopeRead>;
   readTopicSetupSubtopics: () => Promise<import('../../shared/topicSetupContract.js').TopicSubtopicsRead>;
   readTopicSetupCamps: () => Promise<import('../../shared/topicSetupContract.js').TopicCampsRead>;
+  isTopicSetupSourceOnly: () => Promise<boolean>; // t/3469
   readTopicSetupSeeds: () => Promise<import('../../shared/topicSetupContract.js').TopicSeedsRead>;
   readTopicSetupVoices: () => Promise<import('../../shared/topicSetupContract.js').TopicVoicesRead>;
   readTopicSetupTestDebate: () => Promise<import('../../shared/topicSetupContract.js').TopicTestDebateRead>;
