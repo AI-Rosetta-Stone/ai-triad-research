@@ -32,6 +32,10 @@ export interface UsageLedger {
   totals(): ModelUsage[];
 }
 
+/** Ollama's `/api/ps` asks the server which models are loaded (t/3432): not an AI request, so it is not counted. */
+const isStatusQuery = (input: Parameters<typeof globalThis.fetch>[0]): boolean =>
+  (input instanceof Request ? input.url : String(input)).endsWith('/api/ps');
+
 export function createUsageLedger(): UsageLedger {
   const rows = new Map<string, ModelUsage>();
   return {
@@ -45,6 +49,7 @@ export function createUsageLedger(): UsageLedger {
       const counts = row;
       let requests = 0;
       const countedFetch: typeof globalThis.fetch = (input, init) => {
+        if (isStatusQuery(input)) return baseFetch(input, init);
         requests++;
         counts.calls++;
         counts.callsWithoutUsage++;
