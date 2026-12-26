@@ -8,7 +8,7 @@ import { screen, fireEvent, within } from '@testing-library/react';
 import { renderWithTopic as render } from '../../topic/testing';
 import userEvent from '@testing-library/user-event';
 import { createTopicContext, type TopicManifest } from '@lib/topic/browser';
-import packA from '../../../../../lib/topic/__fixtures__/two-pack/pack-a/topic.json';
+const packA = JSON.parse(readFileSync(resolve(__dirname, '../../../../../lib/topic/__fixtures__/two-pack/pack-a/topic.json'), 'utf-8')) as TopicManifest;
 
 const shared = vi.hoisted(() => ({ open: vi.fn() }));
 vi.mock('../perspectiveProfile/openPerspectiveProfile', () => ({ openPerspectiveProfile: shared.open }));

@@ -9,7 +9,7 @@ import { useTopic } from '../../topic/TopicProvider';
 import { campFiles, campKeysOf, type CampFileState } from '../../hooks/useTaxonomyStore/campFiles';
 import { useDescriptionMode, resolveDescription } from '../shared/DescriptionToggle';
 import { usePreferencesStore } from '../../store/preferencesStore';
-import { wordingSimilarity, WORDING_TITLE } from '../shared/wordingSimilarity';
+import { wordingSimilarity, wordingTitle } from '../shared/wordingSimilarity';
 import { AiGeneratedNote } from '../shared/AiGeneratedNote';
 import { useEdgeWording } from '../shared/edgeWording';
 import './TaxonomyRefDetail.css';
@@ -326,12 +326,13 @@ function DescriptionSection({ descText }: { descText: string }) {
 }
 
 function DivergenceSection({ div }: { div: number }) {
+  const topic = useTopic();
   const isAdvanced = usePreferencesStore(st => st.viewMode) === 'advanced';
   const divColor = div > 0.40 ? '#22c55e' : div >= 0.20 ? '#f59e0b' : '#ef4444';
-  const { label: divLabel, note, technical } = wordingSimilarity(div);
+  const { label: divLabel, note, technical } = wordingSimilarity(div, topic.camps.length);
   return (
     <div>
-      <div className="taxref-section-header">{WORDING_TITLE}</div>
+      <div className="taxref-section-header">{wordingTitle(topic.camps.length)}</div>
       <div className="taxref-info-box">
         <div className="taxref-divergence-row">
           {/* eslint-disable-next-line local/no-inline-style -- dynamic: color computed from divergence value */}

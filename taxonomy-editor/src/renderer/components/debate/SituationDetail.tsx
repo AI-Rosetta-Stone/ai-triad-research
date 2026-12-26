@@ -27,7 +27,7 @@ import { GraphAttributesPanel } from '../taxonomy/GraphAttributesPanel';
 import { getLineageInfo } from '../../data/lineageLookup';
 import { researchPrompt } from '../../prompts/research';
 import { SourcesPanel } from '../policy/SourcesPanel';
-import { wordingSimilarity, WORDING_TITLE } from '../shared/wordingSimilarity';
+import { wordingSimilarity, wordingTitle } from '../shared/wordingSimilarity';
 import { SituationDebatePanel } from './SituationDebatePanel';
 import { nodeTypeFromIdIn } from '@lib/debate/nodeIdUtils';
 import type { CampInfo, TopicContext } from '@lib/topic/browser';
@@ -339,10 +339,10 @@ function SitOverviewTab({
       {node.interpretation_divergence != null && (() => {
         const div = node.interpretation_divergence;
         const color = bandColor(div, DIVERGENCE_BANDS);
-        const { label, note, technical } = wordingSimilarity(div);
+        const { label, note, technical } = wordingSimilarity(div, topic.camps.length);
         return (
           <div className="form-group">
-            <label>{WORDING_TITLE}</label>
+            <label>{wordingTitle(topic.camps.length)}</label>
             <div className="situation-detail-divergence-row">
               {isAdvanced && (
                 /* eslint-disable-next-line local/no-inline-style -- dynamic: divergence threshold color */

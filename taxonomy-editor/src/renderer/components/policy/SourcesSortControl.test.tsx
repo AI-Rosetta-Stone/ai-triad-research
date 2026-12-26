@@ -4,7 +4,8 @@
 // t/4389: Sources panels sort A–Z by title by default, or by references; the choice is remembered per viewer.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, cleanup } from '@testing-library/react';
+import { screen, fireEvent, cleanup } from '@testing-library/react';
+import { renderWithTopic as render } from '../../topic/testing';
 import type { SourceReference, SourceCardMeta } from '../../../../../lib/sourceIndex/types';
 
 const getNodeSources = vi.hoisted(() => vi.fn());

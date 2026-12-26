@@ -11,9 +11,10 @@ import ossData from '../../data/oss-licenses.json';
 import { SupportCaseForm } from '../support/SupportCaseForm';
 import { MyCases } from '../support/MyCases';
 import { useSupportStore } from '../../hooks/useSupportStore';
+import { useTopic } from '../../topic/TopicProvider';
+import { isBuiltinTopic } from '@lib/debate/seatInfo';
 import { NAV_ITEMS, isShownInView, type NavItem } from '../../data/navConfig';
 import { AI_BACKENDS } from '../../hooks/useTaxonomyStore';
-import { POV_KEYS, POV_META } from '@lib/electron-shared/povMeta';
 import { ISSUE_TYPES, getLabelForIssueType } from '@lib/schema/issueTypes';
 import { THEME_OPTIONS } from './themeOptions';
 import { useDialog } from '../shared/useDialog'; // t/4901
@@ -478,10 +479,21 @@ function GlossaryPanel() {
   );
 }
 
+function TopicCampList() {
+  return <>{useTopic().camps.map(c => c.label).join(' / ')}</>;
+}
+
+/** The perspectives page is about the AI topic's three camps, so another topic has no such tab (t/3348). */
+function useHelpTabs(activeTab: HelpTab, advanced: boolean) {
+  const aiTopic = isBuiltinTopic(useTopic());
+  const visibleTabs = TABS.filter((t) => (!t.dev || advanced || t.id === activeTab) && (aiTopic || t.id !== 'perspectives'));
+  return { visibleTabs, aiTopic };
+}
+
 export function HelpDialog({ onClose, initialTab }: HelpDialogProps) {
   const [activeTab, setActiveTab] = useState<HelpTab>(initialTab ?? 'overview');
   const advanced = usePreferencesStore((st) => st.viewMode) === 'advanced';
-  const visibleTabs = TABS.filter((t) => !t.dev || advanced || t.id === activeTab);
+  const { visibleTabs, aiTopic } = useHelpTabs(activeTab, advanced);
   const [showSupportForm, setShowSupportForm] = useState(false);
   const { unreadCount, fetchCases: fetchSupportCases } = useSupportStore();
   const [pos, setPos] = useState({ x: 0, y: 0 });
@@ -643,7 +655,7 @@ export function HelpDialog({ onClose, initialTab }: HelpDialogProps) {
               <OverviewFeatureLine key={item.id} item={item} description={OVERVIEW_TAB_DESCRIPTIONS[item.id] ?? ''} />
             ))}
             <p>
-              <strong>{POV_KEYS.map(k => POV_META[k].label).join(' / ')}</strong> — Perspective tabs inside Taxonomy;
+              <strong><TopicCampList /></strong> — Perspective tabs inside Taxonomy;
               each perspective has nodes organized into BDI categories (Beliefs, Desires, Intentions).
             </p>
 
@@ -785,7 +797,7 @@ export function HelpDialog({ onClose, initialTab }: HelpDialogProps) {
 
         {activeTab === 'licenses' && <LicensesPanel />}
 
-        {activeTab === 'perspectives' && <PerspectivesPanel />}
+        {activeTab === 'perspectives' && aiTopic && <PerspectivesPanel />}
         {activeTab === 'changelog' && <ChangelogPanel />}
 
         {activeTab === 'my-cases' && <MyCases />}

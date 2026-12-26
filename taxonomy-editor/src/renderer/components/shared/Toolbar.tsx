@@ -24,7 +24,8 @@ import { FeedbackPopover } from './FeedbackPopover';
 import { useRailHint } from './useRailHint';
 import { useToolActivation } from './useToolActivation';
 import { clearToolMemory, type ToolId } from '../../navigation/toolMemory';
-import { NAV_ITEMS, RosetteIcon, getVisibleNavItems, getSecondaryByGroup, type NavItem, type NavAction } from '../../data/navConfig';
+import { NAV_ITEMS, RosetteIcon, getVisibleNavItems, getSecondaryByGroup, hintFor, type NavItem, type NavAction } from '../../data/navConfig';
+import { useTopic } from '../../topic/TopicProvider';
 import { usePreferencesStore } from '../../store/preferencesStore';
 import { subscribeRunning, elsewhereCountByTool } from '../../navigation/runningSignal';
 import './Toolbar.css';
@@ -195,7 +196,7 @@ const hintOf = (id: string): string | undefined => NAV_ITEMS.find((i) => i.id ==
  */
 function PrimaryNavButton({ id, ariaLabel, label, icon: Icon, activeTab, toolbarPanel, before, running }: PrimaryNavButtonProps) {
   const active = (id === 'taxonomy' ? !TAXONOMY_EXCLUDED_TABS.includes(activeTab) : activeTab === id) && toolbarPanel === null;
-  const hint = hintOf(id);
+  const hint = hintFor(hintOf(id), useTopic().camps.length);
   const tool = useToolActivation(id, { before });
   const railHint = useRailHint(tool.tip ?? hint);
   const hasRunningElsewhere = !!running && running > 0;

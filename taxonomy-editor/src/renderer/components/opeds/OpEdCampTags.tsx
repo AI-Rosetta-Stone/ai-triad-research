@@ -8,7 +8,8 @@
 
 import type { PovKey } from '../../../../../lib/oped/types';
 import { resolveCampKey } from './povResolve';
-import { BUILTIN_AI_CONTEXT, type TopicContext } from '@lib/topic/browser';
+import type { TopicContext } from '@lib/topic/browser';
+import { isBuiltinTopic } from '@lib/debate/seatInfo';
 import { useTopic } from '../../topic/TopicProvider';
 import type { PerspectiveCamp } from '@lib/electron-shared/perspectiveProfiles';
 import { PovShortLabel } from '../shared/PovShortLabel';
@@ -51,7 +52,7 @@ export function OpEdCampTags({ camps, about = false }: { camps: PovKey[]; about?
       onKeyDown={about ? e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); } : undefined}
     >
       {camps.map(pov => {
-        if (topic.id !== BUILTIN_AI_CONTEXT.id) return <TopicTag key={pov} topic={topic} pov={pov} />;
+        if (!isBuiltinTopic(topic)) return <TopicTag key={pov} topic={topic} pov={pov} />;
         const camp = resolveCampKey(pov);
         if (!camp) return null;
         const cls = `oped-camptag oped-camptag-${camp}`;
