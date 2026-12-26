@@ -19,7 +19,7 @@ const before = vi.hoisted(() => {
 const H = vi.hoisted(() => ({
   handlers: new Map<string, (...a: unknown[]) => unknown>(),
   userData: '', root: '', picked: '', relaunch: 0,
-  windows: [] as { webContents: { id: number; on: () => void } }[], answer: 0, asked: [] as string[],
+  windows: [] as { webContents: { id: number; on: () => void } }[], answer: 0, asked: [] as string[], shownFolders: [] as string[],
 }));
 vi.mock('electron', () => ({
   app: { getPath: () => H.userData || 'unset-user-data', relaunch: () => { H.relaunch += 1; }, quit: () => {} },
@@ -28,6 +28,7 @@ vi.mock('electron', () => ({
     showMessageBox: (o: { detail: string }) => { H.asked.push(o.detail); return Promise.resolve({ response: H.answer }); },
   },
   BrowserWindow: { getAllWindows: () => H.windows },
+  shell: { showItemInFolder: (p: string) => { H.shownFolders.push(p); } },
   ipcMain: { handle: (c: string, l: (...a: unknown[]) => unknown) => H.handlers.set(c, l) },
 }));
 vi.mock('../ipc/trustedHandle.js', () => import('./trustedPassThrough.js'));
@@ -179,7 +180,7 @@ describe('switching', () => {
     registerTopicSwitchHandlers();
     const answer = await call<{ disabled: string | null; topics: unknown[] }>('topic-list');
     expect(answer.disabled).toBeNull();
-    expect(answer.topics).toEqual([{ path: H.root, id: 'ai-policy', name: expect.any(String), open: true, missing: false }]);
+    expect(answer.topics).toEqual([expect.objectContaining({ path: H.root, id: 'ai-policy', name: expect.any(String), open: true, missing: false, state: 'builtin' })]);
     expect(list().topics[0].home).toBe(true);
   });
 
@@ -264,3 +265,46 @@ describe('switching', () => {
 });
 
 process.on('exit', () => { if (before !== undefined) process.env.AI_TRIAD_DATA_ROOT = before; });
+
+describe('a row of the topic list', () => {
+  const rows = async (...folders: string[]): Promise<Record<string, unknown>[]> => {
+    let list = readTopicList(topicListFile(H.userData));
+    for (const dir of folders) list = remember(list, { path: dir, id: 'x', name: path.basename(dir) });
+    writeTopicList(topicListFile(H.userData), list);
+    registerTopicSwitchHandlers();
+    const answer = await call<{ topics: Record<string, unknown>[] }>('topic-list');
+    return folders.map((dir) => answer.topics.find((t) => t.path === dir)!);
+  };
+  const flow = (approved: string[]): string => JSON.stringify({
+    schemaVersion: 1, revision: 0, pending: { issue: 'Who pays for the roads' },
+    stages: Object.fromEntries(approved.map((id) => [id, { state: 'approved', approved: { at: '2026-01-01T00:00:00Z', by: 'me' }, calls: 0, costUsd: 0 }])),
+  });
+
+  it('says built in, setting up with its step, or ready, with one line about it', async () => {
+    const ai = aiFolder();
+    const setup = folder({ 'setup/flow.json': flow(['1']) });
+    const [built, pending, ready] = await rows(ai, setup, packCopy());
+    expect(built).toMatchObject({ state: 'builtin', step: null });
+    expect(built.description).toBeTruthy();
+    expect(pending).toMatchObject({ state: 'setup', step: 2, description: 'Who pays for the roads' });
+    expect(ready).toMatchObject({ state: 'ready', step: null });
+    expect(ready.description).toBeTruthy();
+  });
+
+  it('keeps a pack in setup after its manifest is written, and says nothing about a folder it cannot read', async () => {
+    const half = packCopy({ 'setup/flow.json': flow(['1', '2', '3']) });
+    const broken = folder({ 'topic.json': 'not json' });
+    const [pending, unreadable] = await rows(half, broken);
+    expect(pending).toMatchObject({ state: 'setup', step: 4 });
+    expect(unreadable).toMatchObject({ state: null, step: null, description: null });
+  });
+
+  it('shows a listed folder, and no other', async () => {
+    const listed = aiFolder();
+    await rows(listed);
+    H.shownFolders = [];
+    await call('topic-show-folder', aiFolder());
+    await call('topic-show-folder', listed);
+    expect(H.shownFolders).toEqual([path.resolve(listed)]);
+  });
+});
