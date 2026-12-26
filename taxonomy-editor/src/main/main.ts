@@ -17,11 +17,12 @@ const __dirname = path.dirname(__filename);
 console.log('[main] Core imports OK');
 import { chooseServedTopic } from './servedTopic.js';
 import { tellReopenFailure } from './reopenNotice.js';
-import { leaveApproved, setWindowReason, type UnloadReason } from './runningWork.js';
+import { leaveApproved, setDraftWaiting, setWindowReason, type UnloadReason } from './runningWork.js';
 import { PRODUCT_NAME } from '../../../lib/electron-shared/productName.js';
 import { registerIpcHandlers } from './ipcHandlers.js';
 import { configureTrustedPages } from './ipc/trustedHandle.js';
 import { devServerOrigin, isOwnNavigation } from './devServer.js';
+import { installCloseGuard } from './closeGuard.js';
 console.log('[main] ipcHandlers import OK');
 import { registerTerminalHandlers, cleanupTerminal } from './terminal.js';
 console.log('[main] terminal import OK');
@@ -256,7 +257,7 @@ function createWindow(): void {
   const windowForUnloadDialog = mainWindow;
   windowForUnloadDialog.webContents.on('will-prevent-unload', (event) => {
     // t/3365: the topic switcher has already asked.
-    if (leaveApproved()) { event.preventDefault(); return; }
+    if (leaveApproved(windowForUnloadDialog.webContents.id)) { event.preventDefault(); return; }
     const choice = dialog.showMessageBoxSync(windowForUnloadDialog, {
       type: 'warning',
       buttons: ['Stay', 'Leave'],
@@ -275,6 +276,10 @@ function createWindow(): void {
   trustedOn('set-unload-reason', (_event, reason: UnloadReason) => {
     unloadReason = reason;
     setWindowReason(_event.sender.id, reason);
+  });
+
+  trustedOn('set-topic-draft-waiting', (event, waiting: boolean) => {
+    setDraftWaiting(event.sender.id, waiting === true);
   });
 
   mainWindow.on('unresponsive', () => {
@@ -764,6 +769,8 @@ void app.whenReady().then(async () => {
     }
   });
 });
+
+installCloseGuard(); // before any window exists
 
 app.on('window-all-closed', () => {
   app.quit();

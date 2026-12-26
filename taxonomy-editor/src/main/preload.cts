@@ -593,6 +593,11 @@ function buildElectronApi() {
     ipcRenderer.send('set-unload-reason', reason);
   },
 
+  // t/3504: true while a topic setup edit is waiting to be saved, so a restart or a close asks first.
+  setTopicDraftWaiting: (waiting: boolean): void => {
+    ipcRenderer.send('set-topic-draft-waiting', waiting);
+  },
+
   growWindow: (deltaWidth: number): Promise<void> =>
     ipcRenderer.invoke('grow-window', deltaWidth),
 

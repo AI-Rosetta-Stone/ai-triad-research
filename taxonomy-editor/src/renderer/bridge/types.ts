@@ -776,6 +776,10 @@ export interface AppAPI {
   readTopicSetupSubtopics: () => Promise<import('../../shared/topicSetupContract.js').TopicSubtopicsRead>;
   readTopicSetupCamps: () => Promise<import('../../shared/topicSetupContract.js').TopicCampsRead>;
   isTopicSetupSourceOnly: () => Promise<boolean>; // t/3469
+
+  // ── What a restart or a close would lose (t/3365, t/3504): the desktop app asks before either ──
+  setUnloadReason: (reason: 'edits' | 'debate' | 'both' | null) => void;
+  setTopicDraftWaiting: (waiting: boolean) => void;
   readTopicSetupSeeds: () => Promise<import('../../shared/topicSetupContract.js').TopicSeedsRead>;
   readTopicSetupVoices: () => Promise<import('../../shared/topicSetupContract.js').TopicVoicesRead>;
   readTopicSetupTestDebate: () => Promise<import('../../shared/topicSetupContract.js').TopicTestDebateRead>;

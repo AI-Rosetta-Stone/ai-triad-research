@@ -18,6 +18,7 @@ vi.mock('../ipc/trustedHandle.js', () => ({
 import { TOPIC_ERROR_CODES, type TopicProgressEvent, type TopicStepResult } from '../../shared/topicSetupContract.js';
 import { createFakeRunner, FAKE_CASES } from '../topicSetup/fake/fakeRunner.js';
 import { chooseTopicSetupRunner, registerTopicSetupHandlers } from '../ipc/topicSetupHandlers.js';
+import { workAtRisk } from '../runningWork.js';
 import type { TopicSetupRunner } from '../topicSetup/runner.js';
 import { findPwsh } from '../topicSetup/psEnv.js';
 
@@ -113,6 +114,19 @@ describe('the channels', () => {
     const result = (await handlers.get('topic-setup-run')!(event, request)) as TopicStepResult;
     expect(result.status).toBe('Completed');
     expect(sent[0]).toEqual(['topic-setup-progress', { runId: 'r1', progress: expect.objectContaining({ event: 'start' }) }]);
+  });
+
+  it('counts a running command that changes something as work a restart would stop, and not a read (t/3504)', async () => {
+    registerTopicSetupHandlers(Promise.resolve(createFakeRunner('completed', { stepMs: 20 })));
+    const step = 'A topic setup step is still running.';
+    expect(workAtRisk([])).not.toContain(step);
+    const changing = handlers.get('topic-setup-run')!(event, request) as Promise<TopicStepResult>;
+    expect(workAtRisk([])).toContain(step);
+    await changing;
+    expect(workAtRisk([])).not.toContain(step);
+    const reading = handlers.get('topic-setup-run')!(event, { runId: 'r9', command: 'Get-TopicStatus', params: {} }) as Promise<TopicStepResult>;
+    expect(workAtRisk([])).not.toContain(step);
+    await reading;
   });
 
   it('cancels the named run, and a runner that throws reads as Internal', async () => {

@@ -12,6 +12,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { clearLostSave, reportLostSave } from './lostSaves';
 import { readSetupFlow } from './readSetupFlow';
+import { setEditWaiting } from './waitingEdits';
 import type { SetupFlow, StageId } from './setupTypes';
 import { heldTyped, topicIsWriting, useTopicStep, useTopicWriting, whenTopicIdle } from './useTopicStep';
 
@@ -76,6 +77,13 @@ export function useStepDraft(flow: SetupFlow | null, stage: StageId, typed: unkn
   if (seen.current !== read) { seen.current = read; stamp.current = read; }
 
   const { run, clear } = save;
+  const [owner] = useState(() => ({}));
+  /** Typed and not yet stored. Not once it has been given up: left unsaved, or lost after its screen went (which is said). */
+  const settle = useCallback((givenUp = false) => {
+    const now = latest.current;
+    setEditWaiting(owner, !givenUp && now.changed && !abandoned.current && sent.current !== now.text);
+  }, [owner]);
+  useEffect(() => { settle(); }, [settle, changed, text]);
   /** One save at a time, of whatever is typed when its turn comes. False when it was refused. */
   const store = useCallback((): Promise<boolean> => {
     // Behind a running command: hold it where a screen opened meanwhile will find it.
@@ -84,8 +92,8 @@ export function useStepDraft(flow: SetupFlow | null, stage: StageId, typed: unkn
     const next = queue.current.then(async () => {
       const after = await settled(stage);
       const now = latest.current;
-      if (!now.changed || abandoned.current || sent.current === now.text) return true;
-      const failedSave = () => { setUnsaved(true); if (gone.current) sayLost(stage); return false; };
+      if (!now.changed || abandoned.current || sent.current === now.text) { settle(); return true; }
+      const failedSave = () => { setUnsaved(true); if (gone.current) sayLost(stage); settle(gone.current); return false; };
       if (!after) return failedSave();
       const outcome = await run('Save-TopicDraft', draftParams(stage, now.typed, after, now.flow, stamp.current));
       if (outcome?.status !== 'Completed') return failedSave();
@@ -94,6 +102,7 @@ export function useStepDraft(flow: SetupFlow | null, stage: StageId, typed: unkn
       setUnsaved(false);
       clearLostSave(stage);
       clear();
+      settle();
       // The screen that asked is gone: have the flow read again, so the one there now starts from the new time.
       if (after.waited && gone.current) stored.current();
       return true;
@@ -101,7 +110,7 @@ export function useStepDraft(flow: SetupFlow | null, stage: StageId, typed: unkn
     void next.finally(() => { if (heldTyped.get(stage) === held.typed) heldTyped.delete(stage); });
     queue.current = next;
     return next;
-  }, [run, clear, stage]);
+  }, [run, clear, stage, settle]);
 
   useEffect(() => {
     if (writing || !changed || sent.current === text) return;
@@ -129,11 +138,11 @@ export function useStepDraft(flow: SetupFlow | null, stage: StageId, typed: unkn
   };
 
   /** An approval takes what is on screen: call before it starts, then call the answer once it has succeeded. */
-  const taking = () => { const taken = latest.current.text; return () => { sent.current = taken; }; };
+  const taking = () => { const taken = latest.current.text; return () => { sent.current = taken; settle(); }; };
 
   const dismiss = () => { setFailed(false); save.clear(); };
   /** Goes where the person was going, without saving. */
-  const leaveAnyway = () => { abandoned.current = true; dismiss(); wanted.current(); };
+  const leaveAnyway = () => { abandoned.current = true; settle(); dismiss(); wanted.current(); };
 
   return { leave, leaveAnyway, flush, taking, saving: leaving, unsaved, failure: failed ? save.result : null, dismiss };
 }

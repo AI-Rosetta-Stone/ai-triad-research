@@ -19,6 +19,8 @@ import { bindDocumentPersonas } from './topic/personas';
 import { loadPersonas } from './topic/loadPersonas';
 import { api } from '@bridge';
 import { useTaxonomyStore } from './hooks/useTaxonomyStore';
+import { useDebateStore } from './hooks/useDebateStore';
+import { installUnloadReasonReport } from './navigation/unloadReason';
 import { App } from './App';
 import { PublicPovView } from './components/PublicPovView';
 import { PublicOpEdView } from './components/PublicOpEdView';
@@ -73,6 +75,7 @@ if (resolvedTopic.kind === 'error') {
     void loadPersonas(BUILTIN_AI_CONTEXT.id, resolvedTopic.context.campKeys, api.getTopicPersonas, true).then(bindDocumentPersonas);
   }
   useTaxonomyStore.getState().setCampKeys(resolvedTopic.context.campKeys);
+  if (!publicView) installUnloadReasonReport(useTaxonomyStore, useDebateStore); // t/3505
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
       {/* The default is the built-in AI context; another topic is the SAME object built from its public answer. */}

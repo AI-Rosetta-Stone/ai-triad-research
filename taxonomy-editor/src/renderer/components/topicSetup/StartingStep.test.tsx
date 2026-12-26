@@ -10,6 +10,7 @@ import { renderWithTopic as render } from '../../topic/testing';
 const h = vi.hoisted(() => ({ seeds: vi.fn(), run: vi.fn(), plan: vi.fn() }));
 vi.mock('@bridge', () => ({
   api: {
+    setTopicDraftWaiting: () => {},
     readTopicSetupSeeds: h.seeds,
     readTopicSetupCamps: () => Promise.resolve({ state: 'ok', camps: [{ key: 'builders', label: 'Builders' }], policyActions: true, empiricalFactCheck: true }),
     planTopicCommand: h.plan,
