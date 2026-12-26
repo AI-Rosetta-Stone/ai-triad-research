@@ -19,11 +19,12 @@ function Import-AITriadDocument {
             5. Optionally triggers Wayback Machine save (fire-and-forget).
             6. Returns the doc-id for use in follow-up commands.
     .PARAMETER Url
-        URL of web article to ingest.
+        URL of web article to ingest. With -File it is not downloaded: it is the web address the file came from, saved as
+        the document's url and used in the duplicate check (t/3484).
     .PARAMETER File
         Path to a local PDF/DOCX/HTML file to ingest.
     .PARAMETER Inbox
-        Process all files in sources/_inbox/.
+        Process all files in sources/_inbox/. A file's <name>.meta.json may give pov_tags, topic_tags and url.
     .PARAMETER Pov
         One or more POV tags: accelerationist, safetyist, skeptic, cross-cutting.
     .PARAMETER Topic
@@ -60,6 +61,8 @@ function Import-AITriadDocument {
         Import-AITriadDocument -Inbox
     .EXAMPLE
         Import-AITriadDocument -File 'path/to/file.pdf' -Pov skeptic
+    .EXAMPLE
+        Import-AITriadDocument -File './report.pdf' -Url 'https://example.org/report.pdf'
     .NOTES
         Set the backend-specific env var for the model (GEMINI_API_KEY,
         ANTHROPIC_API_KEY, GROQ_API_KEY, ...) for metadata enrichment.
@@ -82,6 +85,7 @@ function Import-AITriadDocument {
     [CmdletBinding(DefaultParameterSetName = 'ByUrl', SupportsShouldProcess)]
     param(
         [Parameter(ParameterSetName = 'ByUrl', Mandatory)]
+        [Parameter(ParameterSetName = 'ByFile')]
         [string]$Url,
 
         [Parameter(ParameterSetName = 'ByFile', Mandatory)]
@@ -177,11 +181,23 @@ function Import-AITriadDocument {
     # =========================================================================
     # Inner function — called once per document
     # =========================================================================
+    # Refused before anything is read, written or paid for (t/3484).
+    function Assert-FileAddress {
+        param([AllowEmptyString()][string]$Address, [string]$From)
+        if (Test-TopicSourceAddress -Metadata ([pscustomobject]@{ url = $Address })) { return }
+        throw (New-ActionableError -AsErrorRecord `
+            -Goal 'Add a document from a file' `
+            -Problem "'$Address' (from $From) is not a web address." `
+            -Location 'Import-AITriadDocument' `
+            -NextSteps @('Give the http:// or https:// address the file was downloaded from, or leave the address out'))
+    }
+
     function Invoke-IngestDocument {
         [CmdletBinding()]
         param(
             [string]  $SourceUrl   = '',
             [string]  $SourceFile  = '',
+            [string]  $FileAddress = '',
             [string[]]$PovTags     = @(),
             [string[]]$TopicTags   = @()
         )
@@ -189,7 +205,9 @@ function Import-AITriadDocument {
         # -- Early duplicate check (t/4337): same trusted URL refuses, same raw file name warns --
         # Runs before download or conversion. The content check runs once the snapshot is built.
         $IncomingName = if ($SourceFile) { [System.IO.Path]::GetFileName($SourceFile) } else { '' }
-        Assert-NoSourceDuplicate -Index (& $GetIdentityIndex) -Url $SourceUrl -RawFileName $IncomingName -ForceRequested:$Force
+        # The address the record keeps: the page fetched, or where a file read from disk came from (t/3484).
+        $RecordedUrl = if ($SourceUrl) { $SourceUrl } else { $FileAddress }
+        Assert-NoSourceDuplicate -Index (& $GetIdentityIndex) -Url $RecordedUrl -RawFileName $IncomingName -ForceRequested:$Force
 
         $RawContent   = $null
         $MarkdownText = ''
@@ -219,7 +237,7 @@ function Import-AITriadDocument {
                         -Location 'Import-AITriadDocument' `
                         -NextSteps @(
                             'The shared fetcher (Node) already passes most WAFs; a persistent failure usually means the URL is unreachable, access-blocked, or SSRF-guarded',
-                            'Download the document and import it as a local file with -SourceFile instead'
+                            "Download the document and add the file with its address: Import-AITriadDocument -File <path> -Url '$SourceUrl'"
                         ))
                 }
 
@@ -358,7 +376,7 @@ function Import-AITriadDocument {
                 } -Caller {
                     Get-AIMetadata `
                         -MarkdownText  (Remove-MarkdownDataUri -Text ([string]$MarkdownText)).Text `
-                        -SourceUrl     $SourceUrl `
+                        -SourceUrl     $RecordedUrl `
                         -FallbackTitle $Title `
                         -Model         $Model `
                         -PromptText    (Get-Prompt -Name 'metadata-extraction') `
@@ -407,7 +425,7 @@ function Import-AITriadDocument {
         $FinalMarkdown = Add-SnapshotHeader `
             -Markdown    $MarkdownText `
             -Title       $Title `
-            -SourceUrl   $SourceUrl `
+            -SourceUrl   $RecordedUrl `
             -SourceType  $SourceType `
             -CapturedAt  (Get-Date -Format 'yyyy-MM-dd')
 
@@ -467,7 +485,7 @@ function Import-AITriadDocument {
         $Metadata = New-Metadata `
             -DocId       $DocId `
             -Title       $Title `
-            -DocumentUrl $SourceUrl `
+            -DocumentUrl $RecordedUrl `
             -Author      $Authors `
             -SourceType  $SourceType `
             -PovTag      $PovTags `
@@ -507,6 +525,14 @@ function Import-AITriadDocument {
         $MetaPath = Join-Path $DocDir 'metadata.json'
         $Metadata | ConvertTo-Json -Depth 5 | Write-Utf8NoBom -Path $MetaPath
         Write-OK "Metadata written: metadata.json"
+        # D-291 (t/3482): said now, while the address is easy to find. Test-TopicPack blocks publishing on it.
+        # A topic still being set up has no topic.json yet and reads as the AI topic, so its setup folder counts too.
+        $PackRoot = [string](Get-DataRoot)
+        if (((Test-Path -LiteralPath (Join-Path $PackRoot 'setup' 'flow.json') -PathType Leaf) -or
+                [string](Get-AITriadTopicManifestForRead -DataRoot $PackRoot)['topic']['id'] -cne 'ai-policy') -and
+            -not (Test-TopicSourceAddress -Metadata ([pscustomobject]$Metadata))) {
+            Write-Warning "'$DocId' has no web address. It can stay while the topic is private, but the topic can't be published: add ""url"" to sources/$DocId/metadata.json, or leave the document out."
+        }
 
         # Later documents in the same run (e.g. -Inbox) are checked against this one too.
         Add-SourceIdentityIndexEntry -Index (& $GetIdentityIndex) -DocDir $DocDir
@@ -561,8 +587,11 @@ function Import-AITriadDocument {
             $ResolvedInbox = if (Test-Path $InboxDir) { (Resolve-Path -LiteralPath $InboxDir).Path } else { $null }
             $FromInbox = $ResolvedInbox -and $ResolvedFile.StartsWith($ResolvedInbox, [System.StringComparison]::OrdinalIgnoreCase)
 
+            if ($PSBoundParameters.ContainsKey('Url')) { Assert-FileAddress -Address $Url -From '-Url' }
+
             $DocId = Invoke-IngestDocument `
                 -SourceFile  $ResolvedFile `
+                -FileAddress "$Url".Trim() `
                 -PovTags     $Pov `
                 -TopicTags   $Topic
 
@@ -635,12 +664,14 @@ function Import-AITriadDocument {
                 $SidecarPath = $InboxFile.FullName + '.meta.json'
                 $SidecarPov  = @()
                 $SidecarTopic= @()
+                $SidecarUrl  = $null
 
                 if (Test-Path $SidecarPath) {
                     try {
                         $Sidecar     = Get-Content $SidecarPath -Raw | ConvertFrom-Json
-                        if ($Sidecar.pov_tags)   { $SidecarPov   = $Sidecar.pov_tags }   else { $SidecarPov   = @() }
-                        if ($Sidecar.topic_tags) { $SidecarTopic = $Sidecar.topic_tags } else { $SidecarTopic = @() }
+                        if ($Sidecar.PSObject.Properties['pov_tags'] -and $Sidecar.pov_tags)     { $SidecarPov   = $Sidecar.pov_tags }
+                        if ($Sidecar.PSObject.Properties['topic_tags'] -and $Sidecar.topic_tags) { $SidecarTopic = $Sidecar.topic_tags }
+                        if ($Sidecar.PSObject.Properties['url'] -and "$($Sidecar.url)".Trim())   { $SidecarUrl   = "$($Sidecar.url)".Trim() }
                         Write-Info "Sidecar found: pov=$($SidecarPov -join ',')  topics=$($SidecarTopic -join ',')"
                     } catch {
                         Write-Warn "Sidecar parse failed, ignoring: $SidecarPath"
@@ -648,8 +679,10 @@ function Import-AITriadDocument {
                 }
 
                 try {
+                    if ($SidecarUrl) { Assert-FileAddress -Address $SidecarUrl -From $SidecarPath }
                     $DocId = Invoke-IngestDocument `
                         -SourceFile $InboxFile.FullName `
+                        -FileAddress "$SidecarUrl" `
                         -PovTags    $SidecarPov `
                         -TopicTags  $SidecarTopic
 

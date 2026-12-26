@@ -174,6 +174,22 @@ Describe 'Approve-TaxonomyProposal rename (t/3384)' -Tag 'taxonomy','topic' {
         $script:ApplyCalls.Count | Should -Be 0
     }
 
+    It 'changes nothing twice when a refused choice, then the whole list, are sent again (t/3481)' {
+        Mock RosettaStone\Save-RSProposalFile -ModuleName AITriad {
+            if (-not $CheckOnly) { $Document | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $script:File }
+        }
+        $first = @{ index = 0; approve = $true }
+        $refused = @{ index = 1; approve = $true; label = 'Existing title' }
+        $fixed = @{ index = 1; approve = $true; label = 'Fairer title' }
+        $r = Approve-TaxonomyProposal -Path $script:File -Decision $first, $refused -Confirm:$false 6>$null
+        "$($r.Applied) $($r.Failed) $($r.Pending)" | Should -Be '1 1 1'
+        $r = Approve-TaxonomyProposal -Path $script:File -Decision $fixed -Confirm:$false 6>$null
+        "$($r.Applied) $($r.Failed) $($r.Pending)" | Should -Be '1 0 0'
+        $r = Approve-TaxonomyProposal -Path $script:File -Decision $first, $fixed -Confirm:$false 6>$null
+        "$($r.Applied) $($r.Failed) $($r.Skipped) $($r.Pending)" | Should -Be '0 0 2 0'
+        $script:ApplyCalls.Count | Should -Be 2
+    }
+
     It 'keeps what was applied when a later choice throws (t/3474)' {
         Mock Invoke-ProposalApply -ModuleName AITriad { if ($Proposal.suggested_id -eq 'acc-beliefs-998') { throw 'disk full' }; [pscustomobject]@{ Success = $true; Error = $null; PovTagReview = @() } }
         $r = Approve-TaxonomyProposal -Path $script:File -Decision @{ index = 0; approve = $true }, @{ index = 1; approve = $true } -Confirm:$false 6>$null

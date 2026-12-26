@@ -170,7 +170,7 @@ BeforeAll {
         foreach ($rec in $r.Records) {
             if ($rec -is [System.Management.Automation.InformationRecord]) { $lines.Add("host: $($rec.MessageData)") }
             elseif ($rec -is [System.Management.Automation.WarningRecord]) {
-                if ($rec.Message -notlike 'topic.json not found at*' -and $rec.Message -notlike '*camp-bridge filter not applied*') { $lines.Add("warning: $($rec.Message)") }
+                if ($rec.Message -notlike 'topic.json not found at*' -and $rec.Message -notlike '*camp-bridge filter not applied*' -and $rec.Message -notlike '*has no web address*') { $lines.Add("warning: $($rec.Message)") }
             }
             else { foreach ($l in @(script:Get-ValueLine $rec 'out')) { $lines.Add($l) } }
         }

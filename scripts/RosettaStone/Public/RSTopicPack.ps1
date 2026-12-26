@@ -71,7 +71,7 @@ function New-RSTopicPack {
         $null = [System.IO.Directory]::CreateDirectory($Full)
         if ($Folder -notin 'setup', 'sources') { [System.IO.File]::WriteAllText([System.IO.Path]::Combine($Full, '.gitkeep'), '', $Utf8) }
     }
-    [System.IO.File]::WriteAllText([System.IO.Path]::Combine($Pack, '.gitignore'), "/sources/`nsetup/flow.lock`nsetup/stage-*.lock`nconflicts/conflicts.lock`n*.tmp`n", $Utf8)
+    [System.IO.File]::WriteAllText([System.IO.Path]::Combine($Pack, '.gitignore'), "/sources/`nsetup/flow.lock`nsetup/stage-*.lock`nconflicts/conflicts.lock`n/data-writes.jsonl`n*.tmp`n", $Utf8)
     [System.IO.File]::WriteAllText([System.IO.Path]::Combine($Pack, '.gitattributes'), "* text=auto eol=lf`n", $Utf8)
     [System.IO.File]::WriteAllText([System.IO.Path]::Combine($Pack, 'README.md'), $Readme, $Utf8)
     # The summarizers record it with every summary and refuse to run without it (t/3184).
