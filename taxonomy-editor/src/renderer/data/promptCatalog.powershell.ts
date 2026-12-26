@@ -17,7 +17,7 @@ export const POWERSHELL_CATALOG_ENTRIES: PromptCatalogEntry[] = [
     group: 'powershell',
     purpose: 'Used by Invoke-POVSummary. Reads a source document snapshot and produces structured key_points and factual_claims mapped to the taxonomy. The primary ingestion prompt.',
     applicableDataSources: ['sourceDocument', 'taxonomyNodes'],
-    promptFiles: ['pov-summary-system', 'pov-summary-schema'],
+    promptFiles: ['pov-summary-system', 'pov-summary-schema', 'pov-summary-sentences-system', 'pov-summary-sentences-schema'],
     psParameters: [
       { name: '-Model', type: 'string', default: DEFAULT_MODEL, description: 'AI model to use for summarization' },
       { name: '-Temperature', type: 'number', default: '0.1', description: 'Sampling temperature (0-2)' },
