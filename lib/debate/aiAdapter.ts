@@ -17,6 +17,7 @@ import path from 'path';
 import { execFileSync } from 'child_process';
 import { tavilySearch, buildSearchAugmentedPrompt } from '../search/tavily.js';
 import { ActionableError } from './errors.js';
+import { stageJsonMode } from './stageJsonMode.js';
 import { resolveGenericFallbackKey, keyHint, isKeyRoutingRefusal, assertKeyForBackend, LISTING_WARN } from '../ai-client/apiKeyFallback.js';
 import type { GenerateRequest, GenerateResponse } from './cacheTypes.js';
 import { buildCacheUsage, emptyCacheUsage, flattenEnvelope } from './cacheTypes.js';
@@ -522,7 +523,8 @@ export function createCLIAdapter(repoRoot: string, explicitApiKey?: string): Ext
     await rateLimiter.waitIfNeeded(rateLimiterWarn);
     const { apiModelId, backend, fixedTemperature, baseUrl } = resolveModel(registry, request.model);
     const apiKey = resolveApiKey(backend, explicitApiKey);
-    const resolvedReq = { ...request, model: apiModelId, options: withOverlayBaseUrl({ ...request.options, fixedTemperature }, baseUrl) };
+    const options = { ...request.options, ...stageJsonMode(request.model, registry) }; // t/3487: the envelope path carries stage calls only
+    const resolvedReq = { ...request, model: apiModelId, options: withOverlayBaseUrl({ ...options, fixedTemperature }, baseUrl) };
 
     const t0 = performance.now();
     getGlobalRecorder()?.record({
@@ -578,7 +580,7 @@ export function createCLIAdapter(repoRoot: string, explicitApiKey?: string): Ext
       // Graceful degradation: fall back to flat generateText
       process.stderr.write(`[envelope-fallback] ${backend}/${apiModelId}: ${err instanceof Error ? err.message.slice(0, 100) : err}\n`);
       const flatPrompt = flattenEnvelope(request.envelope);
-      const text = await doGenerateText(flatPrompt, request.model, request.options);
+      const text = await doGenerateText(flatPrompt, request.model, options);
       const latency = performance.now() - t0;
       return { text, usage: emptyCacheUsage(), model: apiModelId, backend, responseTimeMs: Math.round(latency) };
     }
