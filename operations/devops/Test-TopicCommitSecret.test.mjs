@@ -2,9 +2,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { delimiter, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { randomBytes } from 'node:crypto';
 
@@ -34,8 +34,19 @@ function topic(t) {
   return { dir, git, save, start };
 }
 
+// The same environment with every folder that holds rg taken off PATH, so the scanner takes its built-in arm.
+const pathKey = Object.keys(env).find((k) => k.toUpperCase() === 'PATH');
+const envWithoutRg = {
+  ...env,
+  [pathKey]: env[pathKey].split(delimiter).filter((d) => !['rg', 'rg.exe'].some((n) => existsSync(join(d, n)))).join(delimiter),
+};
+
 function scan(path, ...args) {
-  const r = spawnSync('pwsh', ['-NoProfile', '-File', script, '-Path', path, ...args], { encoding: 'utf8', env, timeout: 120_000 });
+  return scanWith(env, path, ...args);
+}
+
+function scanWith(environment, path, ...args) {
+  const r = spawnSync('pwsh', ['-NoProfile', '-File', script, '-Path', path, ...args], { encoding: 'utf8', env: environment, timeout: 120_000 });
   assert.equal(r.error, undefined, `pwsh did not run: ${r.error?.message}`);
   return { status: r.status, out: r.stdout + r.stderr };
 }
@@ -57,6 +68,25 @@ test('a key added and then removed fails, on a first push and on a later one, wi
     assert.equal(r.status, 1, r.out);
     assert.ok(r.out.includes(`FINDING secret_token: commit ${added.slice(0, 9)} sources.json, line 1`), r.out);
     assert.ok(!r.out.includes(key), 'the key value must never be printed');
+  }
+});
+
+test('a key in a small file of an unlisted type fails when rg is not on PATH', (t) => {
+  const { dir, save } = topic(t);
+  save('rows.jsonl', `{ "note": "${fakeKey()}" }\n`);
+  const r = scanWith(envWithoutRg, dir);
+  assert.match(r.out, /rg was not found/, 'the built-in arm must be the one under test');
+  assert.equal(r.status, 1, r.out);
+  assert.match(r.out, /FINDING secret_token: commit [0-9a-f]{9} rows\.jsonl, line 1/);
+});
+
+test('a file of an unlisted type too large to scan fails, with and without rg', (t) => {
+  const { dir, save } = topic(t);
+  save('rows.jsonl', `{ "note": "${fakeKey()}" }\n${'{ "row": "lighthouse" }\n'.repeat(500_000)}`);
+  for (const environment of [env, envWithoutRg]) {
+    const r = scanWith(environment, dir);
+    assert.equal(r.status, 1, r.out);
+    assert.match(r.out, /FINDING secret_scan_file_too_large: commit [0-9a-f]{9} rows\.jsonl/);
   }
 });
 

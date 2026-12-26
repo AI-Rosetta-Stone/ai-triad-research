@@ -11,6 +11,7 @@
     in the range, plus each commit message, into a new folder under the user's local application data
     (never a world-writable temp folder; removed afterwards) and runs the platform's own Test-RSTopicSecret on it. Reads git objects only; changes nothing in the repository.
     Never prints a matched value. Exit 0 = clean, 1 = findings, 2 = the scan could not run.
+    Not scanned: file, branch and tag names; author names and addresses; text inside compressed files.
 .PARAMETER Path
     The git folder to scan (a working copy or a bare/mirror clone).
 .PARAMETER Base
@@ -48,6 +49,7 @@ try {
     $range = if ($AllHistory) { '--all' } elseif ($Base) { "$Base..refs/heads/main" } else { 'refs/heads/main' }
     $commits = @(git @git rev-list $range)
     if ($AllHistory -and $commits.Count -eq 0) { throw 'No commits found.' }
+    $binary = '.pdf', '.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp', '.tif', '.tiff', '.ico', '.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx', '.zip'
     $seen = @{}
     $source = @{}
     $n = 0
@@ -64,11 +66,14 @@ try {
             $mode = $meta[1]; $oid = $meta[3]; $name = $fields[$i + 1]
             if ($meta[4] -eq 'D') { continue }
             if ($mode -eq '160000') { throw "Commit $short adds a submodule ($name); its content cannot be scanned." }
-            $extension = [System.IO.Path]::GetExtension($name)
-            $key = "$oid|$($extension.ToLowerInvariant())"
+            # The scanner picks files by extension: it skips a text type it does not list (.jsonl) without rg, and does not flag
+            # one that is too large to scan. It reads and flags every file with NO extension, so only binary types keep theirs.
+            $extension = [System.IO.Path]::GetExtension($name).ToLowerInvariant()
+            if ($extension -notin $binary) { $extension = '' }
+            $key = "$oid|$extension"
             if ($seen.ContainsKey($key)) { continue }
             $seen[$key] = $true
-            # Own file name, original extension: nothing from the repository decides where a file lands.
+            # Own file name: nothing from the repository decides where a file lands.
             $folder = New-Item -ItemType Directory -Path (Join-Path $out "$((++$n))")
             $file = "f$extension"
             git @git cat-file blob $oid > (Join-Path $folder.FullName $file)
