@@ -46,7 +46,7 @@ export const kindName = (category: string): string => category.replace(/s$/, '')
 /** A cell that a spreadsheet reads as text: quoted, and never starting a formula. */
 function cell(value: string | number): string {
   const text = String(value);
-  return `"${(/^[=+\-@]/.test(text) ? `'${text}` : text).replace(/"/g, '""')}"`;
+  return `"${(/^[=+\-@\t\r]/.test(text) ? `'${text}` : text).replace(/"/g, '""')}"`;
 }
 
 export function unsourcedCsv(rows: readonly UnsourcedRow[]): string {
