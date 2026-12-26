@@ -1,49 +1,65 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-// t/3438: a new-topic key point's `point` begins with its quoted sentences, so the block prints the camp's reading instead, and two camps quoting one sentence stay two.
+// t/3438: a new-topic key point's `point` repeats its quoted sentences, so the block prints the quote once with its section and no summary
+// (camp readings are left out of version 1, t/3395#53). Entries without sentence ids print exactly as before.
 
 import { describe, it, expect } from 'vitest';
-import { retrieveSourceEvidence, rankAndDedupKeyPoints, type SourceKeyPoint, type SourceEvidenceIndex } from './evidenceFromSummaries.js';
+import { retrieveSourceEvidence, rankAndDedupKeyPoints, type SourceKeyPoint, type SourceEvidenceIndex, type SourceFact } from './evidenceFromSummaries.js';
 
 const QUOTE = 'The charge applies to cars entering the zone on weekdays, although residents of the zone pay a tenth of the full rate.';
-const reading = (camp: string, ask: string) => `For the ${camp} camp, this could be a reason to ${ask}.`;
-const point = (camp: string, ask: string) => `${QUOTE} (Section: London) ${reading(camp, ask)}`;
-const kp = (camp: string, ask: string, extra: Partial<SourceKeyPoint> = {}): SourceKeyPoint =>
-  ({ stance: 'aligned', pov: camp, point: point(camp, ask), verbatim: QUOTE, doc_id: 'doc-1', ...extra });
+const point = (tail: string) => `${QUOTE} (Section: London) ${tail}`;
+const kp = (doc_id: string, extra: Partial<SourceKeyPoint> = {}): SourceKeyPoint =>
+  ({ stance: 'aligned', pov: 'safetyist', point: point('First.'), verbatim: QUOTE, doc_id, ...extra });
 
-const newStyle = [
-  kp('safetyist', 'study who pays', { camp_reading: reading('safetyist', 'study who pays'), sentence_ids: ['S41'], section: 'Effects > London' }),
-  kp('skeptic', 'oppose exemptions', { camp_reading: reading('skeptic', 'oppose exemptions'), sentence_ids: ['S41'] }),
-];
-
-const block = (keyPoints: SourceKeyPoint[]): string => {
-  const index: SourceEvidenceIndex = { n1: { facts: [], keyPoints } };
+const block = (keyPoints: SourceKeyPoint[], facts: SourceFact[] = []): string => {
+  const index: SourceEvidenceIndex = { n1: { facts, keyPoints } };
   return retrieveSourceEvidence(['n1'], 'safetyist', index, 3, 2).formattedBlock;
 };
 
 describe('new-topic key points (t/3438)', () => {
-  it('prints the camp reading as the summary, the quoted sentence once, and the section', () => {
-    const out = block([newStyle[0]]);
-    expect(out).toContain(`Summary of the quote (interpretive; the quote is the evidence): ${reading('safetyist', 'study who pays')}\n`);
+  const copied = kp('doc-1', { sentence_ids: ['S41'], section: 'Effects > London' });
+
+  it('prints the quoted sentence once, with its section and no summary', () => {
+    const out = block([copied]);
+    expect(out).not.toContain('Summary of the quote');
     expect(out.split(QUOTE)).toHaveLength(2);
     expect(out).toContain('"doc-1", section: Effects > London (safetyist, aligned)');
   });
 
-  it('with no camp reading, prints the quote alone', () => {
-    const out = block([kp('safetyist', 'study who pays', { sentence_ids: ['S41'] })]);
-    expect(out).not.toContain('Summary of the quote');
-    expect(out.split(QUOTE)).toHaveLength(2);
-    expect(out).toContain('"doc-1" (safetyist, aligned)');
+  it('prints nothing from a camp reading if an entry carries one', () => {
+    const out = block([{ ...copied, camp_reading: 'For the safetyist camp, this could be a reason to study who pays.' } as SourceKeyPoint]);
+    expect(out).not.toContain('study who pays');
   });
 
-  it('keeps two camps that quote one sentence', () => {
-    expect(rankAndDedupKeyPoints(newStyle, 'safetyist').map(k => k.pov)).toEqual(['safetyist', 'skeptic']);
+  it('keys on the whole point, so items that share their first sentence stay two', () => {
+    const two = [copied, kp('doc-1', { sentence_ids: ['S41', 'S42'], point: point('Second.') })];
+    expect(rankAndDedupKeyPoints(two, 'safetyist')).toHaveLength(2);
+    expect(rankAndDedupKeyPoints(two.map(({ sentence_ids: _ids, ...rest }) => rest), 'safetyist')).toHaveLength(1);
   });
+});
 
-  it('without the new fields, prints the point and keys on its first 80 characters', () => {
-    const old = [kp('safetyist', 'study who pays'), kp('skeptic', 'oppose exemptions')];
-    expect(rankAndDedupKeyPoints(old, 'safetyist')).toHaveLength(1);
-    expect(block([old[0]])).toContain(`Summary of the quote (interpretive; the quote is the evidence): ${old[0].point}\n`);
+describe('entries without sentence ids print byte for byte as before (t/3438)', () => {
+  const fact: SourceFact = { claim: 'Traffic fell by 18% in the first year.', label: 'Congestion pricing', doc_id: 'doc-f', specificity: 'precise', temporal_bound: '2004', doc_position: 'supports' };
+  const quoted: SourceKeyPoint = { stance: 'aligned', pov: 'safetyist', point: 'The charge cut traffic.', verbatim: 'Traffic in the zone fell.', doc_id: 'doc-1' };
+  const unquoted: SourceKeyPoint = { stance: 'opposed', pov: 'skeptic', point: 'The charge is regressive.', doc_id: 'doc-2' };
+
+  it('the whole block', () => {
+    expect(block([quoted, unquoted], [fact])).toBe([
+      '=== AVAILABLE SOURCE EVIDENCE ===',
+      'Use these facts to ground your claims with specific numbers, named entities, and timelines. Reference the source by its title. Weave the strongest 1-2 into your argument — do not list-cite all.',
+      "Source document analysis items are a summariser's reading. Cite specifics (numbers, named actors, strength words) only if the quote contains them.",
+      '',
+      'Factual claims from the research corpus:',
+      '  [1] "Traffic fell by 18% in the first year."',
+      '      — "doc-f" (2004) [supports] → Congestion pricing',
+      '',
+      'Source document analysis:',
+      '  [2] Quote: "Traffic in the zone fell."',
+      '      Summary of the quote (interpretive; the quote is the evidence): The charge cut traffic.',
+      '      — "doc-1" (safetyist, aligned)',
+      '  [3] Summary (interpretive, no quote available): The charge is regressive.',
+      '      — "doc-2" (skeptic, opposed)',
+    ].join('\n'));
   });
 });

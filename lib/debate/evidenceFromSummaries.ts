@@ -31,11 +31,9 @@ export interface SourceKeyPoint {
   point: string;
   verbatim?: string | string[]; // an array in some live entries (t/296): one span per element
   doc_id: string;
-  /** New-topic summaries (t/3395): `point` repeats the quoted sentences, and this is the sentence saying what a camp might ask for on their strength; absent when it has none. */
-  camp_reading?: string;
   /** New-topic summaries (t/3440): the document's heading path for the quote, e.g. "Effects > London"; absent with no headings. */
   section?: string;
-  /** New-topic summaries (t/3395): the document sentences the quote is copied from, e.g. "S41". */
+  /** New-topic summaries (t/3395): the document sentences the quote is copied from, e.g. "S41"; `point` then repeats them. */
   sentence_ids?: string[];
 }
 
@@ -308,7 +306,7 @@ function hasQuote(kp: SourceKeyPoint): boolean {
   return typeof v === 'string' && v.trim() !== '';
 }
 
-/** The first 80 characters, so near-repeats collapse. A copied-sentence point (t/3438) keys on the whole text: two camps quoting one sentence differ only after it. */
+/** The first 80 characters, so near-repeats collapse. A copied-sentence point (t/3438) keys on the whole text: items that share their first sentence can still differ after it. */
 function keyPointDedupKey(kp: SourceKeyPoint): string {
   return (kp.sentence_ids?.length ? kp.point : kp.point.slice(0, 80)).toLowerCase();
 }
@@ -558,9 +556,8 @@ function formatKeyPoint(kp: SourceKeyPoint, n: number, meta: DocMeta): string[] 
   const quote = kp.verbatim ? formatVerbatim(kp.verbatim) : ''; // '' for an empty array or all-empty spans: no quote
   if (quote) {
     lines.push(`  [${n}] Quote: ${quote}`);
-    // t/3438: a point with sentence ids repeats the quoted sentences, so only its camp reading is printed after the quote.
-    const summary = kp.camp_reading?.trim() || (kp.sentence_ids?.length ? '' : kp.point);
-    if (summary) lines.push(`      Summary of the quote (interpretive; the quote is the evidence): ${summary}`);
+    // t/3438: a point with sentence ids repeats the quoted sentences, so the quote is printed once, with no summary (t/3395#53).
+    if (!kp.sentence_ids?.length) lines.push(`      Summary of the quote (interpretive; the quote is the evidence): ${kp.point}`);
   } else {
     lines.push(`  [${n}] Summary (interpretive, no quote available): ${kp.point}`);
   }
