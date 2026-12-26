@@ -15,6 +15,11 @@ itself with Playwright's Electron mode, runs a scenario, and writes PNGs to a fo
 - **`--data-root` is required and must be a scratch copy.** It is refused if it overlaps the real data
   tree (`.aitriad.json` `data_root` or your `AI_TRIAD_DATA_ROOT`) or sits inside any git checkout,
   because the full-tree push publishes the data tree.
+- **`--made-up-topic` (t/3470) lets a throwaway topic made by `New-TopicPack`, which is a git repository, be the
+  data root.** Use it only for made-up content; the harness can't tell. It refuses the run unless the folder is the
+  top of its own repository with no repository around it, holds no other repository but `sources/`, holds no link,
+  has `.git` folders (not pointer files) with no `commondir` or alternates, has no git remote, and overlaps neither
+  real tree. It checks again after the run. Everything else above and below still applies.
 - **A scenario must not drive the app's data-root controls.** "Set data root" writes `.aitriad.json` in the
   checkout, and "clone-data-repo" clones into the home folder; neither belongs in a capture (Security, t/743).
 - **`--out` must be outside any git checkout**, so shots never land in a commit.

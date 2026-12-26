@@ -10,7 +10,8 @@
 // Security conditions (t/644, p/306#2), enforced below:
 //   - the app gets an allowlisted environment, never this shell's (no AI or GitHub credentials);
 //   - the app runs on a throwaway --user-data-dir, never the PI's profile;
-//   - --data-root is required and must be a scratch copy: not the real ai-triad-data tree, not a git clone;
+//   - --data-root is required and must be a scratch copy: not the real ai-triad-data tree, not a git clone
+//     (except a made-up topic with no remote, behind --made-up-topic: see madeUpTopicProblem, t/3470);
 //   - --out must be outside the repo.
 //
 // Usage (from taxonomy-editor/):
@@ -25,7 +26,7 @@
 //   started in those cases, and the app this harness launched is closed on every way out (done, error, SIGINT/SIGTERM, timeout).
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -137,16 +138,73 @@ export function dataRootProblem(dataRoot, protectedRoots, flag = '--data-root') 
   return null;
 }
 
+/** Runs git in `dir` without the shell's GIT_* variables, which would point it at another repository. */
+function gitIn(dir, ...args) {
+  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.toUpperCase().startsWith('GIT_')));
+  return execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', env, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+}
+
+/** Every `.git` under `dir`; a link anywhere inside is reported, since it could lead into a repository or a real tree. */
+function walkTopic(dir, found = { repos: [], links: [] }) {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const path = join(dir, entry.name);
+    if (entry.isSymbolicLink()) found.links.push(path);
+    else if (entry.name.toLowerCase() === '.git') found.repos.push(path);
+    else if (entry.isDirectory()) walkTopic(path, found);
+  }
+  return found;
+}
+
+/** Why `dotGit`'s repository could reach somewhere else, or null. */
+function repositoryProblem(dotGit) {
+  const stat = lstatSync(dotGit);
+  if (!stat.isDirectory()) return `${dotGit} is not a real folder, so it points at another repository`;
+  for (const pointer of ['commondir', join('objects', 'info', 'alternates')]) {
+    if (existsSync(join(dotGit, pointer))) return `${dotGit} has ${pointer.replaceAll('\\', '/')}, which points at another repository`;
+  }
+  try {
+    const remotes = gitIn(dirname(dotGit), 'remote');
+    return remotes === '' ? null : `${dirname(dotGit)} has a remote (${remotes.split(/\r?\n/).join(', ')}), so it can be pushed`;
+  } catch (err) {
+    return `git could not list the remotes of ${dirname(dotGit)}: ${err instanceof Error ? err.message.split(/\r?\n/)[0] : String(err)}`;
+  }
+}
+
+/** t/3470 (Security, t/3195#18): a made-up topic is a git repository, so it may be the data root only when nothing in it can
+ *  be pushed anywhere: it is its own repository top, holds no repository but its own and `sources/`, no link, no remote
+ *  and no pointer to another repository. That the content is made up is the caller's word; the harness can't tell. */
+export function madeUpTopicProblem(dataRoot, protectedRoots) {
+  const flag = '--data-root';
+  const p = real(dataRoot);
+  if (!existsSync(p)) return `${flag} ${p} does not exist`;
+  const hit = protectedRoots.find((r) => isWithin(p, r) || isWithin(r, p));
+  if (hit) return `${flag} ${p} overlaps the real tree ${hit}; --made-up-topic takes a throwaway topic`;
+  const outer = enclosingRepo(dirname(p));
+  if (outer) return `${flag} ${p} is inside the git checkout ${outer}; make the topic outside every repository`;
+  if (!existsSync(join(p, '.git'))) return `${flag} ${p} is not the top of a repository; drop --made-up-topic for a plain scratch copy`;
+  const { repos, links } = walkTopic(p);
+  if (links.length) return `${flag} ${p} holds a link: ${links[0]}`;
+  const own = [join(p, '.git'), join(p, 'sources', '.git')];
+  const nested = repos.find((r) => !own.includes(r));
+  if (nested) return `${flag} ${p} holds another repository: ${nested}`;
+  for (const dotGit of repos) {
+    const problem = repositoryProblem(dotGit);
+    if (problem) return `${flag}: ${problem}`;
+  }
+  return null;
+}
+
 function main() {
   const { values: args } = parseArgs({
     options: {
       scenario: { type: 'string' }, out: { type: 'string' }, exe: { type: 'string' },
       dev: { type: 'boolean', default: false }, 'data-root': { type: 'string' }, 'timeout-ms': { type: 'string' }, 'app-dir': { type: 'string' }, 'sources-root': { type: 'string' },
+      'made-up-topic': { type: 'boolean', default: false },
     },
   });
   const usage = (why) => {
     if (why) console.error(`capture: ${why}`);
-    console.error('usage: capture.mjs --scenario <file.mjs> --out <dir outside the repo> --data-root <scratch copy> --sources-root <scratch dir> [--exe <path> | --dev [--app-dir taxonomy-editor|summary-viewer]]');
+    console.error('usage: capture.mjs --scenario <file.mjs> --out <dir outside the repo> --data-root <scratch copy> --sources-root <scratch dir> [--exe <path> | --dev [--app-dir taxonomy-editor|summary-viewer]] [--made-up-topic]');
     process.exit(2);
   };
   if (!args.scenario || !args.out || !args['data-root']) usage('--scenario, --out and --data-root are required');
@@ -156,7 +214,9 @@ function main() {
   const out = resolve(args.out);
   const repo = enclosingRepo(out);
   if (repo) usage(`--out ${out} is inside the git checkout ${repo}; write shots outside any repo`);
-  const dataProblem = dataRootProblem(args['data-root'], protectedDataRoots());
+  const dataProblem = args['made-up-topic']
+    ? madeUpTopicProblem(args['data-root'], [...protectedDataRoots(), ...protectedSourcesRoots()])
+    : dataRootProblem(args['data-root'], protectedDataRoots());
   if (dataProblem) usage(dataProblem);
   // t/1541, t/1550 (Security p/246#78, #80): both apps resolve their sources dir from AI_TRIAD_SOURCES_ROOT first, else .aitriad.json's sources_root
   // (the real tree), and some features write there. So a scratch sources dir is always required, checked like --data-root.
@@ -323,6 +383,12 @@ async function run({ args, out, dataRoot, sourcesRoot, timeoutMs, app: appInfo }
     writeFileSync(join(out, 'harness.log'), log.join('\n') + '\n');
     clearTimeout(timeout);
     await closeLaunchedApp(app);
+    if (args['made-up-topic']) { // t/3470: the run itself must not have given the topic somewhere to be pushed
+      const after = madeUpTopicProblem(dataRoot, [...protectedDataRoots(), ...protectedSourcesRoots()]);
+      note(after ? `ERROR: after the run, ${after}` : 'after the run the topic still has no remote and no other repository');
+      if (after) process.exitCode = 1;
+      writeFileSync(join(out, 'harness.log'), log.join('\n') + '\n');
+    }
     try {
       rmSync(userDataDir, { recursive: true, force: true });
     } catch (err) {
