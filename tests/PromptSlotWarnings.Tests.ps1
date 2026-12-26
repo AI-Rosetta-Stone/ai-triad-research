@@ -22,7 +22,7 @@ AfterAll { $env:AI_TRIAD_DATA_ROOT = $script:OldRoot }
 
 Describe 'Empty prompt slots are reported once per prompt' {
     It 'names every empty slot of <_> in one warning' -ForEach 'pov-summary-system', 'pov-summary-schema' {
-        $Warned = @(InModuleScope AITriad -Parameters @{ N = $_ } { param($N) $null = Get-AITSummaryPrompt -Name $N 3>&1 | Tee-Object -Variable All; $All } |
+        $Warned = @(InModuleScope AITriad -Parameters @{ N = $_ } { param($N) $null = Get-Prompt -Name $N -AllowUnresolved 3>&1 | Tee-Object -Variable All; $All } |
                 Where-Object { $_ -is [System.Management.Automation.WarningRecord] } | ForEach-Object Message)
         $Slots = @($Warned | Where-Object { $_ -match 'rendered empty' })
         $Slots.Count | Should -Be 1

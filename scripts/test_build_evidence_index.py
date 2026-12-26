@@ -253,6 +253,24 @@ def test_a_long_key_point_is_clipped_at_a_sentence_or_word_end():
     assert bei._clip_point("x" * 1500) == "x" * 999 + "\u2026"
 
 
+def test_a_copied_key_point_keeps_its_quote_and_point_whole_and_carries_its_section():
+    quote = ["It fell by 22% in the first year. " * 10, "However, it later returned to the earlier level. " * 10]
+    point = " ".join(quote) * 2 + " (Section: London)"
+    copied = {"taxonomy_node_id": "n-1", "point": point, "verbatim": quote, "sentence_ids": ["S1", "S4"],
+              "excerpt_context": "Effects > London"}
+    bare = {"taxonomy_node_id": "n-1", "point": point, "verbatim": quote, "sentence_ids": ["S1"]}
+    old = {"taxonomy_node_id": "n-1", "point": point, "verbatim": quote, "excerpt_context": "Page 2"}
+    links = bei.summary_links({"pov_summaries": {"builder": {"key_points": [copied, bare, old]}}})
+    rec = links[0]["record"]
+    assert (rec["point"], rec["verbatim"], rec["sentence_ids"], rec["section"]) == (
+        point, quote, ["S1", "S4"], "Effects > London")
+    assert "section" not in links[1]["record"]
+    # A point without sentence_ids is built as before: clipped, with no new fields.
+    assert sorted(links[2]["record"]) == ["point", "pov", "stance", "verbatim"]
+    assert len(links[2]["record"]["point"]) <= bei.POINT_MAX
+    assert [len(v) for v in links[2]["record"]["verbatim"]] == [bei.VERBATIM_MAX] * 2
+
+
 def test_a_fact_carries_the_claims_doc_position_and_omits_it_when_the_summary_has_none():
     """t/2354: 0 of 6065 indexed facts carried doc_position although the summaries do, so the retrieval's dispute bonus never fired."""
     with_pos = dict(_fc(["saf-beliefs-001"], "Disputed.", tb="2025"), doc_position="disputes")

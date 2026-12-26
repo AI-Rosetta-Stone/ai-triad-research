@@ -97,5 +97,8 @@ function Get-AITSummaryPrompt {
     $All = Get-AITSummaryInterpretationPrompt -Manifest $Manifest -DataRoot $DataRoot
     $All += Get-AITSummaryPointPrompt -TopicId ([string]$Manifest['topic']['id'])
     foreach ($Key in $Replacements.Keys) { $All[$Key] = $Replacements[$Key] }
-    Get-Prompt -Name $Name -Replacements $All -AllowUnresolved
+    # t/3437: on a new topic the model names the document's sentences and code writes the words, so it gets its own prompts.
+    $File = if ([string]$Manifest['topic']['id'] -ceq 'ai-policy') { $Name }
+            elseif ($Name -eq 'pov-summary-schema') { 'pov-summary-sentences-schema' } else { 'pov-summary-sentences-system' }
+    Get-Prompt -Name $File -Replacements $All -AllowUnresolved
 }

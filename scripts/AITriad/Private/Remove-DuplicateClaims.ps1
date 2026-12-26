@@ -220,6 +220,7 @@ function Remove-DuplicateClaims {
                             # t/1246: cosine alone never decides a factual claim is a duplicate (t/4472); two claims with
                             # numbers that do not contain each other (57% vs 36%) are different facts. The guard is shared
                             # with Merge-ChunkSummaries (Test-ClaimNumericAgreement). The 0.85 cutoff is unchanged.
+                            if (Test-CmCopiedClaimApart $Claim $KeptVectors[$j].Item) { continue }
                             if ($Sim -gt $SimilarityThreshold -and (Test-ClaimNumericAgreement (Get-CmNumericTokens ([string]$Claim.claim)) (Get-CmNumericTokens ([string]$KeptVectors[$j].Item.claim)))) {
                                 $Existing = $KeptVectors[$j]
                                 $ExistingConf = Get-ClaimConfidence $Existing.Item

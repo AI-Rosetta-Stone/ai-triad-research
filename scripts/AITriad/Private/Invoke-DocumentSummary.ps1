@@ -410,7 +410,11 @@ function Invoke-ChunkedSummary {
     $SnapshotText = Read-SnapshotForModel -Path $Doc.SnapshotFile -CallerName 'Invoke-ChunkedSummary'
 
     # -- Split into chunks ----------------------------------------------------
-    $Chunks = @(Split-DocumentChunks -Text $SnapshotText -MaxChunkTokens 6000 -MinChunkTokens 1500)
+    # t/3437: a new topic's sentences are numbered once, before the text is split, so a number means one sentence.
+    $Sentences = Get-SentenceSummaryContext -SnapshotText $SnapshotText -Title $(if ($Meta -and $Meta.PSObject.Properties['title']) { [string]$Meta.title })
+    $Chunks = @(Split-DocumentChunks -Text $(if ($Sentences) { $Sentences.Marked } else { $SnapshotText }) -MaxChunkTokens 6000 -MinChunkTokens 1500)
+    # Retrieval reads the text without the numbers.
+    $PlainChunks = @(if ($Sentences) { $Chunks | ForEach-Object { $_ -replace '\[S\d+\] ', '' } } else { $Chunks })
     $ChunkCount = $Chunks.Count
     Write-Host "  │  split into $ChunkCount chunks" -ForegroundColor Cyan
 
@@ -431,7 +435,7 @@ function Invoke-ChunkedSummary {
     }
     $DocHeader = Build-DocHeader -Doc $Doc -Meta $Meta -ThisDocId $ThisDocId
 
-    $RagQuery = Get-ChunkRagQueryBatch -Chunks $Chunks -ChunkCount $ChunkCount
+    $RagQuery = Get-ChunkRagQueryBatch -Chunks $PlainChunks -ChunkCount $ChunkCount
     $ChunkWindows = $RagQuery.ChunkWindows
     $ChunkQueryEmb = $RagQuery.Embeddings
 
@@ -452,7 +456,7 @@ function Invoke-ChunkedSummary {
 
         Write-Host "  │  chunk $ChunkNum/$ChunkCount (~$ChunkTokens tokens)..." -ForegroundColor Gray -NoNewline
 
-        $ChunkTaxonomy = Get-ChunkTaxonomyContext -ChunkText $ChunkText -ChunkNum $ChunkNum -Windows $ChunkWindows[$i] `
+        $ChunkTaxonomy = Get-ChunkTaxonomyContext -ChunkText $PlainChunks[$i] -ChunkNum $ChunkNum -Windows $ChunkWindows[$i] `
             -QueryEmbeddings $ChunkQueryEmb -ApiKey $ApiKey -RagMetrics $ChunkRAGMetrics
 
         $ChunkSysInstruction = @"
@@ -469,7 +473,7 @@ $ChunkTaxonomy
 $DocHeader
 
 --- DOCUMENT SECTION $ChunkNum OF $ChunkCount ---
-$ChunkText
+$(if ($Sentences) { Format-SentenceRequest -Context $Sentences -MarkedText $ChunkText } else { $ChunkText })
 "@
 
         Invoke-ChunkExtraction -Prompt $ChunkPrompt -SystemInstruction $ChunkSysInstruction -Model $Model -ApiKey $ApiKey -Temperature $Temperature `
@@ -495,6 +499,7 @@ $ChunkText
     # -- Merge chunk results --------------------------------------------------
     Write-Host "  │  merging $($ChunkResults.Count) chunk results..." -ForegroundColor Cyan
     $__MergeSw = [System.Diagnostics.Stopwatch]::StartNew()
+    if ($Sentences) { foreach ($Result in $ChunkResults) { Add-SentenceReply -Context $Sentences -Reply $Result } }
     $MergedObject = Merge-ChunkSummaries -ChunkResults @($ChunkResults)
     $__MergeSw.Stop()
     Add-StageTiming -Name 'merge.total (incl. embed dedup)' -Milliseconds $__MergeSw.Elapsed.TotalMilliseconds
@@ -507,6 +512,21 @@ $ChunkText
 
     # Convert ordered hashtable to PSCustomObject for consistent downstream handling
     $SummaryObject = [PSCustomObject]$MergedObject
+    if ($Sentences) {
+        $SummaryObject = $SummaryObject | ConvertTo-Json -Depth 30 | ConvertFrom-Json
+        $Again = Get-SentenceFollowUp -Context $Sentences -Summary $SummaryObject
+        if ($Again) {
+            $Plain = $Again.Text -replace '\[S\d+\] ', ''
+            $Query = Get-ChunkRagQueryBatch -Chunks @($Plain) -ChunkCount 1
+            $Taxonomy = Get-ChunkTaxonomyContext -ChunkText $Plain -ChunkNum 1 -Windows $Query.ChunkWindows[0] -QueryEmbeddings $Query.Embeddings -ApiKey $ApiKey -RagMetrics $ChunkRAGMetrics
+            $More = Invoke-SentenceFollowUp -Context $Sentences -Summary $SummaryObject `
+                -Prompt "=== TAXONOMY (version $TaxonomyVersion) ===`n$Taxonomy`n`n$DocHeader`n`n--- SECTIONS NOT YET COVERED ---`n$($Again.Text)" `
+                -SystemInstruction "$ChunkSystemPrompt`n`n=== OUTPUT SCHEMA (your response must match this structure) ===`n$OutputSchema" `
+                -Model $Model -ApiKey $ApiKey -Temperature $Temperature -MaxTokens $ChunkMaxTokens -DocId $ThisDocId
+            if ($More) { Add-TopicResultUsage -Total $ChunkState.Usage -Result $More }
+        }
+        Complete-SentenceSummary -Context $Sentences -Summary $SummaryObject -DocId $ThisDocId
+    }
 
     Write-Host "  │  ✓ Merged ($([int]$Elapsed.TotalSeconds)s total, $ChunkCount chunks)" -ForegroundColor Green
 

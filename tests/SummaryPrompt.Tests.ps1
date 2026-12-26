@@ -21,10 +21,10 @@ Describe 'the summary prompts'' one loader' {
         finally { $env:AI_TRIAD_DATA_ROOT = $Old }
     }
 
-    It 'keeps what the document says apart from the camp''s reading for another topic only (t/3395): <Name>' -ForEach @(
-        @{ Name = 'pov-summary-system'; New = @('THE DOCUMENT AND THE CAMP''S READING', '2-5 sentences that do ALL', 'Then give the camp''s reading'); Old = @('Sentences 2-4 add POV interpretation', '3-6 sentences that do ALL', 'Connect to the POV lens') }
-        @{ Name = 'pov-summary-chunk-system'; New = @('THE DOCUMENT AND THE CAMP''S READING', 'conditions on when, where, or for whom something may be deployed'); Old = @('Sentences 2-4 add POV interpretation', 'platform design requirements imposed by regulatory/judicial action') }
-        @{ Name = 'pov-summary-schema'; New = @('"point": "<2-5 sentences. First what the document says (1-3 sentences, no camp names), then \"For the '); Old = @('"point": "<3-6 sentences') }
+    It 'asks another topic for sentence numbers and leaves the AI topic''s request as it was (t/3437): <Name>' -ForEach @(
+        @{ Name = 'pov-summary-system'; Old = '3-6 sentences that do ALL' }
+        @{ Name = 'pov-summary-chunk-system'; Old = 'Sentences 2-4 add POV interpretation' }
+        @{ Name = 'pov-summary-schema'; Old = '"point": "<3-6 sentences' }
     ) {
         $Root = Join-Path $TestDrive 'pack-a'
         if (-not (Test-Path $Root)) { Copy-Item (Join-Path $script:Repo 'lib' 'topic' '__fixtures__' 'two-pack' 'pack-a') $Root -Recurse }
@@ -33,8 +33,10 @@ Describe 'the summary prompts'' one loader' {
         $Old0 = $env:AI_TRIAD_DATA_ROOT
         try { $env:AI_TRIAD_DATA_ROOT = $Root; $Other = & $Load }
         finally { $env:AI_TRIAD_DATA_ROOT = $Old0 }
-        foreach ($Text in $New) { $Other.Contains($Text) | Should -BeTrue -Because "another topic's prompt says: $Text"; $Ai.Contains($Text) | Should -BeFalse -Because "the AI topic's does not say: $Text" }
-        foreach ($Text in $Old) { $Ai.Contains($Text) | Should -BeTrue -Because "the AI topic's prompt keeps: $Text"; $Other.Contains($Text) | Should -BeFalse -Because "another topic's does not say: $Text" }
+        $Other.Contains('"sentences"') | Should -BeTrue
+        $Ai.Contains('"sentences"') | Should -BeFalse
+        $Ai.Contains($Old) | Should -BeTrue
+        $Other.Contains($Old) | Should -BeFalse
     }
 
     It 'is the only code that loads these prompts' {
