@@ -316,16 +316,25 @@ function keyPointDedupKey(kp: SourceKeyPoint): string {
   return quotedSentences(kp) ?? kp.point.slice(0, 80).toLowerCase();
 }
 
-/** "camp, stance" for every camp in `pool` that quotes the same sentences as `kp`, `kp`'s own first: one camp's stance alone would mislead (t/3447). */
-function campsQuoting(kp: SourceKeyPoint, pool: readonly SourceKeyPoint[]): string {
-  const tag = (k: SourceKeyPoint): string => `${k.pov}, ${k.stance}`;
+/**
+ * "camp, stance" for every camp that quotes the same sentences as `kp`, `kp`'s own first: one camp's stance alone
+ * would mislead (t/3447). Each camp appears once. A stance is about the node its entry is filed under, so one
+ * filed only under another node than `kp` says "on another claim" (t/3453).
+ */
+function campsQuoting(kp: SourceKeyPoint, byNode: readonly (readonly SourceKeyPoint[])[]): string {
+  const own = `${kp.pov}, ${kp.stance}`;
   const sentences = quotedSentences(kp);
-  const others = sentences ? pool.filter(k => quotedSentences(k) === sentences).map(tag).sort() : [];
-  return [...new Set([tag(kp), ...others])].join('; ');
+  if (!sentences) return own;
+  const quoting = (k: SourceKeyPoint): boolean => k.pov !== kp.pov && quotedSentences(k) === sentences;
+  const here = (byNode.find(node => node.includes(kp)) ?? []).filter(quoting);
+  const tags = new Map<string, string>();
+  for (const k of here) if (!tags.has(k.pov)) tags.set(k.pov, `${k.pov}, ${k.stance}`);
+  for (const k of byNode.flat().filter(quoting)) if (!tags.has(k.pov)) tags.set(k.pov, `${k.pov}, ${k.stance} on another claim`);
+  return [own, ...[...tags.keys()].sort().map(pov => tags.get(pov))].join('; ');
 }
 
-function keyPointsOf(nodeIds: Iterable<string>, index: SourceEvidenceIndex): SourceKeyPoint[] {
-  return [...nodeIds].flatMap(nodeId => index[nodeId]?.keyPoints ?? []);
+function keyPointsByNode(nodeIds: Iterable<string>, index: SourceEvidenceIndex): SourceKeyPoint[][] {
+  return [...new Set(nodeIds)].map(nodeId => index[nodeId]?.keyPoints ?? []);
 }
 
 /** An item that argues against the node. The evidence block tells the model to use these items to
@@ -466,7 +475,7 @@ export function retrieveSourceEvidence(
   const contradicting = opponentNodes.length ? pickContradictingFacts(opponentNodes, index, config.maxContradicting, selectedFacts, query) : [];
   const contradictingKeyPoints = opponentNodes.length ? pickOpposingKeyPoints(opponentNodes, index, config.maxContradicting - contradicting.length, selectedKPs, query) : [];
   warnUntitledEvidence([...selectedFacts, ...contradicting, ...selectedKPs, ...contradictingKeyPoints].map(x => x.doc_id), docTitles);
-  const quoting = keyPointsOf([...nodeSet, ...opponentNodes], index);
+  const quoting = keyPointsByNode([...nodeSet, ...opponentNodes], index);
   const formattedBlock = formatEvidenceBrief([...selectedFacts, ...contradicting], [...selectedKPs, ...contradictingKeyPoints], docTitles, contradicting.length, contradictingKeyPoints.length, quoting);
 
   // Phase 3: Diagnostics
@@ -585,7 +594,7 @@ function formatKeyPoint(kp: SourceKeyPoint, n: number, meta: DocMeta, camps: str
   return lines;
 }
 
-function formatEvidenceBrief(facts: SourceFact[], keyPoints: SourceKeyPoint[], docTitles?: DocTitleMap | DocMetaMap, contradictingCount = 0, contradictingKeyPointCount = 0, quoting: readonly SourceKeyPoint[] = []): string {
+function formatEvidenceBrief(facts: SourceFact[], keyPoints: SourceKeyPoint[], docTitles?: DocTitleMap | DocMetaMap, contradictingCount = 0, contradictingKeyPointCount = 0, quoting: readonly (readonly SourceKeyPoint[])[] = []): string {
   if (facts.length === 0 && keyPoints.length === 0) return '';
 
   const lines: string[] = ['=== AVAILABLE SOURCE EVIDENCE ==='];
