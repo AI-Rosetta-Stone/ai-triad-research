@@ -66,6 +66,12 @@ Describe 'New-TopicPack' {
         (& $Read (Join-Path $Pack.Path '.github' 'workflows' 'topic-check.yml')) | Should -BeExactly $Template -Because 'the module ships a copy: update scripts/RosettaStone/templates/topic-check.yml with the template'
     }
 
+    It 'ignores the log of writes, so the folder stays clean after a run (t/3481)' {
+        $Pack = script:New-Pack 'write-log'
+        Set-Content -LiteralPath (Join-Path $Pack.Path 'data-writes.jsonl') -Value '{}'
+        git -C $Pack.Path status --porcelain | Should -BeNullOrEmpty
+    }
+
     It 'refuses a folder that already holds something' {
         $Folder = Join-Path $TestDrive 'occupied'
         $null = New-Item -ItemType Directory $Folder

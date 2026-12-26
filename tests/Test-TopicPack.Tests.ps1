@@ -39,8 +39,8 @@ Describe 'Test-TopicPack (t/3182)' -Tag 'topic','config' {
 
         $docDir = Join-Path $script:Pack 'sources' 'doc-1'
         New-Item -ItemType Directory -Path $docDir -Force | Out-Null
-        @{ id = 'doc-1'; title = 'Made-up tidal source'; pov_tags = @('builder') } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $docDir 'metadata.json')
-        '# Tidal source' | Set-Content -LiteralPath (Join-Path $docDir 'snapshot.md')
+        @{ id = 'doc-1'; title = 'Made-up tidal source'; url = 'https://example.invalid/tidal'; pov_tags = @('builder') } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $docDir 'metadata.json')
+        "# Tidal source`n`nMeasured output was high. $('More was said about the tide. ' * 10)" | Set-Content -LiteralPath (Join-Path $docDir 'snapshot.md')
         & (Get-Module RosettaStone) { param($P) Save-RSPackCommit -Path $P -Files @('doc-1/metadata.json', 'doc-1/snapshot.md') -Message 'source' } (Join-Path $script:Pack 'sources') | Out-Null
         $nodeId = [string]$manifest.camps[0].key
         $campFile = Get-Content -Raw -LiteralPath (Join-Path $script:Pack 'taxonomy' 'data' $manifest.camps[0].taxonomyFile) | ConvertFrom-Json
@@ -68,6 +68,48 @@ Describe 'Test-TopicPack (t/3182)' -Tag 'topic','config' {
         $r.Measures.Documents | Should -Be 1
         $r.Measures.Evidenced | Should -Be 1
         $r.Measures.IndexCurrent | Should -BeTrue
+    }
+
+    It 'blocks a quoted source without a web address, and accepts one with (t/3482)' {
+        $meta = Join-Path $script:Pack 'sources' 'doc-1' 'metadata.json'
+        foreach ($url in $null, 'file:///C:/papers/tidal.pdf', 'C:\papers\tidal.pdf', 'tidal.example/paper') {
+            @{ id = 'doc-1'; title = 'Made-up tidal source'; url = $url } | ConvertTo-Json | Set-Content -LiteralPath $meta
+            $found = @((Test-TopicPack -Path $script:Pack).Findings | Where-Object Code -EQ 'source_address_missing')
+            $found.Count | Should -Be 1 -Because "url '$url' is not a web address"
+            $found[0].Severity | Should -Be 'error'
+            $found[0].Message | Should -Match "'doc-1'.*leave the document out"
+        }
+        @{ id = 'doc-1'; title = 'Made-up tidal source'; url = 'http://example.invalid/tidal' } | ConvertTo-Json | Set-Content -LiteralPath $meta
+        @((Test-TopicPack -Path $script:Pack).Findings | Where-Object Code -EQ 'source_address_missing').Count | Should -Be 0
+    }
+
+    It 'recounts quoted words against 20% of the document, a repeated passage once (t/3482)' {
+        $doc = Join-Path $script:Pack 'sources' 'doc-1'
+        $words = (1..100 | ForEach-Object { "w$_" }) -join ' '
+        $words | Set-Content -LiteralPath (Join-Path $doc 'snapshot.md')
+        $summary = Join-Path $script:Pack 'summaries' 'doc-1.json'
+        $write = { param($Quotes, $Claims) @{ doc_id = 'doc-1'; pov_summaries = @{ builder = @{ key_points = @(@{ point = 'p'; verbatim = $Quotes }) } }; factual_claims = @($Claims) } |
+                ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $summary }
+        $over = { @((Test-TopicPack -Path $script:Pack).Findings | Where-Object Code -EQ 'quote_limit_exceeded') }
+        $first20 = (1..20 | ForEach-Object { "w$_" }) -join ' '
+        # 20 words, quoted twice and once more in part: exactly the limit.
+        & $write @($first20, 'w5 w6 w7') @{ claim = 'c'; verbatim = $first20; evidence_spans = @(@{ verbatim = 'w1 w2' }) }
+        (& $over).Count | Should -Be 0
+        & $write @($first20) @{ claim = 'c'; evidence_spans = @(@{ verbatim = 'w90' }) }
+        (& $over)[0].Message | Should -Match 'quotes 21 words.*is 20 '
+        & $write @('words that are not in the document ' * 5) @()
+        (& $over).Count | Should -Be 1
+        Remove-Item -LiteralPath (Join-Path $doc 'snapshot.md')
+        @((Test-TopicPack -Path $script:Pack).Findings | Where-Object Code -EQ 'quote_limit_unverifiable').Count | Should -Be 1
+    }
+
+    It 'leaves the AI topic''s summaries alone (t/3482)' {
+        @{ id = 'doc-1'; title = 'No address' } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $script:Pack 'sources' 'doc-1' 'metadata.json')
+        $manifestPath = Join-Path $script:Pack 'topic.json'
+        $manifest = Get-Content -Raw -LiteralPath $manifestPath | ConvertFrom-Json
+        $manifest.topic.id = 'ai-policy'
+        $manifest | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath $manifestPath
+        @((Test-TopicPack -Path $script:Pack).Findings | Where-Object Code -Match '^(source_address|quote_limit)').Count | Should -Be 0
     }
 
     It 'reports a missing licence and a named persona file' {

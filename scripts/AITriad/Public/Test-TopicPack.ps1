@@ -10,7 +10,8 @@ function Test-TopicPack {
     .DESCRIPTION
         Uses the same read-only core as Test-RSTopicChange, then checks named files and node ids,
         a stated licence, the 100 MB limit in both repositories, private sources in pack history,
-        and current source/source-list indexes. Returns the sourced share and every safe finding;
+        and current source/source-list indexes. On a topic other than the AI topic it also checks that each quoted
+        source has a web address and that no summary quotes more than 20% of its source or 1,500 words. Returns the sourced share and every safe finding;
         it never calls a model and never writes the pack. Run Build-NodeSourceIndex and
         Export-SourcesIndex for the repairs named by index findings.
     .PARAMETER Path
