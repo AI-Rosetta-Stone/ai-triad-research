@@ -86,6 +86,9 @@ export interface CallShape {
   outputCapTokens: number;
   /** True when our keys pay for the call (free pool or platform tier). False for the caller's own key. */
   poolFunded: boolean;
+  /** True when the call has already finished and is only being counted (t/3506): nothing was held for it, so using more
+   *  than the hold is expected and not warned about. Set it explicitly; a hold of zero does not mean this. */
+  afterTheFact?: boolean;
 }
 
 /** What `reserve` hands back for `settle`. Opaque to callers. */
@@ -97,6 +100,8 @@ export interface TokenHold {
   limit: number;
   /** True when the store was unavailable and this hold is counted in process memory (own-key callers only). */
   inMemory: boolean;
+  /** Copied from the call: see CallShape.afterTheFact. */
+  afterTheFact?: boolean;
 }
 
 export type ReserveResult =
@@ -260,7 +265,7 @@ export class DailyTokenBudget {
           return { result: { ok: false, reason: 'daily_limit', used, limit, reserved }, skipWrite: applied.length === 0 };
         }
         doc.holds[id] = { tokens: reserved, expiresAt };
-        return { result: { ok: true, hold: { id, docName, keyTag, reserved, limit, inMemory }, used: used + reserved, limit } };
+        return { result: { ok: true, hold: { id, docName, keyTag, reserved, limit, inMemory, afterTheFact: call.afterTheFact }, used: used + reserved, limit } };
       });
       if (!inMemory) this.clearApplied(docName, applied);
       return result;
@@ -292,7 +297,7 @@ export class DailyTokenBudget {
   async settle(hold: TokenHold, actual: { inputTokens: number; outputTokens: number }): Promise<number | null> {
     const inputTokens = whole(actual.inputTokens);
     const outputTokens = whole(actual.outputTokens);
-    if (inputTokens + outputTokens > hold.reserved) {
+    if (!hold.afterTheFact && inputTokens + outputTokens > hold.reserved) {
       log.server.warn({ component: 'daily-token-budget', keyTag: hold.keyTag, reserved: hold.reserved, actual: inputTokens + outputTokens },
         'A call used more tokens than its hold: the hold was not an upper bound for this call (the actual amount is recorded)');
     }

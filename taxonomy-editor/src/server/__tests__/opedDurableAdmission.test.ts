@@ -22,6 +22,7 @@ import { resolveOpEdFunding } from '../routes/opedFunding.js';
 import { DailyTokenBudget } from '../security/dailyTokenBudget.js';
 import { InMemoryJsonDocStore } from '../storage/jsonDocStore.js';
 import { runWithUser } from '../security/userContext.js';
+import { log } from '../logger.js';
 
 const KEY = 'free:user:alice';
 const LIMIT = 1_000;
@@ -46,6 +47,15 @@ describe('t/803: checkDailyAllowanceDurable', () => {
     _setDailyTokenBudgetForTest(budget()); // a new process on the same store
     const r = await checkDailyAllowanceDurable(KEY, LIMIT, true);
     expect(r).toMatchObject({ ok: false, reason: 'daily_limit' });
+  });
+
+  it('booking a finished call warns of nothing and counts its tokens (t/3506)', async () => {
+    const b = budget(); _setDailyTokenBudgetForTest(b);
+    const warn = vi.spyOn(log.server, 'warn');
+    await bookDailyTokens(KEY, LIMIT, { inputTokens: 200, outputTokens: 100 }, true);
+    expect(warn).not.toHaveBeenCalled();
+    expect(await b.usage(KEY)).toEqual({ tokensToday: 300, heldTokens: 0 });
+    warn.mockRestore();
   });
 
   it('one token under the allowance is still admitted (the residual is one run, stated in the code)', async () => {
