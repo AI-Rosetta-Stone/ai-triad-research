@@ -8,7 +8,7 @@ import { getGlobalRecorder } from '@lib/flight-recorder/index';
 
 type Read<T> = ({ state: 'ok' } & T) | { state: 'absent' } | { state: 'invalid'; problem: string };
 
-export function useSavedRead<T>(read: () => Promise<Read<T>>, apply: (found: T) => void): { loading: boolean; problem: string | null } {
+export function useSavedRead<T>(read: () => Promise<Read<T>>, apply: (found: T) => void, /** Change it to read again. */ again = 0): { loading: boolean; problem: string | null } {
   const [loading, setLoading] = useState(true);
   const [problem, setProblem] = useState<string | null>(null);
   const latest = useRef({ read, apply });
@@ -29,7 +29,7 @@ export function useSavedRead<T>(read: () => Promise<Read<T>>, apply: (found: T) 
       setLoading(false);
     });
     return () => { live = false; };
-  }, []);
+  }, [again]);
 
   return { loading, problem };
 }

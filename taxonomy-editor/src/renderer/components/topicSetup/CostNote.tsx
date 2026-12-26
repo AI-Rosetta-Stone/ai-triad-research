@@ -1,0 +1,23 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// t/3194 (docs/ux/new-topic-flow.md 4): the cost of a paid step, asked before its button is pressed. Nothing is written and no model is called.
+
+import { useEffect, useState } from 'react';
+import { api } from '@bridge';
+import { getGlobalRecorder } from '@lib/flight-recorder/index';
+import type { TopicCallPlan, TopicCommandName } from '../../../shared/topicSetupContract';
+import { money } from './setupSteps';
+
+export function CostNote({ command, note }: { command: TopicCommandName; note?: string }) {
+  const [plan, setPlan] = useState<TopicCallPlan | null>(null);
+  useEffect(() => {
+    let live = true;
+    void Promise.resolve().then(() => api.planTopicCommand({ runId: crypto.randomUUID(), command, params: {} })).then(
+      outcome => { if (live && outcome.ok) setPlan(outcome.plan); },
+      (err: unknown) => { getGlobalRecorder()?.record({ type: 'system.error', component: 'topic-setup', level: 'warn', message: `Could not price ${command}`, error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } }); },
+    );
+    return () => { live = false; };
+  }, [command]);
+  return plan ? <p className="topic-status-note">{plan.calls} calls, about {money(plan.costUsdLow)} to {money(plan.costUsdHigh)}.{note ? ` ${note}` : ''}</p> : null;
+}
