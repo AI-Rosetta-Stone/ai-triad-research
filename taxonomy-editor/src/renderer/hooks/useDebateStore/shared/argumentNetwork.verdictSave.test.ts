@@ -69,7 +69,6 @@ beforeEach(() => {
   vi.spyOn(console, 'info').mockImplementation(() => {});
 });
 
-// it.fails: these three fail until t/3420 is fixed (frozen file, t/3057). The fix turns them back into it().
 describe('check results reach the saved claim (t/3420)', () => {
   it('saves the fact check verdict, evidence and strength on the claim', async () => {
     const claim = await savedClaim();
@@ -104,5 +103,33 @@ describe('check results reach the saved claim (t/3420)', () => {
     });
     const claim = await savedClaim();
     expect(claim.verification_status).toBe('pending');
+  });
+});
+
+describe('the reader opens another debate while the step runs (t/3420)', () => {
+  const other = () => ({
+    id: 'deb-2', title: 'o', phase: 'debate', audience: 'general_public', transcript: [], commitments: {}, diagnostics: { entries: {} },
+    argument_network: { nodes: [{ id: 'AN-1', text: 'unrelated claim', speaker: 'skeptic', base_strength: 0.8, computed_strength: 0.8, source_entry_id: 'x', taxonomy_refs: [], turn_number: 1 }], edges: [] },
+  });
+
+  it.each(['the extraction', 'the search', 'the verdict', 'the steelman check'])('switching during %s leaves the second debate as it was', async (wait) => {
+    const s = makeStore();
+    const second = other();
+    const open = () => { s.state.activeDebate = second; };
+    const answer = h.api.generateText.getMockImplementation()!;
+    h.api.generateText.mockImplementation(async (prompt: string) => {
+      if (wait === 'the verdict' ? prompt.includes('WEB SEARCH RESULTS') : wait === 'the extraction') open();
+      return answer(prompt);
+    });
+    if (wait === 'the search') h.api.generateTextWithSearch.mockImplementation(async () => { open(); return { text: 'sources say otherwise', searchQueries: ['q'], citations: [] }; });
+    if (wait === 'the steelman check') h.api.nliClassify.mockImplementation(async () => { open(); return { results: [{ nli_entailment: 0.9 }] }; });
+    const savedOther: unknown[] = [];
+    s.state.saveDebate.mockImplementation(async () => { if (s.state.activeDebate === second) savedOther.push(1); });
+
+    await extractClaimsAndUpdateAN(STATEMENT, 'accelerationist', 'entry-1', ['acc-b-001'], s.get, s.set);
+
+    expect(s.state.activeDebate).toEqual(other());
+    expect(savedOther).toEqual([]);
+    expect(s.state.addTranscriptEntry).not.toHaveBeenCalled();
   });
 });

@@ -44,6 +44,7 @@ import { debateGenerateText, debateGenerateTextWithSearch } from './rateLimitRet
 import { skipForAnonymous } from '../../../utils/anonRouteGate';
 import { runPostExtractionAnalytics } from './postExtractionAnalytics';
 import { patchAnNode } from './anNodePatch';
+import { sameDebateOnly } from './sameDebate';
 import { recordUnsearched } from './factCheckUnsearched';
 import { factCheckSearchPrompt } from '@lib/debate/factCheckSearchPrompt';
 
@@ -1433,7 +1434,8 @@ export async function extractClaimsAndUpdateAN(
   debaterClaims?: { claim: string; targets: string[] }[],
   regenCallback?: LookaheadRegenCallback,
 ): Promise<void> {
-  const run = beginExtraction(statement, entryId, speaker, debaterClaims, get, set);
+  const open = sameDebateOnly(get, set);
+  const run = beginExtraction(statement, entryId, speaker, debaterClaims, open.get, open.set);
   if (!run) return;
   const { debate, extractionTrace, commitTrace, sketchCount } = run;
 
@@ -1468,6 +1470,6 @@ export async function extractClaimsAndUpdateAN(
     await commitAcceptedClaims(run, claimsResult, taxonomyRefs, turnNumber, parsed, regenCallback, commitments, speakerCommits);
   } catch (err) {
     getGlobalRecorder()?.record({ type: 'system.error', debate_id: debate.id, component: 'debate-store', level: 'error', message: 'Claim extraction failed', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
-    handleExtractionFailure(err, extractionTrace, commitTrace, debate, entryId, speaker, sketchCount, run.extractStartedAt, get, set);
+    handleExtractionFailure(err, extractionTrace, commitTrace, debate, entryId, speaker, sketchCount, run.extractStartedAt, open.get, open.set);
   }
 }
