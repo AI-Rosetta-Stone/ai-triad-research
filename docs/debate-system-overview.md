@@ -1049,12 +1049,12 @@ Five interventions address LLM-specific debate failure modes. All are non-blocki
 | | Command-line engine (`verifyPreciseClaims`) | Desktop and web app (`runInlineFactCheck`) |
 |---|---|---|
 | How | Tries passages from the source corpus first; otherwise a search call, then a verdict call | A search call, then a verdict call |
-| Result | Sets the claim's `base_strength`, `verification_status` and `verification_evidence` | A supported or disputed verdict adds a separate supporting or attacking claim |
-| Transcript | A `[Fact-check]` entry for every web verdict it can read, and for a check that ran no search | An entry for supported and disputed verdicts |
+| Result | Sets the claim's `base_strength`, `verification_status` and `verification_evidence` | The same, and a supported or disputed verdict adds a separate supporting or attacking claim (edge `weight: 0`) |
+| Transcript | A `[Fact-check]` entry for every web verdict it can read, and for a check that ran no search | An entry for supported and disputed verdicts, and for a check that ran no search |
 
-The search tool is Gemini's `google_search`, or Tavily (`lib/search/tavily.ts`) for other backends when `TAVILY_API_KEY` is set; without the key those backends do not search. A command-line check that returns no citations and no search queries is recorded `unverifiable`, with the claim's strength unchanged (t/3397, 2026-12-26). Debates run before then only offered the tool in a single request: of the 1,306 such web checks in saved debates that record it, 1,230 (94%) ran no search, so those verdicts rest on the model's training knowledge (counted 2026-12-25, t/3416).
+The search tool is Gemini's `google_search`, or Tavily (`lib/search/tavily.ts`) for other backends when `TAVILY_API_KEY` is set; without the key those backends do not search. In both runtimes an automatic check that returns no citations and no search queries is recorded `unverifiable`, with the claim's strength unchanged (t/3397, t/3418, 2026-12-26). Command-line debates run before then only offered the tool in a single request: of the 1,306 such web checks in saved debates that record it, 1,230 (94%) ran no search, so those verdicts rest on the model's training knowledge (counted 2026-12-25, t/3416).
 
-**Known fault (t/3420):** in saved app debates the checked claim does not carry the verdict; its `base_strength` is unchanged, although the added claim moves its computed strength.
+**Older app debates (t/3420):** before 2026-12-26 the app did not save the verdict on the checked claim, so its `base_strength` is unchanged there.
 
 **New AN node fields:** `specificity`, `verification_status`, `verification_evidence`.
 
@@ -1072,7 +1072,7 @@ The search tool is Gemini's `google_search`, or Tavily (`lib/search/tavily.ts`) 
 
 **Where it can run:** the comparison needs an NLI service. The command-line engine has none, so it records `unchecked` with the reason and never compares a steelman. The desktop app, and the web app for signed-in users, compare them through `api.nliClassify`.
 
-**Known fault (t/3420):** the app does not currently keep the per-claim `steelman_check` result in the saved debate.
+**Older app debates (t/3420):** before 2026-12-26 the app did not save the per-claim `steelman_check` result.
 
 ### 4. Position Drift Detection (Sycophancy Guard)
 
