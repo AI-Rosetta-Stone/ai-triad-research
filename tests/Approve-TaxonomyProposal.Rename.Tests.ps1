@@ -153,7 +153,7 @@ Describe 'Approve-TaxonomyProposal rename (t/3384)' -Tag 'taxonomy','topic' {
     }
 
     It 'applies a list of saved choices in one run and returns the counts (t/3474)' {
-        $choices = @{ index = 0; approve = $true; label = 'Fairer title' }, [ordered]@{ index = [long]1; approve = $false }
+        $choices = @{ index = 0; approve = $true; label = 'Fairer title' }, [ordered]@{ index = [long]1; approve = $false; label = '' }   # an empty title on a rejection is ignored
         $r = @(Approve-TaxonomyProposal -Path $script:File -Decision $choices -Confirm:$false 6>$null)
         $r.Count | Should -Be 1
         "$($r[0].Applied) $($r[0].Rejected) $($r[0].Failed) $($r[0].Skipped) $($r[0].Pending)" | Should -Be '1 1 0 0 0'

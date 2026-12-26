@@ -267,7 +267,7 @@ function Approve-TaxonomyProposal {
             if (-not $Seen.Add([int]$Fields['index'])) { & $Refuse "Index $($Fields['index']) is listed twice." }
             $NewLabel = if ($Fields.ContainsKey('label')) { [string]$Fields['label'] } else { '' }
             if ($NewLabel -and -not $Fields['approve']) { & $Refuse "Entry $($Fields['index']) has a label but is a rejection." }
-            $Choices.Add([pscustomobject]@{ Index = [int]$Fields['index']; Approve = [bool]$Fields['approve']; Label = $NewLabel; HasLabel = [bool]($Fields.ContainsKey('label') -and $null -ne $Fields['label']) })
+            $Choices.Add([pscustomobject]@{ Index = [int]$Fields['index']; Approve = [bool]$Fields['approve']; Label = $NewLabel; HasLabel = [bool]($Fields['approve'] -and $Fields.ContainsKey('label') -and $null -ne $Fields['label']) })
         }
     }
 
