@@ -1,12 +1,12 @@
 {
   "_doc": "Camp-literal baseline for scripts/AITriad outside tests (t/1953). Must equal a fresh count (t/3266); rewrite with scripts/Measure-CampLiteral.ps1. Lines per category, not occurrences.",
   "totals": {
-    "files": 57,
+    "files": 56,
     "ValidateSetCamp": 2,
     "TaxonomyFileName": 7,
     "IdPrefixMap": 79,
-    "CampNameLiteral": 57,
-    "total": 145,
+    "CampNameLiteral": 56,
+    "total": 144,
     "filesNamingTaxonomyJson": 6
   },
   "files": [
@@ -209,14 +209,6 @@
       "IdPrefixMap": 1,
       "CampNameLiteral": 0,
       "total": 2
-    },
-    {
-      "file": "scripts/AITriad/Public/Convert-DebateToAudio.ps1",
-      "ValidateSetCamp": 0,
-      "TaxonomyFileName": 0,
-      "IdPrefixMap": 0,
-      "CampNameLiteral": 1,
-      "total": 1
     },
     {
       "file": "scripts/AITriad/Public/Find-AITSource.ps1",
