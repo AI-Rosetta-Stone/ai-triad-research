@@ -19,6 +19,7 @@ import { TOPIC_ERROR_CODES, type TopicProgressEvent, type TopicStepResult } from
 import { createFakeRunner, FAKE_CASES } from '../topicSetup/fake/fakeRunner.js';
 import { chooseTopicSetupRunner, registerTopicSetupHandlers } from '../ipc/topicSetupHandlers.js';
 import type { TopicSetupRunner } from '../topicSetup/runner.js';
+import { findPwsh } from '../topicSetup/psEnv.js';
 
 const stand = {} as TopicSetupRunner;
 import { CAMP_ROLES, CAMP_SLOTS } from '../../../../lib/topic/schema.js';
@@ -122,6 +123,25 @@ describe('the channels', () => {
 
     registerTopicSetupHandlers(Promise.resolve({ ...stand, run: async () => { throw new Error('boom'); } }));
     expect(await handlers.get('topic-setup-run')!(event, request)).toMatchObject({ error: { code: 'Internal' } });
+  });
+});
+
+describe('whether PowerShell 7 is there (t/3456)', () => {
+  const ask = (): unknown => {
+    registerTopicSetupHandlers(Promise.resolve(stand));
+    return handlers.get('topic-setup-powershell-present')!({});
+  };
+
+  it('answers yes where findPwsh finds it, and no where it finds nothing', () => {
+    expect(ask()).toBe(findPwsh() !== null);
+    const found = vi.spyOn(fs, 'existsSync').mockReturnValue(false);
+    try {
+      expect(ask()).toBe(false);
+      found.mockReturnValue(true);
+      expect(ask()).toBe(true);
+    } finally {
+      found.mockRestore();
+    }
   });
 });
 
