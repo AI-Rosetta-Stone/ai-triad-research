@@ -5,8 +5,8 @@
     "ValidateSetCamp": 2,
     "TaxonomyFileName": 7,
     "IdPrefixMap": 79,
-    "CampNameLiteral": 56,
-    "total": 144,
+    "CampNameLiteral": 53,
+    "total": 141,
     "filesNamingTaxonomyJson": 6
   },
   "files": [
@@ -295,8 +295,8 @@
       "ValidateSetCamp": 0,
       "TaxonomyFileName": 0,
       "IdPrefixMap": 2,
-      "CampNameLiteral": 3,
-      "total": 5
+      "CampNameLiteral": 0,
+      "total": 2
     },
     {
       "file": "scripts/AITriad/Public/Get-SyntheticStatement.ps1",
