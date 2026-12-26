@@ -205,9 +205,10 @@ function runGetOpEdConvert(
 // ── Markdown renderer ─────────────────────────────────────────────────────────
 
 function renderOpEdSetMarkdown(set: OpEdSet): string {
-  // t/3478: a camp's name as the open topic gives it, not its key. A key the topic does not know stays as it is.
+  // t/3478: a camp's name as the open topic gives it, not its key. Older sets store the short code ('acc', t/3491).
+  // A value the topic does not know stays as it is.
   const { ctx } = servedTopic();
-  const campName = (key: string): string => ctx.campByKey(key)?.label ?? key;
+  const campName = (key: string): string => (ctx.campByKey(key) ?? ctx.campByPrefix(key))?.label ?? key;
   const lines: string[] = [
     `# Op-Ed Studies Set: ${set.topic}`,
     '',
