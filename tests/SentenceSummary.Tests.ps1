@@ -78,6 +78,37 @@ The fare structure of the scheme was left unchanged throughout that whole period
         $got.Limit.Dropped | Should -Be 2
     }
 
+    It 'counts a quote folded in from another chunk, and drops the quote, not its point, over the limit' {
+        $got = InModuleScope AITriad {
+            $text = (1..100 | ForEach-Object { "w$_" }) -join ' '
+            $units = 1..3 | ForEach-Object { [pscustomobject]@{ Id = "S$_"; Section = "Part $_"; Text = 'one two three four five six seven eight' } }
+            $summary = [pscustomobject]@{
+                pov_summaries  = [pscustomobject]@{ builder = [pscustomobject]@{ key_points = @(
+                            [pscustomobject]@{ sentence_ids = @('S1'); evidence_spans = @([pscustomobject]@{ sentence_ids = @('S2') }) }) } }
+                factual_claims = @([pscustomobject]@{ sentence_ids = @('S1'); evidence_spans = @([pscustomobject]@{ sentence_ids = @('S3') }) })
+            }
+            $limit = Limit-CopiedText -Summary $summary -Units $units -Text $text
+            $point = $summary.pov_summaries.builder.key_points[0]
+            @{ Limit = $limit; Kept = @($point.evidence_spans).Count; ClaimKept = @($summary.factual_claims[0].evidence_spans).Count
+                Missing = @(Get-UncoveredSection -Sections 'Part 1', 'Part 2', 'Part 3' -Summary $summary -Units $units) }
+        }
+        $got.Limit.Words | Should -Be 16
+        $got.Kept | Should -Be 1
+        $got.ClaimKept | Should -Be 0
+        $got.Limit.QuotesDropped | Should -Be 1
+        $got.Limit.Dropped | Should -Be 0
+        $got.Missing | Should -Be @('Part 3')    # a folded quote covers its section
+    }
+
+    It 'keeps the sentence ids of a folded point or claim as a list' {
+        $got = InModuleScope AITriad {
+            @{ Point = (New-CmKeyPointSpan ([pscustomobject]@{ point = 'p'; sentence_ids = @('S2') })) | ConvertTo-Json -Compress
+                Claim = (New-CmClaimSpan ([pscustomobject]@{ claim = 'c'; sentence_ids = @('S3') })) | ConvertTo-Json -Compress }
+        }
+        $got.Point | Should -BeLike '*"sentence_ids":`["S2"`]*'
+        $got.Claim | Should -BeLike '*"sentence_ids":`["S3"`]*'
+    }
+
     It 'names the long sections that have neither a point nor an allowed reason' {
         $got = InModuleScope AITriad {
             $long = (1..150 | ForEach-Object { 'word' }) -join ' '

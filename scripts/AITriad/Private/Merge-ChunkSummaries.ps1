@@ -349,6 +349,8 @@ function New-CmKeyPointSpan {
         $V = Get-SummaryProp $M $Field
         if ($null -ne $V) { $Span[$Field] = $V }
     }
+    # A one-item list comes back from the reader as text; the copy limit and every reader need the list (t/3437).
+    if ($Span.Contains('sentence_ids')) { $Span['sentence_ids'] = @($Span['sentence_ids']) }
     return $Span
 }
 
@@ -525,6 +527,7 @@ function New-CmClaimSpan {
         $V = Get-SummaryProp $M $Field
         if ($null -ne $V) { $Span[$Field] = $V }
     }
+    if ($Span.Contains('sentence_ids')) { $Span['sentence_ids'] = @($Span['sentence_ids']) }
     return $Span
 }
 

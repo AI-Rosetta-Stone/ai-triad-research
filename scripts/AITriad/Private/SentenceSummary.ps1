@@ -229,8 +229,9 @@ function Convert-SentenceReply {
 
 function Limit-CopiedText {
     # A summary repeats at most a fifth of the document's words, and at most 1,500 (t/3395#41). Each sentence counts
-    # once. Over the limit, one point per section is kept first, then the most confident; claims come after points.
-    # Returns { Limit; Words; Dropped }; the summary object is changed in place.
+    # once. Over the limit, one point per section is kept first, then the most confident; claims come after points,
+    # and last the quotes folded into a kept item's evidence_spans, where only the quote is dropped.
+    # Returns { Limit; Words; Dropped; QuotesDropped }; the summary object is changed in place.
     [CmdletBinding()]
     param([Parameter(Mandatory)]$Summary, [Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Units, [Parameter(Mandatory)][string]$Text,
           [double]$Share = 0.2, [int]$Cap = 1500)
@@ -257,11 +258,23 @@ function Limit-CopiedText {
         if ($Words + $Cost -gt $Limit) { $null = $Out.Add($Item); continue }
         $Words += $Cost; foreach ($Id in $New) { $null = $Used.Add($Id) }
     }
+    $QuotesDropped = 0
+    foreach ($Item in @($First) + @($Rest) + @($Claims | Where-Object { $_ })) {
+        if ($Out.Contains($Item) -or -not $Item.PSObject.Properties['evidence_spans']) { continue }
+        $Kept = @(foreach ($Span in @($Item.evidence_spans | Where-Object { $_ })) {
+                $New = @(if ($Span.PSObject.Properties['sentence_ids']) { $Span.sentence_ids | Where-Object { -not $Used.Contains($_) } })
+                $Cost = 0; foreach ($Id in $New) { $Cost += [regex]::Matches($ById[$Id].Text, '\S+').Count }
+                if ($Words + $Cost -gt $Limit) { $QuotesDropped++; continue }
+                $Words += $Cost; foreach ($Id in $New) { $null = $Used.Add($Id) }
+                $Span
+            })
+        $Item.evidence_spans = $Kept
+    }
     if ($Out.Count) {
         foreach ($Camp in $Camps) { $Camp.key_points = @($Camp.key_points | Where-Object { $_ -and -not $Out.Contains($_) }) }
         if ($Summary.PSObject.Properties['factual_claims']) { $Summary.factual_claims = @($Claims | Where-Object { $_ -and -not $Out.Contains($_) }) }
     }
-    [pscustomobject]@{ Limit = $Limit; Words = $Words; Dropped = $Out.Count }
+    [pscustomobject]@{ Limit = $Limit; Words = $Words; Dropped = $Out.Count; QuotesDropped = $QuotesDropped }
 }
 
 function Get-CoverageSection {
@@ -285,7 +298,8 @@ function Get-UncoveredSection {
     $Items = @(if ($Summary.PSObject.Properties['pov_summaries'] -and $Summary.pov_summaries) {
             $Summary.pov_summaries.PSObject.Properties | ForEach-Object { $_.Value } | Where-Object { $_ -and $_.PSObject.Properties['key_points'] } | ForEach-Object { $_.key_points }
         }) + @(if ($Summary.PSObject.Properties['factual_claims']) { $Summary.factual_claims })
-    $Have = @($Items | Where-Object { $_ } | ForEach-Object { $_.sentence_ids } | Where-Object { $_ } | ForEach-Object { $ById[$_].Section })
+    $Folded = @($Items | Where-Object { $_ -and $_.PSObject.Properties['evidence_spans'] } | ForEach-Object { $_.evidence_spans })
+    $Have = @(@($Items) + $Folded | Where-Object { $_ -and $_.PSObject.Properties['sentence_ids'] } | ForEach-Object { $_.sentence_ids } | Where-Object { $_ } | ForEach-Object { $ById[$_].Section })
     $Excused = @(foreach ($E in @($Explained | Where-Object { $_ })) {
             if ($E.PSObject.Properties['section'] -and $E.PSObject.Properties['reason'] -and "$($E.reason)".Trim().ToLowerInvariant() -in $script:NoPointReasons) { "$($E.section)".Trim() }
         })
@@ -395,6 +409,7 @@ function Complete-SentenceSummary {
     Write-Host "  │  copied from the document: $($Limit.Words) of $($Limit.Limit) words; tables skipped: $($Context.Tables); linked sentences added: $($Stat.Added); words added to name the subject: $($Stat.NameWords); claim labels replaced: $($Stat.LabelsReplaced); items with a contrast left out: $($Stat.Warned)" -ForegroundColor Gray
     if ($Stat.Dropped.Count) { Write-Warning "WARN: ${DocId}: $($Stat.Dropped.Count) point(s) or claim(s) dropped: $(@($Stat.Dropped | Group-Object | ForEach-Object { "$($_.Name) ($($_.Count))" }) -join '; ')" }
     if ($Limit.Dropped) { Write-Warning "WARN: ${DocId}: $($Limit.Dropped) point(s) or claim(s) left out by the copy limit of $($Limit.Limit) words" }
+    if ($Limit.QuotesDropped) { Write-Warning "WARN: ${DocId}: $($Limit.QuotesDropped) folded quote(s) left out by the copy limit of $($Limit.Limit) words; their points are kept" }
     if ($Stat.Unsourced.Count) { Write-Warning "WARN: ${DocId}: $($Stat.Unsourced.Count) model sentence(s) state what the copied sentences do not: $($Stat.Unsourced -join '; ')" }
     if ($Stat.NoOtherSideField) { Write-Warning "WARN: ${DocId}: $($Stat.NoOtherSideField) point(s) came without the required other_side field" }
     $Listed = @(foreach ($S in $Missing) {
@@ -407,6 +422,7 @@ function Complete-SentenceSummary {
             sections_not_covered        = $Listed
             tables_skipped              = [int]$Context.Tables
             left_out_over_copy_limit    = [int]$Limit.Dropped
+            folded_quotes_left_out      = [int]$Limit.QuotesDropped
             left_out_unusable_sentences = $Stat.Dropped.Count
         })
 }
