@@ -8,6 +8,8 @@
 
 import type { PovKey } from '../../../../../lib/oped/types';
 import { resolveCampKey } from './povResolve';
+import { BUILTIN_AI_CONTEXT, type TopicContext } from '@lib/topic/browser';
+import { useTopic } from '../../topic/TopicProvider';
 import type { PerspectiveCamp } from '@lib/electron-shared/perspectiveProfiles';
 import { PovShortLabel } from '../shared/PovShortLabel';
 import { PerspectiveChip } from '../debate-workspace/PerspectiveCard';
@@ -22,6 +24,18 @@ const CAMP_LABEL: Record<'acc' | 'saf' | 'skp', string> = {
 const CAMP_FULL: Record<'acc' | 'saf' | 'skp', string> = { acc: 'Accelerationist', saf: 'Safetyist', skp: 'Skeptic' };
 const CAMP_PROFILE: Record<'acc' | 'saf' | 'skp', PerspectiveCamp> = { acc: 'accelerationist', saf: 'safetyist', skp: 'skeptic' };
 
+/** A camp of another topic, by its key or node-id prefix (t/3348). The colour follows `data-camp`; the AI topic's 'About' card is its own. */
+function TopicTag({ topic, pov }: { topic: TopicContext; pov: string }) {
+  const camp = topic.campByKey(pov) ?? topic.campByPrefix(pov);
+  if (!camp) return null;
+  return (
+    <span className="oped-camptag" data-camp={camp.prefix}>
+      <span className="oped-camptag-dot" aria-hidden="true" />
+      <PovShortLabel short={camp.shortLabel} full={camp.label} />
+    </span>
+  );
+}
+
 /**
  * `about` (default false; t/1394, D-36 A): each tag is a PerspectiveChip, a button that opens the 'About this perspective' card for its
  * camp (accessible name: the full camp name plus ' about this perspective'). The Op-Ed Studies table and the Debate list's Camps column
@@ -30,12 +44,14 @@ const CAMP_PROFILE: Record<'acc' | 'saf' | 'skp', PerspectiveCamp> = { acc: 'acc
  * handler (which would open the row and cancel the chip's click).
  */
 export function OpEdCampTags({ camps, about = false }: { camps: PovKey[]; about?: boolean }) {
+  const topic = useTopic();
   return (
     <span
       className="oped-camptags"
       onKeyDown={about ? e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); } : undefined}
     >
       {camps.map(pov => {
+        if (topic.id !== BUILTIN_AI_CONTEXT.id) return <TopicTag key={pov} topic={topic} pov={pov} />;
         const camp = resolveCampKey(pov);
         if (!camp) return null;
         const cls = `oped-camptag oped-camptag-${camp}`;
