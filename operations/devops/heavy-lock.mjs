@@ -243,6 +243,22 @@ export function parseCli(argv) {
   return o;
 }
 
+/** t/3444: npm, npx and pnpm are .cmd shims on Windows, which spawn cannot start without a shell (and a shell would reopen the t/2119 quoting risk). */
+const SHIMS = { npm: ['npm/bin/npm-cli.js'], npx: ['npm/bin/npx-cli.js'], pnpm: ['pnpm/bin/pnpm.mjs', 'pnpm/bin/pnpm.cjs'] };
+/**
+ * What to spawn for `exe`: itself, or (Windows, a bare npm/npx/pnpm) this node with the shim's JavaScript entry point, found beside the first <name>.cmd on PATH (the one a shell
+ * would run). Null when that entry point cannot be found: the caller refuses.
+ */
+export function resolveCommand(exe, args, { platform = process.platform, env = process.env, execPath = process.execPath, exists = fs.existsSync } = {}) {
+  const m = platform === 'win32' && /^(npm|npx|pnpm)(\.cmd)?$/i.exec(exe);
+  if (!m) return { exe, args };
+  const name = m[1].toLowerCase();
+  const dirs = String(env.PATH ?? env.Path ?? '').split(';').map((d) => d.replace(/"/g, '')).filter(Boolean);
+  const dir = dirs.find((d) => exists(path.win32.join(d, `${name}.cmd`)));
+  const js = dir && SHIMS[name].map((f) => path.win32.join(dir, 'node_modules', f)).find((f) => exists(f));
+  return js ? { exe: execPath, args: [js, ...args] } : null;
+}
+
 export async function cli(argv, { out = console.log, err = console.error, deps = {} } = {}) {
   let o;
   try { o = parseCli(argv); } catch (e) { err(`heavy-lock: ${e.message}`); return 2; }
@@ -257,8 +273,10 @@ export async function cli(argv, { out = console.log, err = console.error, deps =
     if (o.cmd === 'release') { out(JSON.stringify({ ok: true, ...release({ dir, token: o.token ?? null, pid: o.pid ?? null, force: o.force }, deps) })); return 0; }
     // run
     const [exe, ...args] = o.rest;
+    const run = (deps.resolveCommand ?? resolveCommand)(exe, args);
+    if (!run) { err(`heavy-lock: NOTHING RAN: cannot start "${exe}" on Windows without a shell, and its JavaScript entry point was not found. Run it as: -- node <path to the tool's .js> ...`); return 2; }
     const code = await withHeavyLock(() => new Promise((resolve) => {
-      const child = cp.spawn(exe, args, { stdio: 'inherit', shell: false, env: process.env });
+      const child = cp.spawn(run.exe, run.args, { stdio: 'inherit', shell: false, env: process.env });
       const fwd = (sig) => () => { try { child.kill(sig); } catch { /* */ } };
       process.on('SIGINT', fwd('SIGINT')); process.on('SIGTERM', fwd('SIGTERM'));
       child.on('error', (e) => { err(`heavy-lock: could not start ${exe} (${e.message})`); resolve(127); });
