@@ -56,10 +56,17 @@ describe('two camps quoting the same sentences (t/3447)', () => {
     expect(out).toContain(both);
   });
 
-  it("stay one item when the other camp's entry is filed under the opponent's node", () => {
+  it("stay one item when the other camp's entry is filed under the opponent's node, and say its stance is about another claim", () => {
     const index: SourceEvidenceIndex = { n1: { facts: [], keyPoints: [mine] }, n2: { facts: [], keyPoints: [theirs] } };
     const out = retrieveSourceEvidence(['n1'], 'safetyist', index, 3, 2, undefined, { opponentNodeIds: ['n2'], maxContradicting: 1 }).formattedBlock;
     expect(out.split(QUOTE)).toHaveLength(2);
+    expect(out).toContain('"doc-1" (safetyist, aligned; skeptic, opposed on another claim)');
+  });
+
+  it("name a camp once, with its stance on this item's node (t/3453)", () => {
+    const elsewhere = { ...theirs, stance: 'aligned', point: point('On the other claim.') };
+    const index: SourceEvidenceIndex = { n1: { facts: [], keyPoints: [mine, theirs] }, n2: { facts: [], keyPoints: [elsewhere, { ...mine, stance: 'opposed' }] } };
+    const out = retrieveSourceEvidence(['n1'], 'safetyist', index, 3, 2, undefined, { opponentNodeIds: ['n2'], maxContradicting: 1 }).formattedBlock;
     expect(out).toContain(both);
   });
 
