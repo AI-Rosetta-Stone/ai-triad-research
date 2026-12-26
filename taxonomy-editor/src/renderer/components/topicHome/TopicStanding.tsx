@@ -154,14 +154,12 @@ function Waiting({ failed, inSetup }: { failed: boolean; inSetup?: boolean }) {
   return (
     <div className="standing">
       {!inSetup && isBuiltinTopic(topic) && (
-        <>
-          <header className="standing-head">
-            <h2>{topic.manifest.topic.name} <span className="standing-tag">Built in</span></h2>
-            <p>{topic.manifest.topic.issue}</p>
-          </header>
-          <Measure label="Next step" value="–" note={' '} />
-        </>
+        <header className="standing-head">
+          <h2>{topic.manifest.topic.name} <span className="standing-tag">Built in</span></h2>
+          <p>{topic.manifest.topic.issue}</p>
+        </header>
       )}
+      {!inSetup && <Measure label="Next step" value="–" note={' '} />}
       <div className="standing-measures">
         {PLACES.map(label => <Measure key={label} label={label} value="–" note={' '} />)}
       </div>

@@ -94,12 +94,13 @@ describe('TopicStanding (t/3195)', () => {
     render(<TopicStanding />);
     expect(screen.getByRole('status').textContent).toBe("Reading the topic's figures…");
     expect(screen.getByText('Documents')).toBeTruthy();
-    expect(screen.queryByText('Next step')).toBeNull();
+    expect(screen.getByText('Next step')).toBeTruthy();
+    expect(screen.queryByRole('heading')).toBeNull(); // the page's headline names the topic
     await waitFor(() => expect(screen.getByRole('status').textContent).toBe("The topic's figures could not be read."));
     expect(screen.queryByText('Documents')).toBeNull();
   });
 
-  it('holds the AI topic\'s header and next step too', () => {
+  it('holds the AI topic\'s header too', () => {
     open.id = 'ai';
     bridge.runTopicCommand.mockReturnValue(new Promise(() => {}));
     render(<TopicStanding />);
