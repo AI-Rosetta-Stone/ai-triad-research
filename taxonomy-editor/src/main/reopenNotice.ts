@@ -28,7 +28,7 @@ export async function tellReopenFailure(window: BrowserWindow | null, served: Se
       title: 'Topic not opened',
       buttons: ['OK'],
       message: `“${shown(failure.name)}” was not opened. “${shown(openName(served))}” is open instead.`,
-      detail: `${shown(failure.reason)}\n\nFolder: ${shown(failure.folder)}\n\nYou can open it again from the topic list.`,
+      detail: `${shown(failure.reason)}\n\nFolder: ${shown(failure.folder)}\n\nIt stays on your list of topics. To see the list, choose the topic name at the top of the window.`,
     });
     const file = topicListFile(app.getPath('userData'));
     const list = readTopicList(file);

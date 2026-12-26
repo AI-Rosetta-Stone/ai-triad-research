@@ -81,6 +81,7 @@ describe('the last topic cannot be reopened', () => {
     expect(H.shown[0].message).toBe('“Energy policy” was not opened. “AI policy” is open instead.');
     expect(H.shown[0].detail).toContain(reason);
     expect(H.shown[0].detail).toContain(`Folder: ${dir}`);
+    expect(H.shown[0].detail).toContain('It stays on your list of topics. To see the list, choose the topic name at the top of the window.');
     expect(openChoice()).toBeNull();
     applyChosenTopic(H.userData);
     expect(reopenFailure()).toBeNull();
