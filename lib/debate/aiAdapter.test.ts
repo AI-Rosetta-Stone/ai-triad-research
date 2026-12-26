@@ -1104,6 +1104,28 @@ describe('aiAdapter', () => {
     });
   });
 
+  // t/3511: a separate search engine is asked the claim, not the start of the request's fixed wording.
+  describe('the Tavily search query', () => {
+    it.each([
+      ['the query given', 'the claim itself', 'the claim itself'],
+      ['the start of the prompt when none is given', undefined, 'p'.repeat(400)],
+    ])('is %s', async (_name, query, expected) => {
+      process.env.GROQ_API_KEY = 'test-key';
+      process.env.TAVILY_API_KEY = 'tvly-test';
+      mockFetch.mockImplementation(async () => freshResponse(groqOkBody('result'), 200));
+      vi.resetModules();
+      const tavily = await import('../search/tavily.js');
+      vi.mocked(tavily.tavilySearch).mockResolvedValue({ results: [] } as never);
+      vi.mocked(tavily.buildSearchAugmentedPrompt).mockReturnValue({ augmentedPrompt: 'a', searchQueries: [] });
+      const adapter = (await import('./aiAdapter.js')).createCLIAdapter('/fake/root');
+
+      await adapter.generateTextWithSearch!('p'.repeat(900), 'groq-llama-3.3-70b-versatile', query);
+
+      expect(vi.mocked(tavily.tavilySearch).mock.calls.at(-1)![0]).toBe(expected);
+      delete process.env.TAVILY_API_KEY;
+    });
+  });
+
   // ── Request body construction ─────────────────────────
 
   describe('request body construction', () => {

@@ -649,7 +649,7 @@ export async function verifyPreciseClaims(
       }
 
       // ── Fallback: search, then a verdict on what was found (t/3397)
-      const result = await adapter.generateTextWithSearch(factCheckSearchPrompt(node.text, ctx.config.domainPhrase), ctx.config.model);
+      const result = await adapter.generateTextWithSearch(factCheckSearchPrompt(node.text, ctx.config.domainPhrase), ctx.config.model, node.text); // t/3511: Tavily searches the claim
       if (recordedAsUnsearched(ctx, node, result)) continue;
       const reply = await adapter.generateText(factCheckVerdictPrompt(node.text, result.text), ctx.config.model);
       const parsed = parseJsonRobust(reply) as { verdict?: string; evidence?: string; confidence?: number };
