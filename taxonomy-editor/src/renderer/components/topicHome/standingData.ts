@@ -12,11 +12,13 @@ import type { TopicStatus, TopicWriteCommand } from '../../../shared/topicSetupC
 export interface CoverageCell { camp: string; subtopic: string; documents: number; sourcedNodes: number }
 export interface Named { id: string; label: string }
 export interface Standing { status: TopicStatus; cells: CoverageCell[]; camps: Named[]; subtopics: Named[] }
+/** The second, slower ask (t/3195#3): nothing is said while it runs or when the index is current. */
+export type IndexCheck = 'waiting' | 'current' | 'stale' | 'failed';
 
 /** The command's result, or null with a WARN: the page then shows nothing new, and the usual Home stays as it is. */
-async function run(command: TopicWriteCommand): Promise<unknown> {
+async function run(command: TopicWriteCommand, params: Record<string, unknown> = {}): Promise<unknown> {
   try {
-    const answer = await api.runTopicCommand({ runId: crypto.randomUUID(), command, params: {} });
+    const answer = await api.runTopicCommand({ runId: crypto.randomUUID(), command, params });
     if (answer.status === 'Completed') return answer.result;
     getGlobalRecorder()?.record({ type: 'system.error', component: 'topic-home', level: 'warn', message: `${command} did not complete: ${answer.error?.problem ?? answer.status}` });
   } catch (err) {
@@ -52,19 +54,29 @@ async function names(): Promise<{ camps: Named[]; subtopics: Named[] }> {
   }
 }
 
-/** Null until the status is known, and for good where the commands cannot run (the hosted app, the built-in topic). */
-export function useStanding(enabled: boolean): Standing | null {
+async function checkIndex(): Promise<IndexCheck> {
+  const result = await run('Get-TopicStatus', { CheckIndex: true });
+  if (!isStatus(result) || result.measures.indexCurrent === null) return 'failed';
+  return result.measures.indexCurrent ? 'current' : 'stale';
+}
+
+/** Null until the status is known, and for good where the commands cannot run (the hosted app). */
+export function useStanding(): { standing: Standing | null; index: IndexCheck } {
   const [standing, setStanding] = useState<Standing | null>(null);
+  const [index, setIndex] = useState<IndexCheck>('waiting');
   useEffect(() => {
-    if (!enabled || import.meta.env.VITE_TARGET === 'web') return;
+    if (import.meta.env.VITE_TARGET === 'web') return;
     let live = true;
     void (async () => {
       const status = await run('Get-TopicStatus');
       if (!live || !isStatus(status)) return;
       const [cells, labels] = await Promise.all([run('Get-TopicCoverage'), names()]);
-      if (live) setStanding({ status, cells: readCells(cells), ...labels });
+      if (!live) return;
+      setStanding({ status, cells: readCells(cells), ...labels });
+      const checked = await checkIndex();
+      if (live) setIndex(checked);
     })();
     return () => { live = false; };
-  }, [enabled]);
-  return standing;
+  }, []);
+  return { standing, index };
 }

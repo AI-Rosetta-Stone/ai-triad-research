@@ -17,7 +17,7 @@ import { TopicStanding } from './TopicStanding';
 
 const STATUS = {
   state: 'Ready', name: 'Energy policy', issue: 'How should a country change its energy?', budgetUsd: 5, spentUsd: 0.5, stages: [], flagged: [],
-  measures: { evidenced: 886, citedNotEvidenced: 60, noSource: 115, nodesNotIndexed: 1, indexCurrent: false, documents: 7, awaitingReview: 2 },
+  measures: { evidenced: 886, citedNotEvidenced: 60, noSource: 115, nodesNotIndexed: 1, indexCurrent: null, documents: 7, awaitingReview: 2 },
   nextAction: { command: 'New-TopicSeed', stage: '4', reason: 'No perspective has starting points yet.' },
 };
 const CELLS = [{ Camp: 'grower', Subtopic: 'grid', Documents: 4, Nodes: 9, SourcedNodes: 3 }, { Camp: 'grower', Subtopic: 'unassigned', Documents: 0, Nodes: 1, SourcedNodes: 0 }];
@@ -25,7 +25,8 @@ const answer = (result: unknown) => ({ status: 'Completed', result });
 
 beforeEach(() => {
   vi.resetAllMocks();
-  bridge.runTopicCommand.mockImplementation(async ({ command }: { command: string }) => answer(command === 'Get-TopicStatus' ? STATUS : CELLS));
+  bridge.runTopicCommand.mockImplementation(async ({ command, params }: { command: string; params: { CheckIndex?: boolean } }) =>
+    answer(command !== 'Get-TopicStatus' ? CELLS : params.CheckIndex ? { ...STATUS, measures: { ...STATUS.measures, indexCurrent: false } } : STATUS));
   bridge.readTopicSetupCamps.mockResolvedValue({ state: 'ok', camps: [{ key: 'grower', label: 'Grower' }] });
   bridge.readTopicSetupSubtopics.mockResolvedValue({ state: 'ok', subtopics: { subtopics: [{ id: 'grid', label: 'The grid' }] } });
 });
@@ -39,6 +40,7 @@ describe('TopicStanding (t/3195)', () => {
     expect(screen.getByText('886 of 1,061')).toBeTruthy();
     expect(screen.getByText('83.5%')).toBeTruthy();
     expect(screen.getByText('1 node is not in the source index yet, so it is not counted here.')).toBeTruthy();
+    expect(await screen.findByText(/Documents were summarised since/)).toBeTruthy();
     expect(screen.getByRole('rowheader', { name: 'Grower' })).toBeTruthy();
     expect(screen.getByRole('columnheader', { name: 'The grid' })).toBeTruthy();
     expect(screen.getByRole('cell', { name: 'thin, 4 documents' })).toBeTruthy();

@@ -8,7 +8,7 @@ import { isBuiltinTopic } from '@lib/debate/seatInfo';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import { useTopic } from '../../topic/TopicProvider';
 import { money, SETUP_STEPS } from '../topicSetup/setupSteps';
-import { useStanding, type Named, type Standing } from './standingData';
+import { useStanding, type IndexCheck, type Named, type Standing } from './standingData';
 import './TopicStanding.css';
 
 type Measures = Standing['status']['measures'];
@@ -17,9 +17,10 @@ const counted = (n: number, one: string, many: string) => `${n.toLocaleString('e
 const total = (m: Measures) => m.evidenced + m.citedNotEvidenced + m.noSource;
 
 function Header({ status }: { status: Standing['status'] }) {
+  const builtin = isBuiltinTopic(useTopic());
   return (
     <header className="standing-head">
-      <h1>{status.name} <span className="standing-tag">{status.state === 'Ready' ? 'Ready' : 'Setting up'}</span></h1>
+      <h1>{status.name} <span className="standing-tag">{builtin ? 'Built in' : status.state === 'Ready' ? 'Ready' : 'Setting up'}</span></h1>
       {status.issue && <p>{status.issue}</p>}
     </header>
   );
@@ -62,7 +63,7 @@ function Measures({ status }: { status: Standing['status'] }) {
   );
 }
 
-function Evidence({ measures: m }: { measures: Measures }) {
+function Evidence({ measures: m, index }: { measures: Measures; index: IndexCheck }) {
   const openList = useTaxonomyStore(s => s.setActiveTab);
   const unevidenced = m.citedNotEvidenced + m.noSource;
   if (total(m) === 0) return null;
@@ -70,7 +71,10 @@ function Evidence({ measures: m }: { measures: Measures }) {
     <section className="standing-card" aria-label="Evidence">
       <p>{m.citedNotEvidenced} cited, not yet evidenced; {m.noSource} no source.</p>
       {m.nodesNotIndexed > 0 && <p className="standing-muted">{m.nodesNotIndexed === 1 ? '1 node is not in the source index yet, so it is not counted here.' : `${m.nodesNotIndexed} nodes are not in the source index yet, so they are not counted here.`}</p>}
-      {m.indexCurrent === false && <p className="standing-muted" role="status">Documents were summarised since the index was last rebuilt. Rebuild the index to bring these figures up to date.</p>}
+      <div role="status">
+        {index === 'stale' && <p className="standing-muted">Documents were summarised since the index was last rebuilt. Rebuild the index to bring these figures up to date.</p>}
+        {index === 'failed' && <p className="standing-muted">Could not check whether the index is up to date.</p>}
+      </div>
       {unevidenced > 0 && <button type="button" className="btn" onClick={() => openList('without-evidence')}>See the {counted(unevidenced, 'node', 'nodes')}</button>}
     </section>
   );
@@ -120,16 +124,14 @@ function Coverage({ standing }: { standing: Standing }) {
 }
 
 export function TopicStanding({ inSetup }: { /** The Continue card is on the page, so it is the next step. */ inSetup?: boolean }) {
-  // A topic in setup is still read under the built-in one, so its caller says so. The built-in topic itself has no status to read.
-  const builtin = isBuiltinTopic(useTopic());
-  const standing = useStanding(inSetup === true || !builtin);
+  const { standing, index } = useStanding();
   if (!standing) return null;
   return (
     <div className="standing">
       {!inSetup && <Header status={standing.status} />}
       {!inSetup && <NextStep status={standing.status} />}
       <Measures status={standing.status} />
-      <Evidence measures={standing.status.measures} />
+      <Evidence measures={standing.status.measures} index={index} />
       <Coverage standing={standing} />
     </div>
   );
