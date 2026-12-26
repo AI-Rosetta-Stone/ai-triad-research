@@ -25,6 +25,94 @@ function Invoke-TopicPackGit {
     }
 }
 
+function Get-TopicQuoteText {
+    # The source text a saved summary repeats: verbatim of every point and claim, and of the quotes folded into them.
+    param($Summary)
+    Set-StrictMode -Version Latest
+    $items = @()
+    if ($Summary.PSObject.Properties['pov_summaries'] -and $Summary.pov_summaries) {
+        $items += @($Summary.pov_summaries.PSObject.Properties | ForEach-Object { $_.Value } | Where-Object { $_ -and $_.PSObject.Properties['key_points'] } | ForEach-Object { $_.key_points })
+    }
+    if ($Summary.PSObject.Properties['factual_claims']) { $items += @($Summary.factual_claims) }
+    $items += @($items | Where-Object { $_ -and $_.PSObject.Properties['evidence_spans'] } | ForEach-Object { $_.evidence_spans })
+    foreach ($item in @($items | Where-Object { $_ -and $_.PSObject.Properties['verbatim'] })) {
+        foreach ($quote in @($item.verbatim)) { if ("$quote".Trim()) { "$quote" -replace "`r`n", "`n" } }
+    }
+}
+
+function Measure-TopicCopiedWord {
+    # Words of the document a summary repeats, each place counted once (Limit-CopiedText's rule: a sentence used twice
+    # costs once). A quote that is not in the document as written is counted in full.
+    param([Parameter(Mandatory)][AllowEmptyString()][string]$Text, [Parameter(Mandatory)][AllowEmptyCollection()][string[]]$Quotes)
+    Set-StrictMode -Version Latest
+    $ranges = [System.Collections.Generic.List[object]]::new()
+    $words = 0
+    foreach ($quote in @($Quotes | Select-Object -Unique)) {
+        $at = $Text.IndexOf($quote, [System.StringComparison]::Ordinal)
+        if ($at -lt 0) { $words += [regex]::Matches($quote, '\S+').Count }
+        else { $ranges.Add([pscustomobject]@{ Start = $at; End = $at + $quote.Length }) }
+    }
+    $start = -1; $end = -1
+    foreach ($range in @($ranges | Sort-Object Start)) {
+        if ($range.Start -gt $end) {
+            if ($end -ge 0) { $words += [regex]::Matches($Text.Substring($start, $end - $start), '\S+').Count }
+            $start = $range.Start; $end = $range.End
+        }
+        elseif ($range.End -gt $end) { $end = $range.End }
+    }
+    if ($end -ge 0) { $words += [regex]::Matches($Text.Substring($start, $end - $start), '\S+').Count }
+    $words
+}
+
+function Test-TopicSourceAddress {
+    param([AllowNull()]$Metadata)
+    Set-StrictMode -Version Latest
+    if ($null -eq $Metadata) { return $false }
+    foreach ($name in 'url', 'resolved_url') {
+        $uri = $null
+        if ($Metadata.PSObject.Properties[$name] -and [uri]::TryCreate("$($Metadata.$name)".Trim(), [System.UriKind]::Absolute, [ref]$uri) -and
+            $uri.Scheme -in 'http', 'https' -and $uri.Host) { return $true }
+    }
+    return $false
+}
+
+function Get-TopicQuotedSourceFinding {
+    # D-291 (t/3482): a published summary of a new topic quotes at most min(1,500 words, 20% of the source), with a link.
+    param([Parameter(Mandatory)][string]$PackRoot, [Parameter(Mandatory)][AllowEmptyCollection()][System.Collections.Generic.List[pscustomobject]]$Findings,
+          [double]$Share = 0.2, [int]$Cap = 1500)
+    Set-StrictMode -Version Latest
+    $summaries = Join-Path $PackRoot 'summaries'
+    if (-not (Test-Path -LiteralPath $summaries -PathType Container)) { return }
+    foreach ($file in @(Get-ChildItem -LiteralPath $summaries -Filter '*.json' -File | Sort-Object Name)) {
+        $id = $file.BaseName
+        $relative = "summaries/$($file.Name)"
+        try { $quotes = @(Get-TopicQuoteText -Summary (Get-Content -Raw -LiteralPath $file.FullName | ConvertFrom-Json)) }
+        catch {
+            Add-TopicPackFinding $Findings 'summary_unreadable' $relative "The summary of '$id' could not be read, so its quotes could not be checked: $($_.Exception.Message)"
+            continue
+        }
+        if ($quotes.Count -eq 0) { continue }
+        $document = Join-Path $PackRoot 'sources' $id
+        $metadata = $null
+        try { $metadata = Get-Content -Raw -LiteralPath (Join-Path $document 'metadata.json') -ErrorAction Stop | ConvertFrom-Json }
+        catch { Write-Verbose "Test-TopicPack: no readable record for '$id': $($_.Exception.Message)" }
+        if (-not (Test-TopicSourceAddress -Metadata $metadata)) {
+            Add-TopicPackFinding $Findings 'source_address_missing' $relative "The summary of '$id' quotes a source with no web address. Add its http(s) address as ""url"" in sources/$id/metadata.json, or leave the document out."
+        }
+        $snapshot = Join-Path $document 'snapshot.md'
+        if (-not (Test-Path -LiteralPath $snapshot -PathType Leaf)) {
+            Add-TopicPackFinding $Findings 'quote_limit_unverifiable' $relative "sources/$id/snapshot.md is missing, so the quoted words of '$id' cannot be counted against the limit. Restore it, or leave the document out."
+            continue
+        }
+        $text = [string](Get-Content -Raw -LiteralPath $snapshot) -replace "`r`n", "`n"
+        $limit = [Math]::Min($Cap, [int][Math]::Floor($Share * [regex]::Matches($text, '\S+').Count))
+        $words = Measure-TopicCopiedWord -Text $text -Quotes $quotes
+        if ($words -gt $limit) {
+            Add-TopicPackFinding $Findings 'quote_limit_exceeded' $relative "The summary of '$id' quotes $words words; the limit for this document is $limit (20% of it, at most 1,500). Summarize it again, or remove quotes."
+        }
+    }
+}
+
 function Get-TopicPackCompletionFinding {
     [CmdletBinding()]
     [OutputType([pscustomobject[]])]
@@ -85,6 +173,9 @@ function Get-TopicPackCompletionFinding {
     catch { return $findings.ToArray() }  # the shared checker already reports malformed JSON
     $manifestCheck = Test-RSTopicManifest -Manifest $manifest
     if (-not $manifestCheck.Ok) { return $findings.ToArray() }
+
+    # D-291 is about new topics; the AI topic's summaries stay as they are.
+    if ([string]$manifest['topic']['id'] -cne 'ai-policy') { Get-TopicQuotedSourceFinding -PackRoot $PackRoot -Findings $findings }
 
     $taxonomyRelative = if ($manifest['topic'].Contains('taxonomyDir') -and $manifest['topic']['taxonomyDir']) { [string]$manifest['topic']['taxonomyDir'] } else { 'taxonomy' }
     $taxonomyRoot = Join-Path $PackRoot $taxonomyRelative
