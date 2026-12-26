@@ -22,30 +22,40 @@ function Header({ status }: { status: Standing['status'] }) {
   if (!isBuiltinTopic(useTopic())) return null;
   return (
     <header className="standing-head">
-      <h1>{status.name} <span className="standing-tag">Built in</span></h1>
+      <h2>{status.name} <span className="standing-tag">Built in</span></h2>
       {status.issue && <p>{status.issue}</p>}
     </header>
   );
 }
 
-/** The one recommendation, in the command's own words. Its button comes with the screen it opens. */
+/** The one recommendation. Its button comes with the screen it opens. */
 function NextStep({ status }: { status: Standing['status'] }) {
   const next = status.nextAction;
   if (!next) return null;
+  const reason = nextReason(next.reason);
   return (
     <section className="standing-card standing-next" aria-labelledby="standing-next-title">
       <p className="standing-label">Next step</p>
       <h2 id="standing-next-title">{nextTitle(next)}</h2>
-      <p>{next.reason}</p>
+      {reason && <p>{reason}</p>}
     </section>
   );
 }
 
-/** PowerShell answers the stage as a number. Past setup, stage 6 is documents; a command's name is never a title. */
-function nextTitle({ stage }: { stage: unknown }): string {
+/** The title follows the command, then the stage (Design on #8841). PowerShell answers the stage as a number. */
+function nextTitle({ command, stage }: { command: string; stage: unknown }): string {
+  if (command === 'Approve-TaxonomyProposal') return 'Review what is waiting';
   const step = SETUP_STEPS.find(s => s.stage === String(stage));
   if (step) return `Step ${step.stage}: ${step.name}`;
-  return String(stage) === '6' ? 'Add documents' : 'Keep the topic up to date';
+  const later: Record<string, string> = { 6: 'Add documents', 7: 'Review the perspectives', 8: 'Debate the topic' };
+  return later[String(stage)] ?? 'Keep the topic up to date';
+}
+
+/** The command's reason as written, except "not approved yet", which the title already half says. */
+function nextReason(reason: string): string | null {
+  const stage = /^Continue stage (\d+): it is not approved yet\.$/.exec(reason)?.[1];
+  if (!stage) return reason;
+  return SETUP_STEPS.some(s => s.stage === stage) ? `Step ${stage} is not approved yet.` : null;
 }
 
 function Measure({ label, value, note }: { label: string; value: string; note: string }) {
@@ -106,7 +116,8 @@ function Coverage({ standing }: { standing: Standing }) {
   return (
     <section className="standing-card standing-grid" aria-labelledby="standing-grid-title">
       <h2 id="standing-grid-title">Documents by perspective and sub-topic</h2>
-      <div className="standing-grid-scroll">
+      {/* A scrolling box must be reachable by keyboard. */}
+      <div className="standing-grid-scroll" role="region" aria-label="Documents grid, scrolls sideways" tabIndex={0}>
         <table>
           <thead><tr><td />{subtopics.map(s => <th key={s} scope="col">{s === UNASSIGNED.id ? UNASSIGNED.label : label(standing.subtopics, s)}</th>)}</tr></thead>
           <tbody>
@@ -117,8 +128,9 @@ function Coverage({ standing }: { standing: Standing }) {
                   const cell = cells.find(c => c.camp === camp && c.subtopic === subtopic);
                   const documents = cell?.documents ?? 0;
                   return (
-                    <td key={subtopic} className={`standing-cell standing-cell-${depth(documents)}`} aria-label={`${depth(documents)}, ${counted(documents, 'document', 'documents')}`}>
+                    <td key={subtopic} className={`standing-cell standing-cell-${depth(documents)}`}>
                       <strong>{documents}</strong>
+                      <span className="standing-hidden"> {documents === 1 ? 'document' : 'documents'}, {depth(documents)}</span>
                       <span>{counted(cell?.sourcedNodes ?? 0, 'sourced', 'sourced')}</span>
                     </td>
                   );
@@ -133,8 +145,16 @@ function Coverage({ standing }: { standing: Standing }) {
 }
 
 export function TopicStanding({ inSetup }: { /** The Continue card is on the page, so it is the next step. */ inSetup?: boolean }) {
-  const { standing, index } = useStanding();
-  if (!standing) return null;
+  const { standing, index, reading } = useStanding();
+  // Said at once, and about as tall as what follows, so the page does not jump far when it arrives.
+  if (!standing) {
+    if (reading === 'absent') return null;
+    return (
+      <div className={`standing standing-waiting${inSetup ? ' standing-waiting-setup' : ''}`} role="status">
+        <p className="standing-muted">{reading === 'failed' ? "The topic's figures could not be read." : "Reading the topic's figures…"}</p>
+      </div>
+    );
+  }
   return (
     <div className="standing">
       {!inSetup && <Header status={standing.status} />}

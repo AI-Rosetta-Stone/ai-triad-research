@@ -42,7 +42,7 @@ describe('TopicStanding (t/3195)', () => {
   it('shows the next step in the command\'s words, the measures and the grid', async () => {
     render(<TopicStanding />);
     await screen.findByText('886 of 1,061');
-    expect(screen.queryByRole('heading', { level: 1 })).toBeNull(); // the page's own headline names the topic
+    expect(screen.queryByRole('heading', { name: /Energy policy/ })).toBeNull(); // the page's own headline names the topic
     expect(screen.getByText('No perspective has starting points yet.')).toBeTruthy();
     expect(screen.getByText('886 of 1,061')).toBeTruthy();
     expect(screen.getByText('83.5%')).toBeTruthy();
@@ -50,7 +50,8 @@ describe('TopicStanding (t/3195)', () => {
     expect(await screen.findByText(/Documents were summarised since/)).toBeTruthy();
     expect(screen.getByRole('rowheader', { name: 'Grower' })).toBeTruthy();
     expect(screen.getByRole('columnheader', { name: 'The grid' })).toBeTruthy();
-    expect(screen.getByRole('cell', { name: 'thin, 4 documents' })).toBeTruthy();
+    expect(screen.getAllByRole('cell').map(cell => cell.textContent)).toContain('4 documents, thin3 sourced');
+    expect(screen.getByRole('region', { name: /scrolls sideways/ }).tabIndex).toBe(0);
     fireEvent.click(screen.getByRole('button', { name: 'See the 175 nodes' }));
     expect(setActiveTab).toHaveBeenCalledWith('without-evidence');
   });
@@ -59,7 +60,7 @@ describe('TopicStanding (t/3195)', () => {
     render(<TopicStanding inSetup />);
     await screen.findByText('886 of 1,061');
     expect(screen.queryByText('Next step')).toBeNull();
-    expect(screen.queryByRole('heading', { level: 1 })).toBeNull();
+    expect(screen.queryByRole('heading', { name: /Energy policy/ })).toBeNull();
   });
 
   it('titles documents work, and says there is no budget', async () => {
@@ -75,7 +76,7 @@ describe('TopicStanding (t/3195)', () => {
   it('titles the AI topic, whose headline does not name it', async () => {
     open.id = 'ai';
     render(<TopicStanding />);
-    expect((await screen.findByRole('heading', { level: 1 })).textContent).toBe('Energy policy Built in');
+    expect((await screen.findByRole('heading', { level: 2, name: /Built in/ })).textContent).toBe('Energy policy Built in');
   });
 
   it('offers no list where source marks are off', async () => {
@@ -85,10 +86,22 @@ describe('TopicStanding (t/3195)', () => {
     expect(screen.queryByRole('button', { name: /^See the/ })).toBeNull();
   });
 
-  it('draws nothing where the status cannot be read', async () => {
+  it('says it is reading, then that it could not', async () => {
     bridge.runTopicCommand.mockResolvedValue({ status: 'Failed', error: { problem: 'No topic is open.' } });
-    const { container } = render(<TopicStanding />);
-    await waitFor(() => expect(bridge.runTopicCommand).toHaveBeenCalled());
-    expect(container.textContent).toBe('');
+    render(<TopicStanding />);
+    expect(screen.getByRole('status').textContent).toBe("Reading the topic's figures…");
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe("The topic's figures could not be read."));
+  });
+
+  it.each([
+    [{ command: 'Approve-StageDraft', stage: 4, reason: 'Continue stage 4: it is not approved yet.' }, 'Step 4: Starting points', 'Step 4 is not approved yet.'],
+    [{ command: 'Approve-TaxonomyProposal', stage: 6, reason: 'Three items wait.' }, 'Review what is waiting', 'Three items wait.'],
+    [{ command: 'Get-IngestionPriority', stage: 7, reason: 'Continue stage 7: it is not approved yet.' }, 'Review the perspectives', null],
+    [{ command: 'Show-TopicDebate', stage: 8, reason: 'No debate yet.' }, 'Debate the topic', 'No debate yet.'],
+  ])('words the next step %#', async (nextAction, title, reason) => {
+    bridge.runTopicCommand.mockImplementation(async ({ command }: { command: string }) => answer(command === 'Get-TopicStatus' ? { ...STATUS, nextAction } : []));
+    render(<TopicStanding />);
+    const heading = await screen.findByRole('heading', { level: 2, name: title });
+    expect(heading.nextElementSibling?.textContent ?? null).toBe(reason);
   });
 });

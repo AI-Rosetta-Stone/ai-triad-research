@@ -60,16 +60,20 @@ async function checkIndex(): Promise<IndexCheck> {
   return result.measures.indexCurrent ? 'current' : 'stale';
 }
 
-/** Null until the status is known, and for good where the commands cannot run (the hosted app). */
-export function useStanding(): { standing: Standing | null; index: IndexCheck } {
+/** `reading` until the status answers; `failed` when it cannot be read. The hosted app asks nothing: `absent`. */
+export type Reading = 'absent' | 'reading' | 'failed';
+
+export function useStanding(): { standing: Standing | null; index: IndexCheck; reading: Reading } {
   const [standing, setStanding] = useState<Standing | null>(null);
   const [index, setIndex] = useState<IndexCheck>('waiting');
+  const [reading, setReading] = useState<Reading>(import.meta.env.VITE_TARGET === 'web' ? 'absent' : 'reading');
   useEffect(() => {
     if (import.meta.env.VITE_TARGET === 'web') return;
     let live = true;
     void (async () => {
       const status = await run('Get-TopicStatus');
-      if (!live || !isStatus(status)) return;
+      if (!live) return;
+      if (!isStatus(status)) { setReading('failed'); return; } // run() has recorded why
       const [cells, labels] = await Promise.all([run('Get-TopicCoverage'), names()]);
       if (!live) return;
       setStanding({ status, cells: readCells(cells), ...labels });
@@ -78,5 +82,5 @@ export function useStanding(): { standing: Standing | null; index: IndexCheck } 
     })();
     return () => { live = false; };
   }, []);
-  return { standing, index };
+  return { standing, index, reading };
 }
