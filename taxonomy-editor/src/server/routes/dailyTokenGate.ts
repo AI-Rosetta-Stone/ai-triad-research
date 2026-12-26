@@ -146,7 +146,7 @@ export async function settleDailyTokens(hold: TokenHold | null, usage: { inputTo
  *  cannot be made (store down, or the caller is already over the allowance) is logged and dropped, never thrown. */
 export async function bookDailyTokens(limitKey: string, limit: number, usage: { inputTokens: number; outputTokens: number }, poolFunded: boolean): Promise<void> {
   try {
-    const r = await getDailyTokenBudget().reserve(limitKey, limit, { promptBytes: 0, outputCapTokens: 0, poolFunded });
+    const r = await getDailyTokenBudget().reserve(limitKey, limit, { promptBytes: 0, outputCapTokens: 0, poolFunded, afterTheFact: true });
     if (!r.ok) {
       log.server.warn({ component: 'daily-token-gate', reason: r.reason }, 'Daily token booking skipped: the allowance could not take it (t/746)');
       return;
