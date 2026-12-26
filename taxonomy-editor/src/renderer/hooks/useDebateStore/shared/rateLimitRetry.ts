@@ -5,6 +5,7 @@
 // short retry_after (1-9 s in the PI's dump). The turn pipeline used to fail the turn; it now waits and retries a
 // short one. Longer waits, daily-token limits, a third 429 in a row and a cancel fail as before.
 
+import { trackDebateCall } from './debateCall';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { makeCancellationError } from '../../../bridge/cancellation';
 import { api } from '@bridge';
@@ -76,10 +77,10 @@ const noop = (): void => { /* no visible state for background calls */ };
 
 /** `api.generateText` with the short-429 retry. `label` names the call in the WARN. */
 export function debateGenerateText(label: string, ...args: Parameters<typeof api.generateText>): ReturnType<typeof api.generateText> {
-  return withShort429Retry(() => api.generateText(...args), { label, onRetrying: noop, signal: getDebateAbortSignal() });
+  return withShort429Retry(() => trackDebateCall(args[1], () => api.generateText(...args)), { label, onRetrying: noop, signal: getDebateAbortSignal() });
 }
 
 /** `api.generateTextWithSearch` with the short-429 retry. */
 export function debateGenerateTextWithSearch(label: string, ...args: Parameters<typeof api.generateTextWithSearch>): ReturnType<typeof api.generateTextWithSearch> {
-  return withShort429Retry(() => api.generateTextWithSearch(...args), { label, onRetrying: noop, signal: getDebateAbortSignal() });
+  return withShort429Retry(() => trackDebateCall(args[1], () => api.generateTextWithSearch(...args)), { label, onRetrying: noop, signal: getDebateAbortSignal() });
 }

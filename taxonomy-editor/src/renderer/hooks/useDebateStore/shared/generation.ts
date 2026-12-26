@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { trackDebateCall } from './debateCall';
 import type { DebateSession, TurnValidation, TaxonomySuggestion } from '../../../types/debate';
 import { useDebateStore } from '../store';
 import { api } from '@bridge';
@@ -77,7 +78,7 @@ export async function generateTextWithProgress(
     // activity line saying so; each attempt reads the live abort signal, as before.
     const result = await withShort429Retry(() => {
       set({ debateActivity: activity });
-      return api.generateText(prompt, model, timeoutMs, undefined, { signal: _abortController?.signal, purpose: activity, ...(maxTokens ? { maxTokens } : {}) });
+      return trackDebateCall(model, () => api.generateText(prompt, model, timeoutMs, undefined, { signal: _abortController?.signal, purpose: activity, ...(maxTokens ? { maxTokens } : {}) }));
     }, { label: activity, onRetrying: (message) => set({ debateActivity: message }), signal: _abortController?.signal });
     return result;
   } catch (err) {
@@ -269,7 +270,7 @@ export function makeStageGenerate(
       // t/916: short 429s are waited out and retried (max 2) with a visible retrying state; see rateLimitRetry.ts.
       const result = await withShort429Retry(() => {
         set({ debateActivity: label });
-        return api.generateText(prompt, callModel || model, options.timeoutMs, options.temperature, { signal: _abortController?.signal, purpose: label, maxTokens: options.maxTokens, ...stageJsonMode(callModel || model) });
+        return trackDebateCall(callModel || model, () => api.generateText(prompt, callModel || model, options.timeoutMs, options.temperature, { signal: _abortController?.signal, purpose: label, maxTokens: options.maxTokens, ...stageJsonMode(callModel || model) }));
       }, { label, onRetrying: (message) => set({ debateActivity: message }), signal: _abortController?.signal });
       // t/3525: the live app's stage pipeline (this function) never routes through
       // lib/debate/aiAdapter.ts's equivalent check — mirror it here so a truncated/blocked
