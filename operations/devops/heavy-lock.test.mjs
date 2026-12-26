@@ -11,7 +11,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
   acquire, release, status, classify, clearStale, withHeavyLock, backoffMs, defaultProcInfo, parseCli, cli, readOwner, cleanCommandText, defaultCommandText, COMMAND_TEXT_MAX, DEFAULT_WAIT_MS,
-  HeavyLockError, OWNERLESS_GRACE_MS, DEFAULT_LOCK_DIR,
+  HeavyLockError, OWNERLESS_GRACE_MS, DEFAULT_LOCK_DIR, resolveCommand,
 } from './heavy-lock.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -544,4 +544,40 @@ test('t/2119 defaultCommandText: U+001F and U+009F (the last control of each ran
   assert.equal(defaultCommandText(['a~b']), 'a~b', 'U+007E (~) is a printable character');
   assert.equal(defaultCommandText(['a b']), 'a b', 'U+00A0 (no-break space) is not a control character');
   assert.equal(defaultCommandText(['a b']), 'a b', 'U+0020 is kept');
+});
+
+test('t/3444: on Windows a bare npm, npx or pnpm runs its JavaScript entry point with node, from the first shim on PATH', () => {
+  const have = new Set(['C:\\n\\npm.cmd', 'C:\\n\\npx.cmd', 'C:\\n\\node_modules\\npm\\bin\\npm-cli.js', 'C:\\n\\node_modules\\npm\\bin\\npx-cli.js', 'C:\\p\\pnpm.cmd', 'C:\\p\\node_modules\\pnpm\\bin\\pnpm.cjs']);
+  const o = { platform: 'win32', env: { PATH: 'C:\\none;"C:\\n";C:\\p' }, execPath: 'NODE', exists: (f) => have.has(f) };
+  assert.deepEqual(resolveCommand('npx', ['tsc', '-p', 'a b'], o), { exe: 'NODE', args: ['C:\\n\\node_modules\\npm\\bin\\npx-cli.js', 'tsc', '-p', 'a b'] });
+  assert.equal(resolveCommand('NPM.cmd', [], o).args[0], 'C:\\n\\node_modules\\npm\\bin\\npm-cli.js');
+  assert.equal(resolveCommand('pnpm', [], o).args[0], 'C:\\p\\node_modules\\pnpm\\bin\\pnpm.cjs');
+});
+
+test('t/3444: other commands, paths and other platforms are spawned as given; an unfindable shim is null', () => {
+  const o = { platform: 'win32', env: { PATH: 'C:\\n' }, execPath: 'NODE', exists: () => false };
+  assert.deepEqual(resolveCommand('node', ['x'], o), { exe: 'node', args: ['x'] });
+  assert.equal(resolveCommand('C:\\n\\npx.cmd', [], o).exe, 'C:\\n\\npx.cmd');
+  assert.equal(resolveCommand('npx', [], { ...o, platform: 'linux' }).exe, 'npx');
+  assert.equal(resolveCommand('npx', [], o), null);
+});
+
+test('t/3444: an unfindable shim refuses before the lock is taken and says nothing ran', async () => {
+  const said = [];
+  const dir = path.join(os.tmpdir(), `hl-3444-${process.pid}-${Date.now()}`);
+  const prev = process.env.HEAVY_LOCK_DIR;
+  process.env.HEAVY_LOCK_DIR = dir;
+  try {
+    assert.equal(await cli(['run', '--', 'npx', 'tsc'], { err: (m) => said.push(m), deps: { resolveCommand: () => null } }), 2);
+  } finally {
+    if (prev === undefined) delete process.env.HEAVY_LOCK_DIR; else process.env.HEAVY_LOCK_DIR = prev;
+  }
+  assert.match(said.join('\n'), /NOTHING RAN/);
+  assert.equal(fs.existsSync(dir), false);
+});
+
+test('t/3444: npx really starts through the lock on this machine', { skip: process.platform !== 'win32' }, () => {
+  const r = resolveCommand('npx', ['--version']);
+  assert.ok(r, 'npx entry point found');
+  assert.match(spawnSync(r.exe, r.args, { encoding: 'utf8' }).stdout, /^\d+\./);
 });
