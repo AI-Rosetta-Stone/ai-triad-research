@@ -9,7 +9,9 @@ import { DEFAULT_TEMPERATURE } from '../defaults.js';
 import { normalizeStopReason } from './stopReason.js';
 import { getGlobalRecorder } from '../../flight-recorder/index.js';
 import { OLLAMA_DEFAULT_BASE_URL, normalizeOllamaBaseUrl } from '../ollamaUrl.js';
-import { getDynamicModels } from '../registry.js';
+import { getDynamicModels, type DynamicModelEntry } from '../registry.js';
+import { generateViaOllamaChat, resetOllamaWindowMemo } from './ollamaChat.js';
+import { PROMPT_TOO_LONG, REFUSED_THINKING, cannotThink, refuseRuntimeLimit, refuseThinkingOnly, refuseTooLong, rememberCannotThink, warnOllama } from './ollamaShared.js';
 
 export { OLLAMA_DEFAULT_BASE_URL, normalizeOllamaBaseUrl };
 /** Alias of OLLAMA_DEFAULT_BASE_URL, kept for existing importers. */
@@ -20,8 +22,11 @@ const DEFAULT_MAX_TOKENS = 8192;
  *  is raised to this too (t/3423). Matches the brief budget registry thinking models get (t/4117). */
 export const OLLAMA_THINKING_MIN_MAX_TOKENS = 32_000;
 
-function maxTokensFor(apiModelId: string, opts: GenerateOptions): number {
-  const found = getDynamicModels('ollama', opts.baseUrl ?? OLLAMA_DEFAULT_BASE_URL).find((m) => m.apiModelId === apiModelId);
+function discovered(apiModelId: string, opts: GenerateOptions): DynamicModelEntry | undefined {
+  return getDynamicModels('ollama', opts.baseUrl ?? OLLAMA_DEFAULT_BASE_URL).find((m) => m.apiModelId === apiModelId);
+}
+
+function maxTokensFor(found: DynamicModelEntry | undefined, opts: GenerateOptions): number {
   if (found?.thinks_by_default) return Math.max(opts.maxTokens ?? 0, OLLAMA_THINKING_MIN_MAX_TOKENS);
   return opts.maxTokens ?? DEFAULT_MAX_TOKENS;
 }
@@ -43,9 +48,11 @@ function warnCutOff(apiModelId: string, maxTokens: number, usage: ProviderResult
 export const OLLAMA_REASONING_EFFORT = 'low';
 export const OLLAMA_FORMAT_REASONING_EFFORT = 'none';
 
-/** `server|model` pairs that refused `reasoning_effort`, so later calls leave it off. In memory, per process. */
-const cannotThink = new Set<string>();
-export function resetOllamaThinkingMemo(): void { cannotThink.clear(); }
+/** Servers without `/api/chat`, which get the `/v1` path. In memory, per process. */
+const withoutChatApi = new Set<string>();
+
+/** Test hook: forgets which models can't think, which windows were used and which servers lack `/api/chat`. */
+export function resetOllamaThinkingMemo(): void { cannotThink.clear(); withoutChatApi.clear(); resetOllamaWindowMemo(); }
 
 /** The JSON shape the answer must take. `/v1/chat/completions` reads `response_format`; it ignores `format` (t/3431). */
 function responseFormatFor(opts: GenerateOptions): Record<string, unknown> {
@@ -62,32 +69,18 @@ async function postChat(fetchFn: FetchFn, base: string, reqBody: Record<string, 
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
     signal: makeFetchSignal(timeoutMs, signal),
-  }, 120_000, 'Reading Ollama response');
+  }, 120_000, 'Reading Ollama response').catch((error: unknown) => {
+    refuseRuntimeLimit(error);
+    throw error;
+  });
 
   const key = `${base}|${reqBody.model}`;
   if (cannotThink.has(key)) return post(reqBody);
   const effort = 'response_format' in reqBody ? OLLAMA_FORMAT_REASONING_EFFORT : OLLAMA_REASONING_EFFORT;
   const first = await post({ ...reqBody, reasoning_effort: effort });
-  if (first.response.status !== 400 || !/does not support thinking/i.test(first.bodyText)) return first;
-  cannotThink.add(key);
-  getGlobalRecorder()?.record({
-    type: 'system.error',
-    component: 'ai-client',
-    level: 'warn',
-    message: `generateViaOllama: ${reqBody.model} does not support thinking; sending without reasoning_effort, now and for the rest of this process`,
-    data: { model: reqBody.model },
-  });
+  if (first.response.status !== 400 || !REFUSED_THINKING.test(first.bodyText)) return first;
+  rememberCannotThink(key, reqBody.model);
   return post(reqBody);
-}
-
-/** An answer that is all reasoning: the output allowance ran out before the model started to answer. */
-function refuseThinkingOnly(apiModelId: string, maxTokens: number, completionTokens: number | undefined, reasoning: string): never {
-  throw new ActionableError({
-    goal: 'Generate text via Ollama',
-    problem: `${apiModelId} exhausted its token budget on reasoning (finish_reason: "length", max_tokens: ${maxTokens}, completion_tokens: ${completionTokens ?? 'unknown'}), producing 0 output chars. Reasoning preview: ${reasoning.slice(0, 150)}`,
-    location: 'ai-client.generateViaOllama',
-    nextSteps: ['Raise the server context window (OLLAMA_CONTEXT_LENGTH) if completion_tokens is well under max_tokens', 'Use a model that reasons less, or one without thinking', 'Retry the request'],
-  });
 }
 
 let fallbackWarned = false;
@@ -130,19 +123,6 @@ interface OllamaJson {
   usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number };
 }
 
-/** Ollama refuses, rather than cuts, a prompt that doesn't fit the window the server runs the model with (t/3432). */
-function refuseTooLong(bodyText: string): never {
-  throw new ActionableError({
-    goal: 'Generate text via Ollama',
-    problem: `The prompt is too long for the context window this Ollama server is using. Server reply: ${bodyText.slice(0, 300)}`,
-    location: 'ai-client.generateViaOllama',
-    nextSteps: [
-      'On the Ollama server set the environment variable OLLAMA_CONTEXT_LENGTH to 32768 or more, then restart Ollama',
-      'Or choose another model',
-    ],
-  });
-}
-
 /** The parsed reply. THROWS on an error status, a body that isn't JSON, or one with no choices. */
 function readReply(status: number, ok: boolean, bodyText: string): OllamaJson & { choices: NonNullable<OllamaJson['choices']> } {
   if (status === 503 || status === 500) {
@@ -157,7 +137,12 @@ function readReply(status: number, ok: boolean, bodyText: string): OllamaJson & 
       ],
     });
   }
-  if (status === 400 && /prompt is longer than the context length/i.test(bodyText)) refuseTooLong(bodyText);
+  if (status === 400 && PROMPT_TOO_LONG.test(bodyText)) {
+    refuseTooLong(`Server reply: ${bodyText}`, [
+      'On the Ollama server, set OLLAMA_CONTEXT_LENGTH to 32768 or more, then restart Ollama',
+      'Or choose another model',
+    ]);
+  }
   if (!ok) {
     throw new ActionableError({
       goal: 'Generate text via Ollama',
@@ -193,20 +178,15 @@ function readReply(status: number, ok: boolean, bodyText: string): OllamaJson & 
   return { ...json, choices: json.choices };
 }
 
-export async function generateViaOllama(
+/** The `/v1` path, for a server without `/api/chat`: it takes no context window and returns the answer in one piece. */
+async function generateViaOpenAiPath(
   fetchFn: FetchFn,
-  prompt: string,
+  base: string,
   apiModelId: string,
-  _apiKey: string, // unused — Ollama is local, no auth needed
+  messages: { role: string; content: string }[],
+  maxTokens: number,
   opts: GenerateOptions,
 ): Promise<ProviderResult> {
-  const timeoutMs = opts.timeoutMs!;
-
-  const messages: { role: string; content: string }[] = [];
-  if (opts.systemMessage) messages.push({ role: 'system', content: opts.systemMessage });
-  messages.push({ role: 'user', content: prompt });
-
-  const maxTokens = maxTokensFor(apiModelId, opts);
   const reqBody = {
     model: apiModelId,
     messages,
@@ -215,7 +195,7 @@ export async function generateViaOllama(
     ...responseFormatFor(opts),
   };
 
-  const { response, bodyText, diagnostics } = await postChat(fetchFn, ollamaBaseFor(opts), reqBody, timeoutMs, opts.signal);
+  const { response, bodyText, diagnostics } = await postChat(fetchFn, base, reqBody, opts.timeoutMs!, opts.signal);
 
   const json = readReply(response.status, response.ok, bodyText);
   const text = json.choices[0].message.content;
@@ -230,4 +210,35 @@ export async function generateViaOllama(
   const reasoning = json.choices[0].message.reasoning ?? json.choices[0].message.reasoning_content;
   if (!text && rawStopReason === 'length' && reasoning) refuseThinkingOnly(apiModelId, maxTokens, usage?.completionTokens, reasoning);
   return { text, usage, rawResponsePreview: text ? undefined : bodyText.slice(0, 200), stopReason: normalizeStopReason(rawStopReason), rawStopReason, diagnostics, providerReportedModel: json.model };
+}
+
+export async function generateViaOllama(
+  fetchFn: FetchFn,
+  prompt: string,
+  apiModelId: string,
+  _apiKey: string, // unused — Ollama is local, no auth needed
+  opts: GenerateOptions,
+): Promise<ProviderResult> {
+  const messages: { role: string; content: string }[] = [];
+  if (opts.systemMessage) messages.push({ role: 'system', content: opts.systemMessage });
+  messages.push({ role: 'user', content: prompt });
+
+  const found = discovered(apiModelId, opts);
+  const maxTokens = maxTokensFor(found, opts);
+  const base = ollamaBaseFor(opts);
+  if (!withoutChatApi.has(base)) {
+    const result = await generateViaOllamaChat(fetchFn, {
+      base,
+      model: apiModelId,
+      messages,
+      temperature: opts.temperature ?? DEFAULT_TEMPERATURE,
+      maxTokens,
+      thinks: found?.thinks_by_default === true,
+      ...(found?.maxContextWindow !== undefined ? { modelMaxWindow: found.maxContextWindow } : {}),
+    }, opts);
+    if (result) return result;
+    withoutChatApi.add(base);
+    warnOllama(`generateViaOllama: ${base} has no /api/chat; using /v1/chat/completions, which cannot set the context window, now and for the rest of this process`, { base });
+  }
+  return generateViaOpenAiPath(fetchFn, base, apiModelId, messages, maxTokens, opts);
 }

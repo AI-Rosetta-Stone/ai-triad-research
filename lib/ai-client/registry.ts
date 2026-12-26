@@ -79,6 +79,8 @@ export interface DynamicModelEntry {
   label: string;
   supportsTools: false;
   contextWindow: number;
+  /** The model's own maximum window. Absent when the server did not report one, unlike `contextWindow`. */
+  maxContextWindow?: number;
   /** Timeout floor: inference speed depends on the user's hardware, so no overlay model gets less than this. */
   minTimeoutMs: number;
   /** The server says the model reasons before it answers, so its output allowance must cover both (t/3423). */
@@ -118,6 +120,7 @@ export function registerDynamicModels(
     supportsTools: false,
     minTimeoutMs: m.thinking ? DYNAMIC_THINKING_MODEL_MIN_TIMEOUT_MS : DYNAMIC_MODEL_MIN_TIMEOUT_MS,
     contextWindow: m.num_ctx !== undefined && m.num_ctx > 0 ? m.num_ctx : DYNAMIC_MODEL_DEFAULT_CONTEXT_WINDOW,
+    ...(m.num_ctx !== undefined && m.num_ctx > 0 ? { maxContextWindow: m.num_ctx } : {}),
     ...(m.thinking ? { thinks_by_default: true } : {}),
   }));
   for (const e of entries) dynamicModels.set(e.id, e);

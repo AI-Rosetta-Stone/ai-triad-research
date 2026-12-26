@@ -23,7 +23,10 @@ import { generateViaXai } from './xai.js';
 type Gen = (fetchFn: FetchFn, prompt: string, model: string, key: string, opts: { timeoutMs: number }) => Promise<ProviderResult>;
 
 function jsonFetch(body: unknown): FetchFn {
-  return async () => ({ ok: true, status: 200, text: async () => JSON.stringify(body), body: null } as unknown as Response);
+  // The ollama rows exercise the /v1 path, so this server has no /api/chat; that path is in ollamaChat.test.ts.
+  return async (url) => /\/api\/(chat|ps)$/.test(String(url))
+    ? new Response('404 page not found', { status: 404 })
+    : ({ ok: true, status: 200, text: async () => JSON.stringify(body), body: null } as unknown as Response);
 }
 
 // Chat-completions body: choices[0].message.content + finish_reason.

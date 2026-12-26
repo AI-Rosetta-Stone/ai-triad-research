@@ -1,7 +1,8 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-// t/3431: what is sent to Ollama's /v1/chat/completions, and what a refusal or a thinking-only answer does.
+// t/3431: what is sent to /v1/chat/completions, the path for a server without /api/chat, and what a refusal or a
+// thinking-only answer does there. The /api/chat path is in ollamaChat.test.ts.
 
 import { describe, it, expect, beforeEach } from 'vitest';
 import { ActionableError } from '../../debate/errors.js';
@@ -13,7 +14,8 @@ const answer: Reply = { body: { choices: [{ message: { content: 'ok' }, finish_r
 const cannotThink: Reply = { status: 400, body: { error: { message: '"qwen2.5-coder" does not support thinking' } } };
 
 let sent: Record<string, unknown>[] = [];
-const server = (...replies: Reply[]): FetchFn => (async (_url: string, init: { body: string }) => {
+const server = (...replies: Reply[]): FetchFn => (async (url: string, init: { body: string }) => {
+  if (!url.endsWith('/v1/chat/completions')) return new Response('404 page not found', { status: 404 });
   sent.push(JSON.parse(init.body) as Record<string, unknown>);
   const r = replies[Math.min(sent.length, replies.length) - 1];
   return new Response(JSON.stringify(r.body), { status: r.status ?? 200 });

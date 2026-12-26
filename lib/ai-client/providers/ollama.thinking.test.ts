@@ -14,11 +14,12 @@ const CAPABILITIES: Record<string, string[]> = { 'reasoner:latest': ['completion
 
 let sent: number[] = [];
 const server: FetchFn = (async (url: string, init?: { body?: string }) => {
-  const body = init?.body ? JSON.parse(init.body) as { model: string; max_tokens: number } : undefined;
+  const body = init?.body ? JSON.parse(init.body) as { model: string; options: { num_predict: number } } : undefined;
   if (url.endsWith('/api/tags')) return new Response(JSON.stringify({ models: Object.keys(CAPABILITIES).map((name) => ({ name })) }));
   if (url.endsWith('/api/show')) return new Response(JSON.stringify({ capabilities: CAPABILITIES[body!.model] }));
-  sent.push(body!.max_tokens);
-  return new Response(JSON.stringify({ choices: [{ message: { content: 'ok' }, finish_reason: 'stop' }] }));
+  if (url.endsWith('/api/ps')) return new Response(JSON.stringify({ models: [] }));
+  sent.push(body!.options.num_predict);
+  return new Response(JSON.stringify({ message: { content: 'ok' }, done: true, done_reason: 'stop' }));
 }) as unknown as FetchFn;
 
 const budgetFor = async (model: string, maxTokens?: number): Promise<number> => {

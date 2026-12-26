@@ -45,10 +45,14 @@ vi.mock('../modelConfigCache.js', () => ({
 import { generateText, generateChatStream } from '../embeddings.js';
 import { resetOllamaFallbackWarning } from '../../../../lib/ai-client/providers/ollama.js';
 
+// The /api/chat reply (t/3432): one JSON line. The /api/ps read before it gets the same body, which lists no models.
 function ollamaOk(): Response {
-  return new Response(JSON.stringify({ model: 'llama3:8b', choices: [{ message: { content: 'hi' }, finish_reason: 'stop' }], usage: { prompt_tokens: 1, completion_tokens: 1 } }), { status: 200, headers: { 'content-type': 'application/json' } });
+  return new Response(JSON.stringify({ model: 'llama3:8b', message: { content: 'hi' }, done: true, done_reason: 'stop', prompt_eval_count: 1, eval_count: 1 }), { status: 200, headers: { 'content-type': 'application/x-ndjson' } });
 }
-const requestedUrls = (): string[] => h.fetchMock.mock.calls.map(c => String(c[0]));
+const allUrls = (): string[] => h.fetchMock.mock.calls.map(c => String(c[0]));
+const requestedUrls = (): string[] => allUrls().filter(u => !u.endsWith('/api/ps'));
+/** Where the loaded-window reads went: they must reach the same server as the request (t/1513). */
+const psUrls = (): string[] => allUrls().filter(u => u.endsWith('/api/ps'));
 const savePrefs = (prefs: object): void => fs.writeFileSync(path.join(h.userData, 'preferences.json'), JSON.stringify(prefs));
 
 beforeAll(() => { h.userData = fs.mkdtempSync(path.join(os.tmpdir(), 'ollama-url-')); });
@@ -65,40 +69,44 @@ describe('a registry Ollama model reaches the saved server (t/1513)', () => {
   it('generateText posts to the saved ollamaBaseUrl', async () => {
     savePrefs({ viewMode: 'simple', ollamaBaseUrl: 'http://remote:11434' });
     await generateText('hello', 'ollama-test');
-    expect(requestedUrls()).toEqual(['http://remote:11434/v1/chat/completions']);
+    expect(requestedUrls()).toEqual(['http://remote:11434/api/chat']);
+    expect(psUrls()).toEqual(['http://remote:11434/api/ps']);
     expect(h.records.some(r => r.level === 'warn' && /falling back to/.test(r.message ?? ''))).toBe(false);
   });
 
   it('generateChatStream posts to the saved ollamaBaseUrl', async () => {
     savePrefs({ viewMode: 'simple', ollamaBaseUrl: 'http://remote:11434' });
     await generateChatStream('system', [{ role: 'user', content: 'hi' }], vi.fn(), 'ollama-test');
-    expect(requestedUrls()).toEqual(['http://remote:11434/v1/chat/completions']);
+    expect(requestedUrls()).toEqual(['http://remote:11434/api/chat']);
+    expect(psUrls()).toEqual(['http://remote:11434/api/ps']);
   });
 
   it('with no saved URL the request goes to the default server and the provider logs its fallback WARN', async () => {
     await generateText('hello', 'ollama-test');
-    expect(requestedUrls()).toEqual(['http://localhost:11434/v1/chat/completions']);
+    expect(requestedUrls()).toEqual(['http://localhost:11434/api/chat']);
+    expect(psUrls()).toEqual(['http://localhost:11434/api/ps']);
     expect(h.records.some(r => r.level === 'warn' && /falling back to http:\/\/localhost:11434/.test(r.message ?? ''))).toBe(true);
   });
 
   it('WARNs once per process: two default-localhost calls record one fallback WARN', async () => {
     await generateText('hello', 'ollama-test');
     await generateText('again', 'ollama-test');
-    expect(requestedUrls()).toEqual(['http://localhost:11434/v1/chat/completions', 'http://localhost:11434/v1/chat/completions']);
+    expect(requestedUrls()).toEqual(['http://localhost:11434/api/chat', 'http://localhost:11434/api/chat']);
+    expect(psUrls()).toEqual(['http://localhost:11434/api/ps', 'http://localhost:11434/api/ps']);
     expect(h.records.filter(r => r.level === 'warn' && /falling back to/.test(r.message ?? ''))).toHaveLength(1);
   });
 });
 
 describe('a JSON request reaches an Ollama model (t/3434)', () => {
-  const sentBody = (): Record<string, unknown> => JSON.parse(String((h.fetchMock.mock.calls[0][1] as RequestInit).body)) as Record<string, unknown>;
+  const sentBody = (): Record<string, unknown> => JSON.parse(String((h.fetchMock.mock.calls.find(c => String(c[0]).endsWith('/api/chat'))![1] as RequestInit).body)) as Record<string, unknown>;
 
   it('jsonMode asks Ollama for JSON', async () => {
     await generateText('hello', 'ollama-test', undefined, { jsonMode: true });
-    expect(sentBody().response_format).toEqual({ type: 'json_object' });
+    expect(sentBody().format).toBe('json');
   });
 
   it('without jsonMode the request asks for no format', async () => {
     await generateText('hello', 'ollama-test');
-    expect(sentBody()).not.toHaveProperty('response_format');
+    expect(sentBody()).not.toHaveProperty('format');
   });
 });
