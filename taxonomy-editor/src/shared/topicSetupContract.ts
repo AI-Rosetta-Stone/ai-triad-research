@@ -113,6 +113,32 @@ export type TopicCampsRead =
   | { state: 'absent' }
   | { state: 'invalid'; problem: string };
 
+/** t/3475: one drafted idea, as its file holds it. `index` is its place in the file, which `Approve-TaxonomyProposal` takes. */
+export interface TopicSeedProposal {
+  index: number;
+  /** A camp's key, or `situations`. */
+  pov: string; category?: string; suggested_id: string; label: string; description: string; rationale?: string;
+  /** Absent or `pending` until a command applies or rejects it. */
+  status?: string;
+  [field: string]: unknown;
+}
+export type TopicSeedsRead =
+  | { state: 'ok'; files: { file: string; generatedAt?: string; proposals: TopicSeedProposal[] }[] }
+  | { state: 'absent' }
+  | { state: 'invalid'; problem: string };
+
+/** t/3475: each camp's voice file as written; `persona` is null until the camp has one. */
+export type TopicVoicesRead =
+  | { state: 'ok'; voices: { camp: string; persona: Record<string, unknown> | null }[] }
+  | { state: 'absent' }
+  | { state: 'invalid'; problem: string };
+
+/** t/3475: the newest debate `Test-CampPersona` wrote in the topic. */
+export type TopicTestDebateRead =
+  | { state: 'ok'; file: string; transcript: { speaker: string; type: string; content: string }[] }
+  | { state: 'absent' }
+  | { state: 'invalid'; problem: string };
+
 /** `Get-TopicStatus`'s object, in a result's `result`. */
 export interface TopicStatus {
   state: 'InSetup' | 'Ready';

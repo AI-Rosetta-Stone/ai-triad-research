@@ -71,6 +71,9 @@ export function registerTopicSetupHandlers(runner?: Promise<TopicSetupRunner>, o
   trustedHandle('topic-setup-read-scope', async () => (await chosen).readScope()); // t/3332
   trustedHandle('topic-setup-read-subtopics', async () => (await chosen).readSubtopics()); // t/3332
   trustedHandle('topic-setup-read-camps', async () => (await chosen).readCamps()); // t/3341
+  trustedHandle('topic-setup-read-seeds', async () => (await chosen).readSeeds()); // t/3475
+  trustedHandle('topic-setup-read-voices', async () => (await chosen).readVoices()); // t/3475
+  trustedHandle('topic-setup-read-test-debate', async () => (await chosen).readTestDebate()); // t/3475
   trustedHandle('topic-setup-powershell-present', () => findPwsh() !== null); // t/3456
   return chosen;
 }
