@@ -5,8 +5,13 @@
 // stage's whole draft, so the stored suggestion is sent back with it.
 // t/3194: every step also saves shortly after each edit and when the screen goes away, so the left rail or a closed window does not
 // drop what was decided (new-topic-flow.md 3.2).
+// t/3497: a command that runs meanwhile writes the stage's record too. A save that waited for it reads the flow again first, so it
+// carries the run's new suggestion and new time; one that still fails after its screen has gone is said on the next setup screen.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { getGlobalRecorder } from '@lib/flight-recorder/index';
+import { clearLostSave, reportLostSave } from './lostSaves';
+import { readSetupFlow } from './readSetupFlow';
 import type { SetupFlow, StageId } from './setupTypes';
 import { topicIsWriting, useTopicStep, useTopicWriting, whenTopicIdle } from './useTopicStep';
 
@@ -15,6 +20,36 @@ export const AUTOSAVE_MS = 1_000;
 /** What was typed into this stage and not approved, if anything. Approving removes the draft, so one found on an approved stage was typed since. */
 export function typedDraft<T>(flow: SetupFlow | null, stage: StageId): T | undefined {
   return (flow?.stages[stage]?.draft as { typed?: T } | undefined)?.typed;
+}
+
+/** Waits until no other command runs. When one ran, also reads what it left for this stage; null if that can't be read. */
+async function settled(stage: StageId) {
+  let record: SetupFlow['stages'][StageId] | undefined;
+  let waited = false;
+  while (topicIsWriting()) {
+    waited = true;
+    await whenTopicIdle();
+    const { flow } = await readSetupFlow();
+    if (!flow) return null;
+    record = flow.stages[stage];
+  }
+  return { waited, record };
+}
+
+/** What the next save sends: from the screen's own flow and time, or from what the run it waited for left behind. */
+function draftParams(stage: StageId, typed: unknown, after: { waited: boolean; record: SetupFlow['stages'][StageId] | undefined }, shown: SetupFlow | null, stamp: string) {
+  const record = after.waited ? after.record : shown?.stages[stage];
+  return {
+    Stage: Number(stage),
+    Draft: { ...record?.draft, schemaVersion: 1, typed },
+    DraftUpdatedAt: after.waited ? record?.draftUpdatedAt ?? '' : stamp,
+  };
+}
+
+/** Nobody is left to see this failure on the screen that had it. */
+function sayLost(stage: StageId) {
+  reportLostSave(stage);
+  getGlobalRecorder()?.record({ type: 'system.error', component: 'topic-setup', level: 'error', message: `Step ${stage}'s draft was not saved after its screen closed` });
 }
 
 export function useStepDraft(flow: SetupFlow | null, stage: StageId, typed: unknown, changed: boolean, onStored: () => void) {
@@ -29,6 +64,9 @@ export function useStepDraft(flow: SetupFlow | null, stage: StageId, typed: unkn
   latest.current = { flow, typed, text, changed };
   const abandoned = useRef(false);
   const sent = useRef<string | null>(null);
+  const gone = useRef(false);
+  const stored = useRef(onStored);
+  stored.current = onStored;
   const queue = useRef<Promise<boolean>>(Promise.resolve(true));
 
   // The time of the draft this screen's next save starts from: each save's own, or the flow's when it was read again.
@@ -41,19 +79,20 @@ export function useStepDraft(flow: SetupFlow | null, stage: StageId, typed: unkn
   /** One save at a time, of whatever is typed when its turn comes. False when it was refused. */
   const store = useCallback((): Promise<boolean> => {
     const next = queue.current.then(async () => {
-      await whenTopicIdle();
+      const after = await settled(stage);
       const now = latest.current;
       if (!now.changed || abandoned.current || sent.current === now.text) return true;
-      const outcome = await run('Save-TopicDraft', {
-        Stage: Number(stage),
-        Draft: { ...now.flow?.stages[stage]?.draft, schemaVersion: 1, typed: now.typed },
-        DraftUpdatedAt: stamp.current,
-      });
-      if (outcome?.status !== 'Completed') { setUnsaved(true); return false; }
+      const failedSave = () => { setUnsaved(true); if (gone.current) sayLost(stage); return false; };
+      if (!after) return failedSave();
+      const outcome = await run('Save-TopicDraft', draftParams(stage, now.typed, after, now.flow, stamp.current));
+      if (outcome?.status !== 'Completed') return failedSave();
       sent.current = now.text;
       stamp.current = (outcome.result as { DraftUpdatedAt?: string } | undefined)?.DraftUpdatedAt ?? stamp.current;
       setUnsaved(false);
+      clearLostSave(stage);
       clear();
+      // The screen that asked is gone: have the flow read again, so the one there now starts from the new time.
+      if (after.waited && gone.current) stored.current();
       return true;
     });
     queue.current = next;
@@ -67,7 +106,7 @@ export function useStepDraft(flow: SetupFlow | null, stage: StageId, typed: unkn
   // `read` too: a save refused because the draft moved on is tried again once the flow has been read again.
   }, [writing, changed, text, read, store]);
 
-  useEffect(() => () => { void store(); }, [store]);
+  useEffect(() => { gone.current = false; return () => { gone.current = true; void store(); }; }, [store]);
 
   /** Before a command: save now, unless one is running already, which the save would wait for. */
   const flush = useCallback(() => (topicIsWriting() ? Promise.resolve(true) : store()), [store]);
@@ -85,9 +124,12 @@ export function useStepDraft(flow: SetupFlow | null, stage: StageId, typed: unkn
     setFailed(true);
   };
 
+  /** An approval takes what is on screen: call before it starts, then call the answer once it has succeeded. */
+  const taking = () => { const taken = latest.current.text; return () => { sent.current = taken; }; };
+
   const dismiss = () => { setFailed(false); save.clear(); };
   /** Goes where the person was going, without saving. */
   const leaveAnyway = () => { abandoned.current = true; dismiss(); wanted.current(); };
 
-  return { leave, leaveAnyway, flush, saving: leaving, unsaved, failure: failed ? save.result : null, dismiss };
+  return { leave, leaveAnyway, flush, taking, saving: leaving, unsaved, failure: failed ? save.result : null, dismiss };
 }

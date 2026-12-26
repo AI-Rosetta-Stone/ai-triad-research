@@ -5,8 +5,6 @@
 // setup/flow.json before it opens another one, because a step takes its starting values from the flow it is mounted with.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api } from '@bridge';
-import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { useSettingsDialog } from '../../hooks/useSettingsDialog';
 import { CampStep } from './CampStep';
 import { FrameStep } from './FrameStep';
@@ -15,22 +13,8 @@ import { StartingStep } from './StartingStep';
 import { SubtopicStep } from './SubtopicStep';
 import { VoiceStep } from './VoiceStep';
 import { currentStage } from './setupSteps';
+import { readSetupFlow } from './readSetupFlow';
 import type { SetupFlow, StageId } from './setupTypes';
-
-const UNREADABLE = 'The setup progress for this topic could not be read.';
-
-/** `flow` is null both before the first step is saved and while nothing has been read; `loaded` tells them apart. */
-export async function readSetupFlow(): Promise<{ flow: SetupFlow | null; problem: string | null }> {
-  try {
-    const found = await api.readTopicSetupFlow();
-    if (found.state === 'ok') return { flow: found.flow, problem: null };
-    return { flow: null, problem: found.state === 'invalid' ? found.problem : null };
-  } catch (err) {
-    const e = err as Error;
-    getGlobalRecorder()?.record({ type: 'system.error', component: 'topic-setup', level: 'error', message: UNREADABLE, error: { name: e.name, message: e.message, stack: e.stack } });
-    return { flow: null, problem: UNREADABLE };
-  }
-}
 
 export function TopicSetupView({ onLeave, restartAfterCamps }: { onLeave: () => void; /** This run of the app wrote the camps, so it has not loaded them yet. */ restartAfterCamps?: boolean }) {
   const [flow, setFlow] = useState<SetupFlow | null>(null);

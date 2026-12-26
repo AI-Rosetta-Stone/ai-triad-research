@@ -12,7 +12,8 @@ import { NeedsPowerShell, usePowerShellMissing } from './powerShellMissing';
 import { SourceOnlyNotice, useSetupSourceOnly } from './sourceOnly';
 import { currentStage, SETUP_STEPS } from './setupSteps';
 import type { SetupFlow } from './setupTypes';
-import { readSetupFlow, TopicSetupView } from './TopicSetupView';
+import { readSetupFlow } from './readSetupFlow';
+import { TopicSetupView } from './TopicSetupView';
 import './TopicSetup.css';
 
 /** The steps this screen can show. Past them the card has nothing to open. */

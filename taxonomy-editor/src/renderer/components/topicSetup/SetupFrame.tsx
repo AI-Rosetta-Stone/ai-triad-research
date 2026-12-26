@@ -6,6 +6,7 @@
 import { useState, type ReactNode } from 'react';
 import type { SetupFlow, StageId } from './setupTypes';
 import { SETUP_STEPS, money, spentUsd, stepStates, type StepState } from './setupSteps';
+import { LostSaves } from './Unsaved';
 import './TopicSetup.css';
 
 const STATE_WORDS: Record<StepState, string> = { approved: 'approved', reopened: 'reopened', current: 'current step', later: 'not started' };
@@ -63,6 +64,7 @@ export function SetupFrame({ flow, stage, purpose, purposeIsAction, children, on
       <main className="topic-setup-main">
         <h1>Step {index + 1} of {SETUP_STEPS.length}: {SETUP_STEPS[index]?.name}</h1>
         <p className={`topic-purpose${purposeIsAction ? ' topic-purpose--action' : ''}`}>{purpose}</p>
+        <LostSaves />
         {children}
       </main>
       <footer className="topic-setup-footer">
