@@ -130,6 +130,31 @@ Describe 'Get-TopicStatus and Get-TopicCoverage (t/3181)' -Tag 'topic' {
         }
     }
 
+    It 'says the next step with the screens'' words and the camps'' and sub-topics'' names (t/3472)' {
+        $root = Join-Path $TestDrive 'next-step-words'
+        $null = New-Item -ItemType Directory -Force -Path (Join-Path $root 'setup')
+        '{ "subtopics": [ { "id": "st-1", "label": "Storage" } ] }' | Set-Content -LiteralPath (Join-Path $root 'setup' 'subtopics.json')
+        $r = & (Get-Module RosettaStone) {
+            param($root)
+            $context = [pscustomobject]@{ PackRoot = $root; Flow = $null; Manifest = @{ camps = @(@{ key = 'bld'; label = 'Grid builders' }); topic = @{ subtopics = @() } } }
+            $thresholds = @{ minDocumentsPerCamp = 0 }
+            $summary = [pscustomobject]@{ AwaitingReview = 0; DocumentsByCamp = @{}; ThinCells = @([pscustomobject]@{ Camp = 'bld'; Subtopic = 'st-1'; Documents = 1 }); Imbalance = $null; ReadyToDebate = $false }
+            (Get-TopicNextAction -Context $context -Summary $summary -Thresholds $thresholds).reason
+            $summary.ThinCells = @(); $summary.Imbalance = [pscustomobject]@{ Category = 'Beliefs'; SmallestCamp = 'bld'; Minimum = 2; Maximum = 9 }
+            (Get-TopicNextAction -Context $context -Summary $summary -Thresholds $thresholds).reason
+            $summary.AwaitingReview = 1
+            (Get-TopicNextAction -Context $context -Summary $summary -Thresholds $thresholds).reason
+            $context.Flow = @{ stages = @{} }
+            (Get-TopicNextAction -Context $context -Summary $summary -Thresholds $thresholds).reason
+        } $root
+        $r | Should -Be @(
+            'Find documents for Grid builders on Storage: it has only 1 document.'
+            'Add beliefs for Grid builders: it has 2, far fewer than the 9 of the perspective with the most.'
+            'Review the 1 item waiting for a decision.'
+            'Finish step 1, Frame the topic: it is not approved yet.'
+        )
+    }
+
     It 'returns the setup contract and separates evidence states from unindexed nodes' {
         $r = Get-TopicStatus -Path $script:Pack
         $r.State | Should -Be 'InSetup'
