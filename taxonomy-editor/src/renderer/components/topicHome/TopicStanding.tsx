@@ -47,7 +47,7 @@ function nextTitle({ command, stage }: { command: string; stage: unknown }): str
   if (command === 'Approve-TaxonomyProposal') return 'Review what is waiting';
   const step = SETUP_STEPS.find(s => s.stage === String(stage));
   if (step) return `Step ${step.stage}: ${step.name}`;
-  const later: Record<string, string> = { 6: 'Add documents', 7: 'Review the perspectives', 8: 'Debate the topic' };
+  const later: Record<string, string> = { 6: 'Add documents', 7: 'Review the perspectives', 8: 'Debate the topic', 9: 'Check the topic for sharing' };
   return later[String(stage)] ?? 'Keep the topic up to date';
 }
 
