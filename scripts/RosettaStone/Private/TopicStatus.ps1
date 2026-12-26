@@ -6,7 +6,14 @@ function Resolve-TopicPackRoot {
     [OutputType([string])]
     param([AllowEmptyString()][string]$Path, [psobject]$TopicContext)
     Set-StrictMode -Version Latest
-    if ($Path) { return [System.IO.Path]::GetFullPath($Path) }
+    if ($Path) {
+        # t/3468: relative paths and '~' are PowerShell's, not the process's working directory.
+        $full = [System.IO.Path]::GetFullPath($PSCmdlet.GetUnresolvedProviderPathFromPSPath($Path))
+        if (-not [System.IO.Directory]::Exists($full)) {
+            Stop-RSTopic -Code 'InvalidInput' -Goal 'Read a topic folder' -Problem "The folder '$full' does not exist." -Location 'Resolve-TopicPackRoot' -NextSteps @('Check the path', 'Give the topic folder that holds topic.json or setup/flow.json')
+        }
+        return $full
+    }
     $ctx = Resolve-RSTopicContext -TopicContext $TopicContext
     return [string]$ctx.PackRoot
 }
