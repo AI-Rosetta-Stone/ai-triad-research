@@ -320,6 +320,24 @@ describe('--made-up-topic (t/3470, Security t/3195#18)', () => {
     expect(madeUpTopicProblem(linked, [])).toMatch(/holds a link/);
   });
 
+  it('refuses a topic outside a throwaway folder, such as a real one in the home folder', () => {
+    const dir = topic('mu-kept');
+    const elsewhere = join(scratch, 'mu-throwaway'); mkdirSync(elsewhere, { recursive: true });
+    expect(madeUpTopicProblem(dir, [], [elsewhere])).toMatch(/not in a throwaway folder/);
+    expect(madeUpTopicProblem(dir, [], [dir])).toMatch(/not in a throwaway folder/);
+  });
+
+  it.each([
+    ['core.worktree', scratch],
+    ['remote.pushDefault', 'https://example.invalid/x.git'],
+    ['branch.main.remote', 'https://example.invalid/x.git'],
+    ['branch.main.pushRemote', 'https://example.invalid/x.git'],
+  ])('refuses %s, which git remote does not list', (name, value) => {
+    const dir = topic(`mu-config-${name.replaceAll('.', '-')}`);
+    git(join(dir, 'sources'), 'config', name, value);
+    expect(madeUpTopicProblem(dir, [])).toMatch(/names a push destination or another tree/);
+  });
+
   it('the harness exits 2 on a topic with a remote, before anything is launched', () => {
     const dir = topic('mu-e2e');
     git(dir, 'remote', 'add', 'origin', 'https://example.invalid/x.git');

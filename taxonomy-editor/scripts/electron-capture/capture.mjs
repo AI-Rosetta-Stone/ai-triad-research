@@ -155,6 +155,8 @@ function walkTopic(dir, found = { repos: [], links: [] }) {
   return found;
 }
 
+const DESTINATION_SETTING = /^(core\.worktree|remote\.pushdefault|branch\..*\.(push)?remote)$/i;
+
 /** Why `dotGit`'s repository could reach somewhere else, or null. */
 function repositoryProblem(dotGit) {
   const stat = lstatSync(dotGit);
@@ -163,8 +165,12 @@ function repositoryProblem(dotGit) {
     if (existsSync(join(dotGit, pointer))) return `${dotGit} has ${pointer.replaceAll('\\', '/')}, which points at another repository`;
   }
   try {
-    const remotes = gitIn(dirname(dotGit), 'remote');
-    return remotes === '' ? null : `${dirname(dotGit)} has a remote (${remotes.split(/\r?\n/).join(', ')}), so it can be pushed`;
+    const repo = dirname(dotGit);
+    const remotes = gitIn(repo, 'remote');
+    if (remotes !== '') return `${repo} has a remote (${remotes.split(/\r?\n/).join(', ')}), so it can be pushed`;
+    // A push destination needs no remote, and core.worktree points git at another tree (Security, t/3470#3).
+    const setting = gitIn(repo, 'config', '--list', '--name-only').split(/\r?\n/).find((name) => DESTINATION_SETTING.test(name));
+    return setting ? `${repo} has ${setting} in its git config, which names a push destination or another tree` : null;
   } catch (err) {
     return `git could not list the remotes of ${dirname(dotGit)}: ${err instanceof Error ? err.message.split(/\r?\n/)[0] : String(err)}`;
   }
@@ -173,12 +179,14 @@ function repositoryProblem(dotGit) {
 /** t/3470 (Security, t/3195#18): a made-up topic is a git repository, so it may be the data root only when nothing in it can
  *  be pushed anywhere: it is its own repository top, holds no repository but its own and `sources/`, no link, no remote
  *  and no pointer to another repository. That the content is made up is the caller's word; the harness can't tell. */
-export function madeUpTopicProblem(dataRoot, protectedRoots) {
+export function madeUpTopicProblem(dataRoot, protectedRoots, throwawayRoots = [tmpdir(), 'C:\\tmp']) {
   const flag = '--data-root';
   const p = real(dataRoot);
   if (!existsSync(p)) return `${flag} ${p} does not exist`;
   const hit = protectedRoots.find((r) => isWithin(p, r) || isWithin(r, p));
   if (hit) return `${flag} ${p} overlaps the real tree ${hit}; --made-up-topic takes a throwaway topic`;
+  // A real topic is also a repository with no remote, so only a throwaway place will do (Security, t/3470#3).
+  if (!throwawayRoots.map(real).some((r) => p !== r && isWithin(p, r))) return `${flag} ${p} is not in a throwaway folder (${throwawayRoots.join(' or ')})`;
   const outer = enclosingRepo(dirname(p));
   if (outer) return `${flag} ${p} is inside the git checkout ${outer}; make the topic outside every repository`;
   if (!existsSync(join(p, '.git'))) return `${flag} ${p} is not the top of a repository; drop --made-up-topic for a plain scratch copy`;
@@ -338,10 +346,19 @@ async function run({ args, out, dataRoot, sourcesRoot, timeoutMs, app: appInfo }
     : { executablePath: args.exe ? resolve(args.exe) : defaultExe(), args: appArgs, env };
   note(`launching ${args.dev ? 'dev build' : launch.executablePath}; data root ${dataRoot}; profile ${userDataDir}; env ${Object.keys(env).length} allowlisted vars`);
 
+  // t/3470: the run itself must not have given a made-up topic somewhere to be pushed, however it ends.
+  const checkTopicAfter = () => {
+    if (!args['made-up-topic']) return;
+    const after = madeUpTopicProblem(dataRoot, [...protectedDataRoots(), ...protectedSourcesRoots()]);
+    note(after ? `ERROR: after the run, ${after}` : 'after the run the topic still has no remote and no other repository');
+    if (after) process.exitCode = 1;
+    writeFileSync(join(out, 'harness.log'), log.join('\n') + '\n');
+  };
+
   const app = await electron.launch({ ...launch, timeout: 120_000 });
   let win;
   // Every way out closes the app this harness launched: SIGINT/SIGTERM, the overall timeout, and the finally below.
-  const bail = (why) => async () => { note(`${why}: closing the launched app`); await closeLaunchedApp(app); process.exit(1); };
+  const bail = (why) => async () => { note(`${why}: closing the launched app`); await closeLaunchedApp(app); checkTopicAfter(); process.exit(1); };
   process.once('SIGINT', bail('SIGINT'));
   process.once('SIGTERM', bail('SIGTERM'));
   const timeout = setTimeout(bail(`timeout after ${timeoutMs} ms`), timeoutMs);
@@ -383,12 +400,7 @@ async function run({ args, out, dataRoot, sourcesRoot, timeoutMs, app: appInfo }
     writeFileSync(join(out, 'harness.log'), log.join('\n') + '\n');
     clearTimeout(timeout);
     await closeLaunchedApp(app);
-    if (args['made-up-topic']) { // t/3470: the run itself must not have given the topic somewhere to be pushed
-      const after = madeUpTopicProblem(dataRoot, [...protectedDataRoots(), ...protectedSourcesRoots()]);
-      note(after ? `ERROR: after the run, ${after}` : 'after the run the topic still has no remote and no other repository');
-      if (after) process.exitCode = 1;
-      writeFileSync(join(out, 'harness.log'), log.join('\n') + '\n');
-    }
+    checkTopicAfter();
     try {
       rmSync(userDataDir, { recursive: true, force: true });
     } catch (err) {
