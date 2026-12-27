@@ -5,6 +5,11 @@
 # on PATH. Pins that (1) an `az deployment group validate` exit code becomes validate.ok and the verdict (1 => STOP, 0 => PASS) with the
 # error text recorded, (2) the key comparison hashes NESTED values, (3) a control params file that differs from the candidate's is
 # refused by the script itself. The fake az answers what-if with no changes, so the diff is empty and only validate/params decide.
+BeforeAll {
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')  # t/2805: no AI data; the built-in AI topic on an empty root
+    $null = Enter-IsolatedDataRoot
+}
+
 Describe 'Invoke-WhatIfVerdict live path (fake az)' {
     BeforeAll {
         $script:Root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
@@ -184,4 +189,8 @@ exit $LASTEXITCODE
             (script:RegisteredWhatif).Count | Should -Be 1
         }
     }
+}
+
+AfterAll {
+    Exit-IsolatedDataRoot
 }

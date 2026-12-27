@@ -33,6 +33,7 @@ import { checkClaimExclusionBoundary, EXCLUSION_RATIO_THRESHOLD } from '../exclu
 import { entailmentRepairPrompt, cruxRefreshPrompt } from '../prompts.js';
 import { callByUsage } from '../../ai-client/usageRegistry.js';
 import { getGlobalRecorder } from '../../flight-recorder/index.js';
+import { citedItemsFor } from '../argumentNetwork/claimItems.js';
 import { hashString, looksTruncated, updateExtractionSummary } from './helpers.js';
 import { runNliDirectionGate, buildNliNodeProp } from './nliDirectionGate.js';
 import type { ClaimExtractionContext } from './context.js';
@@ -59,11 +60,13 @@ export async function extractClaims(
   }));
   const priorClaims = selectPriorClaims(allPriorClaims, (debaterClaims ?? []).flatMap(c => c.targets), { statement, olderTopK: loadProvisionalWeights().network.prior_claims_older_top_k }).claims;
 
+  const citedItems = citedItemsFor(taxonomyRefIds, allCampNodes(ctx.taxonomy));
+
   let prompt: string;
   if (debaterClaims && debaterClaims.length > 0) {
-    prompt = classifyClaimsPrompt(statement, seatLabelFor(ctx.camps, speaker), debaterClaims, priorClaims, ctx.session.audience, ctx.session.phase === 'opening', ctx.camps);
+    prompt = classifyClaimsPrompt(statement, seatLabelFor(ctx.camps, speaker), debaterClaims, priorClaims, ctx.session.audience, ctx.session.phase === 'opening', ctx.camps, citedItems);
   } else {
-    prompt = extractClaimsPrompt(statement, seatLabelFor(ctx.camps, speaker), priorClaims, ctx.session.audience, ctx.session.topic.final, ctx.session.phase === 'opening', ctx.camps);
+    prompt = extractClaimsPrompt(statement, seatLabelFor(ctx.camps, speaker), priorClaims, ctx.session.audience, ctx.session.topic.final, ctx.session.phase === 'opening', ctx.camps, citedItems);
   }
 
   const anNodeCountBefore = an.nodes.length;
@@ -154,6 +157,7 @@ export async function extractClaims(
       speaker,
       entryId,
       taxonomyRefIds,
+      citedItemIds: citedItems.map(i => i.id),
       turnNumber,
       existingNodes: an.nodes,
       existingEdgeCount: an.edges.length,

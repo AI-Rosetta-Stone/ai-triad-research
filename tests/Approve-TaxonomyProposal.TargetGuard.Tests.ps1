@@ -17,6 +17,8 @@
 #>
 
 BeforeAll {
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')  # t/2805: no AI data; the built-in AI topic on an empty root
+    $null = Enter-IsolatedDataRoot
     $ModulePath = Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1'
     Import-Module $ModulePath -Force -WarningAction SilentlyContinue
 }
@@ -69,4 +71,8 @@ Describe 'Approve-TaxonomyProposal target_node_id guard (t/2748)' -Tag 'taxonomy
 
         { Approve-TaxonomyProposal -Path $script:PropFile -ApproveAll -DryRun 6>$null } | Should -Not -Throw
     }
+}
+
+AfterAll {
+    Exit-IsolatedDataRoot
 }

@@ -3,7 +3,7 @@
 
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { vernacularPrompt, VERNACULAR_MODEL, VERNACULAR_TEMPERATURE, VERNACULAR_TIMEOUT, VERNACULAR_VERSION } from '../prompts/vernacular';
-import type { Pov } from '../types/taxonomy';
+import { ActionableError } from '@lib/debate/errors';
 
 const MIN_DESCRIPTION_LENGTH = 20;
 
@@ -21,54 +21,31 @@ export function isProtectedPlainDescription(provenance: PlainDescriptionProvenan
   return provenance === 'human-edited' || provenance === 'agent-corrected';
 }
 
-/** Whether Regenerate is off: a description still being generated (null) or a hand-fixed one. */
-export function isRegenerateDisabled(plainDescription: string | null | undefined, provenance: PlainDescriptionProvenance): boolean {
-  return plainDescription === null || isProtectedPlainDescription(provenance);
+/** Whether Regenerate is off: a description being written right now, or a hand-fixed one. A missing one can be written. */
+export function isRegenerateDisabled(writing: boolean, provenance: PlainDescriptionProvenance): boolean {
+  return writing || isProtectedPlainDescription(provenance);
 }
 
-export async function regeneratePlainDescription(
-  nodeId: string,
-  description: string,
-  updateNode: (updates: PlainDescriptionUpdates) => void,
-  provenance?: PlainDescriptionProvenance,
-): Promise<void> {
-  if (isProtectedPlainDescription(provenance)) return; // t/1898: never overwrite a hand-fixed description, from a click or an automatic trigger
-  if (!description || description.length < MIN_DESCRIPTION_LENGTH || description.startsWith('[DEPRECATED]')) {
-    updateNode({ plain_description: description || null, plain_description_version: null, plain_description_provenance: null });
-    return;
+/**
+ * The plain version of a full description, as the fields to store. A very short or deprecated text is its own plain version.
+ * Throws when the call fails or returns nothing, so the caller can say so on the idea (t/3561).
+ */
+export async function writePlainDescription(description: string): Promise<PlainDescriptionUpdates> {
+  if (description.length < MIN_DESCRIPTION_LENGTH || description.startsWith('[DEPRECATED]')) {
+    return { plain_description: description, plain_description_version: null, plain_description_provenance: null };
   }
-
-  try {
-    const { api } = await import('@bridge');
-    const result = await api.generateText(
-      vernacularPrompt(description),
-      VERNACULAR_MODEL,
-      VERNACULAR_TIMEOUT,
-      VERNACULAR_TEMPERATURE,
-    );
-    if (result.text) {
-      const text = result.text;
-      updateNode({ plain_description: text.trim(), plain_description_version: VERNACULAR_VERSION, plain_description_provenance: 'ai-generated' });
-    }
-  } catch (err) {
-    getGlobalRecorder()?.record({
-      type: 'system.error',
-      component: 'regenerate-plain-description',
-      level: 'warn',
-      message: `Plain description generation failed for ${nodeId}`,
-      error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
+  const { api } = await import('@bridge');
+  const result = await api.generateText(vernacularPrompt(description), VERNACULAR_MODEL, VERNACULAR_TIMEOUT, VERNACULAR_TEMPERATURE);
+  const text = result.text?.trim();
+  if (!text) {
+    throw new ActionableError({
+      goal: 'Write a plain version of the description',
+      problem: 'The model returned an empty reply',
+      location: 'regeneratePlainDescription.writePlainDescription',
+      nextSteps: ['Press Regenerate to try again'],
     });
   }
-}
-
-export function triggerPovNodeRegeneration(
-  pov: Pov,
-  nodeId: string,
-  description: string,
-  updatePovNode: (pov: Pov, nodeId: string, updates: PlainDescriptionUpdates) => void,
-  provenance?: PlainDescriptionProvenance,
-): void {
-  void regeneratePlainDescription(nodeId, description, (updates) => updatePovNode(pov, nodeId, updates), provenance);
+  return { plain_description: text, plain_description_version: VERNACULAR_VERSION, plain_description_provenance: 'ai-generated' };
 }
 
 export async function generatePlainPreview(description: string): Promise<string | null> {
@@ -94,13 +71,4 @@ export async function generatePlainPreview(description: string): Promise<string 
     });
     return null;
   }
-}
-
-export function triggerSituationNodeRegeneration(
-  nodeId: string,
-  description: string,
-  updateSituationNode: (nodeId: string, updates: PlainDescriptionUpdates) => void,
-  provenance?: PlainDescriptionProvenance,
-): void {
-  void regeneratePlainDescription(nodeId, description, (updates) => updateSituationNode(nodeId, updates), provenance);
 }

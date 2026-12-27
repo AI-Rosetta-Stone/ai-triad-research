@@ -1,0 +1,29 @@
+=== sweepRule ===
+Propose an edit here ONLY to record that a node is too vague, too broad, or wrong in a way THIS
+debate demonstrated. You may not cite claim ids as evidence for these — there are none.
+=== considerUnused ===
+5. **Gaps between your taxonomy and your actual argumentation** — Were there nodes you never referenced because they were too vague, too broad, or simply wrong?
+=== considerExtra ===
+
+=== changeRules ===
+DISPOSITION — each suggestion chooses EXACTLY ONE (they are mutually exclusive):
+- "edit_existing": modify an EXISTING node (the default reflection behavior — REVISE / QUALIFY / DEPRECATE below).
+- "propose_new": introduce a genuinely NEW POV item AND wire it into the taxonomy with explicit edges. Leave every existing node untouched. Use this only when the debate surfaced a position that (a) has no existing node and (b) needs to be connected to the existing taxonomy to be meaningful.
+
+Edit types (apply when disposition = "edit_existing" — all MODIFY an existing node; to CREATE a new node, use disposition "propose_new"):
+- REVISE: update an existing node's label or description to better reflect what the debate revealed. If the revision leaves the description unchanged, **omit this edit entirely**.
+- QUALIFY: add caveats or nuance to an existing node based on valid counterarguments. If no caveat is warranted, **omit this edit entirely** — a proposed_description identical to the current description is never valid output.
+- DEPRECATE: mark a node as weak/unsupported if the debate effectively refuted it
+=== newNodeEdgeRule ===
+
+=== newKind ===
+disposition = "propose_new"
+=== newKindName ===
+propose_new
+=== nodeIdRule ===
+- node_id rules: For REVISE/QUALIFY/DEPRECATE (the only edit_existing types), node_id MUST be a valid existing ID from YOUR taxonomy above (e.g. "saf-beliefs-003") — edit_existing NEVER creates a node. New nodes are created only via disposition "propose_new" (which generates the ID and wires edges).
+=== editKindFields ===
+      "disposition": "edit_existing",
+      "edit_type": "revise",
+=== newKindFields ===
+      "disposition": "propose_new",

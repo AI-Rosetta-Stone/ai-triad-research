@@ -32,7 +32,8 @@ import { SituationDebatePanel } from './SituationDebatePanel';
 import { nodeTypeFromIdIn } from '@lib/debate/nodeIdUtils';
 import type { CampInfo, TopicContext } from '@lib/topic/browser';
 import { api } from '@bridge';
-import { triggerSituationNodeRegeneration, isRegenerateDisabled, isProtectedPlainDescription } from '../../utils/regeneratePlainDescription';
+import { isRegenerateDisabled, isProtectedPlainDescription } from '../../utils/regeneratePlainDescription';
+import { PlainDescriptionStatus, usePlainRegenerate } from '../shared/PlainDescriptionStatus';
 import { RegenerateButton } from '../shared/RegenerateButton';
 import { useDescriptionMode, DescriptionToggle, type DescriptionMode } from '../shared/DescriptionToggle';
 import { StakeholderSection } from '../organizations/StakeholderSection';
@@ -216,13 +217,13 @@ interface SitDescriptionFieldProps {
   setDescMode: (mode: DescriptionMode) => void;
   err: ErrFn;
   update: UpdateFn;
-  updateSituationNode: UpdateSituationNodeFn;
   /** Linkifies stored entity-name mentions in the plain-text reading box (t/1905). */
   renderMentionField?: (fieldName: string, fallback: string) => ReactNode;
 }
 
 /** Description form group with formal/plain toggle and regenerate. */
-function SitDescriptionField({ node, readOnly, descMode, setDescMode, err, update, updateSituationNode, renderMentionField }: SitDescriptionFieldProps) {
+function SitDescriptionField({ node, readOnly, descMode, setDescMode, err, update, renderMentionField }: SitDescriptionFieldProps) {
+  const plain = usePlainRegenerate(node.id);
   return (
     <div className={`form-group ${err('description') ? 'has-error' : ''}`}>
       <div className="description-header">
@@ -232,6 +233,7 @@ function SitDescriptionField({ node, readOnly, descMode, setDescMode, err, updat
         </label>
         <DescriptionToggle mode={descMode} onToggle={setDescMode} hasPlainDescription={!!node.plain_description} />
       </div>
+      {!readOnly && <PlainDescriptionStatus nodeId={node.id} plainDescription={node.plain_description} showState={descMode === 'plain'} />}
       {descMode === 'formal' ? (
         <>
           <HighlightedTextarea
@@ -244,21 +246,17 @@ function SitDescriptionField({ node, readOnly, descMode, setDescMode, err, updat
         </>
       ) : (
         <>
-          {node.plain_description === null ? (
-            <div className="plain-description-box plain-description-generating">Regenerating…</div>
-          ) : (
-            <div className="plain-description-box">
-              {readOnly && renderMentionField
-                ? renderMentionField(node.plain_description ? 'plain_description' : 'description', node.plain_description ?? node.description)
-                : (node.plain_description ?? node.description)}
-            </div>
-          )}
+          <div className="plain-description-box">
+            {readOnly && renderMentionField
+              ? renderMentionField(node.plain_description ? 'plain_description' : 'description', node.plain_description || node.description)
+              : (node.plain_description || node.description)}
+          </div>
           {!readOnly && (
             <RegenerateButton
               className="plain-description-regen"
-              generating={isRegenerateDisabled(node.plain_description, node.plain_description_provenance)}
+              generating={isRegenerateDisabled(plain.writing, node.plain_description_provenance)}
               locked={isProtectedPlainDescription(node.plain_description_provenance)}
-              onRegenerate={() => triggerSituationNodeRegeneration(node.id, node.description, updateSituationNode, node.plain_description_provenance)}
+              onRegenerate={plain.regenerate}
             />
           )}
         </>
@@ -303,7 +301,6 @@ interface SitOverviewTabProps {
   setDescMode: (mode: DescriptionMode) => void;
   err: ErrFn;
   update: UpdateFn;
-  updateSituationNode: UpdateSituationNodeFn;
   expandedLineage: string | null;
   setExpandedLineage: (v: string | null) => void;
   showAttributeInfo: (attr: string, value: string) => void;
@@ -316,7 +313,7 @@ interface SitOverviewTabProps {
 
 /** Overview tab: description, divergence, steelman, intellectual lineage, linked nodes, stakeholders. */
 function SitOverviewTab({
-  node, readOnly, descMode, setDescMode, err, update, updateSituationNode,
+  node, readOnly, descMode, setDescMode, err, update,
   expandedLineage, setExpandedLineage, showAttributeInfo, allPovIds, addLinked, removeLinked, chipDepth,
   renderMentionField,
 }: SitOverviewTabProps) {
@@ -332,7 +329,6 @@ function SitOverviewTab({
         setDescMode={setDescMode}
         err={err}
         update={update}
-        updateSituationNode={updateSituationNode}
         renderMentionField={renderMentionField}
       />
 
@@ -748,7 +744,6 @@ export function SituationDetail({ node, readOnly: readOnlyProp, onPin, onRelated
             setDescMode={setDescMode}
             err={err}
             update={update}
-            updateSituationNode={updateSituationNode}
             expandedLineage={expandedLineage}
             setExpandedLineage={setExpandedLineage}
             showAttributeInfo={showAttributeInfo}

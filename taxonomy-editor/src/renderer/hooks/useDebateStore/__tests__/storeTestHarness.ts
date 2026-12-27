@@ -184,6 +184,7 @@ vi.mock(import('@lib/debate/qbaf'), async (importOriginal) => ({
 
 vi.mock('@lib/debate/argumentNetwork', () => ({
   factCheckToBaseStrength: vi.fn().mockReturnValue(0.5),
+  citedItemsFor: vi.fn().mockReturnValue([]),
 }));
 
 vi.mock('@lib/debate/networkGc', () => ({

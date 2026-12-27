@@ -14,6 +14,11 @@
     mtime fails safe (reads as old, not as fresh).
 #>
 
+BeforeAll {
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')  # t/2805: never the real data root
+    $null = Enter-IsolatedDataRoot
+}
+
 Describe 'Get-DataCheckoutDriftVerdict (t/4005)' -Tag 'devops' {
 
     BeforeAll {
@@ -192,4 +197,8 @@ Describe 'Get-DataCheckoutDriftVerdict (t/4005)' -Tag 'devops' {
         @($v.ProtectedWip).Count | Should -Be 1
         $v.ProtectedWip[0].Owner | Should -Be 'Someone Else'
     }
+}
+
+AfterAll {
+    Exit-IsolatedDataRoot
 }

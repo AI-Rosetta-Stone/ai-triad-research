@@ -13,11 +13,6 @@
       "why": "the Lead's tools worktree"
     },
     {
-      "path": ".worktrees/lead-review",
-      "owner": "DevOps Lead",
-      "why": "the Lead's review worktree"
-    },
-    {
       "path": ".worktrees/tech-lead",
       "owner": "Tech Lead",
       "why": "the TL's reusable worktree"
@@ -28,16 +23,6 @@
       "why": "Quality's one reusable review worktree"
     },
     {
-      "path": ".worktrees/dvw-enq2",
-      "owner": "DevOps Worker",
-      "why": "my reusable working worktree"
-    },
-    {
-      "path": ".worktrees/dvw-t2376",
-      "owner": "DevOps Worker",
-      "why": "my detached enqueue/installer worktree"
-    },
-    {
       "path": ".worktrees/debate-work",
       "owner": "Debate Engine",
       "why": "reusable worktree (edits and enqueue); p/319#52"
@@ -46,11 +31,6 @@
       "path": ".worktrees/debate-t1525",
       "owner": "Debate Engine",
       "why": "push-only tree used by push-hl2.sh; p/319#52"
-    },
-    {
-      "path": ".worktrees/ps-lin",
-      "owner": "PowerShell",
-      "why": "working-branch tree; p/274#80"
     },
     {
       "path": ".worktrees/ps-base",
@@ -99,11 +79,6 @@
     },
     {
       "path": ".worktrees/t1529",
-      "owner": "TaxonomyServer",
-      "why": "working worktree with unpushed local branches; p/261#34"
-    },
-    {
-      "path": ".worktrees/t1557",
       "owner": "TaxonomyServer",
       "why": "working worktree with unpushed local branches; p/261#34"
     },

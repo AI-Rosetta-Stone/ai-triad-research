@@ -15,6 +15,8 @@
 #>
 
 BeforeAll {
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')  # t/2805: no AI data; the built-in AI topic on an empty root
+    $null = Enter-IsolatedDataRoot
     Import-Module (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1') -Force -WarningAction SilentlyContinue
 
     function script:Invoke-Finalize([string]$Json, [string[]]$PovTags) {
@@ -72,4 +74,8 @@ Describe 'Finalize-Summary 0 key_points (t/1076)' -Tag 'summarization' {
         $r.Result.ContainsKey('Warning') | Should -BeFalse
         @($r.Warnings | Where-Object { $_ -match '0 key_points' }).Count | Should -Be 0
     }
+}
+
+AfterAll {
+    Exit-IsolatedDataRoot
 }

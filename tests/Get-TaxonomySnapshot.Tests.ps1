@@ -15,6 +15,8 @@
 #>
 
 BeforeAll {
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')  # t/2805: never the real data root
+    $null = Enter-IsolatedDataRoot
     $ModulePath = Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1'
     Import-Module $ModulePath -Force -WarningAction SilentlyContinue
 
@@ -22,6 +24,7 @@ BeforeAll {
 }
 
 AfterAll {
+    Exit-IsolatedDataRoot
     if ($script:SnapDir -and (Test-Path $script:SnapDir)) {
         Remove-Item -Recurse -Force -Path $script:SnapDir -ErrorAction SilentlyContinue
     }

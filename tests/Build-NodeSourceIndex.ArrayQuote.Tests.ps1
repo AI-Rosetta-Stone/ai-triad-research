@@ -11,6 +11,8 @@
 #>
 
 BeforeAll {
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')  # t/2805: no AI data; the built-in AI topic on an empty root
+    $null = Enter-IsolatedDataRoot
     Import-Module "$PSScriptRoot/../scripts/AITriad/AITriad.psm1" -Force
     $script:Fx = Join-Path ([System.IO.Path]::GetTempPath()) ("bnsi-arr-" + [guid]::NewGuid().ToString('N'))
     $tax = Join-Path $script:Fx 'taxonomy'; $sum = Join-Path $script:Fx 'summaries'
@@ -33,7 +35,7 @@ BeforeAll {
     Build-NodeSourceIndex -SummariesDir $sum -TaxonomyDir $tax -OutputPath $script:Out | Out-Null
     $script:Entries = @((Get-Content -Raw -LiteralPath $script:Out | ConvertFrom-Json).index.'saf-beliefs-201')
 }
-AfterAll { Remove-Item -Recurse -Force $script:Fx -ErrorAction SilentlyContinue }
+AfterAll { Remove-Item -Recurse -Force $script:Fx -ErrorAction SilentlyContinue; Exit-IsolatedDataRoot }
 
 Describe 'Build-NodeSourceIndex array quotes (t/1112 step c)' -Tag 'config' {
     It 'the two identical span lists dedup to one entry (max confidence); the 1-span array is the plain string (they dedup, max confidence) and stays apart from the 2-span array' {

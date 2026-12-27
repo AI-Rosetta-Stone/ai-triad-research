@@ -17,6 +17,8 @@
 #>
 
 BeforeAll {
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')  # t/2805: no AI data; the built-in AI topic on an empty root
+    $null = Enter-IsolatedDataRoot
     $ModulePath = Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1'
     Import-Module $ModulePath -Force -WarningAction SilentlyContinue
     . (Join-Path $PSScriptRoot 'fixtures' 'ontology-compliance' 'OntologyComplianceCorpus.ps1')
@@ -529,4 +531,8 @@ Describe 'Test-OntologyCompliance characterization (t/2684)' -Tag 'taxonomy' {
         $R2 = Invoke-OcRun -Scenario 'dirty' | Where-Object { $_ -isnot [System.Management.Automation.InformationRecord] }
         ($R2.Checks | Where-Object { $_.Check -eq 'Parse safetyist.json' -and $_.Status -eq 'fail' }).Detail | Should -BeLike 'JSON parse failed: Conversion from JSON failed with error: *'
     }
+}
+
+AfterAll {
+    Exit-IsolatedDataRoot
 }

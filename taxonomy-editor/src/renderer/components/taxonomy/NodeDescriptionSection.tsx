@@ -15,7 +15,8 @@ import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import { buildSearchRegex } from '../../utils/searchRegex';
 import { DescriptionToggle } from '../shared/DescriptionToggle';
 import { HighlightedTextarea } from '../shared/HighlightedField';
-import { triggerPovNodeRegeneration, isRegenerateDisabled, isProtectedPlainDescription } from '../../utils/regeneratePlainDescription';
+import { isRegenerateDisabled, isProtectedPlainDescription } from '../../utils/regeneratePlainDescription';
+import { PlainDescriptionStatus, RemovedPlainNotice, usePlainRegenerate } from '../shared/PlainDescriptionStatus';
 import { RegenerateButton } from '../shared/RegenerateButton';
 
 /** Entity-mention render segments for the read-only `description` field + their click handler (t/1908). */
@@ -25,7 +26,6 @@ export interface DescriptionMention {
 }
 
 export interface DescriptionSectionProps {
-  pov: Pov;
   node: PovNode;
   readOnly?: boolean;
   err: (field: string) => string | undefined;
@@ -34,7 +34,6 @@ export interface DescriptionSectionProps {
   descMode: 'formal' | 'plain';
   setDescMode: (mode: 'formal' | 'plain') => void;
   update: (updates: Partial<PovNode>) => void;
-  updatePovNode: (pov: Pov, id: string, updates: Partial<PovNode>) => void;
   /** Mention segments for the formal `description` HighlightedTextarea (t/1908); undefined = no links. */
   descriptionMention?: DescriptionMention;
   /** t/2811: mention segments for the plain_description read-only highlight path; undefined = no links. */
@@ -74,13 +73,20 @@ export function parseFormalDescription(desc: string | undefined): FormalParts | 
 function readOnlySource(node: PovNode, plainDescriptionMention?: DescriptionMention, descriptionMention?: DescriptionMention) {
   const usesPlain = !!node.plain_description;
   return {
-    value: node.plain_description ?? node.description,
+    value: node.plain_description || node.description,
     mention: usesPlain ? plainDescriptionMention : descriptionMention,
   };
 }
 
 function SimpleDescriptionBody({ node, readOnly, descriptionMention, plainDescriptionMention }: Pick<DescriptionSectionProps, 'node' | 'readOnly' | 'descriptionMention' | 'plainDescriptionMention'>) {
-  if (!readOnly) return <p className="nd-description-prose">{node.plain_description ?? node.description ?? ''}</p>;
+  if (!readOnly) {
+    return (
+      <>
+        <PlainDescriptionStatus nodeId={node.id} plainDescription={node.plain_description} showState />
+        <p className="nd-description-prose">{node.plain_description || node.description || ''}</p>
+      </>
+    );
+  }
   const { value, mention } = readOnlySource(node, plainDescriptionMention, descriptionMention);
   return <HighlightedTextarea value={value} readOnly mentionSegments={mention?.segments} onSelectRef={mention?.onSelectRef} />;
 }
@@ -114,11 +120,13 @@ function FormalDescriptionBody({ formal, description }: { formal: FormalParts | 
 }
 
 function PlainDescriptionBody({ node, readOnly, descriptionMention, plainDescriptionMention }: Pick<DescriptionSectionProps, 'node' | 'readOnly' | 'descriptionMention' | 'plainDescriptionMention'>) {
-  if (node.plain_description === null) {
-    return <div className="plain-description-box plain-description-generating">Regenerating…</div>;
-  }
   if (!readOnly) {
-    return <div className="nd-description-prose-box">{node.plain_description ?? node.description}</div>;
+    return (
+      <>
+        <PlainDescriptionStatus nodeId={node.id} plainDescription={node.plain_description} showState />
+        <div className="nd-description-prose-box">{node.plain_description || node.description}</div>
+      </>
+    );
   }
   const { value, mention } = readOnlySource(node, plainDescriptionMention, descriptionMention);
   return (
@@ -159,8 +167,9 @@ function AdvancedDescriptionToolbar({ descMode, setDescMode, hasPlainDescription
   );
 }
 
-export function DescriptionSection({ pov, node, readOnly, err, nodeDetailMode, descMode, setDescMode, update, updatePovNode, descriptionMention, plainDescriptionMention, hideToolbar, isEditing: externalIsEditing, setIsEditing: externalSetIsEditing }: DescriptionSectionProps) {
+export function DescriptionSection({ node, readOnly, err, nodeDetailMode, descMode, setDescMode, update, descriptionMention, plainDescriptionMention, hideToolbar, isEditing: externalIsEditing, setIsEditing: externalSetIsEditing }: DescriptionSectionProps) {
   const { findQuery, findMode, findCaseSensitive } = useTaxonomyStore();
+  const plain = usePlainRegenerate(node.id);
   const [localIsEditing, setLocalIsEditing] = useState(false);
   const isEditing = externalIsEditing !== undefined ? externalIsEditing : localIsEditing;
   const setIsEditing: (value: boolean | ((v: boolean) => boolean)) => void = externalSetIsEditing || setLocalIsEditing;
@@ -198,11 +207,13 @@ export function DescriptionSection({ pov, node, readOnly, err, nodeDetailMode, d
           isEditing={isEditing}
           onToggleEdit={() => setIsEditing(v => !v)}
           showRegenerate={!readOnly}
-          regenerateGenerating={isRegenerateDisabled(node.plain_description, node.plain_description_provenance)}
+          regenerateGenerating={isRegenerateDisabled(plain.writing, node.plain_description_provenance)}
           regenerateLocked={isProtectedPlainDescription(node.plain_description_provenance)}
-          onRegenerate={() => triggerPovNodeRegeneration(pov, node.id, node.description, updatePovNode, node.plain_description_provenance)}
+          onRegenerate={plain.regenerate}
         />
       )}
+
+      <RemovedPlainNotice node={node} mode={effectiveDescMode} readOnly={readOnly} />
 
       {isEditingFormal ? (
         <div className="prose">

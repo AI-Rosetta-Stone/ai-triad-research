@@ -19,6 +19,8 @@
 #>
 
 BeforeAll {
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')  # t/2805: no AI data; the built-in AI topic on an empty root
+    $null = Enter-IsolatedDataRoot
     Import-Module (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1') -Force -WarningAction SilentlyContinue
     $script:GoldenDir = Join-Path $PSScriptRoot 'fixtures' 'entity-mention-index'
     $script:T1 = [datetime]::new(2026, 10, 1, 9, 0, 0, [DateTimeKind]::Utc)
@@ -219,4 +221,8 @@ Describe 'Update-EntityMentionIndex characterization (t/3910)' -Tag 'unit' {
             Where-Object { $_ -is [System.Management.Automation.VerboseRecord] } | ForEach-Object { $_.Message }
         ($v2 -join "`n") | Should -Match 'SEI not found at .*skipping fact containers\.'
     }
+}
+
+AfterAll {
+    Exit-IsolatedDataRoot
 }

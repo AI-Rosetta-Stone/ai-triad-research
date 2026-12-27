@@ -38,7 +38,6 @@ vi.mock('../taxonomy/GraphAttributesPanel', () => ({ GraphAttributesPanel: () =>
 vi.mock('../policy/SourcesPanel', () => ({ SourcesPanel: () => null }));
 vi.mock('./SituationDebatePanel', () => ({ SituationDebatePanel: () => null }));
 vi.mock('../organizations/StakeholderSection', () => ({ StakeholderSection: () => null }));
-vi.mock('../../utils/regeneratePlainDescription', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../utils/regeneratePlainDescription')>()), triggerSituationNodeRegeneration: vi.fn() }));
 vi.mock('../../data/lineageLookup', () => ({ getLineageInfo: () => null }));
 
 import { SituationDetail } from './SituationDetail';

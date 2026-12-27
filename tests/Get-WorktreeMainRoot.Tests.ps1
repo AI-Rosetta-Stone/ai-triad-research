@@ -27,6 +27,8 @@
 #>
 
 BeforeAll {
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')  # t/2805: never the real data root
+    $null = Enter-IsolatedDataRoot
     # Dot-source directly -- the point of the zero-module-scope-dependency design is that
     # this works without Import-Module at all.
     . (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'Public' 'Get-WorktreeMainRoot.ps1')
@@ -64,6 +66,7 @@ BeforeAll {
 }
 
 AfterAll {
+    Exit-IsolatedDataRoot
     if (Test-Path $script:MainRepo) {
         Push-Location $script:MainRepo
         try { git worktree remove --force $script:NestedWorktree 2>&1 | Out-Null } catch {}

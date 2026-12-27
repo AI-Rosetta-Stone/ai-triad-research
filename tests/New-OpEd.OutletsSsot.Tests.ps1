@@ -19,6 +19,8 @@
 #>
 
 BeforeAll {
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')  # t/2805: no AI data; the built-in AI topic on an empty root
+    $null = Enter-IsolatedDataRoot
     $ModulePath = Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1'
     Import-Module $ModulePath -Force -WarningAction SilentlyContinue
 }
@@ -143,4 +145,8 @@ Describe 'New-OpEd outlet resolution: byte-identical to the pre-SSOT hardcoded v
             $Entry.readability.maxParaWords | Should -Be 120
         }
     }
+}
+
+AfterAll {
+    Exit-IsolatedDataRoot
 }

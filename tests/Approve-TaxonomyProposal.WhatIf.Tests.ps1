@@ -5,6 +5,8 @@
 # Tests that ShouldProcess gate prevents proposal application during -WhatIf.
 
 BeforeAll {
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')  # t/2805: no AI data; the built-in AI topic on an empty root
+    $null = Enter-IsolatedDataRoot
     # Import AITriad module - resolve repo root from test directory
     # Works in both worktree ($PSScriptRoot/.. = repo root) and CI ($GITHUB_WORKSPACE/tests)
     $RepoRoot = Split-Path $PSScriptRoot -Parent  # Go up: tests -> repo root
@@ -95,4 +97,8 @@ Describe 'Approve-TaxonomyProposal -WhatIf ShouldProcess gate (t/288, t/116)' {
             Should -Invoke Invoke-ProposalApply -Times 1 -ModuleName AITriad -Scope It
         }
     }
+}
+
+AfterAll {
+    Exit-IsolatedDataRoot
 }

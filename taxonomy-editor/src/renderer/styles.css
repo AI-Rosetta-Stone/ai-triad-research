@@ -1563,12 +1563,6 @@ body {
   min-height: 2.5em;
 }
 
-.plain-description-generating {
-  font-style: italic;
-  color: var(--text-muted);
-  animation: pulse 1.8s ease-in-out infinite;
-}
-
 .plain-description-regen {
   margin-top: 4px;
   background: none;

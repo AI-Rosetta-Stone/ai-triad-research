@@ -59,6 +59,7 @@ import { validatePovNodeIdIn } from '@lib/debate/validateNodeId';
 import { assertCampKeys } from '../campKeySetup';
 import type { AggregatedCrux as LibAggregatedCrux, CruxSource } from '@lib/debate/types/synthesis';
 import { api } from '@bridge';
+import { noteDescriptionChanged, writePlainDescriptionsAfterSave } from '../../../utils/plainDescriptionQueue'; // t/3561
 import { saveFailureRecord, saveErrorText } from './saveFailure';
 import { clearDiskNotice, confirmFilesInUse, noteSaveFailure, rememberConflicts, rememberEdges, reloadEdges, saveConflictRemembering, saveEdgesRemembering } from './diskReload'; // t/3558
 import { loadLineageCategoriesData } from '../../../data/lineageCategories';
@@ -990,7 +991,7 @@ export const createTaxonomyDataSlice: StateCreator<TaxonomyStore, [], [], Taxono
           ...(interpPatch ? { interpretations: { ...n.interpretations, ...interpPatch } } : {}),
         };
         if ('description' in updates && updates.description !== n.description) {
-          patched.plain_description = null; patched.plain_description_provenance = null; // t/1898: the old text and its marker go together
+          patched.plain_description = null; patched.plain_description_provenance = null; noteDescriptionChanged(n.id, n.plain_description_provenance); // t/1898, t/3561
         }
         return patched;
       });
@@ -1327,7 +1328,7 @@ function applyDescriptionHistory(patched: PovNode, n: PovNode, updates: Partial<
   if ('description' in updates && updates.description !== n.description) {
     const entry: TextHistoryEntry = { date, previous: n.description, value: updates.description!, source, ...(editSource?.debateId ? { debate_id: editSource.debateId } : {}), ...(editSource?.reason ? { reason: editSource.reason } : {}) };
     patched.description_history = [...(n.description_history ?? []), entry];
-    patched.plain_description = null; patched.plain_description_provenance = null; // t/1898: the old text and its marker go together
+    patched.plain_description = null; patched.plain_description_provenance = null; noteDescriptionChanged(n.id, n.plain_description_provenance); // t/1898, t/3561
   }
 }
 
@@ -1455,8 +1456,8 @@ async function persistSave(set: SliceSet, get: SliceGet, state: SaveState, dirty
   api.trackEvent('taxonomy_save', 'taxonomy', { files: promises.length });
   // t/3888: the saved snapshot is now what's on disk, so it becomes the gate's baseline.
   markFilesAsBaseline([...campKeysOf(state).map(k => campFile(state, k)), state.situations]); // t/4325: the saved nodes are the new baseline
-  set({ dirty: new Set(), orphanedTagNodeIds, ...baselineAfterSave(dirtyKeys, state), policyRegistry: mergePolicyCounts(get().policyRegistry, policyRecount.updates), policyRecountNotice: policyRecount.notice }); clearDiskNotice(); // t/3558
-  refreshEmbeddingsAfterSave(set, get, state, dirtyKeys);
+  set({ dirty: get().dirty === dirtyKeys ? new Set() : get().dirty, orphanedTagNodeIds, ...baselineAfterSave(dirtyKeys, state), policyRegistry: mergePolicyCounts(get().policyRegistry, policyRecount.updates), policyRecountNotice: policyRecount.notice }); clearDiskNotice(); // t/3561: an edit made while the writes ran stays unsaved; t/3558
+  refreshEmbeddingsAfterSave(set, get, state, dirtyKeys); writePlainDescriptionsAfterSave(get); // t/3561: write the plain versions the edits cleared
 }
 
 function refreshEmbeddingsAfterSave(set: SliceSet, get: SliceGet, state: SaveState, dirtyKeys: Set<string>): void {

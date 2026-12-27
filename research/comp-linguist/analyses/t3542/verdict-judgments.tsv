@@ -1,0 +1,21 @@
+id	lost	about_item	note
+V01	Y	N	AN-15 ended 0.16 under two standing attacks; claims are about automated governance, item is algorithmic bias
+V02	dented	Y	lowest 0.42
+V03	Y	N	three claims ended 0 under attackers at 1.0; claims are about copyright manifests
+V04	Y	N	AN-30 ended 0.29, attacker 0.91; claims are about monitoring overhead
+V05	N	partly	0.62 after a disputed fact check
+V06	Y	N	both claims ended 0 and 0.09; claims are about strict liability for discrimination
+V07	Y	Y	AN-17 ended 0.06, attacker 0.90; the one loss that is about the item
+V08	N	partly	0.62 after a disputed fact check
+V09	Y	N	AN-3 ended 0.14; claims are about red-teaming and liability
+V10	N	N	0.89
+V11	dented	Y	0.41 and 0.43
+V12	dented	N	0.40
+V13	N	Y	0.68
+V14	N	Y	0.60, 0.95
+V15	N	Y	0.57, 1.0
+V16	N	N	0.97
+V17	Y	N	AN-4 ended 0.24, attacker 0.68
+V18	N	Y	all 0.53 or higher
+V19	N	N	0.90, 0.82
+V20	N	N	0.62

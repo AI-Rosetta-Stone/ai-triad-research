@@ -50,6 +50,11 @@ BeforeAll {
 }
 
 Describe 'Set-SituationBdiInterpretation — success path (t/2332)' -Tag 'taxonomy' {
+    BeforeAll {
+        . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')  # t/2805: the AI camps, on an empty root
+        $null = Enter-IsolatedDataRoot
+    }
+    AfterAll { Exit-IsolatedDataRoot }
 
     It 'Populates all three POVs with non-empty belief/desire/intention/summary' {
         $node = New-FixtureSituationNode
@@ -92,6 +97,11 @@ Describe 'Set-SituationBdiInterpretation — success path (t/2332)' -Tag 'taxono
 }
 
 Describe 'Set-SituationBdiInterpretation — fail-closed paths (t/2332)' -Tag 'taxonomy' {
+    BeforeAll {
+        . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')  # t/2805: the AI camps, on an empty root
+        $null = Enter-IsolatedDataRoot
+    }
+    AfterAll { Exit-IsolatedDataRoot }
 
     It 'Throws when the AI call throws (after fallback) and leaves the node un-mutated' {
         $node = New-FixtureSituationNode
@@ -158,7 +168,9 @@ Describe 'Set-SituationBdiInterpretation — fail-closed paths (t/2332)' -Tag 't
 
 Describe 'Invoke-ProposalApply — per-node skip on enrichment failure (t/2332)' -Tag 'taxonomy' {
 
-    It 'Rejects a situation NEW proposal (Success=false) when BDI enrichment fails — before any write' {
+    It 'Rejects a situation NEW proposal (Success=false) when BDI enrichment fails — before any write' -Tag 'ai-pack' {
+        . (Join-Path $PSScriptRoot 'AIPack.Helpers.ps1')
+        if (-not (Use-AIPackData)) { return }
         # Read-only: the fail-closed path returns before $Raw.nodes is appended or the
         # file is written, so this exercises the real Invoke-ProposalApply against the
         # live situations.json without mutating it. sit-99901 passes Test-PovNodeId

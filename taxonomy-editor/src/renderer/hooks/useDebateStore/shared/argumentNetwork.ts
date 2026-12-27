@@ -23,7 +23,8 @@ import {
   processExtractedClaims,
 } from '../../../prompts/argumentNetwork';
 import { trace, newCallId, TraceEventName } from '../../../lib/trace';
-import { factCheckToBaseStrength } from '@lib/debate/argumentNetwork';
+import { citedItemsFor, factCheckToBaseStrength, type CitedItem } from '@lib/debate/argumentNetwork';
+import { campFile, campKeysOf } from '../../useTaxonomyStore/campFiles';
 import { normalizeSteelmanTargetIn, steelmanVerdict } from '@lib/debate/steelman';
 import { validateFactCheckResult } from '@lib/debate/factCheckValidator';
 import { storeTopic } from './storeTopic'; // t/2778: the fact-check finding's camp prefixes, read at call time
@@ -405,6 +406,12 @@ function evaluateRegenClaims(
   return { regenClaims, retryResult, retryPerClaim, retryAnalysis };
 }
 
+/** The items a turn cited, from every camp's selectable nodes (t/3550): each claim then names which it is about. */
+function citedItemsForTurn(taxonomyRefs: string[]): CitedItem[] {
+  const state = useTaxonomyStore.getState();
+  return citedItemsFor(taxonomyRefs, campKeysOf(state).flatMap(pov => campFile(state, pov)?.nodes ?? []));
+}
+
 async function processOneRegenAttempt(
   regenResult: { statement: string; debaterClaims?: { claim: string; targets: string[] }[] },
   speakerLabel: string,
@@ -420,9 +427,10 @@ async function processOneRegenAttempt(
 ): Promise<SingleRegenAttemptResult | null> {
   const promptCtx = extractionPromptContext(debate);
   const isClassifyPath = !!(regenResult.debaterClaims && regenResult.debaterClaims.length > 0);
+  const citedItems = citedItemsForTurn(taxonomyRefs);
   const regenPrompt = regenResult.debaterClaims && isClassifyPath
-    ? classifyClaimsPrompt(regenResult.statement, speakerLabel, regenResult.debaterClaims, priorClaims, promptCtx.audience, promptCtx.isOpening, storeTopic())
-    : extractClaimsPrompt(regenResult.statement, speakerLabel, priorClaims, promptCtx.audience, promptCtx.topic, promptCtx.isOpening, storeTopic());
+    ? classifyClaimsPrompt(regenResult.statement, speakerLabel, regenResult.debaterClaims, priorClaims, promptCtx.audience, promptCtx.isOpening, storeTopic(), citedItems)
+    : extractClaimsPrompt(regenResult.statement, speakerLabel, priorClaims, promptCtx.audience, promptCtx.topic, promptCtx.isOpening, storeTopic(), citedItems);
   try {
     const { text: regenText } = await debateGenerateText('claim extraction (regenerate)', regenPrompt, model);
     const regenParsed = parseAIJson<{ claims?: typeof parsed.claims }>(regenText);
@@ -435,6 +443,7 @@ async function processOneRegenAttempt(
         speaker,
         entryId,
         taxonomyRefIds: taxonomyRefs,
+        citedItemIds: citedItems.map(i => i.id),
         turnNumber,
         existingNodes: an.nodes,
         existingEdgeCount: an.edges.length,
@@ -1247,13 +1256,13 @@ function finishNoNewNodes(run: ExtractionRun, rejectedCount: number, anCountBefo
 }
 
 /** Builds the extraction prompt (hybrid: debater sketches use the lighter classify prompt) and records its size/hash on the trace. */
-function buildExtractionPrompt(statement: string, run: ExtractionRun, debaterClaims: DebaterClaims | undefined): string {
+function buildExtractionPrompt(statement: string, run: ExtractionRun, debaterClaims: DebaterClaims | undefined, citedItems: CitedItem[]): string {
   // Hybrid approach: if debater supplied claims, use classifyClaimsPrompt (lighter).
   // Otherwise fall back to full extractClaimsPrompt (backward compat with older models).
   const ctx = extractionPromptContext(run.debate);
   const prompt = hasDebaterClaims(debaterClaims)
-    ? classifyClaimsPrompt(statement, run.speakerLabel, debaterClaims, run.priorClaims, ctx.audience, ctx.isOpening, storeTopic())
-    : extractClaimsPrompt(statement, run.speakerLabel, run.priorClaims, ctx.audience, ctx.topic, ctx.isOpening, storeTopic());
+    ? classifyClaimsPrompt(statement, run.speakerLabel, debaterClaims, run.priorClaims, ctx.audience, ctx.isOpening, storeTopic(), citedItems)
+    : extractClaimsPrompt(statement, run.speakerLabel, run.priorClaims, ctx.audience, ctx.topic, ctx.isOpening, storeTopic(), citedItems);
   run.extractionTrace.prompt_chars = prompt.length;
   run.extractionTrace.prompt_token_estimate = Math.round(prompt.length / 4);
   run.extractionTrace.prompt_hash = hashString(prompt);
@@ -1267,6 +1276,7 @@ async function processCandidateClaims(
   run: ExtractionRun,
   turnNumber: number,
   debaterClaims: DebaterClaims | undefined,
+  citedItems: CitedItem[],
 ): Promise<_ProcessedClaims> {
   const { an, speaker, entryId } = run;
   const taxEdges = useTaxonomyStore.getState().edgesFile?.edges;
@@ -1277,6 +1287,7 @@ async function processCandidateClaims(
       speaker,
       entryId,
       taxonomyRefIds: taxonomyRefs,
+      citedItemIds: citedItems.map(i => i.id),
       turnNumber,
       existingNodes: an.nodes,
       existingEdgeCount: an.edges.length,
@@ -1446,7 +1457,8 @@ export async function extractClaimsAndUpdateAN(
   const { debate, extractionTrace, commitTrace, sketchCount } = run;
 
   try {
-    const prompt = buildExtractionPrompt(statement, run, debaterClaims);
+    const citedItems = citedItemsForTurn(taxonomyRefs);
+    const prompt = buildExtractionPrompt(statement, run, debaterClaims, citedItems);
 
     const callId = newCallId();
     const text = await performExtractionCall(prompt, run.model, callId, entryId, speaker, debate, extractionTrace);
@@ -1463,7 +1475,7 @@ export async function extractClaimsAndUpdateAN(
     const commitments = debate.commitments || {};
     const speakerCommits: CommitmentStore = commitments[speaker] || { asserted: [], conceded: [], challenged: [] };
 
-    const claimsResult = await processCandidateClaims(statement, parsed, taxonomyRefs, run, turnNumber, debaterClaims);
+    const claimsResult = await processCandidateClaims(statement, parsed, taxonomyRefs, run, turnNumber, debaterClaims, citedItems);
 
     mergeCommitmentsFromExtraction(speakerCommits, claimsResult.commitments);
     recordClaimsResult(extractionTrace, claimsResult);

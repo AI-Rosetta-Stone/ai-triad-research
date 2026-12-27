@@ -162,6 +162,16 @@ describe('mergeNodes: the approved table (t/4439#1, #3)', () => {
   });
 });
 
+describe('mergeNodes: what a save adds is not a change on disk (t/3558)', () => {
+  it('authorship stamps and testing figures alone raise no conflict', () => {
+    const a = node('acc-beliefs-001');
+    markFilesAsBaseline([povFile([a])]);
+    const mine = { ...a, label: 'my second edit' };
+    const onDisk = { ...a, _edit_meta: { by: 'x' }, graph_attributes: { testing_figures: { tested: 1 } } } as unknown as PovNode;
+    expect(mergeNodes([mine], [onDisk]).conflicts).toEqual([]);
+  });
+});
+
 describe('mergeNodes: local position for new local nodes (t/4439#3)', () => {
   const a = node('acc-beliefs-001'); const b = node('acc-beliefs-002'); const c = node('acc-beliefs-003');
   beforeEach(() => markFilesAsBaseline([povFile([a, b, c])]));

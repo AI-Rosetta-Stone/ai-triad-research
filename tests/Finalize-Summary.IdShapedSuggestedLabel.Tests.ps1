@@ -23,6 +23,8 @@
 #>
 
 BeforeAll {
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')  # t/2805: no AI data; the built-in AI topic on an empty root
+    $null = Enter-IsolatedDataRoot
     Import-Module (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1') -Force -WarningAction SilentlyContinue
 }
 
@@ -103,4 +105,8 @@ Describe 'Finalize-Summary: suggested_label must never be node-ID-shaped (t/3915
             $summary.unmapped_concepts[0].suggested_label | Should -Be 'Companies End Up Controlling Their Regulators'
         }
     }
+}
+
+AfterAll {
+    Exit-IsolatedDataRoot
 }

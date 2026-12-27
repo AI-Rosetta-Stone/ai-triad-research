@@ -12,7 +12,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync, existsSync, chmodSync, readdirSync, utimesSync, mkdirSync, symlinkSync } from 'node:fs';
+import { mkdtempSync, copyFileSync, writeFileSync, existsSync, chmodSync, readdirSync, utimesSync, mkdirSync, symlinkSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import os from 'node:os';
 import path from 'node:path';
@@ -51,8 +51,8 @@ function setup() {
   };
   const pr = (branch, state, sha) => sh(tmp, `echo "${branch}|${state}|${sha}" >> "${posix(prMap)}"`);
   // recentMinutes 0 = no idle window, and minAgeHours 0 = no age floor (t/1559), so a worktree made seconds ago can be swept in a test.
-  const run = ({ recentMinutes = 0, minAgeHours = 0, env = {} } = {}) => {
-    const r = spawnSync(bash, [posix(SCRIPT)], { cwd: repo, encoding: 'utf8', env: { ...process.env, SWEEP_GH: posix(fakeGh), SWEEP_RECENT_MINUTES: String(recentMinutes), SWEEP_MIN_AGE_HOURS: String(minAgeHours), ...env } });
+  const run = ({ recentMinutes = 0, minAgeHours = 0, env = {}, script = SCRIPT } = {}) => {
+    const r = spawnSync(bash, [posix(script)], { cwd: repo, encoding: 'utf8', env: { ...process.env, SWEEP_GH: posix(fakeGh), SWEEP_RECENT_MINUTES: String(recentMinutes), SWEEP_MIN_AGE_HOURS: String(minAgeHours), ...env } });
     return { code: r.status, out: `${r.stdout}${r.stderr}` };
   };
   const branchExists = (b) => spawnSync(bash, ['-c', `git rev-parse -q --verify refs/heads/${b}`], { cwd: repo }).status === 0;
@@ -60,6 +60,57 @@ function setup() {
 }
 
 const opts = { skip: !haveBash && 'bash not available' };
+
+// t/3549: the keep list and the marker. The list here is a temp file (SWEEP_KEEP_FILE); relative paths in it start at the main checkout.
+function keepFixture(contents) {
+  const s = setup();
+  const listed = s.wt('listed', { commit: true, push: true });
+  const other = s.wt('other', { commit: true, push: true });
+  s.pr('listed', 'MERGED', listed.head);
+  s.pr('other', 'MERGED', other.head);
+  const file = path.join(path.dirname(s.repo), 'keep.json');
+  writeFileSync(file, contents ?? JSON.stringify({ version: 1, keep: [{ path: '../wt/listed', why: 'mine' }] }));
+  return { s, listed, other, run: () => s.run({ env: { SWEEP_KEEP_FILE: file } }) };
+}
+
+test('t/3549: a worktree on the keep list stays; an unlisted one beside it is still removed', opts, () => {
+  const { listed, other, run } = keepFixture();
+  const r = run();
+  assert.match(r.out, /skip .*listed \(listed\): kept \(worktree-keep\.json\)|skip .*listed: kept \(worktree-keep\.json\)/);
+  assert.equal(existsSync(listed.path), true, r.out);
+  assert.equal(existsSync(other.path), false, r.out);
+});
+
+test('t/3549: a worktree carrying the .keep-worktree marker stays', opts, () => {
+  const { s, listed, other, run } = keepFixture(JSON.stringify({ version: 1, keep: [] }));
+  ignore(s, '.keep-worktree');
+  writeFileSync(path.join(listed.path, '.keep-worktree'), '');
+  const r = run();
+  assert.match(r.out, /listed.*: kept \(\.keep-worktree\)/);
+  assert.equal(existsSync(listed.path), true, r.out);
+  assert.equal(existsSync(other.path), false, r.out);
+});
+
+test('t/3549: an unreadable keep list removes NOTHING, warns, and does not print the completion line', opts, () => {
+  const { listed, other, run } = keepFixture('{ not json');
+  const r = run();
+  assert.match(r.out, /WARN the keep list could not be read/);
+  assert.doesNotMatch(r.out, /sweep-landed-worktrees: done/);
+  assert.equal(existsSync(listed.path), true, r.out);
+  assert.equal(existsSync(other.path), true, r.out);
+});
+
+test('t/3549: a keep-list reader that exits 0 and prints nothing removes NOTHING', opts, () => {
+  const { s, listed, other } = keepFixture();
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'sweep-silent-'));
+  copyFileSync(SCRIPT, path.join(dir, 'sweep-landed-worktrees.sh'));
+  writeFileSync(path.join(dir, 'worktree-keep.mjs'), '');
+  const r = s.run({ script: path.join(dir, 'sweep-landed-worktrees.sh') });
+  assert.match(r.out, /WARN the keep list could not be read/);
+  assert.doesNotMatch(r.out, /sweep-landed-worktrees: done/);
+  assert.equal(existsSync(listed.path), true, r.out);
+  assert.equal(existsSync(other.path), true, r.out);
+});
 
 test('merged PR at its head + clean tree -> removed, local branch deleted', opts, () => {
   const s = setup();

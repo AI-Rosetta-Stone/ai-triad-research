@@ -43,8 +43,11 @@ function stable(v: unknown): string {
   return JSON.stringify(v) ?? 'null';
 }
 const sameValue = (a: unknown, b: unknown): boolean => stable(a) === stable(b);
-/** t/3558: the desktop stamps authorship on every save, so the stamps alone are not a change someone else made. */
-const content = ({ _edit_meta, _edit_history, ...rest }: Record<string, unknown>): unknown => rest;
+/** t/3558: a save adds authorship stamps and testing figures (t/3574) itself, so those alone are not a change someone else made. */
+function content({ _edit_meta, _edit_history, graph_attributes, ...rest }: Record<string, unknown>): unknown {
+  const { testing_figures, ...attributes } = (graph_attributes ?? {}) as Record<string, unknown>;
+  return { ...rest, graph_attributes: attributes };
+}
 const sameContent = (a: object, b: object): boolean => sameValue(content(a as Record<string, unknown>), content(b as Record<string, unknown>));
 
 /** Merge one file's nodes per the table above. Pure apart from reading the baseline registry. */

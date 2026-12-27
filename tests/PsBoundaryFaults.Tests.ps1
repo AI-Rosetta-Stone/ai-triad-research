@@ -5,6 +5,8 @@
 #Requires -Module Pester
 
 BeforeAll {
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')  # t/2805: no AI data; the built-in AI topic on an empty root
+    $null = Enter-IsolatedDataRoot
     $script:RepoRoot   = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
     $script:ModulePath = Join-Path $script:RepoRoot 'scripts' 'AITriad' 'AITriad.psm1'
     $script:StubPath   = Join-Path $script:RepoRoot 'tests' 'fixtures' 'debate-cli-stub.ps1'
@@ -169,4 +171,8 @@ Describe 'Test-AIModelId is data-driven (t/1163 AC#2)' -Tag 'config' {
             }
         }
     }
+}
+
+AfterAll {
+    Exit-IsolatedDataRoot
 }

@@ -1,0 +1,2 @@
+
+- When the new node applies an existing node to this debate's subject, give an ASSUMES edge from the new node to that node.

@@ -52,7 +52,7 @@ export const TAXONOMY_CATALOG_ENTRIES: PromptCatalogEntry[] = [
     source: 'prompts/vernacular.ts',
     template: vernacularPrompt('{description}'),
     group: 'taxonomy',
-    purpose: 'Fires when a user regenerates the plain-language ("vernacular") description of a taxonomy node (regeneratePlainDescription). Rewrites the genus-differentia academic description at ~10th-grade reading level, preserving the core claim and nuances while dropping ontological boundary markers.',
+    purpose: 'Fires to write the plain-language ("vernacular") description of a taxonomy node (writePlainDescription), after a saved description change or the Regenerate button. Rewrites the genus-differentia academic description at ~10th-grade reading level, preserving the core claim and nuances while dropping ontological boundary markers.',
     applicableDataSources: ['taxonomyNodes'],
   },
   {

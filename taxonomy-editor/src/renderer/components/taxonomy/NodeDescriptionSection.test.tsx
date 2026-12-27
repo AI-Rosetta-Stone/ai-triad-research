@@ -8,6 +8,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { parseFormalDescription, DescriptionSection } from './NodeDescriptionSection';
+import { usePlainDescriptionStore } from '../../utils/plainDescriptionQueue';
 
 describe('parseFormalDescription (t/4574 spec §2.4)', () => {
   it('parses a well-formed genus-differentia description into lead + encompasses + excludes', () => {
@@ -47,7 +48,6 @@ describe('parseFormalDescription (t/4574 spec §2.4)', () => {
 describe('DescriptionSection Regenerate states (t/1898)', () => {
   const renderSection = (extra: Record<string, unknown>) => render(
     <DescriptionSection
-      pov="acc"
       node={{ id: 'acc-beliefs-001', label: 'L', description: 'A description of the node that is long enough.', ...extra } as never}
       readOnly={false}
       err={() => undefined}
@@ -55,16 +55,22 @@ describe('DescriptionSection Regenerate states (t/1898)', () => {
       descMode="formal"
       setDescMode={vi.fn()}
       update={vi.fn()}
-      updatePovNode={vi.fn()}
     />,
   );
 
-  it('is natively disabled with no reason line while the plain description is being generated', () => {
+  it('is natively disabled with no reason line while the plain description is being written', () => {
+    usePlainDescriptionStore.setState({ jobs: { 'acc-beliefs-001': { state: 'queued' } } });
     renderSection({ plain_description: null });
     const button = screen.getByRole('button', { name: /regenerate/i });
     expect(button).toBeDisabled();
     expect(button).not.toHaveAttribute('aria-disabled');
     expect(screen.queryByText(/Fixed by hand/)).toBeNull();
+    usePlainDescriptionStore.setState({ jobs: {} });
+  });
+
+  it('is enabled for a missing plain description (t/3561)', () => {
+    renderSection({ plain_description: null });
+    expect(screen.getByRole('button', { name: /regenerate/i })).toBeEnabled();
   });
 
   it('is aria-disabled with the reason, not natively disabled, for a hand-fixed description with null plain text', () => {

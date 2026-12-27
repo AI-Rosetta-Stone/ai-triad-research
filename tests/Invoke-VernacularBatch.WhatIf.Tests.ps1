@@ -11,6 +11,8 @@
 #>
 
 BeforeAll {
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')  # t/2805: no AI data; the built-in AI topic on an empty root
+    $null = Enter-IsolatedDataRoot
     Import-Module (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1') -Force -WarningAction SilentlyContinue
 }
 
@@ -30,4 +32,8 @@ Describe 'Invoke-VernacularBatch -WhatIf' -Tag 'ingestion' {
         Should -Invoke Invoke-AIApi -ModuleName AITriad -Times 0 -Exactly
         [System.IO.File]::ReadAllBytes((Join-Path $script:Tax 'accelerationist.json')) | Should -Be $script:Before
     }
+}
+
+AfterAll {
+    Exit-IsolatedDataRoot
 }

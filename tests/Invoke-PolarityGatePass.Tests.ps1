@@ -17,6 +17,8 @@
 #>
 
 BeforeAll {
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')  # t/2805: no AI data; the built-in AI topic on an empty root
+    $null = Enter-IsolatedDataRoot
     $ModulePath = Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1'
     Import-Module $ModulePath -Force -WarningAction SilentlyContinue
 }
@@ -301,4 +303,8 @@ Describe 'Invoke-DocumentSummary polarity wiring (t/2896)' -Tag 'summary' {
         (-not $true)  | Should -BeFalse -Because 'default -EnablePolarityGate=$true routes -SkipDirectionalGate:$false (gate ACTIVE)'
         (-not $false) | Should -BeTrue  -Because '-EnablePolarityGate:$false routes -SkipDirectionalGate:$true (gate skipped)'
     }
+}
+
+AfterAll {
+    Exit-IsolatedDataRoot
 }

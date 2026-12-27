@@ -16,3 +16,4 @@ export * from './argumentNetwork/strength.js';
 export * from './argumentNetwork/processClaims.js';
 export * from './argumentNetwork/moves.js';
 export * from './argumentNetwork/attribution.js';
+export { citedItemsFor, type CitedItem } from './argumentNetwork/claimItems.js';

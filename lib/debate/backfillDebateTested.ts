@@ -5,6 +5,7 @@
  * Usage:
  *   npx tsx lib/debate/backfillDebateTested.ts                # dry-run (report only)
  *   npx tsx lib/debate/backfillDebateTested.ts --write         # write updated taxonomy files
+ *   npx tsx lib/debate/backfillDebateTested.ts --figures-only  # t/3551: recompute every idea's testing_figures; adds no debate to any record
  *
  * --topic-pack <dir> (else AI_TRIAD_TOPIC_PACK) names the topic; without it the run is the built-in AI topic. Another topic's camp files and
  * debates/ folder are read from its pack, and only its own debates that record the wording they used are counted (t/3326).
@@ -24,8 +25,9 @@
 import { execFileSync } from 'child_process';
 import fs from 'fs';
 import path from 'path';
-import { harvestDebateTested, computeTierAndSortKey, setDescriptionHasher, categoryToBdiImpact } from './debateTested.js';
+import { harvestDebateTested, computeTierAndSortKey, setDescriptionHasher, categoryToBdiImpact, citedBasis } from './debateTested.js';
 import { computeDescriptionHash } from './debateTestedHash.js';
+import { refreshTestingFigures } from './testingFigures.js';
 import { auditDebateTestedLag, campRefFilter, collectSessionTaxonomyRefs, formatLagLine } from './harvestOnSave.js';
 import type { HarvestResult } from './debateTested.js';
 import type {
@@ -127,6 +129,7 @@ function createCitedEntry(
   debateId: string,
   date: string,
   pipelineVersion: string,
+  basis: DebateTestedEntry['basis'],
 ): DebateTestedEntry {
   return {
     debate_id: debateId,
@@ -136,6 +139,7 @@ function createCitedEntry(
     strongest_attack_encountered: null,
     claim_outcomes: { thrived: 0, survived: 0, died: 0 },
     concession: null,
+    basis,
   };
 }
 
@@ -233,6 +237,25 @@ function applyRecordedWording(nodes: Iterable<PovNode>, sessions: ReadonlyMap<st
     record.description_hash = hash;
     changed.add(node.id);
   }
+}
+
+/** t/3551: after any harvest, so the figures count the record about to be written. A figures-only run does every BDI idea. */
+function refreshFigures(nodes: ReadonlyMap<string, PovNode>, changed: Set<string>, figuresOnly?: boolean): void {
+  const now = new Date();
+  const wanted = figuresOnly ? [...nodes.keys()] : [...changed];
+  let refreshed = 0;
+  for (const id of wanted) {
+    const node = nodes.get(id)!;
+    if (!categoryToBdiImpact(node.category) || !refreshTestingFigures(node, now)) continue;
+    changed.add(id);
+    refreshed++;
+  }
+  console.log(`Testing figures refreshed: ${refreshed}`);
+}
+
+/** The debates to read into the record: none for a figures-only run. */
+function debatesToHarvest(debatesDir: string, files: CampFiles, figuresOnly?: boolean): string[] {
+  return figuresOnly ? [] : listSessionFiles(debatesDir, files);
 }
 
 /** How a run reads its saved debates and camp files, and writes the camp files. */
@@ -338,8 +361,11 @@ function skipReason(session: DebateSession, topicId: string): string | null {
   return lacksWording(session, topicId);
 }
 
-/** @param topic The topic to backfill: the built-in AI one, or a pack's full context (t/3326). */
-export async function runBackfill(repoRoot: string, writeMode: boolean, topic: CampSlice | TopicContext): Promise<BackfillStats> {
+/**
+ * @param topic The topic to backfill: the built-in AI one, or a pack's full context (t/3326).
+ * @param figuresOnly Add nothing to any record; only recompute the testing figures (t/3551).
+ */
+export async function runBackfill(repoRoot: string, writeMode: boolean, topic: CampSlice | TopicContext, figuresOnly?: boolean): Promise<BackfillStats> {
   const { taxonomyDir, campFiles, debatesDir, files } = layoutOf(topic, repoRoot);
   const isCampRef = campRefFilter(topic);
   const counted = new Map<string, Wording>();
@@ -371,7 +397,7 @@ export async function runBackfill(repoRoot: string, writeMode: boolean, topic: C
   }
 
   // Find debate session files
-  const sessionFiles = listSessionFiles(debatesDir, files);
+  const sessionFiles = debatesToHarvest(debatesDir, files, figuresOnly);
 
   console.log(`Found ${sessionFiles.length} debate session files\n`);
 
@@ -428,7 +454,6 @@ export async function runBackfill(repoRoot: string, writeMode: boolean, topic: C
         anEdges: anEdges as ArgumentNetworkEdge[],
         injectionManifest: { povNodeIds },
         taxonomyNodes: nodeMap,
-        concessions: [],
         refinedNodeIds: new Set(),
       });
 
@@ -455,7 +480,7 @@ export async function runBackfill(repoRoot: string, writeMode: boolean, topic: C
         const node = nodeMap.get(nodeId);
         if (!node || !categoryToBdiImpact(node.category)) continue;
         if (nodeHasDebateEntry(node, debateId)) { deduped++; continue; }
-        const entry = createCitedEntry(debateId, date, pipelineVersion);
+        const entry = createCitedEntry(debateId, date, pipelineVersion, citedBasis(anNodes));
         const existing = node.graph_attributes?.debate_tested;
         const updatedRecord = mergeCitedEntry(entry, existing, node.description);
         if (!node.graph_attributes) node.graph_attributes = {};
@@ -491,7 +516,7 @@ export async function runBackfill(repoRoot: string, writeMode: boolean, topic: C
       for (const nodeId of bdiRefs) {
         const node = nodeMap.get(nodeId)!;
         if (nodeHasDebateEntry(node, debateId)) { deduped++; continue; }
-        const entry = createCitedEntry(debateId, date, pipelineVersion);
+        const entry = createCitedEntry(debateId, date, pipelineVersion, citedBasis(anNodes));
         const existing = node.graph_attributes?.debate_tested;
         const updatedRecord = mergeCitedEntry(entry, existing, node.description);
         if (!node.graph_attributes) node.graph_attributes = {};
@@ -511,6 +536,7 @@ export async function runBackfill(repoRoot: string, writeMode: boolean, topic: C
   }
 
   applyRecordedWording(nodeMap.values(), counted, stats.nodesUpdated);
+  refreshFigures(nodeMap, stats.nodesUpdated, figuresOnly);
 
   // Compute tier distribution after backfill
   const tiersAfter: Record<string, number> = { untested: 0, cited: 0, contested: 0, well_tested: 0 };
@@ -581,5 +607,5 @@ if (isBatchToolEntry('backfillDebateTested')) {
   const repoRoot = path.resolve(import.meta.dirname ?? '.', '..', '..');
   console.log(`Repo root: ${repoRoot}`);
   console.log(`Mode: ${writeMode ? 'WRITE' : 'DRY RUN'}\n`);
-  await runBackfill(repoRoot, writeMode, topic);
+  await runBackfill(repoRoot, writeMode, topic, process.argv.includes('--figures-only'));
 }

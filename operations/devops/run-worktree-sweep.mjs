@@ -31,6 +31,8 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } fr
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkRunningCopy, currencyRefusalMessage, currencyOkLine, REPO_ROOT } from './running-copy-current.mjs';
+// t/3549: run by sweep-landed-worktrees.sh, not by this file; imported so the running-copy check compares it (and the keep-list reader it uses) with origin/main.
+import './worktree-keep.mjs';
 import { remoteBranchPass } from './remote-branch-report.mjs';
 
 export const SELF = 'operations/devops/run-worktree-sweep.mjs';

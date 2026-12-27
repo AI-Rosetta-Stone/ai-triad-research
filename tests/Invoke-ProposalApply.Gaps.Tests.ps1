@@ -14,6 +14,8 @@
 #>
 
 BeforeAll {
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')  # t/2805: never the real data root
+    $null = Enter-IsolatedDataRoot
     $script:Target = Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'Private' 'Invoke-ProposalApply.ps1'
 
     $script:TaxDir = Join-Path ([System.IO.Path]::GetTempPath()) "proposalapply-gaps-$(New-Guid)"
@@ -58,6 +60,7 @@ BeforeAll {
 }
 
 AfterAll {
+    Exit-IsolatedDataRoot
     Remove-Item -LiteralPath $script:TaxDir -Recurse -Force -ErrorAction SilentlyContinue
 }
 

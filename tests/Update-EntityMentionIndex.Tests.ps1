@@ -7,6 +7,11 @@
 # t/3160 G7: node:* (POV/situation grounding) moved to CL's Python reconciler; this cmdlet
 # now owns {sei:*, summary:*} only (the -PovPath parameter was removed).
 
+BeforeAll {
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')  # t/2805: no AI data; the built-in AI topic on an empty root
+    $null = Enter-IsolatedDataRoot
+}
+
 Describe 'Update-EntityMentionIndex (t/1894 Phase 2-B)' -Tag 'unit' {
     BeforeAll {
         Import-Module (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1') -Force -WarningAction SilentlyContinue
@@ -479,4 +484,8 @@ Describe 'Update-EntityMentionIndex (t/1894 Phase 2-B)' -Tag 'unit' {
             }
         }
     }
+}
+
+AfterAll {
+    Exit-IsolatedDataRoot
 }

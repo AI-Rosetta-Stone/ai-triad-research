@@ -139,7 +139,6 @@ vi.mock('../shared/MentionField', () => ({
   }),
   MentionField: () => null,
 }));
-vi.mock('../../utils/regeneratePlainDescription', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../utils/regeneratePlainDescription')>()), triggerPovNodeRegeneration: vi.fn() }));
 vi.mock('../../data/lineageLookup', () => ({ getLineageInfo: () => null }));
 vi.mock('../../prompts/research', () => ({ researchPrompt: () => '' }));
 // t/4167: who may edit POV tags (default: may, so the other tests are unaffected).
@@ -176,7 +175,8 @@ function openAttributesTab() {
 // ── Component under test ──────────────────────────────────────────────────────
 
 import { NodeDetail } from './NodeDetail';
-import { triggerPovNodeRegeneration } from '../../utils/regeneratePlainDescription';
+import { requestPlainDescriptions, usePlainDescriptionStore } from '../../utils/plainDescriptionQueue';
+vi.mock('../../utils/plainDescriptionQueue', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../utils/plainDescriptionQueue')>()), requestPlainDescriptions: vi.fn() }));
 
 describe('NodeDetail — Zustand scalar selector regression (t/2142)', () => {
   beforeEach(() => {
@@ -1048,7 +1048,7 @@ describe('NodeDetail editing controls for a reader who cannot write (t/1172)', (
     button.focus();
     expect(button).toHaveFocus();
     fireEvent.click(button);
-    expect(triggerPovNodeRegeneration).not.toHaveBeenCalled();
+    expect(requestPlainDescriptions).not.toHaveBeenCalled();
   });
 
   it('Regenerate stays enabled for an ai-generated plain description (t/1898)', () => {
@@ -1062,9 +1062,10 @@ describe('NodeDetail editing controls for a reader who cannot write (t/1172)', (
     expect(screen.queryByText(/Fixed by hand/)).toBeNull();
   });
 
-  // t/1898 (Quality p/57#806): a description still being generated (plain_description null) is natively disabled with no reason line;
-  // a hand-fixed one is aria-disabled only (stays focusable), even when its plain text is null.
-  it('Regenerate is natively disabled with no reason line while the plain description is being generated', () => {
+  // t/1898 (Quality p/57#806): a description being written is natively disabled with no reason line; a hand-fixed one is
+  // aria-disabled only (stays focusable). t/3561: being written is the queue's word for it, not an empty field.
+  it('Regenerate is natively disabled with no reason line while the plain description is being written', () => {
+    usePlainDescriptionStore.setState({ jobs: { [mockNode.id]: { state: 'queued' } } });
     renderWithTopic(
       <NodeDetail pov="acc" node={{ ...mockNode, description: 'A description.', plain_description: null } as never} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />,
     );
@@ -1073,6 +1074,17 @@ describe('NodeDetail editing controls for a reader who cannot write (t/1172)', (
     expect(button).not.toHaveAttribute('aria-disabled');
     expect(button).not.toHaveAttribute('aria-describedby');
     expect(screen.queryByText(/Fixed by hand/)).toBeNull();
+    usePlainDescriptionStore.setState({ jobs: {} });
+  });
+
+  it('a missing plain description has a working Regenerate button (t/3561)', () => {
+    renderWithTopic(
+      <NodeDetail pov="acc" node={{ ...mockNode, description: 'A description.', plain_description: null } as never} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />,
+    );
+    const button = screen.getByRole('button', { name: /regenerate/i });
+    expect(button).toBeEnabled();
+    fireEvent.click(button);
+    expect(vi.mocked(requestPlainDescriptions).mock.calls.at(-1)?.[1]).toEqual([mockNode.id]);
   });
 
   it('a hand-fixed node whose plain text is null is aria-disabled with the reason, not natively disabled', () => {

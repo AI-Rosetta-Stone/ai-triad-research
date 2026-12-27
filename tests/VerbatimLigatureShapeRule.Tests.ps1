@@ -15,6 +15,8 @@ BeforeDiscovery {
 }
 
 BeforeAll {
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')  # t/2805: no AI data; the built-in AI topic on an empty root
+    $null = Enter-IsolatedDataRoot
     Import-Module (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1') -Force -WarningAction SilentlyContinue
 
     function Invoke-Fill([string]$Text, [string[]]$Words) {
@@ -209,4 +211,8 @@ Describe 'Quote guard with the shape rule (t/698)' -Tag 'summarization' {
         }
         finally { InModuleScope AITriad { $script:VerbatimLigatureShapeRule = $true } }
     }
+}
+
+AfterAll {
+    Exit-IsolatedDataRoot
 }

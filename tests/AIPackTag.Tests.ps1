@@ -110,7 +110,7 @@ Describe 'a sample ai-pack test (t/2802 acceptance)' -Tag 'ai-pack' {
 Describe 'ai-pack adoption ratchet (t/2802 rule 3)' -Tag 'unit' {
     It 'reports today''s count' {
         Write-Host "ai-pack: $($script:Untagged.Count) test file(s) reach the real data root without the tag or the isolation (baseline $($script:Baseline.Count))"
-        $script:Baseline.Count | Should -BeGreaterThan 0
+        $script:Baseline.Count | Should -Be 0 -Because 'B3 (t/2805) took the baseline to zero'
     }
     It 'a test file that reaches the real data root without the tag or the isolation is on the baseline (a new test must take the tag or isolate)' {
         $new = @($script:Untagged | Where-Object { $_ -notin $script:Baseline })

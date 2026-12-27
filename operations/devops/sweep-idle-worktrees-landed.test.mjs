@@ -221,7 +221,7 @@ test('the committed worktree-keep.json is valid and seeds main-tools, tech-lead 
   const k = loadKeepList(KEEP_FILE, root);
   assert.equal(k.error, undefined);
   const key = (p) => path.resolve(root, p).split(path.sep).join('/').replace(/\/+$/, '').toLowerCase();
-  for (const n of ['main-tools', 'tech-lead', 'qtl-review', 'lead-tools', 'lead-review']) assert.ok(k.paths.has(key(`.worktrees/${n}`)), n);
+  for (const n of ['main-tools', 'tech-lead', 'qtl-review', 'lead-tools']) assert.ok(k.paths.has(key(`.worktrees/${n}`)), n);
 });
 
 test('sweep: a kept tree (by file or by marker) is skipped by the landed rules AND the idle rule, with the WARN; a tree not kept still goes', async () => {

@@ -19,7 +19,8 @@ import { useAuthStatus, type AuthInfo } from '../../hooks/useAuthStatus';
 import { countDanglingReferences, formatDanglingWarning } from '../../utils/danglingReferences';
 import { DeleteConfirmDialog } from '../shared/DeleteConfirmDialog';
 import { DescriptionSection, AdvancedDescriptionToolbar, type DescriptionMention } from './NodeDescriptionSection';
-import { triggerPovNodeRegeneration, isRegenerateDisabled, isProtectedPlainDescription } from '../../utils/regeneratePlainDescription';
+import { isRegenerateDisabled, isProtectedPlainDescription } from '../../utils/regeneratePlainDescription';
+import { usePlainRegenerate } from '../shared/PlainDescriptionStatus';
 import { TypeaheadSelect } from '../shared/TypeaheadSelect';
 import { FieldHelp } from '../shared/FieldHelp';
 import { TheoryLink } from '../shared/TheoryLink';
@@ -103,16 +104,15 @@ function visibleTabs(group: NodeDetailTabGroup, mode: 'simple' | 'advanced'): No
 interface NodeDetailAccentRowProps {
   nodeDetailMode: 'simple' | 'advanced';
   node: PovNode;
-  pov: Pov;
   readOnly?: boolean;
   descMode: 'formal' | 'plain';
   setDescMode: (mode: 'formal' | 'plain') => void;
   isEditing: boolean;
   setIsEditing: (value: boolean | ((v: boolean) => boolean)) => void;
-  updatePovNode: (pov: Pov, id: string, updates: Partial<PovNode>) => void;
 }
 
-function NodeDetailAccentRow({ nodeDetailMode, node, pov, readOnly, descMode, setDescMode, isEditing, setIsEditing, updatePovNode }: NodeDetailAccentRowProps) {
+function NodeDetailAccentRow({ nodeDetailMode, node, readOnly, descMode, setDescMode, isEditing, setIsEditing }: NodeDetailAccentRowProps) {
+  const plain = usePlainRegenerate(node.id);
   return (
     <div className="nd-accent-description-row">
       <div className="nd-accent-rule" />
@@ -125,9 +125,9 @@ function NodeDetailAccentRow({ nodeDetailMode, node, pov, readOnly, descMode, se
           isEditing={isEditing}
           onToggleEdit={() => setIsEditing(v => !v)}
           showRegenerate={!readOnly}
-          regenerateGenerating={isRegenerateDisabled(node.plain_description, node.plain_description_provenance)}
+          regenerateGenerating={isRegenerateDisabled(plain.writing, node.plain_description_provenance)}
           regenerateLocked={isProtectedPlainDescription(node.plain_description_provenance)}
-          onRegenerate={() => triggerPovNodeRegeneration(pov, node.id, node.description, updatePovNode, node.plain_description_provenance)}
+          onRegenerate={plain.regenerate}
         />
       )}
     </div>
@@ -488,18 +488,15 @@ export function NodeDetail({ pov, node, readOnly: readOnlyProp, onPin, onSimilar
       <NodeDetailAccentRow
         nodeDetailMode={nodeDetailMode}
         node={node}
-        pov={pov}
         readOnly={readOnly}
         descMode={descMode}
         setDescMode={setDescMode}
         isEditing={isEditing}
         setIsEditing={setIsEditing}
-        updatePovNode={updatePovNode}
       />
 
       {/* Description above tabs (t/4574) — shows in both Simple and Advanced views */}
       <DescriptionSection
-        pov={pov}
         node={node}
         readOnly={readOnly}
         err={err}
@@ -507,7 +504,6 @@ export function NodeDetail({ pov, node, readOnly: readOnlyProp, onPin, onSimilar
         descMode={descMode}
         setDescMode={setDescMode}
         update={update}
-        updatePovNode={updatePovNode}
         descriptionMention={descriptionMention}
         plainDescriptionMention={plainDescriptionMention}
         hideToolbar={nodeDetailMode === 'advanced'}

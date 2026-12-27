@@ -14,6 +14,8 @@
 #>
 
 BeforeAll {
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')  # t/2805: no AI data; the built-in AI topic on an empty root
+    $null = Enter-IsolatedDataRoot
     Import-Module (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1') -Force -WarningAction SilentlyContinue
 
     $script:Snapshot = @'
@@ -1474,4 +1476,8 @@ Describe 'the drop WARN carries the full quote and the first mismatch position (
         }
         $Out | Should -Match 'first mismatch not computed: '
     }
+}
+
+AfterAll {
+    Exit-IsolatedDataRoot
 }
