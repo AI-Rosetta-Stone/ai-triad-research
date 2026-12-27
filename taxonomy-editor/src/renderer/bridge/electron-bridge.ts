@@ -109,9 +109,11 @@ function warnNoAlignedIpc(): Promise<never[]> {
 /** t/3558: main refuses a save over a file changed since it was loaded. The code keeps the edits and shows `problem` as written. */
 function refuseStaleSave(result: { staleFiles: string[] } | undefined): void {
   if (!result) return;
+  const files = result.staleFiles;
+  const names = files.length === 1 ? files[0] : `${files.slice(0, -1).join(', ')} and ${files[files.length - 1]}`; // Design, t/3558#3
   const err = new ActionableError({
     goal: 'Save your changes',
-    problem: `Not saved: ${result.staleFiles.join(', ')} changed on disk after the app loaded it. Your edits are still here.`,
+    problem: `Not saved: ${names} changed on disk after the app loaded ${files.length === 1 ? 'it' : 'them'}. Your edits are still here.`,
     location: 'electron-bridge.refuseStaleSave',
     nextSteps: ['Reload to bring in the changes, then save again'],
   });
@@ -138,6 +140,7 @@ export const api: AppAPI = {
   // t/3558: these two fill the editor's memory, so main notes what it saw and refuses a later save over a change.
   loadTaxonomyFileForEdit: (pov) => window.electronAPI.loadTaxonomyFile(pov, { forEdit: true }),
   loadTaxonomyFilesForEdit: (povs) => window.electronAPI.loadTaxonomyFilesForEdit([...povs]),
+  taxonomyFilesInUse: (povs) => window.electronAPI.taxonomyFilesInUse([...povs]),
   saveTaxonomyFile: (pov, data) => window.electronAPI.saveTaxonomyFile(pov, data).then(refuseStaleSave),
   // New-edge persistence (t/1816). Graceful-degrade until the `save-edges` IPC handler
   // lands (ElectronMain); delegates automatically once preload exposes saveEdges.

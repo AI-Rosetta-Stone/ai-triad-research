@@ -32,6 +32,14 @@ describe('electron bridge: a save refused because the file changed on disk (t/35
     expect(saveErrorText(err)).toMatch(/^Not saved: \S+\.json changed on disk/);
   });
 
+  it.each([
+    [['situations.json'], 'Not saved: situations.json changed on disk after the app loaded it. Your edits are still here.'],
+    [['accelerationist.json', 'situations.json'], 'Not saved: accelerationist.json and situations.json changed on disk after the app loaded them. Your edits are still here.'],
+  ])("says Design's words for %s", async (staleFiles, words) => {
+    electronAPI.saveTaxonomyFile.mockResolvedValueOnce({ staleFiles });
+    await expect(api.saveTaxonomyFile('safetyist', {})).rejects.toMatchObject({ problem: words });
+  });
+
   it('a save that was written resolves', async () => {
     electronAPI.saveTaxonomyFile.mockResolvedValueOnce(undefined);
     await expect(api.saveTaxonomyFile('safetyist', {})).resolves.toBeUndefined();

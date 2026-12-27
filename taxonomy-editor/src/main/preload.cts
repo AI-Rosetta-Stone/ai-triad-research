@@ -173,6 +173,9 @@ function buildElectronApi() {
   loadTaxonomyFilesForEdit: (povs: string[]): Promise<unknown[]> =>
     ipcRenderer.invoke('load-taxonomy-files-for-edit', povs),
 
+  taxonomyFilesInUse: (povs: string[]): Promise<void> =>
+    ipcRenderer.invoke('taxonomy-files-in-use', povs),
+
   saveTaxonomyFile: (pov: string, data: unknown): Promise<{ staleFiles: string[] } | undefined> =>
     ipcRenderer.invoke('save-taxonomy-file', pov, data),
 

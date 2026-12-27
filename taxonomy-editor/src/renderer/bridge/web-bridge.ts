@@ -731,6 +731,7 @@ const rawApi: AppAPI = {
   loadTaxonomyFile: (pov, opts) => taxonomyVersions.load(pov, opts), // t/2020: shared 5-min read cache; { fresh: true } bypasses it
   loadTaxonomyFileForEdit: (pov) => taxonomyVersions.loadForEdit(pov),
   loadTaxonomyFilesForEdit: (povs) => taxonomyVersions.loadManyForEdit(povs),
+  taxonomyFilesInUse: () => Promise.resolve(), // t/3558: desktop only; the web save is versioned by ETag
   saveTaxonomyFile: (pov, data) => taxonomyVersions.save(pov, data),
   loadPolicyRegistry: () => get('/api/policy-registry'),
   // t/4034: recount member_count / source_povs for these ids after a save (lib/policy/registryRecount.ts).

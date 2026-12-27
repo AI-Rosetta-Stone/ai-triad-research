@@ -111,9 +111,17 @@ describe('a save over a file changed on disk since it was loaded (t/3558)', () =
     load(1, 'accelerationist');
     scriptChanges('accelerationist.json');
     const [reloaded] = call('load-taxonomy-files-for-edit', 1, ['accelerationist']) as CampFile[];
+    call('taxonomy-files-in-use', 1, ['accelerationist']);
     reloaded.nodes[0].description = 'edited in the app';
     expect(save(1, 'accelerationist', reloaded)).toBeUndefined();
     expect(onDisk('accelerationist.json').nodes.map((n) => n.description)).toEqual(['edited in the app', 'changed by a script']);
+  });
+
+  it('a copy the page read but never used does not count: one file of a half-failed load', () => {
+    const memory = load(1, 'accelerationist');
+    scriptChanges('accelerationist.json');
+    load(1, 'accelerationist'); // read again, then thrown away because another file failed
+    expect(save(1, 'accelerationist', memory)).toEqual({ staleFiles: ['accelerationist.json'] });
   });
 
   it('a reload that fails part way does not move what the window is compared against', () => {
@@ -140,7 +148,9 @@ describe("the app's own saves (t/3558)", () => {
     first.nodes[0].description = 'from window 1';
     expect(save(1, 'accelerationist', first)).toBeUndefined();
     expect(save(2, 'accelerationist', second)).toEqual({ staleFiles: ['accelerationist.json'] });
-    expect(save(2, 'accelerationist', load(2, 'accelerationist'))).toBeUndefined();
+    const again = load(2, 'accelerationist');
+    call('taxonomy-files-in-use', 2, ['accelerationist']);
+    expect(save(2, 'accelerationist', again)).toBeUndefined();
     expect(onDisk('accelerationist.json').nodes[0].description).toBe('from window 1');
   });
 });

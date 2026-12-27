@@ -321,11 +321,12 @@ export function registerTaxonomyHandlers(ctx: TopicContext): void {
   const loadedFiles = createLoadedFiles({ read: (file) => dataFiles.read(file) });
   /** Camp and situation files only; edges.json has its own check, because reloading the camps does not reload it. */
   const staleCampFiles = (owner: number): string[] => loadedFiles.changed(owner, () => getServedTaxonomyDir(), (name) => name !== EDGES_FILE);
-  /** Read for editing, all or nothing: the window's note moves only when every file was read. */
+  const pathsOf = (povs: string[]): string[] => povs.map((pov) => taxonomyFilePathFor(ctx, pov, 'ipc/taxonomyHandlers.ts → pathsOf'));
+  /** Read for editing. The note of what the page holds moves when the page says it uses this copy ('taxonomy-files-in-use'). */
   const loadForEdit = (owner: number, povs: string[]): unknown[] => {
-    const seen = loadedFiles.snapshot(povs.map((pov) => taxonomyFilePathFor(ctx, pov, 'ipc/taxonomyHandlers.ts → loadForEdit')));
+    const seen = loadedFiles.snapshot(pathsOf(povs));
     const read = povs.map((pov) => readTaxonomyFileFor(ctx, pov));
-    loadedFiles.loaded(owner, seen);
+    loadedFiles.offered(owner, seen);
     return read;
   };
 
@@ -346,6 +347,8 @@ export function registerTaxonomyHandlers(ctx: TopicContext): void {
   });
 
   trustedHandle('load-taxonomy-files-for-edit', (event, povs: string[]) => loadForEdit(event.sender.id, povs));
+
+  trustedHandle('taxonomy-files-in-use', (event, povs: string[]) => loadedFiles.inUse(event.sender.id, pathsOf(povs)));
 
   trustedHandle('save-taxonomy-file', (event, pov: string, data: unknown) => {
     const parsed = createValidPov(ctx).safeParse(pov);

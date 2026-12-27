@@ -30,6 +30,7 @@ const digest = (bytes: Buffer | string): string => createHash('sha256').update(b
 export function createLoadedFiles(deps: LoadedFilesDeps) {
   const files = new Map<Owner, Map<string, string>>();
   const records = new Map<Owner, Map<string, string>>();
+  const offered = new Map<Owner, Map<string, string>>(); // re-read, but the page has not said it uses that copy
 
   const fileDigest = (file: string): string => {
     try {
@@ -54,6 +55,26 @@ export function createLoadedFiles(deps: LoadedFilesDeps) {
     /** This window's memory now holds what the snapshot saw. Call only after the read succeeded. */
     loaded(owner: Owner, snapshot: readonly [string, string][]): void {
       for (const [file, seen] of snapshot) of(files, owner).set(file, seen);
+    },
+    /**
+     * A read for the editor that the page may still throw away (one file of a reload fails). Until `inUse`, a save is compared with
+     * the copy the page had before. A file this window never loaded has no earlier copy, so it counts at once.
+     */
+    offered(owner: Owner, snapshot: readonly [string, string][]): void {
+      const own = of(files, owner);
+      for (const [file, seen] of snapshot) {
+        if (own.has(file)) of(offered, owner).set(file, seen);
+        else own.set(file, seen);
+      }
+    },
+    /** The page now shows and saves the copy it was last offered. */
+    inUse(owner: Owner, paths: readonly string[]): void {
+      for (const file of paths.map((p) => path.resolve(p))) {
+        const seen = offered.get(owner)?.get(file);
+        if (seen === undefined) continue;
+        of(files, owner).set(file, seen);
+        offered.get(owner)?.delete(file);
+      }
     },
     /** The app's own write of a whole file from this window's memory: disk and memory agree again. */
     saved(owner: Owner, file: () => string): void {

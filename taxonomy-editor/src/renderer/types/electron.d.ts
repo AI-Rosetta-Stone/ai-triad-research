@@ -79,6 +79,7 @@ export interface ElectronAPI {
   // Taxonomy CRUD
   loadTaxonomyFile: (pov: string, opts?: { forEdit?: boolean }) => Promise<unknown>;
   loadTaxonomyFilesForEdit: (povs: string[]) => Promise<unknown[]>;
+  taxonomyFilesInUse: (povs: string[]) => Promise<void>;
   saveTaxonomyFile: (pov: string, data: unknown) => Promise<{ staleFiles: string[] } | undefined>;
   // New-edge persistence (t/1816) — unconditionally implemented since; required-ness
   // verified t/3532.

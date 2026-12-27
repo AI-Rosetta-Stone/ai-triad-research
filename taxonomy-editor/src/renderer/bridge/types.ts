@@ -464,6 +464,8 @@ export interface AppAPI {
    *  cells move only if every read succeeded, so a partial failure never leaves a cell ahead of the store's content.
    *  Results are in `povs` order. Same as plain reads on desktop. */
   loadTaxonomyFilesForEdit: (povs: readonly string[]) => Promise<unknown[]>;
+  /** t/3558: call once the store holds what a for-edit load returned. Until then, desktop compares a save with the copy before. */
+  taxonomyFilesInUse: (povs: readonly string[]) => Promise<void>;
   /** Web: sends If-Match from the version cell; rejects with `code` 'WRITE_CONFLICT' (409) or
    *  'BASE_VERSION_REQUIRED' (428) for the UI to offer a reload. Saves to one POV are serialized (t/4187). */
   saveTaxonomyFile: (pov: string, data: unknown) => Promise<void>;
