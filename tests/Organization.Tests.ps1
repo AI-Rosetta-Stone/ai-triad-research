@@ -7,6 +7,8 @@
 BeforeDiscovery {
     . (Join-Path $PSScriptRoot 'AIPack.Helpers.ps1')
     $HasDataRepo = Test-AIPackData
+    # Skip only in lenient mode: with AI_TRIAD_REQUIRE_DATA=1 and no data these run and fail (t/2805).
+    $SkipNoData = -not $HasDataRepo -and -not (Get-AIPackRequireMode)
 }
 
 BeforeAll {
@@ -78,7 +80,7 @@ Describe 'Organization edge-type registry (t/1224)' -Tag 'taxonomy' {
 # ─────────────────────────────────────────────────────────────────────────────
 # organizations.json integrity
 # ─────────────────────────────────────────────────────────────────────────────
-Describe 'organizations.json integrity (t/1224 AC#4)' -Tag 'taxonomy', 'ai-pack' -Skip:(-not $HasDataRepo) {
+Describe 'organizations.json integrity (t/1224 AC#4)' -Tag 'taxonomy', 'ai-pack' -Skip:$SkipNoData {
 
     It 'Loads via Get-OrganizationsStore' {
         InModuleScope AITriad {
@@ -213,7 +215,7 @@ Describe 'organizations.json integrity (t/1224 AC#4)' -Tag 'taxonomy', 'ai-pack'
 # ─────────────────────────────────────────────────────────────────────────────
 # Get-Organization
 # ─────────────────────────────────────────────────────────────────────────────
-Describe 'Get-Organization' -Tag 'taxonomy', 'ai-pack' -Skip:(-not $HasDataRepo) {
+Describe 'Get-Organization' -Tag 'taxonomy', 'ai-pack' -Skip:$SkipNoData {
 
     It 'Is exported' {
         Get-Command Get-Organization -Module AITriad -ErrorAction Stop | Should -Not -BeNullOrEmpty
@@ -248,7 +250,7 @@ Describe 'Get-Organization' -Tag 'taxonomy', 'ai-pack' -Skip:(-not $HasDataRepo)
 # ─────────────────────────────────────────────────────────────────────────────
 # Find-OrganizationByPOV
 # ─────────────────────────────────────────────────────────────────────────────
-Describe 'Find-OrganizationByPOV' -Tag 'taxonomy', 'ai-pack' -Skip:(-not $HasDataRepo) {
+Describe 'Find-OrganizationByPOV' -Tag 'taxonomy', 'ai-pack' -Skip:$SkipNoData {
 
     It 'Is exported' {
         Get-Command Find-OrganizationByPOV -Module AITriad | Should -Not -BeNullOrEmpty
@@ -282,7 +284,7 @@ Describe 'Find-OrganizationByPOV' -Tag 'taxonomy', 'ai-pack' -Skip:(-not $HasDat
 # ─────────────────────────────────────────────────────────────────────────────
 # Find-OrganizationByTopic
 # ─────────────────────────────────────────────────────────────────────────────
-Describe 'Find-OrganizationByTopic' -Tag 'taxonomy', 'ai-pack' -Skip:(-not $HasDataRepo) {
+Describe 'Find-OrganizationByTopic' -Tag 'taxonomy', 'ai-pack' -Skip:$SkipNoData {
 
     It 'Is exported' {
         Get-Command Find-OrganizationByTopic -Module AITriad | Should -Not -BeNullOrEmpty
@@ -307,7 +309,7 @@ Describe 'Find-OrganizationByTopic' -Tag 'taxonomy', 'ai-pack' -Skip:(-not $HasD
 # ─────────────────────────────────────────────────────────────────────────────
 # Get-OrganizationStakeholders
 # ─────────────────────────────────────────────────────────────────────────────
-Describe 'Get-OrganizationStakeholders' -Tag 'taxonomy', 'ai-pack' -Skip:(-not $HasDataRepo) {
+Describe 'Get-OrganizationStakeholders' -Tag 'taxonomy', 'ai-pack' -Skip:$SkipNoData {
 
     It 'Is exported' {
         Get-Command Get-OrganizationStakeholders -Module AITriad | Should -Not -BeNullOrEmpty
@@ -334,7 +336,7 @@ Describe 'Get-OrganizationStakeholders' -Tag 'taxonomy', 'ai-pack' -Skip:(-not $
 # ─────────────────────────────────────────────────────────────────────────────
 # Compare-OrganizationPositions
 # ─────────────────────────────────────────────────────────────────────────────
-Describe 'Compare-OrganizationPositions' -Tag 'taxonomy', 'ai-pack' -Skip:(-not $HasDataRepo) {
+Describe 'Compare-OrganizationPositions' -Tag 'taxonomy', 'ai-pack' -Skip:$SkipNoData {
 
     It 'Is exported' {
         Get-Command Compare-OrganizationPositions -Module AITriad | Should -Not -BeNullOrEmpty
@@ -364,7 +366,7 @@ Describe 'Compare-OrganizationPositions' -Tag 'taxonomy', 'ai-pack' -Skip:(-not 
 # ─────────────────────────────────────────────────────────────────────────────
 # Import-Organization (WhatIf only to avoid file writes)
 # ─────────────────────────────────────────────────────────────────────────────
-Describe 'Import-Organization' -Tag 'taxonomy', 'ai-pack' -Skip:(-not $HasDataRepo) {
+Describe 'Import-Organization' -Tag 'taxonomy', 'ai-pack' -Skip:$SkipNoData {
 
     It 'Is exported' {
         Get-Command Import-Organization -Module AITriad | Should -Not -BeNullOrEmpty
@@ -394,7 +396,7 @@ Describe 'Import-Organization' -Tag 'taxonomy', 'ai-pack' -Skip:(-not $HasDataRe
 # ─────────────────────────────────────────────────────────────────────────────
 # Review-fixes regression (t/1224#4)
 # ─────────────────────────────────────────────────────────────────────────────
-Describe 'Test-OrganizationIntegrity -Path (t/1224#4 fix 1)' -Tag 'taxonomy', 'ai-pack' -Skip:(-not $HasDataRepo) {
+Describe 'Test-OrganizationIntegrity -Path (t/1224#4 fix 1)' -Tag 'taxonomy', 'ai-pack' -Skip:$SkipNoData {
     It 'Validates a fixture file supplied via -Path, not the live registry' {
         InModuleScope AITriad {
             $fixture = Join-Path ([System.IO.Path]::GetTempPath()) "orgs-fixture-$(Get-Random).json"

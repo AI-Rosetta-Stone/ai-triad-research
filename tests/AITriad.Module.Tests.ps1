@@ -30,6 +30,8 @@ BeforeDiscovery {
     } else {
         $HasDataRepo = Test-Path (Join-Path $repoRoot 'taxonomy' 'Origin' 'accelerationist.json')
     }
+    # Skip only in lenient mode: with AI_TRIAD_REQUIRE_DATA=1 and no data these run and fail (t/2805).
+    $SkipNoData = -not $HasDataRepo -and -not (Get-AIPackRequireMode)
 }
 
 BeforeAll {
@@ -76,7 +78,7 @@ Describe 'Module Loading' {
 }
 
 Describe 'Data Path Resolution' {
-    It 'Get-Tax should return nodes when data is available' -Tag 'ai-pack' -Skip:(-not $HasDataRepo) {
+    It 'Get-Tax should return nodes when data is available' -Tag 'ai-pack' -Skip:$SkipNoData {
         $nodes = Get-Tax
         $nodes | Should -Not -BeNullOrEmpty -Because 'Data repo should be available'
     }
@@ -115,7 +117,7 @@ Describe 'AI Model Configuration' {
         }
     }
 
-    It 'Model validation should work for known models' -Tag 'ai-pack' -Skip:(-not $HasDataRepo) {
+    It 'Model validation should work for known models' -Tag 'ai-pack' -Skip:$SkipNoData {
         # Test via parameter validation on a real cmdlet (requires taxonomy data)
         { Find-PolicyAction -Model 'gemini-3.8-flash' -DryRun -POV accelerationist -ErrorAction Stop } | Should -Not -Throw
     }
@@ -181,7 +183,7 @@ Describe 'Cmdlet Parameter Validation' {
         { Find-PolicyAction -POV 'invalid' -DryRun } | Should -Throw
     }
 
-    It 'Invoke-AttributeExtraction should accept -DryRun' -Tag 'ai-pack' -Skip:(-not $HasDataRepo) {
+    It 'Invoke-AttributeExtraction should accept -DryRun' -Tag 'ai-pack' -Skip:$SkipNoData {
         # DryRun should not throw (requires taxonomy data)
         { Invoke-AttributeExtraction -DryRun -POV accelerationist -ErrorAction SilentlyContinue } | Should -Not -Throw
     }
