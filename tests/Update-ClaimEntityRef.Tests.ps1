@@ -6,6 +6,11 @@
 # Entity resolution is PRECISE-ONLY (surface/alias -> linked EntityLinkRef), mirroring CL's
 # node reconciler; there is deliberately no entity-embedding rung (§13.3).
 
+BeforeAll {
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')  # t/2805: no AI data; the built-in AI topic on an empty root
+    $null = Enter-IsolatedDataRoot
+}
+
 Describe 'Update-ClaimEntityRef (t/3124)' -Tag 'unit', 'entity' {
     BeforeAll {
         Import-Module (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1') -Force -WarningAction SilentlyContinue
@@ -238,3 +243,5 @@ Describe 'Update-ClaimEntityRef (t/3124)' -Tag 'unit', 'entity' {
         }
     }
 }
+
+AfterAll { Exit-IsolatedDataRoot }

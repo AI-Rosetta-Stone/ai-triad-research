@@ -11,6 +11,8 @@
 #>
 
 BeforeAll {
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')  # t/2805: no AI data; the built-in AI topic on an empty root
+    $null = Enter-IsolatedDataRoot
     $ModulePath = Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1'
     Import-Module $ModulePath -Force -WarningAction SilentlyContinue
 
@@ -26,6 +28,7 @@ AfterAll {
     if ($script:FixtureRoot -and (Test-Path $script:FixtureRoot)) {
         Remove-Item $script:FixtureRoot -Recurse -Force -ErrorAction SilentlyContinue
     }
+    Exit-IsolatedDataRoot
 }
 
 Describe 'Get-Prompt fragment injection (t/1334)' -Tag 'template' {

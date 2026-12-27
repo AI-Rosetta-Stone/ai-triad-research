@@ -1,6 +1,8 @@
 #Requires -Version 7.0
 # t/2755: the one loader of the pov-summary-* prompts.
 BeforeAll {
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')  # t/2805: no AI data; the built-in AI topic on an empty root
+    $null = Enter-IsolatedDataRoot
     $script:Repo = Split-Path $PSScriptRoot -Parent
     Import-Module (Join-Path $script:Repo 'scripts' 'AITriad' 'AITriad.psd1') -Force
 }
@@ -67,3 +69,5 @@ Describe 'the summary prompts'' one loader' {
         }
     }
 }
+
+AfterAll { Exit-IsolatedDataRoot }

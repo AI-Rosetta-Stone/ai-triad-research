@@ -9,6 +9,11 @@
 #      mechanical modality, factual modality:null, about projection), plus idempotence + -WhatIf.
 # Schema of record: t/3126, research/comp-linguist/docs/logical-form-schema.md.
 
+BeforeAll {
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')  # t/2805: no AI data; the built-in AI topic on an empty root
+    $null = Enter-IsolatedDataRoot
+}
+
 Describe 'Invoke-LogicalFormPass — helpers (t/3215)' -Tag 'unit', 'fol' {
     BeforeAll {
         Import-Module (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1') -Force -WarningAction SilentlyContinue
@@ -455,3 +460,5 @@ Describe 'Invoke-LogicalFormPass — Option C topical_candidates (t/3389/t/3409)
         }
     }
 }
+
+AfterAll { Exit-IsolatedDataRoot }

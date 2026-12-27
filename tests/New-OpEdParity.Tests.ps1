@@ -169,6 +169,12 @@ BeforeAll {
 
 # ─────────────────────────────────────────────────────────────────────────────
 Describe 'PS↔TS parity: prompt assembly (Arm 1)' -Tag 'parity' {
+    BeforeAll {
+        . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')  # t/2805: no AI data; the built-in AI topic on an empty root
+        $null = Enter-IsolatedDataRoot
+    }
+    AfterAll { Exit-IsolatedDataRoot }
+
 
     # Guard: fail loudly if tsx is absent so CI goes red (not green-by-skipping).
     It 'tsx runtime is available (gate cannot skip silently in CI)' {

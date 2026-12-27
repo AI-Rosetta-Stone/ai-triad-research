@@ -450,6 +450,11 @@ Describe 'Organization cmdlets - manifest export (t/1224)' -Tag 'taxonomy' {
 # t/1555 — assessed_at preserve/refresh on Import-Organization upsert
 # ─────────────────────────────────────────────────────────────────────────────
 Describe 'Set-OrgAssessedAt preserve/refresh rule (t/1555)' -Tag 'taxonomy' {
+    BeforeAll {
+        . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')  # t/2805: built-in AI topic on an empty root
+        $null = Enter-IsolatedDataRoot
+    }
+    AfterAll { Exit-IsolatedDataRoot }
 
     It 'Preserves existing assessed_at when pov_alignment values are unchanged' {
         InModuleScope AITriad {
