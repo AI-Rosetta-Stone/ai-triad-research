@@ -29,6 +29,7 @@ const ALLOWED: Record<string, number> = {
   'claimMapping/claimMappingCli.ts': 2,
   'computeInterpretationDivergence.ts': 2,
   'glossaryBackfillCli.ts': 1,
+  'reflectionReviewCli.ts': 1,   // t/3563; refuses any topic but the built-in AI one (requireBuiltinAiTopic)
   'modulateEdgeWeights.ts': 2,
   'relinkVocabulary.ts': 2,
   'tools/resynthesizeSaved.ts': 1,
