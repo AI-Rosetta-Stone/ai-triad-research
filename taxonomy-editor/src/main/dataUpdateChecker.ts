@@ -228,7 +228,7 @@ async function finishVectors(dataRoot: string, git: DataGit, upstream: string, p
     console.warn(`[DataUpdateChecker] WARN update applied, vectors not written: ${String(err)}`);
     const staleNodeIds = plan.ideas.map((i) => i.id);
     const copy = await localCopyPath(git, dataRoot);
-    return { staleNodeIds, warning: `The update was applied, but search may be out of date for these ideas: ${shortList(staleNodeIds) || plan.file}. A copy from before the update is at ${copy}.` };
+    return { staleNodeIds, warning: `The update was applied, but search may be out of date for these ideas: ${shortList(staleNodeIds) || plan.file}. A copy of the search file from before the update is at ${copy}.` };
   }
 }
 
