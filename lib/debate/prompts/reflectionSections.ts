@@ -1,14 +1,11 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-/** The parts of the reflection prompt that differ between the classic and the scoped instructions (t/3552). */
+/** The parts of the reflection prompt that an instructions setting may replace (t/3552). */
 
 import { campLabel, exampleNodeId } from './shared-helpers.js';
 import type { WordedTopic } from '../topicWording.js';
-import {
-  SCOPED_CHANGE_RULES, SCOPED_CONSIDER_UNUSED, SCOPED_CONSIDER_WIDER, SCOPED_NEW_NODE_EDGE_RULE,
-  SCOPED_SWEEP_RULE, type ReflectionInstructions,
-} from './reflectionScoped.js';
+import type { ReflectionInstructions } from './reflectionScoped.js';
 
 export interface ReflectionSections {
   sweepRule: string;
@@ -58,34 +55,7 @@ Edit types (apply when disposition = "edit_existing" — all MODIFY an existing 
   };
 }
 
-function scopedSections(camps: WordedTopic): ReflectionSections {
-  return {
-    sweepRule: SCOPED_SWEEP_RULE,
-    considerUnused: SCOPED_CONSIDER_UNUSED,
-    considerExtra: SCOPED_CONSIDER_WIDER,
-    changeRules: SCOPED_CHANGE_RULES,
-    newNodeEdgeRule: SCOPED_NEW_NODE_EDGE_RULE,
-    newKind: 'change_kind = "new_item"',
-    newKindName: 'new_item',
-    nodeIdRule: `- node_id rules: for every change_kind except "new_item", node_id MUST be a valid existing ID from YOUR taxonomy above (e.g. "${exampleNodeId(camps, 1, 'beliefs-003')}"). An edit NEVER creates a node; new nodes are created only by "new_item" (which generates the ID and wires edges).`,
-    encompassesLine: '"Encompasses: [sub-themes as comma-separated list]." A new node lists 3 to 5. An edit keeps every entry the node has (see SCOPE RULE), even when that is more than five.',
-    editRationale: '"<the debate moment, what it showed, and what you changed>"',
-    // The evidence rule rejects transcript labels, so a copied example must not carry one (t/3578).
-    editEvidence: '["<claim id>"]',
-    // Placeholders, not one kind: a small model copies a worked example (t/3571).
-    editKindFields: `      "change_kind": "<more_specific | more_general | add_condition | reword | retire>",
-      "strength": "<slightly_improve | missed_something | partly_wrong | wrong>",
-      "strength_reason": "<the claim and how it ended, in one sentence>",
-      "scope_changes": {
-        "removed": [{ "entry": "<an Encompasses entry, copied exactly>", "defeated_by": "<claim id>" }],
-        "added": [{ "entry": "<a new entry>", "shown_by": "<claim id>" }]
-      },`,
-    newKindFields: `      "change_kind": "new_item",
-      "strength": "<slightly_improve | missed_something | partly_wrong | wrong>",
-      "strength_reason": "<the claim and how it ended, in one sentence>",`,
-  };
-}
-
-export function reflectionSections(instructions: ReflectionInstructions, camps: WordedTopic): ReflectionSections {
-  return instructions === 'scoped' ? scopedSections(camps) : classicSections(camps);
+/** One wording today; the setting is where a second one plugs in. */
+export function reflectionSections(_instructions: ReflectionInstructions, camps: WordedTopic): ReflectionSections {
+  return classicSections(camps);
 }

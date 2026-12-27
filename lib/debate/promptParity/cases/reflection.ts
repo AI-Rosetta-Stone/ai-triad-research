@@ -22,10 +22,6 @@ const ENGAGED_NODES: ReflectionTaxonomyNode[] = [
   { ...NODES[0], engagement: { citations: 3, injected: true, claimIds: ['C1', 'C4'], attackedClaimIds: ['C4'], strongestAttack: 0.71 } } as ReflectionTaxonomyNode,
   { ...NODES[2], engagement: { citations: 0, injected: false, claimIds: [], attackedClaimIds: [], strongestAttack: 0 } } as ReflectionTaxonomyNode,
 ];
-const HISTORY_NODES: ReflectionTaxonomyNode[] = [
-  { ...NODES[0], record: { used: 25, challenged: 16 }, earlier_wordings: [{ date: '2026-12-11', debate_title: 'Political ads', description: 'AI progress compounds.' }, { date: '2026-07-01', description: 'Progress is good.' }] },
-  NODES[1],
-];
 const UNENGAGED: ReflectionTaxonomyNode[] = [{ id: 'acc-beliefs-009', category: 'Beliefs', label: 'Hardware Overhang', description: 'Idle capacity accelerates sudden jumps.', confidence: 0.4 }];
 const ARGS = 'C1: Licensing slows open research.\nC2: Licensing gives regulators leverage.\nC3 attacks C1: A fast licence path would not slow research.';
 const COMMITMENTS = 'Prometheus conceded that a fast licence path would not slow research.';
@@ -57,8 +53,6 @@ export const cases: CaseMap = {
     BUILTIN_AI_CONTEXT, LABELS.skeptic, 'skeptic', PERSONALITIES.skeptic, TOPIC, NODES, TRANSCRIPT, undefined, undefined, undefined, undefined, undefined, undefined, soulOf('skeptic'), null, undefined, 'tidal-energy policy and coastal resilience'),
   ...Object.fromEntries(AUDIENCES.map(a => [`reflection.reflectionPrompt@accelerationist-${a}`, () => (reflectionPrompt as (...x: unknown[]) => string)(
     BUILTIN_AI_CONTEXT, LABELS.accelerationist, 'accelerationist', PERSONALITIES.accelerationist, TOPIC, NODES, TRANSCRIPT, undefined, undefined, undefined, a, undefined, undefined, soulOf('accelerationist'))])),
-  'reflection.reflectionPrompt@scoped': () => (reflectionPrompt as (...a: unknown[]) => string)(
-    BUILTIN_AI_CONTEXT, LABELS.accelerationist, 'accelerationist', PERSONALITIES.accelerationist, TOPIC, HISTORY_NODES, TRANSCRIPT, ARGS, undefined, undefined, undefined, undefined, UNENGAGED, soulOf('accelerationist'), undefined, undefined, undefined, 'scoped'),
   'reflection.consensusSituationPrompt': () => consensusSituationPrompt(PROPOSALS, { 'accelerationist|safetyist': 0.74 }, 'debate-0001'),
   'reflection.dolceComplianceRetryPrompt@first': () => dolceComplianceRetryPrompt(BUILTIN_AI_CONTEXT, 
     { edit_type: 'revise', node_id: 'acc-beliefs-001', category: 'Beliefs', proposed_label: 'Rapid Innovation', proposed_description: 'Progress compounds under open development.', rationale: 'The debate showed it.', confidence: 'high', evidence_entries: ['e3'] },
