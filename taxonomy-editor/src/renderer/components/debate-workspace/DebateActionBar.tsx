@@ -697,7 +697,7 @@ function ToolsMenu({
   setShowNewsReport: (v: boolean) => void;
   requestSynthesis: () => void | Promise<void>;
   requestProbingQuestions: () => void | Promise<void>;
-  requestReflections: (options?: { caller?: string; instructions?: 'classic' | 'scoped' }) => void | Promise<void>;
+  requestReflections: (options?: { caller?: string; instructions?: 'classic' }) => void | Promise<void>;
   canRerunInsights: boolean;
   onRerunInsights: () => void | Promise<void>;
 }) {
@@ -709,7 +709,6 @@ function ToolsMenu({
     items.push({ kind: 'item', key: 'harvest', label: 'Harvest', title: 'Harvest debate findings into the taxonomy', disabled: disableAnalysis || !hasSynthesis, onSelect: () => setShowHarvest(true) });
   }
   items.push({ kind: 'item', key: 'reflections', label: 'Reflections', title: 'Each debater reflects on the debate and proposes taxonomy edits', disabled: disableAnalysis, onSelect: () => { setShowReflections(true); void requestReflections({ caller: 'menu', instructions: 'classic' }); } });
-  items.push({ kind: 'item', key: 'reflections-scoped', label: 'Trial reflections (new instructions)', title: 'The same, with the new instructions: keeps what the debate did not defeat, and says what kind of change each edit is and how strong', disabled: disableAnalysis, onSelect: () => { setShowReflections(true); void requestReflections({ caller: 'menu', instructions: 'scoped' }); } });
   items.push({ kind: 'item', key: 'news', label: 'News report', title: hasSynthesis ? 'Generate a news-style article from this debate' : 'Synthesis required before generating news report', disabled: disableAnalysis || !hasSynthesis, onSelect: () => setShowNewsReport(true) });
   items.push({ kind: 'item', key: 'evaluation', label: 'Evaluation', title: 'Show/hide independent evaluation of claims and cruxes', disabled: !hasEvaluations, checked: showEvaluation, onSelect: () => setShowEvaluation(!showEvaluation) });
   if (showAdminControls) {
