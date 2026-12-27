@@ -16,7 +16,7 @@ import os from 'node:os';
 import { execFileSync, spawnSync } from 'node:child_process';
 import net from 'node:net';
 import { fileURLToPath } from 'node:url';
-import { acquireFfLock, releaseFfLock, ffLockFile, isNotice, FF_LOCK_TTL_MS, FF_MERGE_ALLOWANCE_MS, FF_CLOCK_SKEW_MS, appRun, describeFetchFailure, collectFacts, ffArgv, findHolds, isIdenticalUntrackedFile, moveAside, realFsx, run, safeCaseVerdict, appOpenVerdict, probeDevApp, DEV_APP_PORT, writersSince, NOTICE_TEXT, TICKET, FF_ENV, makeGit, capList, lastRefusalLine, writeMovedList } from './shared-checkout-ff.mjs';
+import { acquireFfLock, releaseFfLock, ffLockFile, isNotice, FF_LOCK_TTL_MS, FF_MERGE_ALLOWANCE_MS, FF_CLOCK_SKEW_MS, appRun, describeFetchFailure, collectFacts, ffArgv, findHolds, isIdenticalUntrackedFile, moveAside, realFsx, run, safeCaseVerdict, appOpenVerdict, probeDevApp, DEV_APP_PORT, writersSince, NOTICE_TEXT, TICKET, FF_ENV, makeGit, capList, lastRefusalLine, writeMovedList, reportCrash } from './shared-checkout-ff.mjs';
 
 const ROOT = path.resolve('/repo');
 const SENDER = 'worker-id';
@@ -1763,4 +1763,17 @@ test('t/3572: a dry run sends nothing, even when an owner lookup fails (as the h
   const { out } = await go(w, app, { sender: 'human', dryRun: true, depsExtra: { env: { CLAUDECODE: '1' } } });
   assert.ok(app.calls.some((c) => c.command === 'resolve-owner'), 'the failing lookup was reached');
   assert.deepEqual([out.action, sends(app).length], ['stopped', 0], JSON.stringify(out));
+});
+
+test('t/3572: the ping for a thrown run is printed on a dry run and sent otherwise, for an agent and for the human', async () => {
+  for (const sender of [SENDER, 'human']) {
+    const lines = [];
+    const m = mock.method(console, 'log', (l) => lines.push(String(l)));
+    const app = fakeApp();
+    try { await reportCrash({ app, sender, lead: LEAD, err: new Error('boom'), dryRun: true }); } finally { m.mock.restore(); }
+    assert.equal(app.calls.length, 0, sender);
+    assert.match(lines.join(' '), /dry run, not sent to the Lead: .*boom/);
+    await reportCrash({ app, sender, lead: LEAD, err: new Error('boom'), dryRun: false });
+    assert.equal(sends(app).length, 1, sender);
+  }
 });

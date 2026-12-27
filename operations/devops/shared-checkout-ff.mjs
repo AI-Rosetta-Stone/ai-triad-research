@@ -687,6 +687,13 @@ async function runUnlocked({ root, sender, lead, noticeMinutes = NOTICE_MINUTES,
   return { exit: 0, action: 'fast-forwarded', before: again.head, after, notices, moved };
 }
 
+/** Impure (app injectable). The last-resort ping when a run throws. A dry run prints it instead (t/3572: it sends nothing, whoever the sender). Never throws. */
+export async function reportCrash({ app, sender, lead, err, dryRun }) {
+  const body = `Shared-checkout fast-forward (t/604) ERROR: ${err?.message ?? err}. Not fast-forwarded unless the log says so.`;
+  if (dryRun) { console.log(`dry run, not sent to the Lead: ${body}`); return; }
+  try { await app('chat', 'send', { ...as('sender', sender), to: lead, body }); } catch { /* best effort */ }
+}
+
 const isCliEntry = process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1];
 if (isCliEntry) {
   const args = process.argv.slice(2);
@@ -727,7 +734,7 @@ if (isCliEntry) {
     .then((out) => { console.log(JSON.stringify(out)); process.exit(out.exit); })
     .catch(async (err) => {
       console.log(JSON.stringify({ exit: 1, action: 'error', error: String(err?.message ?? err) }));
-      if (!args.includes('--dry-run')) try { await appRun('chat', 'send', { ...as('sender', sender), to: lead, body: `Shared-checkout fast-forward (t/604) ERROR: ${err?.message ?? err}. Not fast-forwarded unless the log says so.` }); } catch { /* best effort */ }
+      await reportCrash({ app: appRun, sender, lead, err, dryRun: args.includes('--dry-run') });
       process.exit(1);
     });
 }
