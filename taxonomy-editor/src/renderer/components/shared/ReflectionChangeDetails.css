@@ -20,6 +20,6 @@
 .rp-change-mismatch {
   margin-top: 6px;
   padding: 6px 8px;
-  border-left: 3px solid var(--warning-color, #d97706);
+  border-left: 3px solid var(--warning);
   color: var(--text-primary);
 }
