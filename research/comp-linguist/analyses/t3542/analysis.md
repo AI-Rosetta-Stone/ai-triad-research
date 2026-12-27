@@ -118,21 +118,21 @@ Reject the proposed edit. If the political-ad position is worth keeping, add it 
 
 Nothing was changed and no AI calls were made. Scripts and data are in `research/comp-linguist/analyses/t3542/`.
 
-**What was run.** The four checks ran over the 354 saved reflection rewrites and this debate's 28 proposed edits. I then read 72 past rewrites by hand (a mix of flagged and unflagged, with the flags hidden) and judged each one before seeing its flags. I judged 25 of the 72 to have lost something that mattered.
+**What was run.** The four checks ran over the 354 saved reflection rewrites and this debate's 28 proposed edits. I then read 72 past rewrites by hand (a mix of flagged and unflagged, with the flags hidden) and judged each one before seeing its flags. For each rewrite I recorded four separate judgements: it names the debate's subject (27 of 72), it lost scope (24), it covers its children worse (13 of the 30 with children), and, overall, it is harmful (25). Each check is scored against the judgement that matches it, named in the table; the "harmful" figures are given beside it where they differ.
 
-| Check | Flagged, past rewrites | Flagged, this debate | When it flags, how often right | Of the real cases in the sample, how many it flagged |
-|---|---|---|---|---|
-| Lost scope | 135 of 352 | 22 of 28 | 24 of 39 | 24 of 24 |
-| Subject words (from the topic text) | 39 of 339 | 12 of 28 | 7 of 7 | 7 of 27 |
-| Parent | 10 of 31 | 1 of 3 | 7 of 10 | 7 of 13 |
-| Outcome | 236 of 305 | 24 of 28 | 17 of 54 | 17 of 25 |
-| Any of the first three | | 23 of 28 | 24 of 43 | 24 of 25 |
+| Check | Flagged, past rewrites | Flagged, this debate | Scored against the judgement | When it flags, how often right | Of the real cases in the sample, how many it flagged | The same two against "harmful" |
+|---|---|---|---|---|---|---|
+| Lost scope | 135 of 352 | 22 of 28 | scope lost | 24 of 39 | 24 of 24 | 23 of 39, 23 of 23 |
+| Subject words (from the topic text) | 39 of 339 | 12 of 28 | names the subject | 7 of 7 | 7 of 27 | 5 of 7, 5 of 25 |
+| Parent | 10 of 31 | 1 of 3 | children covered worse | 7 of 10 | 7 of 13 | the same |
+| Outcome | 236 of 305 | 24 of 28 | harmful | 17 of 54 | 17 of 25 | |
+| Any of the first three | | 23 of 28 | harmful | 24 of 43 | 24 of 25 | |
 
-The sample deliberately over-represents flagged rewrites, so the last column is higher than it would be across all rewrites.
+The sample deliberately over-represents flagged rewrites, so the "how many it flagged" figures are higher than it would be across all rewrites.
 
 **What it shows.**
 
-- **Lost scope is the useful check.** It flagged every rewrite I judged to have lost scope, and about 6 in 10 of its flags were real. Its false alarms were mostly rewordings that kept the meaning. A stricter setting (fewer than half the items kept *and* the whole text clearly different) gave 21 of 31 right and found 21 of 25, but I tried that on the same sample, so it will look better here than on new data.
+- **Lost scope is the useful check.** It flagged every rewrite I judged to have lost scope (24 of 24), and every harmful rewrite it could run on (23 of 23). About 6 in 10 of its flags were real on either judgement. Its false alarms were mostly rewordings that kept the meaning. A stricter setting (fewer than half the items kept *and* the whole text clearly different) gave 21 of 31 right and found 21 of 25, but I tried that on the same sample, so it will look better here than on new data.
 - **Subject words taken from the topic text are reliable but miss most cases.** For 72 of the 339 rewrites the saved topic is only a link, so there are no words to take. In others the debate's real subject shows up in the discussion, not in the topic line. The words should come from the whole debate (words common in this debate and rare in the taxonomy), not from the topic line alone.
 - **The parent check is weak as built.** It compares the text with the children's labels and misses about half the real cases. Use the lost-scope check on parents and show the children to the reviewer instead.
 - **The outcome check should be dropped as a flag.** It flags three in four rewrites and is right about one time in three, no better than chance in this sample. The cause is the shared reference lists: 537 of 557 cited claims (96%) carry the same node list as another claim in the same turn, so "this claim is about this node" cannot be told from "this turn mentioned this node". It would only become useful if claims recorded their own references.
@@ -140,13 +140,15 @@ The sample deliberately over-represents flagged rewrites, so the last column is 
 
 **Subject words taken from the whole debate (added later the same day, t/3542#4).** A word counts as a subject word when it occurs 5 or more times in the debate's statements and in at most 1% of the other taxonomy nodes; a rewrite is flagged when it gains 2 or more. I fixed that setting before scoring it.
 
-| Version | Flagged, past rewrites | Flagged, this debate | Right when it flags | Found of real cases |
-|---|---|---|---|---|
-| Topic text only | 39 of 339 | 12 of 28 | 7 of 7 | 7 of 27 |
-| Whole debate | 226 of 339 | 21 of 28 | 25 of 50 | 25 of 27 |
-| Whole debate, 20 most typical words only (tried after scoring) | | | 14 of 21 | 14 of 27 |
+All three rows are scored against "names the subject" (27 cases).
 
-The whole-debate version finds nearly every real case but flags two rewrites in three and is right half the time. Most rewrites borrow some of the debate's vocabulary without becoming about its subject, and word counts cannot tell the two apart. On saf-intentions-161 it flagged "high-reach", "takedown" and "rollback", not "political ad". So neither version works as a warning on its own. Two uses hold up in this sample: requiring both lost scope and whole-debate words gives 22 of 33 right and finds 22 of 23 (lost scope alone: 23 of 39, 23 of 23), a small gain; and the gained words can be shown to the reviewer as "words this rewrite took from the debate" beside a lost-scope warning. I recommend the second: lost scope decides the warning, the words explain it.
+| Version | Flagged, past rewrites | Flagged, this debate | Right when it flags | Found of real cases | The same two against "harmful" |
+|---|---|---|---|---|---|
+| Topic text only | 39 of 339 | 12 of 28 | 7 of 7 | 7 of 27 | 5 of 7, 5 of 25 |
+| Whole debate | 226 of 339 | 21 of 28 | 25 of 50 | 25 of 27 | 23 of 50, 23 of 25 |
+| Whole debate, 20 most typical words only (tried after scoring) | | | 14 of 21 | 14 of 27 | 14 of 21, 14 of 25 |
+
+The whole-debate version finds nearly every real case but flags two rewrites in three and is right half the time. Most rewrites borrow some of the debate's vocabulary without becoming about its subject, and word counts cannot tell the two apart. On saf-intentions-161 it flagged "high-reach", "takedown" and "rollback", not "political ad". So neither version works as a warning on its own. Two uses hold up in this sample: requiring both lost scope and whole-debate words gives 22 of 33 right and finds 22 of 23 against "harmful" (lost scope alone: 23 of 39, 23 of 23), a small gain; and the gained words can be shown to the reviewer as "words this rewrite took from the debate" beside a lost-scope warning. I recommend the second: lost scope decides the warning, the words explain it.
 
 **Past damage.** `lost-scope.md` lists 120 of the 209 rewritten nodes as candidates, 16 of the 20 rewritten parents first. Going by the sample, about 6 in 10 are real. Nothing has been restored.
 

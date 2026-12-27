@@ -1,5 +1,5 @@
 """t/3542#4 exploratory (same 72-rewrite sample, optimistic): top-N subject words per debate, and combinations with
-the lost-scope check. Usage: python -I -X utf8 subject_explore.py <data-root>"""
+the lost-scope check. Usage: python -X utf8 subject_explore.py <data-root>"""
 import csv, json, math, pathlib, sys
 import subject_debate as sd
 
@@ -7,7 +7,8 @@ HERE = pathlib.Path(__file__).parent
 rows = {r["row"]: r for r in map(json.loads, (HERE / "changes.jsonl").read_text(encoding="utf-8").splitlines())}
 chk = {c["row"]: c for c in map(json.loads, (HERE / "checked.jsonl").read_text(encoding="utf-8").splitlines())}
 fixed = {c["row"]: c for c in map(json.loads, (HERE / "subject-debate.jsonl").read_text(encoding="utf-8").splitlines())}
-key = json.loads((HERE / "sample-key.json").read_text(encoding="utf-8"))
+from judged import load_key
+key = load_key()
 J = [j for j in csv.DictReader(open(HERE / "judgments.tsv", encoding="utf-8"), delimiter="\t") if j["harm"] != "-"]
 per_node, df = sd.taxonomy_words()
 N = len(per_node)

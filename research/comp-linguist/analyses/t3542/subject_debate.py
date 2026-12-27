@@ -6,7 +6,7 @@ Reflection entries are left out of the debate text (they contain the proposed wo
 node's own text is left out of the taxonomy counts (today's text already holds the words being tested).
 The thresholds are STIPULATED; the first setting printed was fixed before scoring, the grid after it is exploratory.
 
-Usage: python -I -X utf8 subject_debate.py <data-root>
+Usage: python -X utf8 subject_debate.py <data-root>
 """
 import collections
 import csv
@@ -69,7 +69,8 @@ def main():
         return sorted(w for w in new - old
                       if counts[w] >= min_in_debate and (df[w] - (w in own)) / (n_nodes - 1) <= max_share)
 
-    key = json.loads((HERE / "sample-key.json").read_text(encoding="utf-8"))
+    from judged import load_key
+    key = load_key()
     judged = [j for j in csv.DictReader(open(HERE / "judgments.tsv", encoding="utf-8"), delimiter="\t") if j["harm"] != "-"]
     by_row = {r["row"]: r for r in rows}
 

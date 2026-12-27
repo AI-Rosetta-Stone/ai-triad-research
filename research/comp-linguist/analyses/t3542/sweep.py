@@ -1,7 +1,8 @@
-"""t/3542: exploratory threshold sweep on the 72 judged revisions (same sample, so optimistic). Usage: python -I -X utf8 sweep.py"""
+"""t/3542: exploratory threshold sweep on the 72 judged revisions (same sample, so optimistic). Usage: python -X utf8 sweep.py"""
 import csv, json, pathlib
 HERE = pathlib.Path(__file__).parent
-key = json.loads((HERE / "sample-key.json").read_text(encoding="utf-8"))
+from judged import load_key
+key = load_key()
 chk = {c["row"]: c for c in map(json.loads, (HERE / "checked.jsonl").read_text(encoding="utf-8").splitlines())}
 J = [j for j in csv.DictReader(open(HERE / "judgments.tsv", encoding="utf-8"), delimiter="\t") if j["harm"] != "-"]
 def run(name, rule):

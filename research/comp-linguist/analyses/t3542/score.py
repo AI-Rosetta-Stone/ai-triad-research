@@ -1,7 +1,8 @@
-"""t/3542: join the hand judgements (made with flags hidden) to the checks. Usage: python -I -X utf8 score.py"""
+"""t/3542: join the hand judgements (made with flags hidden) to the checks. Usage: python -X utf8 score.py"""
 import csv, json, pathlib
 HERE = pathlib.Path(__file__).parent
-key = json.loads((HERE / "sample-key.json").read_text(encoding="utf-8"))
+from judged import load_key
+key = load_key()
 rows = {r["row"]: r for r in map(json.loads, (HERE / "changes.jsonl").read_text(encoding="utf-8").splitlines())}
 chk = {c["row"]: c for c in map(json.loads, (HERE / "checked.jsonl").read_text(encoding="utf-8").splitlines())}
 J = [j for j in csv.DictReader(open(HERE / "judgments.tsv", encoding="utf-8"), delimiter="\t") if j["harm"] != "-"]
