@@ -55,6 +55,18 @@ After applying: `Applied 2 of 5 changes.` and `Left out:` with the unticked chan
 
 In the three-line-form fallback, the current and proposed texts show side by side (stacked under 640 px) and the box to save starts as the current text. `Use proposed text` copies the proposed text into the box; it saves nothing by itself.
 
+## When Apply is blocked
+
+The button is off and the reason shows beside it (`aria-describedby`). This applies to ticked changes and to hand-edited text.
+
+| The result would | Reason |
+|---|---|
+| have no `Encompasses` entry | `This would leave Encompasses empty. Keep at least one entry.` |
+| have no `Excludes` entry | `This would leave Excludes empty. Keep at least one entry.` |
+| lose the three-line form in another way | `The text needs its three lines: the idea, Encompasses, Excludes.` |
+
+Each test applies only when the current text passes it: an idea that was never in the three-line form can still be edited by hand.
+
 ## When the idea has changed
 
 Changes are always worked out against the idea as it is now.
