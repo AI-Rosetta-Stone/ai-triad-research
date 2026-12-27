@@ -77,11 +77,12 @@ export interface ElectronAPI {
   setTaxonomyDir: (dirName: string) => Promise<void>;
 
   // Taxonomy CRUD
-  loadTaxonomyFile: (pov: string) => Promise<unknown>;
-  saveTaxonomyFile: (pov: string, data: unknown) => Promise<void>;
+  loadTaxonomyFile: (pov: string, opts?: { forEdit?: boolean }) => Promise<unknown>;
+  loadTaxonomyFilesForEdit: (povs: string[]) => Promise<unknown[]>;
+  saveTaxonomyFile: (pov: string, data: unknown) => Promise<{ staleFiles: string[] } | undefined>;
   // New-edge persistence (t/1816) — unconditionally implemented since; required-ness
   // verified t/3532.
-  saveEdges: (data: EdgesFile) => Promise<void>;
+  saveEdges: (data: EdgesFile) => Promise<{ staleFiles: string[] } | undefined>;
   loadPolicyRegistry: () => Promise<unknown>;
   // t/4034/t/4038: typed from the shared contract (lib/policy/registryRecount.ts).
   recountPolicyMembers: (ids: string[]) => Promise<import('@lib/policy/registryRecount').RecountPolicyMembersResult>;
@@ -113,7 +114,7 @@ export interface ElectronAPI {
   // Unconditionally implemented in preload.cts; required-ness verified t/3532.
   loadConflictClusters: () => Promise<unknown | null>;
   loadAggregatedCruxes: () => Promise<unknown | null>;
-  saveConflictFile: (claimId: string, data: unknown) => Promise<void>;
+  saveConflictFile: (claimId: string, data: unknown) => Promise<{ staleFiles: string[] } | undefined>;
   createConflictFile: (claimId: string, data: unknown) => Promise<void>;
   deleteConflictFile: (claimId: string) => Promise<void>;
 

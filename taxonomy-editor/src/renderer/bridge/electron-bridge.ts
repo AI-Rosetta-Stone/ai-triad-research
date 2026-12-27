@@ -106,6 +106,19 @@ function warnNoAlignedIpc(): Promise<never[]> {
   return Promise.resolve([]);
 }
 
+/** t/3558: main refuses a save over a file changed since it was loaded. The code keeps the edits and shows `problem` as written. */
+function refuseStaleSave(result: { staleFiles: string[] } | undefined): void {
+  if (!result) return;
+  const err = new ActionableError({
+    goal: 'Save your changes',
+    problem: `Not saved: ${result.staleFiles.join(', ')} changed on disk after the app loaded it. Your edits are still here.`,
+    location: 'electron-bridge.refuseStaleSave',
+    nextSteps: ['Reload to bring in the changes, then save again'],
+  });
+  (err as ActionableError & { code: string }).code = 'FILE_CHANGED_ON_DISK';
+  throw err;
+}
+
 export const api: AppAPI = {
   // User preferences — delegates to IPC (get-preferences / set-preferences) once
   // ElectronMain handler lands (t/2118). Graceful-degrade until then.
@@ -122,12 +135,13 @@ export const api: AppAPI = {
   // Taxonomy CRUD
   loadTaxonomyFile: (pov) => window.electronAPI.loadTaxonomyFile(pov),
   // t/4187: desktop writes the local checkout (single user), so there's no version to track.
-  loadTaxonomyFileForEdit: (pov) => window.electronAPI.loadTaxonomyFile(pov),
-  loadTaxonomyFilesForEdit: (povs) => Promise.all(povs.map((pov) => window.electronAPI.loadTaxonomyFile(pov))),
-  saveTaxonomyFile: (pov, data) => window.electronAPI.saveTaxonomyFile(pov, data),
+  // t/3558: these two fill the editor's memory, so main notes what it saw and refuses a later save over a change.
+  loadTaxonomyFileForEdit: (pov) => window.electronAPI.loadTaxonomyFile(pov, { forEdit: true }),
+  loadTaxonomyFilesForEdit: (povs) => window.electronAPI.loadTaxonomyFilesForEdit([...povs]),
+  saveTaxonomyFile: (pov, data) => window.electronAPI.saveTaxonomyFile(pov, data).then(refuseStaleSave),
   // New-edge persistence (t/1816). Graceful-degrade until the `save-edges` IPC handler
   // lands (ElectronMain); delegates automatically once preload exposes saveEdges.
-  saveEdges: (data) => window.electronAPI.saveEdges?.(data) ?? Promise.reject(new Error('Edge persistence is not available in desktop mode yet (pending the save-edges IPC handler, t/1816)')),
+  saveEdges: (data) => window.electronAPI.saveEdges?.(data).then(refuseStaleSave) ?? Promise.reject(new Error('Edge persistence is not available in desktop mode yet (pending the save-edges IPC handler, t/1816)')),
   loadPolicyRegistry: () => window.electronAPI.loadPolicyRegistry(),
   // t/4034: IPC handler from t/4038. A rejection is recorded by the store as a WARN plus a notice, never a failed save.
   recountPolicyMembers: (ids) => window.electronAPI.recountPolicyMembers(ids),
@@ -188,7 +202,7 @@ export const api: AppAPI = {
   loadAggregatedCruxes: () => window.electronAPI.loadAggregatedCruxes?.() ?? Promise.resolve(null),
   addCruxEvidence: () => Promise.resolve(),
   removeCruxEvidence: () => Promise.resolve(),
-  saveConflictFile: (id, data) => window.electronAPI.saveConflictFile(id, data),
+  saveConflictFile: (id, data) => window.electronAPI.saveConflictFile(id, data).then(refuseStaleSave),
   createConflictFile: (id, data) => window.electronAPI.createConflictFile(id, data),
   deleteConflictFile: (id) => window.electronAPI.deleteConflictFile(id),
 

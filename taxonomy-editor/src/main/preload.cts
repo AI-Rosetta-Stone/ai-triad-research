@@ -166,10 +166,14 @@ function buildElectronApi() {
   setTaxonomyDir: (dirName: string): Promise<void> =>
     ipcRenderer.invoke('set-taxonomy-dir', dirName),
 
-  loadTaxonomyFile: (pov: string): Promise<unknown> =>
-    ipcRenderer.invoke('load-taxonomy-file', pov),
+  // t/3558: `forEdit` marks a read that fills the editor's memory; a later save is refused if the file has changed since.
+  loadTaxonomyFile: (pov: string, opts?: { forEdit?: boolean }): Promise<unknown> =>
+    ipcRenderer.invoke('load-taxonomy-file', pov, opts),
 
-  saveTaxonomyFile: (pov: string, data: unknown): Promise<void> =>
+  loadTaxonomyFilesForEdit: (povs: string[]): Promise<unknown[]> =>
+    ipcRenderer.invoke('load-taxonomy-files-for-edit', povs),
+
+  saveTaxonomyFile: (pov: string, data: unknown): Promise<{ staleFiles: string[] } | undefined> =>
     ipcRenderer.invoke('save-taxonomy-file', pov, data),
 
   loadPolicyRegistry: (): Promise<unknown> =>
@@ -230,7 +234,7 @@ function buildElectronApi() {
   resolveSourceDocument: (docId: string): Promise<{ available: boolean; type: 'pdf' | 'markdown' | null; content?: string; path?: string }> =>
     ipcRenderer.invoke('source-documents:resolve', docId),
 
-  saveConflictFile: (claimId: string, data: unknown): Promise<void> =>
+  saveConflictFile: (claimId: string, data: unknown): Promise<{ staleFiles: string[] } | undefined> =>
     ipcRenderer.invoke('save-conflict-file', claimId, data),
 
   createConflictFile: (claimId: string, data: unknown): Promise<void> =>
@@ -652,7 +656,7 @@ function buildElectronApi() {
 
   // Whole-file edge persistence (t/1816) — desktop transport for saveEdges.
   // electron-bridge delegates here; strongly typed on the renderer side (electron.d.ts).
-  saveEdges: (data: unknown): Promise<void> =>
+  saveEdges: (data: unknown): Promise<{ staleFiles: string[] } | undefined> =>
     ipcRenderer.invoke('save-edges', data),
 
   // Chat sessions
