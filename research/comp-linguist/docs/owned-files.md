@@ -48,6 +48,7 @@ Files the Computational Linguist holds **mandatory review authority** over. Chan
 | `lib/debate/debateTested.ts` | Debate-Tested tier/verdict/sort-key computation (t/1523/t/1545) | Mandatory |
 | `lib/debate/testingFigures.ts` | Per-idea testing figures: use/challenge counts and standing points (t/3551) | Mandatory |
 | `lib/debate/editWeighing.ts` | Scope comparison of an edit and the strength-against-standing sum (t/3553) | Mandatory |
+| `lib/debate/reflectionReview/**` | Past-edit review: what the model is told, how its answer is read and checked (t/3563) | Mandatory |
 | `lib/debate/affectSignals.ts` | Affect lexicons, saturation rates, phase baselines (register §1, §5) | Mandatory |
 | `lib/debate/moderator.ts` | Moderator persona priors and `DECAY_RATE`, topic-keyed (register §25, t/2754) | Mandatory |
 | `lib/debate/clarityMetrics.ts` | Clarity metrics (sentence length, lexical diversity, jargon density) | Mandatory |

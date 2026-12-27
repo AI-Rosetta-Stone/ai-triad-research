@@ -12,7 +12,7 @@
  */
 
 import { testingDescriptionHash } from '../testingFigures.js';
-import type { ScopeDirection } from '../editWeighing.js';
+import type { RewordedPair, ScopeDirection } from '../editWeighing.js';
 import type { TextEditSource } from '../taxonomyTypes.js';
 
 export const REFLECTION_REVIEW_FORMAT_VERSION = 1;
@@ -35,6 +35,10 @@ export interface ReviewText {
 // ── The review file ───────────────────────────────────────────────────────
 
 /** One saved wording, oldest first. */
+/** What the model says a rewrite did. Kept beside the measured `direction`, which is the one shown and used (t/3578#2). */
+export const REVIEW_STEP_DID = ['more_specific', 'more_general', 'replaced', 'reworded'] as const;
+export type ReviewStepDid = (typeof REVIEW_STEP_DID)[number];
+
 export interface ReviewStep extends ReviewText {
   /** 1-based, as the model saw it. 1 is the first wording, which has nothing to compare with. */
   wording: number;
@@ -50,6 +54,10 @@ export interface ReviewStep extends ReviewText {
   direction: ScopeDirection | null;
   lost: string[];
   added: string[];
+  /** Old entries kept by similarity but worded differently, with the new entry each is closest to. Not lost. Shown as 'Reworded: old → new'. */
+  reworded?: RewordedPair[];
+  /** The model's own answer. Absent when it gave none of the four values, and in runs made before t/3580. */
+  did?: ReviewStepDid;
   size: 0 | 1 | 2;
   /** The model's judgement of the recorded reason; null on the first wording. */
   reason_earns_it: 'yes' | 'no' | 'unclear' | null;

@@ -6,7 +6,7 @@ A screen for going through old reflection edits one idea at a time: how the idea
 
 Mock-up: [`mocks/past-edit-review/index.html`](mocks/past-edit-review/index.html) (`?case=1..11`, `?theme=light|dark|harvard|bkc`). All ideas in it are made up.
 
-Desktop only, behind the feature flag. Opened from a menu item **Past reflection edits**. There is no "Accept all".
+Desktop only, with no feature flag (t/3565#14). Opened from a File menu item **Past reflection edits**, shown only when a review run exists. There is no "Accept all".
 
 ## Layout
 
@@ -36,12 +36,12 @@ At one column the explanation comes first so the reader knows what they are judg
 | No change | undecided, the model proposes nothing |
 | Changed since | the idea no longer matches `current_hash` |
 | Interrupted | recovered, nothing had been saved |
-| Needs attention | the file matches neither text, or no proposal could be read |
+| Needs attention | the file matches neither text, no proposal could be read, or the idea has been replaced |
 | Accepted / Kept / Skipped / Undone | decided |
 
 ## How it changed
 
-A dated list, oldest first. Each step: date, source and debate title, what the change did (below), `⚠` and the problem (or `No problem found.`), what was removed and added (with `−` and `+`, not colour alone), the old and new title (marked) when the step changed it, **Reason recorded then** (closed), **Wording** (closed, title and description) with **Use this wording**, which copies both into the proposal.
+A dated list, oldest first. Each step: date, source and debate title, what the change did (below), `⚠` and the problem (or `No problem found.`), what was removed and added (with `−` and `+`, not colour alone), the old and new title (marked, `old → new`, read as "changed to") when the step changed it, **Reason recorded then** (closed), **Wording** (closed, title and description) with **Use this wording**, which copies both into the proposal.
 
 What the change did comes from the measurement (`steps[].direction`), in the past tense, never from what the debate asked for:
 
@@ -59,9 +59,9 @@ Debate not saved: the source reads `Reflection · debate not saved`, with `Only 
 
 Current and Proposed each show the **title** and the description. Current is read-only.
 
-**Differences are marked** word by word: removed text is struck through in Current, added text is underlined in Proposed (both also tinted), with a line saying so. Use `<del>` and `<ins>`.
+**Differences are marked** word by word: removed text is struck through in Current, added text is underlined in Proposed (both also tinted), with a line saying so (shown only when something is marked). Use `<del>` and `<ins>`.
 
-Proposed opens with the marks showing. **Edit text** swaps it for a title field and a description box (focus on the title); **Show changes** swaps back and re-marks both sides against the edited text. Accept saves what the fields hold, in either view. If the person has edited, **Use this wording** asks before replacing their text.
+Proposed opens with the marks showing. **Edit text** swaps it for a title field and a description box (focus on the title); **Show changes** swaps back and re-marks both sides against the edited text. Accept saves what the fields hold, in either view. If the person has edited, **Use this wording** asks before replacing their text. The question sits under that button, takes focus on **Keep my text**, and returns focus to the button.
 
 After an Accept the two sides are `Before this Accept` and `Current`, marked the same way.
 
@@ -108,7 +108,7 @@ The reason is written next to the button, never only in a tooltip.
 | Accept failed | `Not accepted. Nothing was saved.` plus the usual error detail | on |
 | undone | `Undone on <date, time EST>. The earlier wording is back.` and, if ideas were added: `An idea added by that Accept is still there: <link>. Retire it if you don't want it.` | on |
 | plain description missing | `Plain description missing.` Button: Retry plain description | (accepted) |
-| no proposal | `No proposal: the model's answer couldn't be read.` History still shows; the person can edit the text | on once edited |
+| no proposal | `No proposal: the model's answer couldn't be read.` The run file holds no history for it: `No history was saved for this idea.` The person can edit the text | on once edited |
 
 ## Accessibility
 

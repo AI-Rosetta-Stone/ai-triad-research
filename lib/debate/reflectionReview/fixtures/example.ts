@@ -16,7 +16,7 @@ const GENERAL = {
 };
 const NARROWED = {
   label: 'Test School Tutoring Systems Before Release',
-  description: 'A Desire within safetyist discourse that tutoring systems are tested before schools use them.\nEncompasses: classroom trials, named testers, parent notice.\nExcludes: research bans, liability after harm.',
+  description: 'A Desire within safetyist discourse that tutoring systems are tested before schools use them.\nEncompasses: classroom trials, named school testers, parent notice.\nExcludes: research bans, liability after harm.',
 };
 const RESTORED = {
   label: 'Test Before Release',
@@ -57,7 +57,7 @@ export const EXAMPLE_REVIEW_RUN: ReviewRunFile = {
           ...NARROWED, wording: 2, date: '2026-12-26', source: 'debate_reflection',
           debate_id: '00000000-0000-4000-8000-000000000901', debate_title: 'Should schools use AI tutors?',
           reason: 'The debate was about tutoring, so I focused the item on schools.',
-          scope_checked: true, direction: 'replaced', lost: ['release testing', 'published results'], added: ['classroom trials', 'parent notice'], size: 2,
+          scope_checked: true, direction: 'replaced', lost: ['release testing', 'published results'], added: ['classroom trials', 'parent notice'], reworded: [{ from: 'named testers', to: 'named school testers' }], size: 2,
           reason_earns_it: 'no', problem: 'The item was rewritten to be about the subject of one debate.',
         },
       ],

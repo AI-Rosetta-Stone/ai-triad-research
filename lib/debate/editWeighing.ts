@@ -30,6 +30,11 @@ export type EmbedTexts = (texts: string[]) => Promise<number[][]>;
 
 export type ScopeDirection = 'unchanged' | 'more_general' | 'more_specific' | 'replaced';
 
+export interface RewordedPair {
+  from: string;
+  to: string;
+}
+
 export type ScopeComparison =
   /** The old text has no "Encompasses" list, so nothing can be compared. Show it; silence is not a pass. */
   | { checked: false }
@@ -39,6 +44,8 @@ export type ScopeComparison =
     /** Old entries with no counterpart in the new text, and new entries with none in the old. */
     lost: string[];
     added: string[];
+    /** Kept by similarity but worded differently: not lost, and worth a person's look. */
+    reworded: RewordedPair[];
     /** 0 nothing lost, 1 some lost, 2 most lost. */
     size: 0 | 1 | 2;
   };
@@ -77,6 +84,35 @@ function sizeOf(lost: number, of: number): 0 | 1 | 2 {
   return lost * 2 > of ? 2 : 1;
 }
 
+/** The same text for this purpose: case, spacing and end punctuation do not count (t/3563#10). */
+const sameText = (entry: string): string => entry.toLowerCase().replace(/\s+/g, ' ').replace(/^[\p{P} ]+|[\p{P} ]+$/gu, '');
+
+/** The entry of `among` most like this one, if any reaches the threshold that counts an entry as kept. */
+function closest(vector: number[], among: string[], vectors: number[][]): string | undefined {
+  const scores = vectors.map(v => cosine(vector, v));
+  const best = scores.indexOf(Math.max(...scores));
+  return scores[best] >= EDIT_WEIGHING.ENTRY_KEPT_SIMILARITY ? among[best] : undefined;
+}
+
+/**
+ * Entries whose text is in only one version but that similarity counts as kept, paired from both sides so that a split or a merge shows
+ * too: every changed entry is in `lost`, `added` or here (t/3563#12). Similarity can pair two different things, so a person or the model
+ * judges the pairs; they are not lost and change neither size, direction nor advice.
+ */
+function rewordedOf(before: string[], after: string[], beforeVectors: number[][], afterVectors: number[][]): RewordedPair[] {
+  const inBefore = new Set(before.map(sameText));
+  const inAfter = new Set(after.map(sameText));
+  const fromOld = before.flatMap((from, i) => {
+    const to = inAfter.has(sameText(from)) ? undefined : closest(beforeVectors[i], after, afterVectors);
+    return to === undefined ? [] : [{ from, to }];
+  });
+  const fromNew = after.flatMap((to, i) => {
+    const from = inBefore.has(sameText(to)) ? undefined : closest(afterVectors[i], before, beforeVectors);
+    return from === undefined ? [] : [{ from, to }];
+  });
+  return [...new Map([...fromOld, ...fromNew].map(p => [JSON.stringify([p.from, p.to]), p])).values()];
+}
+
 /** A new text that drops the whole list has lost every entry. An embedder failure is the caller's to handle: it throws. */
 export async function compareScope(oldDescription: string, newDescription: string, embed: EmbedTexts): Promise<ScopeComparison> {
   const before = encompassesEntries(oldDescription);
@@ -87,7 +123,8 @@ export async function compareScope(oldDescription: string, newDescription: strin
   const afterVectors = vectors.slice(before.length);
   const lost = after.length === 0 ? before : unmatched(before, beforeVectors, afterVectors);
   const added = unmatched(after, afterVectors, beforeVectors);
-  return { checked: true, direction: directionOf(lost.length, added.length), lost, added, size: sizeOf(lost.length, before.length) };
+  const reworded = rewordedOf(before, after, beforeVectors, afterVectors);
+  return { checked: true, direction: directionOf(lost.length, added.length), lost, added, reworded, size: sizeOf(lost.length, before.length) };
 }
 
 export type EditAdvice =

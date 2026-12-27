@@ -64,4 +64,10 @@ function Add-RSTextHistoryEntry {
     } else {
         $Node.$HistoryProp = @($Node.$HistoryProp) + @([PSCustomObject]$Entry)
     }
+    # t/3575: the node's stored testing figures describe the old wording. Readers recompute what is missing (lib/debate/testingFigures.ts).
+    if ($Field -eq 'description' -and $Source -ne 'initial' -and $Node.PSObject.Properties['graph_attributes']) {
+        $Attributes = $Node.graph_attributes
+        if ($Attributes -is [System.Collections.IDictionary]) { $Attributes.Remove('testing_figures') }
+        elseif ($Attributes -and $Attributes.PSObject.Properties['testing_figures']) { $Attributes.PSObject.Properties.Remove('testing_figures') }
+    }
 }
