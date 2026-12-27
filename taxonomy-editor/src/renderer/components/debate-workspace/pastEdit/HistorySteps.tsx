@@ -50,8 +50,24 @@ function UseWording({ text, onUse, edited }: { text: ReviewText; onUse: (text: R
   );
 }
 
-function Step({ step, before, onUse, edited }: { step: ReviewStep; before?: ReviewStep; onUse?: Props['onUse']; edited: boolean }) {
+/** The entries a step dropped, added and reworded. */
+function EntryChanges({ step }: { step: ReviewStep }) {
   const reworded = step.reworded ?? [];
+  if (step.lost.length === 0 && step.added.length === 0 && reworded.length === 0) return null;
+  return (
+    <div className="past-edit-lost-added">
+      {step.lost.map(entry => <span key={`-${entry}`} className="past-edit-lost">− {entry}</span>)}
+      {step.added.map(entry => <span key={`+${entry}`} className="past-edit-added">+ {entry}</span>)}
+      {reworded.map(pair => (
+        <span key={`~${pair.from}`} className="past-edit-reworded">
+          Reworded: {pair.from} <span aria-hidden="true">→</span><span className="past-edit-sr-only">to</span> {pair.to}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function Step({ step, before, onUse, edited }: { step: ReviewStep; before?: ReviewStep; onUse?: Props['onUse']; edited: boolean }) {
   const first = step.wording === 1;
   const title = before && before.label !== step.label ? wordDiff(before.label, step.label) : null;
   return (
@@ -60,17 +76,7 @@ function Step({ step, before, onUse, edited }: { step: ReviewStep; before?: Revi
       {!first && <div className="past-edit-meta">{stepKind(step)}</div>}
       {step.problem && <div className="past-edit-problem">⚠ {step.problem}</div>}
       {!step.problem && !first && <div className="past-edit-meta">No problem found.</div>}
-      {(step.lost.length > 0 || step.added.length > 0 || reworded.length > 0) && (
-        <div className="past-edit-lost-added">
-          {step.lost.map(entry => <span key={`-${entry}`} className="past-edit-lost">− {entry}</span>)}
-          {step.added.map(entry => <span key={`+${entry}`} className="past-edit-added">+ {entry}</span>)}
-          {reworded.map(pair => (
-            <span key={`~${pair.from}`} className="past-edit-reworded">
-              Reworded: {pair.from} <span aria-hidden="true">→</span><span className="past-edit-sr-only">to</span> {pair.to}
-            </span>
-          ))}
-        </div>
-      )}
+      <EntryChanges step={step} />
       {title && <div>Title: <MarkedText parts={title.before} mark="del" />{' '}
         <span aria-hidden="true">→</span><span className="past-edit-sr-only">changed to</span>{' '}<MarkedText parts={title.after} mark="ins" /></div>}
       {step.source === 'debate_reflection' && !step.debate_title && (
