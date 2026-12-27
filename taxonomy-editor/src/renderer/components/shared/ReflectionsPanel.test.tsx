@@ -659,7 +659,7 @@ describe('ReflectionsPanel — a saved scoped-trial result (t/3588)', () => {
     }];
     renderWithTopic(<ReflectionsPanel onClose={vi.fn()} />);
     expect(screen.getByText('New instructions (trial)')).toBeInTheDocument();
-    expect(screen.getByText('Adds a condition')).toBeInTheDocument();
+    expect(screen.getByText('Add a condition')).toBeInTheDocument();
     expect(screen.getByText('Removes: open weights (defeated by S13)')).toBeInTheDocument();
   });
 });
