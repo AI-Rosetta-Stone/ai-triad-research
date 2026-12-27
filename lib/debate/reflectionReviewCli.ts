@@ -19,7 +19,7 @@ import { createCLIAdapter } from './aiAdapter.js';
 import { ActionableError } from './errors.js';
 import { isBatchToolEntry, requireBuiltinAiTopic, type BatchTool } from './batchToolTopic.js';
 import { resolveDataRoot } from './taxonomyLoader.js';
-import { MAX_OUTPUT_TOKENS, runReview, type ReviewCamp, type ReviewDeps, type ReviewRequest, type TokenCount } from './reflectionReview/run.js';
+import { MAX_OUTPUT_TOKENS, runReview, type Refusal, type ReviewCamp, type ReviewDeps, type ReviewRequest, type TokenCount } from './reflectionReview/run.js';
 
 const USAGE = 'npx tsx lib/debate/reflectionReviewCli.ts --model <id> --cost-cap <usd> [--ids a,b] [--run-id <id>] [--redo <id>] [--dry-run]';
 
@@ -99,12 +99,18 @@ function debateTitles(dataRoot: string): ReviewRequest['debateTitle'] {
 /** A provider names the status in its message: `Claude API error 400:`. 408 is a timeout, which may have been billed. */
 const REFUSED_STATUS = /\b(?:API error|Claude|Gemini|OpenAI|Groq|DeepSeek|Moonshot|Ollama|Z\.AI) (4\d\d):/;
 
-/** Whether the call was turned away before any work: a 4xx, a key limit, or no usable key. */
-export function isRefusedCall(err: unknown): boolean {
+/** These statuses can be about one prompt; a key or a limit reported under them still stops the run. */
+const PROMPT_STATUSES = [400, 413, 422];
+const ACCOUNT_REFUSAL = /usage limit|credit balance|quota|billing|api[ _-]?key/i;
+
+/** Whether the call was turned away before any work (a 4xx, a key limit, no usable key), and whether the next one would be too. */
+export function refusedCall(err: unknown): Refusal | null {
   const e = err as Partial<ActionableError> | undefined;
-  if (isKeyRoutingRefusal(err) || e?.location === 'aiAdapter.resolveApiKey') return true;
-  const status = e?.httpStatus ?? Number(REFUSED_STATUS.exec(String(e?.message))?.[1]);
-  return status >= 400 && status < 500 && status !== 408;
+  if (isKeyRoutingRefusal(err) || e?.location === 'aiAdapter.resolveApiKey') return 'run';
+  const message = String(e?.message);
+  const status = e?.httpStatus ?? Number(REFUSED_STATUS.exec(message)?.[1]);
+  if (!(status >= 400 && status < 500) || status === 408) return null;
+  return PROMPT_STATUSES.includes(status) && !ACCOUNT_REFUSAL.test(message) ? 'idea' : 'run';
 }
 
 function cliDeps(repoRoot: string): ReviewDeps {
@@ -117,7 +123,7 @@ function cliDeps(repoRoot: string): ReviewDeps {
     },
     cost: (model, u) => estimateCost(adapter.registry, model, { promptTokens: u.inputTokens, completionTokens: u.outputTokens }),
     embed: texts => adapter.computeEmbeddings!(texts),
-    refused: isRefusedCall,
+    refused: refusedCall,
     now: () => new Date(),
     log: line => console.log(line),
   };

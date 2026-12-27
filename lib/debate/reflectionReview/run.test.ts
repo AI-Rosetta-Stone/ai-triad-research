@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PovNode } from '../taxonomyTypes.js';
-import { isRefusedCall, parseReviewArgs } from '../reflectionReviewCli.js';
+import { parseReviewArgs, refusedCall } from '../reflectionReviewCli.js';
 import { runReview, type ReviewDeps, type ReviewRequest } from './run.js';
 import { decisionsFileName, type ReviewedItem, type ReviewRunFile } from './types.js';
 
@@ -43,7 +43,7 @@ const deps = (): ReviewDeps => ({
     const seen = [...new Set(texts)];
     return texts.map(t => seen.map(s => (s === t ? 1 : 0)));
   },
-  refused: isRefusedCall,
+  refused: refusedCall,
   now: () => new Date('2026-12-27T12:00:00Z'),
   log: () => {},
 });
@@ -196,6 +196,20 @@ describe('runReview', () => {
       expect(failing.generate).toHaveBeenCalledTimes(2);
       expect(readRun().cost_usd).toBeGreaterThan(0.3);
     });
+
+  it('fails only the one idea, at no cost, when its own prompt is refused', async () => {
+    let first = true;
+    const refusing = { ...deps(), generate: vi.fn(async (prompt: string) => {
+      if (prompt.includes('ITEM i-1 ')) throw new Error('Claude API error 400: prompt is too long');
+      first = false;
+      return { text: reply(), usage: { inputTokens: 1000, outputTokens: 1000 } };
+    }) };
+    const result = await runReview(request(), refusing);
+
+    expect(first).toBe(false);
+    expect(result).toMatchObject({ failed: ['i-1'], done: ['i-2'] });
+    expect(readRun().cost_usd).toBe(0.02);
+  });
 
   it('leaves out an idea another has replaced, named or not', async () => {
     const camps = [{ pov: 'safetyist', nodes: [idea('i-1'), { ...idea('i-2'), superseded_by: 'i-1' }] }];

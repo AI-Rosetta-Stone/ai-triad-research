@@ -33,14 +33,19 @@ export interface TokenCount {
   outputTokens: number;
 }
 
+export type Refusal = 'run' | 'idea';
+
 export interface ReviewDeps {
   /** Calls the model. `usage` is what the provider reported, if it did. */
   generate(prompt: string, model: string): Promise<{ text: string; usage?: TokenCount }>;
   /** Cost in US dollars, or undefined when the model has no price. */
   cost(model: string, usage: TokenCount): number | undefined;
   embed: EmbedTexts;
-  /** Whether a failed call was turned away before it could cost anything (a 4xx, a key limit, no usable key). */
-  refused(err: unknown): boolean;
+  /**
+   * How a failed call was turned away before it could cost anything: 'run' when the next call would be refused too (key, limit, unknown
+   * model), 'idea' when only this prompt was. Null when it may have been billed.
+   */
+  refused(err: unknown): Refusal | null;
   now(): Date;
   log(line: string): void;
 }
@@ -182,9 +187,10 @@ async function ask(prompt: string, run: ReviewRunFile, deps: ReviewDeps, persist
     run.cost_usd += priced(deps, run.model, reply.usage ?? worst);
     return reply.text;
   } catch (err) {
-    if (deps.refused(err)) throw refusal(err);
+    const refused = deps.refused(err);
+    if (refused === 'run') throw refusal(err);
     // A failed call may still have been billed: count the worst case rather than nothing.
-    run.cost_usd += priced(deps, run.model, worst);
+    if (!refused) run.cost_usd += priced(deps, run.model, worst);
     throw err;
   } finally {
     persist();
