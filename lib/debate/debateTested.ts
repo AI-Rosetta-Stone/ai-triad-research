@@ -394,6 +394,7 @@ interface JudgedClaims {
   standing: number;
   /** Of those, the ones that were attacked. */
   standingAttacked: number;
+  standingSeverelyAttacked: number;
   /** Attacked claims that are neither lost nor held. */
   dented: number;
   concededAtTurn: number | null;
@@ -445,7 +446,7 @@ function judgeClaims(
 ): JudgedClaims {
   const byId = new Map(anNodes.map(n => [n.id, n]));
   const judged: JudgedClaims = {
-    outcomes: { thrived: 0, survived: 0, died: 0 }, standing: 0, standingAttacked: 0, dented: 0, concededAtTurn: null,
+    outcomes: { thrived: 0, survived: 0, died: 0 }, standing: 0, standingAttacked: 0, standingSeverelyAttacked: 0, dented: 0, concededAtTurn: null,
   };
 
   for (const id of new Set(claimIds)) {
@@ -459,6 +460,7 @@ function judgeClaims(
     const attackers = anEdges.filter(e => e.type === 'attacks' && e.target === id).map(e => byId.get(e.source));
     if (attackers.length > 0) judged.standingAttacked++;
     const severe = attackers.some(a => (a?.computed_strength ?? 0) >= severeAttack);
+    if (severe) judged.standingSeverelyAttacked++;
     const conceded = concessionOn(claim, byId, anEdges);
     const low = end < DEBATE_TESTED_DEFAULTS.CONCEDED_CLAIM_THRESHOLD;
     const lostToConcession = low && conceded?.kind === 'full';
@@ -493,7 +495,8 @@ function determineVerdict(
 
   const { died } = judged.outcomes;
   if (died >= Math.ceil(judged.standingAttacked / 2)) return 'weakened';
-  return died === 0 && judged.dented === 0 ? 'held' : 'open';
+  // 'held' needs a severe attack on a claim that could be lost: one on a weak-start claim tests nothing.
+  return died === 0 && judged.dented === 0 && judged.standingSeverelyAttacked > 0 ? 'held' : 'open';
 }
 
 function mergeEntry(

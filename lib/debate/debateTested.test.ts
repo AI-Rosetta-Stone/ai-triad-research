@@ -595,6 +595,19 @@ describe('t/3550: an item is judged by its own claims', () => {
     expect(e).toMatchObject({ verdict: 'open', claim_outcomes: { thrived: 0, survived: 0, died: 0 } });
   });
 
+  const weakAttacker = () => claim('a2', 'accelerationist', 0.1, { taxonomy_refs: [], about_refs: [] });
+  const weakStartAndStanding = () => [claim('c1', 'safetyist', 0.05, { base_strength: 0.2 }), claim('c2', 'safetyist', 0.7), attacker(), weakAttacker()];
+
+  it('is not held when the only severe attack hit a claim that was weak from the start', () => {
+    const e = harvest(weakStartAndStanding(), [anEdge('a1', 'c1'), anEdge('a2', 'c2')]);
+    expect(e.verdict).toBe('open');
+  });
+
+  it('is held when the severe attack hit a claim that could be lost', () => {
+    const e = harvest(weakStartAndStanding(), [anEdge('a2', 'c1'), anEdge('a1', 'c2')]);
+    expect(e.verdict).toBe('held');
+  });
+
   it('is open when fewer than half of its attacked claims are lost', () => {
     const e = harvest(
       [claim('c1', 'safetyist', 0.1), claim('c2', 'safetyist', 0.6), claim('c3', 'safetyist', 0.6), attacker()],
