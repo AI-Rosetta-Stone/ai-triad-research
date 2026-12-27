@@ -26,6 +26,12 @@ export interface DataUpdates {
   dismissUpdate: () => void;
 }
 
+/** Reload, then raise the existing embeddings-out-of-date banner for what the update left stale. */
+async function reloadAfterPull(staleNodeIds: string[]): Promise<void> {
+  await useTaxonomyStore.getState().loadAll(true);
+  if (staleNodeIds.length > 0) useTaxonomyStore.setState({ embeddingsStale: true, staleEmbeddingNodeIds: staleNodeIds });
+}
+
 export function useDataUpdates(loading: boolean): DataUpdates {
   const [dataUpdate, setDataUpdate] = useState<DataUpdateInfo | null>(null);
   const [pulling, setPulling] = useState(false);
@@ -54,14 +60,16 @@ export function useDataUpdates(loading: boolean): DataUpdates {
     setPullResult(null);
     try {
       const result = await pullDataTracked(
-        () => api.pullDataUpdates() as Promise<{ success: boolean; message: string }>,
+        // staleNodeIds (t/3595): items whose search vector the update could not rebuild.
+        () => api.pullDataUpdates() as Promise<{ success: boolean; message: string; staleNodeIds?: string[] }>,
       );
       if (result.success) {
         setPullResult('Updated successfully. Reloading...');
         setDataUpdate(null);
         // Reload taxonomy data with new data
+        const stale = result.staleNodeIds ?? [];
         setTimeout(() => {
-          void useTaxonomyStore.getState().loadAll(true);
+          void reloadAfterPull(stale);
           setPullResult(null);
         }, 1000);
       } else {

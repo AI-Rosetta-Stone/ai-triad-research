@@ -7,7 +7,8 @@ import { renderHook, act, waitFor } from '@testing-library/react';
 const record = vi.fn();
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record }) }));
 const loadAll = vi.fn();
-vi.mock('../hooks/useTaxonomyStore', () => ({ useTaxonomyStore: { getState: () => ({ loadAll }) } }));
+const setState = vi.fn();
+vi.mock('../hooks/useTaxonomyStore', () => ({ useTaxonomyStore: { getState: () => ({ loadAll }), setState: (s: unknown) => setState(s) } }));
 const pullDataTracked = vi.fn();
 vi.mock('../utils/syncApi', () => ({ pullDataTracked: (fn: () => Promise<unknown>) => pullDataTracked(fn) }));
 const apiMock = vi.hoisted(() => ({
@@ -55,6 +56,18 @@ describe('useDataUpdates (t/1581)', () => {
     await act(async () => { vi.advanceTimersByTime(1000); });
     expect(loadAll).toHaveBeenCalledWith(true);
     expect(result.current.pullResult).toBeNull();
+  });
+
+  it('items the pull left without a fresh vector raise the stale banner, after the reload (t/3595)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    pullDataTracked.mockResolvedValue({ success: true, message: 'ok', staleNodeIds: ['acc-beliefs-001'] });
+    const { result } = renderHook(() => useDataUpdates(false));
+    await act(async () => { await result.current.handlePullUpdates(); });
+    expect(setState).not.toHaveBeenCalled();
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+    expect(loadAll).toHaveBeenCalledWith(true);
+    expect(setState).toHaveBeenCalledWith({ embeddingsStale: true, staleEmbeddingNodeIds: ['acc-beliefs-001'] });
+    expect(loadAll.mock.invocationCallOrder[0]).toBeLessThan(setState.mock.invocationCallOrder[0]);
   });
 
   it('a refused pull shows the reason; a thrown one is recorded as an error and shown', async () => {
