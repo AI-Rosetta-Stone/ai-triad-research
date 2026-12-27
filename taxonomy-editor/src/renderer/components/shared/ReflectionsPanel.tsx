@@ -22,6 +22,8 @@ import { ReflectionTagCheckBanner, tagCheckFlagged } from './ReflectionTagCheck'
 import { ReflectionChangeDetails, useReflectionMismatches } from './ReflectionChangeDetails';
 import { useCampKeyOfNodeId } from './campOptions';
 import type { TabId } from '../../types/taxonomy';
+import { EditScopeFindings } from '../debate-workspace/reflectionReview/EditScopeFindings';
+import { editKey, EditWeighingsContext, inBulk, useEditWeighings } from '../debate-workspace/reflectionReview/useEditWeighings';
 import './ReflectionsPanel.css';
 
 /** Scroll the debate transcript to the referenced evidence entry (e.g. "S13" or "Moderator Round 4"). */
@@ -607,7 +609,7 @@ function bulkApplicable(e: ReflectionEdit): boolean {
 /** What Approve All did (CL #3314 review): a skipped edit is never silent. */
 function bulkSummaryText(applied: number, skipped: number): string {
   return skipped > 0
-    ? `Applied ${applied}. Skipped ${skipped} flagged by a check; review them one by one.`
+    ? `Applied ${applied}. ${skipped} left to review one by one.`
     : `Applied ${applied}.`;
 }
 
@@ -963,6 +965,7 @@ function EditCard({ edit, pover, editIndex, scoped, mismatches }: {
         plainPreview={plainPreview}
         runPlainPreview={runPlainPreview}
       />
+      <EditScopeFindings edit={edit} pover={pover} index={editIndex} />
 
       <EditCardCompliance complianceViolations={complianceViolations} complianceErrors={complianceErrors} complianceWarnings={complianceWarnings} />
 
@@ -1251,6 +1254,12 @@ export function ReflectionsPanel({ onClose }: { onClose: () => void }) {
     sum + r.edits.filter(e => e.status === 'approved').length
         + (r.new_item_proposals ?? []).filter((_, i) => newItemProposalStatus[`${r.pover}#${i}`] === 'approved').length, 0);
 
+  // t/3554: what each edit removes and adds decides what bulk approval takes.
+  const weighings = useEditWeighings(reflections);
+  const bulkCount = reflections.reduce((sum, r) =>
+    sum + r.edits.filter((e, i) => bulkApplicable(e) && inBulk(e, weighings[editKey(r.pover, i)])).length
+        + (r.new_item_proposals ?? []).filter((_, i) => proposalIsPending(r.pover, i)).length, 0);
+
   const [bulkSummary, setBulkSummary] = useState<string | null>(null);
   const unchecked = useRef(new Set<string>()).current;
   const approveAll = async () => {
@@ -1259,7 +1268,7 @@ export function ReflectionsPanel({ onClose }: { onClose: () => void }) {
     for (const r of reflections) {
       for (let i = 0; i < r.edits.length; i++) {
         if (r.edits[i].status !== 'pending') continue;
-        if (!bulkApplicable(r.edits[i])) { skipped++; continue; }
+        if (!bulkApplicable(r.edits[i]) || !inBulk(r.edits[i], weighings[editKey(r.pover, i)])) { skipped++; continue; }
         const regeneratePhrases = regenerates(unchecked, r.pover, i, r.edits[i].edit_type);
         if ((await applyReflectionEdit(r.pover, i, undefined, { regeneratePhrases })).ok) applied++;
       }
@@ -1330,6 +1339,7 @@ export function ReflectionsPanel({ onClose }: { onClose: () => void }) {
 
   return (
     <UncheckedRegenerate.Provider value={unchecked}>
+    <EditWeighingsContext.Provider value={weighings}>
     <div className="reflections-panel rp-overlay">
       <div
         className="rp-modal-box"
@@ -1352,7 +1362,7 @@ export function ReflectionsPanel({ onClose }: { onClose: () => void }) {
           {reflections.length > 0 && totalPending > 0 && (
             <>
               <button className="btn btn-primary rp-btn-sm" onClick={runApproveAll} disabled={bulkRunning}>
-                {bulkRunning ? 'Approving…' : `Approve All (${totalPending})`}
+                {bulkRunning ? 'Approving…' : `Approve recommended (${bulkCount})`}
               </button>
               <button className="btn rp-btn-sm" onClick={dismissAll} disabled={bulkRunning}>
                 Dismiss All
@@ -1402,6 +1412,7 @@ export function ReflectionsPanel({ onClose }: { onClose: () => void }) {
         </div>
       </div>
     </div>
+    </EditWeighingsContext.Provider>
     </UncheckedRegenerate.Provider>
   );
 }
