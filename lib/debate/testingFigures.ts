@@ -36,11 +36,11 @@ export function testingDescriptionHash(description: string): string {
 }
 
 /**
- * The day the current wording dates from, or null when it has only ever had its first one. Every later change restarts the count,
- * a plain rewording too: telling the two apart needs the old/new comparison (t/3553).
+ * The day the current wording dates from, or null when it has only ever had its first one. A change that dropped scope restarts the
+ * count; one compared and found to drop nothing keeps it (t/3553). A change nobody compared restarts it.
  */
 function wordingSince(node: PovNode): string | null {
-  const changes = (node.description_history ?? []).filter(h => h.source !== 'initial').map(h => h.date.slice(0, 10));
+  const changes = (node.description_history ?? []).filter(h => h.source !== 'initial' && h.scope_lost !== false).map(h => h.date.slice(0, 10));
   return changes.sort().at(-1) ?? null;
 }
 

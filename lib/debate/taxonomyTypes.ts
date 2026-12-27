@@ -199,6 +199,8 @@ export interface TextHistoryEntry {
   source: TextEditSource;
   debate_id?: string;
   reason?: string;
+  /** Description changes only (t/3553): whether the change dropped an "Encompasses" entry. Absent = not compared. */
+  scope_lost?: boolean;
 }
 
 export interface NodeEditMeta {

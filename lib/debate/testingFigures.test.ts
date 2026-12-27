@@ -69,6 +69,16 @@ describe('computeTestingFigures', () => {
     expect(figures.standing_points).toBe(1);
   });
 
+  it('keeps the count through a change that was compared and dropped nothing', () => {
+    const figures = computeTestingFigures(node(
+      [entry('2026-03-01', {}, 0.8)],
+      [{ ...change('2026-05-01', 'debate_reflection'), scope_lost: false }],
+    ), NOW);
+
+    expect(figures.current_wording).toMatchObject({ since: null, challenged: 1 });
+    expect(figures.reflection_rewrite_dates).toEqual(['2026-05-01']);
+  });
+
   it('never lets standing go below zero', () => {
     expect(standingPoints({ used_unchallenged: 0, challenged: 0, weakened: 4 })).toBe(0);
     expect(standingPoints({ used_unchallenged: 4, challenged: 6, weakened: 0 })).toBe(3);
