@@ -12,7 +12,7 @@
  */
 
 import { testingDescriptionHash } from '../testingFigures.js';
-import type { ScopeDirection } from '../editWeighing.js';
+import type { RewordedPair, ScopeDirection } from '../editWeighing.js';
 import type { TextEditSource } from '../taxonomyTypes.js';
 
 export const REFLECTION_REVIEW_FORMAT_VERSION = 1;
@@ -50,6 +50,8 @@ export interface ReviewStep extends ReviewText {
   direction: ScopeDirection | null;
   lost: string[];
   added: string[];
+  /** Old entries kept by similarity but worded differently, with the new entry each is closest to. Not lost. Shown as 'Reworded: old → new'. */
+  reworded?: RewordedPair[];
   size: 0 | 1 | 2;
   /** The model's judgement of the recorded reason; null on the first wording. */
   reason_earns_it: 'yes' | 'no' | 'unclear' | null;
