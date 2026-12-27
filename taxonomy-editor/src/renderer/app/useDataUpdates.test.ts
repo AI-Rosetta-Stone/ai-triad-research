@@ -70,6 +70,19 @@ describe('useDataUpdates (t/1581)', () => {
     expect(loadAll.mock.invocationCallOrder[0]).toBeLessThan(setState.mock.invocationCallOrder[0]);
   });
 
+  it('an applied update with a warning shows it, still reloads, and keeps it past the timer (t/3595)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    pullDataTracked.mockResolvedValue({ success: true, message: 'w', warning: 'search may be out of date' });
+    const { result } = renderHook(() => useDataUpdates(false));
+    await act(async () => { await result.current.handlePullUpdates(); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+    expect(loadAll).toHaveBeenCalledWith(true);
+    expect(result.current.pullWarning).toBe('search may be out of date');
+    expect(result.current.pullResult).toBeNull();
+    act(() => result.current.dismissUpdate());
+    expect(result.current.pullWarning).toBeNull();
+  });
+
   it('a refused pull shows the reason; a thrown one is recorded as an error and shown', async () => {
     const { result } = renderHook(() => useDataUpdates(false));
     pullDataTracked.mockResolvedValueOnce({ success: false, message: 'conflict' });

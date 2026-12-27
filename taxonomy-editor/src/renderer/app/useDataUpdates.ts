@@ -17,6 +17,8 @@ export interface DataUpdates {
   dataUpdate: DataUpdateInfo | null;
   pulling: boolean;
   pullResult: string | null;
+  /** An update that was applied with something left undone (t/3595). Stays until dismissed. */
+  pullWarning: string | null;
   changedFiles: ChangedFile[] | null;
   showFiles: boolean;
   loadingFiles: boolean;
@@ -36,6 +38,7 @@ export function useDataUpdates(loading: boolean): DataUpdates {
   const [dataUpdate, setDataUpdate] = useState<DataUpdateInfo | null>(null);
   const [pulling, setPulling] = useState(false);
   const [pullResult, setPullResult] = useState<string | null>(null);
+  const [pullWarning, setPullWarning] = useState<string | null>(null);
   const [changedFiles, setChangedFiles] = useState<ChangedFile[] | null>(null);
   const [showFiles, setShowFiles] = useState(false);
   const [loadingFiles, setLoadingFiles] = useState(false);
@@ -58,13 +61,15 @@ export function useDataUpdates(loading: boolean): DataUpdates {
   const handlePullUpdates = async () => {
     setPulling(true);
     setPullResult(null);
+    setPullWarning(null);
     try {
       const result = await pullDataTracked(
         // staleNodeIds (t/3595): items whose search vector the update could not rebuild.
-        () => api.pullDataUpdates() as Promise<{ success: boolean; message: string; staleNodeIds?: string[] }>,
+        () => api.pullDataUpdates() as Promise<{ success: boolean; message: string; warning?: string; staleNodeIds?: string[] }>,
       );
       if (result.success) {
-        setPullResult('Updated successfully. Reloading...');
+        setPullResult(result.warning ? null : 'Updated successfully. Reloading...');
+        setPullWarning(result.warning ?? null);
         setDataUpdate(null);
         // Reload taxonomy data with new data
         const stale = result.staleNodeIds ?? [];
@@ -101,7 +106,7 @@ export function useDataUpdates(loading: boolean): DataUpdates {
     void api.openDiffWindow(filePath);
   };
 
-  const dismissUpdate = () => { setDataUpdate(null); setShowFiles(false); setChangedFiles(null); };
+  const dismissUpdate = () => { setDataUpdate(null); setPullWarning(null); setShowFiles(false); setChangedFiles(null); };
 
-  return { dataUpdate, pulling, pullResult, changedFiles, showFiles, loadingFiles, handlePullUpdates, handleShowFiles, handleViewDiff, dismissUpdate };
+  return { dataUpdate, pulling, pullResult, pullWarning, changedFiles, showFiles, loadingFiles, handlePullUpdates, handleShowFiles, handleViewDiff, dismissUpdate };
 }

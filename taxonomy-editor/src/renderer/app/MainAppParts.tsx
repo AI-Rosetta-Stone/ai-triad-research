@@ -90,9 +90,21 @@ function ChangedFilesList({ files, onViewDiff }: { files: { path: string; status
   );
 }
 
+/** An applied update that left something undone (t/3595). It stays until dismissed. */
+function DataUpdateWarning({ warning, onDismiss }: { warning: string; onDismiss: () => void }) {
+  return (
+    <div className="data-update-banner">
+      <span className="data-update-result warning" role="alert">{warning}</span>
+      <button className="data-update-dismiss" onClick={onDismiss} aria-label="Dismiss this warning">&times;</button>
+    </div>
+  );
+}
+
 /** The "new commits on the data repository" banner with its Show Files, Download and dismiss actions. */
 export function DataUpdateBanner({ updates }: { updates: DataUpdates }) {
-  const { dataUpdate, pulling, pullResult, changedFiles, showFiles, loadingFiles, handlePullUpdates, handleShowFiles, handleViewDiff, dismissUpdate } = updates;
+  const { dataUpdate, pulling, pullResult, pullWarning, changedFiles, showFiles, loadingFiles, handlePullUpdates, handleShowFiles, handleViewDiff, dismissUpdate } = updates;
+  // The update is already applied, so the "updates available" line and its buttons go; only the warning stays.
+  if (pullWarning) return <DataUpdateWarning warning={pullWarning} onDismiss={dismissUpdate} />;
   if (!dataUpdate) return null;
   return (
     <div

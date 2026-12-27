@@ -102,6 +102,13 @@
 .data-update-result {
   font-size: var(--text-sm);
   font-weight: 600;
+  /* A refusal names files and paths: wrap, never cut (t/3595). */
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.data-update-result.warning {
+  color: var(--warning);
 }
 .data-update-result.success {
   color: #22c55e;
