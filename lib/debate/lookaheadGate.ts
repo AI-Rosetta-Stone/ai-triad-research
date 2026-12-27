@@ -92,8 +92,8 @@ export interface LookaheadDiagnostics {
   final_pass: boolean;
   /** Total wall-clock time for the lookahead evaluation (ms). */
   elapsed_ms: number;
-  /** t/3056: the score of the PLAN stage's claims, taken before the statement was written. Recorded only. */
-  plan?: import('./planLookahead.js').PlanLookahead;
+  /** Debates saved while the t/3056 study ran carry an early score of the plan here. Nothing writes or reads it (t/3593). */
+  plan?: unknown;
   /** Texts of WEAK-classified claims filtered before AN commit (t/459). */
   filtered_weak_claims?: string[];
 }

@@ -370,13 +370,10 @@ Respond ONLY with a JSON object (no markdown, no code fences):
     {"move": "EXTEND", "detail": "Build on the innovation metrics argument with new evidence"}
   ],
   "target_claims": ["AN-3", "AN-7"],
-  "planned_claims": [{"claim": "One sentence you will assert", "strength": 0.6, "target": "AN-3", "relation": "attacks"}],
   "argument_sketch": "2-4 sentences outlining the argument structure: opening move, main thrust, closing",
   "anticipated_responses": ["An opposing camp will likely counter with the precautionary principle", "Another camp may challenge the evidence base"],
   "target_nodes": ["${exampleNodeId(input.camps, 0, 'beliefs-003')}", "${exampleNodeId(input.camps, 1, 'desires-007')}", "${exampleNodeId(input.camps, 2, 'intentions-002')}"]${directiveField}
 }
-
-planned_claims: list each claim this turn will assert. strength is 0 to 1, how well you can support it; be strict. target and relation (attacks or supports) name the earlier claim it answers; leave both out if it answers none.
 
 target_nodes: Select ${length.nodes} taxonomy nodes your strategy will explicitly engage. Choose nodes whose content you will directly reference, build on, or challenge in your argument. These will be threaded to the draft and cite stages for intentional grounding.`;
 }
