@@ -17,7 +17,7 @@ Take the FIRST line that fits:
    higher). Or the node's text names one particular case and you defended the wider principle.
    -> change_kind "more_general": widen the text to take in that subject, naming the general
       kind of subject, not this debate's. Keep everything it already covers.
-      Using a node on a subject its text already covers does not count.
+      Using a node on a subject its text already covers does not count. A general text covers a subject even when it does not name it.
 4. A claim showed that the node FAILS without a condition: an attack you could not answer, or
    your own concession.
    -> change_kind "add_condition". An idea, safeguard or example you argued for is not a
