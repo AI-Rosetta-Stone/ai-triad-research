@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { runBackfill } from './backfillDebateTested.js';
+import { backfillPlaces, runBackfill } from './backfillDebateTested.js';
 import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';
 
 let root: string;
@@ -66,6 +66,30 @@ describe('runBackfill and a saved debate of another topic', () => {
     expect(stats.entriesCreated).toBe(0);
     expect(written.debate_tested).toBeUndefined();
     expect(written.testing_figures).toMatchObject({ entries_counted: 0, standing_points: 0 });
+  });
+});
+
+describe('a backfill run\'s two places (t/3559)', () => {
+  it('reads the debates from the folder it is given, and writes the data root', async () => {
+    const elsewhere = fs.mkdtempSync(path.join(os.tmpdir(), 'backfill-debates-'));
+    fs.writeFileSync(path.join(elsewhere, 'debate-old.json'), debate('old'));
+    const stats = await runBackfill(root, true, BUILTIN_AI_CONTEXT, false, elsewhere);
+    expect(stats.entriesCreated).toBe(1);
+    expect(fs.readdirSync(elsewhere)).toEqual(['debate-old.json']);
+    fs.rmSync(elsewhere, { recursive: true, force: true });
+  });
+
+  it('refuses a write that does not name both places, or reads inside what it writes', () => {
+    const inside = path.join(root, 'debates');
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'backfill-debates-'));
+    expect(() => backfillPlaces(['--write'])).toThrow(/needs --data-root/);
+    expect(() => backfillPlaces(['--write', '--data-root', root])).toThrow(/needs --debates-from/);
+    expect(() => backfillPlaces(['--write', '--data-root', root, '--debates-from', inside])).toThrow(/inside the data root/);
+    expect(() => backfillPlaces(['--data-root'])).toThrow(/has no folder/);
+    expect(backfillPlaces(['--write', '--data-root', root, '--debates-from', outside])).toMatchObject({ debatesFrom: fs.realpathSync(outside) });
+    expect(backfillPlaces(['--write', '--figures-only', '--data-root', root])).toMatchObject({ dataRoot: fs.realpathSync(root) });
+    expect(backfillPlaces([])).toEqual({ dataRoot: undefined, debatesFrom: undefined });
+    fs.rmSync(outside, { recursive: true, force: true });
   });
 });
 
