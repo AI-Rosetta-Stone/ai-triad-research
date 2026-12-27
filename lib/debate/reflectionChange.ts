@@ -12,6 +12,9 @@
  */
 
 import { getGlobalRecorder } from '../flight-recorder/index.js';
+import type { ReflectionNodeHistory } from './prompts/reflectionScoped.js';
+import { readTestingFigures } from './testingFigures.js';
+import type { PovNode } from './taxonomyTypes.js';
 
 export const REFLECTION_CHANGE_KINDS = [
   'more_specific',
@@ -60,6 +63,68 @@ export interface ReflectionChangeFields {
 /** "Partly wrong", "partly-wrong" and "partly_wrong" are one value. */
 function canonical(value: string): string {
   return value.trim().toLowerCase().replace(/[\s-]+/g, '_');
+}
+
+/** The disposition and edit type the rest of the reflection flow uses. The scoped instructions ask only for change_kind. */
+export function reflectionEditKind(kind: ReflectionChangeKind):
+  { disposition: 'edit_existing' | 'propose_new'; edit_type?: 'revise' | 'qualify' | 'deprecate' } {
+  if (kind === 'new_item') return { disposition: 'propose_new' };
+  const edit_type = kind === 'retire' ? 'deprecate' : kind === 'add_condition' ? 'qualify' : 'revise';
+  return { disposition: 'edit_existing', edit_type };
+}
+
+export interface CheckedReflectionEdit extends ReflectionChangeFields {
+  node_id?: string;
+  proposed_edges?: { target_node_id?: string; edge_type?: string }[];
+}
+
+function editMismatches(e: ReflectionChangeFields): string[] {
+  const { change_kind: kind, strength, scope_changes: scope } = e;
+  const found: string[] = [];
+  const not = (allowed: ReflectionStrength[]) => strength !== undefined && !allowed.includes(strength);
+  if (kind === 'more_specific' && not(['partly_wrong', 'wrong'])) found.push(`more_specific removes a part, but the strength is ${strength}`);
+  if (kind === 'retire' && not(['wrong'])) found.push(`retire, but the strength is ${strength}`);
+  if (kind === 'reword' && not(['slightly_improve'])) found.push(`reword, but the strength is ${strength}`);
+  if (kind === 'reword' && scope && scope.removed.length + scope.added.length > 0) found.push('reword, but it changes what the node covers');
+  if (kind === 'more_general' && scope && scope.removed.length > 0) found.push('more_general, but it removes entries');
+  return found;
+}
+
+/**
+ * Where an edit's own fields disagree. Reported for the person reviewing; nothing is rejected.
+ *
+ * @returns one list per edit, in order; empty when the edit is consistent.
+ */
+export function reflectionMismatches(edits: CheckedReflectionEdit[], context: string): string[][] {
+  const retired = new Set(edits.filter(e => e.change_kind === 'retire' && e.node_id).map(e => e.node_id));
+  return edits.map((e, i) => {
+    const found = editMismatches(e);
+    if (e.change_kind === 'new_item') {
+      for (const edge of e.proposed_edges ?? []) {
+        if (edge.edge_type === 'ASSUMES' && retired.has(edge.target_node_id)) found.push(`new node assumes ${edge.target_node_id}, which this reflection retires`);
+      }
+    }
+    if (found.length > 0) console.warn(`[reflection-change] ${context} edit ${i + 1} (${e.node_id || 'new node'}): ${found.join('; ')}`);
+    return found;
+  });
+}
+
+/** The earlier wordings and the record a node shows in the scoped prompt. `titleOf` names a debate when the caller can. */
+export function reflectionNodeHistory(node: PovNode, now: Date, titleOf?: (debateId: string) => string | undefined): ReflectionNodeHistory {
+  const earlier_wordings = (node.description_history ?? [])
+    .filter(h => h.previous && h.previous !== h.value)
+    .sort((a, b) => b.date.localeCompare(a.date))
+    .slice(0, 2)
+    .map(h => {
+      const debate_title = h.debate_id ? titleOf?.(h.debate_id) : undefined;
+      return { date: h.date.slice(0, 10), description: h.previous!, ...(debate_title ? { debate_title } : {}) };
+    });
+  const { used_unchallenged, challenged, weakened } = readTestingFigures(node, now).whole_life;
+  const used = used_unchallenged + challenged + weakened;
+  return {
+    ...(earlier_wordings.length > 0 ? { earlier_wordings } : {}),
+    ...(used > 0 ? { record: { used, challenged: challenged + weakened } } : {}),
+  };
 }
 
 function warnUnreadable(field: string, value: unknown, context: string): void {

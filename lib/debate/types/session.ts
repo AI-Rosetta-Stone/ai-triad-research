@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import type { ReflectionChangeFields } from '../reflectionChange.js';
 import type { SpeakerId, PhaseState, PhaseBoundsOverride, AdaptiveStagingDiagnostics } from './phase.js';
 import type {
   ConvergenceSignals,
@@ -859,7 +860,7 @@ export interface ProposedReflectionEdge {
  * the node does not yet exist, `node_id` (from the base) is the empty string until
  * a persisted id is minted on human approval.
  */
-export interface NewPovItemProposal extends ReflectionProposalBase {
+export interface NewPovItemProposal extends ReflectionProposalBase, ReflectionChangeFields {
   /** Discriminant (t/1772): creates a new node instead of editing an existing one. */
   kind: 'propose_new';
   source: 'reflection_new_item';
