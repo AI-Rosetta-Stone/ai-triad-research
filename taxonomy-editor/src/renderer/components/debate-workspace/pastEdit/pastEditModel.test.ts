@@ -4,7 +4,7 @@
 // t/3565: the screen's rules, on the made-up example files of t/3563.
 
 import { describe, it, expect } from 'vitest';
-import { EXAMPLE_REVIEW_RUN, EXAMPLE_REVIEW_DECISIONS } from '@lib/debate/reflectionReview/example';
+import { EXAMPLE_REVIEW_RUN, EXAMPLE_REVIEW_DECISIONS } from '@lib/debate/reflectionReview/fixtures/example';
 import type { ReviewedItem } from '@lib/debate/reflectionReview/types';
 import { acceptGate, acceptLabel, checkText, chipOf, hasThreeLineForm, shownIdeas, stepKind, wordDiff, type AcceptInputs, type IdeaState } from './pastEditModel';
 

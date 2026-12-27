@@ -2,11 +2,11 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 /** @vitest-environment jsdom */
-// t/3565: the screen over the made-up example run (lib/debate/reflectionReview/example.ts).
+// t/3565: the screen over the made-up example run (lib/debate/reflectionReview/fixtures/example.ts).
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { EXAMPLE_REVIEW_DECISIONS, EXAMPLE_REVIEW_RUN } from '@lib/debate/reflectionReview/example';
+import { EXAMPLE_REVIEW_DECISIONS, EXAMPLE_REVIEW_RUN } from '@lib/debate/reflectionReview/fixtures/example';
 import { PastEditReview } from './PastEditReview';
 import type { PastEditActions, ScreenIdea } from './types';
 
@@ -40,6 +40,7 @@ describe('PastEditReview', () => {
     show();
     expect(screen.getByText('Run of Dec 27 · 3 ideas · 0 decided')).toBeTruthy();
     expect(within(card()).getByText('saf-desires-901')).toBeTruthy();
+    expect(within(card()).getByText(fix.status === 'done' ? fix.summary : '')).toBeTruthy();
     expect(card().querySelector('.past-edit-texts del')).toBeTruthy();
     expect(card().querySelector('.past-edit-texts ins')).toBeTruthy();
     expect(within(card()).getByText('Replaced part of the idea')).toBeTruthy();

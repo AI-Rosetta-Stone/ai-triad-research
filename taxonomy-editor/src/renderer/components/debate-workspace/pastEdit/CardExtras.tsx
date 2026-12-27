@@ -63,11 +63,8 @@ export function Why({ idea }: { idea: ScreenIdea }) {
   return (
     <section className="past-edit-why" aria-label={noChange ? 'Why no change' : 'Why this helps'}>
       <h2>{noChange ? 'Why no change' : 'Why this helps'}</h2>
-      {item.answers.length > 0 ? (
-        <ul>{item.answers.map(a => <li key={a.problem}><b>{a.problem}</b> {a.how_the_proposal_deals_with_it}</li>)}</ul>
-      ) : (
-        !item.steps.some(s => s.problem) && <p>No problem was found in any change.</p>
-      )}
+      <p>{item.summary}</p>
+      {item.answers.length > 0 && <ul>{item.answers.map(a => <li key={a.problem}><b>{a.problem}</b> {a.how_the_proposal_deals_with_it}</li>)}</ul>}
       <p><b>Model&apos;s confidence:</b> {CONFIDENCE_WORDS[item.confidence]}</p>
       {item.could_not_tell && <p><b>Could not tell:</b> {item.could_not_tell}</p>}
     </section>
