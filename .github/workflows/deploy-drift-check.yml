@@ -125,6 +125,7 @@ jobs:
           RUNNING_SHA: ${{ steps.inputs.outputs.running_sha }}
           MAIN_SHA: ${{ steps.inputs.outputs.main_sha }}
           AGE_HOURS: ${{ steps.inputs.outputs.age_hours }}
+          PROD_URL: ${{ github.event.inputs.prod_url || env.DEFAULT_PROD_URL }}
         run: |
           set -uo pipefail
           # Self-ensure the label exists — a MISSING `deploy-drift` label silently broke the FIRE
@@ -149,6 +150,11 @@ jobs:
               echo "Opened new drift issue"
             fi
             echo "::error::Deploy drift: prod behind main by ${AGE_HOURS}h (${REASON}). See the deploy-drift issue."
+            exit 1
+          elif [ "$REASON" != 'current' ] && [ "$REASON" != 'within-threshold' ]; then
+            # Only a verdict that READ production may resolve the alert. `unreachable` (or an empty or new reason) means the check
+            # could not tell: leave any issue as it is, open none, and fail the run.
+            echo "::error::Deploy drift CANNOT BE EVALUATED (verdict reason: '${REASON:-none}'). Next steps: check ${PROD_URL}/health and its buildSha, then re-run."
             exit 1
           else
             # Not drift — auto-resolve any open drift issue so the signal is self-clearing.
