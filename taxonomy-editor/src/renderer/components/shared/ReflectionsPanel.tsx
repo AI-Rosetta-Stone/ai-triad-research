@@ -1354,7 +1354,7 @@ export function ReflectionsPanel({ onClose }: { onClose: () => void }) {
           style={{ cursor: dragRef.current ? 'grabbing' : 'grab' }}
         >
           <h3 className="rp-modal-title">Post-Debate Reflections</h3>
-          {reflections.some(r => r.instructions === 'scoped') && <span className="rp-text-sm-muted">New instructions (trial)</span>}
+          {reflections.some(r => r.instructions === 'scoped') && <span className="rp-trial-note">New instructions (trial)</span>}
           <TheoryLink
             docPath="docs/debate-reflections.md"
             text="How Post-Debate Reflections work"
