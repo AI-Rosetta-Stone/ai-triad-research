@@ -72,15 +72,19 @@ change_kind = "new_item"
 new_item
 === nodeIdRule ===
 - node_id rules: for every change_kind except "new_item", node_id MUST be a valid existing ID from YOUR taxonomy above (e.g. "saf-beliefs-003"). An edit NEVER creates a node; new nodes are created only by "new_item" (which generates the ID and wires edges).
+=== encompassesLine ===
+"Encompasses: [sub-themes as comma-separated list]." A new node lists 3 to 5. An edit keeps every entry the node has (see SCOPE RULE), even when that is more than five.
+=== editRationale ===
+"<the debate moment, what it showed, and what you changed>"
 === editKindFields ===
-      "change_kind": "more_specific",
-      "strength": "partly_wrong",
-      "strength_reason": "AN-17 was attacked by AN-22 and ended at 0.21.",
+      "change_kind": "<more_specific | more_general | add_condition | reword | retire>",
+      "strength": "<slightly_improve | missed_something | partly_wrong | wrong>",
+      "strength_reason": "<the claim and how it ended, in one sentence>",
       "scope_changes": {
-        "removed": [{ "entry": "<an Encompasses entry, copied exactly>", "defeated_by": "AN-22" }],
-        "added": [{ "entry": "<a new entry>", "shown_by": "AN-31" }]
+        "removed": [{ "entry": "<an Encompasses entry, copied exactly>", "defeated_by": "<claim id>" }],
+        "added": [{ "entry": "<a new entry>", "shown_by": "<claim id>" }]
       },
 === newKindFields ===
       "change_kind": "new_item",
-      "strength": "missed_something",
-      "strength_reason": "AN-31 worked out what the node means here, and ended at 0.86.",
+      "strength": "<slightly_improve | missed_something | partly_wrong | wrong>",
+      "strength_reason": "<the claim and how it ended, in one sentence>",

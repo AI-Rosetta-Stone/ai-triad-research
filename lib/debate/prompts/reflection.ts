@@ -5,7 +5,7 @@ import { isBuiltinTopic } from '../seatInfo.js';
 import type { CampSlice } from '../campSlice.js';
 import type { DebateAudience, PovInfo } from '../types.js';
 import { stripExcludes } from '../helpers.js';
-import { getCharacterBlock, getReadingLevel, formatDoctrinalBoundaries, domainPhraseOf, campKey, campLabel, exampleNodeId, joinList, allCampsPhrase, campCountWord } from './shared-helpers.js';
+import { getCharacterBlock, getReadingLevel, formatDoctrinalBoundaries, domainPhraseOf, campKey, exampleNodeId, joinList, allCampsPhrase, campCountWord } from './shared-helpers.js';
 import { topicSlot, type WordedTopic } from '../topicWording.js';
 import { reflectionSections } from './reflectionSections.js';
 import { renderNodeHistory, type ReflectionInstructions, type ReflectionNodeHistory } from './reflectionScoped.js';
@@ -358,7 +358,7 @@ DESCRIPTION FORMAT — all proposed descriptions MUST follow this exact 3-line s
     - The differentia states WHAT the position IS, not WHY it is correct.
     - ONE concept only. No causal connectors: do NOT use "rendering", "thereby", "thus", "therefore", "contingent on".
     - Do NOT pack mechanism + target + failure modes + caveats into one sentence.
-  Line 2: "Encompasses: [3-5 sub-themes as comma-separated list]."
+  Line 2: ${text.encompassesLine}
     - Sub-themes this node covers, all at the same abstraction level.
     - These are WHAT falls under this concept, not reasons WHY the position is correct.
   Line 3: "Excludes: [2-3 neighboring concepts]."
@@ -388,7 +388,7 @@ ${text.editKindFields}
       "proposed_label": "Revised Label Text",
       "current_description": "Copy the current description exactly",
       "proposed_description": "Complete revised description in genus-differentia format. Encompasses: [...]. Excludes: [...].",
-      "rationale": "In turn S13, ${campLabel(camps, 1)} showed X and I couldn't counter it. That told me...",
+      "rationale": ${text.editRationale},
       "confidence": "high",
       "evidence_entries": ["S13", "S15"]
     },
