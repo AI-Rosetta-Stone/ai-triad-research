@@ -546,11 +546,10 @@ describe('tag check on edit cards (t/4214 R-6)', () => {
     ));
   });
 
-  it('Approve All skips tag-flagged edits', async () => {
+  it('Approve recommended takes no tag-flagged edit, and is off when nothing is left to take', () => {
     addTaggedEdit({ relation: 'foreign', target_tags: ['institutional'] });
     renderWithTopic(<ReflectionsPanel onClose={vi.fn()} />);
-    fireEvent.click(screen.getByRole('button', { name: /Approve recommended/ }));
-    expect(await screen.findByRole('status')).toHaveTextContent('Applied 0. 1 left to review one by one.');
+    expect(screen.getByRole('button', { name: 'Approve recommended (0)' })).toBeDisabled();
     expect(debateStore.applyReflectionEdit).not.toHaveBeenCalled();
   });
 
