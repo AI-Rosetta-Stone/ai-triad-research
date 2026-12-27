@@ -4,7 +4,7 @@
 // t/3554: what each pending reflection edit removes and adds, and how it weighs (lib/debate/editWeighing). Worked out by code from
 // the two texts, so it holds under the old instructions too. The result is advice, and decides what bulk approval includes.
 
-import { createContext, useEffect, useState } from 'react';
+import { createContext, useEffect, useMemo, useState } from 'react';
 import { api } from '@bridge';
 import { compareScope, weighEdit, type EditWeighing, type ScopeComparison } from '@lib/debate/editWeighing';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
@@ -58,18 +58,27 @@ async function weigh(edit: ReflectionEdit): Promise<WeighedEdit> {
   }
 }
 
+/** Everything a result is computed from: a result is good for this edit only (t/3594). */
+const contentOf = (edit: ReflectionEdit): string =>
+  JSON.stringify([edit.node_id, edit.current_description, edit.proposed_description, edit.strength, edit.edit_type]);
+
 export function useEditWeighings(reflections: readonly ReflectionResult[]): Readonly<Record<string, WeighedEdit>> {
-  const [weighed, setWeighed] = useState<Record<string, WeighedEdit>>({});
+  const [computed, setComputed] = useState<Record<string, { content: string; result: WeighedEdit }>>({});
   const pending = reflections.flatMap(r => r.edits.map((edit, index) => ({ key: editKey(r.pover, index), edit }))
     .filter(({ edit }) => edit.status === 'pending' && replacesText(edit)));
-  const signature = JSON.stringify(pending.map(({ key, edit }) => [key, edit.node_id, edit.proposed_description, edit.strength, edit.edit_type]));
+  const signature = JSON.stringify(pending.map(({ key, edit }) => [key, contentOf(edit)]));
   useEffect(() => {
     let live = true;
     for (const { key, edit } of pending) {
-      void weigh(edit).then(result => { if (live) setWeighed(all => ({ ...all, [key]: result })); });
+      const content = contentOf(edit);
+      void weigh(edit).then(result => { if (live) setComputed(all => ({ ...all, [key]: { content, result } })); });
     }
     return () => { live = false; };
     // `signature` is the pending edits' content; `pending` is rebuilt every render.
   }, [signature]);
-  return weighed;
+  // After a rerun the same camp and position hold another edit: until its own result arrives it has none.
+  return useMemo(
+    () => Object.fromEntries(pending.flatMap(({ key, edit }) => (computed[key]?.content === contentOf(edit) ? [[key, computed[key].result]] : []))),
+    [computed, signature],
+  );
 }

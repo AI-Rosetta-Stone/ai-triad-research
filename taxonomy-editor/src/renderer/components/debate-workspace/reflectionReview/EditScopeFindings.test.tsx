@@ -95,6 +95,18 @@ describe('a reflection edit under the old instructions', () => {
     expect(document.body.textContent).toBe('');
   });
 
+  it('gives a rerun edit no result until its own arrives, so bulk cannot take it on the old one', async () => {
+    const keeps = edit({ strength: 'wrong', proposed_description: OLD.replace('fail.', 'fail quietly.') });
+    const view = render(<Harness edits={[keeps]} />);
+    await waitFor(() => expect(screen.queryByText(/Comparing/)).toBeNull());
+    h.embed.mockImplementation(() => new Promise(() => {}));
+    const rerun = edit({ strength: 'wrong' });
+    seen.length = 0;
+    view.rerender(<Harness edits={[rerun]} />);
+    expect(seen.map(s => s[editKey('sentinel', 0)])).toEqual(seen.map(() => undefined));
+    expect(screen.getByText(/Comparing/)).toBeTruthy();
+  });
+
   it('leaves a new idea as before', () => {
     const add = edit({ edit_type: 'add', node_id: null });
     render(<EditScopeFindings edit={add} pover="sentinel" index={0} />);
