@@ -181,7 +181,7 @@ Describe 'Cmdlet Parameter Validation' {
         { Find-PolicyAction -POV 'invalid' -DryRun } | Should -Throw
     }
 
-    It 'Invoke-AttributeExtraction should accept -DryRun' -Skip:(-not $HasDataRepo) {
+    It 'Invoke-AttributeExtraction should accept -DryRun' -Tag 'ai-pack' -Skip:(-not $HasDataRepo) {
         # DryRun should not throw (requires taxonomy data)
         { Invoke-AttributeExtraction -DryRun -POV accelerationist -ErrorAction SilentlyContinue } | Should -Not -Throw
     }
