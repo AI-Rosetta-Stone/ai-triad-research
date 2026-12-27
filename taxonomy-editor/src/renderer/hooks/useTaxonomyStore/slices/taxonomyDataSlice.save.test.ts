@@ -146,6 +146,15 @@ describe('taxonomyDataSlice.save (t/1035)', () => {
     expect(s.embeddingsStale).toBe(false);
   });
 
+  it("a situation's vector is built from its description alone, verbatim (t/3599)", async () => {
+    const description = 'A situation. Excludes: something else.';
+    const bdi = { belief: 'b', desire: 'd', intention: 'i', summary: 's' };
+    const node = { id: 'sit-001', label: 'A label', description, interpretations: { accelerationist: bdi, safetyist: bdi, skeptic: bdi }, linked_nodes: [], conflict_ids: [] };
+    const s = makeSlice(loaded(['situations'], { situations: { ...situations(), nodes: [node] } }));
+    await s.save();
+    expect(h.api.updateNodeEmbeddings).toHaveBeenCalledWith([{ id: 'sit-001', text: description, pov: 'situations', exclusionText: 'something else' }]);
+  });
+
   it('a save with no embeddable nodes does not dispatch a refresh', async () => {
     const s = makeSlice(loaded(['edges'], { edgesFile: { edges: [] } }));
     await s.save();
