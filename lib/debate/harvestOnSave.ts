@@ -26,7 +26,7 @@ import {
   harvestDebateTested,
   computeTierAndSortKey,
   setDescriptionHasher,
-  categoryToBdiImpact,
+  categoryToBdiImpact, citedBasis,
 } from './debateTested.js';
 import { refreshTestingFigures } from './testingFigures.js';
 import { computeDescriptionHash } from './debateTestedHash.js';
@@ -123,6 +123,7 @@ function createCitedEntry(
   debateId: string,
   date: string,
   pipelineVersion: string,
+  basis: DebateTestedEntry['basis'],
 ): DebateTestedEntry {
   return {
     debate_id: debateId,
@@ -132,6 +133,7 @@ function createCitedEntry(
     strongest_attack_encountered: null,
     claim_outcomes: { thrived: 0, survived: 0, died: 0 },
     concession: null,
+    basis,
   };
 }
 
@@ -270,7 +272,6 @@ export function harvestDebateTestedForSession(
         anEdges: anEdges as ArgumentNetworkEdge[],
         injectionManifest: manifest,
         taxonomyNodes: nodeMap,
-        concessions: [],
         refinedNodeIds: new Set(),
       });
       for (const result of results) {
@@ -291,7 +292,7 @@ export function harvestDebateTestedForSession(
       const node = nodeMap.get(nodeId);
       if (!node || !categoryToBdiImpact(node.category)) continue;
       if (nodeHasDebateEntry(node, debateId)) continue;
-      const entry = createCitedEntry(debateId, date, pipelineVersion);
+      const entry = createCitedEntry(debateId, date, pipelineVersion, citedBasis(anNodes));
       const existing = node.graph_attributes?.debate_tested;
       if (!node.graph_attributes) node.graph_attributes = {};
       node.graph_attributes.debate_tested = mergeCitedEntry(entry, existing, node.description);

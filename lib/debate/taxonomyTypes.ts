@@ -111,6 +111,12 @@ export interface DebateTestedEntry {
   strongest_attack_encountered: StrongestAttackEncountered | null;
   claim_outcomes: DebateTestedClaimOutcomes;
   concession: DebateTestedConcession | null;
+  /**
+   * How the verdict was reached (t/3550). 'own_claims': from the claims that are about this item.
+   * 'not_recorded': the debate did not say which claims are about it, so it could be redone later.
+   * Absent: written before t/3550, from every claim of the turns that cited the item.
+   */
+  basis?: 'own_claims' | 'not_recorded';
 }
 
 export interface DebateTestedRevision {

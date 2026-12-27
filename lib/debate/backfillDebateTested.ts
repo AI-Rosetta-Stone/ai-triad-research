@@ -25,7 +25,7 @@
 import { execFileSync } from 'child_process';
 import fs from 'fs';
 import path from 'path';
-import { harvestDebateTested, computeTierAndSortKey, setDescriptionHasher, categoryToBdiImpact } from './debateTested.js';
+import { harvestDebateTested, computeTierAndSortKey, setDescriptionHasher, categoryToBdiImpact, citedBasis } from './debateTested.js';
 import { computeDescriptionHash } from './debateTestedHash.js';
 import { refreshTestingFigures } from './testingFigures.js';
 import { auditDebateTestedLag, campRefFilter, collectSessionTaxonomyRefs, formatLagLine } from './harvestOnSave.js';
@@ -129,6 +129,7 @@ function createCitedEntry(
   debateId: string,
   date: string,
   pipelineVersion: string,
+  basis: DebateTestedEntry['basis'],
 ): DebateTestedEntry {
   return {
     debate_id: debateId,
@@ -138,6 +139,7 @@ function createCitedEntry(
     strongest_attack_encountered: null,
     claim_outcomes: { thrived: 0, survived: 0, died: 0 },
     concession: null,
+    basis,
   };
 }
 
@@ -452,7 +454,6 @@ export async function runBackfill(repoRoot: string, writeMode: boolean, topic: C
         anEdges: anEdges as ArgumentNetworkEdge[],
         injectionManifest: { povNodeIds },
         taxonomyNodes: nodeMap,
-        concessions: [],
         refinedNodeIds: new Set(),
       });
 
@@ -479,7 +480,7 @@ export async function runBackfill(repoRoot: string, writeMode: boolean, topic: C
         const node = nodeMap.get(nodeId);
         if (!node || !categoryToBdiImpact(node.category)) continue;
         if (nodeHasDebateEntry(node, debateId)) { deduped++; continue; }
-        const entry = createCitedEntry(debateId, date, pipelineVersion);
+        const entry = createCitedEntry(debateId, date, pipelineVersion, citedBasis(anNodes));
         const existing = node.graph_attributes?.debate_tested;
         const updatedRecord = mergeCitedEntry(entry, existing, node.description);
         if (!node.graph_attributes) node.graph_attributes = {};
@@ -515,7 +516,7 @@ export async function runBackfill(repoRoot: string, writeMode: boolean, topic: C
       for (const nodeId of bdiRefs) {
         const node = nodeMap.get(nodeId)!;
         if (nodeHasDebateEntry(node, debateId)) { deduped++; continue; }
-        const entry = createCitedEntry(debateId, date, pipelineVersion);
+        const entry = createCitedEntry(debateId, date, pipelineVersion, citedBasis(anNodes));
         const existing = node.graph_attributes?.debate_tested;
         const updatedRecord = mergeCitedEntry(entry, existing, node.description);
         if (!node.graph_attributes) node.graph_attributes = {};

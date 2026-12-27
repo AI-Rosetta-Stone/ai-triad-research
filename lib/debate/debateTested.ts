@@ -8,16 +8,20 @@ import type {
   DebateTestedConcession,
   StrongestAttackEncountered,
   PovNode,
-  ConcessionRecord,
 } from './taxonomyTypes.js';
 import type { ArgumentNetworkNode, ArgumentNetworkEdge } from './types.js';
 import { classifyOutcome, countReferences } from './claimOutcomes.js';
+import { getGlobalRecorder } from '../flight-recorder/index.js';
 import { ActionableError } from './errors.js';
 
 // ── Constants (all stipulated per metric-provenance-register) ──────────────
 
 export const DEBATE_TESTED_DEFAULTS = {
   SEVERE_ATTACK_THRESHOLD: 0.5,
+  /** A claim that ends below this under a severe attack is lost; one that started below it is neither (t/3550). */
+  LOST_CLAIM_THRESHOLD: 0.3,
+  /** A claim its own speaker conceded an attack on is lost if it ends below this (t/3550). */
+  CONCEDED_CLAIM_THRESHOLD: 0.5,
   WELL_TESTED_MIN_CHALLENGES: 5,
   WELL_TESTED_MIN_DEBATES: 2,
   EVIDENCE_SATURATION: 5,
@@ -222,7 +226,6 @@ export interface HarvestParams {
   anEdges: ReadonlyArray<ArgumentNetworkEdge>;
   injectionManifest: InjectionManifest | null;
   taxonomyNodes: ReadonlyMap<string, PovNode>;
-  concessions?: ReadonlyArray<ConcessionRecord>;
   refinedNodeIds?: ReadonlySet<string>;
   constants?: Partial<DebateTestedConstants>;
 }
@@ -238,19 +241,19 @@ export function harvestDebateTested(params: HarvestParams): HarvestResult[] {
     debateId, date, pipelineVersion,
     anNodes, anEdges,
     injectionManifest, taxonomyNodes,
-    concessions = [], refinedNodeIds = new Set(),
+    refinedNodeIds = new Set(),
   } = params;
   const c = { ...DEBATE_TESTED_DEFAULTS, ...params.constants };
 
   const injectedNodeIds = new Set<string>(injectionManifest?.povNodeIds ?? []);
 
-  const claimsByNode = buildClaimsByNode(anNodes);
+  const ownClaimsByNode = buildOwnClaimsByNode(anNodes);
+  const unrecorded = debaterClaims(anNodes).filter(n => n.about_refs === undefined);
+  const unrecordedNodeIds = new Set(unrecorded.flatMap(refIds));
+  warnUnrecorded(debateId, unrecorded.length);
 
   const engagedNodeIds = new Set<string>();
-  for (const nodeId of injectedNodeIds) {
-    if (claimsByNode.has(nodeId)) engagedNodeIds.add(nodeId);
-  }
-  for (const [nodeId] of claimsByNode) {
+  for (const nodeId of [...anNodes.flatMap(refIds), ...ownClaimsByNode.keys()]) {
     if (injectedNodeIds.has(nodeId)) engagedNodeIds.add(nodeId);
   }
 
@@ -263,14 +266,14 @@ export function harvestDebateTested(params: HarvestParams): HarvestResult[] {
     // have no BDI category and coerce to undefined here, staying excluded (t/1660).
     if (!categoryToBdiImpact(povNode.category)) continue;
 
-    const claims = claimsByNode.get(nodeId) ?? [];
+    const claims = ownClaimsByNode.get(nodeId) ?? [];
+    const basis = claims.length === 0 && unrecordedNodeIds.has(nodeId) ? 'not_recorded' : 'own_claims';
     const strongest = findStrongestAttack(claims, anNodes, anEdges);
     const isChallenged = strongest != null && strongest.strength >= c.SEVERE_ATTACK_THRESHOLD;
-    const outcomes = classifyNodeClaims(claims, anNodes, anEdges);
-    const concession = findNodeConcession(nodeId, povNode, concessions);
+    const judged = judgeClaims(claims, anNodes, anEdges, c.SEVERE_ATTACK_THRESHOLD);
     const isRefined = refinedNodeIds.has(nodeId);
 
-    const verdict = determineVerdict(isChallenged, isRefined, outcomes, concession, povNode);
+    const verdict = determineVerdict(isChallenged, isRefined, judged);
 
     const entry: DebateTestedEntry = {
       debate_id: debateId,
@@ -278,10 +281,11 @@ export function harvestDebateTested(params: HarvestParams): HarvestResult[] {
       pipeline_version: pipelineVersion,
       verdict,
       strongest_attack_encountered: strongest,
-      claim_outcomes: outcomes,
-      concession: concession
-        ? { type: concession.concession_type, turn: String(concession.turn) }
-        : null,
+      claim_outcomes: judged.outcomes,
+      concession: judged.concededAtTurn === null
+        ? null
+        : { type: 'full', turn: String(judged.concededAtTurn) },
+      basis,
     };
 
     const existing = povNode.graph_attributes?.debate_tested;
@@ -290,6 +294,14 @@ export function harvestDebateTested(params: HarvestParams): HarvestResult[] {
   }
 
   return results;
+}
+
+/**
+ * The basis of a 'cited' entry for an item no claim of this debate was judged for (t/3550): a
+ * debate that recorded no claim's items is 'not_recorded', so a later pass can find and redo it.
+ */
+export function citedBasis(anNodes: ReadonlyArray<ArgumentNetworkNode>): 'own_claims' | 'not_recorded' {
+  return anNodes.some(n => n.about_refs !== undefined) ? 'own_claims' : 'not_recorded';
 }
 
 // ── Internal helpers ───────────────────────────────────────────────────────
@@ -314,21 +326,37 @@ export function categoryToBdiImpact(
   }
 }
 
-function buildClaimsByNode(
+function debaterClaims(anNodes: ReadonlyArray<ArgumentNetworkNode>): ArgumentNetworkNode[] {
+  return anNodes.filter(n => n.speaker !== 'system' && n.speaker !== 'document');
+}
+
+/** The items a claim's whole turn cited (older sessions store `{ node_id }` objects). */
+function refIds(claim: ArgumentNetworkNode): string[] {
+  if (claim.speaker === 'system' || claim.speaker === 'document') return [];
+  return (claim.taxonomy_refs ?? []).map(ref => typeof ref === 'string' ? ref : (ref as { node_id: string }).node_id);
+}
+
+/** Claims by the item each is itself about (t/3550): never the turn's citation list. */
+function buildOwnClaimsByNode(
   anNodes: ReadonlyArray<ArgumentNetworkNode>,
 ): Map<string, string[]> {
   const map = new Map<string, string[]>();
-  for (const claim of anNodes) {
-    if (claim.speaker === 'system' || claim.speaker === 'document') continue;
-    if (!claim.taxonomy_refs?.length) continue;
-    for (const ref of claim.taxonomy_refs) {
-      const nodeId = typeof ref === 'string' ? ref : (ref as { node_id: string }).node_id;
+  for (const claim of debaterClaims(anNodes)) {
+    for (const nodeId of claim.about_refs ?? []) {
       let list = map.get(nodeId);
       if (!list) { list = []; map.set(nodeId, list); }
       list.push(claim.id);
     }
   }
   return map;
+}
+
+/** One warning per debate, not one per claim: small local models often leave the field out. */
+function warnUnrecorded(debateId: string, count: number): void {
+  if (count === 0) return;
+  const message = `[debate-tested] debate ${debateId}: ${count} claim(s) do not say which item they are about; they count for no item`;
+  console.warn(message);
+  getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-tested', level: 'warn', debate_id: debateId, message });
 }
 
 function findStrongestAttack(
@@ -360,76 +388,93 @@ function findStrongestAttack(
   return strongest;
 }
 
-function classifyNodeClaims(
+interface JudgedClaims {
+  outcomes: DebateTestedClaimOutcomes;
+  /** Claims that could have been lost: those that did not start below the lost line. */
+  standing: number;
+  /** Of those, the ones that were attacked. */
+  standingAttacked: number;
+  concededAtTurn: number | null;
+}
+
+function isConcedeMove(scheme: string | undefined): boolean {
+  // CONCEDE and CONCEDE-AND-PIVOT only: the other support moves (EXTEND, INTEGRATE) give nothing up.
+  return !!scheme && scheme.toUpperCase().trim().startsWith('CONCEDE');
+}
+
+/** The turn at which the claim's own speaker conceded something that attacks it, if they did. */
+function concededTurn(
+  claim: ArgumentNetworkNode,
+  byId: ReadonlyMap<string, ArgumentNetworkNode>,
+  anEdges: ReadonlyArray<ArgumentNetworkEdge>,
+): number | null {
+  const attackerIds = new Set(anEdges
+    .filter(e => e.type === 'attacks' && e.target === claim.id && byId.get(e.source)?.speaker !== claim.speaker)
+    .map(e => e.source));
+  const concede = anEdges.find(e => e.type === 'supports' && attackerIds.has(e.target)
+    && byId.get(e.source)?.speaker === claim.speaker && isConcedeMove(e.scheme));
+  return concede ? byId.get(concede.source)?.turn_number ?? null : null;
+}
+
+/**
+ * Judge an item's own claims (t/3550). Lost: started at the lost line or above, and ended below it
+ * under a severe attack, or its speaker conceded an attack on it and it ended below the concession
+ * line. A claim that started below the lost line was weak before anyone attacked it, so it is
+ * neither lost nor held. All thresholds are stipulated.
+ */
+function judgeClaims(
   claimIds: string[],
   anNodes: ReadonlyArray<ArgumentNetworkNode>,
   anEdges: ReadonlyArray<ArgumentNetworkEdge>,
-): DebateTestedClaimOutcomes {
-  const result: DebateTestedClaimOutcomes = { thrived: 0, survived: 0, died: 0 };
-  const claimSet = new Set(claimIds);
+  severeAttack: number,
+): JudgedClaims {
+  const byId = new Map(anNodes.map(n => [n.id, n]));
+  const judged: JudgedClaims = {
+    outcomes: { thrived: 0, survived: 0, died: 0 }, standing: 0, standingAttacked: 0, concededAtTurn: null,
+  };
 
-  for (const node of anNodes) {
-    if (!claimSet.has(node.id)) continue;
-    const refCount = countReferences(node.id, anEdges);
-    const outcome = classifyOutcome(node, refCount);
-    result[outcome]++;
+  for (const id of new Set(claimIds)) {
+    const claim = byId.get(id);
+    if (!claim) continue;
+    const start = claim.base_strength ?? 0.5;
+    if (start < DEBATE_TESTED_DEFAULTS.LOST_CLAIM_THRESHOLD) continue;
+    judged.standing++;
+
+    const end = claim.computed_strength ?? start;
+    const attackers = anEdges.filter(e => e.type === 'attacks' && e.target === id).map(e => byId.get(e.source));
+    if (attackers.length > 0) judged.standingAttacked++;
+    const severe = attackers.some(a => (a?.computed_strength ?? 0) >= severeAttack);
+    const conceded = concededTurn(claim, byId, anEdges);
+    const lostToConcession = conceded !== null && end < DEBATE_TESTED_DEFAULTS.CONCEDED_CLAIM_THRESHOLD;
+    if (lostToConcession) judged.concededAtTurn ??= conceded;
+
+    if (lostToConcession || (severe && end < DEBATE_TESTED_DEFAULTS.LOST_CLAIM_THRESHOLD)) {
+      judged.outcomes.died++;
+    } else {
+      // `classifyOutcome` still says which of the rest thrived; its own 'died' cannot apply here.
+      const outcome = classifyOutcome(claim, countReferences(id, anEdges));
+      judged.outcomes[outcome === 'thrived' ? 'thrived' : 'survived']++;
+    }
   }
 
-  return result;
-}
-
-function findNodeConcession(
-  nodeId: string,
-  povNode: PovNode,
-  concessions: ReadonlyArray<ConcessionRecord>,
-): ConcessionRecord | null {
-  // Match concessions to THIS node's own BDI impact, derived from its category, so
-  // Desire/Intention nodes match desire/intention concessions — not a hardcoded
-  // 'belief' (t/1660). Non-BDI (situation) nodes yield undefined and match nothing.
-  const bdiImpact = categoryToBdiImpact(povNode.category);
-  if (!bdiImpact) return null;
-  if (povNode.concession_history?.length) {
-    const full = povNode.concession_history.find(c => c.concession_type === 'full' && c.bdi_impact === bdiImpact);
-    if (full) return full;
-  }
-  // conceded_to holds speaker names in production (not node IDs), so this match is structurally
-  // inert today — kept as a conservative no-op guard (CL review t/1575#2).
-  const nodeScoped = concessions.find(
-    c => c.concession_type === 'full' && c.bdi_impact === bdiImpact && c.conceded_to === nodeId,
-  );
-  return nodeScoped ?? null;
+  return judged;
 }
 
 function determineVerdict(
   isChallenged: boolean,
   isRefined: boolean,
-  outcomes: DebateTestedClaimOutcomes,
-  concession: ConcessionRecord | null,
-  povNode: PovNode,
+  judged: JudgedClaims,
 ): DebateTestedVerdict {
   if (!isChallenged && !isRefined) return 'cited';
 
   if (isRefined) return 'refined';
 
-  // A full concession weakens the node when it matches the node's OWN BDI impact
-  // (derived from category), not a hardcoded 'belief' (t/1660).
-  const bdiImpact = categoryToBdiImpact(povNode.category);
-  if (concession?.concession_type === 'full' && concession.bdi_impact === bdiImpact) {
-    return 'weakened';
-  }
+  // Every attacked claim was weak from the start: the item was challenged, but nothing shows either way.
+  if (judged.standingAttacked === 0) return 'open';
 
-  const total = outcomes.thrived + outcomes.survived + outcomes.died;
-  if (total > 0 && outcomes.died >= Math.max(1, Math.ceil(total / 2))) {
-    return 'weakened';
-  }
-
-  if (total > 0 && outcomes.died === 0) return 'held';
-
-  if (total === 0 || (outcomes.thrived + outcomes.survived > 0 && outcomes.died > 0)) {
-    return 'open';
-  }
-
-  return 'open';
+  const { died } = judged.outcomes;
+  if (died >= Math.ceil(judged.standing / 2)) return 'weakened';
+  return died === 0 ? 'held' : 'open';
 }
 
 function mergeEntry(
