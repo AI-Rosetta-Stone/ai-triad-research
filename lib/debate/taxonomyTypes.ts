@@ -96,6 +96,8 @@ export interface DebateTestedClaimOutcomes {
   thrived: number;
   survived: number;
   died: number;
+  /** Claims neither lost nor held: their speaker conceded part of an attack and pivoted (t/3550). Absent: none. */
+  dented?: number;
 }
 
 export interface DebateTestedConcession {

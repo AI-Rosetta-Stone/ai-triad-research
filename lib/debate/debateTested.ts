@@ -20,7 +20,7 @@ export const DEBATE_TESTED_DEFAULTS = {
   SEVERE_ATTACK_THRESHOLD: 0.5,
   /** A claim that ends below this under a severe attack is lost; one that started below it is neither (t/3550). */
   LOST_CLAIM_THRESHOLD: 0.3,
-  /** A claim its own speaker conceded an attack on is lost if it ends below this (t/3550). */
+  /** A claim whose speaker conceded an attack on it: below this, lost (CONCEDE) or dented (CONCEDE-AND-PIVOT) (t/3550). */
   CONCEDED_CLAIM_THRESHOLD: 0.5,
   WELL_TESTED_MIN_CHALLENGES: 5,
   WELL_TESTED_MIN_DEBATES: 2,
@@ -394,33 +394,48 @@ interface JudgedClaims {
   standing: number;
   /** Of those, the ones that were attacked. */
   standingAttacked: number;
+  /** Attacked claims that are neither lost nor held. */
+  dented: number;
   concededAtTurn: number | null;
 }
 
-function isConcedeMove(scheme: string | undefined): boolean {
-  // CONCEDE and CONCEDE-AND-PIVOT only: the other support moves (EXTEND, INTEGRATE) give nothing up.
-  return !!scheme && scheme.toUpperCase().trim().startsWith('CONCEDE');
+/**
+ * 'full' for CONCEDE, 'part' for CONCEDE-AND-PIVOT, which gives up part and attacks the rest (and
+ * which debaters are asked to make, so it cannot mean defeat alone). The other support moves
+ * (EXTEND, INTEGRATE) give nothing up.
+ */
+function concedeKind(scheme: string | undefined): 'full' | 'part' | null {
+  const words = scheme?.toUpperCase().replace(/[-_\s]+/g, ' ').trim();
+  if (words === 'CONCEDE') return 'full';
+  return words === 'CONCEDE AND PIVOT' ? 'part' : null;
 }
 
-/** The turn at which the claim's own speaker conceded something that attacks it, if they did. */
-function concededTurn(
+/** What the claim's own speaker conceded about an attack on it; a plain concession outweighs a partial one. */
+function concessionOn(
   claim: ArgumentNetworkNode,
   byId: ReadonlyMap<string, ArgumentNetworkNode>,
   anEdges: ReadonlyArray<ArgumentNetworkEdge>,
-): number | null {
+): { kind: 'full' | 'part'; turn: number } | null {
   const attackerIds = new Set(anEdges
     .filter(e => e.type === 'attacks' && e.target === claim.id && byId.get(e.source)?.speaker !== claim.speaker)
     .map(e => e.source));
-  const concede = anEdges.find(e => e.type === 'supports' && attackerIds.has(e.target)
-    && byId.get(e.source)?.speaker === claim.speaker && isConcedeMove(e.scheme));
-  return concede ? byId.get(concede.source)?.turn_number ?? null : null;
+  let found: { kind: 'full' | 'part'; turn: number } | null = null;
+  for (const e of anEdges) {
+    const by = byId.get(e.source);
+    const kind = concedeKind(e.scheme);
+    if (e.type !== 'supports' || !kind || !attackerIds.has(e.target) || by?.speaker !== claim.speaker) continue;
+    if (kind === 'full') return { kind, turn: by.turn_number };
+    found ??= { kind, turn: by.turn_number };
+  }
+  return found;
 }
 
 /**
  * Judge an item's own claims (t/3550). Lost: started at the lost line or above, and ended below it
  * under a severe attack, or its speaker conceded an attack on it and it ended below the concession
- * line. A claim that started below the lost line was weak before anyone attacked it, so it is
- * neither lost nor held. All thresholds are stipulated.
+ * line. Dented (neither lost nor held): the same, but the concession was part of a pivot. A claim
+ * that started below the lost line was weak before anyone attacked it, so it is neither lost nor
+ * held. All thresholds are stipulated.
  */
 function judgeClaims(
   claimIds: string[],
@@ -430,7 +445,7 @@ function judgeClaims(
 ): JudgedClaims {
   const byId = new Map(anNodes.map(n => [n.id, n]));
   const judged: JudgedClaims = {
-    outcomes: { thrived: 0, survived: 0, died: 0 }, standing: 0, standingAttacked: 0, concededAtTurn: null,
+    outcomes: { thrived: 0, survived: 0, died: 0 }, standing: 0, standingAttacked: 0, dented: 0, concededAtTurn: null,
   };
 
   for (const id of new Set(claimIds)) {
@@ -444,12 +459,15 @@ function judgeClaims(
     const attackers = anEdges.filter(e => e.type === 'attacks' && e.target === id).map(e => byId.get(e.source));
     if (attackers.length > 0) judged.standingAttacked++;
     const severe = attackers.some(a => (a?.computed_strength ?? 0) >= severeAttack);
-    const conceded = concededTurn(claim, byId, anEdges);
-    const lostToConcession = conceded !== null && end < DEBATE_TESTED_DEFAULTS.CONCEDED_CLAIM_THRESHOLD;
-    if (lostToConcession) judged.concededAtTurn ??= conceded;
+    const conceded = concessionOn(claim, byId, anEdges);
+    const low = end < DEBATE_TESTED_DEFAULTS.CONCEDED_CLAIM_THRESHOLD;
+    const lostToConcession = low && conceded?.kind === 'full';
+    if (lostToConcession) judged.concededAtTurn ??= conceded!.turn;
 
     if (lostToConcession || (severe && end < DEBATE_TESTED_DEFAULTS.LOST_CLAIM_THRESHOLD)) {
       judged.outcomes.died++;
+    } else if (low && conceded?.kind === 'part') {
+      judged.dented++;
     } else {
       // `classifyOutcome` still says which of the rest thrived; its own 'died' cannot apply here.
       const outcome = classifyOutcome(claim, countReferences(id, anEdges));
@@ -457,6 +475,7 @@ function judgeClaims(
     }
   }
 
+  if (judged.dented > 0) judged.outcomes.dented = judged.dented;
   return judged;
 }
 
@@ -473,8 +492,8 @@ function determineVerdict(
   if (judged.standingAttacked === 0) return 'open';
 
   const { died } = judged.outcomes;
-  if (died >= Math.ceil(judged.standing / 2)) return 'weakened';
-  return died === 0 ? 'held' : 'open';
+  if (died >= Math.ceil(judged.standingAttacked / 2)) return 'weakened';
+  return died === 0 && judged.dented === 0 ? 'held' : 'open';
 }
 
 function mergeEntry(

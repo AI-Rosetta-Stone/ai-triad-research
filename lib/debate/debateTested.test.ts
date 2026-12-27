@@ -595,20 +595,36 @@ describe('t/3550: an item is judged by its own claims', () => {
     expect(e).toMatchObject({ verdict: 'open', claim_outcomes: { thrived: 0, survived: 0, died: 0 } });
   });
 
-  it('is open when fewer than half of its claims are lost', () => {
+  it('is open when fewer than half of its attacked claims are lost', () => {
+    const e = harvest(
+      [claim('c1', 'safetyist', 0.1), claim('c2', 'safetyist', 0.6), claim('c3', 'safetyist', 0.6), attacker()],
+      [anEdge('a1', 'c1'), anEdge('a1', 'c2'), anEdge('a1', 'c3')],
+    );
+    expect(e.verdict).toBe('open');
+  });
+
+  it('does not let unattacked claims outvote a lost one', () => {
     const e = harvest(
       [claim('c1', 'safetyist', 0.1), claim('c2', 'safetyist', 0.6), claim('c3', 'safetyist', 0.6), attacker()],
       [anEdge('a1', 'c1')],
     );
-    expect(e.verdict).toBe('open');
+    expect(e.verdict).toBe('weakened');
   });
 
   it('is weakened when its speaker concedes the attack and the claim ends low', () => {
     const e = harvest(
       [claim('c1', 'safetyist', 0.4), attacker(), claim('c2', 'safetyist', 0.6, { taxonomy_refs: [], about_refs: [], turn_number: 4 })],
-      [anEdge('a1', 'c1'), { ...anEdge('c2', 'a1', 'supports'), scheme: 'CONCEDE-AND-PIVOT' } as ArgumentNetworkEdge],
+      [anEdge('a1', 'c1'), { ...anEdge('c2', 'a1', 'supports'), scheme: 'CONCEDE' } as ArgumentNetworkEdge],
     );
     expect(e).toMatchObject({ verdict: 'weakened', concession: { type: 'full', turn: '4' } });
+  });
+
+  it('is open, not held or weakened, when the speaker concedes part and pivots', () => {
+    const e = harvest(
+      [claim('c1', 'safetyist', 0.4), attacker(), claim('c2', 'safetyist', 0.6, { taxonomy_refs: [], about_refs: [] })],
+      [anEdge('a1', 'c1'), { ...anEdge('c2', 'a1', 'supports'), scheme: 'CONCEDE-AND-PIVOT' } as ArgumentNetworkEdge],
+    );
+    expect(e).toMatchObject({ verdict: 'open', concession: null, claim_outcomes: { died: 0, dented: 1 } });
   });
 
   it('does not treat a support that is no concede move as a concession', () => {
