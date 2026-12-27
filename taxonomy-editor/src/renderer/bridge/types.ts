@@ -15,6 +15,7 @@ import type { PublishedDiagnostics } from './publishedDiagnostics';
 import type { SubmitOptions, SubmitResult } from './submitTypes';
 import type { SourceMarksAnswer } from './sourceMarksTypes';
 import type { TopicPersonasBody as TopicPersonas } from './topicPersonasTypes';
+import type { AcceptRequest, ReviewRead, ReviewRunSummary, ReviewWriteResult } from './reflectionReviewTypes';
 import type { StopReason, ProviderCallDiagnostics } from '@lib/ai-client/types';
 import type { DynamicModelEntry } from '@lib/ai-client/registry';
 import type { PovTagProposalsFile, ProposalDecision, ProposalStatus, ApplyProposalDecisionResult } from '@lib/schema/povTagProposals';
@@ -466,6 +467,16 @@ export interface AppAPI {
   loadTaxonomyFilesForEdit: (povs: readonly string[]) => Promise<unknown[]>;
   /** t/3558: call once the store holds what a for-edit load returned. Until then, desktop compares a save with the copy before. */
   taxonomyFilesInUse: (povs: readonly string[]) => Promise<void>;
+  /** t/3564: the past-edit review runs, newest first. Desktop only. */
+  listReflectionReviews: () => Promise<ReviewRunSummary[]>;
+  /** t/3564: one run with its decisions; settles an Accept or Undo that had stopped partway. Desktop only. */
+  readReflectionReview: (runId: string) => Promise<ReviewRead>;
+  /** t/3564: Keep current or Skip; changes nothing on the idea. Desktop only. */
+  decideReflectionReview: (runId: string, nodeId: string, state: 'kept' | 'skipped') => Promise<ReviewWriteResult>;
+  /** t/3564: save the accepted text and ticked new ideas. The page reloads with reloadKeepingEdits afterwards. Desktop only. */
+  acceptReflectionReview: (runId: string, nodeId: string, request: AcceptRequest) => Promise<ReviewWriteResult>;
+  /** t/3564: put back the text from before the Accept. Desktop only. */
+  undoReflectionReview: (runId: string, nodeId: string) => Promise<ReviewWriteResult>;
   /** Web: sends If-Match from the version cell; rejects with `code` 'WRITE_CONFLICT' (409) or
    *  'BASE_VERSION_REQUIRED' (428) for the UI to offer a reload. Saves to one POV are serialized (t/4187). */
   saveTaxonomyFile: (pov: string, data: unknown) => Promise<void>;

@@ -15,6 +15,7 @@ const h = vi.hoisted(() => {
 });
 
 vi.mock('../ipc/taxonomyHandlers.js', () => ({ registerTaxonomyHandlers: h.spy('taxonomy') }));
+vi.mock('../ipc/reflectionReviewHandlers.js', () => ({ registerReflectionReviewHandlers: h.spy('reflectionReview') })); // t/3564
 vi.mock('../ipc/sourceHandlers.js', () => ({ registerSourceHandlers: h.spy('source') }));
 vi.mock('../ipc/aiHandlers.js', () => ({ registerAiHandlers: h.spy('ai') }));
 vi.mock('../ipc/debateHandlers.js', () => ({ registerDebateHandlers: h.spy('debate') }));
@@ -48,11 +49,11 @@ describe('registerIpcHandlers(ctx)', () => {
     registerIpcHandlers(BUILTIN_AI_CONTEXT);
     expect(h.state.calls.map(c => c.group).sort()).toEqual([
       'ai', 'apiKey', 'briefExport', 'chat', 'community', 'dataRepo', 'debate', 'debateLeadImage', 'debateRoundTitles', 'entity', 'flightRecorder', 'inquiry',
-      'mention', 'newTopic', 'ollama', 'oped', 'organization', 'prefs', 'source', 'system', 'taxonomy', 'topic', 'topicSetup', 'topicSwitch',
+      'mention', 'newTopic', 'ollama', 'oped', 'organization', 'prefs', 'reflectionReview', 'source', 'system', 'taxonomy', 'topic', 'topicSetup', 'topicSwitch',
     ]);
   });
 
-  it.each(['taxonomy', 'entity', 'inquiry'])('hands the %s group the context it was given', (group) => {
+  it.each(['taxonomy', 'entity', 'inquiry', 'reflectionReview'])('hands the %s group the context it was given', (group) => {
     registerIpcHandlers(BUILTIN_AI_CONTEXT);
     expect(h.state.calls.find(c => c.group === group)?.args).toEqual([BUILTIN_AI_CONTEXT]);
     expect(h.state.calls.find(c => c.group === group)?.args[0]).toBe(BUILTIN_AI_CONTEXT);
