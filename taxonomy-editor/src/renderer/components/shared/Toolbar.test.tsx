@@ -44,8 +44,9 @@ vi.mock('../../store/preferencesStore', () => ({
 
 // ── Bridge / flight-recorder mocks ───────────────────────────────────────────
 
+const { desktopApp } = vi.hoisted(() => ({ desktopApp: { value: true } }));
 vi.mock('@bridge', () => ({
-  isElectronMode: () => true,
+  isElectronMode: () => desktopApp.value,
   api: {
     adminReviewStats: vi.fn().mockResolvedValue({ total: 0 }),
     adminReviewConfigured: vi.fn().mockResolvedValue(false),
@@ -420,12 +421,22 @@ describe('Toolbar — purpose hints, labelled Advanced switch and Help on the ra
     expect(screen.getByRole('button', { name: 'Reload taxonomy data' })).toBeInTheDocument();
   });
 
-  // t/1330: the reload icon needs BOTH the admin flag and Advanced view; a non-admin never sees it in either view.
-  it.each(['simple', 'advanced'] as const)('a non-admin never gets the reload icon (%s view)', (mode) => {
+  // t/1330: the reload icon needs BOTH the admin flag and Advanced view; a website visitor never sees it in either view.
+  it.each(['simple', 'advanced'] as const)('a website visitor never gets the reload icon (%s view)', (mode) => {
+    desktopApp.value = false;
     mockFlags.value = {};
     mockPrefsState.viewMode = mode;
     renderWithTopic(<Toolbar />);
     expect(screen.queryByRole('button', { name: 'Reload taxonomy data' })).toBeNull();
+    desktopApp.value = true;
+  });
+
+  // t/3569: the desktop never sets the admin flag and had this button before the website's was gated.
+  it('the desktop app has the reload icon in Advanced view without the admin flag', () => {
+    mockFlags.value = {};
+    mockPrefsState.viewMode = 'advanced';
+    renderWithTopic(<Toolbar />);
+    expect(screen.getByLabelText('Reload taxonomy data')).toBeTruthy();
   });
 
   it.each([[{}], [{ 'env-electron-opeds': true }], [{ 'permission-admin-features': true }]] as const)('Help stays present and enabled with flags %j', (flags) => {

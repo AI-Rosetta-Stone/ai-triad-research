@@ -18,6 +18,7 @@ import { NewsReportModal } from '../shared/NewsReportModal';
 import { useTierInfo } from '../../hooks/useTierInfo';
 import { isElectronMode } from '@bridge';
 import { useFlag } from '../../hooks/useFeatureFlags';
+import { useDesktopOrWebAdmin } from '../../hooks/useDesktopOrWebAdmin';
 import { AnonReadOnlyNotice, anonReadOnlyDescribedBy, anyDisabled, useAnonReadOnly } from './anonReadOnly';
 import { triggerManualDump } from '../../lib/flightRecorderInit';
 import { bandColor, BUDGET_BANDS } from '../../lib/bandColor';
@@ -812,11 +813,8 @@ export function DebateActions({ showParamHistory, setShowParamHistory, showEvalu
   const [crossRespondTurns, setCrossRespondTurns] = useState(1);
   const seats = useTopicSeats();
   const inputRef = useRef<HTMLInputElement>(null);
-  // useFlag is a React hook — call it unconditionally, above any early return.
-  // isElectronMode() is a plain function and can stay in the `||`; only the hook must be unconditional.
-  // A conditional hook here crashed the popup with "Rendered fewer hooks than expected" (t/2298).
-  const adminFlag = useFlag('permission-admin-features');
-  const showAdminControls = isElectronMode() || adminFlag;
+  // A hook: keep it above any early return (t/2298).
+  const showAdminControls = useDesktopOrWebAdmin();
   const anonReadOnly = useAnonReadOnly(activeDebate); // t/725: an anonymous visitor's non-Quick-take debate is read-only
   const { isAdaptive, isStepMode, currentAdaptivePhase } = deriveAdaptiveState(activeDebate);
 
