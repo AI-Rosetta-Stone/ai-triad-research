@@ -23,11 +23,11 @@ function stepScript() {
 // gh stand-in: answers the issue lookup with OPEN_ISSUE and records every other call.
 const FAKE_GH = `gh() { if [ "$1 $2" = 'issue list' ]; then echo "$OPEN_ISSUE"; else echo "GH:$1 $2"; fi; }\n`;
 
-function run({ fire = 'false', reason, open = '8895' }) {
+function run({ fire = 'false', reason, open = '8895', drill = '' }) {
   const r = spawnSync(bash, ['--noprofile', '--norc', '-eo', 'pipefail', '-s'], {
     input: FAKE_GH + stepScript(),
     encoding: 'utf8',
-    env: { ...process.env, FIRE: fire, REASON: reason, RUNNING_SHA: '', MAIN_SHA: 'abc', AGE_HOURS: '0', OPEN_ISSUE: open, DRIFT_LABEL: 'deploy-drift', PROD_URL: 'https://example.invalid' },
+    env: { ...process.env, FIRE: fire, REASON: reason, RUNNING_SHA: '', MAIN_SHA: 'abc', AGE_HOURS: '0', OPEN_ISSUE: open, DRIFT_LABEL: 'deploy-drift', PROD_URL: 'https://example.invalid', DRILL: drill },
   });
   assert.equal(r.error, undefined);
   return { status: r.status, out: r.stdout + r.stderr };
@@ -57,4 +57,19 @@ test('a stale verdict still updates the open alert and fails', () => {
   assert.equal(r.status, 1, r.out);
   assert.match(r.out, /GH:issue comment/);
   assert.doesNotMatch(r.out, /GH:issue close/);
+});
+
+for (const [fire, reason, status] of [['false', 'current', 0], ['false', 'within-threshold', 0], ['true', 'stale:90h>=24h', 1], ['false', 'unreachable', 1], ['', '', 1]]) {
+  test(`trial run with verdict '${reason || '(none)'}' exits ${status} and never calls gh`, () => {
+    for (const open of ['8895', '']) {
+      const r = run({ fire, reason, open, drill: 'https://example.invalid' });
+      assert.equal(r.status, status, r.out);
+      assert.match(r.out, /Trial run/);
+      assert.doesNotMatch(r.out, /GH:/);
+    }
+  });
+}
+
+test('the workflow marks a run as a trial when either dispatch input is supplied', () => {
+  assert.match(yml, /DRILL: \$\{\{ github\.event\.inputs\.prod_url \}\}\$\{\{ github\.event\.inputs\.threshold_hours \}\}\n/);
 });
