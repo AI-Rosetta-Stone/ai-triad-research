@@ -27,6 +27,7 @@ function entry(overrides: Partial<DebateTestedEntry> = {}): DebateTestedEntry {
     debate_id: 'debate-001',
     date: '2026-07-01',
     pipeline_version: '2026-07-abc123',
+    basis: 'own_claims',
     verdict: 'held',
     strongest_attack_encountered: { claim_id: 'c1', strength: 0.7, scheme: 'rebut', challenger_camp: 'accelerationist' },
     claim_outcomes: { thrived: 2, survived: 1, died: 0 },
@@ -125,6 +126,22 @@ describe('computeTierAndSortKey', () => {
       entry({ debate_id: 'debate-002', verdict: 'refined' }),
     ], [revision({ held_since: true })], { WELL_TESTED_MIN_CHALLENGES: 2 });
     expect(r.tier).toBe('well_tested');
+  });
+
+  it('t/3568: results from before the corrected rule do not count toward well_tested', () => {
+    const old = (id: string) => entry({ debate_id: id, verdict: 'held', basis: undefined });
+    const two = { WELL_TESTED_MIN_CHALLENGES: 2 };
+    expect(computeTierAndSortKey([old('debate-001'), old('debate-002')], [], two).tier).toBe('contested');
+    expect(computeTierAndSortKey([old('debate-001'), entry({ debate_id: 'debate-002' })], [], two).tier).toBe('contested');
+    expect(computeTierAndSortKey([old('debate-001'), entry({ debate_id: 'debate-002' }), entry({ debate_id: 'debate-003' })], [], two).tier).toBe('well_tested');
+  });
+
+  it('t/3568: an old weakened result still disqualifies', () => {
+    const r = computeTierAndSortKey([
+      entry({ debate_id: 'debate-001' }), entry({ debate_id: 'debate-002' }),
+      entry({ debate_id: 'debate-003', verdict: 'weakened', basis: undefined }),
+    ], [], { WELL_TESTED_MIN_CHALLENGES: 2 });
+    expect(r.tier).toBe('contested');
   });
 
   it('default threshold requires 5 challenges (owner decision q/30)', () => {
