@@ -4,6 +4,8 @@
 # Scheduler cmdlets). Only an explicit -TaskName '' (tests) skips the task check.
 # Once per new state, then again every 24 h while the state lasts. A message not DELIVERED is kept and redelivered by the next run.
 # t/3479: the same run also watches the hourly CI alert job (ci-alert-notify.ps1): its last complete success and its scheduled task. -CiAlertTaskName '' skips it.
+# t/3537: and the hourly shared-folder check (shared-checkout-drift.ps1): a last success older than -DriftStaleMinutes (about three runs in a row
+# failed or did not happen), or its task missing or disabled. One failed run is not reported. -DriftTaskName '' skips it.
 # It shares this machine and the chat daemon with what it watches: with either down, nothing here can speak. The off-machine leg is the data repo's
 # data-compliance-watchdog.yml (a GitHub mention; that it is read is not established).
 [CmdletBinding()]
@@ -14,6 +16,8 @@ param(
     [int]$RunLimitMinutes = 15,
     [string]$TaskName = 'AITriad data-compliance notify',
     [string]$CiAlertTaskName = 'AITriad CI alert notify',
+    [string]$DriftTaskName = 'AITriad shared-checkout drift hourly',
+    [int]$DriftStaleMinutes = 180,
     # $null from here means "no Task Scheduler here", which is reported: an unchecked task is not a healthy one.
     [scriptblock]$GetTaskInfo = {
         param($name)
@@ -94,12 +98,30 @@ try {
         } catch { $ciReasons.Add('ci-alert-task-unreadable'); Log "WARN: could not read the CI alert task: $($_.Exception.Message)" }
     }
 
-    if ($reasons.Count -eq 0 -and $ciReasons.Count -eq 0) {
+    $driftReasons = [System.Collections.Generic.List[string]]::new()
+    $driftStamp = 'never'
+    if ($DriftTaskName) {
+        $driftStampPath = Join-Path $Dir 'shared-checkout-drift-last-success.json'
+        if (Test-Path -LiteralPath $driftStampPath) {
+            try {
+                $driftStamp = [string](Get-Content -Raw -LiteralPath $driftStampPath | ConvertFrom-Json -DateKind String).at
+                if (($now - (ConvertTo-Utc $driftStamp)).TotalMinutes -gt $DriftStaleMinutes) { $driftReasons.Add('drift-stale') }
+            } catch { $driftReasons.Add('drift-stamp-unreadable'); Log "WARN: could not read the shared-folder check's success stamp: $($_.Exception.Message)" }
+        } else { $driftReasons.Add('drift-no-success-ever') }
+        try {
+            $driftTask = & $GetTaskInfo $DriftTaskName
+            if ($null -eq $driftTask) { $driftReasons.Add('drift-scheduler-unavailable'); Log 'WARN: no Task Scheduler here; the shared-folder task could not be checked' }
+            elseif ($driftTask.State -eq 'Missing') { $driftReasons.Add('drift-task-missing') }
+            elseif ($driftTask.State -eq 'Disabled') { $driftReasons.Add('drift-task-disabled') }
+        } catch { $driftReasons.Add('drift-task-unreadable'); Log "WARN: could not read the shared-folder task: $($_.Exception.Message)" }
+    }
+
+    if ($reasons.Count -eq 0 -and $ciReasons.Count -eq 0 -and $driftReasons.Count -eq 0) {
         if (Test-Path -LiteralPath $statePath) { Remove-Item -LiteralPath $statePath -Force }
         Log 'healthy: no alert'
         exit 0
     }
-    $key = @($reasons) + @($ciReasons) -join ','
+    $key = @($reasons) + @($ciReasons) + @($driftReasons) -join ','
     $prior = $null
     if (Test-Path -LiteralPath $statePath) {
         try { $prior = Get-Content -Raw -LiteralPath $statePath | ConvertFrom-Json -AsHashtable -DateKind String }
@@ -109,6 +131,7 @@ try {
     $parts = @()
     if ($reasons.Count) { $parts += "Data-compliance notifier WATCHDOG (automated, t/2951): open data-compliance issues may not be reaching anyone: $($reasons -join ',').`n`n- last complete success: $stamp`n- last error: $(if ($lastError) { $lastError } else { 'none recorded' })`n- log: data-compliance-notify.log in %LOCALAPPDATA%\aitriad" }
     if ($ciReasons.Count) { $parts += "CI alert job WATCHDOG (automated, t/3479): owners may not be told about open build alerts: $($ciReasons -join ',').`n`n- last complete success: $ciStamp`n- log: ci-alert-notify.log in %LOCALAPPDATA%\aitriad" }
+    if ($driftReasons.Count) { $parts += "Shared-folder check WATCHDOG (automated, t/3537): the shared folders may not be checked or synced: $($driftReasons -join ',').`n`n- last complete success: $driftStamp`n- log: shared-checkout-drift.log in %LOCALAPPDATA%\aitriad" }
     $body = $parts -join "`n`n"
     $pending = if ($prior -and $prior['key'] -eq $key) { [string]$prior['pending'] } else { '' }
     $r = Send-DeliveredChat -To $lead -Body $body -PendingPing $pending
