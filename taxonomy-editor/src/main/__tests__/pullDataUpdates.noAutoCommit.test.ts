@@ -22,7 +22,10 @@ vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
 const hoisted = vi.hoisted(() => ({ dataRoot: '' }));
 
 vi.mock('electron', () => ({ net: { fetch: async () => ({ ok: true, status: 200 }) } }));
-vi.mock('../fileIO.js', () => ({ resolveDataPath: () => hoisted.dataRoot }));
+vi.mock('../fileIO.js', async () => {
+  const { join } = await import('path');
+  return { resolveDataPath: (sub: string) => join(hoisted.dataRoot, sub), writeStringAtomic: () => {} };
+});
 
 import { pullDataUpdates } from '../dataUpdateChecker.js';
 
@@ -124,25 +127,26 @@ describe('pullDataUpdates never commits local content (t/682)', () => {
     warn.mockRestore();
   });
 
-  it('a conflicting stash restore returns success:false naming the file and the stash (SO risk on #5581)', async () => {
+  it('an edit the update would clash with stops it before anything moves, naming the file (t/3595)', async () => {
     const root = hoisted.dataRoot;
     const seed = path.join(tmp, 'seed');
-    // Upstream edits the same tracked file the user edited locally: `pull --rebase --autostash`
-    // exits 0 but the stash restore conflicts (warning on stderr only).
+    // Upstream edits the same tracked file the user edited locally.
     write(seed, 'taxonomy/acc.json', '{"v":3,"upstream":true}\n');
     git(seed, 'add', '-A');
     git(seed, 'commit', '-q', '-m', 'upstream edits acc');
     git(seed, 'push', '-q', 'origin', 'HEAD:main');
     write(root, 'taxonomy/acc.json', '{"v":2,"local":true}\n');
+    const head = git(root, 'rev-parse', 'HEAD');
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
     const result = await pullDataUpdates();
 
     expect(result.success).toBe(false);
     expect(result.message).toContain('taxonomy/acc.json');
-    expect(result.message).toContain('stash@{0}');
-    expect(git(root, 'stash', 'list')).toContain('autostash'); // the edit is not lost
-    expect(warn.mock.calls.some(a => String(a[0]).includes('autostash restore conflicted'))).toBe(true);
+    expect(git(root, 'rev-parse', 'HEAD')).toBe(head);
+    expect(git(root, 'stash', 'list')).toBe('');
+    expect(fs.readFileSync(path.join(root, 'taxonomy/acc.json'), 'utf-8')).toBe('{"v":2,"local":true}\n');
+    expect(warn.mock.calls.some(a => String(a[0]).includes('update not applied'))).toBe(true);
     warn.mockRestore();
   });
 });

@@ -11,7 +11,7 @@ import { loadApiKey, hasApiKey } from './apiKeyStore.js';
 import { app, net } from 'electron';
 import { PROJECT_ROOT, resolveDataPath, dataFiles, writeStringAtomic } from './fileIO.js';
 import { ActionableError } from '../../../lib/debate/errors.js';
-import { sameEntry, serializeEmbeddingsFile } from './embeddingsFormat.js';
+import { mergeFreshVectors, serializeEmbeddingsFile } from './embeddingsFormat.js';
 import { createEmbeddingIO, type EmbeddingsFile } from '../../../lib/electron-shared/embeddingIO.js';
 import {
   tryWarmup as onnxTryWarmup,
@@ -270,7 +270,7 @@ function stripExcludes(text: string): string {
 /** Compute embeddings for a batch of {id,text} items — ONNX native batch when the model
  *  is warmed up, else the Python subprocess. Extracted + deduped from updateNodeEmbeddings's
  *  two identical main/exclusion compute blocks (t/1914 complexity split). */
-async function embedItems(items: { id: string; text: string }[]): Promise<Record<string, number[]>> {
+export async function embedItems(items: { id: string; text: string }[]): Promise<Record<string, number[]>> {
   if (_onnxReady) {
     console.log(`[embeddings] Using ONNX native batch (EP=${onnxGetEP()})`);
     const vecs = await onnxComputeEmbeddings(items.map(n => n.text));
@@ -305,43 +305,6 @@ async function embedItems(items: { id: string; text: string }[]): Promise<Record
     child.stdin!.write(JSON.stringify(items));
     child.stdin!.end();
   });
-}
-
-/**
- * Merges fresh vectors into `data` (dimension-validated). `written` is every requested node whose vector is now
- * current; `changed` counts the entries actually replaced: a stored entry the fresh one equals to 1e-6 is kept
- * (embed_taxonomy.py's _same_entry), because the runtimes differ by float noise and rewriting it would put a
- * diff line on every unchanged node (t/1686).
- */
-function mergeFreshVectors(
-  data: EmbeddingsFile,
-  nodes: NodeEmbeddingInput[],
-  vectors: Record<string, number[]>,
-  exclVectors: Record<string, number[]>,
-): { written: Set<string>; changed: number } {
-  const expectedDim = data.dimension || 384;
-  const written = new Set<string>();
-  let changed = 0;
-  for (const node of nodes) {
-    const vec = vectors[node.id];
-    if (!vec) continue;
-    if (vec.length !== expectedDim) {
-      console.warn(`[embeddings] Dimension mismatch for ${node.id}: got ${vec.length}, expected ${expectedDim} — skipping`);
-      continue;
-    }
-    const exclVec = exclVectors[node.id];
-    if (exclVec && exclVec.length !== expectedDim) {
-      console.warn(`[embeddings] Exclusion dimension mismatch for ${node.id}: got ${exclVec.length}, expected ${expectedDim} — skipping exclusion`);
-    }
-    const fresh = { pov: node.pov, vector: vec, exclusion_vector: (exclVec && exclVec.length === expectedDim) ? exclVec : null };
-    const existing = data.nodes[node.id];
-    if (!(existing && sameEntry(existing, fresh))) {
-      data.nodes[node.id] = fresh;
-      changed++;
-    }
-    written.add(node.id);
-  }
-  return { written, changed };
 }
 
 /**
