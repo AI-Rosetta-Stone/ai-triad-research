@@ -42,6 +42,19 @@ Describe 'worktree-sweep.ps1 bounds the sweep (t/2986)' {
         { Invoke-SweepAndReport -Dir $TestDrive -TimeoutSeconds (Get-SweepBound 1500) } | Should -Throw '*not starting it*'
     }
 
+    It 't/3544: the ping carries each warning once; the JSON result lines that repeat them are neither sent nor counted' {
+        $script:Pings = [System.Collections.Generic.List[string]]::new()
+        function Ping([string]$body) { $script:Pings.Add($body) }
+        $warn = 'sweep-landed-worktrees: WARN C:/r/.worktrees/a (b) has merged but is not clean'
+        $json = '{"ok":true,"mode":"live","warnings":["sweep-landed-worktrees: WARN C:/r/.worktrees/a (b) has merged but is not clean"],"phase":"walk"}'
+        Mock Invoke-SweepRun { @{ Out = @($warn, 'run-worktree-sweep: live: 0 removed, 1 WARN, 0 skipped', $json, $json); Code = 0; TimedOut = $false } }
+        $budget = $env:SWEEP_BUDGET_SECONDS   # the report function sets it, and the chain tests below inherit the environment
+        try { Invoke-SweepAndReport -Dir $TestDrive -TimeoutSeconds 600 | Should -Be 0 } finally { $env:SWEEP_BUDGET_SECONDS = $budget }
+        $script:Pings.Count | Should -Be 1
+        $script:Pings[0] | Should -Match 'ran with 1 WARN line\(s\)'
+        [regex]::Matches($script:Pings[0], 'is not clean').Count | Should -Be 1
+    }
+
     It 'the sweep script stops starting removals before the wrapper bound' {
         $sh = Get-Content -Raw (Join-Path (Split-Path $script:File -Parent | Split-Path -Parent) 'sweep-landed-worktrees.sh')
         [int][regex]::Match($sh, 'SWEEP_BUDGET_SECONDS:-(\d+)').Groups[1].Value | Should -BeLessThan (Get-ScriptNumber 'NodeBudgetSeconds')

@@ -213,6 +213,29 @@ test('a merged + clean worktree holding an ignored file OUTSIDE the cache allowl
   assert.equal(existsSync(path.join(w.path, '.env')), true);
 });
 
+// t/3544: one exact path, not a file name or a folder. lib/debate is tracked, as in the real repo, so git lists the file itself.
+function calibrationWorktree(name, extra) {
+  const s = setup();
+  ignore(s, 'calibration-config.local.json');
+  const w = s.wt(name, { commit: true });
+  const head = sh(w.path, 'mkdir -p lib/debate lib/other && echo 1 > lib/debate/k.txt && echo 1 > lib/other/k.txt && git add lib && git commit -qm lib && git rev-parse HEAD');
+  s.pr(name, 'MERGED', head);
+  sh(w.path, `echo '{}' > lib/debate/calibration-config.local.json && ${extra}`);
+  return { s, w, r: s.run() };
+}
+
+test('t/3544: the debate engine\'s local calibration file does not block removal', opts, () => {
+  const { w, r } = calibrationWorktree('calib', 'true');
+  assert.match(r.out, /removed .*calib \(calib, PR MERGED at its head\)/);
+  assert.equal(existsSync(w.path), false);
+});
+
+test('t/3544: the same file name anywhere else still blocks, and both files survive', opts, () => {
+  const { w, r } = calibrationWorktree('calib2', "echo '{}' > lib/other/calibration-config.local.json");
+  assert.match(r.out, /WARN .*calib2 \(calib2\) has merged but holds 1 ignored path\(s\) outside the cache allowlist \(first: lib\/other\/calibration-config\.local\.json\)/);
+  assert.equal(existsSync(path.join(w.path, 'lib/debate/calibration-config.local.json')), true);
+});
+
 test('a merged + clean worktree whose ignored files are ALL cache (node_modules, dist, nested build, *.tsbuildinfo) is removed', opts, () => {
   const s = setup();
   ignore(s, 'node_modules/', 'dist/', 'build/', '*.tsbuildinfo');
