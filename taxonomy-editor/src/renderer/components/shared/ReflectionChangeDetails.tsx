@@ -10,20 +10,28 @@ import type { ReflectionResult } from '../../hooks/useDebateStore';
 import './ReflectionChangeDetails.css';
 
 const CHANGE_LABELS: Record<ReflectionChangeKind, string> = {
-  more_specific: 'Narrows the item',
-  more_general: 'Widens the item',
-  add_condition: 'Adds a condition',
-  reword: 'Rewords only',
+  more_specific: 'Make more specific',
+  more_general: 'Make more general',
+  add_condition: 'Add a condition',
+  reword: 'Reword',
   new_item: 'New item',
-  retire: 'Retires the item',
+  retire: 'Retire',
 };
 
 const STRENGTH_LABELS: Record<ReflectionStrength, string> = {
-  slightly_improve: 'better wording',
-  missed_something: 'it missed something',
-  partly_wrong: 'partly wrong',
-  wrong: 'wrong',
+  slightly_improve: 'Could be slightly improved',
+  missed_something: 'Missed something',
+  partly_wrong: 'Partly wrong',
+  wrong: 'Wrong',
 };
+
+/** The library's findings name fields by their internal values; the reviewer reads the card's words. */
+function inCardWords(finding: string): string {
+  return finding
+    .replace(/^(more_specific|more_general|reword|retire)\b/, kind => `“${CHANGE_LABELS[kind as ReflectionChangeKind]}”`)
+    .replace(/the strength is (\w+)/, (all, strength: string) => strength in STRENGTH_LABELS ? `the strength is “${STRENGTH_LABELS[strength as ReflectionStrength]}”` : all)
+    .replace(/\bnode\b/g, 'item');
+}
 
 /** One list of reasons per edit, then one per new item; empty where the fields agree. */
 export function useReflectionMismatches(result: ReflectionResult): string[][] {
@@ -66,7 +74,7 @@ export function ReflectionChangeDetails({ change, scoped, mismatches }: {
       )}
       {mismatches && mismatches.length > 0 && (
         <div className="rp-change-mismatch" role="note">
-          Check before approving: {mismatches.join('; ')}.
+          Check before approving: {mismatches.map(inCardWords).join('; ')}.
         </div>
       )}
     </div>
