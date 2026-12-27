@@ -201,8 +201,8 @@ function buildElectronApi() {
   logNodeDeletion: (entry: NodeDeleteLogEntry): Promise<void> =>
     ipcRenderer.invoke('log-node-deletion', entry),
 
-  loadConflictFiles: (): Promise<unknown[]> =>
-    ipcRenderer.invoke('load-conflict-files'),
+  loadConflictFiles: (opts?: { forEdit?: boolean }): Promise<unknown[]> =>
+    ipcRenderer.invoke('load-conflict-files', opts),
 
   loadConflictClusters: (): Promise<unknown | null> =>
     ipcRenderer.invoke('load-conflict-clusters'),
@@ -642,8 +642,8 @@ function buildElectronApi() {
     ipcRenderer.invoke('get-aligned-items', nodeId),
 
   // Edges
-  loadEdges: (): Promise<unknown> =>
-    ipcRenderer.invoke('load-edges'),
+  loadEdges: (opts?: { forEdit?: boolean }): Promise<unknown> =>
+    ipcRenderer.invoke('load-edges', opts),
 
   getEdgeDetail: (index: number): Promise<unknown> =>
     ipcRenderer.invoke('load-edge-detail', index),

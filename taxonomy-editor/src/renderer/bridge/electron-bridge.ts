@@ -166,6 +166,7 @@ export const api: AppAPI = {
   },
   loadLineageInfo: () => window.electronAPI.loadLineageInfo(),
   loadEdges: () => window.electronAPI.loadEdges(),
+  loadEdgesForEdit: () => window.electronAPI.loadEdges({ forEdit: true }), // t/3558
   getAlignedItems: (nodeId) => window.electronAPI.getAlignedItems?.(nodeId) ?? warnNoAlignedIpc(), // t/2513: IPC get-aligned-items (ElectronMain, t/2512)
   getEdgeDetail: (index) => window.electronAPI.getEdgeDetail(index),
   updateEdgeStatus: (i, s) => window.electronAPI.updateEdgeStatus(i, s),
@@ -201,6 +202,7 @@ export const api: AppAPI = {
 
   // Conflict CRUD
   loadConflictFiles: () => window.electronAPI.loadConflictFiles(),
+  loadConflictFilesForEdit: () => window.electronAPI.loadConflictFiles({ forEdit: true }), // t/3558
   loadConflictClusters: () => window.electronAPI.loadConflictClusters?.() ?? Promise.resolve(null),
   loadAggregatedCruxes: () => window.electronAPI.loadAggregatedCruxes?.() ?? Promise.resolve(null),
   addCruxEvidence: () => Promise.resolve(),

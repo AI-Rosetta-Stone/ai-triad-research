@@ -483,9 +483,9 @@ export function registerTaxonomyHandlers(ctx: TopicContext): void {
   const conflictRecord = (claimId: string): unknown =>
     (readAllConflictFiles() as { claim_id?: string }[]).find((c) => c.claim_id === claimId);
 
-  trustedHandle('load-conflict-files', (event) => {
+  trustedHandle('load-conflict-files', (event, opts?: { forEdit?: boolean }) => {
     const conflicts = readAllConflictFiles() as { claim_id?: string }[];
-    loadedFiles.loadedRecords(event.sender.id, conflicts.map((c) => [String(c.claim_id), c] as const));
+    if (opts?.forEdit) loadedFiles.loadedRecords(event.sender.id, conflicts.map((c) => [String(c.claim_id), c] as const));
     return conflicts;
   });
 
@@ -632,14 +632,16 @@ export function registerTaxonomyHandlers(ctx: TopicContext): void {
   });
   trustedHandle('get-aligned-items', (_event, nodeId: string) => alignedFor(nodeId));
 
-  trustedHandle('load-edges', (event) => {
+  trustedHandle('load-edges', (event, opts?: { forEdit?: boolean }) => {
     // t/2949 defense-in-depth: return the FULL edges (rationale included) so the renderer's
     // in-memory set is COMPLETE — a whole-file save physically cannot drop what it never lost.
     // (The write-side re-merge in save-edges stays the primary, durable guard.) The former inline
     // rationale-strip here was a DUPLICATE of the server's stripEdgeRationale (the t/2945
     // duplication hazard); removing it leaves the single shared strip (lib/edges) for the server
     // list endpoint only. Mirrors the web bridge's `?include=rationale` load (web-bridge.ts:775).
-    const seen = loadedFiles.snapshot([path.join(getServedTaxonomyDir(), EDGES_FILE)]); // t/3558: before the read
+    // t/3558: only the read that fills the editor's memory is noted; a panel that just looks must not hide a change from it.
+    if (!opts?.forEdit) return readEdgesFile();
+    const seen = loadedFiles.snapshot([path.join(getServedTaxonomyDir(), EDGES_FILE)]); // before the read
     const edges = readEdgesFile();
     loadedFiles.loaded(event.sender.id, seen);
     return edges;

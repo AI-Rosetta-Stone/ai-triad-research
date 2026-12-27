@@ -95,7 +95,7 @@ export interface ElectronAPI {
   // (ElectronMain) — the bridge graceful-degrades (WARN + resolve) while absent.
   logNodeDeletion?: (entry: NodeDeleteLogEntry) => Promise<void>;
   loadLineageInfo: () => Promise<Record<string, unknown>>;
-  loadEdges: () => Promise<unknown>;
+  loadEdges: (opts?: { forEdit?: boolean }) => Promise<unknown>;
   getEdgeDetail: (index: number) => Promise<unknown>;
   updateEdgeStatus: (index: number, status: string) => Promise<unknown>;
   swapEdgeDirection: (index: number) => Promise<unknown>;
@@ -111,7 +111,7 @@ export interface ElectronAPI {
   getDocumentEvidence?: (docId: string, opts?: Pick<EvidenceOptions, 'includeRejected'>) => Promise<DocumentEvidence>; // t/1423, preload t/1426
 
   // Conflict CRUD
-  loadConflictFiles: () => Promise<unknown[]>;
+  loadConflictFiles: (opts?: { forEdit?: boolean }) => Promise<unknown[]>;
   // Unconditionally implemented in preload.cts; required-ness verified t/3532.
   loadConflictClusters: () => Promise<unknown | null>;
   loadAggregatedCruxes: () => Promise<unknown | null>;

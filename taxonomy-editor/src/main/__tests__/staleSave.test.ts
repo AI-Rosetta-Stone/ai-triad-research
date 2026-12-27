@@ -156,7 +156,15 @@ describe("the app's own saves (t/3558)", () => {
 });
 
 describe('edges and conflicts (t/3558)', () => {
-  const edges = (): { edges: Record<string, unknown>[] } => call('load-edges', 1) as { edges: Record<string, unknown>[] };
+  const edges = (): { edges: Record<string, unknown>[] } => call('load-edges', 1, { forEdit: true }) as { edges: Record<string, unknown>[] };
+
+  it('a panel that only looks at the edges does not hide a change from the editor (Quality, #8906)', () => {
+    const memory = edges();
+    write('edges.json', { edges: [] });
+    call('load-edges', 1); // How details and the like
+    expect(call('save-edges', 1, memory)).toEqual({ staleFiles: ['edges.json'] });
+    expect(onDisk<{ edges: unknown[] }>('edges.json').edges).toEqual([]);
+  });
 
   it('edges.json changed on disk: the whole-file save is refused', () => {
     const memory = edges();
@@ -184,8 +192,9 @@ describe('edges and conflicts (t/3558)', () => {
 
   it('a conflict changed on disk is not overwritten; an unchanged one in the same file still saves, twice', async () => {
     writeConflicts([{ claim_id: 'c1', description: 'one' }, { claim_id: 'c2', description: 'two' }]);
-    const memory = call('load-conflict-files', 1) as { claim_id: string; description: string }[];
+    const memory = call('load-conflict-files', 1, { forEdit: true }) as { claim_id: string; description: string }[];
     writeConflicts([{ claim_id: 'c1', description: 'changed by a script' }, { claim_id: 'c2', description: 'two' }]);
+    call('load-conflict-files', 1); // a plain read must not move the note
     expect(await call('save-conflict-file', 1, 'c1', { ...memory[0], description: 'edited' })).toEqual({ staleFiles: ['conflicts.json'] });
     expect(await call('save-conflict-file', 1, 'c2', { ...memory[1], description: 'edited' })).toBeUndefined();
     expect(await call('save-conflict-file', 1, 'c2', { ...memory[1], description: 'edited again' })).toBeUndefined();

@@ -11,6 +11,8 @@ const electronAPI = {
   saveConflictFile: vi.fn(),
   loadTaxonomyFile: vi.fn().mockResolvedValue({ nodes: [] }),
   loadTaxonomyFilesForEdit: vi.fn().mockResolvedValue([]),
+  loadEdges: vi.fn().mockResolvedValue(null),
+  loadConflictFiles: vi.fn().mockResolvedValue([]),
 };
 
 let api: typeof import('./electron-bridge').api;
@@ -38,6 +40,17 @@ describe('electron bridge: a save refused because the file changed on disk (t/35
   ])("says Design's words for %s", async (staleFiles, words) => {
     electronAPI.saveTaxonomyFile.mockResolvedValueOnce({ staleFiles });
     await expect(api.saveTaxonomyFile('safetyist', {})).rejects.toMatchObject({ problem: words });
+  });
+
+  it('only the for-edit reads of edges and conflicts are marked', async () => {
+    await api.loadEdges();
+    expect(electronAPI.loadEdges).toHaveBeenLastCalledWith();
+    await api.loadEdgesForEdit();
+    expect(electronAPI.loadEdges).toHaveBeenLastCalledWith({ forEdit: true });
+    await api.loadConflictFiles();
+    expect(electronAPI.loadConflictFiles).toHaveBeenLastCalledWith();
+    await api.loadConflictFilesForEdit();
+    expect(electronAPI.loadConflictFiles).toHaveBeenLastCalledWith({ forEdit: true });
   });
 
   it('a save that was written resolves', async () => {
