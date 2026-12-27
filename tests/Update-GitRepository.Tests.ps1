@@ -179,7 +179,7 @@ Describe 'Update-GitRepository in a guarded checkout' -Tag 'unit' {
         (& $script:State) | Should -Be $before
         $said = $script:Said -join "`n"
         $said | Should -Match '2 commit\(s\) behind'
-        $said | Should -Match 'Tech Lead'
+        $said | Should -Match '-UpdateCode'
         $said | Should -Match 'shared-checkout-ff\.mjs'
         $said | Should -Not -Match '(?i)\b(commit or|stash|reset|restore)\b'
     }

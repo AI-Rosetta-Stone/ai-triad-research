@@ -45,6 +45,13 @@ function Show-TaxonomyEditor {
     .PARAMETER Dev
         Force legacy Electron dev mode (npm run dev) instead of container mode.
         Alias: -NoDocker.
+    .PARAMETER UpdateCode
+        With -Dev, in the shared checkout: update the code from GitHub before launching.
+        Agents working in the folder get a 5 minute notice and can stop it. Without this
+        switch a launch never changes that checkout.
+    .EXAMPLE
+        Show-TaxonomyEditor -Dev -UpdateCode
+        # Update the code (after the notice), then launch
     .EXAMPLE
         Show-TaxonomyEditor
         # Opens in browser via Docker container
@@ -97,7 +104,10 @@ function Show-TaxonomyEditor {
 
         [Parameter(ParameterSetName = 'Dev')]
         [Alias('NoDocker')]
-        [switch]$Dev
+        [switch]$Dev,
+
+        [Parameter(ParameterSetName = 'Dev')]
+        [switch]$UpdateCode
     )
 
     Set-StrictMode -Version Latest
@@ -114,9 +124,16 @@ function Show-TaxonomyEditor {
     }
 
     # ── Decide launch mode ────────────────────────────────────────────────────
+    if ($UpdateCode -and -not $Dev) {
+        throw (New-ActionableError -AsErrorRecord `
+            -Goal 'Update the code and launch the Taxonomy Editor' `
+            -Problem '-UpdateCode was given without -Dev; the container mode does not run from the code folder' `
+            -Location 'Show-TaxonomyEditor' `
+            -NextSteps @('Run Show-TaxonomyEditor -Dev -UpdateCode'))
+    }
     if ($Dev) {
         # Forced legacy Electron dev mode — needs Node.js, npm, code repo
-        Start-LegacyElectronMode -NoBrowser:$NoBrowser
+        Start-LegacyElectronMode -NoBrowser:$NoBrowser -UpdateCode:$UpdateCode
         return
     }
 
@@ -373,7 +390,7 @@ function _EnsureWindowsWslInstalled {
 
 function Start-LegacyElectronMode {
     [CmdletBinding()]
-    param([switch]$NoBrowser)
+    param([switch]$NoBrowser, [switch]$UpdateCode)
 
     $CodeRoot = Get-CodeRoot
     if (-not $CodeRoot) {
@@ -396,6 +413,7 @@ function Start-LegacyElectronMode {
     # ── Keep local repos current with GitHub (t/2478) ─────────────────────
     # Dev mode builds from source, so the code repo matters here too.
     Write-Step 'Syncing code repository with GitHub'
+    if ($UpdateCode) { Invoke-SharedCheckoutUpdate -CodeRoot $CodeRoot }
     $null = Update-GitRepository -Path $CodeRoot -Label 'code repository'
     $DevDataRoot = $null
     try { $DevDataRoot = Get-DataRoot } catch { $DevDataRoot = $null }

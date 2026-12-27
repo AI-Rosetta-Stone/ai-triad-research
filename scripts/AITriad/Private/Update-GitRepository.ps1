@@ -97,7 +97,7 @@ function Write-GuardedCheckoutState {
         Write-Warn "The $Label is a guarded checkout and origin/main could not be read, so how far behind it is is unknown; it was not changed"
         return $false
     }
-    $next = "It was not pulled. Ask the Tech Lead for an update (node operations/devops/shared-checkout-ff.mjs); the launch continues with the files in $Path."
+    $next = "It was not pulled. To update it, run Show-TaxonomyEditor -Dev -UpdateCode (it runs operations/devops/shared-checkout-ff.mjs, which warns the agents first); the launch continues with the files in $Path."
     if (Test-HalfUpdatedCheckout) {
         Write-Warn "The $Label is half-updated: its files and index hold a newer commit than main points to, as a refused pull leaves it"
         Write-Info $next
