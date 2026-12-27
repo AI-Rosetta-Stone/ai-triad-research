@@ -1,0 +1,32 @@
+{
+  "format_version": 1,
+  "run_id": "example-run",
+  "decisions": {
+    "saf-desires-901": {
+      "state": "accepted",
+      "at": "2026-12-28T13:00:00.000Z",
+      "final": {
+        "label": "Test Before Release",
+        "description": "A Desire within safetyist discourse that risky systems are tested before release.\nEncompasses: release testing, named testers, published results.\nExcludes: research bans, liability after harm."
+      },
+      "previous": {
+        "label": "Test School Tutoring Systems Before Release",
+        "description": "A Desire within safetyist discourse that tutoring systems are tested before schools use them.\nEncompasses: classroom trials, named testers, parent notice.\nExcludes: research bans, liability after harm."
+      },
+      "new_ideas": [
+        {
+          "id": "saf-desires-903",
+          "index": 0,
+          "label": "Trial Tutoring Systems in Classrooms First",
+          "description": "A Desire within safetyist discourse that tutoring systems are trialled before wide school use.\nEncompasses: classroom trials, parent notice, teacher review.\nExcludes: bans on school software, general release testing."
+        }
+      ],
+      "edited_by_person": false
+    },
+    "saf-desires-902": {
+      "state": "kept",
+      "at": "2026-12-28T13:01:00.000Z",
+      "edited_by_person": false
+    }
+  }
+}
