@@ -16,7 +16,7 @@ export function usePlainRegenerate(nodeId: string): { writing: boolean; regenera
 
 function statusLine(job: PlainJob | undefined, missing: boolean): string | null {
   if (job?.state === 'queued') return 'Writing the plain version…';
-  if (job?.state === 'failed') return `Couldn’t write the plain version. ${job.reason ?? ''} Press Regenerate to try again.`;
+  if (job?.state === 'failed') return `Couldn’t write the plain version. ${job.reason ?? ''}`;
   if (!missing) return null;
   return job?.state === 'waiting' ? 'A new plain version is written when you save.' : 'No plain version yet.';
 }
@@ -35,7 +35,13 @@ function useStatus({ nodeId, plainDescription, showState }: PlainDescriptionStat
   const line = showState ? statusLine(job, missing) : null;
   const offerAll = showState && missing && job?.state !== 'waiting' && stillToWrite === 0;
   const missingCount = useTaxonomyStore(s => (offerAll ? missingPlainDescriptions(s).length : 0));
-  return { line, missingCount, failed: job?.state === 'failed', removed: !!job?.replacedHandWritten, stillToWrite: showState ? stillToWrite : 0 };
+  return { line, missingCount, action: showState ? actionLabel(job, missing) : null, failed: job?.state === 'failed', removed: !!job?.replacedHandWritten, stillToWrite: showState ? stillToWrite : 0 };
+}
+
+/** The button for this one. The Simple view has no Regenerate, so it is offered here. */
+function actionLabel(job: PlainJob | undefined, missing: boolean): string | null {
+  if (job?.state === 'failed') return 'Try again';
+  return missing && !job ? 'Write the plain version' : null;
 }
 
 /** The removed-by-hand notice beside the full text, where the edit that removes it is made. */
@@ -46,17 +52,22 @@ export function RemovedPlainNotice({ node, mode, readOnly }: { node: { id: strin
 
 /** Nothing to show for a reader who can't edit: they see the full text in place of a missing plain one. */
 export function PlainDescriptionStatus(props: PlainDescriptionStatusProps) {
-  const { line, missingCount, failed, removed, stillToWrite } = useStatus(props);
+  const { line, missingCount, action, failed, removed, stillToWrite } = useStatus(props);
   if (!line && !removed) return null;
   return (
     <div className="plain-status" role="status">
       {removed && <p>The full text changed, so the plain version fixed by hand was removed.</p>}
       {line && <p className={failed ? 'plain-status-failed' : undefined}>{line}</p>}
       {stillToWrite > 1 && <p>{stillToWrite} plain versions still to write.</p>}
+      {action && (
+        <button type="button" className="plain-status-button" onClick={() => { void requestPlainDescriptions(useTaxonomyStore.getState, [props.nodeId]); }}>
+          {action}
+        </button>
+      )}
       {missingCount > 1 && (
         <button
           type="button"
-          className="plain-status-all"
+          className="plain-status-button"
           onClick={() => { void requestPlainDescriptions(useTaxonomyStore.getState, missingPlainDescriptions(useTaxonomyStore.getState())); }}
         >
           Write all {missingCount} missing plain versions

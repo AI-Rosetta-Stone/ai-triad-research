@@ -39,16 +39,24 @@ describe('PlainDescriptionStatus (t/3561)', () => {
     expect(h.request).toHaveBeenCalledWith(expect.any(Function), ['a', 'b', 'c']);
   });
 
-  it('offers no "all" button when this is the only one missing', () => {
+  it('writes this one from its own button, with no "all" button when it is the only one missing', () => {
     h.missing = ['a'];
     show(null);
-    expect(screen.queryByRole('button')).toBeNull();
+    expect(screen.getAllByRole('button')).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Write the plain version' }));
+    expect(h.request).toHaveBeenCalledWith(expect.any(Function), ['a']);
+  });
+
+  it('a failed one can be tried again from the message', () => {
+    show({ state: 'failed', reason: 'The key was refused.' });
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(h.request).toHaveBeenCalledWith(expect.any(Function), ['a']);
   });
 
   it.each([
     [{ state: 'waiting' } as PlainJob, 'A new plain version is written when you save.'],
     [{ state: 'queued' } as PlainJob, 'Writing the plain version…'],
-    [{ state: 'failed', reason: 'The key was refused.' } as PlainJob, 'Couldn’t write the plain version. The key was refused. Press Regenerate to try again.'],
+    [{ state: 'failed', reason: 'The key was refused.' } as PlainJob, 'Couldn’t write the plain version. The key was refused.'],
   ])('%o', (job, line) => {
     show(job);
     expect(screen.getByText(line)).toBeInTheDocument();
