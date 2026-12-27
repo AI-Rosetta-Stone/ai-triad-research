@@ -91,3 +91,40 @@ export function sameEntry(oldEntry: EntryLike, fresh: EntryLike): boolean {
   if (oldEntry.pov !== fresh.pov || Boolean(oldEntry.degenerate) !== Boolean(fresh.degenerate)) return false;
   return sameVector(oldEntry.vector, fresh.vector) && sameVector(oldEntry.exclusion_vector, fresh.exclusion_vector);
 }
+
+/**
+ * Merges fresh vectors into `data` (dimension-validated). `written` is every requested node whose vector is now
+ * current; `changed` counts the entries actually replaced: a stored entry the fresh one equals to 1e-6 is kept
+ * (embed_taxonomy.py's _same_entry), because the runtimes differ by float noise and rewriting it would put a
+ * diff line on every unchanged node (t/1686).
+ */
+export function mergeFreshVectors(
+  data: EmbeddingsFile,
+  nodes: { id: string; pov: string }[],
+  vectors: Record<string, number[]>,
+  exclVectors: Record<string, number[]>,
+): { written: Set<string>; changed: number } {
+  const expectedDim = data.dimension || 384;
+  const written = new Set<string>();
+  let changed = 0;
+  for (const node of nodes) {
+    const vec = vectors[node.id];
+    if (!vec) continue;
+    if (vec.length !== expectedDim) {
+      console.warn(`[embeddings] Dimension mismatch for ${node.id}: got ${vec.length}, expected ${expectedDim} — skipping`);
+      continue;
+    }
+    const exclVec = exclVectors[node.id];
+    if (exclVec && exclVec.length !== expectedDim) {
+      console.warn(`[embeddings] Exclusion dimension mismatch for ${node.id}: got ${exclVec.length}, expected ${expectedDim} — skipping exclusion`);
+    }
+    const fresh = { pov: node.pov, vector: vec, exclusion_vector: (exclVec && exclVec.length === expectedDim) ? exclVec : null };
+    const existing = data.nodes[node.id];
+    if (!(existing && sameEntry(existing, fresh))) {
+      data.nodes[node.id] = fresh;
+      changed++;
+    }
+    written.add(node.id);
+  }
+  return { written, changed };
+}

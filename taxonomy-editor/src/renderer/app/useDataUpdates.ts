@@ -17,6 +17,8 @@ export interface DataUpdates {
   dataUpdate: DataUpdateInfo | null;
   pulling: boolean;
   pullResult: string | null;
+  /** An update that was applied with something left undone (t/3595). Stays until dismissed. */
+  pullWarning: string | null;
   changedFiles: ChangedFile[] | null;
   showFiles: boolean;
   loadingFiles: boolean;
@@ -26,10 +28,17 @@ export interface DataUpdates {
   dismissUpdate: () => void;
 }
 
+/** Reload, then raise the existing embeddings-out-of-date banner for what the update left stale. */
+async function reloadAfterPull(staleNodeIds: string[]): Promise<void> {
+  await useTaxonomyStore.getState().loadAll(true);
+  if (staleNodeIds.length > 0) useTaxonomyStore.setState({ embeddingsStale: true, staleEmbeddingNodeIds: staleNodeIds });
+}
+
 export function useDataUpdates(loading: boolean): DataUpdates {
   const [dataUpdate, setDataUpdate] = useState<DataUpdateInfo | null>(null);
   const [pulling, setPulling] = useState(false);
   const [pullResult, setPullResult] = useState<string | null>(null);
+  const [pullWarning, setPullWarning] = useState<string | null>(null);
   const [changedFiles, setChangedFiles] = useState<ChangedFile[] | null>(null);
   const [showFiles, setShowFiles] = useState(false);
   const [loadingFiles, setLoadingFiles] = useState(false);
@@ -52,16 +61,20 @@ export function useDataUpdates(loading: boolean): DataUpdates {
   const handlePullUpdates = async () => {
     setPulling(true);
     setPullResult(null);
+    setPullWarning(null);
     try {
       const result = await pullDataTracked(
-        () => api.pullDataUpdates() as Promise<{ success: boolean; message: string }>,
+        // staleNodeIds (t/3595): items whose search vector the update could not rebuild.
+        () => api.pullDataUpdates() as Promise<{ success: boolean; message: string; warning?: string; staleNodeIds?: string[] }>,
       );
       if (result.success) {
-        setPullResult('Updated successfully. Reloading...');
+        setPullResult(result.warning ? null : 'Updated successfully. Reloading...');
+        setPullWarning(result.warning ?? null);
         setDataUpdate(null);
         // Reload taxonomy data with new data
+        const stale = result.staleNodeIds ?? [];
         setTimeout(() => {
-          void useTaxonomyStore.getState().loadAll(true);
+          void reloadAfterPull(stale);
           setPullResult(null);
         }, 1000);
       } else {
@@ -93,7 +106,7 @@ export function useDataUpdates(loading: boolean): DataUpdates {
     void api.openDiffWindow(filePath);
   };
 
-  const dismissUpdate = () => { setDataUpdate(null); setShowFiles(false); setChangedFiles(null); };
+  const dismissUpdate = () => { setDataUpdate(null); setPullWarning(null); setShowFiles(false); setChangedFiles(null); };
 
-  return { dataUpdate, pulling, pullResult, changedFiles, showFiles, loadingFiles, handlePullUpdates, handleShowFiles, handleViewDiff, dismissUpdate };
+  return { dataUpdate, pulling, pullResult, pullWarning, changedFiles, showFiles, loadingFiles, handlePullUpdates, handleShowFiles, handleViewDiff, dismissUpdate };
 }

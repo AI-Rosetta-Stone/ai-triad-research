@@ -408,7 +408,7 @@ export function discardAllTracked(): Promise<void> {
   });
 }
 
-export function pullDataTracked(pullFn: () => Promise<{ success: boolean; message: string }>): Promise<{ success: boolean; message: string }> {
+export function pullDataTracked<T extends { success: boolean; message: string }>(pullFn: () => Promise<T>): Promise<T> {
   return tracked('download', async (step) => {
     step(0); // Fetching from GitHub...
     const result = await pullFn();
