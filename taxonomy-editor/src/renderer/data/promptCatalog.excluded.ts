@@ -47,6 +47,8 @@ export const PROMPT_CATALOG_EXCLUDED: PromptExclusion[] = [
   //    Produces a structured InquiryResult via a single LLM call in the inquiry synthesis pass;
   //    no UX entry point in taxonomy-editor. Will get a catalog entry once the inquiry UX ships.
   { name: 'inquirySynthesisPrompt', reason: 'Backend-only evaluator prompt for the inquiry synthesis pass (t/3580). Not exposed in taxonomy-editor UI.' },
+  // ── Past-edit review (t/3563): command-line prompt (line added with Rosetta Stone's OK, p/571#20).
+  { name: 'reflectionReviewPrompt', reason: 'Command-line past-edit review prompt (t/3563); run by reflectionReviewCli, not exposed in taxonomy-editor UI.' },
   // ── Claim extraction r5 (t/1268): backend-only extraction prompts, run by the PowerShell pipeline (ClaimExtraction.ps1), not user-inspected.
   { name: 'claim-extract-r5', reason: 'Backend-only claim-extraction system prompt (spec r5 Appendix A, t/1268); run by the PowerShell extraction pipeline, no taxonomy-editor UI entry point yet.' },
   { name: 'claim-repair-r5', reason: 'Backend-only repair prompt for a claim that fails a hard check (spec r5 Appendix A, t/1268); no taxonomy-editor UI entry point yet.' },
