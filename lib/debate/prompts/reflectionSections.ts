@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-/** The parts of the reflection prompt that differ between the classic and the scoped instructions (t/3552). */
+/** The parts of the reflection prompt that differ between the classic, scoped and operations instructions (t/3552, t/3555). */
 
 import { campLabel, exampleNodeId } from './shared-helpers.js';
 import type { WordedTopic } from '../topicWording.js';
@@ -9,6 +9,7 @@ import {
   SCOPED_CHANGE_RULES, SCOPED_CONSIDER_UNUSED, SCOPED_CONSIDER_WIDER, SCOPED_NEW_NODE_EDGE_RULE,
   SCOPED_SWEEP_RULE, type ReflectionInstructions,
 } from './reflectionScoped.js';
+import { OPERATIONS_CHANGE_RULES } from './reflectionOperations.js';
 
 export interface ReflectionSections {
   sweepRule: string;
@@ -22,13 +23,26 @@ export interface ReflectionSections {
   nodeIdRule: string;
   /** What the description's Encompasses line may hold. */
   encompassesLine: string;
-  /** The quoted rationale of the edit example. */
-  editRationale: string;
-  /** The evidence list of the edit example. */
-  editEvidence: string;
-  /** The first lines of the edit, and of the new-node, example in the reply shape. */
-  editKindFields: string;
+  /** The example edit of an existing node in the reply shape. */
+  existingEdit: string;
+  /** The first lines of the new-node example in the reply shape. */
   newKindFields: string;
+}
+
+/** An edit that resends the node's description (classic and scoped). */
+function rewriteEdit(camps: WordedTopic, kindFields: string, rationale: string, evidence: string): string {
+  return `    {
+${kindFields}
+      "node_id": "${exampleNodeId(camps, 0, 'beliefs-003')}",
+      "category": "Beliefs",
+      "current_label": "Current Label Text",
+      "proposed_label": "Revised Label Text",
+      "current_description": "Copy the current description exactly",
+      "proposed_description": "Complete revised description in genus-differentia format. Encompasses: [...]. Excludes: [...].",
+      "rationale": ${rationale},
+      "confidence": "high",
+      "evidence_entries": ${evidence}
+    },`;
 }
 
 function classicSections(camps: WordedTopic): ReflectionSections {
@@ -50,10 +64,10 @@ Edit types (apply when disposition = "edit_existing" — all MODIFY an existing 
     newKindName: 'propose_new',
     nodeIdRule: `- node_id rules: For REVISE/QUALIFY/DEPRECATE (the only edit_existing types), node_id MUST be a valid existing ID from YOUR taxonomy above (e.g. "${exampleNodeId(camps, 1, 'beliefs-003')}") — edit_existing NEVER creates a node. New nodes are created only via disposition "propose_new" (which generates the ID and wires edges).`,
     encompassesLine: '"Encompasses: [3-5 sub-themes as comma-separated list]."',
-    editRationale: `"In turn S13, ${campLabel(camps, 1)} showed X and I couldn't counter it. That told me..."`,
-    editEvidence: '["S13", "S15"]',
-    editKindFields: `      "disposition": "edit_existing",
+    existingEdit: rewriteEdit(camps, `      "disposition": "edit_existing",
       "edit_type": "revise",`,
+    `"In turn S13, ${campLabel(camps, 1)} showed X and I couldn't counter it. That told me..."`,
+    '["S13", "S15"]'),
     newKindFields: `      "disposition": "propose_new",`,
   };
 }
@@ -69,23 +83,46 @@ function scopedSections(camps: WordedTopic): ReflectionSections {
     newKindName: 'new_item',
     nodeIdRule: `- node_id rules: for every change_kind except "new_item", node_id MUST be a valid existing ID from YOUR taxonomy above (e.g. "${exampleNodeId(camps, 1, 'beliefs-003')}"). An edit NEVER creates a node; new nodes are created only by "new_item" (which generates the ID and wires edges).`,
     encompassesLine: '"Encompasses: [sub-themes as comma-separated list]." A new node lists 3 to 5. An edit keeps every entry the node has (see SCOPE RULE), even when that is more than five.',
-    editRationale: '"<the debate moment, what it showed, and what you changed>"',
-    // The evidence rule rejects transcript labels, so a copied example must not carry one (t/3578).
-    editEvidence: '["<claim id>"]',
-    // Placeholders, not one kind: a small model copies a worked example (t/3571).
-    editKindFields: `      "change_kind": "<more_specific | more_general | add_condition | reword | retire>",
+    // Placeholders, not one kind: a small model copies a worked example (t/3571). The evidence rule
+    // rejects transcript labels, so the example must not carry one (t/3578).
+    existingEdit: rewriteEdit(camps, `      "change_kind": "<more_specific | more_general | add_condition | reword | retire>",
       "strength": "<slightly_improve | missed_something | partly_wrong | wrong>",
       "strength_reason": "<the claim and how it ended, in one sentence>",
       "scope_changes": {
         "removed": [{ "entry": "<an Encompasses entry, copied exactly>", "defeated_by": "<claim id>" }],
         "added": [{ "entry": "<a new entry>", "shown_by": "<claim id>" }]
       },`,
+    '"<the debate moment, what it showed, and what you changed>"',
+    '["<claim id>"]'),
     newKindFields: `      "change_kind": "new_item",
       "strength": "<slightly_improve | missed_something | partly_wrong | wrong>",
       "strength_reason": "<the claim and how it ended, in one sentence>",`,
   };
 }
 
+/** Scoped, with the change rules and the reply shape of an existing node replaced (t/3555#30). */
+function operationsSections(camps: WordedTopic): ReflectionSections {
+  const scoped = scopedSections(camps);
+  return {
+    ...scoped,
+    changeRules: OPERATIONS_CHANGE_RULES,
+    nodeIdRule: `- node_id rules: an item with "operations" MUST carry a valid existing ID from YOUR taxonomy above (e.g. "${exampleNodeId(camps, 1, 'beliefs-003')}"). Operations never create a node; new nodes are created only by "new_item" (which generates the ID and wires edges).`,
+    encompassesLine: '"Encompasses: [3-5 sub-themes as comma-separated list]."',
+    existingEdit: `    {
+      "node_id": "${exampleNodeId(camps, 0, 'beliefs-003')}",
+      "operations": [<one object per operation, with the fields listed under QUESTION 1>],
+      "strength": "<missed_something | partly_wrong | wrong>",
+      "strength_reason": "<the claim and how it ended, in one sentence>",
+      "rationale": "<the debate moment, what it showed, and what you changed>",
+      "evidence_entries": ["<claim id>"]
+    },`,
+    newKindFields: `      "change_kind": "new_item",
+      "strength": "<missed_something | partly_wrong | wrong>",
+      "strength_reason": "<the claim and how it ended, in one sentence>",`,
+  };
+}
+
 export function reflectionSections(instructions: ReflectionInstructions, camps: WordedTopic): ReflectionSections {
+  if (instructions === 'operations') return operationsSections(camps);
   return instructions === 'scoped' ? scopedSections(camps) : classicSections(camps);
 }

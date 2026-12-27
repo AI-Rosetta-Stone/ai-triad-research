@@ -7,8 +7,8 @@
  * approved on t/3552#6 and #8. Off by default until the trial on saved debates is read (t/3555).
  */
 
-/** `classic` is today's wording; `scoped` is the t/3552 wording. */
-export type ReflectionInstructions = 'classic' | 'scoped';
+/** `classic` is today's wording; `scoped` is the t/3552 wording; `operations` asks for a list of changes (t/3555). */
+export type ReflectionInstructions = 'classic' | 'scoped' | 'operations';
 
 /** Item 5 of the 'Consider' list, and the added item 7 (it follows item 6). */
 export const SCOPED_CONSIDER_UNUSED = `5. **Nodes you avoided** — Was there a node you could have used and did not, because you could

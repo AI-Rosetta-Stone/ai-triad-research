@@ -205,7 +205,7 @@ export function reflectionPrompt(
    */
   povTagLabels?: Map<string, string>,
   domainPhrase?: string,
-  /** `scoped` is the t/3552 wording, off until its trial is read (t/3555). */
+  /** `scoped` (t/3552) and `operations` (t/3555) are off until their trials are read. */
   instructions: ReflectionInstructions = 'classic',
 ): string {
   const text = reflectionSections(instructions, camps);
@@ -232,7 +232,7 @@ export function reflectionPrompt(
     const tagLine = hasTags && n.pov_tags !== undefined
       ? `\n  [tags: ${n.pov_tags.length > 0 ? n.pov_tags.join(', ') : 'none'}]`
       : '';
-    const history = instructions === 'scoped' ? renderNodeHistory(n) : '';
+    const history = instructions !== 'classic' ? renderNodeHistory(n) : '';
     return `[${n.id}] ${meta} "${n.label}"\n  ${n.description}${history}${tagLine}${debateRecord}`;
   };
 
@@ -380,18 +380,7 @@ Return ONLY JSON (no markdown, no code fences):
 {
   "reflection_summary": "2-3 short sentences (10th-grade reading level) on what this debate revealed about your perspective",
   "edits": [
-    {
-${text.editKindFields}
-      "node_id": "${exampleNodeId(camps, 0, 'beliefs-003')}",
-      "category": "Beliefs",
-      "current_label": "Current Label Text",
-      "proposed_label": "Revised Label Text",
-      "current_description": "Copy the current description exactly",
-      "proposed_description": "Complete revised description in genus-differentia format. Encompasses: [...]. Excludes: [...].",
-      "rationale": ${text.editRationale},
-      "confidence": "high",
-      "evidence_entries": ${text.editEvidence}
-    },
+${text.existingEdit}
     {
 ${text.newKindFields}
       "pov": "${campKey(camps, 1)}",

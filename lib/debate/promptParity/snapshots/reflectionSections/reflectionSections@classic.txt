@@ -24,12 +24,19 @@ propose_new
 - node_id rules: For REVISE/QUALIFY/DEPRECATE (the only edit_existing types), node_id MUST be a valid existing ID from YOUR taxonomy above (e.g. "saf-beliefs-003") — edit_existing NEVER creates a node. New nodes are created only via disposition "propose_new" (which generates the ID and wires edges).
 === encompassesLine ===
 "Encompasses: [3-5 sub-themes as comma-separated list]."
-=== editRationale ===
-"In turn S13, undefined showed X and I couldn't counter it. That told me..."
-=== editEvidence ===
-["S13", "S15"]
-=== editKindFields ===
+=== existingEdit ===
+    {
       "disposition": "edit_existing",
       "edit_type": "revise",
+      "node_id": "acc-beliefs-003",
+      "category": "Beliefs",
+      "current_label": "Current Label Text",
+      "proposed_label": "Revised Label Text",
+      "current_description": "Copy the current description exactly",
+      "proposed_description": "Complete revised description in genus-differentia format. Encompasses: [...]. Excludes: [...].",
+      "rationale": "In turn S13, undefined showed X and I couldn't counter it. That told me...",
+      "confidence": "high",
+      "evidence_entries": ["S13", "S15"]
+    },
 === newKindFields ===
       "disposition": "propose_new",

@@ -59,6 +59,8 @@ export const cases: CaseMap = {
     BUILTIN_AI_CONTEXT, LABELS.accelerationist, 'accelerationist', PERSONALITIES.accelerationist, TOPIC, NODES, TRANSCRIPT, undefined, undefined, undefined, a, undefined, undefined, soulOf('accelerationist'))])),
   'reflection.reflectionPrompt@scoped': () => (reflectionPrompt as (...a: unknown[]) => string)(
     BUILTIN_AI_CONTEXT, LABELS.accelerationist, 'accelerationist', PERSONALITIES.accelerationist, TOPIC, HISTORY_NODES, TRANSCRIPT, ARGS, undefined, undefined, undefined, undefined, UNENGAGED, soulOf('accelerationist'), undefined, undefined, undefined, 'scoped'),
+  'reflection.reflectionPrompt@operations': () => (reflectionPrompt as (...a: unknown[]) => string)(
+    BUILTIN_AI_CONTEXT, LABELS.accelerationist, 'accelerationist', PERSONALITIES.accelerationist, TOPIC, HISTORY_NODES, TRANSCRIPT, ARGS, undefined, undefined, undefined, undefined, UNENGAGED, soulOf('accelerationist'), undefined, undefined, undefined, 'operations'),
   'reflection.consensusSituationPrompt': () => consensusSituationPrompt(PROPOSALS, { 'accelerationist|safetyist': 0.74 }, 'debate-0001'),
   'reflection.dolceComplianceRetryPrompt@first': () => dolceComplianceRetryPrompt(BUILTIN_AI_CONTEXT, 
     { edit_type: 'revise', node_id: 'acc-beliefs-001', category: 'Beliefs', proposed_label: 'Rapid Innovation', proposed_description: 'Progress compounds under open development.', rationale: 'The debate showed it.', confidence: 'high', evidence_entries: ['e3'] },

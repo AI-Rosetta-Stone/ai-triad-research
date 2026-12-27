@@ -10,6 +10,7 @@ const CAMPS = { topic: 'AI policy', camps: [{ prefix: 'acc' }, { prefix: 'saf' }
 export const cases: CaseMap = {
   'reflectionSections.reflectionSections@classic': () => reflectionSections('classic', CAMPS),
   'reflectionSections.reflectionSections@scoped': () => reflectionSections('scoped', CAMPS),
+  'reflectionSections.reflectionSections@operations': () => reflectionSections('operations', CAMPS),
 };
 
 export const excluded: Record<string, string> = {};
