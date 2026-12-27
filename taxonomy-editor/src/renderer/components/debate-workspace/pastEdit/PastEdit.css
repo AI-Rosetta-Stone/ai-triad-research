@@ -1,0 +1,71 @@
+/* t/3565: the past-edit review screen (docs/ux/past-edit-review.md). */
+.past-edit { display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--bg-primary); color: var(--text-primary); font-size: var(--text-sm); line-height: 1.45; }
+.past-edit-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 10px 16px; border-bottom: 1px solid var(--border-color); }
+.past-edit-head h1 { font-size: var(--text-lg); margin: 0; }
+.past-edit-run { margin-right: auto; }
+.past-edit-head label { display: flex; align-items: center; gap: 4px; }
+.past-edit-head select { min-height: 28px; font: inherit; color: inherit; background: var(--bg-input); border: 1px solid var(--input-border); border-radius: 4px; }
+.past-edit-screen { display: grid; grid-template-columns: 260px minmax(0, 1fr); flex: 1; min-height: 0; }
+.past-edit-list { overflow: auto; border-right: 1px solid var(--border-color); background: var(--bg-secondary); }
+.past-edit-list button { display: block; width: 100%; text-align: left; font: inherit; color: inherit; background: none; border: 0; border-bottom: 1px solid var(--border-color); border-left: 3px solid transparent; padding: 8px 10px; cursor: pointer; }
+.past-edit-list button[aria-current="true"] { background: var(--bg-primary); border-left-color: var(--link-color); font-weight: 600; }
+.past-edit-list button .past-edit-meta { display: block; font-weight: 400; }
+.past-edit-empty { padding: 10px; }
+.past-edit-main { overflow: auto; min-width: 0; }
+.past-edit-detail { padding: 16px; }
+.past-edit-detail p { margin: 4px 0; }
+.past-edit-detail h2:not(.past-edit-title) { font-size: var(--text-xs); text-transform: uppercase; letter-spacing: .04em; color: var(--text-secondary); margin: 0 0 6px; }
+.past-edit-title { font-size: var(--text-lg); font-weight: 600; margin: 4px 0; }
+.past-edit-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.past-edit-meta { color: var(--text-muted); font-size: var(--text-xs); }
+.past-edit-chip { display: inline-block; border: 1px solid var(--border-color); border-radius: 999px; padding: 1px 8px; font-size: var(--text-xs); font-weight: 600; }
+.past-edit-ok { background: var(--success-bg); color: var(--success-text); border-color: transparent; }
+.past-edit-call { background: var(--warning-bg); color: var(--warning-text); border-color: var(--warning-border); }
+.past-edit-quiet { background: var(--bg-tertiary); color: var(--text-secondary); border-color: transparent; }
+.past-edit-banner { border: 1px solid var(--warning-border); background: var(--warning-bg); border-radius: var(--radius-md); padding: 8px 10px; margin-top: 10px; }
+.past-edit-banner strong { color: var(--warning-text); }
+.past-edit-done { border-color: var(--border-color); background: var(--bg-secondary); }
+.past-edit-done strong { color: var(--text-primary); }
+.past-edit-link { font: inherit; color: var(--link-color); background: none; border: 0; padding: 0; text-decoration: underline; cursor: pointer; }
+/* One column: why, the two texts and their buttons, then the history. */
+.past-edit-cols { display: flex; flex-direction: column; gap: 16px; margin-top: 12px; }
+.past-edit-why ul { padding-left: 18px; margin: 4px 0; }
+.past-edit-compare { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.past-edit-box { border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 8px; min-width: 0; }
+.past-edit-boxhead { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; }
+.past-edit-pre { white-space: pre-wrap; }
+.past-edit-wording-title { font-weight: 600; margin-bottom: 6px; }
+.past-edit textarea { width: 100%; box-sizing: border-box; min-height: 120px; font: inherit; color: inherit; background: var(--bg-input); border: 1px solid var(--input-border); border-radius: 4px; padding: 6px; resize: vertical; }
+.past-edit-title-field { width: 100%; box-sizing: border-box; font: inherit; font-weight: 600; color: inherit; background: var(--bg-input); border: 1px solid var(--input-border); border-radius: 4px; padding: 6px; margin-bottom: 6px; }
+.past-edit del { background: var(--error-bg); color: var(--text-primary); text-decoration: line-through; }
+.past-edit ins { background: var(--success-bg); color: var(--text-primary); text-decoration: underline; }
+.past-edit-checks { list-style: none; padding: 0; margin: 8px 0 0; }
+.past-edit-checks li { padding: 4px 8px; border-radius: 4px; margin-bottom: 2px; }
+.past-edit-back { background: var(--bg-secondary); }
+.past-edit-flag { background: var(--warning-bg); border: 1px solid var(--warning-border); }
+.past-edit-flag b { color: var(--warning-text); }
+.past-edit-new { margin-top: 12px; }
+.past-edit-new label { display: flex; gap: 8px; align-items: center; min-height: 28px; font-weight: 600; }
+.past-edit-actions { position: sticky; bottom: 0; background: var(--bg-primary); border-top: 1px solid var(--border-color); padding: 10px 0; margin-top: 12px; }
+.past-edit-actions .btn { min-height: 32px; }
+.past-edit-actions .btn:disabled { opacity: .5; cursor: not-allowed; }
+.past-edit-steps { list-style: none; padding: 0; margin: 0; border-left: 2px solid var(--border-color); }
+.past-edit-steps li { padding: 0 0 12px 10px; }
+.past-edit summary { cursor: pointer; color: var(--link-color); min-height: 24px; }
+.past-edit-problem { color: var(--warning-text); font-weight: 600; }
+.past-edit-lost-added { display: flex; flex-wrap: wrap; gap: 4px; }
+.past-edit-lost { background: var(--error-bg); border-radius: 4px; padding: 1px 6px; }
+.past-edit-added { background: var(--success-bg); border-radius: 4px; padding: 1px 6px; }
+
+@media (min-width: 1440px) {
+  .past-edit-cols { display: grid; grid-template-columns: 250px minmax(0, 1fr) 280px; align-items: start; }
+  .past-edit-history { grid-column: 1; grid-row: 1; }
+  .past-edit-texts { grid-column: 2; grid-row: 1; }
+  .past-edit-why { grid-column: 3; grid-row: 1; }
+}
+@media (max-width: 900px) {
+  .past-edit-screen { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
+  .past-edit-list { max-height: 180px; border-right: 0; border-bottom: 2px solid var(--border-color); }
+  .past-edit-compare { grid-template-columns: 1fr; }
+  .past-edit-actions .btn { min-height: 44px; flex: 1 1 auto; }
+}
