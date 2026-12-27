@@ -253,13 +253,43 @@ describe('embeddings.json changed on both sides (t/3595)', () => {
   });
 
   it('recalculates nothing when the published text already matches', async () => {
+    publish({ [VECTORS]: vectors('newer', { 'acc-1': [1.5, 1, 1, 1], 'acc-2': [2.5, 2, 2, 2], 'acc-3': [3.5, 3, 3, 3] }) });
     publish({ [CAMP]: camp({ 'acc-1': EDITED, 'acc-2': 'second', 'acc-3': 'brand new' }) });
     git(hoisted.dataRoot, 'checkout', '--', CAMP);
     const model = vi.fn(fakeModel);
     hoisted.embed = model;
     expect((await pullDataUpdates()).success).toBe(true);
     expect(model).not.toHaveBeenCalled();
-    expect(read(VECTORS)).toBe(PUBLISHED);
+    expect(read(VECTORS)).toBe(vectors('newer', { 'acc-1': [1.5, 1, 1, 1], 'acc-2': [2.5, 2, 2, 2], 'acc-3': [3.5, 3, 3, 3] }));
+  });
+
+  it('keeps a vector for an idea whose text is published but whose vector is not yet', async () => {
+    // The update carries the same new idea, and its vectors are rebuilt later.
+    publish({ [CAMP]: camp({ 'acc-1': EDITED, 'acc-2': 'second', 'acc-3': 'brand new' }) });
+    git(hoisted.dataRoot, 'checkout', '--', CAMP);
+    expect(await pullDataUpdates()).toMatchObject({ success: true });
+    expect(entry('acc-3').vector).toEqual(vectorOf('brand new'));
+    expect(entry('acc-1').vector).toEqual([1.5, 1, 1, 1]);
+  });
+
+  it('keeps local-only and locally recalculated entries that no idea file holds, and drops what the update removed', async () => {
+    const kinds = (generated: string, entries: Record<string, [string, number[]]>) => serializeEmbeddingsFile({
+      model: 'm', dimension: 4, generated_at: generated, node_count: Object.keys(entries).length,
+      nodes: Object.fromEntries(Object.entries(entries).map(([id, [pov, vector]]) => [id, { pov, vector, exclusion_vector: null }])),
+    } as never);
+    const shared: Record<string, [string, number[]]> = { 'acc-1': ['accelerationist', [1, 1, 1, 1]], 'acc-2': ['accelerationist', [2, 2, 2, 2]] };
+    git(hoisted.dataRoot, 'checkout', '--', VECTORS, CAMP);
+    publish({ [VECTORS]: kinds('base', { ...shared, 'pol-1': ['policy', [3, 3, 3, 3]], 'pol-2': ['policy', [4, 4, 4, 4]], 'pol-gone': ['policy', [5, 5, 5, 5]] }) });
+    git(hoisted.dataRoot, 'pull', '-q');
+    write(hoisted.dataRoot, VECTORS, kinds('mine', { ...shared, 'pol-1': ['policy', [30, 3, 3, 3]], 'pol-2': ['policy', [4, 4, 4, 4]], 'pol-gone': ['policy', [5, 5, 5, 5]], 'pol-new': ['policy', [6, 6, 6, 6]] }));
+    publish({ [VECTORS]: kinds('theirs', { ...shared, 'pol-1': ['policy', [3.5, 3, 3, 3]], 'pol-2': ['policy', [4.5, 4, 4, 4]] }) });
+
+    expect(await pullDataUpdates()).toMatchObject({ success: true });
+
+    expect(entry('pol-new').vector).toEqual([6, 6, 6, 6]);
+    expect(entry('pol-1').vector).toEqual([30, 3, 3, 3]);
+    expect(entry('pol-2').vector).toEqual([4.5, 4, 4, 4]);
+    expect(entry('pol-gone')).toBeUndefined();
   });
 
   it('keeps the local vector, and lists the idea, when recalculation fails', async () => {

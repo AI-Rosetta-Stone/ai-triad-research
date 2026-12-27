@@ -209,7 +209,7 @@ async function undoRebase(dataRoot: string, git: DataGit, plan: VectorPlan | nul
 /** Runs the rebase. With a plan, embeddings.json is set aside first. A failure leaves the folder as it was. */
 async function rebase(dataRoot: string, git: DataGit, upstream: string, plan: VectorPlan | null): Promise<{ stdout: string; stderr: string }> {
   try {
-    if (plan) await setAsideVectors(git, dataRoot, plan);
+    if (plan) await setAsideVectors(git, dataRoot, upstream, plan);
     return await runGitWithStderr(['rebase', '--autostash', upstream], dataRoot, UPDATE_TIMEOUT_MS);
   } catch (err) {
     getGlobalRecorder()?.record({ type: 'system.error', component: 'data-update-checker', level: 'warn', message: 'data update failed during the rebase', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
@@ -228,7 +228,8 @@ async function finishVectors(dataRoot: string, git: DataGit, upstream: string, p
     console.warn(`[DataUpdateChecker] WARN update applied, vectors not written: ${String(err)}`);
     const staleNodeIds = plan.ideas.map((i) => i.id);
     const copy = await localCopyPath(git, dataRoot);
-    return { staleNodeIds, warning: `The update was applied, but search may be out of date for these ideas: ${shortList(staleNodeIds) || plan.file}. A copy of the search file from before the update is at ${copy}.` };
+    const which = staleNodeIds.length > 0 ? ` for these ideas: ${shortList(staleNodeIds)}` : '';
+    return { staleNodeIds, warning: `The update was applied, but search may be out of date${which}. A copy of the search file from before the update is at ${copy}.` };
   }
 }
 
