@@ -184,6 +184,46 @@ describe('harvestDebateTestedForSession', () => {
     }
   });
 
+  it('t/3559: a later save replaces the debate\'s entry and leaves other debates\' entries alone', () => {
+    const { repoRoot, cleanup } = makeTempDataRoot([makePovNode('acc-beliefs-002')]);
+    try {
+      const record = () => readHarvestedNode(repoRoot, 'accelerationist.json', 'acc-beliefs-002')!.graph_attributes!.debate_tested!;
+      harvestDebateTestedForSession(makeTranscriptSession('debate-other', ['acc-beliefs-002']), repoRoot, BUILTIN_AI_CONTEXT);
+      harvestDebateTestedForSession(makeTranscriptSession('debate-002', ['acc-beliefs-002']), repoRoot, BUILTIN_AI_CONTEXT);
+      const other = record().record[0];
+      expect(record().record[1].verdict).toBe('cited');
+
+      const finished = makeAnSession('debate-002', 'acc-beliefs-002');
+      finished.argument_network!.nodes![0].about_refs = ['acc-beliefs-002'];   // the finished debate recorded what its claim is about
+      const later = harvestDebateTestedForSession(finished, repoRoot, BUILTIN_AI_CONTEXT);
+
+      expect(later).toMatchObject({ entriesCreated: 0, nodesUpdated: ['acc-beliefs-002'] });
+      expect(record().engagements).toBe(2);
+      expect(record().record.map(e => e.debate_id)).toEqual(['debate-other', 'debate-002']);
+      expect(record().record[0]).toEqual(other);
+      expect(record().record[1].basis).toBe('own_claims');
+    } finally {
+      cleanup();
+    }
+  });
+
+  it('t/3559: never trades a result for an entry that does not know the claim\'s items', () => {
+    const node = makePovNode('acc-beliefs-002');
+    node.graph_attributes = { debate_tested: {
+      tier: 'contested', sort_key: 2, engagements: 1, challenges: 1, held: 0, weakened: 1, revisions: [], last_tested: '2026-09-05', description_hash: 'h',
+      record: [{ debate_id: 'debate-002', date: '2026-09-05', pipeline_version: 'old', verdict: 'weakened', strongest_attack_encountered: { type: 'rebut', strength: 0.9 }, claim_outcomes: { thrived: 0, survived: 0, died: 1 }, concession: null }],
+    } };
+    const { repoRoot, cleanup } = makeTempDataRoot([node]);
+    try {
+      const result = harvestDebateTestedForSession(makeTranscriptSession('debate-002', ['acc-beliefs-002']), repoRoot, BUILTIN_AI_CONTEXT);
+
+      expect(result).toMatchObject({ entriesCreated: 0, nodesUpdated: [] });
+      expect(readHarvestedNode(repoRoot, 'accelerationist.json', 'acc-beliefs-002')!.graph_attributes!.debate_tested).toEqual(node.graph_attributes!.debate_tested);
+    } finally {
+      cleanup();
+    }
+  });
+
   it('only writes dirty taxonomy files (safetyist node → only safetyist.json updated)', () => {
     const nodes = [makePovNode('acc-beliefs-010'), makePovNode('saf-beliefs-010')];
     const { repoRoot, cleanup } = makeTempDataRoot(nodes);

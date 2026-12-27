@@ -4,8 +4,9 @@
  *
  * Usage:
  *   npx tsx lib/debate/backfillDebateTested.ts                # dry-run (report only)
- *   npx tsx lib/debate/backfillDebateTested.ts --write         # write updated taxonomy files
- *   npx tsx lib/debate/backfillDebateTested.ts --figures-only  # t/3551: recompute every idea's testing_figures; adds no debate to any record
+ *   npx tsx lib/debate/backfillDebateTested.ts --write --data-root <clean data checkout> --debates-from <saved debates>   # write
+ *     (t/3559: a write names both places, and the debates folder may not be inside the data root written)
+ *   npx tsx lib/debate/backfillDebateTested.ts --figures-only  # t/3551: recompute every idea's testing_figures; adds no debate to any record (--write also needs --data-root)
  *
  * --topic-pack <dir> (else AI_TRIAD_TOPIC_PACK) names the topic; without it the run is the built-in AI topic. Another topic's camp files and
  * debates/ folder are read from its pack, and only its own debates that record the wording they used are counted (t/3326).
@@ -177,12 +178,12 @@ const TOOL: BatchTool = {
 };
 
 /** Where one topic's camp files and saved debates are. The AI topic keeps its paths under the data root; another reads its own pack (t/3326). */
-function layoutOf(topic: CampSlice | TopicContext, repoRoot: string): { taxonomyDir: string; campFiles: string[]; debatesDir: string; files: CampFiles } {
+function layoutOf(topic: CampSlice | TopicContext, repoRoot: string, debatesFrom?: string): { taxonomyDir: string; campFiles: string[]; debatesDir: string; files: CampFiles } {
   if (topic.id === BUILTIN_AI_CONTEXT.id) {
     const dataRoot = resolveDataRoot(repoRoot);
     const taxonomyDir = path.join(dataRoot, 'taxonomy', 'Origin');
     const campFiles = ['accelerationist.json', 'safetyist.json', 'skeptic.json'];
-    return { taxonomyDir, campFiles, debatesDir: path.join(dataRoot, 'debates'), files: DATA_ROOT_FILES };
+    return { taxonomyDir, campFiles, debatesDir: debatesFrom ?? path.join(dataRoot, 'debates'), files: DATA_ROOT_FILES };
   }
   if (!('hasPackLayout' in topic) || !topic.hasPackLayout) {
     throw new ActionableError({
@@ -239,15 +240,25 @@ function applyRecordedWording(nodes: Iterable<PovNode>, sessions: ReadonlyMap<st
   }
 }
 
-/** t/3551: after any harvest, so the figures count the record about to be written. A figures-only run does every BDI idea. */
-function refreshFigures(nodes: ReadonlyMap<string, PovNode>, changed: Set<string>, figuresOnly?: boolean): void {
-  const now = new Date();
-  const wanted = figuresOnly ? [...nodes.keys()] : [...changed];
-  let refreshed = 0;
-  for (const id of wanted) {
-    const node = nodes.get(id)!;
-    if (!categoryToBdiImpact(node.category) || !refreshTestingFigures(node, now)) continue;
+/** t/3559: every record's tier is worked out again by the current rule, not only those this run added to. A figures-only run leaves tiers. */
+function recalculateTiers(nodes: ReadonlyMap<string, PovNode>, changed: Set<string>, figuresOnly?: boolean): void {
+  if (figuresOnly) return;
+  for (const [id, node] of nodes) {
+    const record = node.graph_attributes?.debate_tested;
+    if (!record || !categoryToBdiImpact(node.category)) continue;
+    const { tier, sort_key } = computeTierAndSortKey(record.record ?? [], record.revisions ?? []);
+    if (tier === record.tier && sort_key === record.sort_key) continue;
+    Object.assign(record, { tier, sort_key });
     changed.add(id);
+  }
+}
+
+/** t/3551: after any harvest, so the figures count the record about to be written; every BDI idea (t/3559). */
+function refreshFigures(nodes: ReadonlyMap<string, PovNode>): void {
+  const now = new Date();
+  let refreshed = 0;
+  for (const node of nodes.values()) {
+    if (!categoryToBdiImpact(node.category) || !refreshTestingFigures(node, now)) continue;
     refreshed++;
   }
   console.log(`Testing figures refreshed: ${refreshed}`);
@@ -364,9 +375,10 @@ function skipReason(session: DebateSession, topicId: string): string | null {
 /**
  * @param topic The topic to backfill: the built-in AI one, or a pack's full context (t/3326).
  * @param figuresOnly Add nothing to any record; only recompute the testing figures (t/3551).
+ * @param debatesFrom Read the saved debates from this folder instead of the data root's (t/3559; the AI topic only).
  */
-export async function runBackfill(repoRoot: string, writeMode: boolean, topic: CampSlice | TopicContext, figuresOnly?: boolean): Promise<BackfillStats> {
-  const { taxonomyDir, campFiles, debatesDir, files } = layoutOf(topic, repoRoot);
+export async function runBackfill(repoRoot: string, writeMode: boolean, topic: CampSlice | TopicContext, figuresOnly?: boolean, debatesFrom?: string): Promise<BackfillStats> {
+  const { taxonomyDir, campFiles, debatesDir, files } = layoutOf(topic, repoRoot, debatesFrom);
   const isCampRef = campRefFilter(topic);
   const counted = new Map<string, Wording>();
 
@@ -536,7 +548,8 @@ export async function runBackfill(repoRoot: string, writeMode: boolean, topic: C
   }
 
   applyRecordedWording(nodeMap.values(), counted, stats.nodesUpdated);
-  refreshFigures(nodeMap, stats.nodesUpdated, figuresOnly);
+  recalculateTiers(nodeMap, stats.nodesUpdated, figuresOnly);
+  refreshFigures(nodeMap);
 
   // Compute tier distribution after backfill
   const tiersAfter: Record<string, number> = { untested: 0, cited: 0, contested: 0, well_tested: 0 };
@@ -598,6 +611,40 @@ export async function runBackfill(repoRoot: string, writeMode: boolean, topic: C
   return stats;
 }
 
+// ── Where a run reads and writes ─────────────────────────────────────────
+
+const placesError = (problem: string): ActionableError => new ActionableError({
+  goal: TOOL.goal, problem, location: 'backfillDebateTested.backfillPlaces',
+  nextSteps: ['--data-root <clean data checkout> names the camp files to write; --debates-from <folder of saved debates> is only read.'],
+});
+
+function folderAfter(argv: readonly string[], flag: string): string | undefined {
+  const at = argv.indexOf(flag);
+  if (at < 0) return undefined;
+  const value = argv[at + 1];
+  if (!value || value.startsWith('--')) throw placesError(`${flag} has no folder`);
+  const full = path.resolve(value);
+  if (!fs.existsSync(full)) throw placesError(`${flag} ${full} does not exist`);
+  return fs.realpathSync(full);
+}
+
+const isInside = (folder: string, of: string): boolean => !path.relative(of, folder).startsWith('..') && !path.isAbsolute(path.relative(of, folder));
+
+/**
+ * The two places of a run (t/3559#7). A run that writes must name the data root it writes and, when it adds debates, the folder it reads
+ * them from, which may not be inside that data root: so no write lands in the folder the debates came from.
+ */
+export function backfillPlaces(argv: readonly string[]): { dataRoot?: string; debatesFrom?: string } {
+  const dataRoot = folderAfter(argv, '--data-root');
+  const debatesFrom = folderAfter(argv, '--debates-from');
+  if (!argv.includes('--write')) return { dataRoot, debatesFrom };
+  if (!dataRoot) throw placesError('--write needs --data-root');
+  if (argv.includes('--figures-only')) return { dataRoot };
+  if (!debatesFrom) throw placesError('--write needs --debates-from');
+  if (isInside(debatesFrom, dataRoot)) throw placesError(`the debates folder ${debatesFrom} is inside the data root to be written`);
+  return { dataRoot, debatesFrom };
+}
+
 // ── CLI entry point ───────────────────────────────────────────────────────
 
 if (isBatchToolEntry('backfillDebateTested')) {
@@ -605,7 +652,10 @@ if (isBatchToolEntry('backfillDebateTested')) {
   const { ctx: topic } = await selectTopic(topicPackOf(process.argv.slice(2), process.env, TOOL), process.cwd());
   const writeMode = process.argv.includes('--write');
   const repoRoot = path.resolve(import.meta.dirname ?? '.', '..', '..');
+  const places = backfillPlaces(process.argv.slice(2));
+  if (places.dataRoot) process.env.AI_TRIAD_DATA_ROOT = places.dataRoot;
   console.log(`Repo root: ${repoRoot}`);
+  if (places.debatesFrom) console.log(`Debates read from: ${places.debatesFrom}`);
   console.log(`Mode: ${writeMode ? 'WRITE' : 'DRY RUN'}\n`);
-  await runBackfill(repoRoot, writeMode, topic, process.argv.includes('--figures-only'));
+  await runBackfill(repoRoot, writeMode, topic, process.argv.includes('--figures-only'), places.debatesFrom);
 }
