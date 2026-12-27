@@ -19,6 +19,7 @@ import { TheoryLink } from './TheoryLink';
 import { generatePlainPreview } from '../../utils/regeneratePlainDescription';
 import { ProposalTagEditor, povTagOptionsFor } from './ProposalTagEditor';
 import { ReflectionTagCheckBanner, tagCheckFlagged } from './ReflectionTagCheck';
+import { ReflectionChangeDetails, useReflectionMismatches } from './ReflectionChangeDetails';
 import { useCampKeyOfNodeId } from './campOptions';
 import type { TabId } from '../../types/taxonomy';
 import './ReflectionsPanel.css';
@@ -820,10 +821,12 @@ function EditCardApplyError({ applyError, isIntegrityError, fixing, setFixing, r
   );
 }
 
-function EditCard({ edit, pover, editIndex }: {
+function EditCard({ edit, pover, editIndex, scoped, mismatches }: {
   edit: ReflectionEdit;
   pover: string;
   editIndex: number;
+  scoped: boolean;
+  mismatches?: string[];
 }) {
   const { applyReflectionEdit, retryReflectionEditAfterFix, dismissReflectionEdit, retryEnrichment, clearEnrichmentStatus, anNodes, enrichmentStatus } = useDebateStore(
     useShallow(s => ({
@@ -963,6 +966,8 @@ function EditCard({ edit, pover, editIndex }: {
 
       <EditCardCompliance complianceViolations={complianceViolations} complianceErrors={complianceErrors} complianceWarnings={complianceWarnings} />
 
+      <ReflectionChangeDetails change={edit} scoped={scoped} mismatches={mismatches} />
+
       {/* Rationale */}
       <div className="rp-rationale">
         {edit.rationale}
@@ -1029,6 +1034,8 @@ function PoverReflection({ result }: { result: ReflectionResult }) {
   const pending = result.edits.filter(e => e.status === 'pending').length;
   const approved = result.edits.filter(e => e.status === 'approved').length;
   const proposals = result.new_item_proposals ?? [];
+  const scoped = result.instructions === 'scoped';
+  const mismatches = useReflectionMismatches(result);
 
   return (
     <div className="rp-pover-section">
@@ -1064,11 +1071,11 @@ function PoverReflection({ result }: { result: ReflectionResult }) {
       )}
 
       {result.edits.map((edit, i) => (
-        <EditCard key={i} edit={edit} pover={result.pover} editIndex={i} />
+        <EditCard key={i} edit={edit} pover={result.pover} editIndex={i} scoped={scoped} mismatches={mismatches[i]} />
       ))}
 
       {proposals.map((p, i) => (
-        <ProposalCard key={`prop-${i}`} proposal={p} pover={result.pover} proposalIndex={i} />
+        <ProposalCard key={`prop-${i}`} proposal={p} pover={result.pover} proposalIndex={i} scoped={scoped} mismatches={mismatches[result.edits.length + i]} />
       ))}
     </div>
   );
@@ -1094,10 +1101,12 @@ function useProposalTags(pover: string, pov: string) {
   return { tagOptions, povTags, setPovTags, applyArgs };
 }
 
-function ProposalCard({ proposal, pover, proposalIndex }: {
+function ProposalCard({ proposal, pover, proposalIndex, scoped, mismatches }: {
   proposal: NewPovItemProposal;
   pover: string;
   proposalIndex: number;
+  scoped: boolean;
+  mismatches?: string[];
 }) {
   const campKeyOf = useCampKeyOfNodeId();
   const { applyReflectionProposal, dismissReflectionProposal, status } = useDebateStore(
@@ -1182,6 +1191,8 @@ function ProposalCard({ proposal, pover, proposalIndex }: {
           </div>
         ))}
       </div>
+
+      <ReflectionChangeDetails change={proposal} scoped={scoped} mismatches={mismatches} />
 
       {/* Rationale */}
       <div className="rp-rationale-mb6">
@@ -1333,6 +1344,7 @@ export function ReflectionsPanel({ onClose }: { onClose: () => void }) {
           style={{ cursor: dragRef.current ? 'grabbing' : 'grab' }}
         >
           <h3 className="rp-modal-title">Post-Debate Reflections</h3>
+          {reflections.some(r => r.instructions === 'scoped') && <span className="rp-text-sm-muted">New instructions (trial)</span>}
           <TheoryLink
             docPath="docs/debate-reflections.md"
             text="How Post-Debate Reflections work"
@@ -1366,7 +1378,7 @@ export function ReflectionsPanel({ onClose }: { onClose: () => void }) {
               </p>
               <button
                 className="btn btn-primary rp-start-btn"
-                onClick={() => requestReflections({ caller: 'panel-start' })}
+                onClick={() => requestReflections({ caller: 'panel-start', instructions: 'classic' })}
               >
                 Start Post-Debate Reflections
               </button>

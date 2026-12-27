@@ -255,3 +255,55 @@ describe('requestReflections names its caller (t/1374)', () => {
     expect(records().find(r => r.message === 'requestReflections.called')?.data).toMatchObject({ caller: 'unknown' });
   });
 });
+
+describe('the new reflection instructions (t/3567)', () => {
+  const scopedReply = () => mockApi.generateText.mockResolvedValue({
+    text: JSON.stringify({
+      reflection_summary: 's',
+      edits: [
+        { change_kind: 'add_condition', strength: 'Partly wrong', node_id: 'acc-beliefs-010', category: 'Beliefs', proposed_label: 'New', current_description: 'D acc-beliefs-010', proposed_description: 'nd', rationale: 'r', evidence_entries: ['AN-1'] },
+        { change_kind: 'reword', node_id: 'acc-beliefs-010', category: 'Beliefs', proposed_label: 'L acc-beliefs-010', current_description: 'D acc-beliefs-010', proposed_description: 'D acc-beliefs-010', rationale: 'r', evidence_entries: ['AN-1'] },
+        { change_kind: 'new_item', category: 'Beliefs', label: 'Applied case', proposed_description: 'A belief about this subject', rationale: 'why', proposed_edges: [{ target_node_id: 'acc-beliefs-010', edge_type: 'ASSUMES', new_node_role: 'source', rationale: 'applies it', confidence: 0.8 }] },
+      ],
+    }),
+  });
+
+  beforeEach(() => { mockTaxonomyState.saveError = null; });
+
+  it('derives the edit type from change_kind, drops an unchanged edit, and keeps the fields on the edit', async () => {
+    seedAccDebate();
+    scopedReply();
+    await useDebateStore.getState().requestReflections({ instructions: 'scoped' });
+    const [result] = useDebateStore.getState().reflections;
+    expect(result.instructions).toBe('scoped');
+    expect(result.edits).toHaveLength(1);
+    expect(result.edits[0]).toMatchObject({ edit_type: 'qualify', change_kind: 'add_condition', strength: 'partly_wrong' });
+    expect(result.new_item_proposals).toHaveLength(1);
+  });
+
+  it('a run without a choice uses the last one, so a retry keeps the instructions; the default is classic', async () => {
+    seedAccDebate();
+    scopedReply();
+    await useDebateStore.getState().requestReflections({ instructions: 'scoped' });
+    await useDebateStore.getState().requestReflections({ caller: 'retry' });
+    expect(useDebateStore.getState().reflections[0].instructions).toBe('scoped');
+    await useDebateStore.getState().requestReflections({ instructions: 'classic' });
+    expect(useDebateStore.getState().reflections[0].instructions).toBe('classic');
+  });
+
+  it('dismissing the edit leaves the new item and its ASSUMES link, which still applies (t/3552)', async () => {
+    seedAccDebate();
+    scopedReply();
+    await useDebateStore.getState().requestReflections({ instructions: 'scoped' });
+    mockTaxonomyState.createPovNode.mockReturnValue('acc-beliefs-999');
+
+    useDebateStore.getState().dismissReflectionEdit('accelerationist', 0);
+    expect(useDebateStore.getState().newItemProposalStatus).toEqual({});
+    const result = await useDebateStore.getState().applyReflectionProposal('accelerationist', 0);
+
+    expect(result.ok).toBe(true);
+    expect(useDebateStore.getState().reflections[0].edits[0].status).toBe('dismissed');
+    expect(useDebateStore.getState().reflections[0].new_item_proposals![0].proposed_edges)
+      .toEqual([expect.objectContaining({ edge_type: 'ASSUMES', target_node_id: 'acc-beliefs-010' })]);
+  });
+});

@@ -7,6 +7,9 @@ import { storeSeatLabel } from '../shared/storeSeatLabel';
 import type { StateCreator } from 'zustand';
 import type { DebateStore } from '../types';
 import type { ReflectionEdit, ReflectionResult, ReflectionDecision } from '../types';
+import { applyReflectionChangeFields, nodeHistoryFor } from './reflectionInstructions';
+import type { ReflectionInstructions, ReflectionNodeHistory } from '@lib/debate/prompts/reflectionScoped';
+import type { ReflectionChangeFields } from '@lib/debate/reflectionChange';
 import {
   formatSaveError, collectKnownNodeIds, recordApplyEditCalled, recordEditNotFound, recordEditSaveFailure, recordApplyProposalStart, recordProposalFailure,
   recordProposalSaveFailure, ensureEdgesFileLoaded, liveProposalEdges, buildProposalEdges, stageProposalEdges,
@@ -116,7 +119,9 @@ import { storeNodePrefix } from '../shared/storeSeats';
 export interface DebateReflectionSlice {
   /** `fullTaxonomySweep` (t/3512) additionally offers the camp's never-engaged nodes — opt-in,
    *  because the debate provides no evidence about them. Default: engaged nodes only. */
-  requestReflections: (options?: { fullTaxonomySweep?: boolean; caller?: string }) => Promise<void>;
+  /** The instructions of the last run, so a retry uses the same ones (t/3567). */
+  reflectionInstructions: ReflectionInstructions;
+  requestReflections: (options?: { fullTaxonomySweep?: boolean; caller?: string; instructions?: ReflectionInstructions }) => Promise<void>;
   /** `allowUnsupportedEvidence` (t/3512) applies an edit the evidence check flagged — the caller
    *  must be an explicit human override; without it such an edit is refused. */
   /** `allowCrossTag` (t/4214 R-3) applies an edit the tag gate flagged (foreign, conflict, unchecked or a stale
@@ -621,6 +626,8 @@ interface RawReflectionEdit {
   rationale: string;
   confidence?: string;
   evidence_entries?: string[];
+  /** The change fields as read (t/3567). */
+  change?: ReflectionChangeFields;
 }
 
 /**
@@ -738,6 +745,7 @@ function buildReflectionNodes(
   povNodes: PovNode[],
   povPrefix: string,
   fullTaxonomySweep: boolean,
+  historyOf: (n: PovNode) => ReflectionNodeHistory,
 ): { nodes: ReflectionTaxonomyNode[]; unengaged?: ReflectionTaxonomyNode[]; engagementById: Map<string, NodeEngagement> } {
   const engagements = computeCampEngagements(activeDebate, povPrefix);
   const engagementById = new Map(engagements.map(e => [e.nodeId, e]));
@@ -745,7 +753,7 @@ function buildReflectionNodes(
 
   // Engaged, in rank order; skip ids that no longer exist in the POV file.
   const nodes = engagements
-    .map(e => { const n = byId.get(e.nodeId); return n ? toPromptNode(n, e) : null; })
+    .map(e => { const n = byId.get(e.nodeId); return n ? { ...toPromptNode(n, e), ...historyOf(n) } : null; })
     .filter((n): n is ReflectionTaxonomyNode => n !== null);
 
   if (nodes.length === 0) {
@@ -754,11 +762,11 @@ function buildReflectionNodes(
       message: 'Reflection scope: no engaged nodes for this camp — falling back to the full taxonomy',
       data: { pov_prefix: povPrefix, debate_id: activeDebate.id, pov_node_count: povNodes.length, reason: 'no_injected_or_cited_nodes' },
     });
-    return { nodes: povNodes.map(n => toPromptNode(n)), engagementById };
+    return { nodes: povNodes.map(n => ({ ...toPromptNode(n), ...historyOf(n) })), engagementById };
   }
 
   const unengaged = fullTaxonomySweep
-    ? povNodes.filter(n => !engagementById.has(n.id)).map(n => toPromptNode(n))
+    ? povNodes.filter(n => !engagementById.has(n.id)).map(n => ({ ...toPromptNode(n), ...historyOf(n) }))
     : undefined;
 
   recordEngagedScope(povPrefix, nodes, povNodes.length, unengaged);
@@ -798,6 +806,7 @@ function mapRawEditsToReflectionEdits(rawEdits: RawReflectionEdit[], taxState: T
       confidence: (['high', 'medium', 'low'].includes(e.confidence || '') ? e.confidence : 'medium') as ReflectionEdit['confidence'],
       evidence_entries: Array.isArray(e.evidence_entries) ? e.evidence_entries : [],
       status: 'pending' as const,
+      ...e.change,
     };
   });
 }
@@ -992,6 +1001,8 @@ interface ReflectionRun {
   model: string;
   fullTranscript: string;
   fullTaxonomySweep: boolean;
+  instructions: ReflectionInstructions;
+  historyOf: (n: PovNode) => ReflectionNodeHistory;
   isStillValid: () => boolean;
 }
 
@@ -1014,6 +1025,7 @@ function buildCampReflectionPrompt(
     campFile(useTaxonomyStore.getState(), povKey)?.nodes ?? [],
     storeNodePrefix(povKey),
     run.fullTaxonomySweep,
+    run.historyOf,
   );
   const { anBlock, commitBlock, convBlock } = buildReflectionContextBlocks(activeDebate, pover);
   const priorReflections = priorResults.map(r => ({
@@ -1038,6 +1050,8 @@ function buildCampReflectionPrompt(
     info, // t/3975: the seat's resolved soul (base soul when untagged)
     seatTag,
     povTagLabels,
+    undefined, // domainPhrase: the default
+    run.instructions,
   );
   return { prompt, povKey, engagementById };
 }
@@ -1056,7 +1070,8 @@ function parseCampReflection(
     reflection_summary?: string;
     edits?: RawReflectionEdit[];
   }>(text);
-  const rawEdits = parsed?.edits ?? [];
+  // t/3567: a `scoped` reply states change_kind only; derive disposition/edit_type before anything reads them.
+  const rawEdits = applyReflectionChangeFields(parsed?.edits ?? [], pover);
   // t/3813: drop edit_existing proposals whose description is unchanged from current
   // (whitespace-normalized) before they reach the UI — the QUALIFY/REVISE generator has
   // no way to decline, so it can emit a no-op proposal that renders as fully approvable.
@@ -1095,7 +1110,7 @@ async function reflectOnCamp(
     // DOLCE compliance retry (up to 3 times), then the t/4214 R-2 tag check on the final text
     if (await runReflectionPostChecks(edits, povKey, model, info, activeDebate, set, isStillValid)) return false;
 
-    results.push({ pover: povKey, label: info.label, reflection_summary, edits, new_item_proposals: newItemProposals });
+    results.push({ pover: povKey, label: info.label, reflection_summary, edits, new_item_proposals: newItemProposals, instructions: run.instructions });
     set({ reflections: [...results] });
   } catch (err) {
     // User cancel / model switch (t/2508) — stop the reflection loop quietly, don't push
@@ -1214,18 +1229,22 @@ function applyOnce<R extends unknown[], T>(
 /** The proposed edges, with the freshly-minted node id substituted for the new-node endpoint (new_node_role). */
 /** Add the new edges to the edges file in the store and mark it dirty, for the one atomic save. */
 export const createDebateReflectionSlice: StateCreator<DebateStore, [], [], DebateReflectionSlice> = (set, get) => ({
+  reflectionInstructions: 'classic',
   requestReflections: async (options) => {
     const { activeDebate, saveDebate } = get();
     if (!activeDebate) return;
     recordReflectionsRequested(activeDebate.id, options);
+    const instructions = options?.instructions ?? get().reflectionInstructions;
     const run: ReflectionRun = {
       activeDebate,
       model: getConfiguredModel(),
       fullTranscript: formatRecentTranscript(activeDebate.transcript, storeTopic(), 50),
       fullTaxonomySweep: options?.fullTaxonomySweep ?? false,
+      instructions,
+      historyOf: nodeHistoryFor(instructions, get().sessions ?? []),
       isStillValid: createDebateGuard(get),
     };
-    set({ debateError: null, debateWarnings: [], reflections: [], newItemProposalStatus: {} });
+    set({ debateError: null, debateWarnings: [], reflections: [], newItemProposalStatus: {}, reflectionInstructions: instructions });
 
     const results: ReflectionResult[] = [];
     for (const pover of activeAiPovers(activeDebate)) {
