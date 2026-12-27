@@ -126,8 +126,20 @@ jobs:
           MAIN_SHA: ${{ steps.inputs.outputs.main_sha }}
           AGE_HOURS: ${{ steps.inputs.outputs.age_hours }}
           PROD_URL: ${{ github.event.inputs.prod_url || env.DEFAULT_PROD_URL }}
+          # Non-empty when a dispatch supplied either input, i.e. a trial run (t/3591).
+          DRILL: ${{ github.event.inputs.prod_url }}${{ github.event.inputs.threshold_hours }}
         run: |
           set -uo pipefail
+          # A trial run reports its verdict in the run and never writes to the alert or the label (t/3591): another URL or threshold
+          # could otherwise close a real alert, or open one that is not about production.
+          if [ -n "$DRILL" ]; then
+            echo "::notice::Trial run (prod_url or threshold_hours supplied): the deploy-drift alert is left untouched. Verdict: fire=${FIRE:-none} reason=${REASON:-none}, probed ${PROD_URL}."
+            case "$FIRE/$REASON" in
+              false/current|false/within-threshold) exit 0 ;;
+            esac
+            echo "::error::Trial run verdict is not healthy (fire=${FIRE:-none} reason=${REASON:-none}). Next steps: for the real state, dispatch again with no inputs."
+            exit 1
+          fi
           # Self-ensure the label exists — a MISSING `deploy-drift` label silently broke the FIRE
           # arm: `gh issue create --label` errored, so the gate fired (red job) but never opened the
           # human-reaching issue (t/3278 live-fire finding). --force is idempotent; keep the gate's
