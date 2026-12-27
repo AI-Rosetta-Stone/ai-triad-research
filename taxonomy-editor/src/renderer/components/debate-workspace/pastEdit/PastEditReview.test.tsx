@@ -44,6 +44,7 @@ describe('PastEditReview', () => {
     expect(card().querySelector('.past-edit-texts del')).toBeTruthy();
     expect(card().querySelector('.past-edit-texts ins')).toBeTruthy();
     expect(within(card()).getByText('Replaced part of the idea')).toBeTruthy();
+    expect(card().querySelector('.past-edit-reworded')?.textContent).toBe('Reworded: named testers →to named school testers');
     expect(within(card()).getByRole('button', { name: 'Accept' })).toHaveProperty('disabled', false);
   });
 

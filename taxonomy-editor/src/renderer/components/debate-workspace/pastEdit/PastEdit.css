@@ -57,6 +57,7 @@
 .past-edit-lost-added { display: flex; flex-wrap: wrap; gap: 4px; }
 .past-edit-lost { background: var(--error-bg); border-radius: 4px; padding: 1px 6px; }
 .past-edit-added { background: var(--success-bg); border-radius: 4px; padding: 1px 6px; }
+.past-edit-reworded { border: 1px solid var(--border-color); border-radius: 4px; padding: 0 6px; }
 
 @media (min-width: 1440px) {
   .past-edit-cols { display: grid; grid-template-columns: 250px minmax(0, 1fr) 280px; align-items: start; }
