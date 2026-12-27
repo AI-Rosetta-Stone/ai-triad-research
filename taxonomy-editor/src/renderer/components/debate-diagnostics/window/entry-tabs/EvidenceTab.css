@@ -369,3 +369,8 @@
   padding-left: 4px;
   border-left: 1px solid var(--border-color);
 }
+
+/* A linked document id must not look like a plain one (t/3540). */
+a.evid-doc-link {
+  text-decoration: underline;
+}
