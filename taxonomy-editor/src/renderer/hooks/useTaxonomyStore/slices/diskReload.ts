@@ -24,6 +24,14 @@ export function noteSaveFailure(err: unknown, saveErrorText: string): void {
   if ((err as { code?: string }).code === 'FILE_CHANGED_ON_DISK') useDiskReloadStore.setState({ refusedText: saveErrorText, notice: null });
 }
 
+/**
+ * A successful save, or a load that discards the edits, ends what the bar said about the refused one. Called by the store,
+ * not by the bar: in Simple view a saved bar is not on screen, so it could not clear its own notice.
+ */
+export function clearDiskNotice(): void {
+  useDiskReloadStore.setState({ refusedText: null, notice: null });
+}
+
 /** t/3558: tell the desktop main process the page now holds these files. Without it a later save is refused (safe). */
 export async function confirmFilesInUse(keys: readonly string[]): Promise<void> {
   try {

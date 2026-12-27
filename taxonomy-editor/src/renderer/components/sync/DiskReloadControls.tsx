@@ -4,7 +4,7 @@
 // t/3558 (t/3566): after a save refused because files changed on disk, "Reload and keep my edits", and what the reload
 // found. Design's words (t/3558#3). The names stay until the person saves or discards: no timer.
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import { useDiskReloadStore, type DiskNotice } from '../../hooks/useTaxonomyStore/slices/diskReload';
 
@@ -22,13 +22,9 @@ function noticeClass({ error, names }: DiskNotice): string {
 
 export function DiskReloadControls() {
   const saveError = useTaxonomyStore(s => s.saveError);
-  const unsaved = useTaxonomyStore(s => s.dirty.size > 0);
   const refusedText = useDiskReloadStore(s => s.refusedText);
   const notice = useDiskReloadStore(s => s.notice);
   const [reloading, setReloading] = useState(false);
-
-  // Saved or discarded: nothing left for the notice to be about.
-  useEffect(() => { if (!unsaved && notice) useDiskReloadStore.setState({ notice: null }); }, [unsaved, notice]);
 
   const onReload = async () => {
     setReloading(true);

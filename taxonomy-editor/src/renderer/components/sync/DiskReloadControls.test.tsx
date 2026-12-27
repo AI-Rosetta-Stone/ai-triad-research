@@ -19,7 +19,7 @@ vi.mock('../../hooks/useTaxonomyStore', () => {
 });
 
 const { DiskReloadControls } = await import('./DiskReloadControls');
-const { useDiskReloadStore } = await import('../../hooks/useTaxonomyStore/slices/diskReload');
+const { useDiskReloadStore, clearDiskNotice } = await import('../../hooks/useTaxonomyStore/slices/diskReload');
 
 const BUTTON = { name: 'Reload and keep my edits' };
 const refused = () => {
@@ -45,12 +45,12 @@ describe('DiskReloadControls (t/3558)', () => {
     expect(screen.queryByRole('button', BUTTON)).toBeNull();
   });
 
-  it('names what also changed on disk, until it is saved', async () => {
+  it('names what also changed on disk, until the store clears it (a save or a discard)', async () => {
     reload.mockResolvedValue({ ok: true, names: ['Idea A', 'Idea B'] });
     render(<DiskReloadControls />);
     await press();
     expect(screen.getByRole('status').textContent).toBe('⚠ Reloaded. These also changed on disk: Idea A, Idea B. Saving replaces those changes with yours.');
-    act(() => taxonomy.current!.setState({ dirty: new Set() }));
+    act(() => clearDiskNotice());
     expect(screen.queryByRole('status')).toBeNull();
   });
 

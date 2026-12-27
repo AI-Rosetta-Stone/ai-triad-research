@@ -60,7 +60,7 @@ import { assertCampKeys } from '../campKeySetup';
 import type { AggregatedCrux as LibAggregatedCrux, CruxSource } from '@lib/debate/types/synthesis';
 import { api } from '@bridge';
 import { saveFailureRecord, saveErrorText } from './saveFailure';
-import { confirmFilesInUse, noteSaveFailure, rememberConflicts, rememberEdges, reloadEdges, saveConflictRemembering, saveEdgesRemembering } from './diskReload'; // t/3558
+import { clearDiskNotice, confirmFilesInUse, noteSaveFailure, rememberConflicts, rememberEdges, reloadEdges, saveConflictRemembering, saveEdgesRemembering } from './diskReload'; // t/3558
 import { loadLineageCategoriesData } from '../../../data/lineageCategories';
 import { loadLineageInfoData } from '../../../data/lineageLookup';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
@@ -1358,7 +1358,7 @@ function applyFirstFileLoaded(set: SliceSet, get: SliceGet, key: string, firstFi
     embeddingCache: new Map(),
     embeddingDirty: true,
   });
-  markFilesAsBaseline([firstFile]);
+  markFilesAsBaseline([firstFile]); clearDiskNotice(); // t/3558: a load discards the edits
 }
 
 function startDeferredLoads(set: SliceSet): void {
@@ -1455,7 +1455,7 @@ async function persistSave(set: SliceSet, get: SliceGet, state: SaveState, dirty
   api.trackEvent('taxonomy_save', 'taxonomy', { files: promises.length });
   // t/3888: the saved snapshot is now what's on disk, so it becomes the gate's baseline.
   markFilesAsBaseline([...campKeysOf(state).map(k => campFile(state, k)), state.situations]); // t/4325: the saved nodes are the new baseline
-  set({ dirty: new Set(), orphanedTagNodeIds, ...baselineAfterSave(dirtyKeys, state), policyRegistry: mergePolicyCounts(get().policyRegistry, policyRecount.updates), policyRecountNotice: policyRecount.notice });
+  set({ dirty: new Set(), orphanedTagNodeIds, ...baselineAfterSave(dirtyKeys, state), policyRegistry: mergePolicyCounts(get().policyRegistry, policyRecount.updates), policyRecountNotice: policyRecount.notice }); clearDiskNotice(); // t/3558
   refreshEmbeddingsAfterSave(set, get, state, dirtyKeys);
 }
 

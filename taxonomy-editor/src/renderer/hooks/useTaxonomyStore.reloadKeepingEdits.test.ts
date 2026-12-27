@@ -62,6 +62,7 @@ vi.mock('../utils/errorMessages', () => ({ mapErrorToUserMessage: vi.fn((err: un
 vi.mock('../utils/syncApi', () => ({ getSyncStatus }));
 
 import { useTaxonomyStore } from './useTaxonomyStore';
+import { useDiskReloadStore } from './useTaxonomyStore/slices/diskReload';
 import { markFilesAsBaseline, __resetBaselineNodesForTests } from './useTaxonomyStore/slices/staleBranchHint';
 import { mergeNodes, conflictNote } from './useTaxonomyStore/slices/reloadKeepingEdits';
 import { EMPTY_HELD, __resetSupersededCacheForTests } from './useTaxonomyStore/superseded';
@@ -243,6 +244,24 @@ describe('store.reloadKeepingEdits', () => {
     mockApi.loadTaxonomyFilesForEdit.mockRejectedValue(new Error('offline'));
     await useTaxonomyStore.getState().reloadKeepingEdits();
     expect(mockApi.taxonomyFilesInUse).not.toHaveBeenCalled();
+  });
+
+  // t/3558: in Simple view the saved bar is not on screen, so the store itself must end the warning: after the reload,
+  // a save, then a new edit, the old "these also changed on disk" must not come back.
+  it('a successful save and a discarding load clear the warning with no bar on screen', async () => {
+    const stale = () => useDiskReloadStore.setState({ refusedText: 'Not saved', notice: { error: null, names: ['Idea A'] } });
+    mockApi.loadTaxonomyFilesForEdit.mockResolvedValue([povFile([node('acc-beliefs-001')]), { nodes: [] }, { nodes: [] }, { nodes: [] }]);
+    await useTaxonomyStore.getState().reloadKeepingEdits();
+    useTaxonomyStore.setState({ dirty: new Set(['accelerationist']) });
+    stale();
+    schema.safeParse.mockReturnValue({ success: true });
+    validateTaxonomy.mockReturnValue({ issues: [] });
+    await useTaxonomyStore.getState().save();
+    expect(useTaxonomyStore.getState().saveError).toBeNull();
+    expect(useDiskReloadStore.getState()).toMatchObject({ refusedText: null, notice: null });
+    stale();
+    await useTaxonomyStore.getState().loadAll(true);
+    expect(useDiskReloadStore.getState()).toMatchObject({ refusedText: null, notice: null });
   });
 
   it('a read failure changes nothing and returns a message', async () => {
