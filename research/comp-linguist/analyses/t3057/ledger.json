@@ -1,0 +1,288 @@
+{
+  "budget": 9.5,
+  "max_debates": 18,
+  "debates": [
+    {
+      "plan": "t3057",
+      "slug": "t3057a01",
+      "usd": 0.3454,
+      "calls": 185,
+      "in": 510703,
+      "out": 77650,
+      "secs": 773,
+      "rc": 0,
+      "at": "2026-12-23T22:01:20+00:00",
+      "build": {
+        "app_version": "0.13.6",
+        "generated_with_prompt_version": "cli-l2"
+      },
+      "status": "ok"
+    },
+    {
+      "plan": "t3057",
+      "slug": "t3057a02",
+      "usd": 0.6,
+      "calls": 117,
+      "in": 300645,
+      "out": 48243,
+      "secs": 1065,
+      "rc": 1,
+      "at": "2026-12-23T22:19:06+00:00",
+      "note": "no flight recorder; [usage] lines=117 ($0.2099); partial this attempt: total_ai_calls=115, total_input_tokens=139282, transcript turns=37",
+      "status": "failed"
+    },
+    {
+      "plan": "t3057",
+      "slug": "t3057a02",
+      "usd": 0.6,
+      "calls": 0,
+      "in": 0,
+      "out": 0,
+      "secs": 1504,
+      "rc": "timeout",
+      "at": "2026-12-23T22:44:28+00:00",
+      "note": "no flight recorder; [usage] lines=0 ($0); partial absent or stale: total_ai_calls=None, total_input_tokens=0, transcript turns=0",
+      "status": "failed"
+    },
+    {
+      "plan": "t3057",
+      "slug": "t3057a02",
+      "usd": 0.3453,
+      "calls": 182,
+      "in": 505497,
+      "out": 78128,
+      "secs": 584,
+      "rc": 0,
+      "at": "2026-12-23T23:53:08+00:00",
+      "build": {
+        "app_version": "0.13.6",
+        "generated_with_prompt_version": "cli-l2"
+      },
+      "status": "ok"
+    },
+    {
+      "plan": "t3057",
+      "slug": "t3057a03",
+      "usd": 0.334,
+      "calls": 189,
+      "in": 516419,
+      "out": 72506,
+      "secs": 571,
+      "rc": 0,
+      "at": "2026-12-24T00:02:49+00:00",
+      "build": {
+        "app_version": "0.13.6",
+        "generated_with_prompt_version": "cli-l2"
+      },
+      "status": "ok"
+    },
+    {
+      "plan": "t3057",
+      "slug": "t3057a04",
+      "usd": 0.3039,
+      "calls": 175,
+      "in": 438172,
+      "out": 69568,
+      "secs": 542,
+      "rc": 0,
+      "at": "2026-12-24T00:11:52+00:00",
+      "build": {
+        "app_version": "0.13.6",
+        "generated_with_prompt_version": "cli-l2"
+      },
+      "status": "ok"
+    },
+    {
+      "plan": "t3057",
+      "slug": "t3057a05",
+      "usd": 0.3729,
+      "calls": 198,
+      "in": 546834,
+      "out": 84157,
+      "secs": 600,
+      "rc": 0,
+      "at": "2026-12-24T00:21:52+00:00",
+      "build": {
+        "app_version": "0.13.6",
+        "generated_with_prompt_version": "cli-l2"
+      },
+      "status": "ok"
+    },
+    {
+      "plan": "t3057",
+      "slug": "t3057a06",
+      "usd": 0.3345,
+      "calls": 181,
+      "in": 491445,
+      "out": 75325,
+      "secs": 593,
+      "rc": 0,
+      "at": "2026-12-24T00:31:46+00:00",
+      "build": {
+        "app_version": "0.13.6",
+        "generated_with_prompt_version": "cli-l2"
+      },
+      "status": "ok"
+    },
+    {
+      "plan": "t3057",
+      "slug": "t3057a07",
+      "usd": 0.3123,
+      "calls": 179,
+      "in": 453835,
+      "out": 71007,
+      "secs": 824,
+      "rc": 0,
+      "at": "2026-12-24T00:45:31+00:00",
+      "build": {
+        "app_version": "0.13.6",
+        "generated_with_prompt_version": "cli-l2"
+      },
+      "status": "ok"
+    },
+    {
+      "plan": "t3057",
+      "slug": "t3057a08",
+      "usd": 0.3591,
+      "calls": 187,
+      "in": 522919,
+      "out": 81631,
+      "secs": 669,
+      "rc": 0,
+      "at": "2026-12-24T00:56:40+00:00",
+      "build": {
+        "app_version": "0.13.6",
+        "generated_with_prompt_version": "cli-l2"
+      },
+      "status": "ok"
+    },
+    {
+      "plan": "t3057",
+      "slug": "t3057a09",
+      "usd": 0.3348,
+      "calls": 183,
+      "in": 489144,
+      "out": 75886,
+      "secs": 580,
+      "rc": 0,
+      "at": "2026-12-24T01:06:20+00:00",
+      "build": {
+        "app_version": "0.13.6",
+        "generated_with_prompt_version": "cli-l2"
+      },
+      "status": "ok"
+    },
+    {
+      "plan": "t3057",
+      "slug": "t3057a10",
+      "usd": 0.323,
+      "calls": 177,
+      "in": 479371,
+      "out": 72373,
+      "secs": 569,
+      "rc": 0,
+      "at": "2026-12-24T01:15:49+00:00",
+      "build": {
+        "app_version": "0.13.6",
+        "generated_with_prompt_version": "cli-l2"
+      },
+      "status": "ok"
+    },
+    {
+      "plan": "t3057",
+      "slug": "t3057a11",
+      "usd": 0.3434,
+      "calls": 186,
+      "in": 509305,
+      "out": 76879,
+      "secs": 575,
+      "rc": 0,
+      "at": "2026-12-24T01:25:24+00:00",
+      "build": {
+        "app_version": "0.13.6",
+        "generated_with_prompt_version": "cli-l2"
+      },
+      "status": "ok"
+    },
+    {
+      "plan": "t3057",
+      "slug": "t3057a12",
+      "usd": 0.3249,
+      "calls": 175,
+      "in": 468210,
+      "out": 74337,
+      "secs": 691,
+      "rc": 0,
+      "at": "2026-12-24T01:37:03+00:00",
+      "build": {
+        "app_version": "0.13.6",
+        "generated_with_prompt_version": "cli-l2"
+      },
+      "status": "ok"
+    },
+    {
+      "plan": "t3057",
+      "slug": "t3057a13",
+      "usd": 0.3317,
+      "calls": 182,
+      "in": 484088,
+      "out": 75143,
+      "secs": 559,
+      "rc": 0,
+      "at": "2026-12-24T01:46:22+00:00",
+      "build": {
+        "app_version": "0.13.6",
+        "generated_with_prompt_version": "cli-l2"
+      },
+      "status": "ok"
+    },
+    {
+      "plan": "t3057",
+      "slug": "t3057a14",
+      "usd": 0.3345,
+      "calls": 184,
+      "in": 492416,
+      "out": 75335,
+      "secs": 548,
+      "rc": 0,
+      "at": "2026-12-24T01:55:30+00:00",
+      "build": {
+        "app_version": "0.13.6",
+        "generated_with_prompt_version": "cli-l2"
+      },
+      "status": "ok"
+    },
+    {
+      "plan": "t3057",
+      "slug": "t3057a15",
+      "usd": 0.3451,
+      "calls": 184,
+      "in": 514369,
+      "out": 76988,
+      "secs": 563,
+      "rc": 0,
+      "at": "2026-12-24T02:04:53+00:00",
+      "build": {
+        "app_version": "0.13.6",
+        "generated_with_prompt_version": "cli-l2"
+      },
+      "status": "ok"
+    },
+    {
+      "plan": "t3057",
+      "slug": "t3057a16",
+      "usd": 0.3333,
+      "calls": 190,
+      "in": 492977,
+      "out": 74874,
+      "secs": 563,
+      "rc": 0,
+      "at": "2026-12-24T02:14:16+00:00",
+      "build": {
+        "app_version": "0.13.6",
+        "generated_with_prompt_version": "cli-l2"
+      },
+      "status": "ok"
+    }
+  ]
+}

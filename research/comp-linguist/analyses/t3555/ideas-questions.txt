@@ -1,0 +1,11 @@
+You are judging one new idea proposed for a taxonomy of positions held in AI policy debates. Positions are meant to be
+general: they are used in many debates. Below are the new idea, the existing idea it links to, and the three existing
+ideas closest to it in wording.
+
+Question (a), key q1: does one of those existing ideas (linked or closest) already say it? "yes" if adding it would
+add nothing a reader of that idea does not already have.
+Question (b), key q2: could it be argued for or against in another debate on the same broad subject, or is it a
+one-off detail? Answer "yes" if it could be argued in another debate, "no" if it is a one-off detail.
+
+Answer each "yes", "no" or "cannot tell". Reply with JSON only:
+{"q1": "...", "q1_reason": "one sentence", "q2": "...", "q2_reason": "one sentence"}
