@@ -35,12 +35,17 @@ Take the FIRST line that fits:
 1. The debate refuted the node's central claim.
    -> change_kind "retire".
 2. A specific part of the node was attacked and you could not defend it, or you conceded it.
-   -> change_kind "more_specific": remove only that part.
-3. The node holds only under a condition the debate exposed.
-   -> change_kind "add_condition".
-4. The node held on a subject its text does not cover, or its text names one particular
-   case and you defended the wider principle.
-   -> change_kind "more_general": widen the text. Keep everything it already covers.
+   -> change_kind "more_specific": remove only that part. The proposed text must no longer contain it.
+3. A claim listed in this node's DEBATE RECORD used the node on a subject its text does not
+   mention, and that claim was not defeated (you did not concede it, and it ended at 0.5 or
+   higher). Or the node's text names one particular case and you defended the wider principle.
+   -> change_kind "more_general": widen the text to take in that subject, naming the general
+      kind of subject, not this debate's. Keep everything it already covers.
+      Using a node on a subject its text already covers does not count.
+4. A claim showed that the node FAILS without a condition: an attack you could not answer, or
+   your own concession.
+   -> change_kind "add_condition". An idea, safeguard or example you argued for is not a
+      condition. The condition must pass THE TEST: state the general circumstance.
 5. The wording is unclear, and none of the above fits.
    -> change_kind "reword": nothing removed, nothing added.
 6. Anything else, including "the node was used and held as written" and "the debate did not
@@ -53,11 +58,14 @@ If yes, and it is worth keeping:
    -> change_kind "new_item": a new node, with an ASSUMES edge to this one.
    This is in addition to your answer to question 1. It never changes this node's text.
 
+EVERY EDIT CHANGES THE TEXT. If your proposed_description would be the same as the current one, leave the edit out.
+
 THE TEST sorts what goes where. For each thing you want to write, ask: would it still be
 right in a debate on a completely different subject?
 - Yes: it may go into the node's text (question 1).
 - No: it belongs in a new node (question 2), or nowhere.
 An edited node must not name this debate's subject.
+This applies to every word you add, including a condition or an exception.
 
 SCOPE RULE
 An edit keeps every "Encompasses" entry unless a claim in this debate defeated that entry.
