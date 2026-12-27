@@ -56,6 +56,15 @@ if (!debatesFile || !outDir || !(cap > 0)) throw new Error('need --debates <file
 
 const dataRoot = resolveDataRoot(repoRoot);
 const readJson = (file: string): any => JSON.parse(fs.readFileSync(file, 'utf-8'));
+/** The saved reply, or undefined when there is none. One read, so nothing can change between a check and a use. */
+const readSaved = (file: string): any => {
+  try {
+    return readJson(file);
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+    throw e;
+  }
+};
 const camps = BUILTIN_AI_CONTEXT;
 const nodesByPov = new Map<string, any[]>(
   camps.camps.map(c => [c.key, readJson(path.join(dataRoot, 'taxonomy', 'Origin', c.taxonomyFile)).nodes]),
@@ -152,8 +161,8 @@ for (const pick of readJson(debatesFile).debates) {
       const priors: any[] = [];
       for (const pover of povers) {
         const file = path.join(outDir, `${pick.debate_id.slice(0, 8)}-${arm}-${run}-${pover}.json`);
-        if (fs.existsSync(file)) {
-          const saved = readJson(file);
+        const saved = readSaved(file);
+        if (saved) {
           spent += saved.cost_usd;
           priors.push(priorOf(pover, saved.reply));
           skipped++;
@@ -174,7 +183,7 @@ for (const pick of readJson(debatesFile).debates) {
         if (!usage?.inputTokens) console.warn('WARN no usage reported; counting the most this call could cost');
         const cost = usage?.inputTokens ? price(usage.inputTokens, usage.outputTokens) : worst;
         spent += cost;
-        fs.writeFileSync(file, JSON.stringify({ debate_id: pick.debate_id, group: pick.group, arm, run, pover, model: MODEL, at: new Date().toISOString(), node_ids: nodeIds, usage, cost_usd: cost, prompt, reply }, null, 1));
+        fs.writeFileSync(file, JSON.stringify({ debate_id: pick.debate_id, group: pick.group, arm, run, pover, model: MODEL, at: new Date().toISOString(), node_ids: nodeIds, usage, cost_usd: cost, prompt, reply }, null, 1), { flag: 'wx' });
         priors.push(priorOf(pover, reply));
         console.log(`${path.basename(file)} $${cost.toFixed(4)} total $${spent.toFixed(3)}`);
       }

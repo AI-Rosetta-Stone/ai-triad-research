@@ -33,6 +33,15 @@ const MAX_OUTPUT_TOKENS = Number(flag('--max-out') ?? 32_768);
 if (!callsDir || !(cap > 0)) throw new Error('need --calls <dir> --cap <usd>');
 
 const readJson = (file: string): any => JSON.parse(fs.readFileSync(file, 'utf-8'));
+/** The saved reply, or undefined when there is none. One read, so nothing can change between a check and a use. */
+const readSaved = (file: string): any => {
+  try {
+    return readJson(file);
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+    throw e;
+  }
+};
 const sheet = new Map<string, any>(readJson(path.join(callsDir, 'counts', 'sheet.json')).map((e: any) => [e.id, e]));
 const order: string[] = readJson(path.join(callsDir, 'counts', 'third.json'));
 
@@ -72,8 +81,8 @@ let done = 0;
 console.log(`main run spent $${mainRun.toFixed(3)} of $${cap}; ${order.length} edits for the third reader`);
 for (const id of order) {
   const file = path.join(out, `${id}.json`);
-  if (fs.existsSync(file)) {
-    const saved = readJson(file);
+  const saved = readSaved(file);
+  if (saved) {
     spent += saved.cost_usd; reader += saved.cost_usd; done++;
     continue;
   }
@@ -89,7 +98,7 @@ for (const id of order) {
   if (!usage?.inputTokens) console.warn('WARN no usage reported; counting the most this call could cost');
   const cost = usage?.inputTokens ? price(usage.inputTokens, usage.outputTokens) : worst;
   spent += cost; reader += cost; done++;
-  fs.writeFileSync(file, JSON.stringify({ id, model: MODEL, at: new Date().toISOString(), usage, cost_usd: cost, reply }, null, 1));
+  fs.writeFileSync(file, JSON.stringify({ id, model: MODEL, at: new Date().toISOString(), usage, cost_usd: cost, reply }, null, 1), { flag: 'wx' });
   console.log(`${id} $${cost.toFixed(4)} total $${spent.toFixed(3)}`);
   // t/3555#12: after ten calls, compare the real cost with what the sample needs.
   if (done === 10) console.log(`after 10: mean $${(reader / done).toFixed(4)}, whole sample about $${(mainRun + reader / done * order.length).toFixed(2)} of $${cap}`);
