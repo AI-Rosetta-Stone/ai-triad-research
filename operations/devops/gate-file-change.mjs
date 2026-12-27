@@ -72,6 +72,11 @@ export const GATE_SCRIPTS = [
   // sweep and its wrapper need the same second reader as the merge gates.
   'operations/devops/sweep-landed-worktrees.sh',
   'operations/devops/run-worktree-sweep.mjs',
+  // t/3549: decides which worktrees the sweep must not remove.
+  'operations/devops/worktree-keep.mjs',
+  'operations/devops/sweep-idle-worktrees.mjs', // holds the keep-list reader worktree-keep.mjs uses
+  'operations/devops/worktree-owner-core.mjs', // loaded by sweep-idle-worktrees.mjs
+  'operations/devops/worktree-keep.json', // the keep list: dropping a line lets the unattended sweeps delete that worktree
 ];
 
 // Every operations/devops script that a required-check workflow runs or loads (ci.yml,

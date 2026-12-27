@@ -62,7 +62,7 @@ fi
 git fetch --quiet origin 2>/dev/null
 
 # t/3549: the worktrees their owners asked to keep, one "path<TAB>why" line each, in git's own path form. No list = no removals.
-if ! KEPT=$(node "$HERE/worktree-keep.mjs"); then
+if ! KEPT=$(node "$HERE/worktree-keep.mjs") || [ "$(printf '%s\n' "$KEPT" | tail -n 1)" != "keep-list-read" ]; then
   echo "sweep-landed-worktrees: WARN the keep list could not be read (see the line above); nothing is removed (t/3549)" >&2
   exit 0
 fi
