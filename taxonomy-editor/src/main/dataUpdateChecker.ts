@@ -9,8 +9,8 @@
 import { execFile } from 'child_process';
 import { resolveDataPath } from './fileIO.js';
 import { runPackGit, type GitRun } from '../../../lib/topic/packGit.js';
-import { findUpdateBlockers, blockedMessage, type DataGit } from './dataUpdatePrecheck.js';
-import { planVectors, setAsideVectors, putBackVectors, writeVectors, type Embed, type VectorPlan } from './dataUpdateVectors.js';
+import { findUpdateBlockers, blockedMessage, folderChanges, rebaseInProgress, type DataGit } from './dataUpdatePrecheck.js';
+import { planVectors, setAsideVectors, putBackVectors, writeVectors, localCopyPath, type Embed, type VectorPlan } from './dataUpdateVectors.js';
 import { isChosenFolder } from './topicList.js';
 import fs from 'fs';
 import path from 'path';
@@ -190,22 +190,61 @@ async function autostashConflict(dataRoot: string, stderr: string): Promise<stri
   return `Update downloaded, but your local edits conflict with it.${files} Your edits are saved in the git stash (stash@{0}, see \`git stash list\`). Resolve the conflicts before reloading.`;
 }
 
-/** Rebases onto the checked commit. With a plan, embeddings.json is set aside first and written once afterwards. */
-async function rebaseOnto(dataRoot: string, git: DataGit, upstream: string, plan: VectorPlan | null): Promise<PullResult> {
-  let run: { stdout: string; stderr: string };
+/**
+ * A rebase that failed or was stopped: end it, so git puts the set-aside changes back, then put the vectors back.
+ * Returns what to tell the person when the folder could not be restored.
+ */
+async function undoRebase(dataRoot: string, git: DataGit, plan: VectorPlan | null): Promise<string | null> {
+  let stuck: string | null = null;
+  try {
+    if (await rebaseInProgress(git, dataRoot)) await runGitWithStderr(['rebase', '--abort'], dataRoot, UPDATE_TIMEOUT_MS);
+  } catch (err) {
+    getGlobalRecorder()?.record({ type: 'system.error', component: 'data-update-checker', level: 'error', message: 'data update: could not end the half-done rebase', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
+    stuck = `The update stopped partway and could not be undone. In ${dataRoot}, run \`git rebase --abort\`.`;
+  }
+  if (plan) putBackVectors(dataRoot, plan);
+  return stuck;
+}
+
+/** Runs the rebase. With a plan, embeddings.json is set aside first. A failure leaves the folder as it was. */
+async function rebase(dataRoot: string, git: DataGit, upstream: string, plan: VectorPlan | null): Promise<{ stdout: string; stderr: string }> {
   try {
     if (plan) await setAsideVectors(git, dataRoot, plan);
-    run = await runGitWithStderr(['rebase', '--autostash', upstream], dataRoot, UPDATE_TIMEOUT_MS);
+    return await runGitWithStderr(['rebase', '--autostash', upstream], dataRoot, UPDATE_TIMEOUT_MS);
   } catch (err) {
     getGlobalRecorder()?.record({ type: 'system.error', component: 'data-update-checker', level: 'warn', message: 'data update failed during the rebase', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
-    if (plan) putBackVectors(dataRoot, plan);
+    const stuck = await undoRebase(dataRoot, git, plan);
+    if (stuck) throw new Error(`${stuck} (${(err as Error).message})`, { cause: err });
     throw err;
   }
-  // Second guard (t/682): never report success, and so never reload, over conflict markers.
-  const staleNodeIds = plan ? await writeVectors(git, dataRoot, upstream, plan) : [];
+}
+
+/** Writes the rebuilt vectors. The new data is already in, so a failure here is a warning, not a failed update. */
+async function finishVectors(dataRoot: string, git: DataGit, upstream: string, plan: VectorPlan): Promise<{ staleNodeIds: string[]; warning?: string }> {
+  try {
+    return { staleNodeIds: await writeVectors(git, dataRoot, upstream, plan) };
+  } catch (err) {
+    getGlobalRecorder()?.record({ type: 'system.error', component: 'data-update-checker', level: 'warn', message: 'data update applied, but the vectors could not be written', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
+    console.warn(`[DataUpdateChecker] WARN update applied, vectors not written: ${String(err)}`);
+    const staleNodeIds = plan.ideas.map((i) => i.id);
+    const copy = await localCopyPath(git, dataRoot);
+    return { staleNodeIds, warning: `The update was applied, but search may be out of date for: ${staleNodeIds.join(', ') || plan.file}. Your previous copy is at ${copy}.` };
+  }
+}
+
+/** Rebases onto the checked commit, then reports conflicts (t/682) and writes the rebuilt vectors. */
+async function rebaseOnto(dataRoot: string, git: DataGit, upstream: string, plan: VectorPlan | null): Promise<PullResult> {
+  const run = await rebase(dataRoot, git, upstream, plan);
+  // Second guard (t/682): never report success, and so never reload, over conflict markers. Looked for first.
   const conflicted = await autostashConflict(dataRoot, run.stderr);
-  if (conflicted) return { success: false, message: conflicted };
-  return { success: true, message: run.stdout || 'Up to date', ...(staleNodeIds.length > 0 ? { staleNodeIds } : {}) };
+  const { staleNodeIds, warning } = plan ? await finishVectors(dataRoot, git, upstream, plan) : { staleNodeIds: [], warning: undefined };
+  if (conflicted) return { success: false, message: [conflicted, warning].filter(Boolean).join(' ') };
+  return {
+    success: true,
+    message: warning ?? (run.stdout || 'Up to date'),
+    ...(warning ? { warning } : {}),
+    ...(staleNodeIds.length > 0 ? { staleNodeIds } : {}),
+  };
 }
 
 /**
@@ -227,7 +266,12 @@ async function applyUpdate(dataRoot: string): Promise<PullResult> {
   await runGitWithStderr(['fetch', '--quiet', 'origin', 'main'], dataRoot, UPDATE_TIMEOUT_MS);
   const upstream = await runGit(['rev-parse', 'origin/main'], dataRoot);
   const git: DataGit = (args) => runGitExit(args, dataRoot);
+  // A rebase already stopped here is the person's own: starting ours would fail, and undoing it would drop theirs.
+  if (await rebaseInProgress(git, dataRoot)) {
+    return { success: false, message: `Nothing in your data folder was changed. A rebase is already in progress in ${dataRoot}; finish or abort it, then update again.` };
+  }
   const computed = computedFile(dataRoot);
+  const checked = await folderChanges(git);
   const blockers = await findUpdateBlockers(git, upstream, computed);
   const blocked = blockedMessage(blockers);
   if (blocked) {
@@ -236,12 +280,19 @@ async function applyUpdate(dataRoot: string): Promise<PullResult> {
     return { success: false, message: blocked };
   }
   const plan = blockers.rebuild && computed ? await planVectors(git, dataRoot, computed, upstream, blockers.resultTree, embed) : null;
+  // The model takes seconds; anything saved meanwhile was not checked.
+  if (await folderChanges(git) !== checked) {
+    console.warn('[DataUpdateChecker] WARN update not applied: the data folder changed while it was being prepared (t/3595)');
+    return { success: false, message: 'Nothing in your data folder was changed. A file was saved while the update was being prepared. Try again.' };
+  }
   return rebaseOnto(dataRoot, git, upstream, plan);
 }
 
 export interface PullResult {
   success: boolean;
   message: string;
+  /** Set when the update was applied but something after it failed; the screen shows it. */
+  warning?: string;
   /** Ideas whose vectors are out of date after the update (t/3595). */
   staleNodeIds?: string[];
 }

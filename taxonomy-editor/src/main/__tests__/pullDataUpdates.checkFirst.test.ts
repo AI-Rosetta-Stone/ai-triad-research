@@ -176,6 +176,31 @@ describe('check first (t/3595)', () => {
     expect(await update()).toEqual(refused('notes.local'));
   });
 
+  const rebasing = () => ['rebase-merge', 'rebase-apply'].some((d) => fs.existsSync(path.join(hoisted.dataRoot, '.git', d)));
+
+  it('ends a rebase that stops partway, leaving the same commit and files', async () => {
+    write(hoisted.dataRoot, CAMP, camp({ ...BASE_IDEAS, 'acc-1': 'mine' }));
+    commit(hoisted.dataRoot, 'local');
+    write(hoisted.dataRoot, 'summaries/doc.json', '{"s":2}\n');
+    publish({ [CAMP]: camp({ ...BASE_IDEAS, 'acc-1': 'theirs' }) });
+    hoisted.skipCheck = true;
+    const before = folderState();
+    expect((await pullDataUpdates()).success).toBe(false);
+    expect(rebasing()).toBe(false);
+    expect(folderState()).toBe(before);
+  });
+
+  it('leaves a rebase the person already has in progress alone', async () => {
+    write(hoisted.dataRoot, CAMP, camp({ ...BASE_IDEAS, 'acc-1': 'mine' }));
+    commit(hoisted.dataRoot, 'local');
+    publish({ [CAMP]: camp({ ...BASE_IDEAS, 'acc-1': 'theirs' }) });
+    git(hoisted.dataRoot, 'fetch', '-q', 'origin');
+    expect(() => git(hoisted.dataRoot, 'rebase', 'origin/main')).toThrow();
+    const result = await pullDataUpdates();
+    expect(result.message).toContain('already in progress');
+    expect(rebasing()).toBe(true);
+  });
+
   it('keeps the after-the-fact check: a clash that got past the first one is never reported as success', async () => {
     write(hoisted.dataRoot, CAMP, camp({ ...BASE_IDEAS, 'acc-1': 'mine' }));
     publish({ [CAMP]: camp({ ...BASE_IDEAS, 'acc-1': 'theirs' }) });
@@ -253,7 +278,11 @@ describe('embeddings.json changed on both sides (t/3595)', () => {
   it('leaves readable files when it stops between the update and the write', async () => {
     hoisted.failWrite = true;
     const result = await pullDataUpdates();
-    expect(result.success).toBe(false);
+    expect(result.success).toBe(true);
+    expect(result.warning).toContain('The update was applied');
+    expect(result.warning).toContain('acc-1, acc-3');
+    expect(result.warning).toContain('aitriad-embeddings.local.json');
+    expect(result.staleNodeIds).toEqual(['acc-1', 'acc-3']);
     expect(read(VECTORS)).toBe(PUBLISHED);
     expect(read(CAMP)).toContain(EDITED);
     expect(read('.git/aitriad-embeddings.local.json')).toBe(LOCAL);
@@ -265,6 +294,19 @@ describe('embeddings.json changed on both sides (t/3595)', () => {
     const before = folderState();
     expect((await pullDataUpdates()).success).toBe(false);
     expect(folderState()).toBe(before);
+  });
+
+  it('stops when a file is saved while the vectors are being calculated', async () => {
+    let savedState = '';
+    hoisted.embed = async (items) => {
+      write(hoisted.dataRoot, CAMP, camp({ 'acc-1': 'saved meanwhile', 'acc-2': 'second', 'acc-3': 'brand new' }));
+      savedState = folderState();
+      return fakeModel(items);
+    };
+    const result = await pullDataUpdates();
+    expect(result.success).toBe(false);
+    expect(result.message).toContain('saved while the update was being prepared');
+    expect(folderState()).toBe(savedState);
   });
 
   it('changes nothing, this file included, when another file clashes', async () => {

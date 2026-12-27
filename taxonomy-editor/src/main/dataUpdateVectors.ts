@@ -95,12 +95,16 @@ export async function planVectors(
   return { file, local, ideas, vectors, exclusions };
 }
 
+export const localCopyPath = async (git: DataGit, dataRoot: string): Promise<string> =>
+  path.resolve(dataRoot, (await ok(git, ['rev-parse', '--git-path', BACKUP_NAME])).trim());
+
 /** Keeps this computer's copy under .git and puts the committed one back, so the update has nothing to merge. */
 export async function setAsideVectors(git: DataGit, dataRoot: string, plan: VectorPlan): Promise<void> {
-  const backup = path.resolve(dataRoot, (await ok(git, ['rev-parse', '--git-path', BACKUP_NAME])).trim());
-  plan.local = fs.readFileSync(path.join(dataRoot, plan.file)); // a save may have landed while the model ran
+  const backup = await localCopyPath(git, dataRoot);
   fs.writeFileSync(backup, plan.local);
   console.warn(`[DataUpdateChecker] WARN ${plan.file} changed here and in the update; this computer's copy is kept at ${backup} (t/3595)`);
+  // Logged before the rebase, so a stop before the write still says which ideas are affected.
+  if (plan.ideas.length > 0) console.warn(`[DataUpdateChecker] WARN vectors to be rewritten after the update: ${plan.ideas.map((i) => i.id).join(', ')}`);
   await ok(git, ['restore', '--source=HEAD', '--staged', '--worktree', '--', plan.file]);
 }
 

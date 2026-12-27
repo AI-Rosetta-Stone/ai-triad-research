@@ -7,6 +7,8 @@
  * objects: no file, no index, no branch and no stash entry changes.
  */
 
+import fs from 'fs';
+import path from 'path';
 import { ActionableError } from '../../../lib/debate/errors.js';
 import type { GitRun } from '../../../lib/topic/packGit.js';
 
@@ -94,6 +96,24 @@ async function findInTheWay(git: DataGit, upstream: string): Promise<string[]> {
   // --others without --exclude-standard includes ignored files, which a checkout would overwrite silently.
   const local = new Set(names(await ok(git, ['ls-files', '--others', '-z'])));
   return added.filter((file) => local.has(file));
+}
+
+/**
+ * The commit and the uncommitted changes as they are now. Equal strings = nothing tracked has changed; a save
+ * made while the update was being prepared shows up here.
+ */
+export async function folderChanges(git: DataGit): Promise<string> {
+  const head = (await ok(git, ['rev-parse', 'HEAD'])).trim();
+  const changes = (await ok(git, [...IDENTITY, 'stash', 'create'])).trim();
+  return `${head} ${changes ? (await ok(git, ['rev-parse', `${changes}^{tree}`])).trim() : ''}`;
+}
+
+/** True while a rebase is stopped partway. */
+export async function rebaseInProgress(git: DataGit, dataRoot: string): Promise<boolean> {
+  for (const name of ['rebase-merge', 'rebase-apply']) {
+    if (fs.existsSync(path.resolve(dataRoot, (await ok(git, ['rev-parse', '--git-path', name])).trim()))) return true;
+  }
+  return false;
 }
 
 /**
