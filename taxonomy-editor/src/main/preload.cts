@@ -25,6 +25,7 @@ import type { RecountPolicyMembersResult } from '../../../lib/policy/registryRec
 import type { RefreshResult } from '../../../lib/electron-shared/modelDiscovery.js';
 import type { OpenTopicAnswer } from './openTopicTypes.js';
 import type { TopicPersonasAnswer } from './topicPersonasTypes.js';
+import type { AcceptRequest, ReviewRead, ReviewRunSummary, ReviewWriteResult } from './reflectionReviewTypes.js';
 import type { SourceMarksAnswer } from './sourceMarksTypes.js';
 import type { SourceReference, SourceCardMeta } from '../../../lib/sourceIndex/types.js';
 
@@ -292,6 +293,18 @@ function buildElectronApi() {
 
   getFileDiff: (filePath: string): Promise<string> =>
     ipcRenderer.invoke('get-file-diff', filePath),
+
+  // t/3564: the past-edit review (desktop only).
+  listReflectionReviews: (): Promise<ReviewRunSummary[]> =>
+    ipcRenderer.invoke('list-reflection-reviews'),
+  readReflectionReview: (runId: string): Promise<ReviewRead> =>
+    ipcRenderer.invoke('read-reflection-review', runId),
+  decideReflectionReview: (runId: string, nodeId: string, state: 'kept' | 'skipped'): Promise<ReviewWriteResult> =>
+    ipcRenderer.invoke('decide-reflection-review', runId, nodeId, state),
+  acceptReflectionReview: (runId: string, nodeId: string, request: AcceptRequest): Promise<ReviewWriteResult> =>
+    ipcRenderer.invoke('accept-reflection-review', runId, nodeId, request),
+  undoReflectionReview: (runId: string, nodeId: string): Promise<ReviewWriteResult> =>
+    ipcRenderer.invoke('undo-reflection-review', runId, nodeId),
 
   // t/3047: the open pack's public manifest and page-copy slots.
   getOpenTopic: (): Promise<OpenTopicAnswer> =>
