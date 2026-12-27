@@ -135,6 +135,12 @@ describe('runReview', () => {
     expect((readRun().items[0] as ReviewedItem).checks.map(c => c.check)).toEqual(['three_line_form', 'new_idea_near_copy']);
   });
 
+  it('accepts a proposal with more than five entries', async () => {
+    replies = [reply({ description: OLD.replace('alpha, beta', 'alpha, beta, gamma, delta, epsilon, zeta, eta') })];
+    await runReview(request({ ids: ['i-1'] }), deps());
+    expect((readRun().items[0] as ReviewedItem).checks.map(c => c.check)).not.toContain('three_line_form');
+  });
+
   it('refuses to redo an idea with a decision, and leaves the decisions file alone', async () => {
     await runReview(request(), deps());
     const decisions = path.join(path.dirname(reviewFile()), decisionsFileName('r1'));

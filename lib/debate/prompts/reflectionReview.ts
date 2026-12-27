@@ -1,10 +1,10 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-// t/3563: the past-edit review prompt. The wording is Comp-Linguist's (research/comp-linguist/analyses/t3557/review-prompt.md, draft v1);
+// t/3563: the past-edit review prompt. The wording is Comp-Linguist's (research/comp-linguist/analyses/t3557/review-prompt.md, draft v2);
 // the one addition is the sentence about the "measured" line, which that file asks the build to supply (t/3553).
 
-export const REFLECTION_REVIEW_PROMPT_VERSION = 'reflection-review-v1';
+export const REFLECTION_REVIEW_PROMPT_VERSION = 'reflection-review-v2';
 
 /** @param itemBlock The idea's saved wordings, oldest first, as `reviewItemBlock` renders them. */
 export function reflectionReviewPrompt(itemBlock: string): string {
@@ -45,7 +45,7 @@ Rules for a proposed text:
 - The text must not name the subject of any one debate.
 - Keep the item's form exactly:
   Line 1: "A [Belief|Desire|Intention] within [camp] discourse that [ONE concept]."
-  Line 2: "Encompasses: [3 to 5 entries, comma-separated]."
+  Line 2: "Encompasses: [entries, comma-separated]." Aim for 3 to 5. Use more if that is what it takes to keep every entry that should stay. Never drop an entry to meet a count.
   Line 3: "Excludes: [2 to 3 neighbouring concepts]."
   Use the category the item has now.
 - If a rewrite's content is a real position about one subject, do not throw it away: list it under "new_items" as a separate item that applies this one. Give it the same three-line form.
