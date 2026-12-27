@@ -136,6 +136,35 @@ describe('stopping after each write, then reopening', () => {
     expect(w.writes).toEqual(['r1.decisions.json']);
   });
 
+  it.each([
+    ['the text changed again', NEW, []],
+    ['only a second new idea', OLD, [{ index: 1, label: 'Second', description: 'Another one.' }]],
+  ])('does not take an idea kept from an earlier Accept as proof of a save: %s', (_name, final, more) => {
+    const w = world();
+    const items = (w.disk['r1.json'] as ReviewRunFile).items as unknown as Array<{ new_ideas: unknown[] }>;
+    items[0]!.new_ideas.push({ label: 'Second', description: 'Another one.', from_wording: null });
+    w.store.accept('r1', ID, request());
+    w.store.undo('r1', ID);
+    w.stopAfter(1);
+    expect(() => w.store.accept('r1', ID, { final, newIdeas: [{ index: 0, ...SPLIT }, ...more], editedByPerson: true })).toThrow('stopped');
+    w.resume();
+    expect(w.store.read('r1').recovery[ID]).toBe('nothing_saved');
+    expect(w.decision()!.state).toBe('accepting');
+    expect(w.nodes()[0]).toMatchObject(OLD);
+  });
+
+  it('counts a stopped Accept and an undone idea as undecided in the list', () => {
+    const w = world();
+    w.stopAfter(1);
+    expect(() => w.store.accept('r1', ID, request())).toThrow('stopped');
+    w.resume();
+    expect(w.store.list()[0]!.undecided).toBe(1);
+    w.store.accept('r1', ID, request());
+    expect(w.store.list()[0]!.undecided).toBe(0);
+    w.store.undo('r1', ID);
+    expect(w.store.list()[0]!.undecided).toBe(1);
+  });
+
   it.each([1, 2])('after write %i of an Undo: undone, or still accepted', (after) => {
     const w = world();
     w.store.accept('r1', ID, request());

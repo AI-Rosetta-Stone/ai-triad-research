@@ -146,10 +146,11 @@ export function createReflectionReviewStore(deps: ReflectionReviewDeps) {
       if (node && sameText(textOf(node), final)) { setDecision(file, nodeId, { ...decision, state: 'accepted' }); return 'nothing_saved'; }
       return 'matches_neither';
     }
-    const ours = (decision.new_ideas ?? []).filter((idea) => nodes.some((n) => n.id === idea.id && carriesRun(n, run.run_id)));
+    const onDisk = (decision.new_ideas ?? []).filter((idea) => nodes.some((n) => n.id === idea.id && carriesRun(n, run.run_id)));
+    const proof = onDisk.some((idea) => decision.adding?.includes(idea.id)); // ideas kept from an earlier Accept prove nothing
     const textSaved = !!node && !sameText(final, previous) && sameText(textOf(node), final);
-    if (ours.length > 0 || textSaved) {
-      addLinks(run, nodeId, ours.map((idea) => idea.id));
+    if (proof || textSaved) {
+      addLinks(run, nodeId, onDisk.map((idea) => idea.id));
       setDecision(file, nodeId, { ...decision, state: 'accepted' });
       return 'finished';
     }
@@ -195,7 +196,9 @@ export function createReflectionReviewStore(deps: ReflectionReviewDeps) {
           const run = readRun(runId);
           const { decisions } = readDecisions(runId);
           const failed = run.items.filter((i) => i.status === 'failed').length;
-          const undecided = run.items.filter((i) => i.status === 'done' && !decisions[i.node_id]).length;
+          // A stopped Accept shows as undecided, and an undone idea can be accepted again.
+          const open = (state: ReviewDecision['state'] | undefined): boolean => state === undefined || state === 'accepting' || state === 'undone';
+          const undecided = run.items.filter((i) => i.status === 'done' && open(decisions[i.node_id]?.state)).length;
           return { runId, createdAt: run.created_at, updatedAt: run.updated_at, model: run.model, items: run.items.length, failed, undecided };
         } catch (err) {
           getGlobalRecorder()?.record({
@@ -273,7 +276,7 @@ export function createReflectionReviewStore(deps: ReflectionReviewDeps) {
     if (badId) return refused(`A new idea can't be numbered: ${badId}`);
 
     const intent: ReviewDecision = {
-      state: 'accepting', at: stampNow(), final, previous: textOf(node), new_ideas: [...kept, ...newIdeas], edited_by_person: request.editedByPerson,
+      state: 'accepting', at: stampNow(), final, previous: textOf(node), new_ideas: [...kept, ...newIdeas], adding: newIdeas.map((i) => i.id), edited_by_person: request.editedByPerson,
     };
     setDecision(decisions, nodeId, intent);
 
