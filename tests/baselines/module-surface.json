@@ -5243,7 +5243,7 @@
     "Show-TaxonomyEditor": {
       "syntax": [
         "Show-TaxonomyEditor [-Port <int>] [-DataPath <string>] [-NoBrowser] [-Pull] [-Detach] [<CommonParameters>]",
-        "Show-TaxonomyEditor [-Port <int>] [-NoBrowser] [-Dev] [<CommonParameters>]",
+        "Show-TaxonomyEditor [-Port <int>] [-NoBrowser] [-Dev] [-UpdateCode] [<CommonParameters>]",
         "Show-TaxonomyEditor [-Stop] [<CommonParameters>]",
         "Show-TaxonomyEditor [-Status] [<CommonParameters>]"
       ],
@@ -5255,7 +5255,8 @@
         "Port:System.Int32 aliases=[] sets=[Dev(m=False p=-2147483648 pipe=False/False rem=False) Run(m=False p=-2147483648 pipe=False/False rem=False)] checks=[] default=<7862>",
         "Pull:System.Management.Automation.SwitchParameter aliases=[] sets=[Run(m=False p=-2147483648 pipe=False/False rem=False)] checks=[]",
         "Status:System.Management.Automation.SwitchParameter aliases=[] sets=[Status(m=False p=-2147483648 pipe=False/False rem=False)] checks=[]",
-        "Stop:System.Management.Automation.SwitchParameter aliases=[] sets=[Stop(m=False p=-2147483648 pipe=False/False rem=False)] checks=[]"
+        "Stop:System.Management.Automation.SwitchParameter aliases=[] sets=[Stop(m=False p=-2147483648 pipe=False/False rem=False)] checks=[]",
+        "UpdateCode:System.Management.Automation.SwitchParameter aliases=[] sets=[Dev(m=False p=-2147483648 pipe=False/False rem=False)] checks=[]"
       ],
       "output_types": [],
       "supports_should_process": false,
@@ -5265,7 +5266,7 @@
       ],
       "error_types": [],
       "default_parameter_set": "Run",
-      "help_sha256": "14673372e11ee365209a2aad9dedd18a646c96f98f47c10fb1b0eec274718fd7"
+      "help_sha256": "3a5f0cf3e1a0fbc6c9b8a73b2ed84b67ad250c0e5b4eca141cf6075c88e3f1df"
     },
     "Show-TriadDialogue": {
       "syntax": [
