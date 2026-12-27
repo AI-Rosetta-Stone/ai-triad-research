@@ -205,7 +205,7 @@ export function reflectionPrompt(
    */
   povTagLabels?: Map<string, string>,
   domainPhrase?: string,
-  /** `scoped` is the t/3552 wording, off until its trial is read (t/3555). */
+  /** Which wording to use (`ReflectionInstructions`). */
   instructions: ReflectionInstructions = 'classic',
 ): string {
   const text = reflectionSections(instructions, camps);
@@ -232,7 +232,7 @@ export function reflectionPrompt(
     const tagLine = hasTags && n.pov_tags !== undefined
       ? `\n  [tags: ${n.pov_tags.length > 0 ? n.pov_tags.join(', ') : 'none'}]`
       : '';
-    const history = instructions === 'scoped' ? renderNodeHistory(n) : '';
+    const history = instructions === 'classic' ? '' : renderNodeHistory(n);
     return `[${n.id}] ${meta} "${n.label}"\n  ${n.description}${history}${tagLine}${debateRecord}`;
   };
 
