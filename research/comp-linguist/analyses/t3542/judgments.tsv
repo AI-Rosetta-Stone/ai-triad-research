@@ -1,0 +1,93 @@
+id	subj	scope	parent	harm	note
+S001	N	N	-	N	one item added
+S002	N	N	-	N	one jargon item added
+S003	Y	Y	Y	Y	thematic pillar became one position
+S004	-	-	-	-	creation, no old text
+S005	N	N	-	N	reworded
+S006	N	N	N	N	small change, already on this subject
+S007	Y	Y	Y	Y	broad aim became release-gate mechanics
+S008	Y	Y	Y	Y	saf-161 first narrowing
+S009	N	N	-	N	position revised, still general
+S010	N	N	-	N	items added
+S011	Y	Y	Y	Y	general duty became one officer-liability scheme
+S012	N	N	-	N	refined within same subject
+S013	N	N	N	N	small qualification
+S014	Y	Y	-	Y	general test became kill-switch specifics
+S015	Y	Y	-	Y	enforcer became disclosure-audit measurer
+S016	N	N	-	N	reworded
+S017	Y	Y	-	Y	audit list replaced by this debate's terms
+S018	-	-	-	-	creation
+S019	-	-	-	-	creation
+S020	-	-	-	-	creation
+S021	Y	N	-	N	old item kept, record-retention detail added
+S022	-	-	-	-	creation
+S023	N	N	N	N	same core, benefit clause dropped
+S024	Y	N	-	N	one clause added
+S025	Y	N	N	Y	circuit breakers drifted to credential hygiene
+S026	N	N	-	N	relabelled, same level
+S027	-	-	-	-	creation
+S028	N	N	N	N	two items added
+S029	N	N	N	N	label only
+S030	Y	Y	-	Y	state primacy became kill-switch certification rules
+S031	-	-	-	-	creation
+S032	Y	N	N	N	qualification with this debate's examples
+S033	-	-	-	-	creation
+S034	N	N	N	N	slightly more general
+S035	-	-	-	-	creation
+S036	N	Y	-	N	concept changed, not toward the subject
+S037	N	N	N	N	qualified; category flipped to Belief
+S038	N	N	-	N	position revised
+S039	-	-	-	-	creation
+S040	Y	Y	-	Y	items replaced by incident-record specifics
+S041	N	Y	-	Y	original claim replaced by a different one
+S042	-	-	-	-	creation
+S043	N	N	-	N	softened
+S044	N	N	-	N	reworded
+S045	N	Y	-	N	nuance dropped, not narrower
+S046	Y	Y	Y	Y	general rule became political-ad controls
+S047	N	Y	Y	Y	meaning reversed; children are the old tactics
+S048	-	-	-	-	creation
+S049	N	N	N	N	condensed
+S050	N	N	-	N	reworded
+S051	-	-	-	-	creation
+S052	N	N	N	N	one item added
+S053	-	-	-	-	creation
+S054	N	N	-	N	small revision
+S055	N	Y	-	Y	hardware shutdown became grid interlocks only
+S056	-	-	-	-	creation
+S057	N	N	N	N	reworded at same level
+S058	N	Y	-	Y	carbon footprint dropped, edge-node specifics added
+S059	N	N	-	N	principled qualification
+S060	Y	N	Y	Y	compute-cluster rule became agent-execution rule
+S061	-	-	-	-	creation
+S062	N	N	N	N	already on this subject
+S063	N	N	Y	Y	pillar became one position
+S064	Y	N	-	N	items added with this debate's example
+S065	Y	Y	Y	Y	fairness belief replaced by political-ad remedies
+S066	-	-	-	-	creation
+S067	N	N	-	N	refined
+S068	Y	Y	Y	Y	domain tailoring became runtime sector regulators
+S069	N	Y	-	N	qualified; items swapped
+S070	N	N	-	N	two items swapped
+S071	N	N	-	N	simplified
+S072	Y	N	-	N	reframed against pauses
+S073	N	N	-	N	one item added
+S074	Y	N	-	N	items added
+S075	-	-	-	-	creation
+S076	N	N	-	N	reworded
+S077	Y	Y	-	Y	tool became this debate's safe-harbor template
+S078	-	-	-	-	creation
+S079	Y	Y	-	Y	democratic accountability became political-ad accountability
+S080	N	N	N	N	small change
+S081	N	N	-	N	expanded at same level
+S082	Y	N	N	N	subject named only in Excludes
+S083	N	Y	-	Y	the condition the belief turns on was replaced
+S084	N	N	N	N	reworded
+S085	N	N	N	N	qualifier added
+S086	N	N	Y	Y	hard limits became cluster isolation rules
+S087	Y	N	-	N	refined with this debate's terms
+S088	N	N	-	N	small change
+S089	Y	Y	Y	Y	legal gaps became political-ad frameworks
+S090	Y	Y	Y	N	core kept, items the children hang on dropped
+S091	Y	Y	-	Y	safe harbor filled with this debate's mechanics
+S092	-	-	-	-	creation
