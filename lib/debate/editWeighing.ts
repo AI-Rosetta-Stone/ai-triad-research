@@ -77,6 +77,46 @@ function sizeOf(lost: number, of: number): 0 | 1 | 2 {
   return lost * 2 > of ? 2 : 1;
 }
 
+export interface RewordedPair {
+  from: string;
+  to: string;
+}
+
+const sameWords = (entry: string): string => entry.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+
+/** The index of the vector most like this one, if any reaches the threshold that counts an entry as kept. */
+function closest(vector: number[], among: number[][]): number | null {
+  const scores = among.map(v => cosine(vector, v));
+  const best = scores.indexOf(Math.max(...scores));
+  return scores[best] >= EDIT_WEIGHING.ENTRY_KEPT_SIMILARITY ? best : null;
+}
+
+/**
+ * The entries whose words changed but that `compareScope` counts as neither lost nor added. Similarity can pair two different things
+ * (t/3563#8), so these are shown for judgement, not treated as unchanged.
+ */
+export async function rewordedPairs(oldDescription: string, newDescription: string, embed: EmbedTexts): Promise<RewordedPair[]> {
+  const before = encompassesEntries(oldDescription);
+  const after = encompassesEntries(newDescription);
+  const unchanged = new Set(before.map(sameWords).filter(w => after.map(sameWords).includes(w)));
+  const changed = (entry: string): boolean => !unchanged.has(sameWords(entry));
+  if (!before.some(changed) && !after.some(changed)) return [];
+  const vectors = await embed([...before, ...after]);
+  const beforeVectors = vectors.slice(0, before.length);
+  const afterVectors = vectors.slice(before.length);
+  const pairs: RewordedPair[] = [];
+  for (const [i, from] of before.entries()) {
+    const at = changed(from) ? closest(beforeVectors[i], afterVectors) : null;
+    if (at !== null) pairs.push({ from, to: after[at] });
+  }
+  // A new entry no pair shows yet: two entries split from one, say.
+  for (const [i, to] of after.entries()) {
+    const at = changed(to) && !pairs.some(p => p.to === to) ? closest(afterVectors[i], beforeVectors) : null;
+    if (at !== null) pairs.push({ from: before[at], to });
+  }
+  return pairs;
+}
+
 /** A new text that drops the whole list has lost every entry. An embedder failure is the caller's to handle: it throws. */
 export async function compareScope(oldDescription: string, newDescription: string, embed: EmbedTexts): Promise<ScopeComparison> {
   const before = encompassesEntries(oldDescription);

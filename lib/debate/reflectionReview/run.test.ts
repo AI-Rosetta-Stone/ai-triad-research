@@ -72,7 +72,7 @@ describe('runReview', () => {
     expect(item.steps[1]).toMatchObject({ direction: 'replaced', lost: ['beta'], added: ['gamma'], reason_earns_it: 'no', debate_title: 'Schools' });
     expect(item.proposal).toEqual({ kind: 'new_text', label: 'L', description: OLD });
     expect(item.checks).toEqual([]);
-    expect(prompts[0]).toContain('measured: lost [beta], added [gamma]');
+    expect(prompts[0]).toContain('measured by word similarity: lost [beta]; added [gamma]');
     expect(readRun()).toMatchObject({ calls: 2, cost_usd: 0.04, model: 'm' });
   });
 
@@ -133,6 +133,16 @@ describe('runReview', () => {
     replies = [reply({ proposal: 'new_text', description: 'just a sentence', restored: [], new_items: [{ label: 'L', description: NEW }] })];
     await runReview(request({ ids: ['i-1'] }), deps());
     expect((readRun().items[0] as ReviewedItem).checks.map(c => c.check)).toEqual(['three_line_form', 'new_idea_near_copy']);
+  });
+
+  it('shows a similarity match with different words as a pair to judge, not as unchanged', async () => {
+    const near = { ...deps(), embed: async (texts: string[]) => texts.map(t => (/beta|gamma/.test(t) ? [1, 0] : [0, 1])) };
+    await runReview(request({ ids: ['i-1'] }), near);
+
+    expect(prompts[0]).toContain('measured by word similarity: reworded or swapped: "beta" -> "gamma"\n');
+    const [, step] = (readRun().items[0] as ReviewedItem).steps;
+    expect(step).toMatchObject({ lost: [], added: [] });
+    expect(step).not.toHaveProperty('reworded');
   });
 
   it('accepts a proposal with more than five entries', async () => {
