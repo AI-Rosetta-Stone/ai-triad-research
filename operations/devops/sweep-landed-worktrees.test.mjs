@@ -61,6 +61,45 @@ function setup() {
 
 const opts = { skip: !haveBash && 'bash not available' };
 
+// t/3549: the keep list and the marker. The list here is a temp file (SWEEP_KEEP_FILE); relative paths in it start at the main checkout.
+function keepFixture(contents) {
+  const s = setup();
+  const listed = s.wt('listed', { commit: true, push: true });
+  const other = s.wt('other', { commit: true, push: true });
+  s.pr('listed', 'MERGED', listed.head);
+  s.pr('other', 'MERGED', other.head);
+  const file = path.join(path.dirname(s.repo), 'keep.json');
+  writeFileSync(file, contents ?? JSON.stringify({ version: 1, keep: [{ path: '../wt/listed', why: 'mine' }] }));
+  return { s, listed, other, run: () => s.run({ env: { SWEEP_KEEP_FILE: file } }) };
+}
+
+test('t/3549: a worktree on the keep list stays; an unlisted one beside it is still removed', opts, () => {
+  const { listed, other, run } = keepFixture();
+  const r = run();
+  assert.match(r.out, /skip .*listed \(listed\): kept \(worktree-keep\.json\)|skip .*listed: kept \(worktree-keep\.json\)/);
+  assert.equal(existsSync(listed.path), true, r.out);
+  assert.equal(existsSync(other.path), false, r.out);
+});
+
+test('t/3549: a worktree carrying the .keep-worktree marker stays', opts, () => {
+  const { s, listed, other, run } = keepFixture(JSON.stringify({ version: 1, keep: [] }));
+  ignore(s, '.keep-worktree');
+  writeFileSync(path.join(listed.path, '.keep-worktree'), '');
+  const r = run();
+  assert.match(r.out, /listed.*: kept \(\.keep-worktree\)/);
+  assert.equal(existsSync(listed.path), true, r.out);
+  assert.equal(existsSync(other.path), false, r.out);
+});
+
+test('t/3549: an unreadable keep list removes NOTHING, warns, and does not print the completion line', opts, () => {
+  const { listed, other, run } = keepFixture('{ not json');
+  const r = run();
+  assert.match(r.out, /WARN the keep list could not be read/);
+  assert.doesNotMatch(r.out, /sweep-landed-worktrees: done/);
+  assert.equal(existsSync(listed.path), true, r.out);
+  assert.equal(existsSync(other.path), true, r.out);
+});
+
 test('merged PR at its head + clean tree -> removed, local branch deleted', opts, () => {
   const s = setup();
   const w = s.wt('done1', { commit: true });
