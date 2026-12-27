@@ -1,0 +1,122 @@
+[
+ {
+  "id": "V01",
+  "node": "skp-desires-082",
+  "debate": "73dddecb-53c2-42d7-af95-ab9bcba5d071",
+  "low": 0.157167788867
+ },
+ {
+  "id": "V02",
+  "node": "acc-intentions-088",
+  "debate": "1a7bf203-de8e-4d24-a6a3-424b8099b4a6",
+  "low": 0.415125
+ },
+ {
+  "id": "V03",
+  "node": "acc-intentions-080",
+  "debate": "96ec4d43-63cf-4dcb-9f17-152d5304fa30",
+  "low": 0
+ },
+ {
+  "id": "V04",
+  "node": "saf-desires-004",
+  "debate": "0d9ffd02-cc0c-4824-8ede-3bac625a737f",
+  "low": 0.28995199999999993
+ },
+ {
+  "id": "V05",
+  "node": "acc-beliefs-028",
+  "debate": "d351850a-d50b-4de0-b654-cfd83b0dd318",
+  "low": 0.6174999999999999
+ },
+ {
+  "id": "V06",
+  "node": "saf-desires-001",
+  "debate": "dff2f89a-d130-46d7-acee-714f287930d4",
+  "low": 0
+ },
+ {
+  "id": "V07",
+  "node": "saf-intentions-024",
+  "debate": "62840445-31df-47d8-93c7-77426e963632",
+  "low": 0.05585000000000001
+ },
+ {
+  "id": "V08",
+  "node": "saf-intentions-086",
+  "debate": "f1274123-becd-4c66-afeb-2aa44856599c",
+  "low": 0.6174999999999999
+ },
+ {
+  "id": "V09",
+  "node": "acc-beliefs-039",
+  "debate": "0118b903-d92e-49d0-8758-6bb97be545c9",
+  "low": 0.14238318601562494
+ },
+ {
+  "id": "V10",
+  "node": "skp-intentions-079",
+  "debate": "600240c4-1c57-4feb-a8ce-1cc3cdc33558",
+  "low": 0.88796125
+ },
+ {
+  "id": "V11",
+  "node": "skp-beliefs-129",
+  "debate": "6281dfba-2e55-42b7-bd2e-36104aa82624",
+  "low": 0.40504536
+ },
+ {
+  "id": "V12",
+  "node": "saf-desires-012",
+  "debate": "b7c945c8-b74d-4dba-b814-1a89717c7f06",
+  "low": 0.4
+ },
+ {
+  "id": "V13",
+  "node": "acc-beliefs-080",
+  "debate": "2704cde2-d82f-40a9-b0ed-a02b5fdf4b73",
+  "low": 0.6845044344785126
+ },
+ {
+  "id": "V14",
+  "node": "saf-beliefs-204",
+  "debate": "edf3b146-7336-43de-8a87-8bdda0036027",
+  "low": 0.5954634318750001
+ },
+ {
+  "id": "V15",
+  "node": "saf-intentions-095",
+  "debate": "6281dfba-2e55-42b7-bd2e-36104aa82624",
+  "low": 0.5680999999999999
+ },
+ {
+  "id": "V16",
+  "node": "skp-desires-087",
+  "debate": "3b066483-3cf9-483e-a141-953d6fa231e5",
+  "low": 0.9662164524486523
+ },
+ {
+  "id": "V17",
+  "node": "saf-intentions-081",
+  "debate": "a43fe0a8-65bd-4904-bd0f-4734c97da5f4",
+  "low": 0.24012499999999998
+ },
+ {
+  "id": "V18",
+  "node": "acc-intentions-116",
+  "debate": "b1d000c8-cf5e-41fe-a4f8-e88cbae5835a",
+  "low": 0.528912743113216
+ },
+ {
+  "id": "V19",
+  "node": "saf-desires-023",
+  "debate": "04aae48a-4ad3-4ef4-86bc-b86ef7464af6",
+  "low": 0.82196838125
+ },
+ {
+  "id": "V20",
+  "node": "acc-beliefs-108",
+  "debate": "079a8ede-700f-4db0-b935-5fb33283338d",
+  "low": 0.61635967046875
+ }
+]
