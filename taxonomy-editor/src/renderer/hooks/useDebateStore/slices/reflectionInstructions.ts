@@ -12,7 +12,7 @@ import type { PovNode } from '@lib/debate/taxonomyTypes';
 export function nodeHistoryFor(
   instructions: ReflectionInstructions, sessions: readonly { id: string; title?: string }[],
 ): (node: PovNode) => ReflectionNodeHistory {
-  if (instructions !== 'scoped') return () => ({});
+  if (instructions === 'classic') return () => ({});
   const titles = new Map(sessions.map(s => [s.id, s.title]));
   const now = new Date();
   return node => reflectionNodeHistory(node, now, id => titles.get(id));

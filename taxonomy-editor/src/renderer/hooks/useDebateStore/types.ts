@@ -88,7 +88,8 @@ export interface ReflectionDecision {
 
 export interface ReflectionResult {
   /** Which reflection instructions produced it (t/3567). Absent on results from before the choice. */
-  instructions?: import('@lib/debate/prompts/reflectionScoped').ReflectionInstructions;
+  instructions?: import('@lib/debate/prompts/reflectionScoped').ReflectionInstructions
+    | 'scoped'; // saved by a trial run; still displayed, though nothing starts one now (t/3588)
   pover: string;
   label: string;
   reflection_summary: string;

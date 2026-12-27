@@ -697,7 +697,7 @@ function ToolsMenu({
   setShowNewsReport: (v: boolean) => void;
   requestSynthesis: () => void | Promise<void>;
   requestProbingQuestions: () => void | Promise<void>;
-  requestReflections: (options?: { caller?: string; instructions?: 'classic' | 'scoped' }) => void | Promise<void>;
+  requestReflections: (options?: { caller?: string; instructions?: 'classic' }) => void | Promise<void>;
   canRerunInsights: boolean;
   onRerunInsights: () => void | Promise<void>;
 }) {

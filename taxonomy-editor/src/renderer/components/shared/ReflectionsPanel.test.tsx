@@ -638,3 +638,25 @@ describe('ReflectionsPanel — Approve All follows each card checkbox (t/3014)',
     expect(await sent()).toEqual({ regeneratePhrases: false });
   });
 });
+
+// t/3588: nothing starts a `scoped` run now, but a saved debate that ran one still shows it.
+describe('ReflectionsPanel — a saved scoped-trial result (t/3588)', () => {
+  it('shows the trial note, the change kind and strength, and the scope entries', () => {
+    debateStore.reflections = [{
+      pover: 'accelerationist',
+      label: 'Accelerationist',
+      reflection_summary: '',
+      instructions: 'scoped',
+      edits: [{
+        edit_type: 'qualify', status: 'approved', category: 'Beliefs', node_id: 'acc-beliefs-010',
+        proposed_label: 'New', proposed_description: LONG_FORMAL, rationale: 'r', evidence_entries: [],
+        change_kind: 'add_condition', strength: 'partly_wrong',
+        scope_changes: { removed: [{ entry: 'open weights', defeated_by: 'S13' }], added: [] },
+      }],
+    }];
+    renderWithTopic(<ReflectionsPanel onClose={vi.fn()} />);
+    expect(screen.getByText('New instructions (trial)')).toBeInTheDocument();
+    expect(screen.getByText('Adds a condition')).toBeInTheDocument();
+    expect(screen.getByText('Removes: open weights (defeated by S13)')).toBeInTheDocument();
+  });
+});

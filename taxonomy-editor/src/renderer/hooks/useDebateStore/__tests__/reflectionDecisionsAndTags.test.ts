@@ -257,6 +257,8 @@ describe('requestReflections names its caller (t/1374)', () => {
 });
 
 describe('the new reflection instructions (t/3567)', () => {
+  // No screen starts a run with anything but `classic` (t/3588); the reply reading is kept for the next one.
+  const NEW = 'operations' as never;
   const scopedReply = () => mockApi.generateText.mockResolvedValue({
     text: JSON.stringify({
       reflection_summary: 's',
@@ -273,9 +275,9 @@ describe('the new reflection instructions (t/3567)', () => {
   it('derives the edit type from change_kind, drops an unchanged edit, and keeps the fields on the edit', async () => {
     seedAccDebate();
     scopedReply();
-    await useDebateStore.getState().requestReflections({ instructions: 'scoped' });
+    await useDebateStore.getState().requestReflections({ instructions: NEW });
     const [result] = useDebateStore.getState().reflections;
-    expect(result.instructions).toBe('scoped');
+    expect(result.instructions).toBe(NEW);
     expect(result.edits).toHaveLength(1);
     expect(result.edits[0]).toMatchObject({ edit_type: 'qualify', change_kind: 'add_condition', strength: 'partly_wrong' });
     expect(result.new_item_proposals).toHaveLength(1);
@@ -284,9 +286,9 @@ describe('the new reflection instructions (t/3567)', () => {
   it('a run without a choice uses the last one, so a retry keeps the instructions; the default is classic', async () => {
     seedAccDebate();
     scopedReply();
-    await useDebateStore.getState().requestReflections({ instructions: 'scoped' });
+    await useDebateStore.getState().requestReflections({ instructions: NEW });
     await useDebateStore.getState().requestReflections({ caller: 'retry' });
-    expect(useDebateStore.getState().reflections[0].instructions).toBe('scoped');
+    expect(useDebateStore.getState().reflections[0].instructions).toBe(NEW);
     await useDebateStore.getState().requestReflections({ instructions: 'classic' });
     expect(useDebateStore.getState().reflections[0].instructions).toBe('classic');
   });
@@ -294,7 +296,7 @@ describe('the new reflection instructions (t/3567)', () => {
   it('dismissing the edit leaves the new item and its ASSUMES link, which still applies (t/3552)', async () => {
     seedAccDebate();
     scopedReply();
-    await useDebateStore.getState().requestReflections({ instructions: 'scoped' });
+    await useDebateStore.getState().requestReflections({ instructions: NEW });
     mockTaxonomyState.createPovNode.mockReturnValue('acc-beliefs-999');
 
     useDebateStore.getState().dismissReflectionEdit('accelerationist', 0);
