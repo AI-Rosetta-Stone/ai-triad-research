@@ -7,6 +7,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { DebateSession } from '../../../types/debate';
+import { migrateLoadedSession } from './loadDebateSteps';
 
 const h = vi.hoisted(() => ({
   record: vi.fn(),
@@ -467,20 +468,15 @@ describe('runPostExtractionAnalytics and computeConvergenceAndReward (via extrac
 });
 
 describe('runLookaheadGate and regen (via extraction)', () => {
-  it('t/3056: records the plan score beside the statement score, or why there is none', async () => {
-    const planned = [{ claim: 'the planned claim', strength: 0.8 }];
-    const s = makeStore({ diagnostics: { enabled: true, entries: { 'entry-1': { stage_diagnostics: [{ stage: 'plan', work_product: { planned_claims: planned } }] } }, overview: { total_ai_calls: 0, total_response_time_ms: 0 } } } as any);
+  it('t/3593: a new turn records no early score, and a debate saved with one still opens', async () => {
+    const s = makeStore();
     await run(s);
-    expect(diag(s).lookahead.plan).toMatchObject({ status: 'scored', claims: [{ claim: 'the planned claim', strength: 0.8, target_resolved: false }] });
-    const none = makeStore({ diagnostics: { enabled: true, entries: { 'entry-1': { stage_diagnostics: [{ stage: 'plan', work_product: {} }] } }, overview: { total_ai_calls: 0, total_response_time_ms: 0 } } } as any);
-    await run(none);
-    expect(diag(none).lookahead.plan).toEqual({ status: 'no_early_score', reason: 'no_planned_claims' });
-    const planless = makeStore();
-    await run(planless);
-    expect(diag(planless).lookahead.plan).toEqual({ status: 'no_early_score', reason: 'no_plan_stage' });
-    const opening = makeStore({ transcript: [{ id: 'entry-1', type: 'opening', speaker: 'prometheus', content: STATEMENT, taxonomy_refs: [], timestamp: 't' }] } as any);
-    await run(opening);
-    expect(diag(opening).lookahead.plan).toEqual({ status: 'not_counted', reason: 'opening' });
+    expect(diag(s).lookahead).not.toHaveProperty('plan');
+
+    const plan = { status: 'scored', utility_delta: 0.1, pass: true, claims: [], unusable: 0 };
+    const saved = { id: 'd-old', active_povers: [], transcript: [], diagnostics: { entries: { 'entry-1': { lookahead: { stage: 'lookahead', plan } } } } } as unknown as DebateSession;
+    migrateLoadedSession(saved);
+    expect((saved.diagnostics as any).entries['entry-1'].lookahead.plan).toEqual(plan);
   });
 
   const failing = (delta: number, pass = false, perClaim: any[] = [{ index: 0, text: CLAIM_A, base_strength: 0.7, marginal_delta: delta, classification: 'WEAK', dominant_component: 'x' }]) => ({

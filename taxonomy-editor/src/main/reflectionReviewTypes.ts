@@ -26,7 +26,7 @@ export interface ReviewRead {
   recovery: Record<string, ReviewRecovery>;
   /** The idea's text on disk now; null = the idea is gone. */
   current: Record<string, ReviewText | null>;
-  /** Accepted ids (reviewed or new) with no plain description. */
+  /** Ids with no plain description: accepted ones (reviewed or new), and undone ones whose old one was not recorded. */
   missingPlainDescription: string[];
 }
 

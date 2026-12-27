@@ -22,6 +22,10 @@ FIX the proposed_description to resolve ALL violations above. The required forma
   Line 2: "Encompasses: [2-5 sub-themes as comma-separated list]."
   Line 3: "Excludes: [1-3 neighboring concepts named neutrally]."
 
+KEEP EVERY ENTRY: your Encompasses and Excludes lines above keep all their entries, even when there are more
+than the counts in Line 2 and Line 3 or a violation says there are too many. Add none and drop none. Reword an
+entry only when a violation names it. The counts apply only to a line that is missing.
+
 Do NOT add "Qualified by:", "Note:", "However:", or any other sections.
 Do NOT use causal connectors (rendering, thereby, thus, therefore, contingent on) in the differentia.
 State WHAT the position IS, not WHY it is correct. ONE concept only in the differentia.

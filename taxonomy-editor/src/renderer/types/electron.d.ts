@@ -423,6 +423,8 @@ export interface ElectronAPI {
 
   // Event listeners
   onReloadTaxonomy: (callback: () => void) => () => void;
+  /** t/3581: File > Past reflection edits was picked. Desktop only. */
+  onOpenPastEditReview: (callback: () => void) => () => void;
   onFocusNode: (callback: (nodeId: string) => void) => () => void;
   focusNodeInMainWindow: (nodeId: string) => void;
   /** t/4775/t/4761: pushed whenever the renderer's computed unload reason changes. */

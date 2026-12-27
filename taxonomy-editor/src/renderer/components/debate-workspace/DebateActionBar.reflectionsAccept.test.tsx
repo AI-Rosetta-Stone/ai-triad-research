@@ -17,6 +17,10 @@ vi.mock('@lib/flight-recorder/index', () => ({
   getGlobalRecorder: () => ({ record: mockRecord, setEventContext: vi.fn() }),
 }));
 
+// t/3554: these tests are about the other gates; what an edit removes and adds is tested with reflectionReview/.
+vi.mock('./reflectionReview/useEditWeighings', async original => ({
+  ...(await original<Record<string, unknown>>()), useEditWeighings: () => ({}), inBulk: () => true,
+}));
 vi.mock('../../hooks/useTierInfo', () => ({ useTierInfo: () => ({ usage: null, tier: 'free' }) }));
 vi.mock('../../hooks/useAuthStatus', () => ({ useAuthStatus: () => ({ user: 'u', anonymous: false, idp: 'github' }) }));
 vi.mock('../../hooks/useFeatureFlags', () => ({ useFlag: () => true }));

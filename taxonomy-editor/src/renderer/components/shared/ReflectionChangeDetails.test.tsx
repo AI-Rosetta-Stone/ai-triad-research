@@ -23,16 +23,18 @@ describe('ReflectionChangeDetails (t/3567)', () => {
   it('shows the kind, strength, reason, removed and added entries and the mismatches', () => {
     render(<ReflectionChangeDetails
       scoped
-      mismatches={['reword, but it changes what the node covers']}
+      mismatches={['reword, but it changes what the node covers', 'more_specific removes a part, but the strength is slightly_improve']}
       change={{
         change_kind: 'add_condition', strength: 'partly_wrong', strength_reason: 'S13 was conceded.',
         scope_changes: { removed: [{ entry: 'open weights', defeated_by: 'S13' }], added: [{ entry: 'audited release', shown_by: 'S15' }] },
       }}
     />);
-    expect(screen.getByText('Adds a condition')).toBeTruthy();
+    expect(screen.getByText('Add a condition')).toBeTruthy();
     expect(screen.getByText('S13 was conceded.')).toBeTruthy();
     expect(screen.getByText('Removes: open weights (defeated by S13)')).toBeTruthy();
     expect(screen.getByText('Adds: audited release (shown by S15)')).toBeTruthy();
-    expect(screen.getByRole('note').textContent).toContain('reword, but it changes what the node covers');
+    const note = screen.getByRole('note').textContent;
+    expect(note).toContain('“Reword”, but it changes what the item covers');
+    expect(note).toContain('“Make more specific” removes a part, but the strength is “Could be slightly improved”');
   });
 });

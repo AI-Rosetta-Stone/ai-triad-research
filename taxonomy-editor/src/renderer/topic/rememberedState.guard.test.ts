@@ -23,6 +23,7 @@ const KEYS: Record<string, Class> = {
   "components/debate-diagnostics/chat/DiagnosticsChatSidebar.tsx | SESSION_HISTORY_KEY": 'session',
   "components/debate-diagnostics/chat/DiagnosticsChatSidebar.tsx | SESSION_MESSAGES_KEY": 'session',
   "components/debate-diagnostics/panel/DiagnosticsPanel.tsx | 'diag-panel-height'": 'user',
+  "components/debate-workspace/pastEdit/pastEditDrafts.ts | topicKey(KEY)": 'topic',
   "components/debate-workspace/synthesisStorage.ts | topicKey(key)": 'topic',
   "components/debate-workspace/useDrawerWidth.ts | DRAWER_STORAGE_KEY": 'user',
   "components/debate/DebateExportOptionsDialog.tsx | EXPORT_OPTIONS_STORAGE_KEY": 'user',

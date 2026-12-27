@@ -20,6 +20,8 @@ import { tellReopenFailure } from './reopenNotice.js';
 import { leaveApproved, setDraftWaiting, setWindowReason, type UnloadReason } from './runningWork.js';
 import { PRODUCT_NAME } from '../../../lib/electron-shared/productName.js';
 import { registerIpcHandlers } from './ipcHandlers.js';
+import { reflectionReviewFiles } from './ipc/reflectionReviewHandlers.js';
+import { pastEditMenuItems } from './reflectionReviewMenu.js';
 import { configureTrustedPages } from './ipc/trustedHandle.js';
 import { devServerOrigin, isOwnNavigation } from './devServer.js';
 import { installCloseGuard } from './closeGuard.js';
@@ -303,6 +305,8 @@ function createWindow(): void {
             }
           },
         },
+        // t/3581: a topic change restarts the app, so checking when the menu is built is enough.
+        ...pastEditMenuItems(reflectionReviewFiles(), (channel) => mainWindow?.webContents.send(channel)),
         { type: 'separator' },
         { role: 'quit' },
       ],

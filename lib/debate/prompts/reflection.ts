@@ -205,7 +205,7 @@ export function reflectionPrompt(
    */
   povTagLabels?: Map<string, string>,
   domainPhrase?: string,
-  /** `scoped` is the t/3552 wording, off until its trial is read (t/3555). */
+  /** Which wording to use (`ReflectionInstructions`). */
   instructions: ReflectionInstructions = 'classic',
 ): string {
   const text = reflectionSections(instructions, camps);
@@ -232,7 +232,7 @@ export function reflectionPrompt(
     const tagLine = hasTags && n.pov_tags !== undefined
       ? `\n  [tags: ${n.pov_tags.length > 0 ? n.pov_tags.join(', ') : 'none'}]`
       : '';
-    const history = instructions === 'scoped' ? renderNodeHistory(n) : '';
+    const history = instructions === 'classic' ? '' : renderNodeHistory(n);
     return `[${n.id}] ${meta} "${n.label}"\n  ${n.description}${history}${tagLine}${debateRecord}`;
   };
 
@@ -517,6 +517,10 @@ FIX the proposed_description to resolve ALL violations above. The required forma
   IMPORTANT: The POV discourse term MUST be exactly one of: ${joinList(camps.campKeys, ', ', ', or ')}. No other term is valid.
   Line 2: "Encompasses: [2-5 sub-themes as comma-separated list]."
   Line 3: "Excludes: [1-3 neighboring concepts named neutrally]."
+
+KEEP EVERY ENTRY: your Encompasses and Excludes lines above keep all their entries, even when there are more
+than the counts in Line 2 and Line 3 or a violation says there are too many. Add none and drop none. Reword an
+entry only when a violation names it. The counts apply only to a line that is missing.
 
 Do NOT add "Qualified by:", "Note:", "However:", or any other sections.
 Do NOT use causal connectors (rendering, thereby, thus, therefore, contingent on) in the differentia.

@@ -802,10 +802,6 @@ exports[`after the claims are extracted > judges the new claims against the netw
       "pass": true,
       "score": 1,
     },
-    "plan": {
-      "reason": "no_planned_claims",
-      "status": "no_early_score",
-    },
     "regen_triggered": false,
     "stage": "lookahead",
   },

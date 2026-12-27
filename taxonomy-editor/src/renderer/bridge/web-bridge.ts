@@ -1359,6 +1359,7 @@ const rawApi: AppAPI = {
   onDebatePopoutClosed: () => () => {},
   onGenerateTextProgress: (cb) => addEventListener('generate-text-progress', cb as EventCallback),
   onReloadTaxonomy: (cb) => addEventListener('reload-taxonomy', cb as EventCallback),
+  onOpenPastEditReview: () => () => {}, // t/3581: the desktop menu only
   onFocusNode: (cb) => addEventListener('focus-node', (d) => cb((d as { nodeId: string }).nodeId)),
   onTaxonomyUpdated: (cb) => addEventListener('taxonomy-updated', (d) => cb(d as { user: string; nodeCount: number; povs: string[] })),
   focusNodeInMainWindow: (nodeId) => { void post('/api/focus-node', { nodeId }); },
