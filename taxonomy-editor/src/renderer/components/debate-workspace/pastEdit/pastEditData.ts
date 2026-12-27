@@ -10,7 +10,7 @@ import type { PovNode, TestingCounts } from '@lib/debate/taxonomyTypes';
 import type { TopicContext } from '@lib/topic/browser';
 import { useTaxonomyStore } from '../../../hooks/useTaxonomyStore';
 import { allNodesById } from '../../../hooks/useTaxonomyStore/superseded';
-import { requestPlainDescriptions, usePlainDescriptionStore } from '../../../utils/plainDescriptionQueue';
+import { missingPlainDescriptions, requestPlainDescriptions, usePlainDescriptionStore } from '../../../utils/plainDescriptionQueue';
 import type { ReviewRead, ReviewWriteResult } from '../../../bridge/reflectionReviewTypes';
 import { campLabelFor } from '../../analysis/engagementTree';
 import type { PastEditActions, ScreenIdea, UsageCounts } from './types';
@@ -93,7 +93,10 @@ export function pastEditActions({ runId, reread, onReloadFailed, openIdea }: Hoo
     const report = await useTaxonomyStore.getState().reloadKeepingEdits();
     if (!report.ok) onReloadFailed(report.message ?? 'The app could not reload the changed files.');
     await reread();
-    if (report.ok && writtenIds.length > 0) void requestPlainDescriptions(() => useTaxonomyStore.getState(), writtenIds).then(reread);
+    // Only those without one: the queue would rewrite an existing text, and Undo has just restored the old one.
+    const missing = new Set(report.ok ? missingPlainDescriptions(useTaxonomyStore.getState()) : []);
+    const needed = writtenIds.filter(id => missing.has(id));
+    if (needed.length > 0) void requestPlainDescriptions(() => useTaxonomyStore.getState(), needed).then(reread);
   };
   const decide = async (nodeId: string, state: 'kept' | 'skipped') => {
     const result = await api.decideReflectionReview(runId, nodeId, state);

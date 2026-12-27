@@ -59,6 +59,13 @@ function Warnings({ idea, text, failure, actions }: Props) {
 /** What was decided, and what Accept or Undo left behind. */
 function Outcome({ idea, busy, actions, onAct }: Props) {
   const { item, decision } = idea;
+  // Accepted or undone: either can be left without its plain description.
+  const retry = idea.plainDescriptionMissing && (
+    <p>
+      Plain description missing.{' '}
+      <button type="button" className="btn" disabled={busy !== null} onClick={() => onAct('retry', () => actions.retryPlainDescription(item.node_id))}>Retry plain description</button>
+    </p>
+  );
   return (
     <>
       {idea.finishedByRecovery && <Banner done><strong>An Accept was interrupted. It has now been finished.</strong></Banner>}
@@ -71,17 +78,13 @@ function Outcome({ idea, busy, actions, onAct }: Props) {
               <button type="button" className="past-edit-link" onClick={() => actions.openIdea(added.id)}>{added.label}</button>. Retire it if you don&apos;t want it.
             </p>
           ))}
+          {retry}
         </Banner>
       )}
       {decision?.state === 'accepted' && (
         <Banner done>
           <strong>Accepted on {easternWords(decision.at)}.</strong>
-          {idea.plainDescriptionMissing && (
-            <p>
-              Plain description missing.{' '}
-              <button type="button" className="btn" disabled={busy !== null} onClick={() => onAct('retry', () => actions.retryPlainDescription(item.node_id))}>Retry plain description</button>
-            </p>
-          )}
+          {retry}
         </Banner>
       )}
     </>

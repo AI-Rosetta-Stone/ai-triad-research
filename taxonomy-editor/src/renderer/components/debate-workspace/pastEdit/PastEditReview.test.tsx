@@ -138,6 +138,15 @@ describe('PastEditReview', () => {
     expect(screen.queryByText(/is removed/)).toBeNull();
   });
 
+  it('offers the plain-description retry on an undone card too', () => {
+    const a = actions();
+    const list = ideas();
+    list[0] = { ...list[0], decision: { ...fixDecision, state: 'undone' }, plainDescriptionMissing: true };
+    show(a, list);
+    fireEvent.click(screen.getByRole('button', { name: 'Retry plain description' }));
+    expect(a.retryPlainDescription).toHaveBeenCalledWith('saf-desires-901');
+  });
+
   it('turns Accept on for a failed proposal only once edited', () => {
     const list = ideas().slice(2);
     show(actions(), list);
