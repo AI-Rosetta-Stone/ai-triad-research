@@ -24,6 +24,7 @@ import { WhatsNewToast } from './components/settings/WhatsNewToast';
 import { HelpDialog } from './components/settings/HelpDialog';
 import { PerspectiveProfileHost } from './components/perspectiveProfile/PerspectiveProfileHost';
 import { RosettaStoneTab } from './components/RosettaStoneTab';
+import { PastEditHost } from './app/PastEditHost';
 
 
 import { initClientConfig } from './lib/clientConfig';
@@ -473,9 +474,11 @@ function MainApp() {
         <div className="tab-column">
           <LocationBarHost />
           <div className="tab-content">
-            <TabBody activeTab={activeTab} toolbarPanel={toolbarPanel} showPovHeader={showPovHeader}>
-              <MainTabContent activeTab={activeTab} opedsFlag={opedsFlag} summariesFlag={summariesFlag} />
-            </TabBody>
+            <PastEditHost place={`${activeTab}|${toolbarPanel ?? ''}`}>
+              <TabBody activeTab={activeTab} toolbarPanel={toolbarPanel} showPovHeader={showPovHeader}>
+                <MainTabContent activeTab={activeTab} opedsFlag={opedsFlag} summariesFlag={summariesFlag} />
+              </TabBody>
+            </PastEditHost>
           </div>
         </div>
         {/* One app-level ref → DetailPane host for every main tab in this shell (t/1987).
