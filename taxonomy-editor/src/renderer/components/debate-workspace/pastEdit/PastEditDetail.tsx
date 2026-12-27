@@ -5,7 +5,7 @@
 
 import { useState, type RefObject } from 'react';
 import type { ReviewText } from '@lib/debate/reflectionReview/types';
-import { acceptGate, acceptLabel, chipOf, textEdited } from './pastEditModel';
+import { acceptGate, acceptLabel, chipOf, newIdeaEntry, textEdited } from './pastEditModel';
 import { CHIP_TONE } from './pastEditWords';
 import { CardBanners } from './CardBanners';
 import { Checks, NewIdeas, Why } from './CardExtras';
@@ -38,9 +38,12 @@ function startingText({ item, decision, current }: ScreenIdea): ReviewText {
 
 const isNoChange = ({ item }: ScreenIdea): boolean => item.status === 'done' && item.proposal.kind === 'no_change';
 
-function tickedIdeas({ item }: ScreenIdea, draft: Draft) {
-  if (item.status !== 'done') return [];
-  return item.new_ideas.flatMap((_, index) => draft.newIdeas[index]?.ticked ? [{ index, ...draft.newIdeas[index].text }] : []);
+function tickedIdeas(idea: ScreenIdea, draft: Draft) {
+  if (idea.item.status !== 'done') return [];
+  return idea.item.new_ideas.flatMap((_, index) => {
+    const entry = newIdeaEntry(idea, index, draft.newIdeas[index]);
+    return entry.ticked ? [{ index, ...entry.text }] : [];
+  });
 }
 
 /** An accepted card: the text before and after, and the way back. */
@@ -71,7 +74,7 @@ function Decide({ idea, otherUnsaved, busy, actions, onAct, text, edited, ticked
   );
   const accept = (
     <button type="button" className={gate.on && !noChange ? 'btn btn-primary' : 'btn'} disabled={disabled || !gate.on} aria-describedby={offWhy ? 'past-edit-off-why' : undefined}
-      onClick={() => onAct('accept', () => actions.accept({ nodeId: id, text, newIdeas: ticked, editedByPerson: edited }))}>
+      onClick={() => onAct('accept', () => actions.accept({ nodeId: id, text, newIdeas: ticked, editedByPerson: edited || !!idea.decision?.edited_by_person }))}>
       {busy === 'accept' ? 'Saving…' : acceptLabel(textEdited(text, idea.current), ticked.length)}
     </button>
   );
@@ -100,7 +103,7 @@ function Undecided(props: Props & { text: ReviewText; edited: boolean; onText: (
         afterHeading={noChange || item.status === 'failed' ? 'Your edit (optional)' : 'Proposed (you can edit)'}
         edit={{ editing, disabled, onToggle: () => setEditing(!editing), onChange: onText }} />
       <Checks idea={idea} text={text} edited={edited} />
-      {item.status === 'done' && <NewIdeas item={item} draft={draft} onDraft={onDraft} disabled={disabled} />}
+      {item.status === 'done' && <NewIdeas idea={idea} item={item} draft={draft} onDraft={onDraft} disabled={disabled} />}
       <Decide {...props} ticked={ticked} />
     </>
   );

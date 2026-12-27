@@ -5,7 +5,7 @@
 // t/3565: the screen over the made-up example run (lib/debate/reflectionReview/fixtures/example.ts).
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { EXAMPLE_REVIEW_DECISIONS, EXAMPLE_REVIEW_RUN } from '@lib/debate/reflectionReview/fixtures/example';
 import { PastEditReview } from './PastEditReview';
 import type { PastEditActions, ScreenIdea } from './types';
@@ -83,7 +83,7 @@ describe('PastEditReview', () => {
     show();
     fireEvent.click(screen.getByRole('button', { name: 'Keep current' }));
     expect(await within(document.body).findByText('Why no change')).toBeTruthy();
-    expect(document.activeElement?.textContent).toBe('Keep a Human Able to Stop It');
+    await waitFor(() => expect(document.activeElement?.textContent).toBe('Keep a Human Able to Stop It'));
   });
 
   it('shows the error and stays put when saving fails', async () => {
@@ -102,6 +102,18 @@ describe('PastEditReview', () => {
     expect(screen.getByRole('button', { name: 'Undo' })).toBeTruthy();
     expect(screen.getByText('Before this Accept')).toBeTruthy();
     expect(screen.getByText(/Accepted on Dec 28, 08:00 EST/)).toBeTruthy();
+  });
+
+  it('refills an Accept that stopped before saving, with its text and ticked new idea', () => {
+    const a = actions();
+    const list = ideas();
+    const final = { ...(fixDecision.final ?? narrowed), label: 'My Own Title' };
+    list[0] = { ...list[0], recovery: 'nothing_saved', decision: { ...fixDecision, state: 'accepting', final, edited_by_person: true } };
+    show(a, list);
+    expect(screen.getByText('An Accept was interrupted before anything was saved.')).toBeTruthy();
+    expect(screen.getByLabelText('Also add this as a new idea')).toHaveProperty('checked', true);
+    fireEvent.click(screen.getByRole('button', { name: 'Accept and add 1 new idea' }));
+    expect(a.accept).toHaveBeenCalledWith(expect.objectContaining({ text: final, editedByPerson: true, newIdeas: [expect.objectContaining({ index: 0 })] }));
   });
 
   it('turns Accept on for a failed proposal only once edited', () => {

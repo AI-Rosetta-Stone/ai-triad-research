@@ -121,6 +121,17 @@ export interface AcceptInputs {
   addsNewIdea: boolean;
 }
 
+/**
+ * A proposed new idea as the card shows it: what the person has typed or ticked here, else, after an Accept that stopped before
+ * saving, what they had ticked then (the decision keeps it), else the proposal, unticked.
+ */
+export function newIdeaEntry(state: IdeaState, index: number, typed: { ticked: boolean; text: ReviewText } | undefined): { ticked: boolean; text: ReviewText } {
+  if (typed) return typed;
+  const stopped = state.decision?.state === 'accepting' ? state.decision.new_ideas?.find(n => n.index === index) : undefined;
+  const proposed = stopped ?? (state.item.status === 'done' ? state.item.new_ideas[index] : undefined);
+  return { ticked: !!stopped, text: { label: proposed?.label ?? '', description: proposed?.description ?? '' } };
+}
+
 export const textEdited = (text: ReviewText, current: ReviewText | null): boolean => !current || text.label !== current.label || text.description !== current.description;
 
 function offReasonOf({ state, text, otherUnsaved, supersededBy }: AcceptInputs): string | null {

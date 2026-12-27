@@ -25,7 +25,7 @@ function Banner({ done, children }: { done?: boolean; children: React.ReactNode 
 /** What went wrong or moved under the person's feet. */
 function Warnings({ idea, text, failure, actions }: Props) {
   const { item, decision, recovery, supersededBy } = idea;
-  const changed = !decision && item.status === 'done' && changedSince(idea);
+  const changed = (!decision || decision.state === 'accepting') && item.status === 'done' && changedSince(idea);
   return (
     <>
       {failure && <Banner><strong>{failure.action === 'accept' ? 'Not accepted. Nothing was saved.' : 'That did not work.'}</strong><p>{failure.message}</p></Banner>}
