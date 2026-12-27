@@ -22,9 +22,9 @@ Below it, a list of ideas and a detail pane.
 
 At one column the explanation comes first so the reader knows what they are judging, and the history comes last.
 
-**List row:** title, camp and category, status chip.
+**List row:** title, id, camp and category, status chip.
 
-**Detail header:** chip, camp and category, title, then `This wording: used in N debates, challenged N times. Whole life: used in N, challenged N.` Never "held" (t/3550).
+**Detail header:** chip, id (for example `saf-intentions-161`), camp and category, current title, then `This wording: used in N debates, challenged N times. Whole life: used in N, challenged N.` Never "held" (t/3550).
 
 **Actions** stick to the bottom of the pane.
 
@@ -41,13 +41,29 @@ At one column the explanation comes first so the reader knows what they are judg
 
 ## How it changed
 
-A dated list, oldest first. Each step: date, source and debate title, kind of change, `⚠` and the problem (or `No problem found.`), what was removed and added (with `−` and `+`, not colour alone), **Reason recorded then** (closed), **Wording** (closed) with **Use this wording**, which copies it into the box.
+A dated list, oldest first. Each step: date, source and debate title, what the change did (below), `⚠` and the problem (or `No problem found.`), what was removed and added (with `−` and `+`, not colour alone), the old and new title (marked) when the step changed it, **Reason recorded then** (closed), **Wording** (closed, title and description) with **Use this wording**, which copies both into the proposal.
+
+What the change did comes from the measurement (`steps[].direction`), in the past tense, never from what the debate asked for:
+
+| `direction` | Words |
+|---|---|
+| `more_specific` | Made more specific |
+| `more_general` | Made more general |
+| `replaced` | Replaced part of the idea |
+| `unchanged` | Reworded |
+| not checked (`scope_checked: false`) | Scope not checked |
 
 Debate not saved: the source reads `Reflection · debate not saved`, with `Only the recorded reason is left. It is the debater's own account and may be wrong.`
 
 ## The proposal
 
-Current is read-only. Proposed is a text box; its heading is `Proposed (you can edit)`. If the person has edited it, **Use this wording** asks before replacing their text.
+Current and Proposed each show the **title** and the description. Current is read-only.
+
+**Differences are marked** word by word: removed text is struck through in Current, added text is underlined in Proposed (both also tinted), with a line saying so. Use `<del>` and `<ins>`.
+
+Proposed opens with the marks showing. **Edit text** swaps it for a title field and a description box (focus on the title); **Show changes** swaps back and re-marks both sides against the edited text. Accept saves what the fields hold, in either view. If the person has edited, **Use this wording** asks before replacing their text.
+
+After an Accept the two sides are `Before this Accept` and `Current`, marked the same way.
 
 **Checks** sit under the two texts and run again after an edit:
 
@@ -69,7 +85,7 @@ Current is read-only. Proposed is a text box; its heading is `Proposed (you can 
 |---|---|
 | Fix proposed | **Accept** (primary), Keep current, Skip |
 | new idea ticked | the primary reads `Accept and add 1 new idea`, or `Add 1 new idea` if the text is unchanged |
-| No change | **Keep current** (primary), Accept (off until the text is edited), Skip |
+| No change | **Keep current** (primary), Accept (off until the title or text is edited), Skip |
 | Accepted | Undo, **Next undecided** (primary) |
 | Undone | as Fix proposed |
 
@@ -99,7 +115,7 @@ The reason is written next to the button, never only in a tooltip.
 - The list is a `nav` of buttons; the open one has `aria-current="true"`.
 - A disabled Accept points at its reason with `aria-describedby`.
 - Banners use `role="status"`; warnings carry `⚠` and words, not colour alone.
-- Each text box has a label.
+- The title field and description box have labels.
 - The mock-up's text passes 4.5:1 in all four themes (measured, 11 cases, details open).
 
 ## Not drawn
