@@ -309,3 +309,24 @@ describe('plain descriptions after a save (t/3561)', () => {
     expect(usePlainDescriptionStore.getState().jobs).toEqual({});
   });
 });
+
+// t/3561 (Quality on #8903): the plain-description queue saves on its own while the person works, so a save must not
+// clear the unsaved mark of an edit made while it was writing.
+describe('an edit made while a save is writing (t/3561)', () => {
+  beforeEach(() => resetPlainDescriptionQueue());
+
+  it('stays unsaved', async () => {
+    const s = makeSlice(loaded([]));
+    s.updatePovNode('accelerationist', 'acc-beliefs-001', { label: 'Saved label' });
+    h.api.saveTaxonomyFile.mockImplementationOnce(async () => { s.updatePovNode('safetyist', 'saf-beliefs-001', { label: 'Typed during the save' }); });
+    await s.save();
+    expect([...s.dirty]).toContain('safetyist');
+  });
+
+  it('a save with no edit during it leaves nothing unsaved', async () => {
+    const s = makeSlice(loaded([]));
+    s.updatePovNode('accelerationist', 'acc-beliefs-001', { label: 'Saved label' });
+    await s.save();
+    expect(s.dirty.size).toBe(0);
+  });
+});

@@ -1456,7 +1456,7 @@ async function persistSave(set: SliceSet, get: SliceGet, state: SaveState, dirty
   api.trackEvent('taxonomy_save', 'taxonomy', { files: promises.length });
   // t/3888: the saved snapshot is now what's on disk, so it becomes the gate's baseline.
   markFilesAsBaseline([...campKeysOf(state).map(k => campFile(state, k)), state.situations]); // t/4325: the saved nodes are the new baseline
-  set({ dirty: new Set(), orphanedTagNodeIds, ...baselineAfterSave(dirtyKeys, state), policyRegistry: mergePolicyCounts(get().policyRegistry, policyRecount.updates), policyRecountNotice: policyRecount.notice });
+  set({ dirty: get().dirty === dirtyKeys ? new Set() : get().dirty, orphanedTagNodeIds, ...baselineAfterSave(dirtyKeys, state), policyRegistry: mergePolicyCounts(get().policyRegistry, policyRecount.updates), policyRecountNotice: policyRecount.notice }); // t/3561: an edit made while the writes ran stays unsaved
   refreshEmbeddingsAfterSave(set, get, state, dirtyKeys); writePlainDescriptionsAfterSave(get); // t/3561: write the plain versions the edits cleared
 }
 
