@@ -6,6 +6,7 @@
  * changed the idea is. Used by the review screen and the past-edit review.
  *
  * The result is ADVICE (t/3542#15): it labels an edit and decides what Approve All includes. It never rejects or rewrites one.
+ * Approve All takes only an edit that is recommended, whose scope was checked and mostly kept (t/3553#4).
  * The model states only the strength; the sum is done here.
  *
  * Renderer-safe: no Node imports. The caller injects the embedder. All constants are stipulated (metric-provenance-register).
@@ -95,7 +96,7 @@ export type EditAdvice =
   | 'not_now'
   /** The debate found something real and the idea has earned not being rewritten for it: add a linked idea instead. */
   | 'new_item'
-  /** No strength was stated, so there is no sum. */
+  /** No strength was stated, so there is no sum. Never in Approve All. */
   | 'not_weighed';
 
 export interface EditWeighing {
@@ -109,6 +110,7 @@ export interface EditWeighing {
   size: 0 | 1 | 2;
   scope_checked: boolean;
   /** Warn: most of the idea's scope goes. Such an edit is never in Approve All, whatever the sum says. */
+  // With `scope_checked` false the screen says "scope not checked", and the advice is at most `your_call`.
   loses_most_scope: boolean;
   in_approve_all: boolean;
 }
@@ -116,6 +118,11 @@ export interface EditWeighing {
 export function recentRewrites(dates: readonly string[], now: Date): number {
   const from = new Date(now.getTime() - EDIT_WEIGHING.RECENT_REWRITE_DAYS * 86_400_000).toISOString().slice(0, 10);
   return Math.min(EDIT_WEIGHING.RECENT_REWRITE_CAP, dates.filter(d => d >= from).length);
+}
+
+/** An edit whose scope could not be compared is never recommended (t/3553#4). */
+function capUnchecked(advice: EditAdvice, scopeChecked: boolean): EditAdvice {
+  return advice === 'recommended' && !scopeChecked ? 'your_call' : advice;
 }
 
 function adviceFor(strength: ReflectionStrength | null, needed: number): EditAdvice {
@@ -133,7 +140,7 @@ export function weighEdit(node: PovNode, strength: ReflectionStrength | null, sc
   const size = scope.checked ? scope.size : 0;
   const recent = recentRewrites(figures.reflection_rewrite_dates, now);
   const needed = Math.round((figures.standing_points + recent + size) * 100) / 100;
-  const advice = adviceFor(strength, needed);
+  const advice = capUnchecked(adviceFor(strength, needed), scope.checked);
   const losesMost = size === 2;
   return {
     advice,
@@ -144,6 +151,6 @@ export function weighEdit(node: PovNode, strength: ReflectionStrength | null, sc
     size,
     scope_checked: scope.checked,
     loses_most_scope: losesMost,
-    in_approve_all: !losesMost && (advice === 'recommended' || advice === 'not_weighed'),
+    in_approve_all: !losesMost && advice === 'recommended',   // an unchecked scope was capped above
   };
 }

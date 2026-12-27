@@ -80,7 +80,16 @@ describe('weighEdit', () => {
     expect(weighEdit(idea(0), 'wrong', scope(2), NOW)).toMatchObject({ advice: 'recommended', loses_most_scope: true, in_approve_all: false });
   });
 
-  it('leaves an edit with no stated strength unweighed and still in Approve All', () => {
-    expect(weighEdit(idea(3), null, { checked: false }, NOW)).toMatchObject({ advice: 'not_weighed', points: null, scope_checked: false, in_approve_all: true });
+  it('puts a recommended edit with its scope checked and kept in Approve All', () => {
+    expect(weighEdit(idea(0), 'slightly_improve', scope(0), NOW)).toMatchObject({ advice: 'recommended', in_approve_all: true });
+  });
+
+  it('leaves an edit with no stated strength out of Approve All', () => {
+    expect(weighEdit(idea(0), null, scope(0), NOW)).toMatchObject({ advice: 'not_weighed', points: null, in_approve_all: false });
+  });
+
+  it('never recommends an edit whose scope was not checked', () => {
+    expect(weighEdit(idea(0), 'wrong', { checked: false }, NOW)).toMatchObject({ advice: 'your_call', scope_checked: false, in_approve_all: false });
+    expect(weighEdit(idea(15), 'slightly_improve', { checked: false }, NOW)).toMatchObject({ advice: 'not_now', in_approve_all: false });
   });
 });
