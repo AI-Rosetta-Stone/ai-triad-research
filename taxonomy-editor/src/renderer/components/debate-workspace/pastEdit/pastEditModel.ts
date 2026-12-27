@@ -16,6 +16,8 @@ export interface IdeaState {
   /** The idea as it is in the taxonomy now; null when it isn't there. */
   current: ReviewText | null;
   recovery?: Recovery;
+  /** The idea that replaced this one. */
+  supersededBy?: { id: string; label: string };
 }
 
 export type Chip = 'Fix proposed' | 'No change' | 'Changed since' | 'Interrupted' | 'Needs attention' | 'Accepted' | 'Kept' | 'Skipped' | 'Undone';
@@ -32,7 +34,7 @@ export function chipOf(state: IdeaState): Chip {
   const decided = state.decision && DECIDED[state.decision.state];
   if (decided) return decided;
   if (state.recovery === 'nothing_saved') return 'Interrupted';
-  if (state.item.status === 'failed') return 'Needs attention';
+  if (state.item.status === 'failed' || state.supersededBy) return 'Needs attention';
   if (changedSince(state)) return 'Changed since';
   return state.item.proposal.kind === 'no_change' ? 'No change' : 'Fix proposed';
 }

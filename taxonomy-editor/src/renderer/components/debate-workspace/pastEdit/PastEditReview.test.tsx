@@ -75,6 +75,9 @@ describe('PastEditReview', () => {
     fireEvent.change(screen.getByLabelText('Proposed title'), { target: { value: 'Mine' } });
     fireEvent.click(screen.getAllByRole('button', { name: 'Use this wording', hidden: true })[1]);
     expect(screen.getByLabelText('Proposed title')).toHaveProperty('value', 'Mine');
+    // Beside the button that asked, with focus on the safe answer.
+    expect(screen.getByRole('alertdialog').closest('li')).toBeTruthy();
+    expect(document.activeElement?.textContent).toBe('Keep my text');
     fireEvent.click(screen.getByRole('button', { name: 'Replace' }));
     expect(screen.getByLabelText('Proposed title')).toHaveProperty('value', narrowed.label);
   });
@@ -122,6 +125,17 @@ describe('PastEditReview', () => {
     show(actions(), list);
     expect(screen.queryByLabelText('Also add this as a new idea')).toBeNull();
     expect(screen.getByText(/An idea added by that Accept is still there/)).toBeTruthy();
+  });
+
+  it('flags a replaced idea, and a failed one says it has no history', () => {
+    const list = ideas();
+    list[0] = { ...list[0], supersededBy: { id: 'saf-desires-999', label: 'Newer' } };
+    show(actions(), list);
+    expect(within(card()).getByText('Needs attention')).toBeTruthy();
+    cleanup();
+    show(actions(), ideas().slice(2));
+    expect(screen.getByText('No history was saved for this idea.')).toBeTruthy();
+    expect(screen.queryByText(/is removed/)).toBeNull();
   });
 
   it('turns Accept on for a failed proposal only once edited', () => {

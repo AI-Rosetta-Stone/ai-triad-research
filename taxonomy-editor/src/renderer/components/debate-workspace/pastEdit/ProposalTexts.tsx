@@ -51,7 +51,9 @@ export function ProposalTexts({ before, after, beforeHeading, afterHeading, edit
           )}
         </div>
       </div>
-      <p className="past-edit-meta"><del>Struck through</del> is removed. <ins>Underlined</ins> is added.</p>
+      {[title, body].some(d => [...d.before, ...d.after].some(part => part.changed)) && (
+        <p className="past-edit-meta"><del>Struck through</del> is removed. <ins>Underlined</ins> is added.</p>
+      )}
     </>
   );
 }

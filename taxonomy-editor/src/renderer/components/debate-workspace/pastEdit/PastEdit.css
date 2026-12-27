@@ -15,6 +15,7 @@
 .past-edit-detail { padding: 16px; }
 .past-edit-detail p { margin: 4px 0; }
 .past-edit-detail h2:not(.past-edit-title) { font-size: var(--text-xs); text-transform: uppercase; letter-spacing: .04em; color: var(--text-secondary); margin: 0 0 6px; }
+.past-edit-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .past-edit-title { font-size: var(--text-lg); font-weight: 600; margin: 4px 0; }
 .past-edit-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .past-edit-meta { color: var(--text-muted); font-size: var(--text-xs); }

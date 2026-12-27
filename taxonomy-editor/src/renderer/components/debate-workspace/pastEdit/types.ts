@@ -16,8 +16,6 @@ export interface ScreenIdea extends IdeaState {
   /** The camp's name as the topic writes it, e.g. "Safety". */
   campName: string;
   usage?: { wording: UsageCounts; life: UsageCounts };
-  /** The idea that replaced this one. */
-  supersededBy?: { id: string; label: string };
   /** An interrupted Accept that recovery finished. */
   finishedByRecovery?: boolean;
   /** Accepted, but its plain description was not written. */

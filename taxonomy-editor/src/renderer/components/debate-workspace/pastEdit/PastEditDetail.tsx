@@ -130,17 +130,11 @@ function Header({ idea, titleRef }: Pick<Props, 'idea' | 'titleRef'>) {
 
 export function PastEditDetail(props: Props) {
   const { idea, draft, onDraft, busy, failure, titleRef, actions, onAct } = props;
-  /** A past wording waiting for "replace your edited text?". */
-  const [replacement, setReplacement] = useState<ReviewText | null>(null);
   const accepted = idea.decision?.state === 'accepted';
   const start = startingText(idea);
   const text = draft.text ?? start;
   const edited = textEdited(text, start);
   const setText = (next: ReviewText) => onDraft({ ...draft, text: next });
-  const use = (next: ReviewText) => {
-    if (edited) setReplacement(next);
-    else setText(next);
-  };
 
   return (
     <article className="past-edit-detail" aria-label={idea.current?.label ?? idea.item.node_id}>
@@ -149,18 +143,9 @@ export function PastEditDetail(props: Props) {
       <div className="past-edit-cols">
         <Why idea={idea} />
         <section className="past-edit-texts" aria-label="Current and proposed text">
-          {replacement && (
-            <div className="past-edit-banner" role="alertdialog" aria-label="Replace your edited text?">
-              <strong>Replace your edited text with this wording?</strong>
-              <div className="past-edit-row">
-                <button type="button" className="btn" onClick={() => { setText(replacement); setReplacement(null); }}>Replace</button>
-                <button type="button" className="btn" onClick={() => setReplacement(null)}>Keep my text</button>
-              </div>
-            </div>
-          )}
           {accepted ? <Accepted {...props} /> : <Undecided {...props} text={text} edited={edited} onText={setText} />}
         </section>
-        <HistorySteps steps={idea.item.status === 'done' ? idea.item.steps : []} onUse={accepted || busy !== null ? undefined : use} />
+        <HistorySteps steps={idea.item.status === 'done' ? idea.item.steps : []} onUse={accepted || busy !== null ? undefined : setText} edited={edited} />
       </div>
     </article>
   );
