@@ -8,14 +8,14 @@
 import { encompassesEntries, EDIT_WEIGHING, type EmbedTexts } from '../editWeighing.js';
 import { parseAIJson } from '../helpers.js';
 import { getGlobalRecorder } from '../../flight-recorder/index.js';
-import type { ReviewCheckFinding, ReviewedItem, ReviewNewIdea, ReviewStep } from './types.js';
+import { REVIEW_STEP_DID, type ReviewCheckFinding, type ReviewedItem, type ReviewNewIdea, type ReviewStep } from './types.js';
 
 /** A proposed new idea this similar to one the camp already has is reported (all-MiniLM-L6-v2 cosine). Stipulated. */
 export const NEAR_COPY_SIMILARITY = 0.85;
 
 export type ParsedReply = Pick<ReviewedItem,
   'summary' | 'proposal' | 'answers' | 'restored' | 'added_new' | 'new_ideas' | 'confidence' | 'could_not_tell'> & {
-    judgements: Map<number, Pick<ReviewStep, 'reason_earns_it' | 'problem'>>;
+    judgements: Map<number, Pick<ReviewStep, 'reason_earns_it' | 'problem' | 'did'>>;
   };
 
 type Raw = Record<string, unknown>;
@@ -47,11 +47,19 @@ function confidenceOf(value: unknown): ParsedReply['confidence'] {
   return known ?? 'low';
 }
 
+function didOf(value: unknown): Pick<ReviewStep, 'did'> {
+  if (value === undefined) return {};
+  const did = oneOf(REVIEW_STEP_DID, value);
+  if (did) return { did };
+  warnUnused("left out a 'did' that is none of the four values", value);
+  return {};
+}
+
 function judgementsOf(value: unknown): ParsedReply['judgements'] {
   const found: ParsedReply['judgements'] = new Map();
   for (const step of Array.isArray(value) ? value.filter(isObject) : []) {
     if (typeof step.wording !== 'number') continue;
-    found.set(step.wording, { reason_earns_it: oneOf(['yes', 'no', 'unclear'] as const, step.reason_earns_it), problem: text(step.problem) });
+    found.set(step.wording, { reason_earns_it: oneOf(['yes', 'no', 'unclear'] as const, step.reason_earns_it), problem: text(step.problem), ...didOf(step.did) });
   }
   return found;
 }
