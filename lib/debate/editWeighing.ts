@@ -50,11 +50,66 @@ export type ScopeComparison =
     size: 0 | 1 | 2;
   };
 
-/** The entries of a description's "Encompasses:" line, split as `analyses/t3542/checks.py` splits them. */
+export type IdeaList = 'Encompasses' | 'Excludes';
+
+/** One entry of a list: `start` to `end` covers the entry without its separator, a leading 'and' or the closing period. */
+export interface EntrySpan { start: number; end: number; text: string }
+
+/** Where a list sits: from its label's end to the next label or the end of the line. Null when the description has no such list. */
+export function entryListRange(description: string, list: IdeaList): { label: number; start: number; end: number } | null {
+  const label = new RegExp(`${list}:`, 'i').exec(description);
+  if (!label) return null;
+  const start = label.index + label[0].length;
+  const next = /\r?\n|Encompasses:|Excludes:/i.exec(description.slice(start));
+  return { label: label.index, start, end: next ? start + next.index : description.length };
+}
+
+/** A straight single quote opens a quotation only at the start of a word, so that an apostrophe does not. */
+function quoteCloser(text: string, i: number): string | null {
+  const ch = text[i];
+  if (ch === '"') return '"';
+  if (ch === '“') return '”';
+  if (ch === '‘') return '’';
+  return ch === "'" && /^[\s(\[]?$/.test(text.slice(Math.max(0, i - 1), i)) ? "'" : null;
+}
+
+function closesQuote(text: string, i: number, closer: string): boolean {
+  if (text[i] !== closer) return false;
+  return closer === '"' || closer === '”' || !/\p{L}/u.test(text[i + 1] ?? '');
+}
+
+/** The positions of the commas and semicolons that separate entries: not those inside brackets or quotes. */
+function separators(text: string, from: number, to: number): number[] {
+  const at: number[] = [];
+  let depth = 0;
+  let quote: string | null = null;
+  for (let i = from; i < to; i++) {
+    if (quote) { if (closesQuote(text, i, quote)) quote = null; continue; }
+    const ch = text[i];
+    quote = quoteCloser(text, i);
+    if (ch === '(' || ch === '[') depth++;
+    else if (ch === ')' || ch === ']') depth--;
+    else if (depth <= 0 && (ch === ',' || ch === ';')) at.push(i);
+  }
+  return at;
+}
+
+export function entrySpans(description: string, list: IdeaList): EntrySpan[] {
+  const range = entryListRange(description, list);
+  if (!range) return [];
+  const cuts = [...separators(description, range.start, range.end), range.end];
+  return cuts.flatMap((to, i) => {
+    const from = i === 0 ? range.start : cuts[i - 1] + 1;
+    const raw = description.slice(from, to);
+    const lead = (i === 0 ? /^[\s.]*/ : /^[\s.]*(?:and\s+)?/i).exec(raw)![0].length;
+    const text = raw.slice(lead).replace(/[\s.]+$/, '');
+    return text ? [{ start: from + lead, end: from + lead + text.length, text }] : [];
+  });
+}
+
+/** The entries of a description's "Encompasses:" line. */
 export function encompassesEntries(description: string): string[] {
-  const line = /Encompasses:\s*([\s\S]+?)(?:\n|Excludes:|$)/i.exec(description)?.[1];
-  if (!line) return [];
-  return line.split(/,\s*(?:and\s+)?|;\s*/).map(e => e.replace(/^[ .]+|[ .]+$/g, '')).filter(Boolean);
+  return entrySpans(description, 'Encompasses').map(e => e.text);
 }
 
 function cosine(a: readonly number[], b: readonly number[]): number {
@@ -85,7 +140,7 @@ function sizeOf(lost: number, of: number): 0 | 1 | 2 {
 }
 
 /** The same text for this purpose: case, spacing and end punctuation do not count (t/3563#10). */
-const sameText = (entry: string): string => entry.toLowerCase().replace(/\s+/g, ' ').replace(/^[\p{P} ]+|[\p{P} ]+$/gu, '');
+export const sameEntryText = (entry: string): string => entry.toLowerCase().replace(/\s+/g, ' ').replace(/^[\p{P} ]+|[\p{P} ]+$/gu, '');
 
 /** The entry of `among` most like this one, if any reaches the threshold that counts an entry as kept. */
 function closest(vector: number[], among: string[], vectors: number[][]): string | undefined {
@@ -100,14 +155,14 @@ function closest(vector: number[], among: string[], vectors: number[][]): string
  * judges the pairs; they are not lost and change neither size, direction nor advice.
  */
 function rewordedOf(before: string[], after: string[], beforeVectors: number[][], afterVectors: number[][]): RewordedPair[] {
-  const inBefore = new Set(before.map(sameText));
-  const inAfter = new Set(after.map(sameText));
+  const inBefore = new Set(before.map(sameEntryText));
+  const inAfter = new Set(after.map(sameEntryText));
   const fromOld = before.flatMap((from, i) => {
-    const to = inAfter.has(sameText(from)) ? undefined : closest(beforeVectors[i], after, afterVectors);
+    const to = inAfter.has(sameEntryText(from)) ? undefined : closest(beforeVectors[i], after, afterVectors);
     return to === undefined ? [] : [{ from, to }];
   });
   const fromNew = after.flatMap((to, i) => {
-    const from = inBefore.has(sameText(to)) ? undefined : closest(afterVectors[i], before, beforeVectors);
+    const from = inBefore.has(sameEntryText(to)) ? undefined : closest(afterVectors[i], before, beforeVectors);
     return from === undefined ? [] : [{ from, to }];
   });
   return [...new Map([...fromOld, ...fromNew].map(p => [JSON.stringify([p.from, p.to]), p])).values()];
