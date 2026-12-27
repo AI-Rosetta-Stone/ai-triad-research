@@ -60,6 +60,13 @@ function openAppWindow(hash: string): void {
 
 function isDiagnosticsInline(): boolean { return !window.location.hash.includes('debate-window') && window.innerWidth <= 1023; } // t/4642
 let diagWindowRef: Window | null = null;
+function reviewNotOnWeb(): Promise<never> {
+  return Promise.reject(new ActionableError({
+    goal: 'Review past edits', problem: 'The past-edit review is available only in the desktop app', location: 'web-bridge',
+    nextSteps: ['Open the desktop app on the machine that holds the data'],
+  }));
+}
+
 function throwHttpError(status: number, err: ActionableError): never {
   (err as ActionableError & { httpStatus: number }).httpStatus = status;
   throw withTopicRefusal(status, err); // t/2587: a 403 with the topic refusal code becomes its own error
@@ -732,6 +739,12 @@ const rawApi: AppAPI = {
   loadTaxonomyFileForEdit: (pov) => taxonomyVersions.loadForEdit(pov),
   loadTaxonomyFilesForEdit: (povs) => taxonomyVersions.loadManyForEdit(povs),
   taxonomyFilesInUse: () => Promise.resolve(), // t/3558: desktop only; the web save is versioned by ETag
+  // t/3564: the past-edit review edits the data folder on this machine; the web build has none.
+  listReflectionReviews: () => reviewNotOnWeb(),
+  readReflectionReview: () => reviewNotOnWeb(),
+  decideReflectionReview: () => reviewNotOnWeb(),
+  acceptReflectionReview: () => reviewNotOnWeb(),
+  undoReflectionReview: () => reviewNotOnWeb(),
   saveTaxonomyFile: (pov, data) => taxonomyVersions.save(pov, data),
   loadPolicyRegistry: () => get('/api/policy-registry'),
   // t/4034: recount member_count / source_povs for these ids after a save (lib/policy/registryRecount.ts).

@@ -156,6 +156,8 @@ export interface ReviewDecision {
   previous?: ReviewText;
   /** New ideas ticked by the reviewer, with the ids recorded before the camp file is written. */
   new_ideas?: Array<{ id: string; index: number } & ReviewText>;
+  /** The ids in `new_ideas` that this Accept was writing (the others were there from an earlier one): only these prove it was saved. */
+  adding?: string[];
   edited_by_person: boolean;
 }
 

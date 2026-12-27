@@ -11,6 +11,7 @@ Behavioral norms live in `AGENTS.md`; this file is discovery only.
 | `preload.cts` | Preload script — exposes safe APIs to renderer |
 | `fileIO.ts` | File system read/write operations |
 | `loadedFiles.ts` | What each window read for editing, so a save over a file changed on disk is refused (t/3558) |
+| `reflectionReviewStore.ts` | Past-edit review: list, read, keep/skip, accept, recover, undo (t/3564); files supplied by `ipc/reflectionReviewHandlers.ts` |
 | `debateIO.ts` | Debate save/load to disk |
 | `debateExport.ts` | Debate export (Markdown, JSON) |
 | `chatIO.ts` | Chat history persistence |

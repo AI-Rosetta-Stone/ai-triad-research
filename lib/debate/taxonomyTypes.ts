@@ -190,7 +190,7 @@ export interface WeightHistoryEntry {
   model_confirmations?: string[];
 }
 
-export type TextEditSource = 'interactive' | 'debate_reflection' | 'batch_audit' | 'initial';
+export type TextEditSource = 'interactive' | 'debate_reflection' | 'batch_audit' | 'initial' | 'reflection_review';
 
 export interface TextHistoryEntry {
   date: string;
@@ -201,6 +201,12 @@ export interface TextHistoryEntry {
   reason?: string;
   /** Description changes only (t/3553): whether the change dropped an "Encompasses" entry. Absent = not compared. */
   scope_lost?: boolean;
+  /** A past-edit review (t/3564): the run's model and id, and whether a person edited the proposed text. */
+  model?: string;
+  run_id?: string;
+  edited_by_person?: boolean;
+  /** On a new idea from a review: the idea it was split from. */
+  from_node_id?: string;
 }
 
 export interface NodeEditMeta {

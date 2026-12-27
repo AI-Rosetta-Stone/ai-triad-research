@@ -5,6 +5,10 @@
   line-height: 1.35;
 }
 
+.plain-status:empty {
+  margin: 0;
+}
+
 .plain-status p {
   margin: 0 0 4px;
 }

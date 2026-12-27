@@ -13,6 +13,7 @@ import type { RunLeaseSlice } from './slices/runLeaseSlice';
 import type { DebateReflectionSlice } from './slices/debateReflectionSlice';
 import type { ExplorationSlice } from './slices/explorationSlice';
 import type { NewPovItemProposal } from '@lib/debate/types/session';
+import type { ReflectionChangeFields } from '@lib/debate/reflectionChange';
 
 export type DebateStore =
   ConfigSlice &
@@ -29,7 +30,7 @@ export type DebateStore =
 
 // ── Shared types used across slices ──────────────────────────
 
-export interface ReflectionEdit {
+export interface ReflectionEdit extends ReflectionChangeFields {
   edit_type: 'revise' | 'add' | 'qualify' | 'deprecate';
   node_id: string | null;
   category: 'Beliefs' | 'Desires' | 'Intentions';
@@ -86,6 +87,8 @@ export interface ReflectionDecision {
 }
 
 export interface ReflectionResult {
+  /** Which reflection instructions produced it (t/3567). Absent on results from before the choice. */
+  instructions?: import('@lib/debate/prompts/reflectionScoped').ReflectionInstructions;
   pover: string;
   label: string;
   reflection_summary: string;

@@ -8,6 +8,7 @@ import type { DebateGlossary, GlossaryDraftRequest, GlossaryDraftResult, Registr
 import type { EdgesFile } from '@lib/debate/taxonomyTypes';
 import type { OpenTopicAnswer } from '../bridge/openTopicTypes';
 import type { TopicPersonasAnswer } from '../bridge/topicPersonasTypes';
+import type { AcceptRequest, ReviewRead, ReviewRunSummary, ReviewWriteResult } from '../bridge/reflectionReviewTypes';
 import type { SourceMarksAnswer } from '../bridge/sourceMarksTypes';
 import type { DynamicModelEntry } from '@lib/ai-client/registry';
 import type { UserPreferences, BriefExportRequest, BriefExportJobView, BriefExportRecord, FetchRelevantNodesPayload, RelevantTaxonomyResult, FetchClaimAttributionPayload, ClaimAttributionResponse, GenerateTextIpcPayload, StartInquiryRequest, InquiryStatusResponse, InquiryResult, InquiryResultSummary, NodeDeleteLogEntry, RefreshModelsRequest, RefreshModelsResponse } from '../bridge/types';
@@ -80,6 +81,16 @@ export interface ElectronAPI {
   loadTaxonomyFile: (pov: string, opts?: { forEdit?: boolean }) => Promise<unknown>;
   loadTaxonomyFilesForEdit: (povs: string[]) => Promise<unknown[]>;
   taxonomyFilesInUse: (povs: string[]) => Promise<void>;
+  /** t/3564: the past-edit review runs, newest first. Desktop only. */
+  listReflectionReviews: () => Promise<ReviewRunSummary[]>;
+  /** t/3564: one run with its decisions; settles an Accept or Undo that had stopped partway. Desktop only. */
+  readReflectionReview: (runId: string) => Promise<ReviewRead>;
+  /** t/3564: Keep current or Skip; changes nothing on the idea. Desktop only. */
+  decideReflectionReview: (runId: string, nodeId: string, state: 'kept' | 'skipped') => Promise<ReviewWriteResult>;
+  /** t/3564: save the accepted text and ticked new ideas. The page reloads with reloadKeepingEdits afterwards. Desktop only. */
+  acceptReflectionReview: (runId: string, nodeId: string, request: AcceptRequest) => Promise<ReviewWriteResult>;
+  /** t/3564: put back the text from before the Accept. Desktop only. */
+  undoReflectionReview: (runId: string, nodeId: string) => Promise<ReviewWriteResult>;
   saveTaxonomyFile: (pov: string, data: unknown) => Promise<{ staleFiles: string[] } | undefined>;
   // New-edge persistence (t/1816) — unconditionally implemented since; required-ness
   // verified t/3532.

@@ -11,6 +11,7 @@
 // proof (mirrors the web-bridge/electron-bridge contract). Add new handlers to
 // the appropriate ./ipc/ module (or a new one wired here), not inline.
 
+import { registerReflectionReviewHandlers } from './ipc/reflectionReviewHandlers.js';
 import { registerTaxonomyHandlers } from './ipc/taxonomyHandlers.js';
 import { registerSourceHandlers } from './ipc/sourceHandlers.js';
 import { registerAiHandlers } from './ipc/aiHandlers.js';
@@ -41,6 +42,7 @@ export function registerIpcHandlers(ctx: TopicContext): void {
   registerPrefsHandlers();
   registerOllamaHandlers();
   registerTaxonomyHandlers(ctx);
+  registerReflectionReviewHandlers(ctx); // t/3564
   registerTopicHandlers(); // t/3047
   registerSourceHandlers();
   registerAiHandlers();

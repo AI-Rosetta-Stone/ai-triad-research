@@ -141,6 +141,11 @@ export const api: AppAPI = {
   loadTaxonomyFileForEdit: (pov) => window.electronAPI.loadTaxonomyFile(pov, { forEdit: true }),
   loadTaxonomyFilesForEdit: (povs) => window.electronAPI.loadTaxonomyFilesForEdit([...povs]),
   taxonomyFilesInUse: (povs) => window.electronAPI.taxonomyFilesInUse([...povs]),
+  listReflectionReviews: () => window.electronAPI.listReflectionReviews(),
+  readReflectionReview: (runId) => window.electronAPI.readReflectionReview(runId),
+  decideReflectionReview: (runId, nodeId, state) => window.electronAPI.decideReflectionReview(runId, nodeId, state),
+  acceptReflectionReview: (runId, nodeId, request) => window.electronAPI.acceptReflectionReview(runId, nodeId, request),
+  undoReflectionReview: (runId, nodeId) => window.electronAPI.undoReflectionReview(runId, nodeId),
   saveTaxonomyFile: (pov, data) => window.electronAPI.saveTaxonomyFile(pov, data).then(refuseStaleSave),
   // New-edge persistence (t/1816). Graceful-degrade until the `save-edges` IPC handler
   // lands (ElectronMain); delegates automatically once preload exposes saveEdges.

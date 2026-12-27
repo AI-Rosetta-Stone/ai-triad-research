@@ -97,6 +97,11 @@ export function requestPlainDescriptions(get: GetTarget, ids: readonly string[])
   return running;
 }
 
+/** Drop everything still in line. The call already running finishes and is kept; the rest show as missing again. */
+export function stopPlainDescriptions(): void {
+  for (const id of queue.splice(0)) setJob(id, null);
+}
+
 /** Call after a successful save: the edits it kept get their new plain descriptions. */
 export function writePlainDescriptionsAfterSave(get: GetTarget): void {
   const waiting = Object.entries(usePlainDescriptionStore.getState().jobs).filter(([, job]) => job.state === 'waiting').map(([id]) => id);

@@ -51,12 +51,14 @@ function userDisplay(userId: string): string {
 function sourceLabel(source: string): string {
   if (source === 'debate_reflection') return 'Debate Reflection';
   if (source === 'batch_audit') return 'Batch Audit';
+  if (source === 'reflection_review') return 'Past-edit review'; // t/3564
   return source;
 }
 
 function sourceBadgeClass(source: string): string {
   if (source === 'debate_reflection') return 'debate-reflection';
   if (source === 'batch_audit') return 'batch-audit';
+  if (source === 'reflection_review') return 'debate-reflection'; // a correction of a reflection edit: same colour
   return '';
 }
 

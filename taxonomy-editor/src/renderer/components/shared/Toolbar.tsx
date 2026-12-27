@@ -16,6 +16,7 @@ import { HelpDialog } from '../settings/HelpDialog';
 import { SettingsDialog } from '../settings/SettingsDialog';
 import { useAuthStatus, useUserProfile } from '../../hooks/useAuthStatus';
 import { useFlag } from '../../hooks/useFeatureFlags';
+import { useDesktopOrWebAdmin } from '../../hooks/useDesktopOrWebAdmin';
 import { useNavVisibilityContext } from '../../hooks/useNavVisibilityContext';
 import { useSettingsDialog } from '../../hooks/useSettingsDialog';
 import { useTierInfo } from '../../hooks/useTierInfo';
@@ -235,7 +236,7 @@ export function Toolbar() {
     clearAttributeInfo,
     loadAll, loading,
   } = useTaxonomyStore();
-  const adminFlag = useFlag('permission-admin-features');
+  const showReload = useDesktopOrWebAdmin();
   const [showHelp, setShowHelp] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   // Global open-signal so surfaces outside the toolbar (e.g. the daily-quota
@@ -443,13 +444,13 @@ export function Toolbar() {
         </div>
         <ToolbarAuthButton />
         {/* t/1305 (the human, Design spec): the reload icon is a tool, so it is not rendered in Simple view. */}
-        {adminFlag && viewMode === 'advanced' && (
+        {showReload && viewMode === 'advanced' && (
           <button
             className={`toolbar-icon${loading ? ' toolbar-icon-spin' : ''}`}
             onClick={() => { if (!loading) void loadAll(true); }}
             disabled={loading}
             aria-label="Reload taxonomy data"
-            data-tooltip="Reload taxonomy data (admin)"
+            data-tooltip="Reload taxonomy data"
           >
             <RefreshCw size="1.25em" />
           </button>

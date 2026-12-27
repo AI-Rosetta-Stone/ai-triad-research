@@ -10,7 +10,7 @@ const h = vi.hoisted(() => ({ generateText: vi.fn(), record: vi.fn() }));
 vi.mock('@bridge', () => ({ api: { generateText: (...args: unknown[]) => h.generateText(...args) } }));
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record: h.record }) }));
 
-import { missingPlainDescriptions, noteDescriptionChanged, requestPlainDescriptions, resetPlainDescriptionQueue, usePlainDescriptionStore, writePlainDescriptionsAfterSave, type PlainDescriptionTarget } from './plainDescriptionQueue';
+import { missingPlainDescriptions, noteDescriptionChanged, requestPlainDescriptions, resetPlainDescriptionQueue, stopPlainDescriptions, usePlainDescriptionStore, writePlainDescriptionsAfterSave, type PlainDescriptionTarget } from './plainDescriptionQueue';
 
 const text = (n: number) => `A formal description number ${n}, long enough to need writing`;
 
@@ -104,6 +104,16 @@ describe('plain description queue (t/3561)', () => {
     await requestPlainDescriptions(store.get, ['a']);
     expect(store.state.accelerationist.nodes[0].plain_description).toBeUndefined();
     expect(jobs().a.state).toBe('waiting');
+  });
+
+  it('Stop keeps the call already running and drops the rest, which show as missing again', async () => {
+    const store = makeStore([{ id: 'a', description: text(1) }, { id: 'b', description: text(2) }, { id: 'c', description: text(3) }]);
+    h.generateText.mockImplementation(async () => { stopPlainDescriptions(); return { text: 'Plain.' }; });
+    await requestPlainDescriptions(store.get, ['a', 'b', 'c']);
+    expect(h.generateText).toHaveBeenCalledTimes(1);
+    expect(store.state.accelerationist.nodes.map(n => n.plain_description)).toEqual(['Plain.', undefined, undefined]);
+    expect(store.saves).toHaveLength(1);
+    expect(jobs()).toEqual({});
   });
 
   it('never overwrites a hand-fixed one', async () => {

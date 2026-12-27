@@ -8,12 +8,13 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, fireEvent, cleanup } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 
-const h = vi.hoisted(() => ({ missing: ['a', 'b', 'c'], request: vi.fn() }));
+const h = vi.hoisted(() => ({ missing: ['a', 'b', 'c'], request: vi.fn(), stop: vi.fn() }));
 vi.mock('../../hooks/useTaxonomyStore', () => ({ useTaxonomyStore: Object.assign((select: (s: object) => unknown) => select({}), { getState: () => ({}) }) }));
 vi.mock('../../utils/plainDescriptionQueue', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../utils/plainDescriptionQueue')>()),
   missingPlainDescriptions: () => h.missing,
   requestPlainDescriptions: h.request,
+  stopPlainDescriptions: h.stop,
 }));
 vi.mock('@bridge', () => ({ api: {} }));
 
@@ -28,13 +29,22 @@ function show(job: PlainJob | null, plain: string | null = null, showState = tru
 afterEach(() => { cleanup(); h.request.mockReset(); h.missing = ['a', 'b', 'c']; });
 
 describe('PlainDescriptionStatus (t/3561)', () => {
-  it('says nothing when there is a plain description', () => {
-    expect(show(null, 'Plain.').container).toBeEmptyDOMElement();
+  // The region is there before it has anything to say, so a screen reader announces the change.
+  it('keeps an empty status region when there is a plain description', () => {
+    show(null, 'Plain.');
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+  });
+
+  it('while several are being written offers Stop, which empties the line', () => {
+    usePlainDescriptionStore.setState({ jobs: { a: { state: 'queued' }, b: { state: 'queued' } } });
+    render(<PlainDescriptionStatus nodeId="a" plainDescription={null} showState />);
+    fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
+    expect(h.stop).toHaveBeenCalled();
   });
 
   it('a missing one says so and offers to write all the missing ones', () => {
     show(null);
-    expect(screen.getByText('No plain version yet.')).toBeInTheDocument();
+    expect(screen.getByText('No plain version yet. This is the full text.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Write all 3 missing plain versions' }));
     expect(h.request).toHaveBeenCalledWith(expect.any(Function), ['a', 'b', 'c']);
   });

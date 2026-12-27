@@ -16,6 +16,7 @@ import { DebateWorkspace } from '../debate-workspace';
 import { ExportDropdown } from './ExportDropdown';
 import { useDebateBriefExports } from './DebateBriefExports';
 import { useFlag } from '../../hooks/useFeatureFlags';
+import { useDesktopOrWebAdmin } from '../../hooks/useDesktopOrWebAdmin';
 import { useAuthStatus } from '../../hooks/useAuthStatus';
 import { SearchPreview } from '../edge-browser/SearchPreview';
 import { PromptDetailPanel } from '../chat/PromptsPanel';
@@ -183,7 +184,7 @@ function DebateDetailSummary({
   // useFlag is a hook — call it unconditionally, never inside the `||` short-circuit
   // (rules-of-hooks, t/2299); a conditional call crashed the debate popup (t/2298).
   const adminFlag = useFlag('permission-admin-features');
-  const showAdminControls = isElectronMode() || adminFlag;
+  const showAdminControls = useDesktopOrWebAdmin();
   const viewMode = usePreferencesStore(s => s.viewMode);
   const topic = debate.topic.final || debate.topic.refined || debate.topic.original;
 
