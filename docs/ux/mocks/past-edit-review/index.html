@@ -1,0 +1,201 @@
+<!doctype html>
+<!-- t/3565 mock-up (Design). Uses the app's own tokens. All ideas are made up.
+     Open with ?theme=light|dark|harvard|bkc and ?case=1..11 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Past reflection edits: mock-up (t/3565)</title>
+<link rel="stylesheet" href="../../../../taxonomy-editor/src/renderer/styles.css">
+<style>
+  html, body { height: auto; overflow: auto; }
+  body { margin: 0; background: var(--bg-primary); color: var(--text-primary); font-size: var(--text-sm); line-height: 1.45; }
+  .head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 10px 16px; border-bottom: 1px solid var(--border-color); }
+  .head h1 { font-size: var(--text-lg); margin: 0; }
+  .head .meta { margin-right: auto; }
+  .head label { display: flex; align-items: center; gap: 4px; }
+  .head select { min-height: 28px; font: inherit; color: inherit; background: var(--bg-input); border: 1px solid var(--input-border); border-radius: 4px; }
+  .screen { display: grid; grid-template-columns: 260px minmax(0, 1fr); align-items: start; }
+  nav { border-right: 1px solid var(--border-color); background: var(--bg-secondary); min-height: 100vh; }
+  nav button { display: block; width: 100%; text-align: left; font: inherit; color: inherit; background: none; border: 0; border-bottom: 1px solid var(--border-color); border-left: 3px solid transparent; padding: 8px 10px; cursor: pointer; }
+  nav button[aria-current="true"] { background: var(--bg-primary); border-left-color: var(--link-color); font-weight: 600; }
+  nav .meta { display: block; font-weight: 400; }
+  .detail { padding: 16px; min-width: 0; }
+  .case { font-size: var(--text-xs); color: var(--text-muted); text-transform: uppercase; letter-spacing: .04em; margin: 0 0 4px; }
+  .title { font-size: var(--text-lg); font-weight: 600; margin: 4px 0; }
+  .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .chip { display: inline-block; border: 1px solid var(--border-color); border-radius: 999px; padding: 1px 8px; font-size: var(--text-xs); font-weight: 600; }
+  .ok { background: var(--success-bg); color: var(--success-text); border-color: transparent; }
+  .call { background: var(--warning-bg); color: var(--warning-text); border-color: var(--warning-border); }
+  .no { background: var(--bg-tertiary); color: var(--text-secondary); border-color: transparent; }
+  .meta { color: var(--text-muted); font-size: var(--text-xs); }
+  h2 { font-size: var(--text-xs); text-transform: uppercase; letter-spacing: .04em; color: var(--text-secondary); margin: 0 0 6px; }
+  p { margin: 4px 0; }
+  .banner { border: 1px solid var(--warning-border); background: var(--warning-bg); border-radius: var(--radius-md); padding: 8px 10px; margin: 10px 0 0; }
+  .banner strong { color: var(--warning-text); }
+  .banner.done { border-color: var(--border-color); background: var(--bg-secondary); }
+  .banner.done strong { color: var(--text-primary); }
+  .banner .btn { margin: 6px 6px 0 0; }
+  .cols { display: flex; flex-direction: column; gap: 16px; margin-top: 12px; }
+  .why { order: 1; } .texts { order: 2; } .history { order: 3; }
+  .why ul { padding-left: 18px; margin: 4px 0; }
+  .compare { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .box { border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 8px; }
+  .box pre, textarea { font: inherit; white-space: pre-wrap; margin: 0; }
+  textarea { width: 100%; box-sizing: border-box; min-height: 120px; color: inherit; background: var(--bg-input); border: 1px solid var(--input-border); border-radius: 4px; padding: 6px; resize: vertical; }
+  ul.checks { list-style: none; padding: 0; margin: 8px 0 0; }
+  ul.checks li { padding: 4px 8px; border-radius: 4px; margin-bottom: 2px; }
+  li.back { background: var(--bg-secondary); }
+  li.flag { background: var(--warning-bg); border: 1px solid var(--warning-border); }
+  li.flag b { color: var(--warning-text); }
+  .new { margin-top: 12px; }
+  .new label { display: flex; gap: 8px; align-items: center; min-height: 28px; font-weight: 600; }
+  .actions { position: sticky; bottom: 0; background: var(--bg-primary); border-top: 1px solid var(--border-color); padding: 10px 0; margin-top: 12px; }
+  .actions .btn { min-height: 32px; }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+  ol.steps { list-style: none; padding: 0; margin: 0; border-left: 2px solid var(--border-color); }
+  ol.steps li { padding: 0 0 12px 10px; }
+  .problem { color: var(--warning-text); font-weight: 600; }
+  .lost { background: var(--error-bg); border-radius: 4px; padding: 1px 6px; }
+  .added { background: var(--success-bg); border-radius: 4px; padding: 1px 6px; }
+  summary { cursor: pointer; color: var(--link-color); min-height: 24px; }
+  @media (min-width: 1440px) {
+    .cols { display: grid; grid-template-columns: 250px minmax(0, 1fr) 280px; align-items: start; }
+    .history { order: 1; } .texts { order: 2; } .why { order: 3; }
+  }
+  @media (max-width: 900px) {
+    .screen { grid-template-columns: 1fr; }
+    nav { min-height: 0; max-height: 180px; overflow: auto; border-right: 0; border-bottom: 2px solid var(--border-color); }
+    .compare { grid-template-columns: 1fr; }
+    .actions .btn { min-height: 44px; flex: 1 1 auto; }
+  }
+</style>
+</head>
+<body>
+<header class="head">
+  <h1>Past reflection edits</h1>
+  <span class="meta">Run of Dec 30 · 120 ideas · 7 decided</span>
+  <label>Show <select><option>Undecided</option><option>All</option><option>Decided</option><option>Needs attention</option></select></label>
+  <label>Order <select><option>As run (newest changes first)</option><option>Least sure first</option></select></label>
+  <button class="btn" aria-label="Close">×</button>
+</header>
+<div class="screen">
+  <nav aria-label="Ideas" id="list"></nav>
+  <main class="detail" id="detail"></main>
+</div>
+<script>
+  const q = new URLSearchParams(location.search);
+  document.documentElement.dataset.theme = q.get('theme') || 'harvard';
+
+  const text = (scope) => `A Belief within safety discourse that safeguards never exercised fail when first needed.\nEncompasses: ${scope}.\nExcludes: the claim that testing removes all risk.`;
+  const first = { date: 'May 25', what: 'First wording', scope: 'software limits, monitoring alerts, physical interlocks', ok: true };
+  const narrowed = { date: 'Dec 11', what: 'Reflection · “Auditing hiring tools”', kind: 'Make more specific',
+    problem: 'Swapped the general idea for the debate’s subject.', lost: 'physical interlocks', added: 'hiring-audit checks',
+    reason: '“The audit case showed the item was too broad.”', scope: 'software limits, monitoring alerts, hiring-audit checks' };
+  const base = {
+    camp: 'Safety · Beliefs', chip: ['call', 'Fix proposed'], steps: [first, narrowed],
+    cur: text('software limits, monitoring alerts, hiring-audit checks'),
+    next: text('software limits, monitoring alerts, physical interlocks'),
+    why: 'The December 11 change replaced a general entry with one about hiring audits. The debate gave an example of the idea; it did not show the idea was wrong about interlocks.',
+    answers: ['“Physical interlocks” is back.', '“Hiring-audit checks” is removed: it is an example, not part of the idea.'],
+    checks: [['back', '<b>Restored</b> “physical interlocks”, from May 25.']],
+    sure: 'Fairly sure.', unsure: '',
+  };
+  const c = (o) => Object.assign({}, base, o);
+  const cases = [
+    c({ label: 'A normal correction', title: 'Untested safeguards fail when first needed' }),
+    c({ label: 'No change', title: 'People keep the power to stop a system', chip: ['ok', 'No change'],
+      next: null, steps: [first, { date: 'Nov 3', what: 'Reflection · “Kill switches”', kind: 'Reword', ok: true, scope: first.scope }],
+      why: 'Every change so far is earned by its recorded reason.', answers: [], checks: [] }),
+    c({ label: 'A proposed new idea', title: 'Require a safety case before high-stakes release',
+      neu: { t: 'A Belief within safety discourse that hiring tools need an audit trail a rejected applicant can contest.\nEncompasses: hiring audits.\nExcludes: internal analytics.', near: 'Check hiring tools for bias (saf-intentions-002)' },
+      why: 'The hiring material is worth keeping, but it is a narrower idea than this one.' }),
+    c({ label: 'An entry that matches no earlier wording', title: 'Monitoring must outlast the launch',
+      next: text('software limits, monitoring alerts, physical interlocks, manual overrides'),
+      checks: [['back', '<b>Restored</b> “physical interlocks”, from May 25.'], ['flag', '<b>⚠ New, not from any earlier version:</b> “manual overrides”. The model’s reason: “Same argument as interlocks.”']],
+      sure: 'Not sure.', unsure: 'Whether manual overrides belong here or in their own idea.' }),
+    c({ label: 'A debate that wasn’t saved', title: 'Harms from frontier systems can be irreversible',
+      steps: [first, Object.assign({}, narrowed, { what: 'Reflection · <b>debate not saved</b>', note: 'Only the recorded reason is left. It is the debater’s own account and may be wrong.' })],
+      sure: 'Not sure.', unsure: 'What the debate actually showed.' }),
+    c({ label: 'The idea changed after the proposal', title: 'Developers answer for what they release', chip: ['call', 'Changed since'],
+      cur: text('software limits, monitoring alerts, hiring-audit checks, vendor contracts'),
+      banner: '<strong>This idea changed after the proposal was made. Accept is off.</strong><p>The box still holds the proposed text. “Current” shows the idea as it is now. Run the review again for this idea to get a new proposal.</p><button class="btn">Copy proposed text</button>',
+      off: true }),
+    c({ label: 'Something else is unsaved', title: 'Incident reports should reach the public',
+      offWhy: 'You have unsaved changes elsewhere. Save them first; Accept writes straight to the file.', off: true }),
+    c({ label: 'An interrupted Accept', title: 'Access to weights widens who can misuse them', chip: ['call', 'Interrupted'],
+      banner: '<strong>An Accept was interrupted before anything was saved.</strong><p>The idea is unchanged. Your text is still in the box.</p>' }),
+    c({ label: 'Undone', title: 'Evaluations lag behind capabilities', chip: ['no', 'Undone'],
+      banner: '<strong>Undone on Dec 30, 14:10 EST. The earlier wording is back.</strong><p>An idea added by that Accept is still there: <a href="#">Hiring tools need a contestable audit trail</a>. Retire it if you don’t want it.</p>' }),
+    c({ label: 'Accepted, plain description missing', title: 'Red teams should be independent', chip: ['ok', 'Accepted'], accepted: true,
+      cur: text('software limits, monitoring alerts, physical interlocks'),
+      banner: '<strong>Accepted on Dec 30, 14:02 EST.</strong> <span>Plain description missing.</span><br><button class="btn">Retry plain description</button>' }),
+    c({ label: 'Interrupted, and the file matches neither', title: 'Safety claims need outside checks', chip: ['call', 'Needs attention'],
+      banner: '<strong>An Accept was interrupted, and the file now holds neither your text nor the old one. Nothing was repaired.</strong><p>“Current” shows what is in the file. The box holds your text.</p>', off: true, offWhy: 'Choose Keep current, or run the review again for this idea.' }),
+  ];
+
+  const list = document.getElementById('list');
+  const detail = document.getElementById('detail');
+
+  function step(s) {
+    return `<li><div><b>${s.date}</b> · ${s.what}</div>
+      ${s.kind ? `<div class="meta">${s.kind}</div>` : ''}
+      ${s.problem ? `<div class="problem">⚠ ${s.problem}</div>` : s.ok && s.kind ? '<div class="meta">No problem found.</div>' : ''}
+      ${s.lost ? `<div><span class="lost">− ${s.lost}</span> <span class="added">+ ${s.added}</span></div>` : ''}
+      ${s.note ? `<div class="meta">${s.note}</div>` : ''}
+      ${s.reason ? `<details><summary>Reason recorded then</summary>${s.reason}</details>` : ''}
+      <details><summary>Wording</summary><pre style="white-space:pre-wrap;font:inherit;margin:0">${text(s.scope)}</pre><button class="btn">Use this wording</button></details></li>`;
+  }
+
+  function show(i) {
+    const k = cases[i];
+    [...list.children].forEach((b, n) => b.setAttribute('aria-current', String(n === i)));
+    const noChange = k.next === null;
+    let actions;
+    if (k.accepted) actions = '<button class="btn">Undo</button><button class="btn btn-primary">Next undecided</button>';
+    else if (noChange) actions = '<button class="btn btn-primary">Keep current</button><button class="btn" disabled aria-describedby="offwhy">Accept</button><button class="btn">Skip</button>';
+    else actions = `<button class="btn ${k.off ? '' : 'btn-primary'}" id="accept" ${k.off ? 'disabled aria-describedby="offwhy"' : ''}>Accept</button><button class="btn">Keep current</button><button class="btn">Skip</button>`;
+    const offWhy = k.offWhy || (noChange ? 'Nothing to accept unless you edit the text.' : k.off ? 'Accept is off: see the note above.' : '');
+
+    detail.innerHTML = `
+      <p class="case">Mock-up case ${i + 1}: ${k.label}</p>
+      <div class="row"><span class="chip ${k.chip[0]}">${k.chip[1]}</span><span class="meta">${k.camp}</span></div>
+      <div class="title">${k.title}</div>
+      <p class="meta">This wording: used in 4 debates, challenged 2 times. Whole life: used in 25, challenged 15.</p>
+      ${k.banner ? `<div class="banner ${k.accepted || k.chip[1] === 'Undone' ? 'done' : ''}" role="status">${k.banner}</div>` : ''}
+      <div class="cols">
+        <section class="history" aria-label="How it changed"><h2>How it changed</h2><ol class="steps">${k.steps.map(step).join('')}</ol></section>
+        <section class="texts" aria-label="Current and proposed text">
+          <div class="compare">
+            <div class="box"><h2>Current</h2><pre>${k.cur}</pre></div>
+            <div class="box"><h2>${k.accepted ? 'Before this Accept' : noChange ? 'Your edit (optional)' : 'Proposed (you can edit)'}</h2>
+              ${k.accepted ? `<pre>${k.steps[1].scope ? text(k.steps[1].scope) : ''}</pre>` : `<textarea aria-label="Proposed text">${noChange ? k.cur : k.next}</textarea>`}</div>
+          </div>
+          ${k.checks.length && !k.accepted ? `<ul class="checks" aria-label="Checks on the proposed text">${k.checks.map(([t, m]) => `<li class="${t}">${m}</li>`).join('')}</ul>` : ''}
+          ${k.neu ? `<div class="box new"><label><input type="checkbox"> Also add this as a new idea</label>
+            <textarea aria-label="New idea text">${k.neu.t}</textarea>
+            <p class="meta">It will be linked to this idea as one that assumes it.</p>
+            <div class="banner" role="note"><strong>⚠ Very close to an existing idea:</strong> <a href="#">${k.neu.near}</a>. Read it before adding this one.</div></div>` : ''}
+          <div class="actions"><div class="row">${actions}</div>${offWhy ? `<p class="meta" id="offwhy">${offWhy}</p>` : ''}</div>
+        </section>
+        <section class="why" aria-label="Why this helps">
+          <h2>${noChange ? 'Why no change' : 'Why this helps'}</h2><p>${k.why}</p>
+          ${k.answers.length ? `<ul>${k.answers.map(a => `<li>${a}</li>`).join('')}</ul>` : ''}
+          <p><b>Model’s confidence:</b> ${k.sure}</p>${k.unsure ? `<p><b>Could not tell:</b> ${k.unsure}</p>` : ''}
+        </section>
+      </div>`;
+
+    const tick = detail.querySelector('.new input');
+    if (tick) tick.addEventListener('change', () => { document.getElementById('accept').textContent = tick.checked ? 'Accept and add 1 new idea' : 'Accept'; });
+  }
+
+  cases.forEach((k, i) => {
+    const b = document.createElement('button');
+    b.innerHTML = `${k.title}<span class="meta">${k.camp}</span><span class="chip ${k.chip[0]}">${k.chip[1]}</span>`;
+    b.addEventListener('click', () => show(i));
+    list.appendChild(b);
+  });
+  show(Math.min(cases.length, Math.max(1, Number(q.get('case')) || 1)) - 1);
+</script>
+</body>
+</html>
