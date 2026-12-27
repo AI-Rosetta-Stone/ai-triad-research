@@ -602,6 +602,13 @@ function buildElectronApi() {
     return () => { ipcRenderer.removeListener('reload-taxonomy', listener); };
   },
 
+  // t/3581: File > Past reflection edits.
+  onOpenPastEditReview: (callback: () => void) => {
+    const listener = () => callback();
+    ipcRenderer.on('open-past-edit-review', listener);
+    return () => { ipcRenderer.removeListener('open-past-edit-review', listener); };
+  },
+
   onFocusNode: (callback: (nodeId: string) => void) => {
     const listener = (_event: Electron.IpcRendererEvent, nodeId: string) => callback(nodeId);
     ipcRenderer.on('focus-node', listener);

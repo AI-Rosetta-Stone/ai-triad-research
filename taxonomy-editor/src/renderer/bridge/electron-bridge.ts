@@ -771,6 +771,7 @@ export const api: AppAPI = {
   onDebatePopoutClosed: (cb) => window.electronAPI.onDebatePopoutClosed(cb),
   onGenerateTextProgress: (cb) => window.electronAPI.onGenerateTextProgress(cb),
   onReloadTaxonomy: (cb) => window.electronAPI.onReloadTaxonomy(cb),
+  onOpenPastEditReview: (cb) => window.electronAPI.onOpenPastEditReview(cb),
   onFocusNode: (cb) => window.electronAPI.onFocusNode(cb),
   onTaxonomyUpdated: () => () => {},
   focusNodeInMainWindow: (nodeId) => window.electronAPI.focusNodeInMainWindow(nodeId),

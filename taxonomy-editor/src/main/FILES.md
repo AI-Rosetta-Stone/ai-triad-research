@@ -12,6 +12,7 @@ Behavioral norms live in `AGENTS.md`; this file is discovery only.
 | `fileIO.ts` | File system read/write operations |
 | `loadedFiles.ts` | What each window read for editing, so a save over a file changed on disk is refused (t/3558) |
 | `reflectionReviewStore.ts` | Past-edit review: list, read, keep/skip, accept, recover, undo (t/3564); files supplied by `ipc/reflectionReviewHandlers.ts` |
+| `reflectionReviewMenu.ts` | File menu item for the past-edit screen, only when a run exists (t/3581) |
 | `debateIO.ts` | Debate save/load to disk |
 | `debateExport.ts` | Debate export (Markdown, JSON) |
 | `chatIO.ts` | Chat history persistence |

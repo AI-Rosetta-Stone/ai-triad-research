@@ -46,8 +46,23 @@ async function scopeOf(previous: string | undefined, value: string | undefined):
   }
 }
 
+const dir = (): string => path.join(getDataRootPath(), REFLECTION_REVIEW_DIR);
+
+/** The files in the open topic's review folder, for the menu (t/3581). Never fails: the menu must still be built. */
+export function reflectionReviewFiles(): string[] {
+  try {
+    return dataFiles.list(dir()) ?? [];
+  } catch (err) {
+    getGlobalRecorder()?.record({
+      type: 'system.error', component: 'reflection-review', level: 'warn',
+      message: 'WARN: the past-edit review folder could not be listed; the menu item is left out',
+      error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
+    });
+    return [];
+  }
+}
+
 export function registerReflectionReviewHandlers(ctx: TopicContext): void {
-  const dir = (): string => path.join(getDataRootPath(), REFLECTION_REVIEW_DIR);
   const store = createReflectionReviewStore({
     list: () => dataFiles.list(dir()) ?? [],
     readReviewFile: (name) => {
