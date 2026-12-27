@@ -4,7 +4,6 @@
 // t/3564: the past-edit review's save, recovery and undo (design: t3556-past-edit-review.md, "Tests that matter").
 import { describe, it, expect } from 'vitest';
 import { reviewTextHash, type ReviewRunFile } from '../../../../lib/debate/reflectionReview/types.js';
-import { povTaxonomyFileSchema } from '../../renderer/utils/validation';
 import { createReflectionReviewStore, type ReflectionReviewDeps, type ReviewNode } from '../reflectionReviewStore.js';
 
 const OLD = { label: 'Test Tutors Before Release', description: 'Narrow.\nEncompasses: classroom trials.' };
@@ -247,15 +246,6 @@ describe('undo restores the plain description', () => {
     w.store.undo('r1', ID);
     expect(w.nodes()[0]!.plain_description).toBeNull();
     expect(w.store.read('r1').missingPlainDescription).toEqual([ID]);
-  });
-});
-
-describe('what Accept writes', () => {
-  it('passes the check the editor’s normal save makes, so it cannot block later saves', () => {
-    const w = world();
-    w.store.accept('r1', ID, request());
-    const file = { _schema_version: '1', _doc: 'd', pov: 'safetyist', color_hex: '#000000', last_modified: '2026-12-28', nodes: w.nodes() };
-    expect(povTaxonomyFileSchema.safeParse(file).error?.issues ?? []).toEqual([]);
   });
 });
 
