@@ -32,19 +32,32 @@ afterEach(() => {
 });
 
 describe('runBackfill and a saved debate of another topic', () => {
-  it('skips it and leaves the taxonomy file byte for byte, even with AI-looking ids', async () => {
+  it('skips it and adds nothing to any record, even with AI-looking ids', async () => {
     fs.writeFileSync(path.join(root, 'debates', 'debate-other.json'), debate('other', 'orchard-trade'));
-    const before = fs.readFileSync(taxFile(), 'utf-8');
     const stats = await runBackfill(root, true, BUILTIN_AI_CONTEXT);
     expect(stats.sessionsSkipped).toBe(1);
     expect(stats.sessionsProcessed).toBe(0);
-    expect(fs.readFileSync(taxFile(), 'utf-8')).toBe(before);
+    expect(fs.readFileSync(taxFile(), 'utf-8')).not.toContain('debate_tested');   // only the figures are written (t/3559)
   });
   it('still processes a debate with no topic_id, as before', async () => {
     fs.writeFileSync(path.join(root, 'debates', 'debate-old.json'), debate('old'));
     expect((await runBackfill(root, true, BUILTIN_AI_CONTEXT)).sessionsSkipped).toBe(0);
     expect(fs.readFileSync(taxFile(), 'utf-8')).toContain('debate_tested');
     expect(fs.readFileSync(taxFile(), 'utf-8')).toContain('testing_figures');   // t/3551
+  });
+  it('t/3559: recalculates the tier of an idea it adds nothing to, and a second run changes nothing', async () => {
+    const data = JSON.parse(fs.readFileSync(taxFile(), 'utf-8'));
+    data.nodes[0].graph_attributes.debate_tested = {
+      tier: 'well_tested', sort_key: 3.5, engagements: 1, challenges: 1, held: 1, weakened: 0, revisions: [], last_tested: '2026-09-05', description_hash: 'h',
+      record: [{ debate_id: 'gone', date: '2026-09-05', pipeline_version: 'p', verdict: 'held', strongest_attack_encountered: { type: 'rebut', strength: 0.9 }, claim_outcomes: { thrived: 1, survived: 0, died: 0 }, concession: null }],
+    };
+    fs.writeFileSync(taxFile(), JSON.stringify(data, null, 2) + '\n');
+
+    await runBackfill(root, true, BUILTIN_AI_CONTEXT);
+    const once = fs.readFileSync(taxFile(), 'utf-8');
+    expect(JSON.parse(once).nodes[0].graph_attributes.debate_tested.tier).toBe('contested');
+    await runBackfill(root, true, BUILTIN_AI_CONTEXT);
+    expect(fs.readFileSync(taxFile(), 'utf-8')).toBe(once);
   });
   it('t/3551: a figures-only run writes the figures and adds no debate to any record', async () => {
     fs.writeFileSync(path.join(root, 'debates', 'debate-old.json'), debate('old'));

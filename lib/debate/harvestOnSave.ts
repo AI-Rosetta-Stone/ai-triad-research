@@ -25,6 +25,7 @@ import path from 'path';
 import {
   harvestDebateTested,
   computeTierAndSortKey,
+  DEBATE_TESTED_DEFAULTS,
   setDescriptionHasher,
   categoryToBdiImpact, citedBasis,
 } from './debateTested.js';
@@ -113,12 +114,6 @@ export interface DebateTestedLagResult {
 
 // ── Internal helpers ──────────────────────────────────────────────────────
 
-function nodeHasDebateEntry(node: PovNode, debateId: string): boolean {
-  const record = node.graph_attributes?.debate_tested?.record;
-  if (!record?.length) return false;
-  return record.some((e: DebateTestedEntry) => e.debate_id === debateId);
-}
-
 function createCitedEntry(
   debateId: string,
   date: string,
@@ -171,6 +166,81 @@ function extractPovTaxonomyRefs(anNodes: ReadonlyArray<ArgumentNetworkNode>, isC
   return [...refs];
 }
 
+// ── Re-saving a debate replaces its entry (t/3559) ────────────────────────
+
+/** An idea's record as it was before this debate's entry was taken out of it. */
+interface Previous {
+  record: DebateTestedRecord;
+  entry: DebateTestedEntry;
+  at: number;
+}
+
+/** The record as if this debate had never been counted. */
+function recordWithout(record: DebateTestedRecord, previous: DebateTestedEntry): DebateTestedRecord {
+  const rest = record.record.filter(e => e.debate_id !== previous.debate_id);
+  const attack = previous.strongest_attack_encountered?.strength ?? 0;
+  return {
+    ...record,
+    engagements: record.engagements - 1,
+    challenges: record.challenges - (attack >= DEBATE_TESTED_DEFAULTS.SEVERE_ATTACK_THRESHOLD ? 1 : 0),
+    held: record.held - (previous.verdict === 'held' ? 1 : 0),
+    weakened: record.weakened - (previous.verdict === 'weakened' ? 1 : 0),
+    revisions: [...record.revisions],
+    record: rest,
+  };
+}
+
+/** Takes this debate's entries out, so the harvest below counts it afresh. */
+function takeOutDebate(nodes: ReadonlyMap<string, PovNode>, debateId: string): Map<string, Previous> {
+  const taken = new Map<string, Previous>();
+  for (const [id, node] of nodes) {
+    const record = node.graph_attributes?.debate_tested;
+    const at = record?.record?.findIndex(e => e.debate_id === debateId) ?? -1;
+    if (at < 0) continue;
+    const entry = record!.record[at];
+    taken.set(id, { record: record!, entry, at });
+    node.graph_attributes!.debate_tested = recordWithout(record!, entry);
+  }
+  return taken;
+}
+
+/** Whether the new entry may stand in for the old one: a result is never traded for an entry that does not know the claim's items. */
+function replaces(entry: DebateTestedEntry | undefined, old: DebateTestedEntry): entry is DebateTestedEntry {
+  if (!entry || JSON.stringify(entry) === JSON.stringify(old)) return false;
+  return old.verdict === 'cited' || entry.basis !== 'not_recorded';
+}
+
+/** Puts a replaced entry where the old one was. */
+function inPlace(record: DebateTestedRecord, entry: DebateTestedEntry, previous: Previous): DebateTestedRecord {
+  const entries = record.record.filter(e => e !== entry);
+  entries.splice(previous.at, 0, entry);
+  const last = previous.record.last_tested;
+  return {
+    ...record,
+    record: entries,
+    last_tested: last && last > entry.date ? last : entry.date,
+    ...computeTierAndSortKey(entries, record.revisions),
+  };
+}
+
+/**
+ * Keeps each new entry that may replace the old one and puts the old record back otherwise. Returns the ideas whose record changed;
+ * an idea this debate was already on is not counted as a new entry.
+ */
+function settleReplaced(nodes: ReadonlyMap<string, PovNode>, taken: ReadonlyMap<string, Previous>, harvested: readonly string[]): { changed: string[]; created: number } {
+  const changed = harvested.filter(id => !taken.has(id));
+  const created = changed.length;
+  for (const [id, previous] of taken) {
+    const node = nodes.get(id)!;
+    const record = node.graph_attributes!.debate_tested!;
+    const entry = record.record.find(e => e.debate_id === previous.entry.debate_id);
+    const keep = replaces(entry, previous.entry);
+    node.graph_attributes!.debate_tested = keep ? inPlace(record, entry, previous) : previous.record;
+    if (keep) changed.push(id);
+  }
+  return { changed, created };
+}
+
 /** t/3551: the ideas just harvested get their testing figures again, before they are written. */
 function refreshFigures(nodes: ReadonlyMap<string, PovNode>, ids: readonly string[]): void {
   const now = new Date();
@@ -209,8 +279,9 @@ export function collectSessionTaxonomyRefs(session: HarvestableSession, camps: C
 
 /**
  * Incrementally update debate_tested records for the nodes engaged in a
- * single saved debate session. Idempotent: calling twice for the same
- * session yields entriesCreated=0 on the second call (nodeHasDebateEntry dedup).
+ * single saved debate session. A later save of the same debate replaces its
+ * entry (t/3559), so a debate saved half-way is not left half-way; saving the
+ * same session twice changes nothing.
  *
  * Only writes taxonomy files that actually changed (dirty-file optimization).
  */
@@ -251,8 +322,8 @@ export function harvestDebateTestedForSession(
 
     const anNodes = session.argument_network?.nodes ?? [];
     const anEdges = session.argument_network?.edges ?? [];
-    const nodesUpdated: string[] = [];
-    let entriesCreated = 0;
+    const harvested: string[] = [];
+    const previous = takeOutDebate(nodeMap, debateId);
 
     // All POV refs this session touches — union of AN + transcript, deduped.
     // Used for both the AN strength harvest and the cited-fallback below so
@@ -276,11 +347,10 @@ export function harvestDebateTestedForSession(
       });
       for (const result of results) {
         const node = nodeMap.get(result.nodeId);
-        if (!node || nodeHasDebateEntry(node, debateId)) continue;
+        if (!node) continue;
         if (!node.graph_attributes) node.graph_attributes = {};
         node.graph_attributes.debate_tested = result.updatedRecord;
-        nodesUpdated.push(result.nodeId);
-        entriesCreated++;
+        harvested.push(result.nodeId);
         harvestedByAN.add(result.nodeId);
       }
     }
@@ -291,18 +361,18 @@ export function harvestDebateTestedForSession(
       if (harvestedByAN.has(nodeId)) continue;
       const node = nodeMap.get(nodeId);
       if (!node || !categoryToBdiImpact(node.category)) continue;
-      if (nodeHasDebateEntry(node, debateId)) continue;
       const entry = createCitedEntry(debateId, date, pipelineVersion, citedBasis(anNodes));
       const existing = node.graph_attributes?.debate_tested;
       if (!node.graph_attributes) node.graph_attributes = {};
       node.graph_attributes.debate_tested = mergeCitedEntry(entry, existing, node.description);
-      nodesUpdated.push(nodeId);
-      entriesCreated++;
+      harvested.push(nodeId);
     }
+
+    const { changed: nodesUpdated, created: entriesCreated } = settleReplaced(nodeMap, previous, harvested);
 
     refreshFigures(nodeMap, nodesUpdated);
 
-    if (entriesCreated > 0) {
+    if (nodesUpdated.length > 0) {
       const dirtyFiles = new Set(
         nodesUpdated.map(id => nodeToFile.get(id)).filter((f): f is string => f != null),
       );

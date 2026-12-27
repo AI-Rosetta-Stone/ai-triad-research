@@ -239,15 +239,25 @@ function applyRecordedWording(nodes: Iterable<PovNode>, sessions: ReadonlyMap<st
   }
 }
 
-/** t/3551: after any harvest, so the figures count the record about to be written. A figures-only run does every BDI idea. */
-function refreshFigures(nodes: ReadonlyMap<string, PovNode>, changed: Set<string>, figuresOnly?: boolean): void {
-  const now = new Date();
-  const wanted = figuresOnly ? [...nodes.keys()] : [...changed];
-  let refreshed = 0;
-  for (const id of wanted) {
-    const node = nodes.get(id)!;
-    if (!categoryToBdiImpact(node.category) || !refreshTestingFigures(node, now)) continue;
+/** t/3559: every record's tier is worked out again by the current rule, not only those this run added to. A figures-only run leaves tiers. */
+function recalculateTiers(nodes: ReadonlyMap<string, PovNode>, changed: Set<string>, figuresOnly?: boolean): void {
+  if (figuresOnly) return;
+  for (const [id, node] of nodes) {
+    const record = node.graph_attributes?.debate_tested;
+    if (!record || !categoryToBdiImpact(node.category)) continue;
+    const { tier, sort_key } = computeTierAndSortKey(record.record ?? [], record.revisions ?? []);
+    if (tier === record.tier && sort_key === record.sort_key) continue;
+    Object.assign(record, { tier, sort_key });
     changed.add(id);
+  }
+}
+
+/** t/3551: after any harvest, so the figures count the record about to be written; every BDI idea (t/3559). */
+function refreshFigures(nodes: ReadonlyMap<string, PovNode>): void {
+  const now = new Date();
+  let refreshed = 0;
+  for (const node of nodes.values()) {
+    if (!categoryToBdiImpact(node.category) || !refreshTestingFigures(node, now)) continue;
     refreshed++;
   }
   console.log(`Testing figures refreshed: ${refreshed}`);
@@ -536,7 +546,8 @@ export async function runBackfill(repoRoot: string, writeMode: boolean, topic: C
   }
 
   applyRecordedWording(nodeMap.values(), counted, stats.nodesUpdated);
-  refreshFigures(nodeMap, stats.nodesUpdated, figuresOnly);
+  recalculateTiers(nodeMap, stats.nodesUpdated, figuresOnly);
+  refreshFigures(nodeMap);
 
   // Compute tier distribution after backfill
   const tiersAfter: Record<string, number> = { untested: 0, cited: 0, contested: 0, well_tested: 0 };
