@@ -5,6 +5,7 @@
 // behind a feature flag the caller holds. There is no "Accept all".
 
 import { useRef, useState, useEffect } from 'react';
+import { ActionableError } from '@lib/debate/errors';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { chipOf, isDecided, shownIdeas, type Order, type Show } from './pastEditModel';
 import { CHIP_TONE, dayWords } from './pastEditWords';
@@ -75,7 +76,7 @@ export function PastEditReview({ runCreatedAt, ideas, otherUnsaved, actions, onC
         type: 'system.error', component: 'PastEditReview', level: 'error', message: `Past-edit ${action} failed for ${nodeId}`,
         error: { name: error.name, message: error.message, stack: error.stack },
       });
-      setFailure({ nodeId, action, message: error.message });
+      setFailure({ nodeId, action, message: error instanceof ActionableError ? error.problem : error.message });
     } finally {
       setBusy(null);
     }

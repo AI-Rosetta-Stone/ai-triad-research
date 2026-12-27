@@ -26,6 +26,7 @@ export function sourceWords(step: ReviewStep): string {
     case 'initial': return 'First wording';
     case 'interactive': return 'Edited by hand';
     case 'batch_audit': return 'Batch audit';
+    case 'reflection_review': return 'Past-edit review';
     case 'debate_reflection': return step.debate_title ? `Reflection · “${step.debate_title}”` : 'Reflection · debate not saved';
   }
 }
