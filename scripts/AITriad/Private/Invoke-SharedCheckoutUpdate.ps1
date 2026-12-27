@@ -16,6 +16,8 @@ function Invoke-SharedCheckoutUpdate {
     [OutputType([void])]
     param([Parameter(Mandatory)][string]$CodeRoot)
 
+    # A non-zero exit from git or the tool is an answer here, not an error: with this preference on, the caller's 'Stop' would abort the launch.
+    $PSNativeCommandUseErrorActionPreference = $false
     $stale = "The launch continues with the files on disk, which may be behind GitHub."
     Push-Location $CodeRoot
     try {
@@ -55,15 +57,24 @@ function Invoke-SharedCheckoutUpdate {
 
 function Get-SharedCheckoutSender {
     # The identity the tool posts its notice as: an agent's own id, else 'human' only for a person at an interactive prompt (t/3045#6), else nothing.
-    if ($env:INTERWEAVE_COLLABORATOR) { return $env:INTERWEAVE_COLLABORATOR }
+    # A set variable means an agent session: it must be an id, so it can never name 'human' and skip the check below.
+    if ($env:INTERWEAVE_COLLABORATOR) {
+        if ([guid]::TryParse($env:INTERWEAVE_COLLABORATOR, [ref][guid]::Empty)) { return $env:INTERWEAVE_COLLABORATOR }
+        return $null
+    }
     if (Test-InteractiveSession) { return 'human' }
     return $null
 }
 
 function Test-InteractiveSession {
     if (-not [Environment]::UserInteractive -or [Console]::IsInputRedirected) { return $false }
-    # -NonInteractive, or any prefix of it pwsh accepts (-noni).
-    return -not (@([Environment]::GetCommandLineArgs()) -match '^[-/]noni').Count
+    return -not (Test-NonInteractiveArgument -Argument ([Environment]::GetCommandLineArgs()))
+}
+
+function Test-NonInteractiveArgument {
+    # -NonInteractive in any form pwsh accepts: -noni or longer, with -, -- or /.
+    param([string[]]$Argument)
+    return [bool](@($Argument) -match '^(--?|/)noni').Count
 }
 
 function Invoke-SharedCheckoutFfTool {

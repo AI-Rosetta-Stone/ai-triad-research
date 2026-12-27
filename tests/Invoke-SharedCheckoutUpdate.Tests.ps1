@@ -82,6 +82,34 @@ Describe 'Invoke-SharedCheckoutUpdate' -Tag 'unit' {
         ($out -join "`n") | Should -Match 'may be behind'
     }
 
+    It 'keeps the launch going when native errors are set to stop and a command exits non-zero' {
+        git -C $script:Local remote set-url origin (Join-Path $script:Root 'gone.git')
+        {
+            InModuleScope AITriad -Parameters @{ P = $script:Local } {
+                param($P)
+                $ErrorActionPreference = 'Stop'
+                $PSNativeCommandUseErrorActionPreference = $true
+                Invoke-SharedCheckoutUpdate -CodeRoot $P 6>$null 3>$null
+            }
+        } | Should -Not -Throw
+    }
+
+    It 'refuses a collaborator variable that is not an id, even at a prompt' {
+        $env:INTERWEAVE_COLLABORATOR = 'human'
+        InModuleScope AITriad -Parameters @{ P = $script:Local } { param($P) Invoke-SharedCheckoutUpdate -CodeRoot $P 6>$null 3>$null }
+        Should -Invoke -ModuleName AITriad Invoke-SharedCheckoutFfTool -Times 0 -Exactly
+    }
+
+    It 'reads <Argument> as non-interactive: <Expected>' -ForEach @(
+        @{ Argument = '-NonInteractive'; Expected = $true }
+        @{ Argument = '--noninteractive'; Expected = $true }
+        @{ Argument = '-noni'; Expected = $true }
+        @{ Argument = '/NonInteractive'; Expected = $true }
+        @{ Argument = '-NoProfile'; Expected = $false }
+    ) {
+        InModuleScope AITriad -Parameters @{ A = $Argument } { param($A) Test-NonInteractiveArgument -Argument @('pwsh', $A) } | Should -Be $Expected
+    }
+
     It 'the module never sets the fast-forward token' {
         $hits = Get-ChildItem (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad') -Recurse -Filter *.ps1 |
             Select-String -Pattern 'AITRIAD_SHARED_CHECKOUT_FF'
