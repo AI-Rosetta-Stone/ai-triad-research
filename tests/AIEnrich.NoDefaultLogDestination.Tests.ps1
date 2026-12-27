@@ -15,6 +15,8 @@ BeforeDiscovery {
 }
 
 BeforeAll {
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')  # t/2805: never the real data root
+    $null = Enter-IsolatedDataRoot
     $script:Repo = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
     $script:Enrich = Join-Path $script:Repo 'scripts' 'AIEnrich.psm1'
     Import-Module $script:Enrich -Force -WarningAction SilentlyContinue
@@ -102,4 +104,8 @@ Describe 'RosettaStone does not reach the AI backend yet (PA t/2088#3 condition 
             Where-Object { (Get-Content -Raw -LiteralPath $_.FullName) -match 'Invoke-AIApi|Invoke-AIByUsage|Set-AIDefaultCallLogger' } | ForEach-Object Name
         @($hits) | Should -BeNullOrEmpty
     }
+}
+
+AfterAll {
+    Exit-IsolatedDataRoot
 }

@@ -11,6 +11,8 @@
 #>
 
 BeforeAll {
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')  # t/2805: no AI data; the built-in AI topic on an empty root
+    $null = Enter-IsolatedDataRoot
     Import-Module "$PSScriptRoot/../scripts/AITriad/AITriad.psm1" -Force
     $script:Fx = Join-Path ([System.IO.Path]::GetTempPath()) ("bnsi-ord-" + [guid]::NewGuid().ToString('N'))
     $tax = Join-Path $script:Fx 'taxonomy'; $sum = Join-Path $script:Fx 'summaries'
@@ -35,7 +37,7 @@ BeforeAll {
     $script:Entries = @((Get-Content -Raw -LiteralPath $script:Out | ConvertFrom-Json).index.'saf-beliefs-201')
     $script:Desc = { param($e) if ($e.quote -is [string]) { $e.quote } else { '[' + (@($e.quote) -join '|') + ']' } }
 }
-AfterAll { Remove-Item -Recurse -Force $script:Fx -ErrorAction SilentlyContinue }
+AfterAll { Remove-Item -Recurse -Force $script:Fx -ErrorAction SilentlyContinue; Exit-IsolatedDataRoot }
 
 Describe 'Build-NodeSourceIndex array quote order (t/1112)' -Tag 'config' {
     It 'keeps ["a","b"] and the string "a b" as two entries' {

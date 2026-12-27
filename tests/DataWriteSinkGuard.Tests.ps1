@@ -25,6 +25,8 @@
 #>
 
 BeforeAll {
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')  # t/2805: never the real data root
+    $null = Enter-IsolatedDataRoot
     $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 
     # Trees that can contain data-repo writers.
@@ -204,4 +206,8 @@ $p = Get-SummariesDir
         $noColon = '$p = Get-SummariesDir; [System.IO.File]::WriteAllText($p, $json)  # sink-guard-allow'
         (Test-SourceContent -Content $noColon -IsPython $false) | Should -Not -BeNullOrEmpty
     }
+}
+
+AfterAll {
+    Exit-IsolatedDataRoot
 }

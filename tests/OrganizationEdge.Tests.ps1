@@ -11,7 +11,16 @@
     validator, and the Get-/Import-OrganizationEdge public cmdlets.
 #>
 
+BeforeDiscovery {
+    . (Join-Path $PSScriptRoot 'AIPack.Helpers.ps1')
+    $HasDataRepo = Test-AIPackData
+    # Skip only in lenient mode: with AI_TRIAD_REQUIRE_DATA=1 and no data these run and fail (t/2805).
+    $SkipNoData = -not $HasDataRepo -and -not (Get-AIPackRequireMode)
+}
+
 BeforeAll {
+    . (Join-Path $PSScriptRoot 'AIPack.Helpers.ps1')
+    $null = Assert-AIPackData -TestFile 'OrganizationEdge.Tests.ps1'
     $ModulePath = Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1'
     Import-Module $ModulePath -Force -WarningAction SilentlyContinue
 
@@ -37,7 +46,7 @@ BeforeAll {
 # ─────────────────────────────────────────────────────────────────────────────
 # Live-file smoke — the shipped organization_edges.json passes integrity
 # ─────────────────────────────────────────────────────────────────────────────
-Describe 'organization_edges.json shipped file (t/1526)' -Tag 'taxonomy' {
+Describe 'organization_edges.json shipped file (t/1526)' -Tag 'taxonomy', 'ai-pack' -Skip:$SkipNoData {
 
     It 'Integrity check passes on the live registry' {
         InModuleScope AITriad {
@@ -190,7 +199,7 @@ Describe 'Test-OrganizationEdgeIntegrity fixture cases (t/1526)' -Tag 'taxonomy'
 # ─────────────────────────────────────────────────────────────────────────────
 # Get-OrganizationEdge — filter semantics
 # ─────────────────────────────────────────────────────────────────────────────
-Describe 'Get-OrganizationEdge filter semantics (t/1526)' -Tag 'taxonomy' {
+Describe 'Get-OrganizationEdge filter semantics (t/1526)' -Tag 'taxonomy', 'ai-pack' -Skip:$SkipNoData {
 
     It 'Returns typed [OrganizationEdge] instances' {
         $edges = Get-OrganizationEdge

@@ -61,6 +61,8 @@
 #>
 
 BeforeAll {
+    . (Join-Path $PSScriptRoot '..' 'AIPack.Helpers.ps1')
+    $null = Assert-AIPackData -TestFile 'Test-SituationBDI.LiveData.Tests.ps1'
     $ModulePath = Join-Path $PSScriptRoot '..' '..' 'scripts' 'AITriad' 'AITriad.psm1'
     Import-Module $ModulePath -Force -WarningAction SilentlyContinue
 
@@ -70,7 +72,8 @@ BeforeAll {
         Select-Object -First 1
 }
 
-Describe 'Situation BDI-decomposition live-data baseline (t/1312, relocated t/2332)' -Tag 'taxonomy', 'DataCompliance' {
+# No -Skip: compliance-live.yml closes the BDI alarm on a green run, so no data must FAIL (t/2805).
+Describe 'Situation BDI-decomposition live-data baseline (t/1312, relocated t/2332)' -Tag 'taxonomy', 'DataCompliance', 'ai-pack' {
 
     It 'The BDI-decomposition check is present against the live corpus' {
         $script:BdiCheck | Should -Not -BeNullOrEmpty

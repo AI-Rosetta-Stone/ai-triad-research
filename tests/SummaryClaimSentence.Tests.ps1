@@ -10,6 +10,8 @@
 #>
 
 BeforeAll {
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')  # t/2805: no AI data; the built-in AI topic on an empty root
+    $null = Enter-IsolatedDataRoot
     $script:Repo = Split-Path $PSScriptRoot -Parent
     Import-Module (Join-Path $script:Repo 'scripts' 'AITriad' 'AITriad.psd1') -Force -WarningAction SilentlyContinue
     $script:Document = @'
@@ -150,3 +152,5 @@ Describe 'Camp readings are warned about, never dropped (t/3395)' {
         @($Summary.pov_summaries.alpha.key_points).Count | Should -Be 3
     }
 }
+
+AfterAll { Exit-IsolatedDataRoot }

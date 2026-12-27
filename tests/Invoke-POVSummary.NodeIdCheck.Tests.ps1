@@ -8,6 +8,8 @@
 # the document path's rule: an id not in the taxonomy is nulled and its point moves to unmapped_concepts.
 
 BeforeAll {
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')  # t/2805: no AI data; the built-in AI topic on an empty root
+    $null = Enter-IsolatedDataRoot
     Import-Module (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1') -Force -WarningAction SilentlyContinue
 
     function script:New-Summary {
@@ -58,4 +60,8 @@ Describe 'Invoke-POVSummaryNodeIdCheck (t/4430)' -Tag 'summary' {
         $src = Get-Content -Raw (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'Public' 'Invoke-POVSummary.ps1')
         $src | Should -Match '\$unmappedConceptCount = Invoke-POVSummaryNodeIdCheck -SummaryObject \$summaryObject'
     }
+}
+
+AfterAll {
+    Exit-IsolatedDataRoot
 }

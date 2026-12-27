@@ -17,6 +17,8 @@
 #>
 
 BeforeAll {
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')  # t/2805: never the real data root
+    $null = Enter-IsolatedDataRoot
     Import-Module (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1') -Force -WarningAction SilentlyContinue
 
     function New-Edge {
@@ -603,4 +605,8 @@ Describe 'Test-EdgeRationaleRegression — twin-aware edge identity (t/2956)' -T
             $v | Should -Match 'INDISTINGUISHABLE'
         }
     }
+}
+
+AfterAll {
+    Exit-IsolatedDataRoot
 }

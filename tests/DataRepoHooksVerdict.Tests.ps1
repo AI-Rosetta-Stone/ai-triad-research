@@ -6,6 +6,8 @@
 # assertion in tests/ would be permanently red — t/3869#2). The live check runs only in verify:config.
 
 BeforeAll {
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')  # t/2805: never the real data root
+    $null = Enter-IsolatedDataRoot
     . (Join-Path $PSScriptRoot '..' 'operations' 'devops' 'DataRepoHooksVerdict.ps1')
     $script:Data = 'C:/x/ai-triad-data'
     $script:Ok   = [PSCustomObject]@{ Path = $script:Data; Source = 'config'; Undetermined = $false; Reason = '' }
@@ -142,4 +144,8 @@ Describe 'Get-DataRepoHooksVerdict — every state, both arms' {
         $bad = Resolve-DataRepoRoot -EnvValue $null -ConfigText '{not json' -ConfigDir 'C:/code'
         (Get-DataRepoHooksVerdict -Resolution $bad).Severity | Should -Be 'FAIL'
     }
+}
+
+AfterAll {
+    Exit-IsolatedDataRoot
 }

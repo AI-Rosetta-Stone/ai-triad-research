@@ -9,6 +9,8 @@
 # point's own tests (Invoke-PolarityGatePass.Tests.ps1, .Judge.Tests.ps1) run alongside them in the packet.
 
 BeforeAll {
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')  # t/2805: no AI data; the built-in AI topic on an empty root
+    $null = Enter-IsolatedDataRoot
     Import-Module (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1') -Force -WarningAction SilentlyContinue
 
     # Builds the pairs for the gated items @{ KeyPoint; POV; NodeId } and returns @{ Pairs; Meta } as plain arrays of
@@ -258,4 +260,8 @@ Describe 'Resolve-PolarityVerdicts' {
         $null = script:Resolve @((script:Pair)) @((script:Meta 0)) @([PSCustomObject]@{ Id = 0; Direction = 'opposes'; Confidence = 1 }) $counts
         $counts.opposes | Should -Be 6
     }
+}
+
+AfterAll {
+    Exit-IsolatedDataRoot
 }

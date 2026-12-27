@@ -8,6 +8,8 @@
 # in none of its quote's spans. It never drops, edits or stores anything.
 
 BeforeAll {
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')  # t/2805: no AI data; the built-in AI topic on an empty root
+    $null = Enter-IsolatedDataRoot
     Import-Module (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1') -Force -WarningAction SilentlyContinue
 
     function script:Invoke-S1([object[]]$Kps) {
@@ -86,4 +88,8 @@ Describe 'Measure-SummarySentenceOneNumber (t/1146)' -Tag 'summarization' {
         $O.R.Checked | Should -Be 1
         $O.R.Flagged | Should -Be 1
     }
+}
+
+AfterAll {
+    Exit-IsolatedDataRoot
 }

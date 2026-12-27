@@ -6,6 +6,8 @@
 # matching name with real label history must behave as before (not blind).
 
 BeforeAll {
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')  # t/2805: never the real data root
+    $null = Enter-IsolatedDataRoot
     . (Join-Path $PSScriptRoot '..' 'operations' 'devops' 'AlertReaderGuardVerdict.ps1')
 }
 
@@ -54,4 +56,8 @@ Describe 'Get-AlertReaderGuardVerdict' {
             -FloorLabelAllStatesCount 0
         $v.Reason | Should -Match 'renamed or transferred'
     }
+}
+
+AfterAll {
+    Exit-IsolatedDataRoot
 }

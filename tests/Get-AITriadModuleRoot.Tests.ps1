@@ -14,6 +14,8 @@
 #>
 
 BeforeAll {
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')  # t/2805: never the real data root
+    $null = Enter-IsolatedDataRoot
     . (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'Private' 'Get-AITriadModuleRoot.ps1')
 
     function New-Layout {
@@ -56,4 +58,8 @@ Describe 'Get-AITriadModuleRoot (t/153)' -Tag 'unit' {
         $a.D | Should -BeTrue
         Test-Path (Join-Path $a.R '.aitriad.json') | Should -BeTrue
     }
+}
+
+AfterAll {
+    Exit-IsolatedDataRoot
 }

@@ -5,6 +5,8 @@
 #Requires -Module Pester
 
 BeforeAll {
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')  # t/2805: no AI data; the built-in AI topic on an empty root
+    $null = Enter-IsolatedDataRoot
     $ModulePath = Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1'
     Import-Module $ModulePath -Force -WarningAction SilentlyContinue
 }
@@ -414,4 +416,8 @@ Describe 'Invoke-VernacularBatch system prompt (t/1919)' -Tag 'enrichment' {
         $cmd.ScriptBlock.ToString() | Should -Match '\$SystemPrompt = Get-VernacularSystemPrompt'
         $cmd.ScriptBlock.ToString() | Should -Match "\[string\]\`$Version = 'flash-lite:v2'"
     }
+}
+
+AfterAll {
+    Exit-IsolatedDataRoot
 }

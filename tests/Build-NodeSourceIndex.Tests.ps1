@@ -13,6 +13,8 @@
 #>
 
 BeforeAll {
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')  # t/2805: no AI data; the built-in AI topic on an empty root
+    $null = Enter-IsolatedDataRoot
     Import-Module "$PSScriptRoot/../scripts/AITriad/AITriad.psm1" -Force
 
     # ── Build an isolated fixture data tree (no real corpus touched) ────────────
@@ -58,6 +60,7 @@ BeforeAll {
 }
 
 AfterAll {
+    Exit-IsolatedDataRoot
     if ($script:Fx -and (Test-Path $script:Fx)) { Remove-Item -Recurse -Force $script:Fx -ErrorAction SilentlyContinue }
 }
 

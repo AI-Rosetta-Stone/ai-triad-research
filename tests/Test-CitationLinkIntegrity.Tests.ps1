@@ -12,6 +12,8 @@
 #>
 
 BeforeAll {
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')  # t/2805: no AI data; the built-in AI topic on an empty root
+    $null = Enter-IsolatedDataRoot
     Import-Module "$PSScriptRoot/../scripts/AITriad/AITriad.psm1" -Force
 
     function script:WriteJson($path, $obj) {
@@ -135,6 +137,7 @@ BeforeAll {
 }
 
 AfterAll {
+    Exit-IsolatedDataRoot
     & (Get-Module AITriad) { $script:EvidenceLegacyChunkManifest = $null }
     foreach ($p in $script:Fixtures) { if (Test-Path $p) { Remove-Item -Recurse -Force $p -ErrorAction SilentlyContinue } }
 }

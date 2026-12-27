@@ -3,6 +3,8 @@
 # Run (Pester 5.7.1 only: Pester 6.x fails every test, t/859; CI pins it): Import-Module Pester -RequiredVersion 5.7.1; Invoke-Pester -Path tests/ScratchDataWorktree.Tests.ps1
 
 BeforeAll {
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')  # t/2805: never the real data root
+    $null = Enter-IsolatedDataRoot
     $script:New = (Resolve-Path (Join-Path $PSScriptRoot '../operations/devops/New-ScratchDataWorktree.ps1')).Path
     $script:Rem = (Resolve-Path (Join-Path $PSScriptRoot '../operations/devops/Remove-ScratchDataWorktree.ps1')).Path
     function script:G { param([string]$C, [string[]]$A) $o = & git -C $C -c user.email=t@e.invalid -c user.name=t -c core.autocrlf=false @A 2>&1; if ($LASTEXITCODE -ne 0) { throw "git $($A -join ' ') failed: $o" }; $o }
@@ -137,4 +139,8 @@ Describe 'Remove-ScratchDataWorktree' {
         "$w" | Should -Match 'was kept'
         (G $script:E.Data @('branch', '--list', 'wip/t1596-x')) | Should -Match 'wip/t1596-x' -Because 'unmerged work is never deleted'
     }
+}
+
+AfterAll {
+    Exit-IsolatedDataRoot
 }

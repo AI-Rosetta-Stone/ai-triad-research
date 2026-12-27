@@ -11,6 +11,8 @@
 #>
 
 BeforeAll {
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')  # t/2805: no AI data; the built-in AI topic on an empty root
+    $null = Enter-IsolatedDataRoot
     Import-Module (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1') -Force -WarningAction SilentlyContinue
 }
 
@@ -63,4 +65,8 @@ Describe 'node-id prefix to POV bucket, built-in AI pack (t/1973 slice 2)' -Tag 
         $r = InModuleScope AITriad -Parameters @{ All = $all; Map = $map } { param($All, $Map) @(Get-BdiScopedNodeIds -AllNodeIds $All -Pov 'accelerationist' -Category 'Desires' -CategoryMap $Map -Context 'ctx') }
         @($r) | Should -Be @('acc-desires-001')
     }
+}
+
+AfterAll {
+    Exit-IsolatedDataRoot
 }

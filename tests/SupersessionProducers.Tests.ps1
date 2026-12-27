@@ -13,6 +13,8 @@
 #      survivor, and situations are filtered the same way POV nodes are (t/4877, mirrors t/4872).
 
 BeforeAll {
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')  # t/2805: no AI data; the built-in AI topic on an empty root
+    $null = Enter-IsolatedDataRoot
     Import-Module (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1') -Force -WarningAction SilentlyContinue
     $script:ModuleDir = Join-Path $PSScriptRoot '..' 'scripts' 'AITriad'
 
@@ -49,7 +51,7 @@ BeforeAll {
     function script:N([string]$Id, [string]$By) { $h = [ordered]@{ id = $Id; label = "L $Id"; category = 'Beliefs' }; if ($By) { $h.superseded_by = $By }; [pscustomobject]$h }
 }
 
-AfterAll { Remove-Module AITriad -Force -ErrorAction SilentlyContinue }
+AfterAll { Remove-Module AITriad -Force -ErrorAction SilentlyContinue; Exit-IsolatedDataRoot }
 
 Describe 'Producer completeness: no AI producer reads POV files without the supersession filter' -Tag 'supersession' {
     BeforeAll { $script:Scan = @(Get-ProducerScan) }

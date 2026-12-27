@@ -12,6 +12,8 @@
 #>
 
 BeforeAll {
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')  # t/2805: no AI data; the built-in AI topic on an empty root
+    $null = Enter-IsolatedDataRoot
     Import-Module (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1') -Force -WarningAction SilentlyContinue
     # t/1787: pins that a call record takes the answering model from Get-ClaimCallModel, not from the request: swap the helper in the module scope for one that
     # answers 'sentinel-served', run the body, put the real helper back. (A Pester mock does not reach the function reference the capture sites take.)
@@ -355,3 +357,5 @@ Describe 'Survivors from the Quality sweep (E2, E8, E6)' {
         $res3.Warnings.no_claims | Should -Be 1
     }
 }
+
+AfterAll { Exit-IsolatedDataRoot }

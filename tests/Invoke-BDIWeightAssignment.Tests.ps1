@@ -19,6 +19,8 @@
 #>
 
 BeforeAll {
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')  # t/2805: no AI data; the built-in AI topic on an empty root
+    $null = Enter-IsolatedDataRoot
     Import-Module (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1') -Force -WarningAction SilentlyContinue
 
     $script:GoldenDir = Join-Path $PSScriptRoot 'fixtures' 'bdi-weight-assignment'
@@ -502,4 +504,8 @@ Describe 'Invoke-BDIWeightAssignment -Field: counts, dry run, legacy path (t/171
         (Node $a 'skp-desires-004').priority | Should -Not -BeNullOrEmpty
         (Node $a 'skp-intentions-001').operationality | Should -Not -BeNullOrEmpty
     }
+}
+
+AfterAll {
+    Exit-IsolatedDataRoot
 }

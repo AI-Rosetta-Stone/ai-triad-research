@@ -6,6 +6,8 @@
 # deploy workflows call, including that no raw env value ever reaches output, files or annotations.
 
 BeforeAll {
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')  # t/2805: never the real data root
+    $null = Enter-IsolatedDataRoot
     . (Join-Path $PSScriptRoot '..' 'operations' 'devops' 'azure' 'ContainerEnvSnapshotVerdict.ps1')
     $script:Shim = Join-Path $PSScriptRoot '..' 'operations' 'devops' 'azure' 'Invoke-ContainerEnvSnapshot.ps1'
     $script:Now = [datetime]::new(2026, 11, 9, 12, 0, 0, [System.DateTimeKind]::Utc)
@@ -353,4 +355,8 @@ Describe 'Invoke-ContainerEnvSnapshot.ps1 (shim, az mocked)' {
         # no raw value reached the verdict
         ($v | ConvertTo-Json -Depth 6) | Should -Not -Match 'owner/sources-constant|111111|222222|secret-name-x'
     }
+}
+
+AfterAll {
+    Exit-IsolatedDataRoot
 }

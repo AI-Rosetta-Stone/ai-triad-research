@@ -6,6 +6,8 @@ $script:Now = [datetime]::new(2026, 12, 8, 12, 0, 0, [DateTimeKind]::Utc)
 $script:LinkType = if ($IsWindows) { 'Junction' } else { 'SymbolicLink' }
 
 BeforeAll {
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')  # t/2805: never the real data root
+    $null = Enter-IsolatedDataRoot
     . (Join-Path $PSScriptRoot 'LocalAppDataIsolation.Helpers.ps1')
     Enter-IsolatedLocalAppData   # t/2956: wrapper start markers must not reach the real logs
     $script:Script = (Resolve-Path (Join-Path $PSScriptRoot '../operations/devops/scheduled/scratch-expiry.ps1')).Path
@@ -53,7 +55,7 @@ BeforeAll {
     $script:LogText = { param($S) Get-Content -Raw -LiteralPath $S.Log }
 }
 
-AfterAll { Exit-IsolatedLocalAppData }
+AfterAll { Exit-IsolatedLocalAppData; Exit-IsolatedDataRoot }
 
 Describe 'Get-ScratchAction (pure)' {
     BeforeAll {

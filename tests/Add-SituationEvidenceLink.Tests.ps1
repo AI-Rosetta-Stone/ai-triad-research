@@ -12,6 +12,8 @@
 #>
 
 BeforeAll {
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')  # t/2805: never the real data root
+    $null = Enter-IsolatedDataRoot
     Import-Module (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1') -Force -WarningAction SilentlyContinue
 
     function New-WsbFixture {
@@ -240,4 +242,8 @@ Describe 'Add-SituationEvidenceLink — collision-guard completeness (t/3030)' -
             ($sit.evidence_provenance.PSObject.Properties['acc-beliefs-001']) | Should -BeNullOrEmpty
         } finally { Remove-Item -Path $root -Recurse -Force -ErrorAction SilentlyContinue }
     }
+}
+
+AfterAll {
+    Exit-IsolatedDataRoot
 }

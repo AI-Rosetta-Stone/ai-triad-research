@@ -11,6 +11,8 @@
 #>
 
 BeforeAll {
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')  # t/2805: never the real data root
+    $null = Enter-IsolatedDataRoot
     Import-Module (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1') -Force -WarningAction SilentlyContinue
     function script:New-Dir { $d = Join-Path ([System.IO.Path]::GetTempPath()) "rsute-$([guid]::NewGuid().ToString('N').Substring(0,8))"; New-Item -ItemType Directory -Path $d -Force | Out-Null; $d }
     function script:Get-Py { if (Get-Command python -ErrorAction SilentlyContinue) { 'python' } elseif (Get-Command python3 -ErrorAction SilentlyContinue) { 'python3' } else { $null } }
@@ -202,4 +204,8 @@ Describe 'Update-RSTaxEmbeddings git calls and results (Quality p/43#689)' -Tag 
         $r.A | Should -BeLike "*Goal:     Regenerate taxonomy/embeddings.json from the POV JSON files*Error:    The topic context has no TaxonomyDir, so the embedding loader would have to guess*Location: Update-RSTaxEmbeddings*Build the context with a TaxonomyDir*"
         $r.B | Should -BeLike "*The topic context has no ConflictsDir*Build the context with a ConflictsDir*"
     }
+}
+
+AfterAll {
+    Exit-IsolatedDataRoot
 }
