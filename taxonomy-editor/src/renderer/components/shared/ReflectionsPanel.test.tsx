@@ -44,6 +44,10 @@ vi.mock('../../hooks/useTaxonomyStore', () => ({
 
 vi.mock('zustand/react/shallow', () => ({ useShallow: (fn: any) => fn }));
 
+// t/3554: these tests are about the other gates; what an edit removes and adds is tested with reflectionReview/.
+vi.mock('../debate-workspace/reflectionReview/useEditWeighings', async original => ({
+  ...(await original<Record<string, unknown>>()), useEditWeighings: () => ({}), inBulk: () => true,
+}));
 vi.mock('../../types/debate', () => ({
   POVER_INFO: {
     accelerationist: { label: 'Accelerationist', color: 'var(--color-acc)' },
@@ -424,7 +428,7 @@ describe('ReflectionsPanel — unsupported-evidence edits (t/3512)', () => {
 
   it('Approve All skips flagged edits', async () => {
     renderWithTopic(<ReflectionsPanel onClose={vi.fn()} />);
-    fireEvent.click(screen.getByRole('button', { name: /Approve All/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Approve recommended/ }));
     await waitFor(() => expect(debateStore.applyReflectionEdit).not.toHaveBeenCalled());
   });
 });
@@ -459,7 +463,7 @@ describe('Approve All while it runs (t/3022)', () => {
     let finish: (v: { ok: boolean }) => void = () => {};
     debateStore.applyReflectionEdit.mockReturnValue(new Promise(resolve => { finish = resolve; }));
     renderWithTopic(<ReflectionsPanel onClose={vi.fn()} />);
-    const approve = screen.getByRole('button', { name: /Approve All/ });
+    const approve = screen.getByRole('button', { name: /Approve recommended/ });
     fireEvent.click(approve);
     fireEvent.click(approve);
     expect(approve).toBeDisabled();
@@ -542,11 +546,10 @@ describe('tag check on edit cards (t/4214 R-6)', () => {
     ));
   });
 
-  it('Approve All skips tag-flagged edits', async () => {
+  it('Approve recommended takes no tag-flagged edit, and is off when nothing is left to take', () => {
     addTaggedEdit({ relation: 'foreign', target_tags: ['institutional'] });
     renderWithTopic(<ReflectionsPanel onClose={vi.fn()} />);
-    fireEvent.click(screen.getByRole('button', { name: /Approve All/ }));
-    expect(await screen.findByRole('status')).toHaveTextContent('Applied 0. Skipped 1 flagged by a check; review them one by one.');
+    expect(screen.getByRole('button', { name: 'Approve recommended (0)' })).toBeDisabled();
     expect(debateStore.applyReflectionEdit).not.toHaveBeenCalled();
   });
 
@@ -560,7 +563,7 @@ describe('tag check on edit cards (t/4214 R-6)', () => {
     addTaggedEdit({ relation: 'own', target_tags: ['critical'] });
     debateStore.applyReflectionEdit.mockResolvedValue({ ok: true });
     renderWithTopic(<ReflectionsPanel onClose={vi.fn()} />);
-    fireEvent.click(screen.getByRole('button', { name: /Approve All/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Approve recommended/ }));
     await waitFor(() => expect(debateStore.applyReflectionEdit).toHaveBeenCalledWith('skeptic', 0, undefined, { regeneratePhrases: true }));
     expect(await screen.findByRole('status')).toHaveTextContent('Applied 1.');
   });
@@ -620,7 +623,7 @@ describe('ReflectionsPanel — regenerate phrases is on by default (t/3014)', ()
 });
 
 describe('ReflectionsPanel — Approve All follows each card checkbox (t/3014)', () => {
-  const approveAll = () => fireEvent.click(screen.getByRole('button', { name: /Approve All/ }));
+  const approveAll = () => fireEvent.click(screen.getByRole('button', { name: /Approve recommended/ }));
   const sent = async () => { await waitFor(() => expect(debateStore.applyReflectionEdit).toHaveBeenCalled()); return debateStore.applyReflectionEdit.mock.calls[0][3]; };
   beforeEach(() => debateStore.applyReflectionEdit.mockResolvedValue({ ok: true }));
 
@@ -656,7 +659,7 @@ describe('ReflectionsPanel — a saved scoped-trial result (t/3588)', () => {
     }];
     renderWithTopic(<ReflectionsPanel onClose={vi.fn()} />);
     expect(screen.getByText('New instructions (trial)')).toBeInTheDocument();
-    expect(screen.getByText('Adds a condition')).toBeInTheDocument();
+    expect(screen.getByText('Add a condition')).toBeInTheDocument();
     expect(screen.getByText('Removes: open weights (defeated by S13)')).toBeInTheDocument();
   });
 });
