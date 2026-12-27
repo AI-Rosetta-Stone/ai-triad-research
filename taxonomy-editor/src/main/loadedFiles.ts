@@ -84,12 +84,12 @@ export function createLoadedFiles(deps: LoadedFilesDeps) {
       if (own.has(key)) own.set(key, fileDigest(key));
     },
     /** Names of the files in `dir` this window loaded that are different on disk now. */
-    changed(owner: Owner, dir: () => string, only: (name: string) => boolean): string[] {
+    changed(owner: Owner, dir: () => string, only: (name: string, wasAbsent: boolean) => boolean = () => true): string[] {
       const own = files.get(owner);
       if (!own) return [];
       const within = path.resolve(dir());
       return [...own]
-        .filter(([file, seen]) => path.dirname(file) === within && only(path.basename(file)) && fileDigest(file) !== seen)
+        .filter(([file, seen]) => path.dirname(file) === within && only(path.basename(file), seen === 'absent') && fileDigest(file) !== seen)
         .map(([file]) => path.basename(file));
     },
     /** Records of one shared file that are saved one at a time (the conflicts). */

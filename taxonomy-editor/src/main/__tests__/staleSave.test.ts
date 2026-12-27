@@ -179,16 +179,49 @@ describe('edges and conflicts (t/3558)', () => {
     expect(call('save-edges', 1, edges())).toBeUndefined();
   });
 
-  it('changed edges do not block a camp save', () => {
+  it('only edges.json changed: a camp save is refused too and nothing is written, so a rename is not half saved', () => {
     const memory = load(1, 'accelerationist');
     edges();
     write('edges.json', { edges: [] });
+    const before = fs.readFileSync(file('accelerationist.json'), 'utf-8');
+    memory.nodes[0].id = 'acc-beliefs-009';
+    expect(save(1, 'accelerationist', memory)).toEqual({ staleFiles: ['edges.json'] });
+    expect(fs.readFileSync(file('accelerationist.json'), 'utf-8')).toBe(before);
+  });
+
+  it('no edges.json when read, one made since: camp saves go through, the edges save does not', () => {
+    tfs.rmSync(file('edges.json'));
+    const memory = load(1, 'accelerationist');
+    expect(edges()).toBeNull();
+    write('edges.json', { edges: [] });
+    expect(save(1, 'accelerationist', memory)).toBeUndefined();
+    expect(call('save-edges', 1, { edges: [] })).toEqual({ staleFiles: ['edges.json'] });
+  });
+
+  it.each([
+    ['status', 'update-edge-status', [0, 'approved']],
+    ['direction swap', 'swap-edge-direction', [0]],
+    ['bulk status', 'bulk-update-edges', [[0], 'approved']],
+  ])("the app's own %s write, re-read for editing, then a camp save goes through", (_name, channel, args) => {
+    const memory = load(1, 'accelerationist');
+    edges();
+    call(channel, 1, ...args);
+    edges(); // what the Edge browser does after each of these
     expect(save(1, 'accelerationist', memory)).toBeUndefined();
   });
 
   const conflictsFile = (): string => path.join(getConflictsDir(), 'conflicts.json');
   const conflicts = (): { claim_id: string; description: string }[] => (JSON.parse(fs.readFileSync(conflictsFile(), 'utf-8')) as { conflicts: { claim_id: string; description: string }[] }).conflicts;
   const writeConflicts = (list: unknown[]): void => { tfs.writeFileSync(conflictsFile(), JSON.stringify({ conflicts: list }, null, 2) + '\n'); };
+
+  it('a conflict save is refused when a camp file is stale, so a rename is not half saved', async () => {
+    writeConflicts([{ claim_id: 'c1', description: 'one' }]);
+    const memory = call('load-conflict-files', 1, { forEdit: true }) as { claim_id: string }[];
+    load(1, 'accelerationist');
+    scriptChanges('accelerationist.json');
+    expect(await call('save-conflict-file', 1, 'c1', { ...memory[0], description: 'edited' })).toEqual({ staleFiles: ['accelerationist.json'] });
+    expect(conflicts()[0].description).toBe('one');
+  });
 
   it('a conflict changed on disk is not overwritten; an unchanged one in the same file still saves, twice', async () => {
     writeConflicts([{ claim_id: 'c1', description: 'one' }, { claim_id: 'c2', description: 'two' }]);

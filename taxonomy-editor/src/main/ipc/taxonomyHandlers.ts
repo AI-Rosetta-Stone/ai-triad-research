@@ -319,8 +319,13 @@ const EDGES_FILE = 'edges.json';
 
 export function registerTaxonomyHandlers(ctx: TopicContext): void {
   const loadedFiles = createLoadedFiles({ read: (file) => dataFiles.read(file) });
-  /** Camp and situation files only; edges.json has its own check, because reloading the camps does not reload it. */
-  const staleCampFiles = (owner: number): string[] => loadedFiles.changed(owner, () => getServedTaxonomyDir(), (name) => name !== EDGES_FILE);
+  /**
+   * What makes a camp save stale: any file this window holds, edges.json included, so a change that spans files is not half written.
+   * Except an edges.json that was not there when read: the page holds no links and its reload does not read again, so a file made
+   * since would refuse every camp save for good. `save-edges` keeps the full check.
+   */
+  const staleForCampSave = (owner: number): string[] =>
+    loadedFiles.changed(owner, () => getServedTaxonomyDir(), (name, wasAbsent) => !(name === EDGES_FILE && wasAbsent));
   const pathsOf = (povs: string[]): string[] => povs.map((pov) => taxonomyFilePathFor(ctx, pov, 'ipc/taxonomyHandlers.ts → pathsOf'));
   /** Read for editing. The note of what the page holds moves when the page says it uses this copy ('taxonomy-files-in-use'). */
   const loadForEdit = (owner: number, povs: string[]): unknown[] => {
@@ -353,7 +358,7 @@ export function registerTaxonomyHandlers(ctx: TopicContext): void {
   trustedHandle('save-taxonomy-file', (event, pov: string, data: unknown) => {
     const parsed = createValidPov(ctx).safeParse(pov);
     if (!parsed.success) throw new ActionableError({ goal: 'Save taxonomy file', problem: `Invalid POV: ${pov}`, location: 'ipcHandlers:save-taxonomy-file', nextSteps: ['Use a valid POV name'] });
-    const stale = refuseStale(parsed.data, staleCampFiles(event.sender.id));
+    const stale = refuseStale(parsed.data, staleForCampSave(event.sender.id));
     if (stale) return stale;
     // Stamp _edit_meta / _edit_history before writing so desktop edits record
     // authorship just like the web server's PUT /api/taxonomy/:pov handler.
@@ -556,7 +561,8 @@ export function registerTaxonomyHandlers(ctx: TopicContext): void {
     // Compared inside the topic's conflict lock, so nothing can change the record between the check and the write.
     const done = writeConflicts(() => {
       const changed = loadedFiles.recordChanged(event.sender.id, claimId, conflictRecord(claimId));
-      stale = refuseStale(claimId, changed ? ['conflicts.json'] : []);
+      // Stale camp or link files refuse it too: an id rename is saved to all of them together.
+      stale = refuseStale(claimId, [...staleForCampSave(event.sender.id), ...(changed ? ['conflicts.json'] : [])]);
       if (stale) return;
       writeConflictFile(claimId, data);
       loadedFiles.savedRecord(event.sender.id, claimId, conflictRecord(claimId));
@@ -771,7 +777,7 @@ export function registerTaxonomyHandlers(ctx: TopicContext): void {
         ],
       });
     }
-    const stale = refuseStale('edges', loadedFiles.changed(event.sender.id, () => getServedTaxonomyDir(), () => true));
+    const stale = refuseStale('edges', loadedFiles.changed(event.sender.id, () => getServedTaxonomyDir()));
     if (stale) return stale;
     try {
       // t/2957: the editor loads the edge list rationale-stripped, then saves the WHOLE file —
