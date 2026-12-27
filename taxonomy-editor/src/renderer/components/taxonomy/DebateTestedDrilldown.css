@@ -37,6 +37,11 @@
   color: var(--text-secondary);
 }
 
+.dt-drilldown-old-rule-note {
+  font-size: 0.7rem;
+  color: var(--text-secondary);
+}
+
 .dt-drilldown-meta {
   font-size: 0.7rem;
   color: var(--text-muted);
@@ -102,6 +107,10 @@
   font-weight: 700;
   text-transform: capitalize;
   font-size: 0.78rem;
+}
+
+.dt-drilldown-verdict.old-rule {
+  text-transform: none;
 }
 
 .dt-drilldown-date {

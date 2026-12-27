@@ -51,6 +51,11 @@ export interface ArgumentNetworkNode {
    * `direction_mismatch`, `no_embedding` leave it empty). Narrowing this field would change those consumers (t/989).
    */
   taxonomy_refs: string[];
+  /**
+   * The cited items this claim is itself about (t/3550). `[]`: none of them. Absent: not recorded
+   * (saved before t/3550, or the model left it out), so the claim says nothing about any item.
+   */
+  about_refs?: string[];
   turn_number: number;
   /** FIRE: How reliably this claim was extracted from the source (0-1). Distinct from argument quality. */
   extraction_confidence?: number;

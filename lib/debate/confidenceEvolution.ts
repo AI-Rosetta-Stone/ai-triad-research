@@ -528,6 +528,7 @@ import type { WeightChangeProposal, NewPovItemProposal, ProposedReflectionEdge }
 import type { Category, CanonicalEdgeType } from './taxonomyTypes.js';
 import { POV_KEYS, type PovKey } from './types/synthesis.js';
 import { fuzzyCorrectNodeId } from './nodeIdUtils.js';
+import { readReflectionChange, type ReflectionChangeFields } from './reflectionChange.js';
 import { getGlobalRecorder } from '../flight-recorder/index.js';
 
 export function confidenceUpdatesToProposals(
@@ -597,6 +598,10 @@ export interface RawProposedEdge {
 export interface RawNewItemSuggestion {
   /** Exclusive disposition per suggestion: 'propose_new' | 'edit_existing'. */
   disposition?: unknown;
+  /** t/3552: the scoped instructions send `change_kind: 'new_item'` instead of a disposition. */
+  change_kind?: unknown;
+  strength?: unknown;
+  strength_reason?: unknown;
   pov?: unknown;
   category?: unknown;
   label?: unknown;
@@ -730,8 +735,14 @@ function validateProposedEdges(
   return out;
 }
 
+/** The change fields of a suggestion that creates a node, or null for any other suggestion. */
+function asNewItem(s: RawNewItemSuggestion, pov: PovKey): ReflectionChangeFields | null {
+  const change = readReflectionChange(s, `${pov} new node`);
+  return normStr(s.disposition) === 'propose_new' || change.change_kind === 'new_item' ? change : null;
+}
+
 /**
- * Parse reflection suggestions with disposition `propose_new` into validated
+ * Parse reflection suggestions with disposition `propose_new` (or change_kind `new_item`) into validated
  * `NewPovItemProposal`s. Suggestions with any other disposition are ignored here
  * (they flow through the weight/interpretation adapters). A proposal is dropped —
  * never emitted as an orphan — when it lacks a label/description/rationale, has an
@@ -748,7 +759,8 @@ export function newItemSuggestionsToProposals(opts: {
   const proposals: NewPovItemProposal[] = [];
 
   for (const s of suggestions) {
-    if (normStr(s.disposition) !== 'propose_new') continue;
+    const change = asNewItem(s, defaultPov);
+    if (!change) continue;
 
     const label = normStr(s.label) || normStr(s.proposed_label);
     const description = normStr(s.description) || normStr(s.proposed_description);
@@ -788,6 +800,7 @@ export function newItemSuggestionsToProposals(opts: {
       : undefined;
 
     proposals.push({
+      ...change,
       kind: 'propose_new',
       source: 'reflection_new_item',
       node_id: '', // no persisted id yet — minted on human approval

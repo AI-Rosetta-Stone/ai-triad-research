@@ -21,13 +21,16 @@ interface DebateTestedDrilldownProps {
 }
 
 function EntryRow({ entry }: { entry: DebateTestedEntry }) {
-  const verdictColor = VERDICT_COLORS[entry.verdict] ?? 'var(--text-muted)';
+  // t/3550: an entry without `basis` was judged from the whole turn's citation list, so its result isn't shown as
+  // held or weakened. 'cited' means the same under both rules (not challenged), so it keeps its name.
+  const oldRule = !entry.basis && entry.verdict !== 'cited';
+  const verdictColor = oldRule ? 'var(--text-secondary)' : VERDICT_COLORS[entry.verdict] ?? 'var(--text-muted)';
   return (
     <div className="dt-drilldown-entry">
       <div className="dt-drilldown-entry-header">
         {/* eslint-disable-next-line local/no-inline-style -- verdictColor computed from entry.verdict, not static */}
-        <span className="dt-drilldown-verdict" style={{ color: verdictColor }}>
-          {entry.verdict}
+        <span className={`dt-drilldown-verdict${oldRule ? ' old-rule' : ''}`} style={{ color: verdictColor }}>
+          {oldRule ? 'Used and challenged (old rule)' : entry.verdict}
         </span>
         <span className="dt-drilldown-date">{entry.date}</span>
       </div>
@@ -72,6 +75,9 @@ export function DebateTestedDrilldown({ record, description, onClose }: DebateTe
           <span>{record.held} held</span>
           <span>{record.weakened} weakened</span>
         </div>
+        {record.record.some(e => !e.basis && (e.verdict === 'held' || e.verdict === 'weakened')) && (
+          <div className="dt-drilldown-old-rule-note">Held and weakened include old-rule results.</div>
+        )}
         <div className="dt-drilldown-meta">
           Last tested: {record.last_tested}
           {record.revisions.length > 0 && (

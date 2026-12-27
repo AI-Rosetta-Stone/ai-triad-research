@@ -3,6 +3,7 @@
 
 // ── Shared claim processing ──────────────────────────────────
 
+import { readAboutRefs } from './claimItems.js';
 import { SUPPORT_MOVES, wordOverlap, bestOverlapMatch, lookupTaxonomyEdgeWeight } from '../helpers.js';
 import type { ArgumentNetworkNode, ArgumentNetworkEdge } from '../types.js';
 import { retrieveEvidence } from '../evidenceRetriever.js';
@@ -61,6 +62,8 @@ export interface RawExtractedClaim {
   bdi_sub_scores?: Record<string, number | string>;
   specificity?: string;
   steelman_of?: string | null;
+  /** Cited items the model says this claim is itself about (t/3550); read by `readAboutRefs`. */
+  about_items?: unknown;
   /** ThinkPRM verification chain for Belief claims (t/455 Stage 3). */
   belief_verification?: BeliefVerification;
   /** Policymaker debates only: political salience classification. */
@@ -107,6 +110,8 @@ export interface ProcessClaimsInput {
   speaker: string;
   entryId: string;
   taxonomyRefIds: string[];
+  /** Ids offered to the extraction prompt as cited items (t/3550). Absent: no attribution was asked for. */
+  citedItemIds?: string[];
   turnNumber: number;
   existingNodes: ArgumentNetworkNode[];
   existingEdgeCount: number;
@@ -250,6 +255,7 @@ export async function processExtractedClaims(
       speaker: speaker as ArgumentNetworkNode['speaker'],
       source_entry_id: entryId,
       taxonomy_refs: taxonomyRefIds,
+      about_refs: readAboutRefs(claim.about_items, input.citedItemIds, claim.text, resolveRef),
       turn_number: turnNumber,
       base_strength: typeof claim.base_strength === 'number' ? claim.base_strength : 0.5,
       scoring_method: typeof claim.base_strength === 'number'

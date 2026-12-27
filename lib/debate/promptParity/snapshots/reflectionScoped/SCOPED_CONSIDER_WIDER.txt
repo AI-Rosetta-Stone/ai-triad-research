@@ -1,0 +1,4 @@
+
+7. **Wider than written** — Did the debate show that any node holds more widely than its text
+   says? Look for a node that held on a subject its text does not mention, and for a node whose
+   text names a case from an earlier debate.

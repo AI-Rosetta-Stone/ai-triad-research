@@ -22,6 +22,10 @@
   font-size: 0.6rem;
 }
 
+.debate-tested-old-rule {
+  font-weight: 400;
+}
+
 .debate-tested-stale {
   font-size: 0.7rem;
   margin-left: 1px;

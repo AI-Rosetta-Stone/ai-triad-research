@@ -43,6 +43,9 @@ Reference index of the key modules in `lib/debate/` (the debate engine core). **
 | `batchToolTopic.ts` | The batch tools' topic: `--topic-pack` or `AI_TRIAD_TOPIC_PACK`, refusing any but the built-in AI topic before a file is touched (t/2778) |
 | `harvestUtils.ts` | Promote debate findings into taxonomy |
 | `debateTested.ts` | Debate-tested harvest writer + tier/sort-key computation (t/1523) |
+| `testingFigures.ts` | Per-idea testing figures and unapplied reflection suggestions (t/3551); renderer-safe |
+| `editWeighing.ts` | What a reflection edit removes and adds, and the advice from strength against standing (t/3553); renderer-safe |
+| `reflectionReview/` | Past-edit review: the review and decisions file types; a made-up example of each in `fixtures/` (t/3563) |
 | `calibrationLogger.ts` | Calibration data collection |
 | `calibrationOptimizer.ts` | Calibration parameter optimization |
 | `cli.ts` | CLI runner for debates |

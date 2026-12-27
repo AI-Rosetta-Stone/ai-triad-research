@@ -26,8 +26,9 @@ import {
   harvestDebateTested,
   computeTierAndSortKey,
   setDescriptionHasher,
-  categoryToBdiImpact,
+  categoryToBdiImpact, citedBasis,
 } from './debateTested.js';
+import { refreshTestingFigures } from './testingFigures.js';
 import { computeDescriptionHash } from './debateTestedHash.js';
 import { resolveDataRoot } from './taxonomyLoader.js';
 import { atomicWriteSync } from './persistence.js';
@@ -122,6 +123,7 @@ function createCitedEntry(
   debateId: string,
   date: string,
   pipelineVersion: string,
+  basis: DebateTestedEntry['basis'],
 ): DebateTestedEntry {
   return {
     debate_id: debateId,
@@ -131,6 +133,7 @@ function createCitedEntry(
     strongest_attack_encountered: null,
     claim_outcomes: { thrived: 0, survived: 0, died: 0 },
     concession: null,
+    basis,
   };
 }
 
@@ -166,6 +169,12 @@ function extractPovTaxonomyRefs(anNodes: ReadonlyArray<ArgumentNetworkNode>, isC
     }
   }
   return [...refs];
+}
+
+/** t/3551: the ideas just harvested get their testing figures again, before they are written. */
+function refreshFigures(nodes: ReadonlyMap<string, PovNode>, ids: readonly string[]): void {
+  const now = new Date();
+  for (const id of ids) refreshTestingFigures(nodes.get(id)!, now);
 }
 
 // ── Public API ────────────────────────────────────────────────────────────
@@ -263,7 +272,6 @@ export function harvestDebateTestedForSession(
         anEdges: anEdges as ArgumentNetworkEdge[],
         injectionManifest: manifest,
         taxonomyNodes: nodeMap,
-        concessions: [],
         refinedNodeIds: new Set(),
       });
       for (const result of results) {
@@ -284,13 +292,15 @@ export function harvestDebateTestedForSession(
       const node = nodeMap.get(nodeId);
       if (!node || !categoryToBdiImpact(node.category)) continue;
       if (nodeHasDebateEntry(node, debateId)) continue;
-      const entry = createCitedEntry(debateId, date, pipelineVersion);
+      const entry = createCitedEntry(debateId, date, pipelineVersion, citedBasis(anNodes));
       const existing = node.graph_attributes?.debate_tested;
       if (!node.graph_attributes) node.graph_attributes = {};
       node.graph_attributes.debate_tested = mergeCitedEntry(entry, existing, node.description);
       nodesUpdated.push(nodeId);
       entriesCreated++;
     }
+
+    refreshFigures(nodeMap, nodesUpdated);
 
     if (entriesCreated > 0) {
       const dirtyFiles = new Set(

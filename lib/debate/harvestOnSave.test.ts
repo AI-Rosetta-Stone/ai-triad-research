@@ -140,6 +140,7 @@ describe('harvestDebateTestedForSession', () => {
       expect(updated?.graph_attributes?.debate_tested?.record).toHaveLength(1);
       expect(updated?.graph_attributes?.debate_tested?.record[0].debate_id).toBe('debate-001');
       expect(updated?.graph_attributes?.debate_tested?.record[0].verdict).toBe('cited');
+      expect(updated?.graph_attributes?.testing_figures?.entries_counted).toBe(1);   // t/3551
     } finally {
       cleanup();
     }

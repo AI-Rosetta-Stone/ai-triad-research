@@ -7,6 +7,8 @@ import type { DebateAudience, PovInfo } from '../types.js';
 import { stripExcludes } from '../helpers.js';
 import { getCharacterBlock, getReadingLevel, formatDoctrinalBoundaries, domainPhraseOf, campKey, campLabel, exampleNodeId, joinList, allCampsPhrase, campCountWord } from './shared-helpers.js';
 import { topicSlot, type WordedTopic } from '../topicWording.js';
+import { reflectionSections } from './reflectionSections.js';
+import { renderNodeHistory, type ReflectionInstructions, type ReflectionNodeHistory } from './reflectionScoped.js';
 
 const capitalize = (word: string): string => word.charAt(0).toUpperCase() + word.slice(1);
 
@@ -139,7 +141,7 @@ ${camps.campKeys.map(k => `        "${k}": { "belief": "...", "desire": "...", "
 }
 
 /** A node offered to the reflector, with what the debate did with it (t/3512). */
-export interface ReflectionTaxonomyNode {
+export interface ReflectionTaxonomyNode extends ReflectionNodeHistory {
   id: string;
   category: string;
   label: string;
@@ -203,7 +205,10 @@ export function reflectionPrompt(
    */
   povTagLabels?: Map<string, string>,
   domainPhrase?: string,
+  /** `scoped` is the t/3552 wording, off until its trial is read (t/3555). */
+  instructions: ReflectionInstructions = 'classic',
 ): string {
+  const text = reflectionSections(instructions, camps);
   const hasTags = seatTag !== undefined; // undefined means POV has no tags at all
 
   const renderNode = (n: ReflectionTaxonomyNode): string => {
@@ -227,15 +232,15 @@ export function reflectionPrompt(
     const tagLine = hasTags && n.pov_tags !== undefined
       ? `\n  [tags: ${n.pov_tags.length > 0 ? n.pov_tags.join(', ') : 'none'}]`
       : '';
-    return `[${n.id}] ${meta} "${n.label}"\n  ${n.description}${tagLine}${debateRecord}`;
+    const history = instructions === 'scoped' ? renderNodeHistory(n) : '';
+    return `[${n.id}] ${meta} "${n.label}"\n  ${n.description}${history}${tagLine}${debateRecord}`;
   };
 
   const nodesBlock = taxonomyNodes.map(renderNode).join('\n\n');
   const unengagedBlock = unengagedNodes && unengagedNodes.length > 0
     ? `\n=== FULL-TAXONOMY SWEEP — NODES THIS DEBATE NEVER ENGAGED ===
 These were neither offered to you nor cited by anyone. The debate provides NO evidence about them.
-Propose an edit here ONLY to record that a node is too vague, too broad, or wrong in a way THIS
-debate demonstrated. You may not cite claim ids as evidence for these — there are none.
+${text.sweepRule}
 
 ${unengagedNodes.map(renderNode).join('\n\n')}\n`
     : '';
@@ -318,27 +323,20 @@ Reflect on this debate with intellectual honesty. Consider:
 2. **Concessions you made** — Review your commitment store. What did you concede, and does your taxonomy reflect those concessions?
 3. **Positions you argued that lack taxonomy backing** — Did you make strong arguments during the debate that have no corresponding BDI node?
 4. **Convergence patterns** — Where are you converging with opponents? Does your taxonomy capture the nuance that emerged?
-5. **Gaps between your taxonomy and your actual argumentation** — Were there nodes you never referenced because they were too vague, too broad, or simply wrong?
-6. **Confidence and priority calibration** — Review the confidence/priority ratings on your nodes above. Did the debate reveal that any high-confidence Belief is weaker than rated, or any low-confidence Belief stronger? Are your Desire priorities still accurate after this exchange?
+${text.considerUnused}
+6. **Confidence and priority calibration** — Review the confidence/priority ratings on your nodes above. Did the debate reveal that any high-confidence Belief is weaker than rated, or any low-confidence Belief stronger? Are your Desire priorities still accurate after this exchange?${text.considerExtra}
 
 Based on this reflection, propose SPECIFIC EDITS to your own taxonomy nodes.
 
-DISPOSITION — each suggestion chooses EXACTLY ONE (they are mutually exclusive):
-- "edit_existing": modify an EXISTING node (the default reflection behavior — REVISE / QUALIFY / DEPRECATE below).
-- "propose_new": introduce a genuinely NEW POV item AND wire it into the taxonomy with explicit edges. Leave every existing node untouched. Use this only when the debate surfaced a position that (a) has no existing node and (b) needs to be connected to the existing taxonomy to be meaningful.
+${text.changeRules}
 
-Edit types (apply when disposition = "edit_existing" — all MODIFY an existing node; to CREATE a new node, use disposition "propose_new"):
-- REVISE: update an existing node's label or description to better reflect what the debate revealed. If the revision leaves the description unchanged, **omit this edit entirely**.
-- QUALIFY: add caveats or nuance to an existing node based on valid counterarguments. If no caveat is warranted, **omit this edit entirely** — a proposed_description identical to the current description is never valid output.
-- DEPRECATE: mark a node as weak/unsupported if the debate effectively refuted it
-
-PROPOSE-NEW rules (apply when disposition = "propose_new"):
+PROPOSE-NEW rules (apply when ${text.newKind}):
 - Provide: pov (${joinList(camps.campKeys, ' | ')} — normally your own), category (Beliefs | Desires | Intentions), label, description (genus-differentia format below), optional interpretations, and a rationale grounded in specific debate moments.
-- proposed_edges: 1 or MORE edges connecting the new item to the EXISTING taxonomy. A propose_new with zero valid edges will be DISCARDED — an unconnected node is useless.
+- proposed_edges: 1 or MORE edges connecting the new item to the EXISTING taxonomy. A ${text.newKindName} with zero valid edges will be DISCARDED — an unconnected node is useless.
   - target_node_id: MUST be an EXISTING node id drawn from the taxonomy/context provided above (a pov-* id like "${exampleNodeId(camps, 1, 'beliefs-003')}", or a situation id like "sit-014"${isBuiltinTopic(camps) ? '/"cc-042"' : ''}). NEVER invent an id, NEVER use a transcript claim id (e.g. "AN-7"), and NEVER use a crux id.
   - edge_type: MUST be exactly one of the 8 canonical types: SUPPORTS, CONTRADICTS, ASSUMES, WEAKENS, RESPONDS_TO, TENSION_WITH, INTERPRETS, CONVERGES_WITH.
   - new_node_role: "source" if the new item is the origin of the edge, "target" if it is the destination.
-  - rationale: one sentence, per edge, naming why this relationship holds (cite the debate moment).
+  - rationale: one sentence, per edge, naming why this relationship holds (cite the debate moment).${text.newNodeEdgeRule}
 
 Rules:
 - Only propose edits with clear debate evidence. Do not suggest changes based on general knowledge.
@@ -352,7 +350,7 @@ Rules:
 - Be intellectually honest — if an opponent landed a strong blow, acknowledge it.
 - Propose 0 edits if nothing warrants change. Quality over quantity.
 - Limit to your 3-5 most important edits.
-- node_id rules: For REVISE/QUALIFY/DEPRECATE (the only edit_existing types), node_id MUST be a valid existing ID from YOUR taxonomy above (e.g. "${exampleNodeId(camps, 1, 'beliefs-003')}") — edit_existing NEVER creates a node. New nodes are created only via disposition "propose_new" (which generates the ID and wires edges).
+${text.nodeIdRule}
 - For each edit, assess your confidence: how strong is the debate evidence supporting this change?
 
 DESCRIPTION FORMAT — all proposed descriptions MUST follow this exact 3-line structure:
@@ -383,8 +381,7 @@ Return ONLY JSON (no markdown, no code fences):
   "reflection_summary": "2-3 short sentences (10th-grade reading level) on what this debate revealed about your perspective",
   "edits": [
     {
-      "disposition": "edit_existing",
-      "edit_type": "revise",
+${text.editKindFields}
       "node_id": "${exampleNodeId(camps, 0, 'beliefs-003')}",
       "category": "Beliefs",
       "current_label": "Current Label Text",
@@ -396,7 +393,7 @@ Return ONLY JSON (no markdown, no code fences):
       "evidence_entries": ["S13", "S15"]
     },
     {
-      "disposition": "propose_new",
+${text.newKindFields}
       "pov": "${campKey(camps, 1)}",
       "category": "Beliefs",
       "label": "New POV Item Label",

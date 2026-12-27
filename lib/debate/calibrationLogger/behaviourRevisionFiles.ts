@@ -76,6 +76,8 @@ export function getBehaviourFiles(): string[] {
     // t/2821 (t/2821#3): prompt sources sent to a model that the list missed, and the moderator (t/2754#7). The research brief and plans are
     // text a person copies to an outside tool, not a model input, so they stay out.
     path.join(debateDir, 'argumentNetwork', 'prompts.ts'),
+    // t/3550: the attribution block both extraction prompts carry.
+    path.join(debateDir, 'argumentNetwork', 'claimItems.ts'),
     path.join(debateDir, 'documentAnalysis.ts'),
     path.join(debateDir, 'turnValidator', 'repair.ts'),
     path.join(debateDir, 'topicCritique.ts'),

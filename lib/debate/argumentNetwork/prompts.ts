@@ -6,6 +6,7 @@
  * Called after each debater's turn to extract claims and relationships.
  */
 
+import { citedItemsBlock, type CitedItem } from './claimItems.js';
 import { ALREADY_MADE_HEADER, REPETITION_AND_CONSISTENCY_RULES, ESTABLISHED_POINTS_RULES, FACT_CHECK_RULE, STEELMAN_GIFT_RULES } from '../drafterRules.js';
 import { MOVE_EDGE_MAP } from '../helpers.js';
 import { seatLabelFor } from '../seatInfo.js';
@@ -156,6 +157,8 @@ export function extractClaimsPrompt(
   isOpeningPhase = false,
   /** The debate topic (t/3101); absent keeps the AI wording. */
   camps?: ExtractionTopic,
+  /** The items this statement cited (t/3550): each claim then names which it is about. */
+  citedItems?: readonly CitedItem[],
 ): string {
   const w = extractionWording(camps);
   const priorBlock = priorClaims.length > 0
@@ -259,7 +262,7 @@ ${topic ? `- "topic_relevance": "on_topic" (directly engages the stated scope), 
   "high" = Names a specific bill, agency, budget line, executive order, identifiable constituency, or references a specific court ruling or legal standard (e.g., Chevron deference, Section 230, strict liability standard). The claim could appear in a committee hearing or regulatory comment letter.
   "medium" = Relevant to governance but requires translation to connect to a pending decision. Discusses institutional structures, regulatory frameworks, or enforcement in general terms.
   "low" = Technically important but requires multiple inferential steps to connect to any pending political decision.
-` : ''}
+` : ''}${citedItemsBlock(citedItems)}
 ${w.vocabulary}
 Return ONLY a JSON object with a single key "claims" containing an array of claim objects. No markdown fences, no explanation. The EXACT structure must be:
 {"claims": [<claim1>, <claim2>, ...]}
@@ -294,6 +297,8 @@ export function classifyClaimsPrompt(
   allowSteelman = true,
   /** The debate topic (t/3101); absent keeps the AI wording. */
   camps?: ExtractionTopic,
+  /** The items this statement cited (t/3550): each claim then names which it is about. */
+  citedItems?: readonly CitedItem[],
 ): string {
   const w = extractionWording(camps);
   const priorBlock = priorClaims.length > 0
@@ -379,7 +384,7 @@ ${audience === 'policymakers' ? `
   "high" = Names a specific bill, agency, budget line, executive order, identifiable constituency, or references a specific court ruling or legal standard (e.g., Chevron deference, Section 230, strict liability standard). The claim could appear in a committee hearing or regulatory comment letter.
   "medium" = Relevant to governance but requires translation to connect to a pending decision. Discusses institutional structures, regulatory frameworks, or enforcement in general terms.
   "low" = Technically important but requires multiple inferential steps to connect to any pending political decision.
-` : ''}
+` : ''}${citedItemsBlock(citedItems)}
 ${w.vocabulary}
 Return ONLY a JSON object with a single key "claims" containing an array of claim objects. No markdown fences, no explanation. The EXACT structure must be:
 {"claims": [<claim1>, <claim2>, ...]}

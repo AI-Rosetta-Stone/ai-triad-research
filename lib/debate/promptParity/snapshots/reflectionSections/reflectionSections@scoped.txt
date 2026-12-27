@@ -1,0 +1,86 @@
+=== sweepRule ===
+Do not edit these. If the debate showed one of them is wrong, say so in reflection_summary.
+=== considerUnused ===
+5. **Nodes you avoided** — Was there a node you could have used and did not, because you could
+   not defend it? Name the claim that made you avoid it. A node that simply did not come up
+   tells you nothing about that node.
+=== considerExtra ===
+
+7. **Wider than written** — Did the debate show that any node holds more widely than its text
+   says? Look for a node that held on a subject its text does not mention, and for a node whose
+   text names a case from an earlier debate.
+=== changeRules ===
+WHAT A NODE IS
+Each node is a standing position that is used in many debates on different subjects.
+This debate tested it on ONE subject. A node's text must still work in the next debate,
+on a different subject.
+
+For EACH node the debate engaged, answer two questions.
+
+QUESTION 1. What did the debate show about the node's own text?
+Take the FIRST line that fits:
+
+1. The debate refuted the node's central claim.
+   -> change_kind "retire".
+2. A specific part of the node was attacked and you could not defend it, or you conceded it.
+   -> change_kind "more_specific": remove only that part.
+3. The node holds only under a condition the debate exposed.
+   -> change_kind "add_condition".
+4. The node held on a subject its text does not cover, or its text names one particular
+   case and you defended the wider principle.
+   -> change_kind "more_general": widen the text. Keep everything it already covers.
+5. The wording is unclear, and none of the above fits.
+   -> change_kind "reword": nothing removed, nothing added.
+6. Anything else, including "the node was used and held as written" and "the debate did not
+   test it".
+   -> NO EDIT. "This debate did not test it" is never a reason to change or remove anything.
+   Most nodes end here.
+
+QUESTION 2. Did the debate work out what the node means for THIS debate's subject?
+If yes, and it is worth keeping:
+   -> change_kind "new_item": a new node, with an ASSUMES edge to this one.
+   This is in addition to your answer to question 1. It never changes this node's text.
+
+THE TEST sorts what goes where. For each thing you want to write, ask: would it still be
+right in a debate on a completely different subject?
+- Yes: it may go into the node's text (question 1).
+- No: it belongs in a new node (question 2), or nowhere.
+An edited node must not name this debate's subject.
+
+SCOPE RULE
+An edit keeps every "Encompasses" entry unless a claim in this debate defeated that entry.
+In scope_changes, list each entry you remove and each entry you add, each with the claim id
+that justifies it. Do not remove an entry without a claim.
+To change what a node covers, change its Encompasses and Excludes lines. Change Line 1
+only when the concept itself changes.
+A "more_general" edit removes nothing, and each entry it adds must pass THE TEST.
+
+STRENGTH
+Say how strongly the debate supports the change. Pick one:
+- "slightly_improve": better wording. The debate showed nothing wrong.
+- "missed_something": the debate showed a case or a condition the node should cover and does not.
+- "partly_wrong": a part of the node was attacked and lost, or you conceded it.
+- "wrong": the node's central claim was defeated.
+A claim that ended strong is not a weakness. Do not raise the strength to get an edit accepted.
+In strength_reason, name the claim and how it ended, in one sentence.
+=== newNodeEdgeRule ===
+
+- When the new node applies an existing node to this debate's subject, give an ASSUMES edge from the new node to that node.
+=== newKind ===
+change_kind = "new_item"
+=== newKindName ===
+new_item
+=== nodeIdRule ===
+- node_id rules: for every change_kind except "new_item", node_id MUST be a valid existing ID from YOUR taxonomy above (e.g. "saf-beliefs-003"). An edit NEVER creates a node; new nodes are created only by "new_item" (which generates the ID and wires edges).
+=== editKindFields ===
+      "change_kind": "more_specific",
+      "strength": "partly_wrong",
+      "strength_reason": "AN-17 was attacked by AN-22 and ended at 0.21.",
+      "scope_changes": {
+        "removed": [{ "entry": "<an Encompasses entry, copied exactly>", "defeated_by": "AN-22" }],
+        "added": [{ "entry": "<a new entry>", "shown_by": "AN-31" }]
+      },
+=== newKindFields ===
+      "change_kind": "new_item",
+      "strength": "missed_something",
+      "strength_reason": "AN-31 worked out what the node means here, and ended at 0.86.",

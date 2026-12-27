@@ -17,7 +17,6 @@ import type {
   DebateTestedEntry,
   DebateTestedRevision,
   PovNode,
-  ConcessionRecord,
 } from './taxonomyTypes.js';
 import type { ArgumentNetworkNode, ArgumentNetworkEdge } from './types.js';
 
@@ -42,7 +41,7 @@ function revision(overrides: Partial<DebateTestedRevision> = {}): DebateTestedRe
 
 function anNode(id: string, speaker: string, taxonomyRefs: string[], strength = 0.5): ArgumentNetworkNode {
   return {
-    id, text: `claim ${id}`, speaker, taxonomy_refs: taxonomyRefs,
+    id, text: `claim ${id}`, speaker, taxonomy_refs: taxonomyRefs, about_refs: taxonomyRefs,
     turn_number: 1, computed_strength: strength,
   } as ArgumentNetworkNode;
 }
@@ -406,7 +405,7 @@ describe('harvestDebateTested', () => {
     });
     const nodes = new Map([['saf-belief-001', node]]);
     const anNodes = [
-      anNode('c1', 'safetyist', ['saf-belief-001'], 0.3),
+      anNode('c1', 'safetyist', ['saf-belief-001'], 0.1),
       anNode('c2', 'accelerationist', [], 0.8),
     ];
     const anEdges = [anEdge('c2', 'c1')];
@@ -512,156 +511,8 @@ describe('t/1575 regression', () => {
     debateId: 'debate-100',
     date: '2026-07-15',
     pipelineVersion: '2026-07-abc123',
-    concessions: [] as ConcessionRecord[],
     refinedNodeIds: new Set<string>(),
     constants: DEBATE_TESTED_DEFAULTS,
-  });
-
-  it('debate-wide concession with no node linkage does NOT produce weakened verdict', () => {
-    const nodes = new Map([['saf-belief-001', makePovNode('saf-belief-001')]]);
-    const anNodes = [
-      anNode('c1', 'safetyist', ['saf-belief-001'], 0.6),
-      anNode('c2', 'accelerationist', [], 0.7),
-    ];
-    const anEdges = [anEdge('c2', 'c1')];
-    const concessions: ConcessionRecord[] = [{
-      debate_id: 'debate-100',
-      speaker: 'safetyist',
-      text: 'I concede on an unrelated point',
-      turn: 5,
-      conceded_to: 'some-other-node',
-      concession_type: 'full',
-      bdi_impact: 'belief',
-    }];
-
-    const results = harvestDebateTested({
-      ...baseParams(),
-      concessions,
-      injectionManifest: { povNodeIds: ['saf-belief-001'] },
-      anNodes, anEdges, taxonomyNodes: nodes,
-    });
-
-    expect(results).toHaveLength(1);
-    expect(results[0].entry.verdict).not.toBe('weakened');
-    expect(results[0].entry.concession).toBeNull();
-  });
-
-  it('node-scoped concession in debate-wide array DOES produce weakened verdict', () => {
-    const nodes = new Map([['saf-belief-001', makePovNode('saf-belief-001')]]);
-    const anNodes = [
-      anNode('c1', 'safetyist', ['saf-belief-001'], 0.6),
-      anNode('c2', 'accelerationist', [], 0.7),
-    ];
-    const anEdges = [anEdge('c2', 'c1')];
-    const concessions: ConcessionRecord[] = [{
-      debate_id: 'debate-100',
-      speaker: 'safetyist',
-      text: 'I concede this belief',
-      turn: 5,
-      conceded_to: 'saf-belief-001',
-      concession_type: 'full',
-      bdi_impact: 'belief',
-    }];
-
-    const results = harvestDebateTested({
-      ...baseParams(),
-      concessions,
-      injectionManifest: { povNodeIds: ['saf-belief-001'] },
-      anNodes, anEdges, taxonomyNodes: nodes,
-    });
-
-    expect(results).toHaveLength(1);
-    expect(results[0].entry.verdict).toBe('weakened');
-    expect(results[0].entry.concession).not.toBeNull();
-  });
-
-  it('node-scoped desire concession produces weakened verdict (t/1660 BDI generalization)', () => {
-    const nodes = new Map([['acc-desire-001', makePovNode('acc-desire-001', { category: 'Desires' })]]);
-    const anNodes = [
-      anNode('c1', 'accelerationist', ['acc-desire-001'], 0.6),
-      anNode('c2', 'safetyist', [], 0.7),
-    ];
-    const anEdges = [anEdge('c2', 'c1')];
-    const concessions: ConcessionRecord[] = [{
-      debate_id: 'debate-100',
-      speaker: 'accelerationist',
-      text: 'I concede this desire',
-      turn: 5,
-      conceded_to: 'acc-desire-001',
-      concession_type: 'full',
-      bdi_impact: 'desire',
-    }];
-
-    const results = harvestDebateTested({
-      ...baseParams(),
-      concessions,
-      injectionManifest: { povNodeIds: ['acc-desire-001'] },
-      anNodes, anEdges, taxonomyNodes: nodes,
-    });
-
-    expect(results).toHaveLength(1);
-    expect(results[0].entry.verdict).toBe('weakened');
-    expect(results[0].entry.concession).not.toBeNull();
-  });
-
-  it('node-scoped intention concession produces weakened verdict (t/1660 BDI generalization)', () => {
-    const nodes = new Map([['saf-intention-001', makePovNode('saf-intention-001', { category: 'Intentions' })]]);
-    const anNodes = [
-      anNode('c1', 'safetyist', ['saf-intention-001'], 0.6),
-      anNode('c2', 'accelerationist', [], 0.7),
-    ];
-    const anEdges = [anEdge('c2', 'c1')];
-    const concessions: ConcessionRecord[] = [{
-      debate_id: 'debate-100',
-      speaker: 'safetyist',
-      text: 'I concede this intention',
-      turn: 5,
-      conceded_to: 'saf-intention-001',
-      concession_type: 'full',
-      bdi_impact: 'intention',
-    }];
-
-    const results = harvestDebateTested({
-      ...baseParams(),
-      concessions,
-      injectionManifest: { povNodeIds: ['saf-intention-001'] },
-      anNodes, anEdges, taxonomyNodes: nodes,
-    });
-
-    expect(results).toHaveLength(1);
-    expect(results[0].entry.verdict).toBe('weakened');
-    expect(results[0].entry.concession).not.toBeNull();
-  });
-
-  it('desire concession is NOT applied to a belief node (cross-category isolation, t/1660)', () => {
-    // A desire-impact concession must not weaken a Beliefs node: the verdict path
-    // matches concession.bdi_impact against the node's own category-derived impact.
-    const nodes = new Map([['saf-belief-001', makePovNode('saf-belief-001')]]);
-    const anNodes = [
-      anNode('c1', 'safetyist', ['saf-belief-001'], 0.6),
-      anNode('c2', 'accelerationist', [], 0.7),
-    ];
-    const anEdges = [anEdge('c2', 'c1')];
-    const concessions: ConcessionRecord[] = [{
-      debate_id: 'debate-100',
-      speaker: 'safetyist',
-      text: 'I concede this desire',
-      turn: 5,
-      conceded_to: 'saf-belief-001',
-      concession_type: 'full',
-      bdi_impact: 'desire',
-    }];
-
-    const results = harvestDebateTested({
-      ...baseParams(),
-      concessions,
-      injectionManifest: { povNodeIds: ['saf-belief-001'] },
-      anNodes, anEdges, taxonomyNodes: nodes,
-    });
-
-    expect(results).toHaveLength(1);
-    expect(results[0].entry.verdict).not.toBe('weakened');
-    expect(results[0].entry.concession).toBeNull();
   });
 
   it('held verdict does NOT flip held_since when description was edited externally', () => {
@@ -695,5 +546,118 @@ describe('t/1575 regression', () => {
 
     expect(results[0].entry.verdict).toBe('held');
     expect(results[0].updatedRecord.revisions[0].held_since).toBeNull();
+  });
+});
+
+describe('t/3550: an item is judged by its own claims', () => {
+  const ITEM = 'saf-belief-001';
+
+  function claim(id: string, speaker: string, end: number, extra: Partial<ArgumentNetworkNode> = {}): ArgumentNetworkNode {
+    return {
+      id, text: `claim ${id}`, speaker, turn_number: 1, taxonomy_refs: [ITEM],
+      about_refs: [ITEM], base_strength: 0.5, computed_strength: end, ...extra,
+    } as ArgumentNetworkNode;
+  }
+  /** An accelerationist claim about nothing of ours, ending strong. */
+  const attacker = (extra: Partial<ArgumentNetworkNode> = {}) =>
+    claim('a1', 'accelerationist', 0.8, { taxonomy_refs: [], about_refs: [], ...extra });
+
+  function harvest(anNodes: ArgumentNetworkNode[], anEdges: ArgumentNetworkEdge[]) {
+    const results = harvestDebateTested({
+      debateId: 'debate-200', date: '2026-07-15', pipelineVersion: 'v',
+      injectionManifest: { povNodeIds: [ITEM] },
+      taxonomyNodes: new Map([[ITEM, makePovNode(ITEM)]]),
+      anNodes, anEdges,
+    });
+    expect(results).toHaveLength(1);
+    return results[0].entry;
+  }
+
+  it('is weakened when its attacked claim ends weak (the attack no longer counts as survival)', () => {
+    const e = harvest([claim('c1', 'safetyist', 0.1), attacker()], [anEdge('a1', 'c1')]);
+    expect(e).toMatchObject({ verdict: 'weakened', basis: 'own_claims', claim_outcomes: { died: 1 } });
+  });
+
+  it('is held when its attacked claim ends at the lost line or above', () => {
+    expect(harvest([claim('c1', 'safetyist', 0.3), attacker()], [anEdge('a1', 'c1')]).verdict).toBe('held');
+  });
+
+  it('is not blamed for another claim of the same turn', () => {
+    const e = harvest(
+      [claim('c1', 'safetyist', 0.6), claim('c2', 'safetyist', 0, { about_refs: [] }), attacker()],
+      [anEdge('a1', 'c1'), anEdge('a1', 'c2')],
+    );
+    expect(e).toMatchObject({ verdict: 'held', claim_outcomes: { died: 0 } });
+  });
+
+  it('is open when every attacked claim was weak before the attack', () => {
+    const e = harvest([claim('c1', 'safetyist', 0.05, { base_strength: 0.2 }), attacker()], [anEdge('a1', 'c1')]);
+    expect(e).toMatchObject({ verdict: 'open', claim_outcomes: { thrived: 0, survived: 0, died: 0 } });
+  });
+
+  const weakAttacker = () => claim('a2', 'accelerationist', 0.1, { taxonomy_refs: [], about_refs: [] });
+  const weakStartAndStanding = () => [claim('c1', 'safetyist', 0.05, { base_strength: 0.2 }), claim('c2', 'safetyist', 0.7), attacker(), weakAttacker()];
+
+  it('is not held when the only severe attack hit a claim that was weak from the start', () => {
+    const e = harvest(weakStartAndStanding(), [anEdge('a1', 'c1'), anEdge('a2', 'c2')]);
+    expect(e.verdict).toBe('open');
+  });
+
+  it('is held when the severe attack hit a claim that could be lost', () => {
+    const e = harvest(weakStartAndStanding(), [anEdge('a2', 'c1'), anEdge('a1', 'c2')]);
+    expect(e.verdict).toBe('held');
+  });
+
+  it('is open when fewer than half of its attacked claims are lost', () => {
+    const e = harvest(
+      [claim('c1', 'safetyist', 0.1), claim('c2', 'safetyist', 0.6), claim('c3', 'safetyist', 0.6), attacker()],
+      [anEdge('a1', 'c1'), anEdge('a1', 'c2'), anEdge('a1', 'c3')],
+    );
+    expect(e.verdict).toBe('open');
+  });
+
+  it('does not let unattacked claims outvote a lost one', () => {
+    const e = harvest(
+      [claim('c1', 'safetyist', 0.1), claim('c2', 'safetyist', 0.6), claim('c3', 'safetyist', 0.6), attacker()],
+      [anEdge('a1', 'c1')],
+    );
+    expect(e.verdict).toBe('weakened');
+  });
+
+  it('is weakened when its speaker concedes the attack and the claim ends low', () => {
+    const e = harvest(
+      [claim('c1', 'safetyist', 0.4), attacker(), claim('c2', 'safetyist', 0.6, { taxonomy_refs: [], about_refs: [], turn_number: 4 })],
+      [anEdge('a1', 'c1'), { ...anEdge('c2', 'a1', 'supports'), scheme: 'CONCEDE' } as ArgumentNetworkEdge],
+    );
+    expect(e).toMatchObject({ verdict: 'weakened', concession: { type: 'full', turn: '4' } });
+  });
+
+  it('is open, not held or weakened, when the speaker concedes part and pivots', () => {
+    const e = harvest(
+      [claim('c1', 'safetyist', 0.4), attacker(), claim('c2', 'safetyist', 0.6, { taxonomy_refs: [], about_refs: [] })],
+      [anEdge('a1', 'c1'), { ...anEdge('c2', 'a1', 'supports'), scheme: 'CONCEDE-AND-PIVOT' } as ArgumentNetworkEdge],
+    );
+    expect(e).toMatchObject({ verdict: 'open', concession: null, claim_outcomes: { died: 0, dented: 1 } });
+  });
+
+  it('does not treat a support that is no concede move as a concession', () => {
+    const e = harvest(
+      [claim('c1', 'safetyist', 0.4), attacker(), claim('c2', 'safetyist', 0.6, { taxonomy_refs: [], about_refs: [] })],
+      [anEdge('a1', 'c1'), { ...anEdge('c2', 'a1', 'supports'), scheme: 'EXTEND' } as ArgumentNetworkEdge],
+    );
+    expect(e).toMatchObject({ verdict: 'held', concession: null });
+  });
+
+  it('marks a debate that recorded no claim items as not recorded, and judges nothing from it', () => {
+    const e = harvest(
+      [claim('c1', 'safetyist', 0.1, { about_refs: undefined }), attacker({ about_refs: undefined })],
+      [anEdge('a1', 'c1')],
+    );
+    expect(e).toMatchObject({ verdict: 'cited', basis: 'not_recorded', strongest_attack_encountered: null });
+  });
+
+  it('says own claims when the debate recorded them and none is about the item', () => {
+    const e = harvest([claim('c1', 'safetyist', 0.1, { about_refs: [] }), attacker()], [anEdge('a1', 'c1')]);
+    expect(e).toMatchObject({ verdict: 'cited', basis: 'own_claims' });
   });
 });
