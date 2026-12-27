@@ -32,9 +32,14 @@ Design, 2026-12-27. Decision D-296 (a). Mock-up: `mocks/reflection-review/index.
 | Your call | Your call | none | `Approve & apply`, `Add as a new item instead`, `Dismiss` | no |
 | Not now | Not now, quieter card, details closed | none | `Apply anyway`, `Delete the note` | no |
 | Replaces most of the item | Your call, even when the points allow it | `Add as a new item instead` | `Replace the item anyway`, `Dismiss` | no |
-| Offered as a new item | Recommended, kind `New item` | `Add new item` | `Change the original instead`, `Dismiss` | yes |
+| An edit the app turned into a new item | Your call, kind `New item` | `Add new item` | `Change the original instead`, `Dismiss` | no |
+| A new item the debater proposed | as today, kind `New item` | `Add new item` | `Dismiss` | yes |
 | Scope cannot be checked | Your call | none | as Your call; full text opens by itself | no |
 | Old debate, no kind or strength | no chips | none | as Your call | no |
+
+**Near-copy.** A new item that is very close to an existing one, whoever proposed it, carries the warning "Very close to an existing item:" with a link to that item. It has no primary button and is not in bulk.
+
+Turned-into-new edits stay out of bulk because too many new ideas is the main risk being watched; revisit after the trial (t/3555, Tech Lead, t/3554#4).
 
 `Retire` uses the Recommended or Your call layout; its change rows are replaced by "The whole item is retired." A reflection with no change shows the debater's summary only, as today.
 
@@ -47,6 +52,6 @@ The other existing blocks (compliance, unsupported evidence, tag check, rephrase
 - Buttons are 44 px high under 640 px.
 - Text contrast measured on the mock: at least 4.5:1 in light, dark and harvard; bkc after one fix.
 
-## Open point for Comp-Linguist
+## Scope that cannot be checked
 
-An item with no "Encompasses" list has no size points. The mock never marks such an edit Recommended.
+An item with no "Encompasses" list has no size points, so such an edit is never Recommended (Tech Lead, t/3554#4; Comp-Linguist may object).

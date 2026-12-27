@@ -58,12 +58,12 @@
 <main class="panel">
   <div class="head">
     <h1>Post-Debate Reflections</h1>
-    <button class="btn btn-primary">Approve recommended (2)</button>
+    <button class="btn btn-primary">Approve recommended (1)</button>
     <button class="btn">Dismiss all</button>
     <button class="btn" aria-label="Close">×</button>
   </div>
   <div class="body" id="body">
-    <p class="meta">7 proposed changes: 2 recommended, 3 your call, 1 not now, 1 from before strength was recorded. “Approve recommended” applies only the recommended ones.</p>
+    <p class="meta">7 proposed changes: 1 recommended, 4 your call, 1 not now, 1 from before strength was recorded. “Approve recommended” applies only the recommended ones.</p>
   </div>
 </main>
 <template id="compare">
@@ -124,13 +124,14 @@
       cur: 'An Intention within safety discourse that demonstrated dangers face pre-release stops. Encompasses: biological dangers, cyber dangers. Excludes: speculative harms.',
       next: 'An Intention within safety discourse that high-reach political ads are reviewed before amplification. Encompasses: high-reach political ads. Excludes: speculative harms.',
       actions: [['primary', 'Add as a new item instead'], ['', 'Replace the item anyway'], ['', 'Dismiss']] },
-    { name: '5. Offered as a new item', kind: 'New item', outcome: ['yes', 'Recommended'], meta: 'Intentions · linked to saf-intentions-000',
+    { name: '5. Offered as a new item, here with a near-copy (without one, Add new item is the main button)', kind: 'New item', outcome: ['call', 'Your call'], meta: 'Intentions · linked to saf-intentions-000',
       title: 'Test content-ranking changes before an election',
       sum: 'Missed something, against an item challenged 7 times: one point short of rewriting it, so it is offered beside it. The original stays as it is.',
       points: [['Strength of the change: missed something', 2], ['Needed to rewrite the original', 3]],
+      warn: '<strong>⚠ Very close to an existing item:</strong> <a href="#">Check ranking changes before elections (saf-intentions-002)</a>. Read it before adding this one.',
       why: 'The debate worked out what the general item means for election ranking.', claims: 'AN-12: supported by 3, attacked by 1, ended strong.',
       changes: [change('Added', 'the whole item', 'AN-12')], noCompare: 'An Intention within safety discourse that ranking changes are tested before an election. Encompasses: ranking changes, election periods. Excludes: routine fixes.',
-      actions: [['primary', 'Add new item'], ['', 'Change the original instead'], ['', 'Dismiss']] },
+      actions: [['', 'Add new item'], ['', 'Change the original instead'], ['', 'Dismiss']] },
     { name: '6. Scope cannot be checked', kind: 'Add a condition', outcome: ['call', 'Your call'], meta: 'Beliefs · saf-beliefs-001',
       title: 'Harms from frontier systems can be irreversible',
       sum: 'Missed something, against an item challenged once. What would be lost can’t be measured, so this is your call.',
