@@ -1036,6 +1036,8 @@ export interface AppAPI {
     limitMessage: string;
   }) => void) => () => void;
   onReloadTaxonomy: (callback: () => void) => () => void;
+  /** t/3581: File > Past reflection edits was picked. Desktop only. */
+  onOpenPastEditReview: (callback: () => void) => () => void;
   onFocusNode: (callback: (nodeId: string) => void) => () => void;
   onTaxonomyUpdated: (callback: (evt: { user: string; nodeCount: number; povs: string[] }) => void) => () => void;
   focusNodeInMainWindow: (nodeId: string) => void;
