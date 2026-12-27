@@ -249,6 +249,20 @@ describe('undo restores the plain description', () => {
   });
 });
 
+describe('Keep right after a stopped Undo', () => {
+  it('is refused: the idea is still accepted, and Undo still works', () => {
+    const w = world();
+    w.store.accept('r1', ID, request(false));
+    w.stopAfter(1);
+    expect(() => w.store.undo('r1', ID)).toThrow('stopped');
+    w.resume();
+    expect(w.store.decide('r1', ID, 'kept')).toMatchObject({ status: 'refused' });
+    expect(w.decision()!.state).toBe('accepted');
+    expect(w.store.undo('r1', ID)).toMatchObject({ status: 'done' });
+    expect(w.nodes()[0]).toMatchObject(OLD);
+  });
+});
+
 describe('list and read', () => {
   it('lists runs with what is undecided, and an unreadable one with why', () => {
     const w = world();

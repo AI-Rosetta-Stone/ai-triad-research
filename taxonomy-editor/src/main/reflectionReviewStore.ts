@@ -236,7 +236,9 @@ export function createReflectionReviewStore(deps: ReflectionReviewDeps) {
     itemOf(review, nodeId);
     const before = decisions.decisions[nodeId];
     // A stopped Accept or Undo can be closed even when the file matches neither text: keeping changes nothing on the idea.
-    const stopped = recovery[nodeId] === 'nothing_saved' || recovery[nodeId] === 'matches_neither';
+    // By state too: reading may just have settled a stopped Undo back to `accepted`, which is saved and must stay.
+    const unfinished = before?.state === 'accepting' || before?.state === 'undoing';
+    const stopped = unfinished && (recovery[nodeId] === 'nothing_saved' || recovery[nodeId] === 'matches_neither');
     const open = !before || before.state === 'kept' || before.state === 'skipped' || before.state === 'undone' || stopped;
     if (!open) return refused(`This idea is ${before.state}; keep and skip apply only before a change is saved.`);
     setDecision(decisions, nodeId, { ...(before ?? { edited_by_person: false }), state, at: stampNow() }); // keeps the text and the added ideas
