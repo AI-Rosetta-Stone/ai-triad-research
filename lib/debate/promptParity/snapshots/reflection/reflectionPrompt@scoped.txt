@@ -234,7 +234,7 @@ Return ONLY JSON (no markdown, no code fences):
       "proposed_description": "Complete revised description in genus-differentia format. Encompasses: [...]. Excludes: [...].",
       "rationale": "<the debate moment, what it showed, and what you changed>",
       "confidence": "high",
-      "evidence_entries": ["S13", "S15"]
+      "evidence_entries": ["<claim id>"]
     },
     {
       "change_kind": "new_item",

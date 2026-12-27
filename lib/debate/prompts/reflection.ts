@@ -390,7 +390,7 @@ ${text.editKindFields}
       "proposed_description": "Complete revised description in genus-differentia format. Encompasses: [...]. Excludes: [...].",
       "rationale": ${text.editRationale},
       "confidence": "high",
-      "evidence_entries": ["S13", "S15"]
+      "evidence_entries": ${text.editEvidence}
     },
     {
 ${text.newKindFields}

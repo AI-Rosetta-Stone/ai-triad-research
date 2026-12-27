@@ -26,6 +26,8 @@ propose_new
 "Encompasses: [3-5 sub-themes as comma-separated list]."
 === editRationale ===
 "In turn S13, undefined showed X and I couldn't counter it. That told me..."
+=== editEvidence ===
+["S13", "S15"]
 === editKindFields ===
       "disposition": "edit_existing",
       "edit_type": "revise",

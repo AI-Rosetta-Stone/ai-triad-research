@@ -76,6 +76,8 @@ new_item
 "Encompasses: [sub-themes as comma-separated list]." A new node lists 3 to 5. An edit keeps every entry the node has (see SCOPE RULE), even when that is more than five.
 === editRationale ===
 "<the debate moment, what it showed, and what you changed>"
+=== editEvidence ===
+["<claim id>"]
 === editKindFields ===
       "change_kind": "<more_specific | more_general | add_condition | reword | retire>",
       "strength": "<slightly_improve | missed_something | partly_wrong | wrong>",

@@ -24,6 +24,8 @@ export interface ReflectionSections {
   encompassesLine: string;
   /** The quoted rationale of the edit example. */
   editRationale: string;
+  /** The evidence list of the edit example. */
+  editEvidence: string;
   /** The first lines of the edit, and of the new-node, example in the reply shape. */
   editKindFields: string;
   newKindFields: string;
@@ -49,6 +51,7 @@ Edit types (apply when disposition = "edit_existing" — all MODIFY an existing 
     nodeIdRule: `- node_id rules: For REVISE/QUALIFY/DEPRECATE (the only edit_existing types), node_id MUST be a valid existing ID from YOUR taxonomy above (e.g. "${exampleNodeId(camps, 1, 'beliefs-003')}") — edit_existing NEVER creates a node. New nodes are created only via disposition "propose_new" (which generates the ID and wires edges).`,
     encompassesLine: '"Encompasses: [3-5 sub-themes as comma-separated list]."',
     editRationale: `"In turn S13, ${campLabel(camps, 1)} showed X and I couldn't counter it. That told me..."`,
+    editEvidence: '["S13", "S15"]',
     editKindFields: `      "disposition": "edit_existing",
       "edit_type": "revise",`,
     newKindFields: `      "disposition": "propose_new",`,
@@ -67,6 +70,8 @@ function scopedSections(camps: WordedTopic): ReflectionSections {
     nodeIdRule: `- node_id rules: for every change_kind except "new_item", node_id MUST be a valid existing ID from YOUR taxonomy above (e.g. "${exampleNodeId(camps, 1, 'beliefs-003')}"). An edit NEVER creates a node; new nodes are created only by "new_item" (which generates the ID and wires edges).`,
     encompassesLine: '"Encompasses: [sub-themes as comma-separated list]." A new node lists 3 to 5. An edit keeps every entry the node has (see SCOPE RULE), even when that is more than five.',
     editRationale: '"<the debate moment, what it showed, and what you changed>"',
+    // The evidence rule rejects transcript labels, so a copied example must not carry one (t/3578).
+    editEvidence: '["<claim id>"]',
     // Placeholders, not one kind: a small model copies a worked example (t/3571).
     editKindFields: `      "change_kind": "<more_specific | more_general | add_condition | reword | retire>",
       "strength": "<slightly_improve | missed_something | partly_wrong | wrong>",
