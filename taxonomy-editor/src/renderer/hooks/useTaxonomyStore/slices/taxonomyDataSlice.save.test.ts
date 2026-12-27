@@ -20,6 +20,7 @@ vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ recor
 vi.mock('../../../utils/syncApi', () => ({ getSyncStatus: vi.fn(async () => ({ session_branch: 'sess', behind_by: 0 })) }));
 
 const { createTaxonomyDataSlice } = await import('./taxonomyDataSlice');
+const { usePlainDescriptionStore, resetPlainDescriptionQueue } = await import('../../../utils/plainDescriptionQueue');
 
 type S = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 function makeSlice(initial: S = {}): S {
@@ -282,5 +283,29 @@ describe('taxonomyDataSlice.save (t/1035)', () => {
     expect(warn).toHaveBeenCalledWith('[save] Post-save embedding refresh failed (save itself succeeded):', expect.any(TypeError));
     expect(rec('save.failed')).toBeUndefined();
     warn.mockRestore();
+  });
+});
+
+// t/3561: an edit that clears a plain description is written again after the save that keeps the edit, not before it.
+describe('plain descriptions after a save (t/3561)', () => {
+  beforeEach(() => resetPlainDescriptionQueue());
+
+  it('a changed description waits, then is queued by a successful save only', async () => {
+    const s = makeSlice(loaded([]));
+    s.updatePovNode('accelerationist', 'acc-beliefs-001', { description: 'A different description.' });
+    expect(usePlainDescriptionStore.getState().jobs['acc-beliefs-001']).toEqual({ state: 'waiting' });
+
+    h.api.saveTaxonomyFile.mockRejectedValueOnce(new Error('disk full'));
+    await s.save();
+    expect(usePlainDescriptionStore.getState().jobs['acc-beliefs-001']).toEqual({ state: 'waiting' });
+
+    await s.save();
+    expect(usePlainDescriptionStore.getState().jobs['acc-beliefs-001']?.state).not.toBe('waiting');
+  });
+
+  it('an edit that keeps the description queues nothing', () => {
+    const s = makeSlice(loaded([]));
+    s.updatePovNode('accelerationist', 'acc-beliefs-001', { label: 'New label', description: 'A description.' });
+    expect(usePlainDescriptionStore.getState().jobs).toEqual({});
   });
 });

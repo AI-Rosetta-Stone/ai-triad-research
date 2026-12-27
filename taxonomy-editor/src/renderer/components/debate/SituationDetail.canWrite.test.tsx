@@ -38,11 +38,11 @@ vi.mock('../taxonomy/GraphAttributesPanel', () => ({ GraphAttributesPanel: () =>
 vi.mock('../policy/SourcesPanel', () => ({ SourcesPanel: () => null }));
 vi.mock('./SituationDebatePanel', () => ({ SituationDebatePanel: () => null }));
 vi.mock('../organizations/StakeholderSection', () => ({ StakeholderSection: () => null }));
-vi.mock('../../utils/regeneratePlainDescription', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../utils/regeneratePlainDescription')>()), triggerSituationNodeRegeneration: vi.fn() }));
 vi.mock('../../data/lineageLookup', () => ({ getLineageInfo: () => null }));
 
 import { SituationDetail } from './SituationDetail';
-import { triggerSituationNodeRegeneration } from '../../utils/regeneratePlainDescription';
+import { requestPlainDescriptions, usePlainDescriptionStore } from '../../utils/plainDescriptionQueue';
+vi.mock('../../utils/plainDescriptionQueue', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../utils/plainDescriptionQueue')>()), requestPlainDescriptions: vi.fn() }));
 
 const node = {
   id: 'cc-001', label: 'A situation', description: 'A situation that happens.', plain_description: 'Plain words.',
@@ -66,18 +66,20 @@ describe('SituationDetail editing controls for a reader who cannot write (t/1172
     button.focus();
     expect(button).toHaveFocus();
     fireEvent.click(button);
-    expect(triggerSituationNodeRegeneration).not.toHaveBeenCalled();
+    expect(requestPlainDescriptions).not.toHaveBeenCalled();
   });
 
   // t/1898 (Quality p/57#806): generating (plain_description null) is natively disabled with no reason line; a hand-fixed node with a
   // null plain text is aria-disabled only.
-  it('Regenerate is natively disabled with no reason line while the plain description is being generated', () => {
+  it('Regenerate is natively disabled with no reason line while the plain description is being written', () => {
+    usePlainDescriptionStore.setState({ jobs: { [node.id]: { state: 'queued' } } });
     render(<SituationDetail node={{ ...node, plain_description: null } as never} />);
     const button = screen.getByRole('button', { name: /regenerate/i });
     expect(button).toBeDisabled();
     expect(button).not.toHaveAttribute('aria-disabled');
     expect(button).not.toHaveAttribute('aria-describedby');
     expect(screen.queryByText(/Fixed by hand/)).toBeNull();
+    usePlainDescriptionStore.setState({ jobs: {} });
   });
 
   it('a hand-fixed node whose plain text is null is aria-disabled with the reason, not natively disabled', () => {
