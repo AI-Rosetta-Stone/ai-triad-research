@@ -203,6 +203,19 @@ describe('runReview', () => {
     expect((await runReview(request({ camps, ids: ['i-2'], dryRun: true }), deps())).planned).toEqual([]);
   });
 
+  it("saves what the model says a rewrite did, and only the four values", async () => {
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    replies = [reply(), reply({ steps: [{ wording: 2, did: 'narrowed', reason_earns_it: 'no', problem: null }] })];
+    await runReview(request(), deps());
+    const [first, second] = readRun().items as ReviewedItem[];
+
+    expect(first.steps[1]).toMatchObject({ did: 'replaced', direction: 'replaced' });
+    expect(first.steps[0]).not.toHaveProperty('did');
+    expect(second.steps[1]).not.toHaveProperty('did');
+    expect(warned.mock.calls.map(c => String(c[0])).join('\n')).toContain('narrowed');
+    warned.mockRestore();
+  });
+
   it('refuses to redo an idea with a decision, and leaves the decisions file alone', async () => {
     await runReview(request(), deps());
     const decisions = path.join(path.dirname(reviewFile()), decisionsFileName('r1'));
