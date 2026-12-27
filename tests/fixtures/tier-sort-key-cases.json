@@ -47,8 +47,8 @@
     {
       "id": "well-tested-two-debates-both-held",
       "record": [
-        { "debate_id": "debate-001", "date": "2026-07-01", "pipeline_version": "v1", "verdict": "held", "strongest_attack_encountered": { "claim_id": "c1", "strength": 0.7, "scheme": "rebut", "challenger_camp": "acc" }, "claim_outcomes": { "thrived": 2, "survived": 1, "died": 0 }, "concession": null },
-        { "debate_id": "debate-002", "date": "2026-07-02", "pipeline_version": "v1", "verdict": "held", "strongest_attack_encountered": { "claim_id": "c2", "strength": 0.6, "scheme": "undercut", "challenger_camp": "saf" }, "claim_outcomes": { "thrived": 2, "survived": 1, "died": 0 }, "concession": null }
+        { "debate_id": "debate-001", "date": "2026-07-01", "pipeline_version": "v1", "basis": "own_claims", "verdict": "held", "strongest_attack_encountered": { "claim_id": "c1", "strength": 0.7, "scheme": "rebut", "challenger_camp": "acc" }, "claim_outcomes": { "thrived": 2, "survived": 1, "died": 0 }, "concession": null },
+        { "debate_id": "debate-002", "date": "2026-07-02", "pipeline_version": "v1", "basis": "own_claims", "verdict": "held", "strongest_attack_encountered": { "claim_id": "c2", "strength": 0.6, "scheme": "undercut", "challenger_camp": "saf" }, "claim_outcomes": { "thrived": 2, "survived": 1, "died": 0 }, "concession": null }
       ],
       "revisions": [],
       "expect": { "tier": "well_tested", "sort_key_range": { "min_inclusive": 3, "max_exclusive": 4 } }
@@ -56,8 +56,8 @@
     {
       "id": "same-debate-challenges-not-well-tested",
       "record": [
-        { "debate_id": "debate-001", "date": "2026-07-01", "pipeline_version": "v1", "verdict": "held", "strongest_attack_encountered": { "claim_id": "c1", "strength": 0.7, "scheme": "rebut", "challenger_camp": "accelerationist" }, "claim_outcomes": { "thrived": 2, "survived": 1, "died": 0 }, "concession": null },
-        { "debate_id": "debate-001", "date": "2026-07-01", "pipeline_version": "v1", "verdict": "held", "strongest_attack_encountered": { "claim_id": "c1", "strength": 0.7, "scheme": "rebut", "challenger_camp": "accelerationist" }, "claim_outcomes": { "thrived": 2, "survived": 1, "died": 0 }, "concession": null }
+        { "debate_id": "debate-001", "date": "2026-07-01", "pipeline_version": "v1", "basis": "own_claims", "verdict": "held", "strongest_attack_encountered": { "claim_id": "c1", "strength": 0.7, "scheme": "rebut", "challenger_camp": "accelerationist" }, "claim_outcomes": { "thrived": 2, "survived": 1, "died": 0 }, "concession": null },
+        { "debate_id": "debate-001", "date": "2026-07-01", "pipeline_version": "v1", "basis": "own_claims", "verdict": "held", "strongest_attack_encountered": { "claim_id": "c1", "strength": 0.7, "scheme": "rebut", "challenger_camp": "accelerationist" }, "claim_outcomes": { "thrived": 2, "survived": 1, "died": 0 }, "concession": null }
       ],
       "revisions": [],
       "expect": { "tier": "contested" }
@@ -65,9 +65,9 @@
     {
       "id": "demote-to-contested-after-weakened",
       "record": [
-        { "debate_id": "debate-001", "date": "2026-07-01", "pipeline_version": "v1", "verdict": "held", "strongest_attack_encountered": { "claim_id": "c1", "strength": 0.7, "scheme": "rebut", "challenger_camp": "acc" }, "claim_outcomes": { "thrived": 2, "survived": 1, "died": 0 }, "concession": null },
-        { "debate_id": "debate-002", "date": "2026-07-02", "pipeline_version": "v1", "verdict": "held", "strongest_attack_encountered": { "claim_id": "c2", "strength": 0.7, "scheme": "rebut", "challenger_camp": "saf" }, "claim_outcomes": { "thrived": 2, "survived": 1, "died": 0 }, "concession": null },
-        { "debate_id": "debate-003", "date": "2026-07-03", "pipeline_version": "v1", "verdict": "weakened", "strongest_attack_encountered": { "claim_id": "c3", "strength": 0.7, "scheme": "rebut", "challenger_camp": "skp" }, "claim_outcomes": { "thrived": 0, "survived": 1, "died": 2 }, "concession": null }
+        { "debate_id": "debate-001", "date": "2026-07-01", "pipeline_version": "v1", "basis": "own_claims", "verdict": "held", "strongest_attack_encountered": { "claim_id": "c1", "strength": 0.7, "scheme": "rebut", "challenger_camp": "acc" }, "claim_outcomes": { "thrived": 2, "survived": 1, "died": 0 }, "concession": null },
+        { "debate_id": "debate-002", "date": "2026-07-02", "pipeline_version": "v1", "basis": "own_claims", "verdict": "held", "strongest_attack_encountered": { "claim_id": "c2", "strength": 0.7, "scheme": "rebut", "challenger_camp": "saf" }, "claim_outcomes": { "thrived": 2, "survived": 1, "died": 0 }, "concession": null },
+        { "debate_id": "debate-003", "date": "2026-07-03", "pipeline_version": "v1", "basis": "own_claims", "verdict": "weakened", "strongest_attack_encountered": { "claim_id": "c3", "strength": 0.7, "scheme": "rebut", "challenger_camp": "skp" }, "claim_outcomes": { "thrived": 0, "survived": 1, "died": 2 }, "concession": null }
       ],
       "revisions": [],
       "expect": { "tier": "contested" }
@@ -75,8 +75,8 @@
     {
       "id": "well-tested-via-refined-held-since",
       "record": [
-        { "debate_id": "debate-001", "date": "2026-07-01", "pipeline_version": "v1", "verdict": "held", "strongest_attack_encountered": { "claim_id": "c1", "strength": 0.7, "scheme": "rebut", "challenger_camp": "acc" }, "claim_outcomes": { "thrived": 2, "survived": 1, "died": 0 }, "concession": null },
-        { "debate_id": "debate-002", "date": "2026-07-02", "pipeline_version": "v1", "verdict": "refined", "strongest_attack_encountered": { "claim_id": "c2", "strength": 0.7, "scheme": "rebut", "challenger_camp": "saf" }, "claim_outcomes": { "thrived": 2, "survived": 1, "died": 0 }, "concession": null }
+        { "debate_id": "debate-001", "date": "2026-07-01", "pipeline_version": "v1", "basis": "own_claims", "verdict": "held", "strongest_attack_encountered": { "claim_id": "c1", "strength": 0.7, "scheme": "rebut", "challenger_camp": "acc" }, "claim_outcomes": { "thrived": 2, "survived": 1, "died": 0 }, "concession": null },
+        { "debate_id": "debate-002", "date": "2026-07-02", "pipeline_version": "v1", "basis": "own_claims", "verdict": "refined", "strongest_attack_encountered": { "claim_id": "c2", "strength": 0.7, "scheme": "rebut", "challenger_camp": "saf" }, "claim_outcomes": { "thrived": 2, "survived": 1, "died": 0 }, "concession": null }
       ],
       "revisions": [
         { "date": "2026-06-01", "debate_id": "debate-r1", "held_since": true }
@@ -86,12 +86,12 @@
     {
       "id": "clamp-max-evidence-still-below-next-tier",
       "record": [
-        { "debate_id": "d0", "date": "2026-07-01", "pipeline_version": "v1", "verdict": "held", "strongest_attack_encountered": { "claim_id": "c0", "strength": 1.0, "scheme": "rebut", "challenger_camp": "a" }, "claim_outcomes": { "thrived": 2, "survived": 1, "died": 0 }, "concession": null },
-        { "debate_id": "d1", "date": "2026-07-01", "pipeline_version": "v1", "verdict": "held", "strongest_attack_encountered": { "claim_id": "c1", "strength": 1.0, "scheme": "rebut", "challenger_camp": "a" }, "claim_outcomes": { "thrived": 2, "survived": 1, "died": 0 }, "concession": null },
-        { "debate_id": "d2", "date": "2026-07-01", "pipeline_version": "v1", "verdict": "held", "strongest_attack_encountered": { "claim_id": "c2", "strength": 1.0, "scheme": "rebut", "challenger_camp": "a" }, "claim_outcomes": { "thrived": 2, "survived": 1, "died": 0 }, "concession": null },
-        { "debate_id": "d3", "date": "2026-07-01", "pipeline_version": "v1", "verdict": "held", "strongest_attack_encountered": { "claim_id": "c3", "strength": 1.0, "scheme": "rebut", "challenger_camp": "a" }, "claim_outcomes": { "thrived": 2, "survived": 1, "died": 0 }, "concession": null },
-        { "debate_id": "d4", "date": "2026-07-01", "pipeline_version": "v1", "verdict": "held", "strongest_attack_encountered": { "claim_id": "c4", "strength": 1.0, "scheme": "rebut", "challenger_camp": "a" }, "claim_outcomes": { "thrived": 2, "survived": 1, "died": 0 }, "concession": null },
-        { "debate_id": "d5", "date": "2026-07-01", "pipeline_version": "v1", "verdict": "held", "strongest_attack_encountered": { "claim_id": "c5", "strength": 1.0, "scheme": "rebut", "challenger_camp": "a" }, "claim_outcomes": { "thrived": 2, "survived": 1, "died": 0 }, "concession": null }
+        { "debate_id": "d0", "date": "2026-07-01", "pipeline_version": "v1", "basis": "own_claims", "verdict": "held", "strongest_attack_encountered": { "claim_id": "c0", "strength": 1.0, "scheme": "rebut", "challenger_camp": "a" }, "claim_outcomes": { "thrived": 2, "survived": 1, "died": 0 }, "concession": null },
+        { "debate_id": "d1", "date": "2026-07-01", "pipeline_version": "v1", "basis": "own_claims", "verdict": "held", "strongest_attack_encountered": { "claim_id": "c1", "strength": 1.0, "scheme": "rebut", "challenger_camp": "a" }, "claim_outcomes": { "thrived": 2, "survived": 1, "died": 0 }, "concession": null },
+        { "debate_id": "d2", "date": "2026-07-01", "pipeline_version": "v1", "basis": "own_claims", "verdict": "held", "strongest_attack_encountered": { "claim_id": "c2", "strength": 1.0, "scheme": "rebut", "challenger_camp": "a" }, "claim_outcomes": { "thrived": 2, "survived": 1, "died": 0 }, "concession": null },
+        { "debate_id": "d3", "date": "2026-07-01", "pipeline_version": "v1", "basis": "own_claims", "verdict": "held", "strongest_attack_encountered": { "claim_id": "c3", "strength": 1.0, "scheme": "rebut", "challenger_camp": "a" }, "claim_outcomes": { "thrived": 2, "survived": 1, "died": 0 }, "concession": null },
+        { "debate_id": "d4", "date": "2026-07-01", "pipeline_version": "v1", "basis": "own_claims", "verdict": "held", "strongest_attack_encountered": { "claim_id": "c4", "strength": 1.0, "scheme": "rebut", "challenger_camp": "a" }, "claim_outcomes": { "thrived": 2, "survived": 1, "died": 0 }, "concession": null },
+        { "debate_id": "d5", "date": "2026-07-01", "pipeline_version": "v1", "basis": "own_claims", "verdict": "held", "strongest_attack_encountered": { "claim_id": "c5", "strength": 1.0, "scheme": "rebut", "challenger_camp": "a" }, "claim_outcomes": { "thrived": 2, "survived": 1, "died": 0 }, "concession": null }
       ],
       "revisions": [],
       "expect": { "tier": "well_tested", "sort_key_range": { "min_inclusive": 3, "max_exclusive": 4 } }
@@ -107,8 +107,8 @@
     {
       "id": "weak-attacks-baseline-for-ordering",
       "record": [
-        { "debate_id": "d1", "date": "2026-07-01", "pipeline_version": "v1", "verdict": "held", "strongest_attack_encountered": { "claim_id": "c1", "strength": 0.5, "scheme": "rebut", "challenger_camp": "a" }, "claim_outcomes": { "thrived": 2, "survived": 1, "died": 0 }, "concession": null },
-        { "debate_id": "d2", "date": "2026-07-02", "pipeline_version": "v1", "verdict": "held", "strongest_attack_encountered": { "claim_id": "c2", "strength": 0.5, "scheme": "rebut", "challenger_camp": "b" }, "claim_outcomes": { "thrived": 2, "survived": 1, "died": 0 }, "concession": null }
+        { "debate_id": "d1", "date": "2026-07-01", "pipeline_version": "v1", "basis": "own_claims", "verdict": "held", "strongest_attack_encountered": { "claim_id": "c1", "strength": 0.5, "scheme": "rebut", "challenger_camp": "a" }, "claim_outcomes": { "thrived": 2, "survived": 1, "died": 0 }, "concession": null },
+        { "debate_id": "d2", "date": "2026-07-02", "pipeline_version": "v1", "basis": "own_claims", "verdict": "held", "strongest_attack_encountered": { "claim_id": "c2", "strength": 0.5, "scheme": "rebut", "challenger_camp": "b" }, "claim_outcomes": { "thrived": 2, "survived": 1, "died": 0 }, "concession": null }
       ],
       "revisions": [],
       "expect": { "tier": "well_tested" }
@@ -116,8 +116,8 @@
     {
       "id": "strong-attacks-baseline-for-ordering",
       "record": [
-        { "debate_id": "d1", "date": "2026-07-01", "pipeline_version": "v1", "verdict": "held", "strongest_attack_encountered": { "claim_id": "c1", "strength": 0.9, "scheme": "rebut", "challenger_camp": "a" }, "claim_outcomes": { "thrived": 2, "survived": 1, "died": 0 }, "concession": null },
-        { "debate_id": "d2", "date": "2026-07-02", "pipeline_version": "v1", "verdict": "held", "strongest_attack_encountered": { "claim_id": "c2", "strength": 0.9, "scheme": "rebut", "challenger_camp": "b" }, "claim_outcomes": { "thrived": 2, "survived": 1, "died": 0 }, "concession": null }
+        { "debate_id": "d1", "date": "2026-07-01", "pipeline_version": "v1", "basis": "own_claims", "verdict": "held", "strongest_attack_encountered": { "claim_id": "c1", "strength": 0.9, "scheme": "rebut", "challenger_camp": "a" }, "claim_outcomes": { "thrived": 2, "survived": 1, "died": 0 }, "concession": null },
+        { "debate_id": "d2", "date": "2026-07-02", "pipeline_version": "v1", "basis": "own_claims", "verdict": "held", "strongest_attack_encountered": { "claim_id": "c2", "strength": 0.9, "scheme": "rebut", "challenger_camp": "b" }, "claim_outcomes": { "thrived": 2, "survived": 1, "died": 0 }, "concession": null }
       ],
       "revisions": [],
       "expect": { "tier": "well_tested" }
@@ -134,6 +134,25 @@
       "id": "weakened-single-baseline",
       "record": [
         { "debate_id": "d1", "date": "2026-07-01", "pipeline_version": "v1", "verdict": "weakened", "strongest_attack_encountered": { "claim_id": "c1", "strength": 0.7, "scheme": "rebut", "challenger_camp": "acc" }, "claim_outcomes": { "thrived": 0, "survived": 1, "died": 2 }, "concession": null }
+      ],
+      "revisions": [],
+      "expect": { "tier": "contested" }
+    },
+    {
+      "id": "old-entries-alone-not-well-tested",
+      "record": [
+        { "debate_id": "debate-001", "date": "2026-07-01", "pipeline_version": "v1", "verdict": "held", "strongest_attack_encountered": { "claim_id": "c1", "strength": 0.7, "scheme": "rebut", "challenger_camp": "accelerationist" }, "claim_outcomes": { "thrived": 2, "survived": 1, "died": 0 }, "concession": null },
+        { "debate_id": "debate-002", "date": "2026-07-02", "pipeline_version": "v1", "verdict": "held", "strongest_attack_encountered": { "claim_id": "c2", "strength": 0.7, "scheme": "rebut", "challenger_camp": "accelerationist" }, "claim_outcomes": { "thrived": 2, "survived": 1, "died": 0 }, "concession": null }
+      ],
+      "revisions": [],
+      "expect": { "tier": "contested" }
+    },
+    {
+      "id": "old-weakened-after-new-held-not-well-tested",
+      "record": [
+        { "debate_id": "debate-001", "date": "2026-07-01", "pipeline_version": "v1", "basis": "own_claims", "verdict": "held", "strongest_attack_encountered": { "claim_id": "c1", "strength": 0.7, "scheme": "rebut", "challenger_camp": "accelerationist" }, "claim_outcomes": { "thrived": 2, "survived": 1, "died": 0 }, "concession": null },
+        { "debate_id": "debate-002", "date": "2026-07-02", "pipeline_version": "v1", "basis": "own_claims", "verdict": "held", "strongest_attack_encountered": { "claim_id": "c2", "strength": 0.7, "scheme": "rebut", "challenger_camp": "accelerationist" }, "claim_outcomes": { "thrived": 2, "survived": 1, "died": 0 }, "concession": null },
+        { "debate_id": "debate-003", "date": "2026-07-03", "pipeline_version": "v1", "verdict": "weakened", "strongest_attack_encountered": { "claim_id": "c3", "strength": 0.7, "scheme": "rebut", "challenger_camp": "accelerationist" }, "claim_outcomes": { "thrived": 2, "survived": 1, "died": 0 }, "concession": null }
       ],
       "revisions": [],
       "expect": { "tier": "contested" }
