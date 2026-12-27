@@ -5,7 +5,7 @@
 // button to write all the missing ones in the open topic.
 
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
-import { missingPlainDescriptions, requestPlainDescriptions, usePlainDescriptionStore, type PlainJob } from '../../utils/plainDescriptionQueue';
+import { missingPlainDescriptions, requestPlainDescriptions, stopPlainDescriptions, usePlainDescriptionStore, type PlainJob } from '../../utils/plainDescriptionQueue';
 import './PlainDescriptionStatus.css';
 
 /** For the Regenerate button: whether this one is being written, and the press that writes it. */
@@ -18,7 +18,7 @@ function statusLine(job: PlainJob | undefined, missing: boolean): string | null 
   if (job?.state === 'queued') return 'Writing the plain version…';
   if (job?.state === 'failed') return `Couldn’t write the plain version. ${job.reason ?? ''}`;
   if (!missing) return null;
-  return job?.state === 'waiting' ? 'A new plain version is written when you save.' : 'No plain version yet.';
+  return job?.state === 'waiting' ? 'A new plain version is written when you save.' : 'No plain version yet. This is the full text.';
 }
 
 interface PlainDescriptionStatusProps {
@@ -53,12 +53,13 @@ export function RemovedPlainNotice({ node, mode, readOnly }: { node: { id: strin
 /** Nothing to show for a reader who can't edit: they see the full text in place of a missing plain one. */
 export function PlainDescriptionStatus(props: PlainDescriptionStatusProps) {
   const { line, missingCount, action, failed, removed, stillToWrite } = useStatus(props);
-  if (!line && !removed) return null;
+  // The status region stays mounted: a screen reader announces only changes inside a region it already knows.
   return (
     <div className="plain-status" role="status">
       {removed && <p>The full text changed, so the plain version fixed by hand was removed.</p>}
       {line && <p className={failed ? 'plain-status-failed' : undefined}>{line}</p>}
       {stillToWrite > 1 && <p>{stillToWrite} plain versions still to write.</p>}
+      {stillToWrite > 1 && <button type="button" className="plain-status-button" onClick={stopPlainDescriptions}>Stop</button>}
       {action && (
         <button type="button" className="plain-status-button" onClick={() => { void requestPlainDescriptions(useTaxonomyStore.getState, [props.nodeId]); }}>
           {action}
