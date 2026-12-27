@@ -205,6 +205,48 @@ describe('undo, keep and skip', () => {
   });
 });
 
+describe('undo restores the plain description', () => {
+  const HAND = { plain_description: 'fixed by a person', plain_description_version: 'v2', plain_description_provenance: 'human-edited' };
+
+  it.each([
+    ['one a person fixed by hand, with its version and provenance', HAND],
+    ['a text with no version or provenance', { plain_description: 'plain' }],
+    ['none at all', {}],
+  ])('exactly: %s', (_name, plain) => {
+    const w = world();
+    delete w.nodes()[0]!.plain_description;
+    Object.assign(w.nodes()[0]!, plain);
+    w.store.accept('r1', ID, request(false));
+    expect(w.nodes()[0]!.plain_description).toBeNull();
+    w.nodes()[0]!.plain_description = 'written for the new wording';
+    w.store.undo('r1', ID);
+    const node = w.nodes()[0]!;
+    expect(Object.fromEntries(Object.entries(node).filter(([k]) => k.startsWith('plain_description')))).toEqual(plain);
+    expect(w.store.read('r1').missingPlainDescription).toEqual([]);
+  });
+
+  it('a stop after the Undo intent still settles as accepted, and the next Undo restores it', () => {
+    const w = world();
+    Object.assign(w.nodes()[0]!, HAND);
+    w.store.accept('r1', ID, request(false));
+    w.stopAfter(1);
+    expect(() => w.store.undo('r1', ID)).toThrow('stopped');
+    w.resume();
+    expect(w.store.read('r1').recovery[ID]).toBe('nothing_saved');
+    w.store.undo('r1', ID);
+    expect(w.nodes()[0]).toMatchObject(HAND);
+  });
+
+  it('a decision recorded without it leaves the idea listed as missing one', () => {
+    const w = world();
+    w.store.accept('r1', ID, request(false));
+    delete (w.disk['r1.decisions.json'] as { decisions: Record<string, { previous_plain?: unknown }> }).decisions[ID]!.previous_plain;
+    w.store.undo('r1', ID);
+    expect(w.nodes()[0]!.plain_description).toBeNull();
+    expect(w.store.read('r1').missingPlainDescription).toEqual([ID]);
+  });
+});
+
 describe('list and read', () => {
   it('lists runs with what is undecided, and an unreadable one with why', () => {
     const w = world();

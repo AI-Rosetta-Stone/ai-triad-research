@@ -13,7 +13,7 @@
 
 import { testingDescriptionHash } from '../testingFigures.js';
 import type { ScopeDirection } from '../editWeighing.js';
-import type { TextEditSource } from '../taxonomyTypes.js';
+import type { PovNode, TextEditSource } from '../taxonomyTypes.js';
 
 export const REFLECTION_REVIEW_FORMAT_VERSION = 1;
 /** Under the data root. */
@@ -139,6 +139,8 @@ export interface ReviewRunFile {
 
 export type ReviewDecisionState = 'accepting' | 'accepted' | 'kept' | 'skipped' | 'undoing' | 'undone';
 
+export type ReviewPlain = Pick<PovNode, 'plain_description' | 'plain_description_version' | 'plain_description_provenance'>;
+
 export interface ReviewDecision {
   state: ReviewDecisionState;
   at: string;
@@ -150,6 +152,8 @@ export interface ReviewDecision {
   new_ideas?: Array<{ id: string; index: number } & ReviewText>;
   /** The ids in `new_ideas` that this Accept was writing (the others were there from an earlier one): only these prove it was saved. */
   adding?: string[];
+  /** The plain description, its version and provenance before the Accept, as far as the idea had them: Undo restores all three. */
+  previous_plain?: ReviewPlain;
   edited_by_person: boolean;
 }
 

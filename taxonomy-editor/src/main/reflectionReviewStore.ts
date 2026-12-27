@@ -12,7 +12,7 @@
 
 import {
   REFLECTION_REVIEW_FORMAT_VERSION, decisionsFileName, reviewFileName, reviewTextHash,
-  type ReviewDecision, type ReviewDecisionsFile, type ReviewRunFile, type ReviewText, type ReviewedItem,
+  type ReviewDecision, type ReviewDecisionsFile, type ReviewPlain, type ReviewRunFile, type ReviewText, type ReviewedItem,
 } from '../../../lib/debate/reflectionReview/types.js';
 import type { AcceptRequest, ReviewRead, ReviewRecovery, ReviewRunSummary, ReviewWriteResult } from './reflectionReviewTypes.js';
 import { refreshTestingFigures } from '../../../lib/debate/testingFigures.js';
@@ -57,6 +57,16 @@ const RUN_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const refused = (reason: string): ReviewWriteResult => ({ status: 'refused', reason });
 const sameText = (a: ReviewText, b: ReviewText): boolean => a.label === b.label && a.description === b.description;
 const textOf = (n: ReviewNode): ReviewText => ({ label: n.label, description: n.description });
+
+const PLAIN_FIELDS = ['plain_description', 'plain_description_version', 'plain_description_provenance'] as const;
+/** The plain description an idea has now; a field it does not have stays out. */
+const plainOf = (node: ReviewNode): ReviewPlain => Object.fromEntries(PLAIN_FIELDS.filter((f) => node[f] !== undefined).map((f) => [f, node[f]]));
+/** The old description is back, so its plain version is right again, with no AI call. */
+function withPlain(node: ReviewNode, plain: ReviewPlain): ReviewNode {
+  const next: ReviewNode = { ...node };
+  for (const field of PLAIN_FIELDS) delete next[field];
+  return { ...next, ...plain };
+}
 
 export function createReflectionReviewStore(deps: ReflectionReviewDeps) {
   const reviewError = (goal: string, problem: string, nextSteps: string[]): ActionableError =>
@@ -158,6 +168,14 @@ export function createReflectionReviewStore(deps: ReflectionReviewDeps) {
     return node && sameText(textOf(node), previous) ? 'nothing_saved' : 'matches_neither';
   }
 
+  /** An Undo restores the recorded plain description; one decided without it leaves the idea missing it. */
+  function missingPlainOf(nodeId: string, decision: ReviewDecision | undefined, nodes: ReviewNode[]): string[] {
+    const undoneUnrecorded = decision?.state === 'undone' && !decision.previous_plain;
+    if (decision?.state !== 'accepted' && !undoneUnrecorded) return [];
+    const ids = [nodeId, ...(undoneUnrecorded ? [] : (decision.new_ideas ?? []).map((i) => i.id))];
+    return ids.filter((id) => nodes.some((n) => n.id === id && !n.plain_description));
+  }
+
   function read(runId: string): ReviewRead {
     const review = readRun(runId);
     const decisions = readDecisions(runId);
@@ -177,12 +195,7 @@ export function createReflectionReviewStore(deps: ReflectionReviewDeps) {
       }
       const node = nodes.find((n) => n.id === item.node_id);
       current[item.node_id] = node ? textOf(node) : null;
-      const settled = decisions.decisions[item.node_id];
-      if (settled?.state !== 'accepted') continue;
-      for (const id of [item.node_id, ...(settled.new_ideas ?? []).map((i) => i.id)]) {
-        const n = nodes.find((candidate) => candidate.id === id);
-        if (n && !n.plain_description) missing.push(id);
-      }
+      missing.push(...missingPlainOf(item.node_id, decisions.decisions[item.node_id], nodes));
     }
     return { review, decisions, recovery, current, missingPlainDescription: missing };
   }
@@ -276,7 +289,7 @@ export function createReflectionReviewStore(deps: ReflectionReviewDeps) {
     if (badId) return refused(`A new idea can't be numbered: ${badId}`);
 
     const intent: ReviewDecision = {
-      state: 'accepting', at: stampNow(), final, previous: textOf(node), new_ideas: [...kept, ...newIdeas], adding: newIdeas.map((i) => i.id), edited_by_person: request.editedByPerson,
+      state: 'accepting', at: stampNow(), final, previous: textOf(node), new_ideas: [...kept, ...newIdeas], adding: newIdeas.map((i) => i.id), previous_plain: plainOf(node), edited_by_person: request.editedByPerson,
     };
     setDecision(decisions, nodeId, intent);
 
@@ -305,7 +318,9 @@ export function createReflectionReviewStore(deps: ReflectionReviewDeps) {
     setDecision(decisions, nodeId, intent);
     if (!sameText(before.final, before.previous)) {
       const history = { date: stampNow(), source: SOURCE, model: review.model, run_id: runId, edited_by_person: false };
-      writeIdeas(item.pov, camp, withText(node, before.previous, history, scopeLost), []);
+      const restored = withText(node, before.previous, history, scopeLost);
+      const plain = before.previous_plain;
+      writeIdeas(item.pov, camp, plain && node.description !== before.previous.description ? withPlain(restored, plain) : restored, []);
     }
     setDecision(decisions, nodeId, { ...intent, state: 'undone' });
     return { status: 'done', decisions };
