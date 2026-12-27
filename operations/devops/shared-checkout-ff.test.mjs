@@ -1755,3 +1755,12 @@ test('t/3572: a missing --sender is a usage error, never the human', () => {
   assert.equal(r.status, 1);
   assert.match(r.stderr, /^usage:/);
 });
+
+test('t/3572: a dry run sends nothing, even when an owner lookup fails (as the human in an agent session too)', async () => {
+  const app = fakeApp({ failResolve: true });
+  const file = 'engineering/tech-lead/decisions/x.md';
+  const w = world({ others: [file], files: { [file]: { mtimeMs: NOW - 1000 } } });
+  const { out } = await go(w, app, { sender: 'human', dryRun: true, depsExtra: { env: { CLAUDECODE: '1' } } });
+  assert.ok(app.calls.some((c) => c.command === 'resolve-owner'), 'the failing lookup was reached');
+  assert.deepEqual([out.action, sends(app).length], ['stopped', 0], JSON.stringify(out));
+});

@@ -506,6 +506,8 @@ async function runUnlocked({ root, sender, lead, noticeMinutes = NOTICE_MINUTES,
     // t/2457 (TL p/9#2110): when the sender IS the lead, every lead ping is a send-to-self, which the chat app refuses
     // ("to is the sender; there is no conversation with yourself"). Skip it instead of logging a spurious WARN.
     if (sender === lead) return;
+    // t/3572: a dry run sends nothing, errors included: as the human, a send from an agent session would read as the human's own.
+    if (dryRun) { log(`dry run, not sent to the Lead: ${body}`); return; }
     try { await app('chat', 'send', { ...as('sender', sender), to: lead, body }); } catch (err) { console.warn(`WARN: could not ping the Lead: ${err.message}`); }
   };
   // t/3401: "is the dev app running from the checkout?" A probe that throws is read as 'unknown' (fail closed);
@@ -725,7 +727,7 @@ if (isCliEntry) {
     .then((out) => { console.log(JSON.stringify(out)); process.exit(out.exit); })
     .catch(async (err) => {
       console.log(JSON.stringify({ exit: 1, action: 'error', error: String(err?.message ?? err) }));
-      try { await appRun('chat', 'send', { ...as('sender', sender), to: lead, body: `Shared-checkout fast-forward (t/604) ERROR: ${err?.message ?? err}. Not fast-forwarded unless the log says so.` }); } catch { /* best effort */ }
+      if (!args.includes('--dry-run')) try { await appRun('chat', 'send', { ...as('sender', sender), to: lead, body: `Shared-checkout fast-forward (t/604) ERROR: ${err?.message ?? err}. Not fast-forwarded unless the log says so.` }); } catch { /* best effort */ }
       process.exit(1);
     });
 }
