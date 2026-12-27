@@ -19,6 +19,19 @@ export type FiguresSet = (update: (state: StoreState) => object) => void;
 
 const embed = async (texts: string[]): Promise<number[][]> => (await api.computeEmbeddings(texts, texts.map((_, i) => `scope-${i}`))).vectors;
 
+/** The save is waiting: an embedder slower than this is treated as unavailable. */
+export const SCOPE_COMPARE_TIMEOUT_MS = 5_000;
+
+async function withTimeout<T>(work: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error(`scope comparison took over ${SCOPE_COMPARE_TIMEOUT_MS} ms`)), SCOPE_COMPARE_TIMEOUT_MS); });
+  try {
+    return await Promise.race([work, late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** A copy of the node with fresh figures; the node passed in is not touched. */
 function withFigures(node: PovNode): PovNode {
   const copy = { ...node, graph_attributes: { ...node.graph_attributes } } as PovNode;
@@ -55,7 +68,7 @@ function recordScope(set: FiguresSet, { pov, node: compared, loaded }: Edited, s
 
 async function compareOne(set: FiguresSet, edit: Edited): Promise<void> {
   try {
-    const scope = await compareScope(edit.loaded.description, edit.node.description, embed);
+    const scope = await withTimeout(compareScope(edit.loaded.description, edit.node.description, embed));
     if (scope.checked) recordScope(set, edit, scope.lost.length > 0);
   } catch (err) {
     getGlobalRecorder()?.record({

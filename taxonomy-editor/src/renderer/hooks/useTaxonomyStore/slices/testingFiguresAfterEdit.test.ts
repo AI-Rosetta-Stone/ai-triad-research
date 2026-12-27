@@ -15,7 +15,7 @@ vi.mock('../campFiles', () => ({
   campPatch: (k: string, f: unknown) => ({ [k]: f }),
 }));
 
-const { followTestingFigures, compareEditedScopes } = await import('./testingFiguresAfterEdit');
+const { followTestingFigures, compareEditedScopes, SCOPE_COMPARE_TIMEOUT_MS } = await import('./testingFiguresAfterEdit');
 
 const before = 'A belief. Encompasses: faster chips; cheaper power. Excludes: nothing.';
 const node = (description: string, previous = before): PovNode => ({
@@ -65,6 +65,19 @@ describe('testing figures after a description change (t/3573)', () => {
     computeEmbeddings.mockRejectedValue(new Error('no model'));
     const s = store(node('Narrower. Encompasses: faster chips.'), loadedNode());
     await save(s);
+    expect(lost(s)).toEqual([undefined]);
+    expect(record).toHaveBeenCalledWith(expect.objectContaining({ level: 'warn' }));
+  });
+
+  // Quality on #8916: the save waits on this, so a hung embedder must not hold the write.
+  it('gives up on a hung embedder and leaves the entry unmarked', async () => {
+    vi.useFakeTimers();
+    computeEmbeddings.mockReturnValue(new Promise(() => {}));
+    const s = store(node('Narrower. Encompasses: faster chips.'), loadedNode());
+    const done = save(s);
+    await vi.advanceTimersByTimeAsync(SCOPE_COMPARE_TIMEOUT_MS);
+    await done;
+    vi.useRealTimers();
     expect(lost(s)).toEqual([undefined]);
     expect(record).toHaveBeenCalledWith(expect.objectContaining({ level: 'warn' }));
   });
