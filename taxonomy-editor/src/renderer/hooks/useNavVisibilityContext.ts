@@ -1,7 +1,8 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-import { useFeatureFlagStore, useFlag } from './useFeatureFlags';
+import { useFeatureFlagStore } from './useFeatureFlags';
+import { useDesktopOrWebAdmin } from './useDesktopOrWebAdmin';
 import { usePreferencesStore } from '../store/preferencesStore';
 import { getClientConfig } from '../lib/clientConfig';
 import type { NavVisibilityContext } from '../data/navConfig';
@@ -20,7 +21,7 @@ import type { NavVisibilityContext } from '../data/navConfig';
  */
 export function useNavVisibilityContext(): NavVisibilityContext {
   const flags = useFeatureFlagStore((s) => s.flags);
-  const isAdmin = useFlag('permission-admin-features');
+  const isAdmin = useDesktopOrWebAdmin(); // gates tools the desktop has too (Console)
   const viewMode = usePreferencesStore((s) => s.viewMode);
   const offeredTools = getClientConfig().topic?.tools;
   return { flags, isAdmin, viewMode, offeredTools };

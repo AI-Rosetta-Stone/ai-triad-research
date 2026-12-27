@@ -30,6 +30,7 @@ export const MODULES: Record<string, { load: () => Promise<Record<string, unknow
   opening: { load: () => import('../prompts/opening.js'), cases: () => import('./cases/opening.js') },
   reflection: { load: () => import('../prompts/reflection.js'), cases: () => import('./cases/reflection.js') },
   reflectionTagCheck: { load: () => import('../prompts/reflectionTagCheck.js'), cases: () => import('./cases/reflectionTagCheck.js') },
+  reflectionReview: { load: () => import('../prompts/reflectionReview.js'), cases: () => import('./cases/reflectionReview.js') },
   reflectionScoped: { load: () => import('../prompts/reflectionScoped.js'), cases: () => import('./cases/reflectionScoped.js') },
   reflectionSections: { load: () => import('../prompts/reflectionSections.js'), cases: () => import('./cases/reflectionSections.js') },
   'shared-helpers': { load: () => import('../prompts/shared-helpers.js'), cases: () => import('./cases/shared-helpers.js') },

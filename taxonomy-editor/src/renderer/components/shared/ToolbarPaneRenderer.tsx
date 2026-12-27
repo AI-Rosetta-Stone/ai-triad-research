@@ -3,7 +3,7 @@
 
 import React, { Suspense, lazy, useEffect } from 'react';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
-import { useFlag } from '../../hooks/useFeatureFlags';
+import { useDesktopOrWebAdmin } from '../../hooks/useDesktopOrWebAdmin';
 
 import { SearchPanel } from '../edge-browser/SearchPanel';
 import { RelatedEdgesPanel } from '../edge-browser/RelatedEdgesPanel';
@@ -68,7 +68,7 @@ export function ToolbarPaneRenderer({
   onSelectPrompt,
   onInspectorToggle,
 }: ToolbarPaneRendererProps) {
-  const adminFeatures = useFlag('permission-admin-features');
+  const adminFeatures = useDesktopOrWebAdmin();
   switch (panel) {
     case 'search': return <SearchPanel onSelectResult={onSelectResult} onAnalyze={onAnalyze} />;
     case 'related': return <RelatedEdgesPanel />;

@@ -86,7 +86,6 @@ export function computeTierAndSortKey(
   if (record.length === 0) return { tier: 'untested', sort_key: 0 };
 
   let challenges = 0;
-  let challengeDebateIds = new Set<string>();
   let held = 0;
   let weakened = 0;
   let evidence = 0;
@@ -97,7 +96,6 @@ export function computeTierAndSortKey(
 
     if (isChallenged) {
       challenges++;
-      challengeDebateIds.add(entry.debate_id);
     }
 
     const weight = verdictWeight(entry.verdict, revisions);
@@ -113,11 +111,7 @@ export function computeTierAndSortKey(
   if (challenges === 0) {
     tier = record.some(e => e.verdict !== 'cited') ? 'contested' : 'cited';
     if (record.every(e => e.verdict === 'cited')) tier = 'cited';
-  } else if (
-    challenges >= c.WELL_TESTED_MIN_CHALLENGES &&
-    challengeDebateIds.size >= c.WELL_TESTED_MIN_DEBATES &&
-    isWellTestedOutcome(record, revisions)
-  ) {
+  } else if (qualifiesAsWellTested(record, revisions, c)) {
     tier = 'well_tested';
   } else {
     tier = 'contested';
@@ -151,6 +145,22 @@ function verdictWeight(
     return VERDICT_WEIGHTS.refined_pending;
   }
   return VERDICT_WEIGHTS[verdict] ?? 0;
+}
+
+/**
+ * t/3568: only results the corrected rule made (`basis: 'own_claims'`, t/3550) count toward Well Tested; an older 'held'
+ * says the item was used and attacked, not that it held. A 'weakened' still disqualifies, whichever rule made it.
+ */
+function qualifiesAsWellTested(
+  record: ReadonlyArray<DebateTestedEntry>,
+  revisions: ReadonlyArray<DebateTestedRevision>,
+  c: DebateTestedConstants,
+): boolean {
+  const challenged = record.filter(e => e.basis === 'own_claims'
+    && (e.strongest_attack_encountered?.strength ?? -1) >= c.SEVERE_ATTACK_THRESHOLD);
+  return challenged.length >= c.WELL_TESTED_MIN_CHALLENGES
+    && new Set(challenged.map(e => e.debate_id)).size >= c.WELL_TESTED_MIN_DEBATES
+    && isWellTestedOutcome(record.filter(e => e.basis === 'own_claims' || e.verdict === 'weakened'), revisions);
 }
 
 function isWellTestedOutcome(

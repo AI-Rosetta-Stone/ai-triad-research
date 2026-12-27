@@ -16,8 +16,7 @@ import { HarvestDialog } from '../shared/HarvestDialog';
 import { ReflectionsPanel } from '../shared/ReflectionsPanel';
 import { NewsReportModal } from '../shared/NewsReportModal';
 import { useTierInfo } from '../../hooks/useTierInfo';
-import { isElectronMode } from '@bridge';
-import { useFlag } from '../../hooks/useFeatureFlags';
+import { useDesktopOrWebAdmin } from '../../hooks/useDesktopOrWebAdmin';
 import { AnonReadOnlyNotice, anonReadOnlyDescribedBy, anyDisabled, useAnonReadOnly } from './anonReadOnly';
 import { triggerManualDump } from '../../lib/flightRecorderInit';
 import { bandColor, BUDGET_BANDS } from '../../lib/bandColor';
@@ -698,7 +697,7 @@ function ToolsMenu({
   setShowNewsReport: (v: boolean) => void;
   requestSynthesis: () => void | Promise<void>;
   requestProbingQuestions: () => void | Promise<void>;
-  requestReflections: (options?: { caller?: string }) => void | Promise<void>;
+  requestReflections: (options?: { caller?: string; instructions?: 'classic' | 'scoped' }) => void | Promise<void>;
   canRerunInsights: boolean;
   onRerunInsights: () => void | Promise<void>;
 }) {
@@ -709,7 +708,8 @@ function ToolsMenu({
   if (showAdminControls) {
     items.push({ kind: 'item', key: 'harvest', label: 'Harvest', title: 'Harvest debate findings into the taxonomy', disabled: disableAnalysis || !hasSynthesis, onSelect: () => setShowHarvest(true) });
   }
-  items.push({ kind: 'item', key: 'reflections', label: 'Reflections', title: 'Each debater reflects on the debate and proposes taxonomy edits', disabled: disableAnalysis, onSelect: () => { setShowReflections(true); void requestReflections({ caller: 'menu' }); } });
+  items.push({ kind: 'item', key: 'reflections', label: 'Reflections', title: 'Each debater reflects on the debate and proposes taxonomy edits', disabled: disableAnalysis, onSelect: () => { setShowReflections(true); void requestReflections({ caller: 'menu', instructions: 'classic' }); } });
+  items.push({ kind: 'item', key: 'reflections-scoped', label: 'Trial reflections (new instructions)', title: 'The same, with the new instructions: keeps what the debate did not defeat, and says what kind of change each edit is and how strong', disabled: disableAnalysis, onSelect: () => { setShowReflections(true); void requestReflections({ caller: 'menu', instructions: 'scoped' }); } });
   items.push({ kind: 'item', key: 'news', label: 'News report', title: hasSynthesis ? 'Generate a news-style article from this debate' : 'Synthesis required before generating news report', disabled: disableAnalysis || !hasSynthesis, onSelect: () => setShowNewsReport(true) });
   items.push({ kind: 'item', key: 'evaluation', label: 'Evaluation', title: 'Show/hide independent evaluation of claims and cruxes', disabled: !hasEvaluations, checked: showEvaluation, onSelect: () => setShowEvaluation(!showEvaluation) });
   if (showAdminControls) {
@@ -811,11 +811,8 @@ export function DebateActions({ showParamHistory, setShowParamHistory, showEvalu
   const [crossRespondTurns, setCrossRespondTurns] = useState(1);
   const seats = useTopicSeats();
   const inputRef = useRef<HTMLInputElement>(null);
-  // useFlag is a React hook — call it unconditionally, above any early return.
-  // isElectronMode() is a plain function and can stay in the `||`; only the hook must be unconditional.
-  // A conditional hook here crashed the popup with "Rendered fewer hooks than expected" (t/2298).
-  const adminFlag = useFlag('permission-admin-features');
-  const showAdminControls = isElectronMode() || adminFlag;
+  // A hook: keep it above any early return (t/2298).
+  const showAdminControls = useDesktopOrWebAdmin();
   const anonReadOnly = useAnonReadOnly(activeDebate); // t/725: an anonymous visitor's non-Quick-take debate is read-only
   const { isAdaptive, isStepMode, currentAdaptivePhase } = deriveAdaptiveState(activeDebate);
 

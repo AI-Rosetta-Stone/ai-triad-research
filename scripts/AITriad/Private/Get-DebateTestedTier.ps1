@@ -53,6 +53,8 @@ function Get-DebateTestedTier {
           - ≥ MIN_CHALLENGES challenging entries from ≥ MIN_DEBATES distinct
             debates AND most recent held verdict comes after most recent
             weakened (or a revision has held_since=true) → 'well_tested'.
+            Only entries with basis 'own_claims' count toward this (t/3568); a
+            'weakened' disqualifies whichever rule made it.
           - Otherwise → 'contested'.
 
         Sort key = tier_rank + clamp(sum(attack_strength * verdict_weight) /
@@ -106,7 +108,9 @@ function Get-DebateTestedTier {
     }
 
     $challenges           = 0
-    $challengeDebateIds   = [System.Collections.Generic.HashSet[string]]::new()
+    # t/3568: only the corrected rule's results (basis 'own_claims') count toward well_tested.
+    $ownChallenges        = 0
+    $ownDebateIds         = [System.Collections.Generic.HashSet[string]]::new()
     $evidence             = 0.0
 
     foreach ($entry in $Record) {
@@ -124,7 +128,10 @@ function Get-DebateTestedTier {
         }
         if ($isChallenged) {
             $challenges++
-            $null = $challengeDebateIds.Add([string]$entry.debate_id)
+            if (_Test-DebateTestedOwnClaimsEntry -Entry $entry) {
+                $ownChallenges++
+                $null = $ownDebateIds.Add([string]$entry.debate_id)
+            }
         }
 
         $weight = _Get-DebateTestedVerdictWeight -Verdict ([string]$entry.verdict) -Revisions $Revisions
@@ -137,9 +144,10 @@ function Get-DebateTestedTier {
             if ([string]$e.verdict -ne 'cited') { $allCited = $false; break }
         }
         $tier = if ($allCited) { 'cited' } else { 'contested' }
-    } elseif ($challenges -ge [int]$c.WELL_TESTED_MIN_CHALLENGES -and
-              $challengeDebateIds.Count -ge [int]$c.WELL_TESTED_MIN_DEBATES -and
-              (_Test-DebateTestedWellTestedOutcome -Record $Record -Revisions $Revisions)) {
+    } elseif ($ownChallenges -ge [int]$c.WELL_TESTED_MIN_CHALLENGES -and
+              $ownDebateIds.Count -ge [int]$c.WELL_TESTED_MIN_DEBATES -and
+              (_Test-DebateTestedWellTestedOutcome -Revisions $Revisions -Record @($Record | Where-Object {
+                    (_Test-DebateTestedOwnClaimsEntry -Entry $_) -or [string]$_.verdict -eq 'weakened' }))) {
         $tier = 'well_tested'
     } else {
         $tier = 'contested'
@@ -152,6 +160,12 @@ function Get-DebateTestedTier {
     $sortKey         = [Math]::Round(($tierRank + $clamped) * 100) / 100
 
     return @{ tier = $tier; sort_key = $sortKey }
+}
+
+function _Test-DebateTestedOwnClaimsEntry {
+    param([Parameter(Mandatory)][object]$Entry)
+    Set-StrictMode -Version Latest
+    return [bool]($Entry.PSObject.Properties['basis'] -and $Entry.basis -ceq 'own_claims')
 }
 
 function _Get-DebateTestedTierRank {

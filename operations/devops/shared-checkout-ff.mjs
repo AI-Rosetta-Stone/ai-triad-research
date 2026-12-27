@@ -24,6 +24,7 @@
 //       [--notice-minutes 5] [--dry-run]
 //   Exit 0 fast-forwarded | 2 safe case does not hold (caller alerts as today) | 3 stopped: a hold, a failed notice,
 //   a failed re-check, or the dev app is running from the checkout (t/3401) | 1 error (the Lead was pinged if possible).
+//   t/3572: --sender human is for the human's own shell (refused in an agent session); replies it reads are printed, since reading marks them read.
 //
 // t/2047 (TL ruling p/9#1676, incident t/557#73): the ONE state the tracked-modifications rule used to refuse that is safe to heal: a bare pull rewrote the index and tree to origin/main and the
 // reference-transaction hook then refused the ref update, so HEAD lags with the target's whole tree staged. When branch=main, 0 ahead, HEAD is an ancestor, there are no locks, the WORKTREE equals the
@@ -59,6 +60,15 @@ export const TICKET = 't/557';
 // this tool's own fast-forward is the one legitimate update, so ONLY the merge call carries it (never the fetch or the status reads).
 export const FF_ENV = Object.freeze({ AITRIAD_SHARED_CHECKOUT_FF: '1' });
 export const NOTICE_TEXT = "DevOps fast-forwarding the shared checkout in 5 min (t/557); reply STOP to halt.";
+/**
+ * t/3572: the PI runs this from their own shell with `--sender human`. The apps name the human by ABSENCE: a call with no sender, member or author is the human's, and
+ * any value there must be a collaborator id. Every call that identifies the caller goes through `as()`, so none is missed.
+ */
+export const HUMAN = 'human';
+export const as = (field, sender) => (sender === HUMAN ? {} : { [field]: sender });
+/** Agent-session markers. A shell that has any of these may not speak as the human. An agent that unsets them is not detected. */
+export const AGENT_ENV = ['INTERWEAVE_COLLABORATOR', 'CLAUDECODE', 'AI_AGENT'];
+export const HUMAN_NOTICE_SUFFIX = ' No reply is needed unless it is STOP.';
 const DAEMON_MCP = 'http://127.0.0.1:7420/api/mcp';
 
 /**
@@ -464,6 +474,12 @@ export function ffArgv(hooksDir, target) {
 export async function run(opts) {
   // t/2147: one run at a time. A dry run takes no lock (it sends and moves nothing). deps.lock = { file, pid?, isAlive?, ttlMs?, fsApi? }: when absent (old callers), no lock.
   const { deps, dryRun } = opts;
+  // t/3572: a dry run sends and moves nothing, so it is allowed; anything else as the human from an agent session is refused before a single call.
+  const marker = !dryRun && opts.sender === HUMAN && AGENT_ENV.find((k) => (deps.env ?? process.env)[k]);
+  if (marker) {
+    console.log(`REFUSED: --sender human is for the human's own shell, and this is an agent session (${marker} is set). Use your collaborator id. Nothing was sent or moved.`);
+    return { exit: 2, action: 'refused', reasons: ['human-sender-in-agent-session'] };
+  }
   if (dryRun || !deps.lock) return runUnlocked(opts);
   // Security p/131#420 (5): the lock must outlive the whole run, or a second run could judge a LIVE one stale and take it over. REFUSED (not clamped: a clamp would silently shorten the notice the owners were promised):
   // the notice wait plus FF_MERGE_ALLOWANCE_MS for the re-check, quarantine and merge must stay under the ttl.
@@ -490,7 +506,9 @@ async function runUnlocked({ root, sender, lead, noticeMinutes = NOTICE_MINUTES,
     // t/2457 (TL p/9#2110): when the sender IS the lead, every lead ping is a send-to-self, which the chat app refuses
     // ("to is the sender; there is no conversation with yourself"). Skip it instead of logging a spurious WARN.
     if (sender === lead) return;
-    try { await app('chat', 'send', { sender, to: lead, body }); } catch (err) { console.warn(`WARN: could not ping the Lead: ${err.message}`); }
+    // t/3572: a dry run sends nothing, errors included: as the human, a send from an agent session would read as the human's own.
+    if (dryRun) { log(`dry run, not sent to the Lead: ${body}`); return; }
+    try { await app('chat', 'send', { ...as('sender', sender), to: lead, body }); } catch (err) { console.warn(`WARN: could not ping the Lead: ${err.message}`); }
   };
   // t/3401: "is the dev app running from the checkout?" A probe that throws is read as 'unknown' (fail closed);
   // no probe wired means the check is off (old callers keep the behaviour they had).
@@ -531,7 +549,7 @@ async function runUnlocked({ root, sender, lead, noticeMinutes = NOTICE_MINUTES,
   const notices = [];
   for (const to of recipients) {
     try {
-      const r = await app('chat', 'send', { sender, to, body: `${NOTICE_TEXT} Shared checkout ${short(facts.head)} → origin/main ${short(facts.target)} (${facts.behind} behind).${v.quarantine.length ? ` Untracked files byte-identical to origin/main's copy will be moved aside first (quarantine, kept): ${capList(v.quarantine, 8)}.` : ''}${v.heal ? ` The index and tree already equal ${facts.healAt === facts.target ? 'the target' : short(facts.healAt)} (an earlier pull was refused at the ref update): only HEAD moves, to that commit.${facts.healAt !== facts.target ? ' origin/main is newer: reaching it takes a second run, with its own notice.' : ''}` : ''}` });
+      const r = await app('chat', 'send', { ...as('sender', sender), to, body: `${NOTICE_TEXT}${sender === HUMAN ? HUMAN_NOTICE_SUFFIX : ''} Shared checkout ${short(facts.head)} → origin/main ${short(facts.target)} (${facts.behind} behind).${v.quarantine.length ? ` Untracked files byte-identical to origin/main's copy will be moved aside first (quarantine, kept): ${capList(v.quarantine, 8)}.` : ''}${v.heal ? ` The index and tree already equal ${facts.healAt === facts.target ? 'the target' : short(facts.healAt)} (an earlier pull was refused at the ref update): only HEAD moves, to that commit.${facts.healAt !== facts.target ? ' origin/main is newer: reaching it takes a second run, with its own notice.' : ''}` : ''}` });
       notices.push({ to, ping: r.ping, seq: Number(String(r.ping).split('#')[1]) });
     } catch (err) {
       await pingLead(`Shared-checkout fast-forward (t/604) STOPPED: the notice to ${to} failed (${err.message}). Notified so far: ${notices.map((n) => n.ping).join(', ') || 'none'}. Not fast-forwarding.`);
@@ -545,8 +563,11 @@ async function runUnlocked({ root, sender, lead, noticeMinutes = NOTICE_MINUTES,
   const holds = [];
   for (const n of notices) {
     try {
-      const r = await app('chat', 'read', { member: sender, with: n.to, after: n.seq });
-      holds.push(...findHolds(r.pings ?? [], [n.to]).map((p) => p.ref));
+      const r = await app('chat', 'read', { ...as('member', sender), with: n.to, after: n.seq });
+      if (!Array.isArray(r?.pings)) throw new Error('chat read: no list of pings in the answer'); // t/3572: an unexpected shape is not "no reply"
+      // t/3572: reading as the human marks these read in their chat, so every one is shown here.
+      if (sender === HUMAN) for (const p of r.pings) log(`REPLY ${p?.ref} from ${p?.sender?.id}: ${p?.body}`);
+      holds.push(...findHolds(r.pings, [n.to]).map((p) => p.ref));
     } catch (err) {
       holds.push(`unreadable:${n.to}`);
     }
@@ -656,7 +677,7 @@ async function runUnlocked({ root, sender, lead, noticeMinutes = NOTICE_MINUTES,
     (v2.heal ? `${healWarn}. Re-checked just before: on main, 0 ahead, worktree == index == that commit's tree, no locks.` : 'Re-checked just before: on main, 0 ahead, no tracked mods, no collisions, no locks.') +
     (moved.length ? ` Moved aside first, untracked and byte-identical to origin/main's copy (kept in quarantine): ${capList(moved.map((m) => `${m.path} -> ${m.dest}`), 10)}${moved.length > 10 ? ` (full list: ${saveMovedList(moved)})` : ''}.` : '') +
     (writerDirs.length ? ` Recent shared-tree writes: ${writerDirs.map((d) => path.relative(root, d) || '.').slice(0, 8).join(', ')}.` : '');
-  try { await app('tickets', 'comment', { author: sender, id: TICKET, body }); } catch (err) {
+  try { await app('tickets', 'comment', { ...as('author', sender), id: TICKET, body }); } catch (err) {
     await pingLead(`${body}\n\n(WARN: could not post this on ${TICKET}: ${err.message})`);
   }
   if (partial) {
@@ -664,6 +685,13 @@ async function runUnlocked({ root, sender, lead, noticeMinutes = NOTICE_MINUTES,
     return { exit: 3, action: 'partial', reasons: partial, state, before: again.head, after, notices, moved };
   }
   return { exit: 0, action: 'fast-forwarded', before: again.head, after, notices, moved };
+}
+
+/** Impure (app injectable). The last-resort ping when a run throws. A dry run prints it instead (t/3572: it sends nothing, whoever the sender). Never throws. */
+export async function reportCrash({ app, sender, lead, err, dryRun }) {
+  const body = `Shared-checkout fast-forward (t/604) ERROR: ${err?.message ?? err}. Not fast-forwarded unless the log says so.`;
+  if (dryRun) { console.log(`dry run, not sent to the Lead: ${body}`); return; }
+  try { await app('chat', 'send', { ...as('sender', sender), to: lead, body }); } catch { /* best effort */ }
 }
 
 const isCliEntry = process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1];
@@ -706,7 +734,7 @@ if (isCliEntry) {
     .then((out) => { console.log(JSON.stringify(out)); process.exit(out.exit); })
     .catch(async (err) => {
       console.log(JSON.stringify({ exit: 1, action: 'error', error: String(err?.message ?? err) }));
-      try { await appRun('chat', 'send', { sender, to: lead, body: `Shared-checkout fast-forward (t/604) ERROR: ${err?.message ?? err}. Not fast-forwarded unless the log says so.` }); } catch { /* best effort */ }
+      await reportCrash({ app: appRun, sender, lead, err, dryRun: args.includes('--dry-run') });
       process.exit(1);
     });
 }

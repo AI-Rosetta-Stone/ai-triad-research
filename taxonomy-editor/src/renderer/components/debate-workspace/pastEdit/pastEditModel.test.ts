@@ -48,7 +48,7 @@ describe('the text in the box', () => {
     expect(stepKind({ ...narrowed, scope_checked: false })).toBe('Scope not checked');
   });
   it('says what was restored and from when, and marks what is in no earlier wording', () => {
-    expect(checkText(proposal.description, open).restored.map(r => [r.entry, r.fromDate])).toEqual([['release testing', '2026-05-25'], ['published results', '2026-05-25']]);
+    expect(checkText(proposal.description, open).restored.map(r => [r.entry, r.fromDate])).toEqual([['release testing', '2026-05-25'], ['named testers', '2026-05-25'], ['published results', '2026-05-25']]);
     const invented = proposal.description.replace('published results', 'moon landings');
     expect(checkText(invented, open).newEntries).toEqual([{ entry: 'moon landings', reason: null }]);
   });

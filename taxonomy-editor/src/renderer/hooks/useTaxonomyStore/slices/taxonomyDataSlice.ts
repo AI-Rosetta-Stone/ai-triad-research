@@ -61,7 +61,7 @@ import type { AggregatedCrux as LibAggregatedCrux, CruxSource } from '@lib/debat
 import { api } from '@bridge';
 import { noteDescriptionChanged, writePlainDescriptionsAfterSave } from '../../../utils/plainDescriptionQueue'; // t/3561
 import { saveFailureRecord, saveErrorText } from './saveFailure';
-import { clearDiskNotice, confirmFilesInUse, noteSaveFailure, rememberConflicts, rememberEdges, reloadEdges, saveConflictRemembering, saveEdgesRemembering } from './diskReload'; // t/3558
+import { compareEditedScopes, followTestingFigures, type FiguresSet } from './testingFiguresAfterEdit'; import { clearDiskNotice, confirmFilesInUse, noteSaveFailure, rememberConflicts, rememberEdges, reloadEdges, saveConflictRemembering, saveEdgesRemembering } from './diskReload'; // t/3558
 import { loadLineageCategoriesData } from '../../../data/lineageCategories';
 import { loadLineageInfoData } from '../../../data/lineageLookup';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
@@ -745,7 +745,7 @@ export const createTaxonomyDataSlice: StateCreator<TaxonomyStore, [], [], Taxono
   },
 
   save: async () => {
-    const state = withSupersededForSave(get()) as TaxonomyDataSlice; // t/4355: validate and write each POV file whole, superseded nodes in place
+    const comparing = compareEditedScopes(get(), set as unknown as FiguresSet); if (comparing) await comparing; /* t/3573: before the snapshot */ const state = withSupersededForSave(get()) as TaxonomyDataSlice; // t/4355: validate and write each POV file whole, superseded nodes in place
     const dirtyKeys = state.dirty;
     const saveStart = performance.now();
 
@@ -793,7 +793,7 @@ export const createTaxonomyDataSlice: StateCreator<TaxonomyStore, [], [], Taxono
         if (n.id !== nodeId) return n;
         const patched = { ...n, ...updates };
         applyLabelHistory(patched, n, updates, date, source, editSource);
-        applyDescriptionHistory(patched, n, updates, date, source, editSource);
+        applyDescriptionHistory(patched, n, updates, date, source, editSource); followTestingFigures(patched, n.description); // t/3573
         return patched;
       });
       const newFile: PovTaxonomyFile = {
