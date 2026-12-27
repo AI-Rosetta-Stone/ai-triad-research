@@ -441,6 +441,16 @@ describe('editMeta', () => {
       expect(figuresOf(out)).toEqual(figuresOf(old));
     });
 
+    it('saves an unchanged item whose debate record has no list, keeping its figures and recording a WARN (t/3577)', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const attrs = stored().graph_attributes as object;
+      const old = item('first wording', { graph_attributes: { ...attrs, debate_tested: {} } });
+      const out = save(old, item('first wording', { graph_attributes: { debate_tested: {} } }));
+      expect(figuresOf(out)).toEqual(figuresOf(old));
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('kept unchecked for saf-beliefs-001'), 'TypeError');
+      warn.mockRestore();
+    });
+
     it('saves an item whose history is malformed, without figures, and records a WARN', () => {
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
       const out = save(item('a'), item('b', { description_history: 'not a list' }));
