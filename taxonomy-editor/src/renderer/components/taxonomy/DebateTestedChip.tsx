@@ -26,7 +26,8 @@ const OLD_RULE_TITLE = 'Counts results judged by the old rule';
 /** t/3550#11: true when the 'well tested' tier counts any entry written before claims named their own items (no `basis`). */
 function countsOldRuleEntries(record: DebateTestedRecord | undefined): boolean {
   if (record?.tier !== 'well_tested') return false;
-  return record.record.some(e => !e.basis && (
+  // A stored record may carry a tier without its entries: nothing to judge, so no note.
+  return !!record.record?.some(e => !e.basis && (
     e.verdict === 'held' || (e.strongest_attack_encountered?.strength ?? 0) >= DEBATE_TESTED_DEFAULTS.SEVERE_ATTACK_THRESHOLD));
 }
 

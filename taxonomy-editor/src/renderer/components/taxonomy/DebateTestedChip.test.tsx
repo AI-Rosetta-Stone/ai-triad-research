@@ -201,6 +201,11 @@ describe('t/3550: results judged by the old rule', () => {
     expect(screen.queryByText('(old rule)')).toBeNull();
   });
 
+  it('has no note, and does not throw, for a record stored without its entries', () => {
+    render(<DebateTestedChip record={{ tier: 'well_tested' } as unknown as DebateTestedRecord} />);
+    expect(screen.queryByText('(old rule)')).toBeNull();
+  });
+
   it('the meta-line badge carries the note too', () => {
     const node = { graph_attributes: { debate_tested: wellTested(entry()) } } as unknown as PovNode;
     render(<NodeStatusBadge node={node} onToggleDrilldown={() => {}} />);
