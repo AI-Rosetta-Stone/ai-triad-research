@@ -9,7 +9,7 @@
 import { execFile } from 'child_process';
 import { resolveDataPath } from './fileIO.js';
 import { runPackGit, type GitRun } from '../../../lib/topic/packGit.js';
-import { findUpdateBlockers, blockedMessage, folderChanges, rebaseInProgress, type DataGit } from './dataUpdatePrecheck.js';
+import { findUpdateBlockers, blockedMessage, shortList, folderChanges, rebaseInProgress, type DataGit } from './dataUpdatePrecheck.js';
 import { planVectors, setAsideVectors, putBackVectors, writeVectors, localCopyPath, type Embed, type VectorPlan } from './dataUpdateVectors.js';
 import { isChosenFolder } from './topicList.js';
 import fs from 'fs';
@@ -228,7 +228,7 @@ async function finishVectors(dataRoot: string, git: DataGit, upstream: string, p
     console.warn(`[DataUpdateChecker] WARN update applied, vectors not written: ${String(err)}`);
     const staleNodeIds = plan.ideas.map((i) => i.id);
     const copy = await localCopyPath(git, dataRoot);
-    return { staleNodeIds, warning: `The update was applied, but search may be out of date for: ${staleNodeIds.join(', ') || plan.file}. Your previous copy is at ${copy}.` };
+    return { staleNodeIds, warning: `The update was applied, but search may be out of date for these ideas: ${shortList(staleNodeIds) || plan.file}. A copy from before the update is at ${copy}.` };
   }
 }
 
@@ -268,7 +268,7 @@ async function applyUpdate(dataRoot: string): Promise<PullResult> {
   const git: DataGit = (args) => runGitExit(args, dataRoot);
   // A rebase already stopped here is the person's own: starting ours would fail, and undoing it would drop theirs.
   if (await rebaseInProgress(git, dataRoot)) {
-    return { success: false, message: `Nothing in your data folder was changed. A rebase is already in progress in ${dataRoot}; finish or abort it, then update again.` };
+    return { success: false, message: `Nothing in your data folder was changed. A git rebase was left unfinished in ${dataRoot}. Finish or abort it with git, then update again.` };
   }
   const computed = computedFile(dataRoot);
   const checked = await folderChanges(git);

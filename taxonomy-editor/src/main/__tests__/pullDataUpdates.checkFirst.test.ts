@@ -197,7 +197,7 @@ describe('check first (t/3595)', () => {
     git(hoisted.dataRoot, 'fetch', '-q', 'origin');
     expect(() => git(hoisted.dataRoot, 'rebase', 'origin/main')).toThrow();
     const result = await pullDataUpdates();
-    expect(result.message).toContain('already in progress');
+    expect(result.message).toContain('A git rebase was left unfinished');
     expect(rebasing()).toBe(true);
   });
 
