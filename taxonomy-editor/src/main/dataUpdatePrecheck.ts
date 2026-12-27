@@ -128,10 +128,11 @@ export async function findUpdateBlockers(git: DataGit, upstream: string, compute
   return { inTheWay, rebuild, ...await findClashes(git, upstream, rebuild ? computed : null) };
 }
 
-const SHOWN_FILES = 10;
-const fileList = (files: string[]): string => {
-  const more = files.length - SHOWN_FILES;
-  return `${files.slice(0, SHOWN_FILES).join(', ')}${more > 0 ? ` and ${more} more` : ''}`;
+const SHOWN = 10;
+/** Ten names, then "and N more" (Design, t/3595). */
+export const shortList = (names_: string[]): string => {
+  const more = names_.length - SHOWN;
+  return `${names_.slice(0, SHOWN).join(', ')}${more > 0 ? ` and ${more} more` : ''}`;
 };
 
 /** The words shown to the person (Design, t/3595), or null when nothing blocks the update. */
@@ -139,10 +140,10 @@ export function blockedMessage({ clashes, inTheWay }: Pick<UpdateBlockers, 'clas
   if (clashes.length === 0 && inTheWay.length === 0) return null;
   const words = ['Nothing in your data folder was changed.'];
   if (clashes.length > 0) {
-    words.push(`Your changes on this computer can't be combined with the update in these files: ${fileList(clashes)}.`);
-    if (inTheWay.length > 0) words.push(`It would also overwrite files that exist only on this computer: ${fileList(inTheWay)}.`);
+    words.push(`Your changes on this computer can't be combined with the update in these files: ${shortList(clashes)}.`);
+    if (inTheWay.length > 0) words.push(`It would also overwrite files that exist only on this computer: ${shortList(inTheWay)}.`);
   } else {
-    words.push(`The update would overwrite files that exist only on this computer: ${fileList(inTheWay)}. Move them somewhere else, then update again.`);
+    words.push(`The update would overwrite files that exist only on this computer: ${shortList(inTheWay)}. Move them somewhere else, then update again.`);
   }
   return words.join(' ');
 }
