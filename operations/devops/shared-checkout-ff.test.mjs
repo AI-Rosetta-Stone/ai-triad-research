@@ -1694,3 +1694,64 @@ test('t/3401: no appProbe wired: the check is off and the run behaves as before 
   assert.equal(out.exit, 0, JSON.stringify(out));
   assert.equal(out.action, 'fast-forwarded');
 });
+
+// ---- t/3572: the human runs it with --sender human ----
+const asHuman = async (app, env = {}) => {
+  const r = await go(world(), app, { sender: 'human', depsExtra: { env } });
+  return { ...r, lines: r.logs };
+};
+const appCalls = (app) => app.calls.filter((c) => c.appName === 'chat' || c.appName === 'tickets');
+
+test('t/3572: as the human, no chat or ticket call carries sender, member or author, and the notice says no reply is needed', async () => {
+  const app = fakeApp({ replies: { [LEAD]: [{ ref: 'p/1#3', sender: { id: LEAD }, body: 'go ahead' }] } });
+  const { out, lines } = await asHuman(app);
+  assert.equal(out.action, 'fast-forwarded', lines.join('\n'));
+  assert.ok(appCalls(app).length >= 3, 'notice, read, ticket comment');
+  for (const c of appCalls(app)) for (const k of ['sender', 'member', 'author']) assert.equal(k in c.input, false, `${c.appName} ${c.command} carries ${k}`);
+  assert.match(sends(app)[0].input.body, /No reply is needed unless it is STOP\./);
+  assert.ok(lines.some((l) => l === `REPLY p/1#3 from ${LEAD}: go ahead`), lines.join('\n'));
+});
+
+test('t/3572: an agent id is sent as before', async () => {
+  const app = fakeApp();
+  await go(world(), app);
+  assert.equal(sends(app)[0].input.sender, SENDER);
+  assert.equal(app.calls.find((c) => c.command === 'read').input.member, SENDER);
+  assert.equal(app.calls.find((c) => c.appName === 'tickets').input.author, SENDER);
+  assert.doesNotMatch(sends(app)[0].input.body, /No reply is needed/);
+});
+
+test('t/3572: as the human, a STOP from a recipient halts the run, and the ping to the Lead has no sender', async () => {
+  const app = fakeApp({ replies: { [LEAD]: [{ ref: 'p/1#4', sender: { id: LEAD }, body: 'STOP' }] } });
+  const { out } = await asHuman(app);
+  assert.equal(out.action, 'held');
+  assert.equal('sender' in sends(app).at(-1).input, false);
+});
+
+test('t/3572: as the human, a failed read and an answer with no list of pings both halt the run', async () => {
+  const failed = await asHuman(fakeApp({ failRead: LEAD }));
+  assert.equal(failed.out.action, 'held');
+  const odd = fakeApp();
+  const shapeless = Object.assign(async (a, c, i) => (c === 'read' ? { conversation: 'p/1' } : odd(a, c, i)), { calls: odd.calls });
+  const r = await asHuman(shapeless);
+  assert.equal(r.out.action, 'held');
+});
+
+test('t/3572: --sender human in an agent session is refused before any call; a dry run is allowed', async () => {
+  for (const k of ['INTERWEAVE_COLLABORATOR', 'CLAUDECODE', 'AI_AGENT']) {
+    const app = fakeApp();
+    const { out } = await asHuman(app, { [k]: 'x' });
+    assert.equal(out.action, 'refused', k);
+    assert.equal(app.calls.length, 0, k);
+  }
+  const app = fakeApp();
+  const { out } = await go(world(), app, { sender: 'human', dryRun: true, depsExtra: { env: { CLAUDECODE: '1' } } });
+  assert.equal(out.action, 'dry-run');
+  assert.equal(sends(app).length, 0);
+});
+
+test('t/3572: a missing --sender is a usage error, never the human', () => {
+  const r = spawnSync(process.execPath, [fileURLToPath(new URL('./shared-checkout-ff.mjs', import.meta.url)), '--repo', '.', '--lead', LEAD], { encoding: 'utf8' });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /^usage:/);
+});
