@@ -1,5 +1,7 @@
 # Reflection review screen (t/3554)
 
+**Last updated:** 2026-12-27  **Author:** Design
+
 Design, 2026-12-27. Decision D-296 (a). Mock-up: `mocks/reflection-review/index.html` (all items made up; add `?theme=light|dark|harvard|bkc`, `&open` to expand everything). Content and rules: Comp-Linguist (t/3542#12, #15). The past-edit review (t/3556) reuses the labels and the before-and-after view.
 
 ## One card, top to bottom
