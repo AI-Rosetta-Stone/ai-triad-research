@@ -37,6 +37,7 @@ Describe 'Invoke-SharedCheckoutUpdate' -Tag 'unit' {
         Set-Content (Join-Path $script:Local '.git/hooks/reference-transaction') "#!/bin/sh`nexit 0`n"
 
         Mock -ModuleName AITriad Test-InteractiveSession { $true }
+        Mock -ModuleName AITriad Confirm-SharedCheckoutUpdate { $true }
         Mock -ModuleName AITriad Invoke-SharedCheckoutFfTool { [pscustomobject]@{ ExitCode = 0; Action = 'fast-forwarded'; Reasons = @() } }
     }
 
@@ -110,10 +111,49 @@ Describe 'Invoke-SharedCheckoutUpdate' -Tag 'unit' {
         InModuleScope AITriad -Parameters @{ A = $Argument } { param($A) Test-NonInteractiveArgument -Argument @('pwsh', $A) } | Should -Be $Expected
     }
 
+    It 'does not run the tool as human when the person does not say yes, and the launch goes on' {
+        Mock -ModuleName AITriad Confirm-SharedCheckoutUpdate { $false }
+        InModuleScope AITriad -Parameters @{ P = $script:Local } { param($P) Invoke-SharedCheckoutUpdate -CodeRoot $P 6>$null }
+        Should -Invoke -ModuleName AITriad Confirm-SharedCheckoutUpdate -Times 1 -Exactly
+        Should -Invoke -ModuleName AITriad Invoke-SharedCheckoutFfTool -Times 0 -Exactly
+    }
+
+    It 'never asks an agent session' {
+        $env:INTERWEAVE_COLLABORATOR = '11111111-2222-3333-4444-555555555555'
+        InModuleScope AITriad -Parameters @{ P = $script:Local } { param($P) Invoke-SharedCheckoutUpdate -CodeRoot $P 6>$null }
+        Should -Invoke -ModuleName AITriad Confirm-SharedCheckoutUpdate -Times 0 -Exactly
+        Should -Invoke -ModuleName AITriad Invoke-SharedCheckoutFfTool -Times 1 -Exactly
+    }
+
     It 'the module never sets the fast-forward token' {
         $hits = Get-ChildItem (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad') -Recurse -Filter *.ps1 |
             Select-String -Pattern 'AITRIAD_SHARED_CHECKOUT_FF'
         @($hits).Count | Should -Be 0
+    }
+}
+
+Describe 'Confirm-SharedCheckoutUpdate' -Tag 'unit' {
+
+    It 'answers <Expected> for <Case>, asking with No as the default' -ForEach @(
+        @{ Case = 'Yes'; Choice = 0; Expected = $true }
+        @{ Case = 'No (also what an empty answer gives, being the default)'; Choice = 1; Expected = $false }
+        @{ Case = 'a prompt that throws'; Choice = -1; Expected = $false }
+    ) {
+        InModuleScope AITriad -Parameters @{ Choice = $Choice } {
+            param($Choice)
+            # A stand-in for $Host whose prompt records the default it was offered.
+            $ui = [pscustomobject]@{ Choice = $Choice; Default = $null }
+            $ui | Add-Member -MemberType ScriptMethod -Name PromptForChoice -Value {
+                param($caption, $message, $choices, $default)
+                $this.Default = $default
+                if ($this.Choice -lt 0) { throw 'no prompt here' }
+                $this.Choice
+            }
+            $Host = [pscustomobject]@{ UI = $ui }
+            $answer = Confirm-SharedCheckoutUpdate 3>$null
+            $ui.Default | Should -Be 1
+            $answer
+        } | Should -Be $Expected
     }
 }
 

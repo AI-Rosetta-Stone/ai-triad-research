@@ -45,6 +45,12 @@ function Invoke-SharedCheckoutUpdate {
         return
     }
 
+    # The session checks cannot tell a hidden, unattended script from a person (t/3045#22), so 'human' must also answer. Agents are not asked.
+    if ($sender -eq 'human' -and -not (Confirm-SharedCheckoutUpdate)) {
+        Write-Info "Not updating. $stale"
+        return
+    }
+
     Write-Info 'Updating the code. This takes over 5 minutes: the agents working in this folder get a notice first, the tool then waits 5 minutes, and any of them can stop it. The editor starts afterwards.'
     $result = Invoke-SharedCheckoutFfTool -Tool $tool -CodeRoot $CodeRoot -Sender $sender -Lead $script:SharedCheckoutLeadId
     if ($result.ExitCode -eq 0) {
@@ -64,6 +70,22 @@ function Get-SharedCheckoutSender {
     }
     if (Test-InteractiveSession) { return 'human' }
     return $null
+}
+
+function Confirm-SharedCheckoutUpdate {
+    # Default No. Anything but an explicit Yes, including a prompt that fails, is No.
+    try {
+        $answer = $Host.UI.PromptForChoice(
+            'Update the code',
+            'This sends a notice to the agents and takes over 5 minutes. Update now?',
+            @('&Yes', '&No'),
+            1)
+        return $answer -eq 0
+    }
+    catch {
+        Write-Warn "Could not ask whether to update, so the answer is No: $($_.Exception.Message)"
+        return $false
+    }
 }
 
 function Test-InteractiveSession {
