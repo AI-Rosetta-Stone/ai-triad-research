@@ -1,19 +1,21 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-// t/3565: the "Past reflection edits" screen: a list of ideas and the open one's card (docs/ux/past-edit-review.md). Desktop only,
-// behind a feature flag the caller holds. There is no "Accept all".
+// t/3565: the "Past reflection edits" screen: a list of ideas and the open one's card (docs/ux/past-edit-review.md). Desktop only.
+// There is no "Accept all".
 
 import { useRef, useState, useEffect } from 'react';
 import { ActionableError } from '@lib/debate/errors';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
-import { chipOf, isDecided, shownIdeas, type Order, type Show } from './pastEditModel';
+import { chipOf, isDecided, ReviewRefusal, shownIdeas, type Order, type Show } from './pastEditModel';
+import { setDraft, usePastEditDrafts } from './pastEditDrafts';
 import { CHIP_TONE, dayWords } from './pastEditWords';
 import { PastEditDetail } from './PastEditDetail';
-import type { Busy, Draft, PastEditActions, ScreenIdea } from './types';
+import type { Busy, Draft, Failure, PastEditActions, ScreenIdea } from './types';
 import './PastEdit.css';
 
 interface Props {
+  runId: string;
   /** When the run was made. */
   runCreatedAt: string;
   /** In the run's order. */
@@ -25,17 +27,18 @@ interface Props {
 }
 
 const NO_DRAFT: Draft = { newIdeas: {} };
+const NO_DRAFTS: Record<string, Draft> = {};
 
 const open = (idea: ScreenIdea): boolean => { const chip = chipOf(idea); return chip === 'Undone' || !isDecided(chip); };
 
-export function PastEditReview({ runCreatedAt, ideas, otherUnsaved, actions, onClose }: Props) {
+export function PastEditReview({ runId, runCreatedAt, ideas, otherUnsaved, actions, onClose }: Props) {
   const [show, setShow] = useState<Show>('undecided');
   const [order, setOrder] = useState<Order>('as_run');
   const rows = shownIdeas(ideas, show, order) as ScreenIdea[];
   const [selectedId, setSelectedId] = useState<string | null>(() => rows[0]?.item.node_id ?? null);
-  const [drafts, setDrafts] = useState<Record<string, Draft>>({});
+  const drafts = usePastEditDrafts(s => s.runs[runId] ?? NO_DRAFTS);
   const [busy, setBusy] = useState<Busy>(null);
-  const [failure, setFailure] = useState<{ nodeId: string; action: Exclude<Busy, null>; message: string } | null>(null);
+  const [failure, setFailure] = useState<(Failure & { nodeId: string }) | null>(null);
   const [focusTitle, setFocusTitle] = useState(0);
   const titleRef = useRef<HTMLHeadingElement>(null);
   // The open idea stays open after it leaves the list (an accepted card shows the result and Undo).
@@ -76,7 +79,7 @@ export function PastEditReview({ runCreatedAt, ideas, otherUnsaved, actions, onC
         type: 'system.error', component: 'PastEditReview', level: 'error', message: `Past-edit ${action} failed for ${nodeId}`,
         error: { name: error.name, message: error.message, stack: error.stack },
       });
-      setFailure({ nodeId, action, message: error instanceof ActionableError ? error.problem : error.message });
+      setFailure({ nodeId, action, message: error instanceof ActionableError ? error.problem : error.message, refused: error instanceof ReviewRefusal });
     } finally {
       setBusy(null);
     }
@@ -125,7 +128,7 @@ export function PastEditReview({ runCreatedAt, ideas, otherUnsaved, actions, onC
           {selected && (
             <PastEditDetail key={selected.item.node_id} idea={selected}
               draft={drafts[selected.item.node_id] ?? NO_DRAFT}
-              onDraft={draft => setDrafts(all => ({ ...all, [selected.item.node_id]: draft }))}
+              onDraft={draft => setDraft(runId, selected.item.node_id, draft)}
               otherUnsaved={otherUnsaved} busy={busy} titleRef={titleRef} actions={actions}
               failure={failure?.nodeId === selected.item.node_id ? failure : null}
               onAct={(action, run) => { void act(selected.item.node_id, action, run); }}

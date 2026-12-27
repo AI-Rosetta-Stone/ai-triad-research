@@ -1,8 +1,8 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-// t/3565: "Past reflection edits" as the app opens it: the newest run, read and written through the desktop bridge. The caller holds
-// the feature flag and offers it on the desktop only.
+// t/3565: "Past reflection edits" as the app opens it: the newest run, read and written through the desktop bridge. The caller offers
+// it on the desktop only.
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { errorMessage } from '@lib/debate/errors';
@@ -57,7 +57,7 @@ export function PastEditPage({ onClose }: { onClose: () => void }) {
   return (
     <div className="past-edit">
       {noteList}
-      <PastEditReview runCreatedAt={loaded.read.review.created_at} ideas={ideas} otherUnsaved={otherUnsaved} actions={actions} onClose={onClose} />
+      <PastEditReview runId={loaded.runId} runCreatedAt={loaded.read.review.created_at} ideas={ideas} otherUnsaved={otherUnsaved} actions={actions} onClose={onClose} />
     </div>
   );
 }

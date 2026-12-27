@@ -39,6 +39,13 @@ export interface PastEditActions {
   openIdea: (nodeId: string) => void;
 }
 
+export interface Failure {
+  action: Exclude<Busy, null>;
+  message: string;
+  /** The main process turned the write down, so nothing was saved. */
+  refused: boolean;
+}
+
 /** What the person has typed or ticked for one idea and not yet saved. */
 export interface Draft {
   text?: ReviewText;

@@ -5,6 +5,7 @@
 // code checks say about the text in the box, and which buttons are on. Pure: files, saving and the taxonomy are the caller's.
 
 import { encompassesEntries } from '@lib/debate/editWeighing';
+import { ActionableError } from '@lib/debate/errors';
 import { reviewTextHash, type ReviewDecision, type ReviewItem, type ReviewStep, type ReviewText } from '@lib/debate/reflectionReview/types';
 
 /** How an Accept that stopped partway was recovered, when it was not simply finished (the app's recovery says which). */
@@ -106,6 +107,28 @@ export function checkText(text: string, state: IdeaState): TextChecks {
   return { threeLines: hasThreeLineForm(text), scopeChecked: entries.length > 0, restored, newEntries };
 }
 
+/** A write the main process turned down: nothing was saved. Any other failure may have stopped partway. */
+export class ReviewRefusal extends ActionableError {
+  constructor(...args: ConstructorParameters<typeof ActionableError>) {
+    super(...args);
+    Object.setPrototypeOf(this, ReviewRefusal.prototype); // the base class resets it to its own
+  }
+}
+
+/** Why a card whose file holds neither text can't go on, naming the action that stopped. */
+export function neitherReason({ decision }: IdeaState): string {
+  return decision?.state === 'undoing'
+    ? 'An Undo was interrupted, and the file now holds neither the accepted text nor the earlier one. Nothing was repaired.'
+    : 'An Accept was interrupted, and the file now holds neither your text nor the old one. Nothing was repaired.';
+}
+
+/** Why Undo is off on an accepted card: it would overwrite a later edit. */
+export function undoOffReason({ decision, current }: IdeaState): string | null {
+  const accepted = decision?.final;
+  if (current && accepted && current.label === accepted.label && current.description === accepted.description) return null;
+  return 'This idea was edited after the Accept, so Undo is off: it would overwrite that edit.';
+}
+
 export interface AcceptGate {
   /** Why Accept is off, in the words shown beside it; null when it is on. */
   offReason: string | null;
@@ -145,8 +168,8 @@ export const textEdited = (text: ReviewText, current: ReviewText | null): boolea
 
 function offReasonOf({ state, text, otherUnsaved, supersededBy }: AcceptInputs): string | null {
   if (supersededBy) return 'This idea has been replaced by another one.';
-  if (state.recovery === 'matches_neither') return 'An Accept was interrupted, and the file now holds neither your text nor the old one. Nothing was repaired.';
-  if (state.decision?.state !== 'undone' && changedSince(state)) return 'This idea changed after the proposal was made. Accept is off.';
+  if (state.recovery === 'matches_neither') return neitherReason(state);
+  if (changedSince(state)) return 'This idea changed after the proposal was made. Accept is off.';
   if (otherUnsaved) return 'You have unsaved changes elsewhere. Save them first; Accept writes straight to the file.';
   if (!hasThreeLineForm(text.description)) return 'The text needs its three lines: the idea, Encompasses, Excludes.';
   return null;

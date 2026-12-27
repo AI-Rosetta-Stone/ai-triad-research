@@ -9,6 +9,7 @@ import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { EXAMPLE_REVIEW_DECISIONS, EXAMPLE_REVIEW_RUN } from '@lib/debate/reflectionReview/fixtures/example';
 import { renderWithTopic } from '../../../topic/testing';
 import { PastEditPage } from './PastEditPage';
+import { usePastEditDrafts } from './pastEditDrafts';
 
 const h = vi.hoisted(() => ({
   list: vi.fn(), read: vi.fn(), decide: vi.fn(), accept: vi.fn(), undo: vi.fn(), reload: vi.fn(), plain: vi.fn(async () => {}), missing: vi.fn(),
@@ -41,7 +42,7 @@ beforeEach(() => {
   h.reload.mockResolvedValue({ ok: true, message: null });
   h.missing.mockReturnValue([fix.node_id, 'saf-desires-903']);
 });
-afterEach(() => { cleanup(); vi.clearAllMocks(); });
+afterEach(() => { cleanup(); vi.clearAllMocks(); window.localStorage.clear(); usePastEditDrafts.setState({ runs: {} }); });
 
 const open = async () => {
   renderWithTopic(<PastEditPage onClose={() => {}} />);
@@ -74,6 +75,32 @@ describe('PastEditPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Accept' }));
     expect(await screen.findByText('Another Accept is running.')).toBeTruthy();
     expect(h.reload).not.toHaveBeenCalled();
+  });
+
+  it('after an Accept that failed once the idea was saved, shows it accepted and does not say nothing was saved', async () => {
+    let saved = false;
+    h.read.mockImplementation(async () => saved
+      ? { ...read(), decisions: EXAMPLE_REVIEW_DECISIONS, current: { [fix.node_id]: EXAMPLE_REVIEW_DECISIONS.decisions[fix.node_id].final } }
+      : read());
+    h.accept.mockImplementation(async () => { saved = true; throw new Error('edges.json could not be written'); });
+    await open();
+    fireEvent.click(screen.getByRole('button', { name: 'Accept' }));
+    expect(await screen.findByText('The Accept reported a problem, but the change is saved.')).toBeTruthy();
+    expect(screen.getByText(/Accepted on/)).toBeTruthy();
+    expect(screen.queryByText(/Nothing was saved/)).toBeNull();
+    expect(h.reload).toHaveBeenCalled();
+  });
+
+  it('says why when Undo finds the idea edited since', async () => {
+    const final = EXAMPLE_REVIEW_DECISIONS.decisions[fix.node_id].final;
+    h.read.mockImplementation(async () => ({ ...read(), decisions: EXAMPLE_REVIEW_DECISIONS, current: { [fix.node_id]: final } }));
+    h.undo.mockResolvedValue({ status: 'changed' });
+    renderWithTopic(<PastEditPage onClose={() => {}} />);
+    fireEvent.change(await screen.findByLabelText('Show'), { target: { value: 'all' } });
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(fix.node_id) }));
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(await screen.findByText(/changed since the screen read it/)).toBeTruthy();
+    expect(screen.getByText('Not undone.')).toBeTruthy();
   });
 
   it('records Skip', async () => {

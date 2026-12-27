@@ -4,7 +4,8 @@
 // t/3565: the screen's reader and writer: the run files come from the main process (t/3564), ids and counts from the loaded taxonomy.
 
 import { api } from '@bridge';
-import { ActionableError } from '@lib/debate/errors';
+import { errorMessage } from '@lib/debate/errors';
+import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { readTestingFigures } from '@lib/debate/testingFigures';
 import type { PovNode, TestingCounts } from '@lib/debate/taxonomyTypes';
 import type { TopicContext } from '@lib/topic/browser';
@@ -13,6 +14,8 @@ import { allNodesById } from '../../../hooks/useTaxonomyStore/superseded';
 import { missingPlainDescriptions, requestPlainDescriptions, usePlainDescriptionStore } from '../../../utils/plainDescriptionQueue';
 import type { ReviewRead, ReviewWriteResult } from '../../../bridge/reflectionReviewTypes';
 import { campLabelFor } from '../../analysis/engagementTree';
+import { setDraft } from './pastEditDrafts';
+import { ReviewRefusal } from './pastEditModel';
 import type { PastEditActions, ScreenIdea, UsageCounts } from './types';
 
 const usageOf = (counts: TestingCounts): UsageCounts => ({
@@ -66,15 +69,15 @@ export async function openLatestRun(): Promise<OpenRun | { runId: null; unreadab
   return { runId: latest.runId, read: await api.readReflectionReview(latest.runId), unreadable };
 }
 
-function refused(action: string, reason: string): ActionableError {
-  return new ActionableError({ goal: `${action} a past reflection edit`, problem: reason, location: 'pastEdit/pastEditData.ts', nextSteps: ['Read the reason, then try again.'] });
+function refused(action: string, reason: string): ReviewRefusal {
+  return new ReviewRefusal({ goal: `${action} a past reflection edit`, problem: reason, location: 'pastEdit/pastEditData.ts', nextSteps: ['Read the reason, then try again.'] });
 }
 
-/** Throws unless the write happened. `changed` is not an error for Accept and Undo: the re-read shows the card as changed. */
+/** Throws unless the write happened. `changed` is not an error for Accept: the re-read shows the card as changed. */
 function checkWrite(action: string, result: ReviewWriteResult, changedIsError: boolean): boolean {
   if (result.status === 'done') return true;
   if (result.status === 'refused') throw refused(action, result.reason);
-  if (changedIsError) throw refused(action, 'This idea changed on disk, so nothing was saved.');
+  if (changedIsError) throw refused(action, 'This idea changed since the screen read it, so nothing was saved.');
   return false;
 }
 
@@ -98,6 +101,22 @@ export function pastEditActions({ runId, reread, onReloadFailed, openIdea }: Hoo
     const needed = writtenIds.filter(id => missing.has(id));
     if (needed.length > 0) void requestPlainDescriptions(() => useTaxonomyStore.getState(), needed).then(reread);
   };
+  /** An Accept or Undo that failed may have stopped partway: read the run (which settles it), then take the files into the app. */
+  const afterFailure = async <T,>(write: () => Promise<T>): Promise<T> => {
+    try {
+      return await write();
+    } catch (err) {
+      getGlobalRecorder()?.record({ type: 'system.error', component: 'pastEditData', level: 'error', message: 'A past-edit write failed; reading the run again', error: { name: (err as Error).name, message: errorMessage(err), stack: (err as Error).stack } });
+      try {
+        await reread();
+        await reload([]);
+      } catch (reloadErr) {
+        getGlobalRecorder()?.record({ type: 'system.error', component: 'pastEditData', level: 'error', message: 'Reloading after a failed past-edit write failed', error: { name: (reloadErr as Error).name, message: errorMessage(reloadErr), stack: (reloadErr as Error).stack } });
+        onReloadFailed(errorMessage(reloadErr));
+      }
+      throw err;
+    }
+  };
   const decide = async (nodeId: string, state: 'kept' | 'skipped') => {
     const result = await api.decideReflectionReview(runId, nodeId, state);
     if (result.status !== 'done') await reread();
@@ -106,14 +125,17 @@ export function pastEditActions({ runId, reread, onReloadFailed, openIdea }: Hoo
   };
   return {
     accept: async ({ nodeId, text, newIdeas, editedByPerson }) => {
-      const result = await api.acceptReflectionReview(runId, nodeId, { final: text, newIdeas, editedByPerson });
+      const result = await afterFailure(() => api.acceptReflectionReview(runId, nodeId, { final: text, newIdeas, editedByPerson }));
       if (!checkWrite('Accept', result, false)) return reload([]);
+      setDraft(runId, nodeId, null); // accepted: the decision holds the text now
       const added = result.status === 'done' ? result.decisions.decisions[nodeId]?.new_ideas?.map(n => n.id) ?? [] : [];
       await reload([nodeId, ...added]);
     },
     undo: async nodeId => {
-      const done = checkWrite('Undo', await api.undoReflectionReview(runId, nodeId), false);
-      await reload(done ? [nodeId] : []);
+      const result = await afterFailure(() => api.undoReflectionReview(runId, nodeId));
+      if (result.status === 'changed') await reload([]);
+      checkWrite('Undo', result, true);
+      await reload([nodeId]);
     },
     keep: nodeId => decide(nodeId, 'kept'),
     skip: nodeId => decide(nodeId, 'skipped'),

@@ -5,13 +5,13 @@
 
 import { useState, type RefObject } from 'react';
 import type { ReviewText } from '@lib/debate/reflectionReview/types';
-import { acceptGate, acceptLabel, alreadyAdded, chipOf, newIdeaEntry, textEdited } from './pastEditModel';
+import { acceptGate, acceptLabel, alreadyAdded, chipOf, newIdeaEntry, textEdited, undoOffReason } from './pastEditModel';
 import { CHIP_TONE } from './pastEditWords';
 import { CardBanners } from './CardBanners';
 import { Checks, NewIdeas, Why } from './CardExtras';
 import { HistorySteps } from './HistorySteps';
 import { ProposalTexts } from './ProposalTexts';
-import type { AcceptRequest, Busy, Draft, PastEditActions, ScreenIdea } from './types';
+import type { AcceptRequest, Busy, Draft, Failure, PastEditActions, ScreenIdea } from './types';
 
 interface Props {
   idea: ScreenIdea;
@@ -20,7 +20,7 @@ interface Props {
   otherUnsaved: boolean;
   busy: Busy;
   /** Why the last action failed, and which one it was. */
-  failure: { action: Exclude<Busy, null>; message: string } | null;
+  failure: Failure | null;
   titleRef: RefObject<HTMLHeadingElement | null>;
   actions: PastEditActions;
   onAct: (action: Exclude<Busy, null>, run: () => Promise<void>) => void;
@@ -49,14 +49,17 @@ function tickedIdeas(idea: ScreenIdea, draft: Draft) {
 /** An accepted card: the text before and after, and the way back. */
 function Accepted({ idea, busy, actions, onAct, onNext }: Props) {
   const { item, decision, current } = idea;
+  const undoOff = undoOffReason(idea);
   return (
     <>
       <ProposalTexts before={decision?.previous ?? current ?? EMPTY} after={current ?? EMPTY} beforeHeading="Before this Accept" afterHeading="Current" />
       <div className="past-edit-actions">
         <div className="past-edit-row">
-          <button type="button" className="btn" disabled={busy !== null} onClick={() => onAct('undo', () => actions.undo(item.node_id))}>Undo</button>
+          <button type="button" className="btn" disabled={busy !== null || undoOff !== null} aria-describedby={undoOff ? 'past-edit-off-why' : undefined}
+            onClick={() => onAct('undo', () => actions.undo(item.node_id))}>Undo</button>
           <button type="button" className="btn btn-primary" disabled={busy !== null} onClick={onNext}>Next undecided</button>
         </div>
+        {undoOff && <p className="past-edit-meta" id="past-edit-off-why">{undoOff}</p>}
       </div>
     </>
   );

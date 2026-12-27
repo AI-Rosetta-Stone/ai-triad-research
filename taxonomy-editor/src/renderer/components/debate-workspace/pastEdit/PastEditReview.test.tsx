@@ -8,10 +8,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { EXAMPLE_REVIEW_DECISIONS, EXAMPLE_REVIEW_RUN } from '@lib/debate/reflectionReview/fixtures/example';
 import { PastEditReview } from './PastEditReview';
+import { usePastEditDrafts } from './pastEditDrafts';
+import { ReviewRefusal } from './pastEditModel';
 import type { PastEditActions, ScreenIdea } from './types';
 
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record: vi.fn() }) }));
-afterEach(cleanup);
+afterEach(() => { cleanup(); window.localStorage.clear(); usePastEditDrafts.setState({ runs: {} }); });
 
 const [fix, steady, failed] = EXAMPLE_REVIEW_RUN.items;
 const fixDecision = EXAMPLE_REVIEW_DECISIONS.decisions['saf-desires-901'];
@@ -31,7 +33,7 @@ const actions = (over: Partial<PastEditActions> = {}): PastEditActions => ({
 });
 
 const show = (a = actions(), list = ideas()) =>
-  render(<PastEditReview runCreatedAt={EXAMPLE_REVIEW_RUN.created_at} ideas={list} otherUnsaved={false} actions={a} onClose={() => {}} />);
+  render(<PastEditReview runId="example-run" runCreatedAt={EXAMPLE_REVIEW_RUN.created_at} ideas={list} otherUnsaved={false} actions={a} onClose={() => {}} />);
 
 const card = () => screen.getByRole('article');
 
@@ -93,9 +95,16 @@ describe('PastEditReview', () => {
   it('shows the error and stays put when saving fails', async () => {
     show(actions({ accept: vi.fn(async () => { throw new Error('disk full'); }) }));
     fireEvent.click(screen.getByRole('button', { name: 'Accept' }));
-    expect(await screen.findByText('Not accepted. Nothing was saved.')).toBeTruthy();
+    expect(await screen.findByText('Not accepted.')).toBeTruthy();
     expect(screen.getByText('disk full')).toBeTruthy();
     expect(within(card()).getByText('saf-desires-901')).toBeTruthy();
+  });
+
+  it('says nothing was saved for a refusal', async () => {
+    const refusal = new ReviewRefusal({ goal: 'Accept', problem: 'Another Accept is running.', location: 'test', nextSteps: [] });
+    show(actions({ accept: vi.fn(async () => { throw refusal; }) }));
+    fireEvent.click(screen.getByRole('button', { name: 'Accept' }));
+    expect(await screen.findByText('Not accepted. Nothing was saved.')).toBeTruthy();
   });
 
   it('shows an accepted card with Undo', () => {
@@ -146,6 +155,58 @@ describe('PastEditReview', () => {
     show(a, list);
     fireEvent.click(screen.getByRole('button', { name: 'Retry plain description' }));
     expect(a.retryPlainDescription).toHaveBeenCalledWith('saf-desires-901');
+  });
+
+  const interrupted = (state: 'accepted' | 'undone' | 'undoing', over: Partial<ScreenIdea>): ScreenIdea[] => {
+    const list = ideas();
+    list[0] = { ...list[0], decision: { ...fixDecision, state }, current: fixDecision.final ?? null, ...over };
+    return list;
+  };
+  const showAll = (list: ScreenIdea[]) => {
+    show(actions(), list);
+    fireEvent.change(screen.getByLabelText('Show'), { target: { value: 'all' } });
+    fireEvent.click(screen.getByRole('button', { name: /saf-desires-901/ }));
+  };
+
+  it('calls a stopped Undo an Undo when nothing was saved', () => {
+    showAll(interrupted('accepted', { recovery: 'nothing_saved' }));
+    expect(screen.getByText('An Undo was interrupted before anything was saved.')).toBeTruthy();
+    expect(screen.queryByText(/An Accept was interrupted/)).toBeNull();
+  });
+
+  it('calls a stopped Undo an Undo when the app finished it', () => {
+    showAll(interrupted('undone', { finishedByRecovery: true, current: narrowed }));
+    expect(screen.getByText('An Undo was interrupted. It has now been finished.')).toBeTruthy();
+  });
+
+  it('calls a stopped Undo an Undo when the file matches neither text, in the banner and beside Accept', () => {
+    showAll(interrupted('undoing', { recovery: 'matches_neither', current: { label: 'Other', description: 'Other.' } }));
+    expect(screen.getAllByText(/An Undo was interrupted, and the file now holds neither/)).toHaveLength(2);
+    expect(screen.queryByText(/This idea changed after the proposal/)).toBeNull();
+  });
+
+  it('keeps Accept off, with the reason, on an undone idea edited since', () => {
+    showAll(interrupted('undone', { current: { label: 'Edited later', description: narrowed.description } }));
+    expect(screen.getAllByText(/This idea changed after the proposal was made. Accept is off./).length).toBeGreaterThan(0);
+    expect(screen.getByRole('button', { name: /^(Accept|Add)/ })).toHaveProperty('disabled', true);
+  });
+
+  it('keeps Undo off, with the reason, on an accepted idea edited since', () => {
+    showAll(interrupted('accepted', { current: { label: 'Edited later', description: narrowed.description } }));
+    const undo = screen.getByRole('button', { name: 'Undo' });
+    expect(undo).toHaveProperty('disabled', true);
+    expect(document.getElementById(undo.getAttribute('aria-describedby') ?? '')?.textContent).toContain('edited after the Accept');
+  });
+
+  it('keeps typed text when the screen is closed and opened again', () => {
+    show();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit text' }));
+    fireEvent.change(screen.getByLabelText('Proposed title'), { target: { value: 'Mine' } });
+    cleanup();
+    show();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit text' }));
+    expect(screen.getByLabelText('Proposed title')).toHaveProperty('value', 'Mine');
+    expect(window.localStorage.getItem('past-edit-drafts')).toContain('Mine');
   });
 
   it('turns Accept on for a failed proposal only once edited', () => {
