@@ -181,7 +181,7 @@ Describe 'Update-RSTaxEmbeddings git calls and results (Quality p/43#689)' -Tag 
             } finally { $script:ModuleParent = $orig }
         }
         $r.Err | Should -BeLike '*Goal:     Regenerate taxonomy/embeddings.json from the POV JSON files*embed_taxonomy.py generate exited with code 3. Python stderr (verbatim):*TRACE_MARKER_X*Location: Update-RSTaxEmbeddings -> *embed_taxonomy.py generate*'
-        $r.Err | Should -BeLike '*Read the Python traceback above*pip install sentence-transformers==4.1.0*--taxonomy-dir "*" --camp-file accelerationist=accelerationist.json * --situations-file situations.json --policy-file policy_actions.json generate --conflicts-dir "*"*'
+        $r.Err | Should -BeLike '*Read the Python traceback above*pip install -r scripts/requirements.txt*--taxonomy-dir "*" --camp-file accelerationist=accelerationist.json * --situations-file situations.json --policy-file policy_actions.json generate --conflicts-dir "*"*'
         $r.Err2 | Should -BeLike '*exited with code 4 (no stderr was captured from the Python subprocess).*'
         ($r.Ok -join "`n") | Should -BeLike '*Generating taxonomy embeddings...*Embeddings updated successfully.*'
     }
