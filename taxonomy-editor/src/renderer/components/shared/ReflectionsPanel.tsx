@@ -22,7 +22,7 @@ import { ReflectionTagCheckBanner, tagCheckFlagged } from './ReflectionTagCheck'
 import { ReflectionChangeDetails, useReflectionMismatches } from './ReflectionChangeDetails';
 import { useCampKeyOfNodeId } from './campOptions';
 import type { TabId } from '../../types/taxonomy';
-import { EditScopeFindings } from '../debate-workspace/reflectionReview/EditScopeFindings';
+import { BulkNote, EditScopeFindings } from '../debate-workspace/reflectionReview/EditScopeFindings';
 import { editKey, EditWeighingsContext, inBulk, useEditWeighings } from '../debate-workspace/reflectionReview/useEditWeighings';
 import './ReflectionsPanel.css';
 
@@ -1378,6 +1378,8 @@ export function ReflectionsPanel({ onClose }: { onClose: () => void }) {
             className="rp-close-btn"
           >&times;</button>
         </div>
+
+        <BulkNote edits={reflections.flatMap(r => r.edits)} />
 
         {/* Content */}
         <div className="rp-content-area">

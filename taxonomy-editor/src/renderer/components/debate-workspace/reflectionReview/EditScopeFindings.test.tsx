@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import type { ReflectionResult } from '../../../hooks/useDebateStore';
 import type { ReflectionEdit } from '../../../hooks/useDebateStore/types';
-import { EditScopeFindings } from './EditScopeFindings';
+import { BulkNote, EditScopeFindings } from './EditScopeFindings';
 import { EditWeighingsContext, editKey, inBulk, useEditWeighings, type WeighedEdit } from './useEditWeighings';
 
 const h = vi.hoisted(() => ({ embed: vi.fn(), node: { id: 'saf-beliefs-001', description: '' } as Record<string, unknown> }));
@@ -80,6 +80,19 @@ describe('a reflection edit under the old instructions', () => {
     h.embed.mockRejectedValue(new Error('model not loaded'));
     expect(inBulk(e, await show(e))).toBe(false);
     expect(screen.getByText(/could not run: model not loaded/)).toBeTruthy();
+  });
+
+  it('shows an entry kept by similarity as reworded, and says why bulk leaves unrated edits out', async () => {
+    // Similar vectors, different words: kept, so only the reworded list shows it.
+    h.embed.mockImplementation(async (texts: string[]) => ({ vectors: texts.map(t => (t.includes('interlock') ? [1, 0] : t.includes('alert') ? [0, 1] : [1, 1])) }));
+    await show(edit({ proposed_description: OLD.replace('physical interlocks', 'software interlocks') }));
+    expect(screen.getByText('~ Reworded: physical interlocks → software interlocks')).toBeTruthy();
+    cleanup();
+    render(<BulkNote edits={[edit()]} />);
+    expect(screen.getByText(/never recommended/)).toBeTruthy();
+    cleanup();
+    render(<BulkNote edits={[edit({ strength: 'wrong' }), edit({ edit_type: 'add', node_id: null })]} />);
+    expect(document.body.textContent).toBe('');
   });
 
   it('leaves a new idea as before', () => {

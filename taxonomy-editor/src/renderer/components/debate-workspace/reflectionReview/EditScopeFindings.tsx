@@ -13,11 +13,13 @@ const firstLine = (text: string): string => text.split('\n').map(l => l.trim()).
 
 function Entries({ scope }: { scope: WeighedEdit['scope'] }) {
   if (!scope.checked) return null;
-  if (scope.lost.length === 0 && scope.added.length === 0) return <p>No entry of the idea&apos;s scope is removed or added.</p>;
+  if (scope.lost.length === 0 && scope.added.length === 0 && scope.reworded.length === 0) return <p>No entry of the idea&apos;s scope is removed, added or reworded.</p>;
   return (
     <ul className="edit-scope-list">
       {scope.lost.map(entry => <li key={`-${entry}`} className="edit-scope-removed">− Removed: {entry}</li>)}
       {scope.added.map(entry => <li key={`+${entry}`} className="edit-scope-added">+ Added: {entry}</li>)}
+      {/* Counted as kept because the wording is similar, which can hide a real loss: the person judges. */}
+      {scope.reworded.map(({ from, to }) => <li key={`~${from}~${to}`} className="edit-scope-reworded">~ Reworded: {from} → {to}</li>)}
     </ul>
   );
 }
@@ -53,4 +55,10 @@ export function EditScopeFindings({ edit, pover, index }: { edit: ReflectionEdit
       {!edit.strength && <p>No strength was stated, so there is no recommendation.</p>}
     </div>
   );
+}
+
+/** Why bulk approval leaves edits behind when no strength is stated (the older instructions state none), so it doesn't look broken. */
+export function BulkNote({ edits }: { edits: readonly ReflectionEdit[] }) {
+  if (!edits.some(edit => edit.status === 'pending' && replacesText(edit) && !edit.strength)) return null;
+  return <p className="edit-scope-bulk-note">An edit with no stated strength is never recommended, so “Approve recommended” leaves it out. Approve each one on its card.</p>;
 }
