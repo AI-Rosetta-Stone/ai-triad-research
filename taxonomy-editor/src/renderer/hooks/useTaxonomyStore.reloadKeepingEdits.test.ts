@@ -31,6 +31,7 @@ const { mockApi, record, getSyncStatus, schema, extractPovErrors, validateTaxono
     onGenerateTextProgress: vi.fn().mockReturnValue(() => {}),
     trackEvent: vi.fn(),
     saveEdges: vi.fn().mockResolvedValue(undefined),
+    taxonomyFilesInUse: vi.fn().mockResolvedValue(undefined),
   },
   record: vi.fn(),
   getSyncStatus: vi.fn(),
@@ -231,6 +232,17 @@ describe('store.reloadKeepingEdits', () => {
     const s = useTaxonomyStore.getState();
     expect(Object.keys(s.policyIdsBaseline).sort()).toEqual(['acc-beliefs-001', 'saf-beliefs-001', 'skp-beliefs-001']);
     expect(Object.keys(s.povTagsBaseline).sort()).toEqual(['acc-beliefs-001', 'saf-beliefs-001', 'skp-beliefs-001']);
+  });
+
+  // t/3558: the desktop refuses a save until the page says it uses what it re-read.
+  it('confirms the files once they are applied, and not after a failed read', async () => {
+    mockApi.loadTaxonomyFilesForEdit.mockResolvedValue([povFile([node('acc-beliefs-001')]), { nodes: [] }, { nodes: [] }, { nodes: [] }]);
+    await useTaxonomyStore.getState().reloadKeepingEdits();
+    expect(mockApi.taxonomyFilesInUse).toHaveBeenCalledWith(['accelerationist', 'safetyist', 'skeptic', 'situations']);
+    mockApi.taxonomyFilesInUse.mockClear();
+    mockApi.loadTaxonomyFilesForEdit.mockRejectedValue(new Error('offline'));
+    await useTaxonomyStore.getState().reloadKeepingEdits();
+    expect(mockApi.taxonomyFilesInUse).not.toHaveBeenCalled();
   });
 
   it('a read failure changes nothing and returns a message', async () => {

@@ -15,6 +15,9 @@ vi.mock('./TaxonomyDiffPanel', () => ({ TaxonomyDiffPanel: () => null }));
 vi.mock('./TaxonomyUpdateToast', () => ({ TaxonomyUpdateToast: () => null }));
 vi.mock('../shared', () => ({ TheoryLink: () => null }));
 
+let mockDesktop = false;
+vi.mock('@bridge', () => ({ isElectronMode: () => mockDesktop, api: {} }));
+
 // Stub hooks with controllable return values.
 const mockUseFlag = vi.fn();
 vi.mock('../../hooks/useFeatureFlags', () => ({ useFlag: (flag: string) => mockUseFlag(flag) }));
@@ -30,7 +33,7 @@ let mockIntegrityIssues: unknown[] = [];
 const mockReloadKeepingEdits = vi.fn();
 
 vi.mock('../../hooks/useTaxonomyStore', () => {
-  const useTaxonomyStore = () => ({
+  const state = () => ({
     dirty: mockDirty,
     save: vi.fn(),
     saveError: mockSaveError,
@@ -41,13 +44,15 @@ vi.mock('../../hooks/useTaxonomyStore', () => {
     staleBranchHint: mockStaleBranchHint,
     loadAll: mockLoadAll,
   });
+  const useTaxonomyStore = (select?: (s: ReturnType<typeof state>) => unknown) => (select ? select(state()) : state());
   useTaxonomyStore.getState = () => ({ reloadKeepingEdits: mockReloadKeepingEdits });
   return { useTaxonomyStore };
 });
 
 const mockRefreshSync = vi.fn();
+const mockSyncActive = vi.fn();
 vi.mock('../../hooks/useSyncStatus', () => ({
-  useSyncStatus: () => ({
+  useSyncStatus: (active?: boolean) => (mockSyncActive(active), {
     status: {
       enabled: false,
       unsynced_count: 0,
@@ -88,6 +93,54 @@ describe('SaveBar admin gate', () => {
     mockUseFlag.mockReturnValue(true);
     const { container } = renderWithTopic(<SaveBar />);
     expect(container.querySelector('.save-bar')).not.toBeNull();
+  });
+});
+
+// t/3558: the desktop never sets the admin flag, and hand edits are saved from this bar.
+describe('SaveBar on the desktop, on the website as admin, and as a visitor (t/3558)', () => {
+  beforeEach(() => { vi.clearAllMocks(); mockUseFlag.mockReturnValue(false); mockDirty = new Set(['accelerationist']); mockSaveError = null; mockStaleBranchHint = null; mockValidationErrors = {}; mockIntegrityIssues = []; });
+  afterEach(() => { mockDesktop = false; mockDirty = new Set(); mockViewMode = 'advanced'; mockOnline = true; });
+
+  it('desktop: what is unsaved and Save, with no admin button and no website-sync part', () => {
+    mockDesktop = true;
+    mockOnline = false; // a local save does not need the network
+    const { container } = renderWithTopic(<SaveBar />);
+    expect(screen.getByText('Unsaved: Accelerationist')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+    expect(screen.queryByText('Offline')).toBeNull();
+    expect(container.querySelectorAll('.save-bar-sync-diag')).toHaveLength(0);
+    expect(mockDrawer).not.toHaveBeenCalled();
+    expect(mockSyncActive).toHaveBeenCalledWith(false);
+  });
+
+  it('desktop: a save error shows', () => {
+    mockDesktop = true; mockSaveError = 'Save failed: boom';
+    renderWithTopic(<SaveBar />);
+    expect(screen.getByText('Save failed: boom')).toBeInTheDocument();
+  });
+
+  it('desktop, Simple view: nothing while everything is saved, Save once something is not', () => {
+    mockDesktop = true; mockViewMode = 'simple'; mockDirty = new Set();
+    const { container, unmount } = renderWithTopic(<SaveBar />);
+    expect(container.firstChild).toBeNull();
+    unmount();
+    mockDirty = new Set(['accelerationist']);
+    renderWithTopic(<SaveBar />);
+    expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument();
+  });
+
+  it('website admin: the bar with its admin buttons and sync parts', () => {
+    mockUseFlag.mockReturnValue(true);
+    const { container } = renderWithTopic(<SaveBar />);
+    expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument();
+    expect(container.querySelectorAll('.save-bar-sync-diag').length).toBeGreaterThan(0);
+    expect(mockDrawer).toHaveBeenCalled();
+    expect(mockSyncActive).toHaveBeenCalledWith(true);
+  });
+
+  it('website visitor: no bar, even with unsaved changes', () => {
+    const { container } = renderWithTopic(<SaveBar />);
+    expect(container.firstChild).toBeNull();
   });
 });
 

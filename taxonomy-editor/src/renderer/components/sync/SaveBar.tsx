@@ -9,6 +9,8 @@ import { useSyncStatus } from '../../hooks/useSyncStatus';
 import { resyncTracked, type SyncStatus } from '../../utils/syncApi';
 import { useOnlineStatus } from '../../hooks/useOnlineStatus';
 import { useFlag } from '../../hooks/useFeatureFlags';
+import { isElectronMode } from '@bridge';
+import { DiskReloadControls } from './DiskReloadControls';
 import { usePreferencesStore } from '../../store/preferencesStore';
 import { TheoryLink } from '../shared';
 import { UnsyncedChangesDrawer } from './UnsyncedChangesDrawer';
@@ -35,7 +37,9 @@ function nothingToReport(s: { isDirty: boolean; saveError: unknown; hasErrors: b
 export function SaveBar() {
   const { dirty, save, saveError, dismissSaveError, validationErrors, integrityIssues, fixIntegrityErrors, staleBranchHint } = useTaxonomyStore();
   const adminFlag = useFlag('permission-admin-features');
-  const isOnline = useOnlineStatus();
+  // t/3558: the desktop has the bar without the admin flag (it is how hand edits are saved). The website's sync parts stay off there.
+  const desktop = isElectronMode();
+  const isOnline = useOnlineStatus() || desktop; // a desktop save writes local files
   const simple = usePreferencesStore((st) => st.viewMode) === 'simple'; // t/1305
   const isDirty = dirty.size > 0;
   const [showErrors, setShowErrors] = useState(false);
@@ -44,7 +48,7 @@ export function SaveBar() {
   const [syncDiagOpen, setSyncDiagOpen] = useState(false);
   const [resyncing, setResyncing] = useState(false);
   const [resyncNote, setResyncNote] = useState<{ text: string; ok: boolean } | null>(null);
-  const { status: syncStatus, refresh: refreshSync } = useSyncStatus();
+  const { status: syncStatus, refresh: refreshSync } = useSyncStatus(!desktop);
 
   // t/4346: resync the session branch onto main from the save-bar error, when the failure
   // is a stale-branch shape (t/4325). Conflicts hand off to the drawer's RebaseConflictModal.
@@ -127,11 +131,12 @@ export function SaveBar() {
     return groups;
   }, [validationErrors, topic]);
 
-  if (!adminFlag) return null;
+  if (!adminFlag && !desktop) return null;
   // t/1305 (the human, Design spec): in Simple view the bar says nothing while everything is saved. It shows for unsaved changes,
   // a failed save or validation problem, a stale branch, a resync note, or being offline: a problem is never hidden in Simple.
   if (simple && nothingToReport({ isDirty, saveError, hasErrors, integrityIssues, staleBranchHint, resyncNote, isOnline })) {
     // t/1466 (PI): admins keep the dashboards one click away in Simple view: a slim bar, buttons only, no save status.
+    if (!adminFlag) return null;
     return <div className="save-bar save-bar-slim"><div className="save-bar-right"><SaveBarAnalyticsButtons /></div></div>;
   }
 
@@ -157,12 +162,13 @@ export function SaveBar() {
         resyncNote={resyncNote}
         onResync={() => void onResync()}
       />
+      <DiskReloadControls />
       <div className="save-bar-right">
-        <SaveBarSyncBadges
+        {!desktop && <SaveBarSyncBadges
           syncStatus={syncStatus}
           onOpenDrawer={() => setSyncDrawerOpen(true)}
           onOpenDiffPanel={() => setDiffPanelOpen(true)}
-        />
+        />}
         {adminFlag && (
           <button
             type="button"
@@ -173,11 +179,11 @@ export function SaveBar() {
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
           </button>
         )}
-        <SaveBarAnalyticsButtons />
-        <TheoryLink
+        {adminFlag && <SaveBarAnalyticsButtons />}
+        {adminFlag && <TheoryLink
           docPath="docs/architecture-overview.md"
           text="Architecture overview (technical)"
-        />
+        />}
         <button
           className="btn btn-primary"
           onClick={save}
@@ -186,24 +192,26 @@ export function SaveBar() {
           Save
         </button>
       </div>
-      <TaxonomyUpdateToast />
-      <TaxonomyDiffPanel
-        open={diffPanelOpen}
-        onClose={() => setDiffPanelOpen(false)}
-        status={syncStatus}
-        onManageChanges={() => setSyncDrawerOpen(true)}
-        onSubmitted={() => { void refreshSync(); }}
-      />
-      <UnsyncedChangesDrawer
-        open={syncDrawerOpen}
-        onClose={() => setSyncDrawerOpen(false)}
-        status={syncStatus}
-        onChanged={() => { void refreshSync(); }}
-      />
-      <SyncDiagnosticsDialog
-        open={syncDiagOpen}
-        onClose={() => setSyncDiagOpen(false)}
-      />
+      {!desktop && <>
+        <TaxonomyUpdateToast />
+        <TaxonomyDiffPanel
+          open={diffPanelOpen}
+          onClose={() => setDiffPanelOpen(false)}
+          status={syncStatus}
+          onManageChanges={() => setSyncDrawerOpen(true)}
+          onSubmitted={() => { void refreshSync(); }}
+        />
+        <UnsyncedChangesDrawer
+          open={syncDrawerOpen}
+          onClose={() => setSyncDrawerOpen(false)}
+          status={syncStatus}
+          onChanged={() => { void refreshSync(); }}
+        />
+        <SyncDiagnosticsDialog
+          open={syncDiagOpen}
+          onClose={() => setSyncDiagOpen(false)}
+        />
+      </>}
     </div>
   );
 }

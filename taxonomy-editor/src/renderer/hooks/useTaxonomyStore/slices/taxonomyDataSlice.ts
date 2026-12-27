@@ -60,6 +60,7 @@ import { assertCampKeys } from '../campKeySetup';
 import type { AggregatedCrux as LibAggregatedCrux, CruxSource } from '@lib/debate/types/synthesis';
 import { api } from '@bridge';
 import { saveFailureRecord, saveErrorText } from './saveFailure';
+import { confirmFilesInUse, noteSaveFailure, rememberConflicts, rememberEdges, reloadEdges, saveConflictRemembering, saveEdgesRemembering } from './diskReload'; // t/3558
 import { loadLineageCategoriesData } from '../../../data/lineageCategories';
 import { loadLineageInfoData } from '../../../data/lineageLookup';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
@@ -513,11 +514,11 @@ function appendSituationsSavePromise(state: SaveState, promises: Promise<void>[]
 
 function appendConflictSavePromise(key: string, state: SaveState, promises: Promise<void>[]): void {
   const conflict = state.conflicts.find(c => c.claim_id === key);
-  if (conflict) promises.push(api.saveConflictFile(key, conflict));
+  if (conflict) promises.push(saveConflictRemembering(key, conflict));
 }
 
 function appendEdgesSavePromise(state: SaveState, promises: Promise<void>[]): void {
-  if (state.edgesFile) promises.push(api.saveEdges(state.edgesFile));
+  if (state.edgesFile) promises.push(saveEdgesRemembering(state.edgesFile));
 }
 
 function buildSavePromises(dirtyKeys: Set<string>, state: SaveState): Promise<void>[] {
@@ -689,7 +690,7 @@ export const createTaxonomyDataSlice: StateCreator<TaxonomyStore, [], [], Taxono
       // loadTaxonomyFile (never touch the cell) or the precondition would always pass.
       const firstRaw = await track(steps[0], api.loadTaxonomyFileForEdit(first.key));
       const firstFile = normalizeLoadedPovFile(firstRaw as PovTaxonomyFile, first.key) as PovTaxonomyFile;
-      applyFirstFileLoaded(set, get, first.key, firstFile);
+      applyFirstFileLoaded(set, get, first.key, firstFile); void confirmFilesInUse([first.key]); // t/3558
 
       const rest = camps.slice(1);
       const loaded = await Promise.all([
@@ -698,7 +699,7 @@ export const createTaxonomyDataSlice: StateCreator<TaxonomyStore, [], [], Taxono
         track(steps[camps.length + 1], api.loadPolicyRegistry()),
       ]);
       startDeferredLoads(set);
-      applyRemainingLoaded(set, get, rest.map((camp, i) => ({ key: camp.key, file: loaded[i] as PovTaxonomyFile })), loaded[rest.length], loaded[rest.length + 1]);
+      applyRemainingLoaded(set, get, rest.map((camp, i) => ({ key: camp.key, file: loaded[i] as PovTaxonomyFile })), loaded[rest.length], loaded[rest.length + 1]); void confirmFilesInUse([...rest.map(c => c.key), 'situations']); void reloadEdges(get, set); // t/3558
     } catch (err) {
       getGlobalRecorder()?.record({ type: 'system.error', component: 'taxonomy-store', level: 'error', message: 'Failed to load taxonomy data', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
       const msg = mapErrorToUserMessage(err);
@@ -767,7 +768,7 @@ export const createTaxonomyDataSlice: StateCreator<TaxonomyStore, [], [], Taxono
       await persistSave(set, get, state, dirtyKeys, orphanedTagNodeIds, saveStart);
     } catch (err) {
       getGlobalRecorder()?.record(saveFailureRecord(err, saveStart));
-      set({ saveError: saveErrorText(err) });
+      set({ saveError: saveErrorText(err) }); noteSaveFailure(err, saveErrorText(err));
     }
   },
 
@@ -1256,7 +1257,7 @@ export const createTaxonomyDataSlice: StateCreator<TaxonomyStore, [], [], Taxono
     set({ edgesLoading: true });
     try {
       const raw = await api.loadEdges();
-      set({ edgesFile: raw as EdgesFile | null, edgesLoading: false });
+      set({ edgesFile: raw as EdgesFile | null, edgesLoading: false }); rememberEdges(raw as EdgesFile | null);
     } catch (err) {
       getGlobalRecorder()?.record({ type: 'system.error', component: 'taxonomy-store', level: 'error', message: 'Failed to load edges file', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
       set({ edgesLoading: false });
@@ -1366,7 +1367,7 @@ function startDeferredLoads(set: SliceSet): void {
   // API reads (5s). Let critical taxonomy data render first; the server-side
   // cache warm will likely complete before this fires.
   setTimeout(() => {
-    void api.loadConflictFiles().then((c) => set({ conflicts: c as ConflictFile[] })).catch((err) => { getGlobalRecorder()?.record({ type: 'system.error', component: 'taxonomy-store', level: 'warn', message: 'Failed to load conflict files (deferred)', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } }); });
+    void api.loadConflictFiles().then((c) => { rememberConflicts(c as ConflictFile[]); set({ conflicts: c as ConflictFile[] }); }).catch((err) => { getGlobalRecorder()?.record({ type: 'system.error', component: 'taxonomy-store', level: 'warn', message: 'Failed to load conflict files (deferred)', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } }); });
   }, 3000);
   void api.loadConflictClusters().then((d) => {
     const clusters = d && typeof d === 'object' && Array.isArray((d as { clusters: unknown }).clusters)

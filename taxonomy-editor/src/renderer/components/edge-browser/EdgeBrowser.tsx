@@ -12,6 +12,7 @@ import { usePovMeta } from './usePovMeta';
 import { api } from '@bridge';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import type { Edge, EdgeType, EdgeStatus, EdgesFile } from '../../types/taxonomy';
+import { rememberEdges } from '../../hooks/useTaxonomyStore/slices/diskReload';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { SearchWithHistory } from '../shared/SearchWithHistory';
 import { useEdgeRationale } from './EdgeDetailPanel';
@@ -421,7 +422,7 @@ export function EdgeBrowser() {
   const reloadEdges = useCallback(async () => {
     try {
       const raw = await api.loadEdges();
-      useTaxonomyStore.setState({ edgesFile: raw as EdgesFile | null });
+      useTaxonomyStore.setState({ edgesFile: raw as EdgesFile | null }); rememberEdges(raw as EdgesFile | null); // t/3558
     } catch (err) {
       getGlobalRecorder()?.record({
         type: 'system.error',

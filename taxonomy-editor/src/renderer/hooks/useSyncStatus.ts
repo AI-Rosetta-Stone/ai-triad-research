@@ -34,7 +34,8 @@ const DISABLED: SyncStatus = {
   rebase_in_progress: false,
 };
 
-export function useSyncStatus(): { status: SyncStatus; refresh: () => Promise<void> } {
+/** `active` false (the desktop app, which has no server to sync with) never asks. */
+export function useSyncStatus(active = true): { status: SyncStatus; refresh: () => Promise<void> } {
   const [status, setStatus] = useState<SyncStatus>(DISABLED);
   const mountedRef = useRef(true);
 
@@ -45,6 +46,7 @@ export function useSyncStatus(): { status: SyncStatus; refresh: () => Promise<vo
 
   useEffect(() => {
     mountedRef.current = true;
+    if (!active) return undefined;
     let stopPolling: (() => void) | null = null;
 
     void (async () => {
@@ -59,7 +61,7 @@ export function useSyncStatus(): { status: SyncStatus; refresh: () => Promise<vo
       mountedRef.current = false;
       stopPolling?.();
     };
-  }, [refresh]);
+  }, [refresh, active]);
 
   return { status, refresh };
 }
