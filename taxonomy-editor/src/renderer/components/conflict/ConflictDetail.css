@@ -1219,4 +1219,4 @@
 .qbaf-delta-up { color: #16a34a; }
 .qbaf-delta-down { color: #dc2626; }
 /* t/3539: the quoted document's button and note, the source card's */
-.cd-evidence-doc-action { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; font-size: var(--text-xs); }
+.cd-evidence-doc-action { min-height: 1px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; font-size: var(--text-xs); }

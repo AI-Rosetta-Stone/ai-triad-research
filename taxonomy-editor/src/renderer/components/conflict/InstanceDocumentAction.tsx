@@ -1,39 +1,29 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-// t/3539 (D-291): the document a conflict instance quotes, looked up by its id in the source index.
+// t/3539 (D-291): the document a conflict instance quotes, read from its public source card. Not the source index (`discoverSources`): the site answers a guest
+// with an empty one, so every instance would say no link is stored.
 
-import { useEffect, useState } from 'react';
-import { api } from '@bridge';
-import { getGlobalRecorder } from '@lib/flight-recorder/index';
-import { DocumentAction, type QuotedDocument } from '../analysis/DocumentAction';
+import { useRef } from 'react';
+import { SourceOneLiner, useSeen, useSourceCard } from '../debate-workspace/SourceCardDetails';
+import { DocumentAction } from '../analysis/DocumentAction';
 
-export type SourceIndex = Map<string, QuotedDocument> | 'failed' | null;
+/** An instance that came from a debate (`debate:<id>`) or a placeholder (`_seed`) quotes no document. */
+const NOT_A_DOCUMENT = /^(debate:|_)/;
 
-/** The source index, read once when there is something to look up; null while it loads. */
-export function useSourceIndex(wanted: boolean): SourceIndex {
-  const [index, setIndex] = useState<SourceIndex>(null);
-  useEffect(() => {
-    if (!wanted) return;
-    let cancelled = false;
-    api.discoverSources()
-      .then(list => { if (!cancelled) setIndex(new Map((list as QuotedDocument[]).map(s => [s.id, s]))); })
-      .catch(err => {
-        getGlobalRecorder()?.record({
-          type: 'system.error', component: 'conflict-detail', level: 'warn', message: 'Source index unavailable; instances show no document link',
-          error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
-        });
-        console.warn('WARN source index unavailable; conflict instances show no document link', err);
-        if (!cancelled) setIndex('failed');
-      });
-    return () => { cancelled = true; };
-  }, [wanted]);
-  return index;
+function CardAction({ docId }: { docId: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const { state, retry } = useSourceCard(docId, useSeen(ref)); // only once on screen: a conflict has many instances and the route is rate limited
+  return (
+    <div className="cd-evidence-doc-action" ref={ref}>
+      {state.status === 'ready'
+        ? <DocumentAction source={{ id: docId, title: state.card?.title, url: state.card?.url, authors: state.card?.authors }} />
+        : <SourceOneLiner state={state} retry={retry} />}
+    </div>
+  );
 }
 
-export function InstanceDocumentAction({ docId, index }: { docId: string; index: SourceIndex }) {
-  if (!docId || index === null) return null;
-  // A failed read is not "no link is stored".
-  if (index === 'failed') return <div className="fsc-error" role="status">The document's link could not be loaded.</div>;
-  return <div className="cd-evidence-doc-action"><DocumentAction source={index.get(docId) ?? { id: docId }} /></div>;
+export function InstanceDocumentAction({ docId }: { docId: string }) {
+  if (!docId || NOT_A_DOCUMENT.test(docId)) return null;
+  return <CardAction key={docId} docId={docId} />;
 }
