@@ -188,12 +188,41 @@
 }
 
 
-/* t/3558: after a refused save, the reload button and what the reload found. The item names can be long: they wrap. */
+/* t/3558: the desktop bar wraps, so a refused save and what the reload found are read in full in a narrow window.
+   The website's bar is unchanged. */
+.save-bar-desktop {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.save-bar-desktop .save-bar-error-wrap {
+  flex: 1 1 240px;
+}
+.save-bar-desktop .save-bar-error {
+  white-space: normal;
+  overflow: visible;
+}
+.save-bar-desktop .save-bar-right {
+  margin-left: auto;
+}
+
 .save-bar-disk-reload {
-  display: inline-flex;
+  display: flex;
+  flex: 1 1 260px;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: center;
   gap: 8px;
   min-width: 0;
-  margin: 0 8px;
+}
+.save-bar-disk-reload .save-bar-resync-note,
+.save-bar-disk-reload .save-bar-resync-error {
+  flex: 1 1 200px;
+  min-width: 0;
+  white-space: normal;
+  text-align: center;
+  max-height: 7em; /* a long list of names scrolls; the bar never takes the page */
+  overflow-y: auto;
+}
+.save-bar-disk-reload .save-bar-disk-warning {
+  color: var(--text-primary);
 }

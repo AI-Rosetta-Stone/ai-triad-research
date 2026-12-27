@@ -49,7 +49,7 @@ describe('DiskReloadControls (t/3558)', () => {
     reload.mockResolvedValue({ ok: true, names: ['Idea A', 'Idea B'] });
     render(<DiskReloadControls />);
     await press();
-    expect(screen.getByRole('status').textContent).toBe('Reloaded. These also changed on disk: Idea A, Idea B. Saving replaces those changes with yours.');
+    expect(screen.getByRole('status').textContent).toBe('⚠ Reloaded. These also changed on disk: Idea A, Idea B. Saving replaces those changes with yours.');
     act(() => taxonomy.current!.setState({ dirty: new Set() }));
     expect(screen.queryByRole('status')).toBeNull();
   });

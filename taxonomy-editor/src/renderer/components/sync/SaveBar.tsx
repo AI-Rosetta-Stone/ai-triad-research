@@ -11,6 +11,7 @@ import { useOnlineStatus } from '../../hooks/useOnlineStatus';
 import { useFlag } from '../../hooks/useFeatureFlags';
 import { isElectronMode } from '@bridge';
 import { DiskReloadControls } from './DiskReloadControls';
+import { useDiskReloadStore } from '../../hooks/useTaxonomyStore/slices/diskReload';
 import { usePreferencesStore } from '../../store/preferencesStore';
 import { TheoryLink } from '../shared';
 import { UnsyncedChangesDrawer } from './UnsyncedChangesDrawer';
@@ -141,7 +142,7 @@ export function SaveBar() {
   }
 
   return (
-    <div className="save-bar">
+    <div className={desktop ? 'save-bar save-bar-desktop' : 'save-bar'}>
       {!isOnline && <span className="save-bar-offline">Offline</span>}
       <span className={`save-bar-status ${isDirty ? 'dirty' : ''}`}>
         {isDirty
@@ -184,35 +185,63 @@ export function SaveBar() {
           docPath="docs/architecture-overview.md"
           text="Architecture overview (technical)"
         />}
-        <button
-          className="btn btn-primary"
-          onClick={save}
-          disabled={!isDirty}
-        >
-          Save
-        </button>
+        <SaveButton isDirty={isDirty} saveError={saveError} save={save} />
       </div>
-      {!desktop && <>
-        <TaxonomyUpdateToast />
-        <TaxonomyDiffPanel
-          open={diffPanelOpen}
-          onClose={() => setDiffPanelOpen(false)}
-          status={syncStatus}
-          onManageChanges={() => setSyncDrawerOpen(true)}
-          onSubmitted={() => { void refreshSync(); }}
-        />
-        <UnsyncedChangesDrawer
-          open={syncDrawerOpen}
-          onClose={() => setSyncDrawerOpen(false)}
-          status={syncStatus}
-          onChanged={() => { void refreshSync(); }}
-        />
-        <SyncDiagnosticsDialog
-          open={syncDiagOpen}
-          onClose={() => setSyncDiagOpen(false)}
-        />
-      </>}
+      <WebsiteSyncPanels
+        desktop={desktop}
+        status={syncStatus}
+        refresh={() => { void refreshSync(); }}
+        diffOpen={diffPanelOpen}
+        setDiffOpen={setDiffPanelOpen}
+        drawerOpen={syncDrawerOpen}
+        setDrawerOpen={setSyncDrawerOpen}
+        diagOpen={syncDiagOpen}
+        setDiagOpen={setSyncDiagOpen}
+      />
     </div>
+  );
+}
+
+/** t/3558 (Design): while the reload is offered it is the one primary button; Save stays enabled but would be refused again. */
+function SaveButton({ isDirty, saveError, save }: { isDirty: boolean; saveError: string | null; save: () => void }) {
+  const refusedText = useDiskReloadStore((st) => st.refusedText);
+  const reloadOffered = !!saveError && saveError === refusedText;
+  return (
+    <button className={reloadOffered ? 'btn' : 'btn btn-primary'} onClick={save} disabled={!isDirty}>
+      Save
+    </button>
+  );
+}
+
+/** The website's sync toast, panels and dialogs. The desktop has no server to sync with (t/3558). */
+function WebsiteSyncPanels({ desktop, status, refresh, diffOpen, setDiffOpen, drawerOpen, setDrawerOpen, diagOpen, setDiagOpen }: {
+  desktop: boolean; status: SyncStatus; refresh: () => void;
+  diffOpen: boolean; setDiffOpen: (open: boolean) => void;
+  drawerOpen: boolean; setDrawerOpen: (open: boolean) => void;
+  diagOpen: boolean; setDiagOpen: (open: boolean) => void;
+}) {
+  if (desktop) return null;
+  return (
+    <>
+      <TaxonomyUpdateToast />
+      <TaxonomyDiffPanel
+        open={diffOpen}
+        onClose={() => setDiffOpen(false)}
+        status={status}
+        onManageChanges={() => setDrawerOpen(true)}
+        onSubmitted={refresh}
+      />
+      <UnsyncedChangesDrawer
+        open={drawerOpen}
+        onClose={() => setDrawerOpen(false)}
+        status={status}
+        onChanged={refresh}
+      />
+      <SyncDiagnosticsDialog
+        open={diagOpen}
+        onClose={() => setDiagOpen(false)}
+      />
+    </>
   );
 }
 

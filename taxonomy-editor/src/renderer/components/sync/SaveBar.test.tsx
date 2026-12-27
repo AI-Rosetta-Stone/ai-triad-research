@@ -81,6 +81,7 @@ vi.mock('../../utils/syncApi', async () => {
 });
 
 const { SaveBar } = await import('./SaveBar');
+const { useDiskReloadStore } = await import('../../hooks/useTaxonomyStore/slices/diskReload');
 
 describe('SaveBar admin gate', () => {
   it('renders nothing for non-admin users', () => {
@@ -111,6 +112,16 @@ describe('SaveBar on the desktop, on the website as admin, and as a visitor (t/3
     expect(container.querySelectorAll('.save-bar-sync-diag')).toHaveLength(0);
     expect(mockDrawer).not.toHaveBeenCalled();
     expect(mockSyncActive).toHaveBeenCalledWith(false);
+  });
+
+  it('desktop: after a refused save, Reload is the only primary button and Save stays enabled', () => {
+    mockDesktop = true; mockSaveError = 'Not saved: x changed on disk';
+    useDiskReloadStore.setState({ refusedText: mockSaveError, notice: null });
+    renderWithTopic(<SaveBar />);
+    expect(screen.getByRole('button', { name: 'Reload and keep my edits' })).toHaveClass('btn-primary');
+    expect(screen.getByRole('button', { name: 'Save' })).not.toHaveClass('btn-primary');
+    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+    useDiskReloadStore.setState({ refusedText: null });
   });
 
   it('desktop: a save error shows', () => {

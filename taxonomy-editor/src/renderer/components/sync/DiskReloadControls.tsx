@@ -9,9 +9,15 @@ import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import { useDiskReloadStore, type DiskNotice } from '../../hooks/useTaxonomyStore/slices/diskReload';
 
 function noticeText({ error, names }: DiskNotice): string {
-  const changed = names.length > 0 ? `These also changed on disk: ${names.join(', ')}. Saving replaces those changes with yours.` : '';
+  const changed = names.length > 0 ? `⚠ These also changed on disk: ${names.join(', ')}. Saving replaces those changes with yours.` : '';
   if (error) return `Couldn't reload the files. Your edits are still here. ${error}${changed ? ` ${changed}` : ''}`;
-  return changed ? `Reloaded. ${changed}` : 'Reloaded. Your edits are kept but not saved yet. Press Save.';
+  return changed ? `⚠ Reloaded. ${changed.slice(2)}` : 'Reloaded. Your edits are kept but not saved yet. Press Save.';
+}
+
+/** Saving would replace someone else's change: that warning reads in the main text colour, not as a quiet note. */
+function noticeClass({ error, names }: DiskNotice): string {
+  if (error !== null) return 'save-bar-resync-error';
+  return names.length > 0 ? 'save-bar-resync-note save-bar-disk-warning' : 'save-bar-resync-note';
 }
 
 export function DiskReloadControls() {
@@ -47,7 +53,7 @@ export function DiskReloadControls() {
           Reload and keep my edits
         </button>
       )}
-      {notice && <span role="status" className={notice.error === null ? 'save-bar-resync-note' : 'save-bar-resync-error'}>{noticeText(notice)}</span>}
+      {notice && <span role="status" className={noticeClass(notice)}>{noticeText(notice)}</span>}
     </span>
   );
 }
