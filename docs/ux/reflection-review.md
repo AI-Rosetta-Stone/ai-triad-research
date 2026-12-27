@@ -32,6 +32,7 @@ Heading `Pick the changes`, then `Nothing changes unless you tick it.` and a cou
 | Removed entry | `− Remove “<entry>”` | removal style |
 | Reworded entry | `~ Change “<old>” to “<new>”` | one checkbox for the pair |
 | Unsure match (`may_be_same_as`) | a `Remove` row and an `Add` row, next to each other | `These two may be the same point. Ticking only “Add” keeps both.` |
+| Whole list (`list_replaced`) | `Replace the Encompasses list` (or `Excludes`) | Now and Proposed side by side, `− Drops: <words>` when given, and `These entries can't be told apart safely, so the list changes as a whole.` |
 
 Order: title, first sentence, then an `Encompasses` group and an `Excludes` group. A group with no change is not shown.
 
