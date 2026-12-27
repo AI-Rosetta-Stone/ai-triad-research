@@ -2,9 +2,10 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { screen } from '@testing-library/react';
+import { screen, act, waitFor } from '@testing-library/react';
 import { renderWithTopic as render } from '../../../../topic/testing';
 import { EvidenceTab } from './EvidenceTab';
+import { resetSourceCardCache } from '../../../debate-workspace/SourceCardDetails';
 import type { EvidenceTabProps } from './EvidenceTab';
 
 // ---------------------------------------------------------------------------
@@ -25,8 +26,10 @@ vi.mock('@lib/debate/types', async (importOriginal) => {
 vi.mock('@lib/debate/soul-docs/accelerationist.soul.json', () => ({ default: { label: 'Accelerationist' } }));
 vi.mock('@lib/debate/soul-docs/safetyist.soul.json',       () => ({ default: { label: 'Safetyist' } }));
 vi.mock('@lib/debate/soul-docs/skeptic.soul.json',         () => ({ default: { label: 'Skeptic' } }));
+const getSourceCard = vi.hoisted(() => vi.fn());
 vi.mock('@bridge', () => ({
   api: {
+    getSourceCard,
     clipboardWriteText: vi.fn().mockResolvedValue(undefined),
     openExternal: vi.fn().mockResolvedValue(undefined),
   },
@@ -267,21 +270,51 @@ describe('EvidenceTab — a quoted document carries its stored link (t/3538)', (
   });
   // The pipeline table has its own link for the same document; look at the key point's.
   const keyPointLink = () => screen.queryByTitle('Open source: doc-1');
+  const card = (url: string | null) => ({ available: true, id: 'doc-1', title: 'Doc one', authors: [], date_published: null, url, source_type: null, one_liner: null });
+  const NONE = 'No source link stored';
 
-  it('links to the stored address', () => {
+  beforeEach(() => {
+    resetSourceCardCache();
+    getSourceCard.mockReset().mockResolvedValue({ available: false });
+  });
+
+  it('links the address recorded with the turn, without asking the source card', () => {
     render(<EvidenceTab {...props('https://example.org/paper')} />);
     expect(keyPointLink()).toHaveAttribute('href', 'https://example.org/paper');
-    expect(screen.queryByText('No source link stored')).not.toBeInTheDocument();
+    expect(getSourceCard).not.toHaveBeenCalled();
+    expect(screen.queryByText(NONE)).not.toBeInTheDocument();
   });
 
   it.each([
     ['no pipeline entry', undefined],
     ['no stored address', null],
     ['only a search page', 'https://scholar.google.com/scholar?q=doc'],
-    ['a non-web address', 'javascript:alert(1)'],
-  ])('says none is stored for %s', (_why, url) => {
+  ])("links the source card's address when the turn has %s", async (_why, url) => {
+    getSourceCard.mockResolvedValue(card('https://example.org/from-card'));
     render(<EvidenceTab {...props(url)} />);
-    expect(screen.getByText('No source link stored')).toBeInTheDocument();
+    expect(await screen.findByTitle('Open source: doc-1')).toHaveAttribute('href', 'https://example.org/from-card');
+    expect(screen.queryByText(NONE)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['there is no card', { available: false }],
+    ['the card has no address', card(null)],
+    ['the card has a non-web address', card('javascript:alert(1)')],
+  ])('says none is stored when %s', async (_why, answer) => {
+    getSourceCard.mockResolvedValue(answer);
+    render(<EvidenceTab {...props(undefined)} />);
+    expect(screen.queryByText(NONE)).not.toBeInTheDocument(); // not before the card has answered
+    expect(await screen.findByText(NONE)).toBeInTheDocument();
     expect(keyPointLink()).not.toBeInTheDocument();
+  });
+
+  it('says nothing about a link when the card cannot be read', async () => {
+    getSourceCard.mockRejectedValue(new Error('offline'));
+    render(<EvidenceTab {...props(undefined)} />);
+    await waitFor(() => expect(getSourceCard).toHaveBeenCalledWith('doc-1'));
+    await act(async () => { await Promise.resolve(); });
+    expect(screen.queryByText(NONE)).not.toBeInTheDocument();
+    expect(keyPointLink()).not.toBeInTheDocument();
+    expect(screen.getAllByText('doc-1').length).toBeGreaterThan(0);
   });
 });
