@@ -346,6 +346,8 @@ try {
     @($a.Out) | ForEach-Object { Log "alerts: $_" }
     if ($a.TimedOut -or $a.Code -ne 0) { Log "ERROR: shared-folder-alerts.ps1 failed (exit $($a.Code)); the lines above say why, and the next run tries again"; exit 1 }
     if (-not $r) { exit 1 }
+    # t/3537: the watchdog (data-compliance-notify-watchdog.ps1) alerts when this stops being renewed. Only a run that checked everything writes it.
+    [IO.File]::WriteAllText((Join-Path (Split-Path $log) 'shared-checkout-drift-last-success.json'), (@{ at = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ') } | ConvertTo-Json -Compress))
     exit 0
 } catch {
     Log "ERROR: $($_.Exception.Message)"

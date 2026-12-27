@@ -57,10 +57,14 @@ Describe 'shared-checkout-drift.ps1 (t/1383)' {
         $r2.Exit | Should -Be 0 -Because $r2.Out
         ([regex]::Matches($r2.Log, 'verdict=ok new=')).Count | Should -Be 2
         $r2.Log | Should -Match 'alerts: got live=True verdict=ok' -Because 't/3531: the alert script runs from the worktree, live, with the drift reading'
+        $stamp = Join-Path $script:T.Base 'shared-checkout-drift-last-success.json'
+        (Get-Content -Raw $stamp | ConvertFrom-Json).at | Should -Not -BeNullOrEmpty -Because 't/3537: the watchdog reads it'
+        Remove-Item -LiteralPath $stamp
         Set-Content -LiteralPath (Join-Path $script:T.Base 'alerts.fail') -Value 'x'
         $r3 = Invoke-Drift $script:T 'budget-report'
         $r3.Exit | Should -Be 1 -Because $r3.Out
         $r3.Log | Should -Match 'ERROR: shared-folder-alerts.ps1 failed \(exit 1\)'
+        Test-Path -LiteralPath $stamp | Should -BeFalse -Because 'a failed run renews nothing'
         Test-Path (Join-Path $script:T.Repo '.worktrees/budget-report/.git') | Should -BeTrue
         # the shared repo's own HEAD was never moved: a worktree add and the worktree's checkout do not touch the main reflog
         & $script:Reflog $script:T | Should -Be $before
