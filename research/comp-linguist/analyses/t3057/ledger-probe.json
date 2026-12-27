@@ -1,0 +1,38 @@
+{
+  "budget": 1.5,
+  "max_debates": 2,
+  "debates": [
+    {
+      "plan": "t3057-probe",
+      "slug": "t3057p01",
+      "usd": 0.5048,
+      "calls": 185,
+      "in": 1038438,
+      "out": 77972,
+      "secs": 655,
+      "rc": 0,
+      "at": "2026-12-26T19:00:35+00:00",
+      "build": {
+        "app_version": "0.13.6",
+        "generated_with_prompt_version": "cli-l2"
+      },
+      "status": "ok"
+    },
+    {
+      "plan": "t3057-probe",
+      "slug": "t3057p02",
+      "usd": 0.5337,
+      "calls": 197,
+      "in": 1073776,
+      "out": 85385,
+      "secs": 636,
+      "rc": 0,
+      "at": "2026-12-26T19:11:24+00:00",
+      "build": {
+        "app_version": "0.13.6",
+        "generated_with_prompt_version": "cli-l2"
+      },
+      "status": "ok"
+    }
+  ]
+}
