@@ -46,6 +46,7 @@ Files the Computational Linguist holds **mandatory review authority** over. Chan
 | `lib/debate/repairHintScoring.ts` | Repair hint relevance scoring | Mandatory |
 | `lib/debate/operationalClosure.ts` | Operational-closure metric (self- vs opponent-targeted AN edges; t/1537) | Mandatory |
 | `lib/debate/debateTested.ts` | Debate-Tested tier/verdict/sort-key computation (t/1523/t/1545) | Mandatory |
+| `lib/debate/testingFigures.ts` | Per-idea testing figures: use/challenge counts and standing points (t/3551) | Mandatory |
 | `lib/debate/affectSignals.ts` | Affect lexicons, saturation rates, phase baselines (register §1, §5) | Mandatory |
 | `lib/debate/moderator.ts` | Moderator persona priors and `DECAY_RATE`, topic-keyed (register §25, t/2754) | Mandatory |
 | `lib/debate/clarityMetrics.ts` | Clarity metrics (sentence length, lexical diversity, jargon density) | Mandatory |

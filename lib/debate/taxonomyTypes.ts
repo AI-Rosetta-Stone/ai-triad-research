@@ -9,6 +9,7 @@ import type { PovKey } from './types.js';
 // so keeping this `import type` prevents a runtime cycle (t/3157). Link-ref shapes are homed in
 // lib/entities (the entity contract) and reused by both BDI nodes and claim containers (t/3124).
 import type { EntityLinkRef, ConceptLinkRef } from '../entities/types.js';
+import type { ReflectionChangeKind, ReflectionStrength } from './reflectionChange.js';
 export type Pov = PovKey;
 export type Category = 'Desires' | 'Beliefs' | 'Intentions';
 
@@ -67,6 +68,8 @@ export interface GraphAttributes {
    *  Do NOT remove while that flow exists. */
   _phrase_regen_pending?: boolean;
   debate_tested?: DebateTestedRecord;
+  testing_figures?: TestingFigures;
+  unapplied_suggestions?: UnappliedSuggestion[];
   /** Data-integrity provenance signal (t/3264). Absent = 'curated'. Used by formatTaxonomyContext
    *  to route ai-retrieved/unverified nodes to the RETRIEVED CONTEXT block instead of the
    *  debater's grounding block, preventing false-claim laundering via structural authority. */
@@ -128,6 +131,37 @@ export interface DebateTestedRecord {
   last_tested: string;
   description_hash: string;
   record: DebateTestedEntry[];
+}
+
+/** t/3551: each record entry is in exactly one of the three. */
+export interface TestingCounts {
+  used_unchallenged: number;
+  challenged: number;
+  weakened: number;
+}
+
+/** t/3551: derived from `debate_tested.record` and `description_history` by testingFigures.ts. */
+export interface TestingFigures {
+  formula_version: number;
+  computed_at: string;
+  entries_counted: number;
+  description_hash: string;
+  current_wording: TestingCounts & { since: string | null };
+  whole_life: TestingCounts;
+  /** Days of reflection rewrites, oldest first. A reader counts the recent ones. */
+  reflection_rewrite_dates: string[];
+  standing_points: number;
+}
+
+/** t/3551: a reflection edit that was not applied, kept so it can be added up later. */
+export interface UnappliedSuggestion {
+  date: string;
+  debate_id: string;
+  change_kind: ReflectionChangeKind;
+  strength: ReflectionStrength | null;
+  reason: string;
+  proposed_label?: string;
+  proposed_description: string;
 }
 
 export type ParentRelationship = 'is_a' | 'part_of' | 'specializes';

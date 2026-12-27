@@ -28,6 +28,7 @@ import {
   setDescriptionHasher,
   categoryToBdiImpact,
 } from './debateTested.js';
+import { refreshTestingFigures } from './testingFigures.js';
 import { computeDescriptionHash } from './debateTestedHash.js';
 import { resolveDataRoot } from './taxonomyLoader.js';
 import { atomicWriteSync } from './persistence.js';
@@ -168,6 +169,12 @@ function extractPovTaxonomyRefs(anNodes: ReadonlyArray<ArgumentNetworkNode>, isC
   return [...refs];
 }
 
+/** t/3551: the ideas just harvested get their testing figures again, before they are written. */
+function refreshFigures(nodes: ReadonlyMap<string, PovNode>, ids: readonly string[]): void {
+  const now = new Date();
+  for (const id of ids) refreshTestingFigures(nodes.get(id)!, now);
+}
+
 // ── Public API ────────────────────────────────────────────────────────────
 
 /** Whether an id names an idea of one of the topic's camps, by the camps' own id prefixes (t/3326). */
@@ -291,6 +298,8 @@ export function harvestDebateTestedForSession(
       nodesUpdated.push(nodeId);
       entriesCreated++;
     }
+
+    refreshFigures(nodeMap, nodesUpdated);
 
     if (entriesCreated > 0) {
       const dirtyFiles = new Set(

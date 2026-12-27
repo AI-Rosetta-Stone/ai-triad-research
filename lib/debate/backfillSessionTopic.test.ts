@@ -44,6 +44,15 @@ describe('runBackfill and a saved debate of another topic', () => {
     fs.writeFileSync(path.join(root, 'debates', 'debate-old.json'), debate('old'));
     expect((await runBackfill(root, true, BUILTIN_AI_CONTEXT)).sessionsSkipped).toBe(0);
     expect(fs.readFileSync(taxFile(), 'utf-8')).toContain('debate_tested');
+    expect(fs.readFileSync(taxFile(), 'utf-8')).toContain('testing_figures');   // t/3551
+  });
+  it('t/3551: a figures-only run writes the figures and adds no debate to any record', async () => {
+    fs.writeFileSync(path.join(root, 'debates', 'debate-old.json'), debate('old'));
+    const stats = await runBackfill(root, true, BUILTIN_AI_CONTEXT, true);
+    const written = JSON.parse(fs.readFileSync(taxFile(), 'utf-8')).nodes[0].graph_attributes;
+    expect(stats.entriesCreated).toBe(0);
+    expect(written.debate_tested).toBeUndefined();
+    expect(written.testing_figures).toMatchObject({ entries_counted: 0, standing_points: 0 });
   });
 });
 
