@@ -114,11 +114,15 @@ const fileList = (files: string[]): string => {
   return `${files.slice(0, SHOWN_FILES).join(', ')}${more > 0 ? ` and ${more} more` : ''}`;
 };
 
-/** The words shown to the person, or null when nothing blocks the update. Design approves them (t/3595). */
+/** The words shown to the person (Design, t/3595), or null when nothing blocks the update. */
 export function blockedMessage({ clashes, inTheWay }: Pick<UpdateBlockers, 'clashes' | 'inTheWay'>): string | null {
   if (clashes.length === 0 && inTheWay.length === 0) return null;
-  const why: string[] = [];
-  if (clashes.length > 0) why.push(`Your changes on this computer can't be combined with it in: ${fileList(clashes)}.`);
-  if (inTheWay.length > 0) why.push(`It would overwrite files that are only on this computer: ${fileList(inTheWay)}.`);
-  return `The update was not applied, and nothing in your data folder was changed. ${why.join(' ')}`;
+  const words = ['Nothing in your data folder was changed.'];
+  if (clashes.length > 0) {
+    words.push(`Your changes on this computer can't be combined with the update in these files: ${fileList(clashes)}.`);
+    if (inTheWay.length > 0) words.push(`It would also overwrite files that exist only on this computer: ${fileList(inTheWay)}.`);
+  } else {
+    words.push(`The update would overwrite files that exist only on this computer: ${fileList(inTheWay)}. Move them somewhere else, then update again.`);
+  }
+  return words.join(' ');
 }

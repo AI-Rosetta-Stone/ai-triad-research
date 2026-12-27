@@ -48,6 +48,7 @@ vi.mock('../dataUpdatePrecheck.js', async (actual) => {
 });
 
 import { pullDataUpdates } from '../dataUpdateChecker.js';
+import { blockedMessage } from '../dataUpdatePrecheck.js';
 
 // Git hooks export GIT_DIR and friends; inherited, they would point these calls at the repo running the hook.
 const savedGitEnv: Record<string, string> = {};
@@ -152,7 +153,7 @@ describe('check first (t/3595)', () => {
     publish({ [CAMP]: camp({ ...BASE_IDEAS, 'acc-1': 'theirs' }) });
     const result = await update();
     expect(result).toEqual(refused(CAMP));
-    expect(result.message).toContain('nothing in your data folder was changed');
+    expect(result.message).toContain('Nothing in your data folder was changed');
   });
 
   it('changes nothing when a local commit clashes', async () => {
@@ -183,6 +184,24 @@ describe('check first (t/3595)', () => {
     expect(result.success).toBe(false);
     expect(result.message).toContain('stash@{0}');
     expect(git(hoisted.dataRoot, 'stash', 'list')).toContain('autostash');
+  });
+});
+
+describe('the refusal words (Design, t/3595)', () => {
+  const lead = 'Nothing in your data folder was changed.';
+  const many = Array.from({ length: 12 }, (_, i) => `f${i}.json`);
+
+  it('words a clash, a file in the way, and both', () => {
+    expect(blockedMessage({ clashes: ['a.json'], inTheWay: [] }))
+      .toBe(`${lead} Your changes on this computer can't be combined with the update in these files: a.json.`);
+    expect(blockedMessage({ clashes: [], inTheWay: ['b.json'] }))
+      .toBe(`${lead} The update would overwrite files that exist only on this computer: b.json. Move them somewhere else, then update again.`);
+    expect(blockedMessage({ clashes: ['a.json'], inTheWay: ['b.json'] }))
+      .toBe(`${lead} Your changes on this computer can't be combined with the update in these files: a.json. It would also overwrite files that exist only on this computer: b.json.`);
+  });
+
+  it('lists ten files and counts the rest', () => {
+    expect(blockedMessage({ clashes: many, inTheWay: [] })).toContain('f9.json and 2 more.');
   });
 });
 
