@@ -147,6 +147,13 @@ function restoreUnchangedStamps(node: NodeWithMeta, old: NodeWithMeta | undefine
   return restored;
 }
 
+/** The figures are derived, so failing to work with them never fails the save. */
+function warnTestingFigures(nodeId: string, what: string, err: unknown): void {
+  const message = `Testing figures ${what} for ${nodeId}: the item's record or text history is not in the expected shape`;
+  console.warn(message, (err as Error).name);
+  getGlobalRecorder()?.record({ type: 'system.error', component: 'edit-meta', level: 'warn', message, error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
+}
+
 /** t/3574: a changed Belief, Desire or Intention is saved with testing figures that match what is being saved. Other items are left as they are.
  *  The figures are derived, so a node they cannot be computed for is still saved, as it came, with a WARN. */
 function withCurrentTestingFigures(node: NodeWithMeta, now: Date): NodeWithMeta {
@@ -155,9 +162,7 @@ function withCurrentTestingFigures(node: NodeWithMeta, now: Date): NodeWithMeta 
     const copy = { ...node, graph_attributes: { ...(node.graph_attributes as object | undefined) } };
     return refreshTestingFigures(copy as unknown as PovNode, now) ? copy : node;
   } catch (err) {
-    const message = `Testing figures not refreshed for ${node.id}: the item's record or text history is not in the expected shape`;
-    console.warn(message, (err as Error).name);
-    getGlobalRecorder()?.record({ type: 'system.error', component: 'edit-meta', level: 'warn', message, error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
+    warnTestingFigures(node.id, 'not refreshed', err);
     return node;
   }
 }
@@ -169,7 +174,13 @@ function keepStoredTestingFigures(node: NodeWithMeta, old: NodeWithMeta | undefi
   const incoming = node.graph_attributes as PovNode['graph_attributes'];
   if (!stored || incoming?.testing_figures) return node;
   const restored = { ...node, graph_attributes: { ...incoming, testing_figures: stored } };
-  return testingFiguresAreStale(restored as unknown as PovNode) ? node : restored;
+  try {
+    return testingFiguresAreStale(restored as unknown as PovNode) ? node : restored;
+  } catch (err) {
+    // t/3577: they cannot be checked, so what is on disk stays.
+    warnTestingFigures(node.id, 'kept unchecked', err);
+    return restored;
+  }
 }
 
 function buildEditMeta(isNew: boolean, user: string, existing: NodeEditMeta | undefined, now: string): NodeEditMeta {
