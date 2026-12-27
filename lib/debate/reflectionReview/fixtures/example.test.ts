@@ -4,9 +4,9 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { compareScope, encompassesEntries, type EmbedTexts } from '../editWeighing.js';
+import { compareScope, encompassesEntries, type EmbedTexts } from '../../editWeighing.js';
 import { EXAMPLE_REVIEW_DECISIONS, EXAMPLE_REVIEW_RUN } from './example.js';
-import { canRedo, reviewTextHash, type ReviewedItem } from './types.js';
+import { canRedo, reviewTextHash, type ReviewedItem } from '../types.js';
 
 const onDisk = (name: string): unknown => JSON.parse(readFileSync(fileURLToPath(new URL(name, import.meta.url)), 'utf-8'));
 
@@ -40,6 +40,10 @@ describe('past-edit review example files', () => {
       const newest = item.steps.at(-1)!;
       expect(item.current_hash).toBe(reviewTextHash(newest.label, newest.description));
     }
+  });
+
+  it('give every finished idea a summary', () => {
+    for (const item of reviewed) expect(item.summary.trim()).not.toBe('');
   });
 
   it('agree with each other', () => {

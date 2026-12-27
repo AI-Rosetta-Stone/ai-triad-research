@@ -6,7 +6,7 @@
  * `example-run.json` and `example-run.decisions.json` are these two objects as written to disk; a test keeps them the same.
  */
 
-import { REFLECTION_REVIEW_FORMAT_VERSION, reviewTextHash, type ReviewDecisionsFile, type ReviewRunFile, type ReviewStep } from './types.js';
+import { REFLECTION_REVIEW_FORMAT_VERSION, reviewTextHash, type ReviewDecisionsFile, type ReviewRunFile, type ReviewStep } from '../types.js';
 
 const RUN_ID = 'example-run';
 
@@ -50,6 +50,7 @@ export const EXAMPLE_REVIEW_RUN: ReviewRunFile = {
       pov: 'safetyist',
       category: 'Desires',
       current_hash: reviewTextHash(NARROWED.label, NARROWED.description),
+      summary: 'This idea was a general call for testing before release, and one debate about school tutoring turned it into a rule about schools. The proposed text puts the general idea back and keeps the school point as a separate idea.',
       steps: [
         firstStep(GENERAL),
         {
@@ -79,6 +80,7 @@ export const EXAMPLE_REVIEW_RUN: ReviewRunFile = {
       pov: 'safetyist',
       category: 'Desires',
       current_hash: reviewTextHash(STEADY.label, STEADY.description),
+      summary: 'This idea has had one wording since it was first saved, so no edit has taken anything away. The current text is fine as it is.',
       steps: [firstStep(STEADY)],
       proposal: { kind: 'no_change' },
       answers: [],

@@ -7,7 +7,7 @@
  * - `<run id>.json`, the review file: only the command writes it.
  * - `<run id>.decisions.json`, the decisions file: only the app writes it, so a resumed run cannot overwrite a decision.
  *
- * Both sit in `<data root>/taxonomy/proposals/reflection-review/`. An example of each, with made-up ideas, is beside this file.
+ * Both sit in `<data root>/taxonomy/proposals/reflection-review/`. An example of each, with made-up ideas, is in `fixtures/`.
  * Renderer-safe: no Node imports.
  */
 
@@ -96,6 +96,11 @@ interface ReviewItemBase {
 
 export interface ReviewedItem extends ReviewItemBase {
   status: 'done';
+  /**
+   * One to three plain sentences, read first: what happened to the idea and why the proposal helps, or for no change why the current
+   * text is fine. A reply without it is unreadable (t/3563#4).
+   */
+  summary: string;
   steps: ReviewStep[];
   proposal: ReviewProposal;
   answers: Array<{ problem: string; how_the_proposal_deals_with_it: string }>;
