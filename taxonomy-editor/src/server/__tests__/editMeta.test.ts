@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { nodeContentHash, diffNodes, stampNodeAuthorship, changedFields } from '../storage/editMeta';
+import { testingDescriptionHash } from '../../../../lib/debate/testingFigures';
 
 vi.mock('../security/userContext', () => ({
   getCurrentUserId: () => 'test-user@example.com',
@@ -405,6 +406,49 @@ describe('editMeta', () => {
       const [out] = stampNodeAuthorship([old], [incoming]);
       expect(out.pov_tags).toEqual(['critical', 'institutional']);
       expect(out._edit_history?.at(-1)?.fields_changed).toContain('pov_tags');
+    });
+  });
+
+  describe('stampNodeAuthorship — testing figures (t/3574)', () => {
+    type Attrs = { testing_figures?: { computed_at: string; current_wording: { since: string | null }; description_hash: string } };
+    const item = (description: string, extra?: Record<string, unknown>) => makeNode('saf-beliefs-001', 'Same', { category: 'Beliefs', description, ...extra });
+    const figuresOf = (node: unknown) => (node as { graph_attributes?: Attrs }).graph_attributes?.testing_figures;
+    const save = (old: unknown, next: unknown) => stampNodeAuthorship([old as never], [next as never])[0];
+    /** An item as the server last stored it: figures current for 'first wording'. */
+    const stored = () => save(item('an earlier one'), item('first wording'));
+
+    it.each(['Beliefs', 'Desires', 'Intentions'])('stores figures on an added %s item', (category) => {
+      const [out] = stampNodeAuthorship([], [item('new', { category })]);
+      expect(figuresOf(out)).toMatchObject({ computed_at: '2026-06-16T12:00:00.000Z', description_hash: testingDescriptionHash('new') });
+    });
+
+    it('recomputes them when the text changes, without touching the payload it was given', () => {
+      const old = stored();
+      const incoming = item('second wording', { graph_attributes: { ...(old.graph_attributes as object) } });
+      const out = save(old, incoming);
+      expect(figuresOf(out)?.description_hash).toBe(testingDescriptionHash('second wording'));
+      expect(figuresOf(incoming)?.description_hash).toBe(testingDescriptionHash('first wording'));
+    });
+
+    it('leaves a situation and an unchanged item without figures as they are', () => {
+      expect(figuresOf(save(item('a'), item('b', { category: undefined })))).toBeUndefined();
+      expect(figuresOf(save(item('a'), item('a')))).toBeUndefined();
+    });
+
+    it('keeps the stored figures when a client that does not have them saves the item unchanged', () => {
+      const old = stored();
+      const out = save(old, item('first wording'));
+      expect(figuresOf(out)).toEqual(figuresOf(old));
+    });
+
+    it('saves an item whose history is malformed, without figures, and records a WARN', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      const out = save(item('a'), item('b', { description_history: 'not a list' }));
+      expect(out.description).toBe('b');
+      expect(out._edit_meta).toBeDefined();
+      expect(figuresOf(out)).toBeUndefined();
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('saf-beliefs-001'), 'TypeError');
+      warn.mockRestore();
     });
   });
 });

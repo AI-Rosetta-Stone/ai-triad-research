@@ -99,10 +99,10 @@ Describe 'computeTierAndSortKey — cross-language consistency (t/1579 AC #10)' 
                 # at an explicit threshold of 2; the same input stays contested at the
                 # production default (5, owner decision q/30) and at an explicit 3.
                 $record = @(
-                    [PSCustomObject]@{ debate_id='d1'; date='2026-07-01'; pipeline_version='v'; verdict='held';
+                    [PSCustomObject]@{ debate_id='d1'; date='2026-07-01'; pipeline_version='v'; verdict='held'; basis='own_claims';
                         strongest_attack_encountered=[PSCustomObject]@{ claim_id='c1'; strength=0.7; scheme='rebut'; challenger_camp='a' };
                         claim_outcomes=[PSCustomObject]@{ thrived=2; survived=1; died=0 }; concession=$null }
-                    [PSCustomObject]@{ debate_id='d2'; date='2026-07-02'; pipeline_version='v'; verdict='held';
+                    [PSCustomObject]@{ debate_id='d2'; date='2026-07-02'; pipeline_version='v'; verdict='held'; basis='own_claims';
                         strongest_attack_encountered=[PSCustomObject]@{ claim_id='c2'; strength=0.7; scheme='rebut'; challenger_camp='b' };
                         claim_outcomes=[PSCustomObject]@{ thrived=2; survived=1; died=0 }; concession=$null }
                 )

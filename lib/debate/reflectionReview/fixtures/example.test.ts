@@ -10,9 +10,11 @@ import { canRedo, reviewTextHash, type ReviewedItem } from '../types.js';
 
 const onDisk = (name: string): unknown => JSON.parse(readFileSync(fileURLToPath(new URL(name, import.meta.url)), 'utf-8'));
 
+// Equal texts match, and so does the one made-up pair that is worded differently.
 const exactEmbed: EmbedTexts = async texts => {
-  const seen = [...new Set(texts)];
-  return texts.map(t => seen.map(s => (s === t ? 1 : 0)));
+  const keys = texts.map(t => (t === 'named school testers' ? 'named testers' : t));
+  const seen = [...new Set(keys)];
+  return keys.map(k => seen.map(s => (s === k ? 1 : 0)));
 };
 
 const reviewed = EXAMPLE_REVIEW_RUN.items.filter((i): i is ReviewedItem => i.status === 'done');
@@ -27,7 +29,7 @@ describe('past-edit review example files', () => {
     for (const item of reviewed) {
       for (let i = 1; i < item.steps.length; i++) {
         const measured = await compareScope(item.steps[i - 1].description, item.steps[i].description, exactEmbed);
-        expect(item.steps[i]).toMatchObject({ scope_checked: true, ...(measured.checked ? { direction: measured.direction, lost: measured.lost, added: measured.added, size: measured.size } : {}) });
+        expect(item.steps[i]).toMatchObject({ scope_checked: true, ...(measured.checked ? { direction: measured.direction, lost: measured.lost, added: measured.added, reworded: measured.reworded, size: measured.size } : {}) });
       }
     }
   });

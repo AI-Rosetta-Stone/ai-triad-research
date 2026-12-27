@@ -59,6 +59,8 @@ import type {
 export interface GenerateOptions extends SharedGenerateOptions {
   /** Called with the provider's token counts of a successful `generateText` call (t/3176: a setup step records what it spent). */
   onUsage?: (usage: { inputTokens: number; outputTokens: number; model: string }) => void;
+  /** Only the named model may answer: `generateText` does not try the registry's fallback chain (t/3563). */
+  noFallback?: boolean;
   // Re-declare commonly used fields for resilience against resolution failures
   temperature?: number;
   maxTokens?: number;
@@ -326,6 +328,10 @@ export function createCLIAdapter(repoRoot: string, explicitApiKey?: string): Ext
     throw reason instanceof Error || reason instanceof DOMException ? reason : Object.assign(new Error(String(reason)), { name: 'AbortError' });
   }
 
+  function fallbackChain(model: string, options: GenerateOptions | undefined): string[] {
+    return options?.noFallback ? [] : registry.fallbackChains?.[model] ?? [];
+  }
+
   function is4xxError(err: unknown): boolean {
     const msg = err instanceof Error ? err.message : String(err);
     return /\b4\d{2}\b/.test(msg);
@@ -469,7 +475,7 @@ export function createCLIAdapter(repoRoot: string, explicitApiKey?: string): Ext
       data: { backend, model: apiModelId, fn: 'generateText', isAuthError },
     });
 
-    const chain = registry.fallbackChains?.[model] ?? [];
+    const chain = fallbackChain(model, options);
     for (const fbModel of chain) {
       const fb = resolveModel(registry, fbModel);
       if (isAuthError && fb.backend === backend) continue;

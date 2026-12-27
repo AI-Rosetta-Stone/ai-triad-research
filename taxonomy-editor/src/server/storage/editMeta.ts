@@ -3,6 +3,10 @@
 
 import { createHash } from 'crypto';
 import { getCurrentUserId } from '../security/userContext.js';
+import { categoryToBdiImpact } from '../../../../lib/debate/debateTested.js';
+import { refreshTestingFigures, testingFiguresAreStale } from '../../../../lib/debate/testingFigures.js';
+import type { PovNode } from '../../../../lib/debate/taxonomyTypes.js';
+import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 
 interface NodeEditMeta {
   last_edited_by: string;
@@ -143,6 +147,31 @@ function restoreUnchangedStamps(node: NodeWithMeta, old: NodeWithMeta | undefine
   return restored;
 }
 
+/** t/3574: a changed Belief, Desire or Intention is saved with testing figures that match what is being saved. Other items are left as they are.
+ *  The figures are derived, so a node they cannot be computed for is still saved, as it came, with a WARN. */
+function withCurrentTestingFigures(node: NodeWithMeta, now: Date): NodeWithMeta {
+  if (!categoryToBdiImpact(node.category as string)) return node;
+  try {
+    const copy = { ...node, graph_attributes: { ...(node.graph_attributes as object | undefined) } };
+    return refreshTestingFigures(copy as unknown as PovNode, now) ? copy : node;
+  } catch (err) {
+    const message = `Testing figures not refreshed for ${node.id}: the item's record or text history is not in the expected shape`;
+    console.warn(message, (err as Error).name);
+    getGlobalRecorder()?.record({ type: 'system.error', component: 'edit-meta', level: 'warn', message, error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
+    return node;
+  }
+}
+
+/** t/3574: the diff does not see inside `graph_attributes`, so a client holding a copy from before the last save would erase the figures of an item it did
+ *  not change. The stored figures are carried forward while they still match the item. */
+function keepStoredTestingFigures(node: NodeWithMeta, old: NodeWithMeta | undefined): NodeWithMeta {
+  const stored = (old?.graph_attributes as PovNode['graph_attributes'])?.testing_figures;
+  const incoming = node.graph_attributes as PovNode['graph_attributes'];
+  if (!stored || incoming?.testing_figures) return node;
+  const restored = { ...node, graph_attributes: { ...incoming, testing_figures: stored } };
+  return testingFiguresAreStale(restored as unknown as PovNode) ? node : restored;
+}
+
 function buildEditMeta(isNew: boolean, user: string, existing: NodeEditMeta | undefined, now: string): NodeEditMeta {
   return {
     last_edited_by: user,
@@ -173,7 +202,8 @@ export function stampNodeAuthorship(
   userId?: string,
 ): NodeWithMeta[] {
   const user = editLabelFor(userId ?? getCurrentUserId());
-  const now = new Date().toISOString();
+  const savedAt = new Date();
+  const now = savedAt.toISOString();
 
   const oldMap: NodesById = {};
   for (const n of oldNodes) oldMap[n.id] = n;
@@ -188,7 +218,7 @@ export function stampNodeAuthorship(
     // save recorded (t/828 root cause; the web PUT /api/taxonomy/:pov path had
     // the same latent bug). Metadata is excluded from the content diff, so the
     // node is genuinely unchanged — this only restores stamps, never content.
-    if (!changedIds.has(node.id)) return restoreUnchangedStamps(node, oldMap[node.id]);
+    if (!changedIds.has(node.id)) return keepStoredTestingFigures(restoreUnchangedStamps(node, oldMap[node.id]), oldMap[node.id]);
 
     const existing = safeMeta(oldMap[node.id]?._edit_meta);
     const isNew = added.includes(node.id);
@@ -197,6 +227,6 @@ export function stampNodeAuthorship(
     const prevHistory = safeHistory((node._edit_history as EditHistoryEntry[] | undefined) ?? (oldMap[node.id]?._edit_history as EditHistoryEntry[] | undefined));
     const newHistory = [...prevHistory, historyEntry].slice(-MAX_HISTORY_ENTRIES);
 
-    return { ...node, _edit_meta: meta, _edit_history: newHistory };
+    return { ...withCurrentTestingFigures(node, savedAt), _edit_meta: meta, _edit_history: newHistory };
   });
 }

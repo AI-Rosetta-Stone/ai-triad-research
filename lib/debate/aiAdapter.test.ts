@@ -481,6 +481,22 @@ describe('aiAdapter', () => {
 
   // ── resolveApiKey ─────────────────────────────────────
 
+  describe('noFallback (t/3563)', () => {
+    it('lets no other model answer when the named one fails', async () => {
+      process.env.GEMINI_API_KEY = 'g';
+      process.env.ANTHROPIC_API_KEY = 'c';
+      process.env.GROQ_API_KEY = 'q';
+      mockFetch.mockImplementation(async (url: string) => String(url).includes('googleapis')
+        ? freshResponse('bad request', 400)
+        : freshResponse(claudeOkBody(), 200));
+      const mod = await getModule();
+      const adapter = mod.createCLIAdapter('/fake/root');
+
+      await expect(runWithTimers(adapter.generateText('test', 'gemini-2.5-flash', { noFallback: true }))).rejects.toThrow(/400/);
+      expect(mockFetch.mock.calls.every(c => String(c[0]).includes('googleapis'))).toBe(true);
+    });
+  });
+
   describe('resolveApiKey (via createCLIAdapter)', () => {
     it('uses backend-specific env var (GEMINI_API_KEY)', async () => {
       process.env.GEMINI_API_KEY = 'gemini-specific-key';

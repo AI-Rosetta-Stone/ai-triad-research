@@ -52,7 +52,7 @@ BeforeAll {
                         # override, so this fixture must clear the real bar.
                         record = @(
                             foreach ($i in 1..5) {
-                                @{ debate_id="d$i"; date="2026-07-0$i"; pipeline_version='v'; verdict='held';
+                                @{ debate_id="d$i"; date="2026-07-0$i"; pipeline_version='v'; verdict='held'; basis='own_claims';
                                    strongest_attack_encountered=@{ claim_id="c$i"; strength=0.7; scheme='rebut'; challenger_camp='acc' };
                                    claim_outcomes=@{ thrived=2; survived=1; died=0 }; concession=$null }
                             }
