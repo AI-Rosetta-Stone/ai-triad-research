@@ -16,8 +16,6 @@ import { HarvestDialog } from '../shared/HarvestDialog';
 import { ReflectionsPanel } from '../shared/ReflectionsPanel';
 import { NewsReportModal } from '../shared/NewsReportModal';
 import { useTierInfo } from '../../hooks/useTierInfo';
-import { isElectronMode } from '@bridge';
-import { useFlag } from '../../hooks/useFeatureFlags';
 import { useDesktopOrWebAdmin } from '../../hooks/useDesktopOrWebAdmin';
 import { AnonReadOnlyNotice, anonReadOnlyDescribedBy, anyDisabled, useAnonReadOnly } from './anonReadOnly';
 import { triggerManualDump } from '../../lib/flightRecorderInit';
