@@ -20,6 +20,7 @@ vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ recor
 vi.mock('../../../utils/syncApi', () => ({ getSyncStatus: vi.fn(async () => ({ session_branch: 'sess', behind_by: 0 })) }));
 
 const { createTaxonomyDataSlice } = await import('./taxonomyDataSlice');
+const { usePlainDescriptionStore, resetPlainDescriptionQueue } = await import('../../../utils/plainDescriptionQueue');
 
 type S = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 function makeSlice(initial: S = {}): S {
@@ -282,5 +283,50 @@ describe('taxonomyDataSlice.save (t/1035)', () => {
     expect(warn).toHaveBeenCalledWith('[save] Post-save embedding refresh failed (save itself succeeded):', expect.any(TypeError));
     expect(rec('save.failed')).toBeUndefined();
     warn.mockRestore();
+  });
+});
+
+// t/3561: an edit that clears a plain description is written again after the save that keeps the edit, not before it.
+describe('plain descriptions after a save (t/3561)', () => {
+  beforeEach(() => resetPlainDescriptionQueue());
+
+  it('a changed description waits, then is queued by a successful save only', async () => {
+    const s = makeSlice(loaded([]));
+    s.updatePovNode('accelerationist', 'acc-beliefs-001', { description: 'A different description.' });
+    expect(usePlainDescriptionStore.getState().jobs['acc-beliefs-001']).toEqual({ state: 'waiting' });
+
+    h.api.saveTaxonomyFile.mockRejectedValueOnce(new Error('disk full'));
+    await s.save();
+    expect(usePlainDescriptionStore.getState().jobs['acc-beliefs-001']).toEqual({ state: 'waiting' });
+
+    await s.save();
+    expect(usePlainDescriptionStore.getState().jobs['acc-beliefs-001']?.state).not.toBe('waiting');
+  });
+
+  it('an edit that keeps the description queues nothing', () => {
+    const s = makeSlice(loaded([]));
+    s.updatePovNode('accelerationist', 'acc-beliefs-001', { label: 'New label', description: 'A description.' });
+    expect(usePlainDescriptionStore.getState().jobs).toEqual({});
+  });
+});
+
+// t/3561 (Quality on #8903): the plain-description queue saves on its own while the person works, so a save must not
+// clear the unsaved mark of an edit made while it was writing.
+describe('an edit made while a save is writing (t/3561)', () => {
+  beforeEach(() => resetPlainDescriptionQueue());
+
+  it('stays unsaved', async () => {
+    const s = makeSlice(loaded([]));
+    s.updatePovNode('accelerationist', 'acc-beliefs-001', { label: 'Saved label' });
+    h.api.saveTaxonomyFile.mockImplementationOnce(async () => { s.updatePovNode('safetyist', 'saf-beliefs-001', { label: 'Typed during the save' }); });
+    await s.save();
+    expect([...s.dirty]).toContain('safetyist');
+  });
+
+  it('a save with no edit during it leaves nothing unsaved', async () => {
+    const s = makeSlice(loaded([]));
+    s.updatePovNode('accelerationist', 'acc-beliefs-001', { label: 'Saved label' });
+    await s.save();
+    expect(s.dirty.size).toBe(0);
   });
 });

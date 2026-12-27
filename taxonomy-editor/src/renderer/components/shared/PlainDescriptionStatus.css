@@ -1,0 +1,31 @@
+.plain-status {
+  margin-bottom: 6px;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+  line-height: 1.35;
+}
+
+.plain-status p {
+  margin: 0 0 4px;
+}
+
+.plain-status-failed {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.plain-status-button {
+  margin-right: 6px;
+  background: none;
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  padding: 2px 8px;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.plain-status-button:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
