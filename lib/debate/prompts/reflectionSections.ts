@@ -105,6 +105,8 @@ function operationsSections(camps: WordedTopic): ReflectionSections {
   const scoped = scopedSections(camps);
   return {
     ...scoped,
+    // No 'wider than written' item: it invites additions, which this setting no longer offers (t/3555#38).
+    considerExtra: '',
     changeRules: OPERATIONS_CHANGE_RULES,
     nodeIdRule: `- node_id rules: an item with "operations" MUST carry a valid existing ID from YOUR taxonomy above (e.g. "${exampleNodeId(camps, 1, 'beliefs-003')}"). Operations never create a node; new nodes are created only by "new_item" (which generates the ID and wires edges).`,
     encompassesLine: '"Encompasses: [3-5 sub-themes as comma-separated list]."',
