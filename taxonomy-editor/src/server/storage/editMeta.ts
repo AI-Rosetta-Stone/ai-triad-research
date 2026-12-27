@@ -147,11 +147,11 @@ function restoreUnchangedStamps(node: NodeWithMeta, old: NodeWithMeta | undefine
   return restored;
 }
 
-/** The figures are derived, so failing to work with them never fails the save. */
-function warnTestingFigures(nodeId: string, what: string, err: unknown): void {
+/** The figures are derived, so failing to work with them never fails the save; each catch records it. */
+function testingFiguresWarning(nodeId: string, what: string, err: unknown) {
   const message = `Testing figures ${what} for ${nodeId}: the item's record or text history is not in the expected shape`;
   console.warn(message, (err as Error).name);
-  getGlobalRecorder()?.record({ type: 'system.error', component: 'edit-meta', level: 'warn', message, error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
+  return { type: 'system.error' as const, component: 'edit-meta', level: 'warn' as const, message, error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } };
 }
 
 /** t/3574: a changed Belief, Desire or Intention is saved with testing figures that match what is being saved. Other items are left as they are.
@@ -162,7 +162,8 @@ function withCurrentTestingFigures(node: NodeWithMeta, now: Date): NodeWithMeta 
     const copy = { ...node, graph_attributes: { ...(node.graph_attributes as object | undefined) } };
     return refreshTestingFigures(copy as unknown as PovNode, now) ? copy : node;
   } catch (err) {
-    warnTestingFigures(node.id, 'not refreshed', err);
+    const entry = testingFiguresWarning(node.id, 'not refreshed', err);
+    getGlobalRecorder()?.record(entry);
     return node;
   }
 }
@@ -178,7 +179,8 @@ function keepStoredTestingFigures(node: NodeWithMeta, old: NodeWithMeta | undefi
     return testingFiguresAreStale(restored as unknown as PovNode) ? node : restored;
   } catch (err) {
     // t/3577: they cannot be checked, so what is on disk stays.
-    warnTestingFigures(node.id, 'kept unchecked', err);
+    const entry = testingFiguresWarning(node.id, 'kept unchecked', err);
+    getGlobalRecorder()?.record(entry);
     return restored;
   }
 }
