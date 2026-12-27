@@ -8,6 +8,8 @@
 #
 # A worktree is removed ONLY when ALL of:
 #   - it is not the main checkout, not locked, and has a branch (detached worktrees are left alone);
+#   - it is not kept: not listed in worktree-keep.json and without a .keep-worktree marker (t/3549, worktree-keep.mjs). If the list
+#     cannot be read, NOTHING is removed and the run does not report itself complete;
 #   - its branch has MERGED: its PR's state is MERGED, and HEAD is that PR's head SHA or an ancestor of it
 #     (so every local commit is in the merged PR). A PR is required, and HEAD-on-origin/main is NOT
 #     enough: a fresh worktree cut from main, or a reused branch name reset to main, must never be swept;
@@ -25,7 +27,7 @@
 #
 # Usage: sh operations/devops/sweep-landed-worktrees.sh [--dry-run]
 # Non-blocking by design (errors logged, exit 0). Every removal, WARN and skip is logged with its reason.
-# Test seams: SWEEP_GH overrides the gh command; SWEEP_RECENT_MINUTES overrides the 120-minute idle window; SWEEP_MIN_AGE_HOURS the 24 h age floor (operations/devops/sweep-landed-worktrees.test.mjs).
+# Test seams: SWEEP_GH overrides the gh command; SWEEP_RECENT_MINUTES overrides the 120-minute idle window; SWEEP_MIN_AGE_HOURS the 24 h age floor; SWEEP_KEEP_FILE the keep list (operations/devops/sweep-landed-worktrees.test.mjs).
 
 DRY=0
 [ "$1" = "--dry-run" ] && DRY=1
@@ -45,6 +47,9 @@ RESERVE_S=${SWEEP_REMOVAL_SECONDS:-300}
 case "$RESERVE_S" in ''|*[!0-9]*) RESERVE_S=300 ;; esac
 START_S=$(date +%s)
 
+# Read before the cd below: "$0" may be relative.
+HERE=$(cd "$(dirname "$0")" 2>/dev/null && pwd -P)
+
 ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0
 cd "$ROOT" || exit 0
 MAIN_ROOT=$(cd "$(git rev-parse --git-common-dir)/.." 2>/dev/null && pwd -P)
@@ -55,6 +60,12 @@ if ! command -v "$GH" >/dev/null 2>&1; then
 fi
 
 git fetch --quiet origin 2>/dev/null
+
+# t/3549: the worktrees their owners asked to keep, one "path<TAB>why" line each, in git's own path form. No list = no removals.
+if ! KEPT=$(node "$HERE/worktree-keep.mjs") || [ "$(printf '%s\n' "$KEPT" | tail -n 1)" != "keep-list-read" ]; then
+  echo "sweep-landed-worktrees: WARN the keep list could not be read (see the line above); nothing is removed (t/3549)" >&2
+  exit 0
+fi
 
 git worktree list --porcelain | awk '
   /^worktree /{p=substr($0,10)}
@@ -67,6 +78,8 @@ while IFS="$(printf '	')" read -r path ref locked; do
   skip() { echo "sweep-landed-worktrees: skip $path${branch:+ ($branch)}: $1" >&2; }
   branch=""
   [ -n "$locked" ] && { skip "locked"; continue; }
+  by=$(printf '%s\n' "$KEPT" | P="$path" awk -F'\t' '$1 == ENVIRON["P"] { print $2; exit }')
+  [ -n "$by" ] && { skip "kept ($by)"; continue; }
   [ -z "$ref" ] && { skip "detached (no branch)"; continue; }
   branch=${ref#refs/heads/}
   [ -d "$path" ] || { skip "folder missing"; continue; }
