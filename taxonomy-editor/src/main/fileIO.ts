@@ -271,6 +271,16 @@ export function resolveSituationsFilePathFor(ctx: TopicContext): string {
   return path.join(taxonomyDir(), fallbackFile ?? file);
 }
 
+/** The file a camp (or 'situations') is read from and saved to (t/3558 compares it with what was loaded). */
+export function taxonomyFilePathFor(ctx: TopicContext, pov: string, location: string): string {
+  // Situations migration: fall back to the topic's fallback file (AI: cross-cutting.json) if its situations file doesn't exist
+  if (pov === 'situations') return resolveSituationsFilePathFor(ctx);
+  const fileMap = taxonomyFileMapOf(ctx);
+  const filename = Object.hasOwn(fileMap, pov) ? fileMap[pov] : undefined; // a renderer key like 'constructor' is not a camp
+  if (!filename) throw unknownPovError(fileMap, pov, location);
+  return path.join(taxonomyDir(), filename);
+}
+
 export function getTaxonomyDirs(): string[] { return folders.list(); }
 export function getActiveTaxonomyDirPath(): string { return taxonomyDir(); }
 export function getActiveTaxonomyDirName(): string { return path.basename(taxonomyDir()); }
@@ -370,14 +380,7 @@ function writeJsonFileAtomic(filePath: string, data: unknown): void {
 }
 
 export function readTaxonomyFileFor(ctx: TopicContext, pov: string): unknown {
-  // Situations migration: fall back to the topic's fallback file (AI: cross-cutting.json) if its situations file doesn't exist
-  if (pov === 'situations') {
-    return parseJsonFile(resolveSituationsFilePathFor(ctx));
-  }
-  const fileMap = taxonomyFileMapOf(ctx);
-  const filename = Object.hasOwn(fileMap, pov) ? fileMap[pov] : undefined; // a renderer key like 'constructor' is not a camp
-  if (!filename) throw unknownPovError(fileMap, pov, 'main/fileIO.ts → readTaxonomyFile');
-  return parseJsonFile(path.join(taxonomyDir(), filename));
+  return parseJsonFile(taxonomyFilePathFor(ctx, pov, 'main/fileIO.ts → readTaxonomyFile'));
 }
 
 /** The synthetic corpus files are named by the camp's node-id prefix (acc/saf/skp for the AI topic), from the topic context (t/2192). */
@@ -476,15 +479,7 @@ export function readLineageEnrichments(): Record<string, unknown> {
 }
 
 export function writeTaxonomyFileFor(ctx: TopicContext, pov: string, data: unknown): void {
-  // Situations migration: write to whichever file currently exists (prefer the topic's situations file)
-  if (pov === 'situations') {
-    writeJsonFileAtomic(resolveSituationsFilePathFor(ctx), data);
-    return;
-  }
-  const fileMap = taxonomyFileMapOf(ctx);
-  const filename = Object.hasOwn(fileMap, pov) ? fileMap[pov] : undefined; // a renderer key like 'constructor' is not a camp
-  if (!filename) throw unknownPovError(fileMap, pov, 'main/fileIO.ts → writeTaxonomyFile');
-  writeJsonFileAtomic(path.join(taxonomyDir(), filename), data);
+  writeJsonFileAtomic(taxonomyFilePathFor(ctx, pov, 'main/fileIO.ts → writeTaxonomyFile'), data);
 }
 
 export function readPolicyRegistry(): unknown {

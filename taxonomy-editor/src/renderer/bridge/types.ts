@@ -464,6 +464,8 @@ export interface AppAPI {
    *  cells move only if every read succeeded, so a partial failure never leaves a cell ahead of the store's content.
    *  Results are in `povs` order. Same as plain reads on desktop. */
   loadTaxonomyFilesForEdit: (povs: readonly string[]) => Promise<unknown[]>;
+  /** t/3558: call once the store holds what a for-edit load returned. Until then, desktop compares a save with the copy before. */
+  taxonomyFilesInUse: (povs: readonly string[]) => Promise<void>;
   /** Web: sends If-Match from the version cell; rejects with `code` 'WRITE_CONFLICT' (409) or
    *  'BASE_VERSION_REQUIRED' (428) for the UI to offer a reload. Saves to one POV are serialized (t/4187). */
   saveTaxonomyFile: (pov: string, data: unknown) => Promise<void>;
@@ -480,6 +482,8 @@ export interface AppAPI {
   logNodeDeletion: (entry: NodeDeleteLogEntry) => Promise<void>;
   loadLineageInfo: () => Promise<Record<string, unknown>>;
   loadEdges: () => Promise<unknown>;
+  /** t/3558: the read that fills the editor's edges. Desktop refuses a later save if the file changed since this read. */
+  loadEdgesForEdit: () => Promise<unknown>;
   /** t/2513: the other items this BDI item agrees with (approved cross-camp SUPPORTS edges), cross-camp first then a capped same-camp group. [] when none or the id is unknown. */
   getAlignedItems: (nodeId: string) => Promise<AlignedRow[]>;
   getEdgeDetail: (index: number) => Promise<unknown>;
@@ -503,6 +507,8 @@ export interface AppAPI {
 
   // --- Conflict CRUD ---
   loadConflictFiles: () => Promise<unknown[]>;
+  /** t/3558: the read that fills the editor's conflicts, noted the same way. */
+  loadConflictFilesForEdit: () => Promise<unknown[]>;
   loadConflictClusters: () => Promise<unknown | null>;
   loadAggregatedCruxes: () => Promise<unknown | null>;
   addCruxEvidence: (cruxId: string, entry: { url: string; note?: string; added_by: string }) => Promise<void>;

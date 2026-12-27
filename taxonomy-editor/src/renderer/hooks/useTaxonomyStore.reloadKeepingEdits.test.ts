@@ -31,6 +31,7 @@ const { mockApi, record, getSyncStatus, schema, extractPovErrors, validateTaxono
     onGenerateTextProgress: vi.fn().mockReturnValue(() => {}),
     trackEvent: vi.fn(),
     saveEdges: vi.fn().mockResolvedValue(undefined),
+    taxonomyFilesInUse: vi.fn().mockResolvedValue(undefined),
   },
   record: vi.fn(),
   getSyncStatus: vi.fn(),
@@ -61,6 +62,7 @@ vi.mock('../utils/errorMessages', () => ({ mapErrorToUserMessage: vi.fn((err: un
 vi.mock('../utils/syncApi', () => ({ getSyncStatus }));
 
 import { useTaxonomyStore } from './useTaxonomyStore';
+import { useDiskReloadStore } from './useTaxonomyStore/slices/diskReload';
 import { markFilesAsBaseline, __resetBaselineNodesForTests } from './useTaxonomyStore/slices/staleBranchHint';
 import { mergeNodes, conflictNote } from './useTaxonomyStore/slices/reloadKeepingEdits';
 import { EMPTY_HELD, __resetSupersededCacheForTests } from './useTaxonomyStore/superseded';
@@ -160,6 +162,16 @@ describe('mergeNodes: the approved table (t/4439#1, #3)', () => {
   });
 });
 
+describe('mergeNodes: what a save adds is not a change on disk (t/3558)', () => {
+  it('authorship stamps and testing figures alone raise no conflict', () => {
+    const a = node('acc-beliefs-001');
+    markFilesAsBaseline([povFile([a])]);
+    const mine = { ...a, label: 'my second edit' };
+    const onDisk = { ...a, _edit_meta: { by: 'x' }, graph_attributes: { testing_figures: { tested: 1 } } } as unknown as PovNode;
+    expect(mergeNodes([mine], [onDisk]).conflicts).toEqual([]);
+  });
+});
+
 describe('mergeNodes: local position for new local nodes (t/4439#3)', () => {
   const a = node('acc-beliefs-001'); const b = node('acc-beliefs-002'); const c = node('acc-beliefs-003');
   beforeEach(() => markFilesAsBaseline([povFile([a, b, c])]));
@@ -231,6 +243,35 @@ describe('store.reloadKeepingEdits', () => {
     const s = useTaxonomyStore.getState();
     expect(Object.keys(s.policyIdsBaseline).sort()).toEqual(['acc-beliefs-001', 'saf-beliefs-001', 'skp-beliefs-001']);
     expect(Object.keys(s.povTagsBaseline).sort()).toEqual(['acc-beliefs-001', 'saf-beliefs-001', 'skp-beliefs-001']);
+  });
+
+  // t/3558: the desktop refuses a save until the page says it uses what it re-read.
+  it('confirms the files once they are applied, and not after a failed read', async () => {
+    mockApi.loadTaxonomyFilesForEdit.mockResolvedValue([povFile([node('acc-beliefs-001')]), { nodes: [] }, { nodes: [] }, { nodes: [] }]);
+    await useTaxonomyStore.getState().reloadKeepingEdits();
+    expect(mockApi.taxonomyFilesInUse).toHaveBeenCalledWith(['accelerationist', 'safetyist', 'skeptic', 'situations']);
+    mockApi.taxonomyFilesInUse.mockClear();
+    mockApi.loadTaxonomyFilesForEdit.mockRejectedValue(new Error('offline'));
+    await useTaxonomyStore.getState().reloadKeepingEdits();
+    expect(mockApi.taxonomyFilesInUse).not.toHaveBeenCalled();
+  });
+
+  // t/3558: in Simple view the saved bar is not on screen, so the store itself must end the warning: after the reload,
+  // a save, then a new edit, the old "these also changed on disk" must not come back.
+  it('a successful save and a discarding load clear the warning with no bar on screen', async () => {
+    const stale = () => useDiskReloadStore.setState({ refusedText: 'Not saved', notice: { error: null, names: ['Idea A'] } });
+    mockApi.loadTaxonomyFilesForEdit.mockResolvedValue([povFile([node('acc-beliefs-001')]), { nodes: [] }, { nodes: [] }, { nodes: [] }]);
+    await useTaxonomyStore.getState().reloadKeepingEdits();
+    useTaxonomyStore.setState({ dirty: new Set(['accelerationist']) });
+    stale();
+    schema.safeParse.mockReturnValue({ success: true });
+    validateTaxonomy.mockReturnValue({ issues: [] });
+    await useTaxonomyStore.getState().save();
+    expect(useTaxonomyStore.getState().saveError).toBeNull();
+    expect(useDiskReloadStore.getState()).toMatchObject({ refusedText: null, notice: null });
+    stale();
+    await useTaxonomyStore.getState().loadAll(true);
+    expect(useDiskReloadStore.getState()).toMatchObject({ refusedText: null, notice: null });
   });
 
   it('a read failure changes nothing and returns a message', async () => {

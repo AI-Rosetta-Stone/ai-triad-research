@@ -731,6 +731,7 @@ const rawApi: AppAPI = {
   loadTaxonomyFile: (pov, opts) => taxonomyVersions.load(pov, opts), // t/2020: shared 5-min read cache; { fresh: true } bypasses it
   loadTaxonomyFileForEdit: (pov) => taxonomyVersions.loadForEdit(pov),
   loadTaxonomyFilesForEdit: (povs) => taxonomyVersions.loadManyForEdit(povs),
+  taxonomyFilesInUse: () => Promise.resolve(), // t/3558: desktop only; the web save is versioned by ETag
   saveTaxonomyFile: (pov, data) => taxonomyVersions.save(pov, data),
   loadPolicyRegistry: () => get('/api/policy-registry'),
   // t/4034: recount member_count / source_povs for these ids after a save (lib/policy/registryRecount.ts).
@@ -743,6 +744,7 @@ const rawApi: AppAPI = {
       error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } })),
   loadLineageInfo: () => get<Record<string, unknown>>('/api/lineage-info'),
   loadEdges: () => get('/api/edges?include=rationale'), // t/2949: load the FULL set (rationale) so a whole-file save can't drop it; server strips by default
+  loadEdgesForEdit: () => get('/api/edges?include=rationale'), // t/3558: desktop tracks what was loaded; the web does not
   getAlignedItems: (nodeId) => fetchAlignedItems(nodeId, get), // t/2513
   getEdgeDetail: (index) => get(`/api/edges/${index}`),
   updateEdgeStatus: (index, status) => put('/api/edges/status', { index, status }),
@@ -760,6 +762,7 @@ const rawApi: AppAPI = {
 
   // Conflict CRUD
   loadConflictFiles: () => get('/api/conflicts'),
+  loadConflictFilesForEdit: () => get('/api/conflicts'),
   loadConflictClusters: () => get('/api/conflicts/clusters'),
   loadAggregatedCruxes: () => get('/api/cruxes'),
   addCruxEvidence: (cruxId, entry) => post(`/api/cruxes/${encodeURIComponent(cruxId)}/evidence`, entry).then(() => {}),

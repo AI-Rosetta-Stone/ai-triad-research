@@ -61,6 +61,7 @@ import type { AggregatedCrux as LibAggregatedCrux, CruxSource } from '@lib/debat
 import { api } from '@bridge';
 import { noteDescriptionChanged, writePlainDescriptionsAfterSave } from '../../../utils/plainDescriptionQueue'; // t/3561
 import { saveFailureRecord, saveErrorText } from './saveFailure';
+import { clearDiskNotice, confirmFilesInUse, noteSaveFailure, rememberConflicts, rememberEdges, reloadEdges, saveConflictRemembering, saveEdgesRemembering } from './diskReload'; // t/3558
 import { loadLineageCategoriesData } from '../../../data/lineageCategories';
 import { loadLineageInfoData } from '../../../data/lineageLookup';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
@@ -423,7 +424,6 @@ function collectValidNodeIds(state: TaxonomyDataSlice): { validNodeIds: Set<stri
 }
 
 // --- save helpers ---
-
 type SaveState = TaxonomyDataSlice;
 
 function validatePovKey(
@@ -514,11 +514,11 @@ function appendSituationsSavePromise(state: SaveState, promises: Promise<void>[]
 
 function appendConflictSavePromise(key: string, state: SaveState, promises: Promise<void>[]): void {
   const conflict = state.conflicts.find(c => c.claim_id === key);
-  if (conflict) promises.push(api.saveConflictFile(key, conflict));
+  if (conflict) promises.push(saveConflictRemembering(key, conflict));
 }
 
 function appendEdgesSavePromise(state: SaveState, promises: Promise<void>[]): void {
-  if (state.edgesFile) promises.push(api.saveEdges(state.edgesFile));
+  if (state.edgesFile) promises.push(saveEdgesRemembering(state.edgesFile));
 }
 
 function buildSavePromises(dirtyKeys: Set<string>, state: SaveState): Promise<void>[] {
@@ -690,7 +690,7 @@ export const createTaxonomyDataSlice: StateCreator<TaxonomyStore, [], [], Taxono
       // loadTaxonomyFile (never touch the cell) or the precondition would always pass.
       const firstRaw = await track(steps[0], api.loadTaxonomyFileForEdit(first.key));
       const firstFile = normalizeLoadedPovFile(firstRaw as PovTaxonomyFile, first.key) as PovTaxonomyFile;
-      applyFirstFileLoaded(set, get, first.key, firstFile);
+      applyFirstFileLoaded(set, get, first.key, firstFile); void confirmFilesInUse([first.key]); // t/3558
 
       const rest = camps.slice(1);
       const loaded = await Promise.all([
@@ -699,7 +699,7 @@ export const createTaxonomyDataSlice: StateCreator<TaxonomyStore, [], [], Taxono
         track(steps[camps.length + 1], api.loadPolicyRegistry()),
       ]);
       startDeferredLoads(set);
-      applyRemainingLoaded(set, get, rest.map((camp, i) => ({ key: camp.key, file: loaded[i] as PovTaxonomyFile })), loaded[rest.length], loaded[rest.length + 1]);
+      applyRemainingLoaded(set, get, rest.map((camp, i) => ({ key: camp.key, file: loaded[i] as PovTaxonomyFile })), loaded[rest.length], loaded[rest.length + 1]); void confirmFilesInUse([...rest.map(c => c.key), 'situations']); void reloadEdges(get, set); // t/3558
     } catch (err) {
       getGlobalRecorder()?.record({ type: 'system.error', component: 'taxonomy-store', level: 'error', message: 'Failed to load taxonomy data', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
       const msg = mapErrorToUserMessage(err);
@@ -768,7 +768,7 @@ export const createTaxonomyDataSlice: StateCreator<TaxonomyStore, [], [], Taxono
       await persistSave(set, get, state, dirtyKeys, orphanedTagNodeIds, saveStart);
     } catch (err) {
       getGlobalRecorder()?.record(saveFailureRecord(err, saveStart));
-      set({ saveError: saveErrorText(err) });
+      set({ saveError: saveErrorText(err) }); noteSaveFailure(err, saveErrorText(err));
     }
   },
 
@@ -1256,8 +1256,8 @@ export const createTaxonomyDataSlice: StateCreator<TaxonomyStore, [], [], Taxono
     if (get().edgesFile) return;
     set({ edgesLoading: true });
     try {
-      const raw = await api.loadEdges();
-      set({ edgesFile: raw as EdgesFile | null, edgesLoading: false });
+      const raw = await api.loadEdgesForEdit();
+      set({ edgesFile: raw as EdgesFile | null, edgesLoading: false }); rememberEdges(raw as EdgesFile | null);
     } catch (err) {
       getGlobalRecorder()?.record({ type: 'system.error', component: 'taxonomy-store', level: 'error', message: 'Failed to load edges file', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
       set({ edgesLoading: false });
@@ -1359,7 +1359,7 @@ function applyFirstFileLoaded(set: SliceSet, get: SliceGet, key: string, firstFi
     embeddingCache: new Map(),
     embeddingDirty: true,
   });
-  markFilesAsBaseline([firstFile]);
+  markFilesAsBaseline([firstFile]); clearDiskNotice(); // t/3558: a load discards the edits
 }
 
 function startDeferredLoads(set: SliceSet): void {
@@ -1367,7 +1367,7 @@ function startDeferredLoads(set: SliceSet): void {
   // API reads (5s). Let critical taxonomy data render first; the server-side
   // cache warm will likely complete before this fires.
   setTimeout(() => {
-    void api.loadConflictFiles().then((c) => set({ conflicts: c as ConflictFile[] })).catch((err) => { getGlobalRecorder()?.record({ type: 'system.error', component: 'taxonomy-store', level: 'warn', message: 'Failed to load conflict files (deferred)', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } }); });
+    void api.loadConflictFilesForEdit().then((c) => { rememberConflicts(c as ConflictFile[]); set({ conflicts: c as ConflictFile[] }); }).catch((err) => { getGlobalRecorder()?.record({ type: 'system.error', component: 'taxonomy-store', level: 'warn', message: 'Failed to load conflict files (deferred)', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } }); });
   }, 3000);
   void api.loadConflictClusters().then((d) => {
     const clusters = d && typeof d === 'object' && Array.isArray((d as { clusters: unknown }).clusters)
@@ -1456,7 +1456,7 @@ async function persistSave(set: SliceSet, get: SliceGet, state: SaveState, dirty
   api.trackEvent('taxonomy_save', 'taxonomy', { files: promises.length });
   // t/3888: the saved snapshot is now what's on disk, so it becomes the gate's baseline.
   markFilesAsBaseline([...campKeysOf(state).map(k => campFile(state, k)), state.situations]); // t/4325: the saved nodes are the new baseline
-  set({ dirty: get().dirty === dirtyKeys ? new Set() : get().dirty, orphanedTagNodeIds, ...baselineAfterSave(dirtyKeys, state), policyRegistry: mergePolicyCounts(get().policyRegistry, policyRecount.updates), policyRecountNotice: policyRecount.notice }); // t/3561: an edit made while the writes ran stays unsaved
+  set({ dirty: get().dirty === dirtyKeys ? new Set() : get().dirty, orphanedTagNodeIds, ...baselineAfterSave(dirtyKeys, state), policyRegistry: mergePolicyCounts(get().policyRegistry, policyRecount.updates), policyRecountNotice: policyRecount.notice }); clearDiskNotice(); // t/3561: an edit made while the writes ran stays unsaved; t/3558
   refreshEmbeddingsAfterSave(set, get, state, dirtyKeys); writePlainDescriptionsAfterSave(get); // t/3561: write the plain versions the edits cleared
 }
 

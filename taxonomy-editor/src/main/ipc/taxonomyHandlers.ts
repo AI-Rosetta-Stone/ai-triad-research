@@ -16,6 +16,7 @@ import type { TopicContext } from '../../../../lib/topic/index.js';
 import {
   readTaxonomyFileFor,
   writeTaxonomyFileFor,
+  taxonomyFilePathFor,
   readAllConflictFiles,
   readConflictClusters,
   writeConflictFile,
@@ -73,6 +74,7 @@ import { chatSyntheticStatements, groupCorpusStatements, type ChatSyntheticPov }
 import { computeClaimTaxonomyAttribution } from '../../../../lib/debate/argumentNetwork/attribution.js';
 import type { ArgumentNetworkNode, ClaimTaxonomyAttribution } from '../../../../lib/debate/types.js';
 import { writeNodeDeleteLogEntry } from '../nodeDeleteLog.js';
+import { createLoadedFiles, type StaleSave } from '../loadedFiles.js';
 import {
   recountTopicPolicyMembers, policyPovFiles,
   serializePolicyRegistry,
@@ -299,7 +301,40 @@ function writeConflicts(write: () => void): void | Promise<void> {
   return servedTopic().kind !== 'ai' ? withConflictLock(getConflictsDir(), write) : write();
 }
 
+/** t/3558: refuses a save over a change this window has not loaded, or null when it may write. Records why. */
+function refuseStale(what: string, staleFiles: string[]): StaleSave | null {
+  if (staleFiles.length === 0) return null;
+  console.warn(`[save] WARN ${what} not saved: changed on disk since it was loaded: ${staleFiles.join(', ')}`);
+  getGlobalRecorder()?.record({
+    type: 'state.change',
+    component: 'ipc-handlers',
+    level: 'warn',
+    message: 'save.refused_changed_on_disk',
+    data: { save: what, files: staleFiles },
+  });
+  return { staleFiles };
+}
+
+const EDGES_FILE = 'edges.json';
+
 export function registerTaxonomyHandlers(ctx: TopicContext): void {
+  const loadedFiles = createLoadedFiles({ read: (file) => dataFiles.read(file) });
+  /**
+   * What makes a camp save stale: any file this window holds, edges.json included, so a change that spans files is not half written.
+   * Except an edges.json that was not there when read: the page holds no links and its reload does not read again, so a file made
+   * since would refuse every camp save for good. `save-edges` keeps the full check.
+   */
+  const staleForCampSave = (owner: number): string[] =>
+    loadedFiles.changed(owner, () => getServedTaxonomyDir(), (name, wasAbsent) => !(name === EDGES_FILE && wasAbsent));
+  const pathsOf = (povs: string[]): string[] => povs.map((pov) => taxonomyFilePathFor(ctx, pov, 'ipc/taxonomyHandlers.ts → pathsOf'));
+  /** Read for editing. The note of what the page holds moves when the page says it uses this copy ('taxonomy-files-in-use'). */
+  const loadForEdit = (owner: number, povs: string[]): unknown[] => {
+    const seen = loadedFiles.snapshot(pathsOf(povs));
+    const read = povs.map((pov) => readTaxonomyFileFor(ctx, pov));
+    loadedFiles.offered(owner, seen);
+    return read;
+  };
+
   trustedHandle('get-taxonomy-dirs', () => {
     return getTaxonomyDirs();
   });
@@ -312,13 +347,19 @@ export function registerTaxonomyHandlers(ctx: TopicContext): void {
     setActiveTaxonomyDir(dirName);
   });
 
-  trustedHandle('load-taxonomy-file', (_event, pov: string) => {
-    return readTaxonomyFileFor(ctx, pov);
+  trustedHandle('load-taxonomy-file', (event, pov: string, opts?: { forEdit?: boolean }) => {
+    return opts?.forEdit ? loadForEdit(event.sender.id, [pov])[0] : readTaxonomyFileFor(ctx, pov);
   });
+
+  trustedHandle('load-taxonomy-files-for-edit', (event, povs: string[]) => loadForEdit(event.sender.id, povs));
+
+  trustedHandle('taxonomy-files-in-use', (event, povs: string[]) => loadedFiles.inUse(event.sender.id, pathsOf(povs)));
 
   trustedHandle('save-taxonomy-file', (event, pov: string, data: unknown) => {
     const parsed = createValidPov(ctx).safeParse(pov);
     if (!parsed.success) throw new ActionableError({ goal: 'Save taxonomy file', problem: `Invalid POV: ${pov}`, location: 'ipcHandlers:save-taxonomy-file', nextSteps: ['Use a valid POV name'] });
+    const stale = refuseStale(parsed.data, staleForCampSave(event.sender.id));
+    if (stale) return stale;
     // Stamp _edit_meta / _edit_history before writing so desktop edits record
     // authorship just like the web server's PUT /api/taxonomy/:pov handler.
     // The renderer may send either { nodes: [...] } or a bare nodes array — handle both.
@@ -339,6 +380,7 @@ export function registerTaxonomyHandlers(ctx: TopicContext): void {
       }
     }
     writeTaxonomyFileFor(ctx, parsed.data, toWrite);
+    loadedFiles.saved(event.sender.id, () => taxonomyFilePathFor(ctx, parsed.data, 'ipc/taxonomyHandlers.ts → save-taxonomy-file'));
     // Notify all other windows to reload taxonomy data
     for (const win of BrowserWindow.getAllWindows()) {
       if (win.webContents !== event.sender) {
@@ -443,8 +485,13 @@ export function registerTaxonomyHandlers(ctx: TopicContext): void {
     return readLineageEnrichments();
   });
 
-  trustedHandle('load-conflict-files', () => {
-    return readAllConflictFiles();
+  const conflictRecord = (claimId: string): unknown =>
+    (readAllConflictFiles() as { claim_id?: string }[]).find((c) => c.claim_id === claimId);
+
+  trustedHandle('load-conflict-files', (event, opts?: { forEdit?: boolean }) => {
+    const conflicts = readAllConflictFiles() as { claim_id?: string }[];
+    if (opts?.forEdit) loadedFiles.loadedRecords(event.sender.id, conflicts.map((c) => [String(c.claim_id), c] as const));
+    return conflicts;
   });
 
   trustedHandle('load-conflict-clusters', () => {
@@ -509,7 +556,19 @@ export function registerTaxonomyHandlers(ctx: TopicContext): void {
     }
   });
 
-  trustedHandle('save-conflict-file', (_event, claimId: string, data: unknown) => writeConflicts(() => writeConflictFile(claimId, data)));
+  trustedHandle('save-conflict-file', (event, claimId: string, data: unknown) => {
+    let stale: StaleSave | null = null;
+    // Compared inside the topic's conflict lock, so nothing can change the record between the check and the write.
+    const done = writeConflicts(() => {
+      const changed = loadedFiles.recordChanged(event.sender.id, claimId, conflictRecord(claimId));
+      // Stale camp or link files refuse it too: an id rename is saved to all of them together.
+      stale = refuseStale(claimId, [...staleForCampSave(event.sender.id), ...(changed ? ['conflicts.json'] : [])]);
+      if (stale) return;
+      writeConflictFile(claimId, data);
+      loadedFiles.savedRecord(event.sender.id, claimId, conflictRecord(claimId));
+    });
+    return done ? done.then(() => stale ?? undefined) : stale ?? undefined;
+  });
 
   trustedHandle('create-conflict-file', (_event, claimId: string, data: unknown) => writeConflicts(() => createConflictFile(claimId, data)));
 
@@ -579,14 +638,19 @@ export function registerTaxonomyHandlers(ctx: TopicContext): void {
   });
   trustedHandle('get-aligned-items', (_event, nodeId: string) => alignedFor(nodeId));
 
-  trustedHandle('load-edges', () => {
+  trustedHandle('load-edges', (event, opts?: { forEdit?: boolean }) => {
     // t/2949 defense-in-depth: return the FULL edges (rationale included) so the renderer's
     // in-memory set is COMPLETE — a whole-file save physically cannot drop what it never lost.
     // (The write-side re-merge in save-edges stays the primary, durable guard.) The former inline
     // rationale-strip here was a DUPLICATE of the server's stripEdgeRationale (the t/2945
     // duplication hazard); removing it leaves the single shared strip (lib/edges) for the server
     // list endpoint only. Mirrors the web bridge's `?include=rationale` load (web-bridge.ts:775).
-    return readEdgesFile();
+    // t/3558: only the read that fills the editor's memory is noted; a panel that just looks must not hide a change from it.
+    if (!opts?.forEdit) return readEdgesFile();
+    const seen = loadedFiles.snapshot([path.join(getServedTaxonomyDir(), EDGES_FILE)]); // before the read
+    const edges = readEdgesFile();
+    loadedFiles.loaded(event.sender.id, seen);
+    return edges;
   });
 
   trustedHandle('load-edge-detail', (_event, index: number) => {
@@ -699,7 +763,7 @@ export function registerTaxonomyHandlers(ctx: TopicContext): void {
   // payload is rejected rather than written over edges.json, mirroring the server
   // transport's PUT /api/edges 400 body guard (t/1821) so desktop and web behave
   // identically. writeEdgesFile is atomic (temp→rename).
-  trustedHandle('save-edges', (_event, data: unknown) => {
+  trustedHandle('save-edges', (event, data: unknown) => {
     if (!data || typeof data !== 'object' || !Array.isArray((data as { edges?: unknown }).edges)) {
       // Client bug (400-equivalent) — thrown before the recording catch, so a bad
       // payload doesn't flood the flight recorder (mirrors the server's 400 path).
@@ -713,6 +777,8 @@ export function registerTaxonomyHandlers(ctx: TopicContext): void {
         ],
       });
     }
+    const stale = refuseStale('edges', loadedFiles.changed(event.sender.id, () => getServedTaxonomyDir()));
+    if (stale) return stale;
     try {
       // t/2957: the editor loads the edge list rationale-stripped, then saves the WHOLE file —
       // persisting the stripped set would wipe on-disk rationale. Re-merge it from the on-disk
@@ -724,6 +790,7 @@ export function registerTaxonomyHandlers(ctx: TopicContext): void {
       const baseline = raw == null ? ABSENT_BASELINE : (raw as EdgesData);
       const merged = mergeEdgesPreservingRationale(data as EdgesData, baseline, onEdgeMergeWarn);
       writeEdgesFile(merged);
+      loadedFiles.saved(event.sender.id, () => path.join(getServedTaxonomyDir(), EDGES_FILE));
     } catch (err) {
       // A merge refusal (unreadable baseline / indistinguishable twins) is already an
       // ActionableError with the precise Goal/Problem/Location/NextSteps — surface it verbatim,

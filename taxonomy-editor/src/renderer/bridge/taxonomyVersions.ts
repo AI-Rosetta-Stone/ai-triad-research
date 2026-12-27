@@ -64,7 +64,7 @@ export const SAVE_CONFLICT_CODES = ['WRITE_CONFLICT', 'BASE_VERSION_REQUIRED'] a
 
 /** Save codes the bridge words itself and that keep the user's edits (t/4221): the conflicts, plus
  *  VERSION_UNAVAILABLE, the 503 when the server couldn't look up the version (GitHub unavailable). */
-export const SAVE_KEPT_CODES = [...SAVE_CONFLICT_CODES, 'VERSION_UNAVAILABLE'] as const;
+export const SAVE_KEPT_CODES = [...SAVE_CONFLICT_CODES, 'VERSION_UNAVAILABLE', 'FILE_CHANGED_ON_DISK'] as const;
 
 /** The reviewer-facing text for a refused save, by code. */
 const SAVE_PROBLEMS: Record<string, string> = {

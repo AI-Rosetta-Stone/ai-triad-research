@@ -38,6 +38,8 @@ vi.mock('../fileIO.js', () => {
   const stub = (): undefined => undefined;
   return {
     readTaxonomyFileFor: stub, writeTaxonomyFileFor: stub, readAllConflictFiles: stub,
+    // t/3558: load-edges notes what edges.json looked like; this suite has no files.
+    getServedTaxonomyDir: () => '/no-taxonomy-dir', dataFiles: { read: () => Buffer.from('') },
     readConflictClusters: stub, writeConflictFile: stub, createConflictFile: stub,
     deleteConflictFile: stub,
     readEdgesFile: (): unknown => { if (h.readThrows) throw h.readThrows; return h.readEdgesReturn; },
@@ -63,13 +65,13 @@ import { ActionableError } from '../../../../lib/debate/errors.js';
 function saveEdges(data: unknown): unknown {
   const fn = h.handlers.get('save-edges');
   if (!fn) throw new Error('save-edges not registered');
-  return fn({}, data);
+  return fn({ sender: { id: 1 } }, data);
 }
 
 function loadEdges(): unknown {
   const fn = h.handlers.get('load-edges');
   if (!fn) throw new Error('load-edges not registered');
-  return fn({});
+  return fn({ sender: { id: 1 } });
 }
 
 beforeEach(() => {

@@ -9,7 +9,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 const h = vi.hoisted(() => ({
   api: {
-    loadTaxonomyFileForEdit: vi.fn(), loadTaxonomyFilesForEdit: vi.fn(), loadPolicyRegistry: vi.fn(), loadConflictFiles: vi.fn(),
+    loadTaxonomyFileForEdit: vi.fn(), loadTaxonomyFilesForEdit: vi.fn(), taxonomyFilesInUse: vi.fn(), loadPolicyRegistry: vi.fn(), loadConflictFiles: vi.fn(),
     loadConflictClusters: vi.fn(), loadAggregatedCruxes: vi.fn(),
   },
 }));
@@ -65,6 +65,7 @@ describe('loadAll reads its camps from the document topic (t/1970 S2a)', () => {
     const slice = makeSlice(documentTopic().campKeys);
     await slice.loadAll(true);
     expect(h.api.loadTaxonomyFileForEdit.mock.calls.map(c => c[0])).toEqual(['safetyist', 'accelerationist', 'situations']);
+    expect(h.api.taxonomyFilesInUse.mock.calls.map(c => c[0])).toEqual([['safetyist'], ['accelerationist', 'situations']]); // t/3558
     expect(slice.loadingProgress.total).toBe(4); // two camps + situations + registry
     expect(slice.loadingProgress.completed).toEqual(['Safetyist', 'Accelerationist', 'Situations', 'Policy Registry']);
     expect(slice.safetyist.nodes[0].id).toBe('saf-beliefs-001');

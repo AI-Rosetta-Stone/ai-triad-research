@@ -26,6 +26,7 @@ import { buildSituationBaseline } from '../../../utils/situationBdiGate';
 import { buildPolicyIdBaseline } from '../../../utils/policyRecount';
 import { allPovNodes, splitForState, type HeldByPov } from '../superseded';
 import { normalizeLoadedPovFile } from './loadNormalize';
+import { confirmFilesInUse, reloadConflicts, reloadEdges, type SideState } from './diskReload'; // t/3558
 import type { PovTaxonomyFile, CrossCuttingFile as SituationsFile } from '../../../types/taxonomy';
 
 export type ConflictKind = 'edited-also-changed-upstream' | 'edited-deleted-upstream' | 'deleted-also-changed-upstream';
@@ -42,6 +43,12 @@ function stable(v: unknown): string {
   return JSON.stringify(v) ?? 'null';
 }
 const sameValue = (a: unknown, b: unknown): boolean => stable(a) === stable(b);
+/** t/3558: a save adds authorship stamps and testing figures (t/3574) itself, so those alone are not a change someone else made. */
+function content({ _edit_meta, _edit_history, graph_attributes, ...rest }: Record<string, unknown>): unknown {
+  const { testing_figures, ...attributes } = (graph_attributes ?? {}) as Record<string, unknown>;
+  return { ...rest, graph_attributes: attributes };
+}
+const sameContent = (a: object, b: object): boolean => sameValue(content(a as Record<string, unknown>), content(b as Record<string, unknown>));
 
 /** Merge one file's nodes per the table above. Pure apart from reading the baseline registry. */
 export function mergeNodes<N extends { id: string }>(local: readonly N[], fresh: readonly N[]): MergeResult<N> {
@@ -54,11 +61,11 @@ export function mergeNodes<N extends { id: string }>(local: readonly N[], fresh:
   for (const f of fresh) {
     const l = localById.get(f.id);
     const base = baselineNodeFor(f.id);
-    const changedUpstream = base !== undefined && !sameValue(f, base);
+    const changedUpstream = base !== undefined && !sameContent(f, base);
     if (l) {
       if (isBaselineNode(l)) { result.push(f); counts.refreshed++; continue; }
       result.push(l); counts.kept++;
-      if (changedUpstream) conflicts.push({ id: f.id, kind: 'edited-also-changed-upstream' });
+      if (changedUpstream && !sameContent(f, l)) conflicts.push({ id: f.id, kind: 'edited-also-changed-upstream' });
     } else if (base !== undefined) {
       counts.keptDeleted++; // the user deleted it: stays deleted
       if (changedUpstream) conflicts.push({ id: f.id, kind: 'deleted-also-changed-upstream' });
@@ -104,6 +111,17 @@ export interface ReloadReport {
   message: string | null;
   counts: MergeCounts;
   conflicts: MergeConflict[];
+  /** t/3558: why a read failed, without the sentence around it. */
+  error?: string;
+  /** t/3558: labels of what changed both here and on disk. */
+  names: string[];
+}
+
+/** The person's own label for each conflicting item, else the one on disk, else its id. */
+function namesOf(conflicts: readonly MergeConflict[], lists: readonly (readonly { id: string }[])[]): string[] {
+  const labels = new Map<string, string>();
+  for (const node of lists.flat() as { id: string; label?: string }[]) if (node.label) labels.set(node.id, node.label);
+  return conflicts.map(c => labels.get(c.id) ?? c.id);
 }
 
 const addCounts = (a: MergeCounts, b: MergeCounts): MergeCounts => ({
@@ -132,13 +150,14 @@ export function mergeFiles<F extends { nodes: { id: string }[] }>(
     getGlobalRecorder()?.record({ type: 'state.change', component: 'taxonomy-store', level: 'warn', message: `reloadKeepingEdits: ${c.kind}`, data: { nodeId: c.id, kind: c.kind } });
   }
   getGlobalRecorder()?.record({ type: 'state.change', component: 'taxonomy-store', level: 'info', message: 'reloadKeepingEdits.done', data: { ...counts, conflicts: conflicts.length, files: pairs.map(p => p.key) } });
-  return { merged, report: { ok: true, message: conflictNote(conflicts), counts, conflicts } };
+  const names = namesOf(conflicts, [...pairs.map(p => p.fresh.nodes), ...pairs.map(p => p.local)]); // later lists win: local
+  return { merged, report: { ok: true, message: conflictNote(conflicts), counts, conflicts, names } };
 }
 
 // ── The store action (wired in taxonomyDataSlice as `reloadKeepingEdits`) ──
 
 /** The slice of store state this action reads and writes. */
-export interface ReloadState {
+export interface ReloadState extends SideState {
   readonly campKeys: readonly string[];
   situations: SituationsFile | null;
   supersededNodes: HeldByPov;
@@ -151,11 +170,28 @@ function reloadFiles(state: ReloadState): { camps: readonly { key: string }[]; f
 }
 
 /**
- * Re-read all four files from the current branch and merge them into the store, keeping every unsaved edit.
- * `dirty` is left as it is. All reads happen before any state changes, and the save's version cells move only
- * if every read succeeded (loadTaxonomyFilesForEdit), so a failure leaves the store and the cells untouched.
+ * Re-read the taxonomy files and merge them into the store, keeping every unsaved edit; `dirty` is left as it is.
+ * The camp and situations files are all read before any of them changes state, and the save's version cells move only
+ * if every one succeeded (loadTaxonomyFilesForEdit). Loaded edges and conflicts are re-read too (t/3558), each on its
+ * own: what was read is applied, and any failure makes the report not ok.
  */
 export async function runReloadKeepingEdits<S extends ReloadState>(
+  get: () => S, set: (patch: Partial<S>) => void,
+): Promise<ReloadReport> {
+  const setSide = set as unknown as Parameters<typeof reloadEdges>[1];
+  const sides = [await reloadEdges(get, setSide, id => nodeLabel(get(), id)), await reloadConflicts(get, setSide)];
+  const report = await reloadNodeFiles(get, set);
+  const error = [report.error, ...sides.map(s => s.error)].filter(Boolean).join(' ');
+  return { ...report, ok: report.ok && !error, ...(error ? { error } : {}), names: [...report.names, ...sides.flatMap(s => s.names)] };
+}
+
+function nodeLabel(state: ReloadState, id: string): string {
+  const nodes = [...state.campKeys.flatMap(key => allPovNodes(state, key)), ...(state.situations?.nodes ?? [])] as { id: string; label?: string }[];
+  return nodes.find(n => n.id === id)?.label ?? id;
+}
+
+/** The camp files and situations: all or nothing. */
+async function reloadNodeFiles<S extends ReloadState>(
   get: () => S, set: (patch: Partial<S>) => void,
 ): Promise<ReloadReport> {
   const { camps, files: FILES } = reloadFiles(get());
@@ -167,13 +203,13 @@ export async function runReloadKeepingEdits<S extends ReloadState>(
       type: 'system.error', component: 'taxonomy-store', level: 'error', message: 'reloadKeepingEdits: reading the branch failed; nothing changed',
       error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
     });
-    return { ok: false, message: `Couldn't reload from the updated branch: ${mapErrorToUserMessage(err)}`, counts: ZERO_COUNTS, conflicts: [] };
+    return { ok: false, message: `Couldn't reload from the updated branch: ${mapErrorToUserMessage(err)}`, error: mapErrorToUserMessage(err), counts: ZERO_COUNTS, conflicts: [], names: [] };
   }
   const missing = FILES.filter((_, i) => !Array.isArray((raw[i] as { nodes?: unknown } | null)?.nodes));
   if (missing.length > 0) {
     // A file with no nodes array would read as "everything deleted upstream". Refuse rather than drop the user's view.
     getGlobalRecorder()?.record({ type: 'system.error', component: 'taxonomy-store', level: 'error', message: 'reloadKeepingEdits: a file came back without nodes; nothing changed', data: { missing } });
-    return { ok: false, message: `Couldn't reload from the updated branch: ${missing.join(', ')} came back empty.`, counts: ZERO_COUNTS, conflicts: [] };
+    return { ok: false, message: `Couldn't reload from the updated branch: ${missing.join(', ')} came back empty.`, error: `${missing.join(', ')} came back empty.`, counts: ZERO_COUNTS, conflicts: [], names: [] };
   }
 
   const freshCamps = camps.map((camp, i) => ({ key: camp.key, file: normalizeLoadedPovFile(raw[i] as PovTaxonomyFile, camp.key) as PovTaxonomyFile }));
@@ -196,5 +232,6 @@ export async function runReloadKeepingEdits<S extends ReloadState>(
     policyIdsBaseline: buildPolicyIdBaseline([...povNodes, ...fresh.situations.nodes]),
     embeddingDirty: true,
   } as unknown as Partial<S>);
+  await confirmFilesInUse(FILES); // t/3558: only now does the page hold what was read
   return report;
 }

@@ -77,11 +77,13 @@ export interface ElectronAPI {
   setTaxonomyDir: (dirName: string) => Promise<void>;
 
   // Taxonomy CRUD
-  loadTaxonomyFile: (pov: string) => Promise<unknown>;
-  saveTaxonomyFile: (pov: string, data: unknown) => Promise<void>;
+  loadTaxonomyFile: (pov: string, opts?: { forEdit?: boolean }) => Promise<unknown>;
+  loadTaxonomyFilesForEdit: (povs: string[]) => Promise<unknown[]>;
+  taxonomyFilesInUse: (povs: string[]) => Promise<void>;
+  saveTaxonomyFile: (pov: string, data: unknown) => Promise<{ staleFiles: string[] } | undefined>;
   // New-edge persistence (t/1816) — unconditionally implemented since; required-ness
   // verified t/3532.
-  saveEdges: (data: EdgesFile) => Promise<void>;
+  saveEdges: (data: EdgesFile) => Promise<{ staleFiles: string[] } | undefined>;
   loadPolicyRegistry: () => Promise<unknown>;
   // t/4034/t/4038: typed from the shared contract (lib/policy/registryRecount.ts).
   recountPolicyMembers: (ids: string[]) => Promise<import('@lib/policy/registryRecount').RecountPolicyMembersResult>;
@@ -93,7 +95,7 @@ export interface ElectronAPI {
   // (ElectronMain) — the bridge graceful-degrades (WARN + resolve) while absent.
   logNodeDeletion?: (entry: NodeDeleteLogEntry) => Promise<void>;
   loadLineageInfo: () => Promise<Record<string, unknown>>;
-  loadEdges: () => Promise<unknown>;
+  loadEdges: (opts?: { forEdit?: boolean }) => Promise<unknown>;
   getEdgeDetail: (index: number) => Promise<unknown>;
   updateEdgeStatus: (index: number, status: string) => Promise<unknown>;
   swapEdgeDirection: (index: number) => Promise<unknown>;
@@ -109,11 +111,11 @@ export interface ElectronAPI {
   getDocumentEvidence?: (docId: string, opts?: Pick<EvidenceOptions, 'includeRejected'>) => Promise<DocumentEvidence>; // t/1423, preload t/1426
 
   // Conflict CRUD
-  loadConflictFiles: () => Promise<unknown[]>;
+  loadConflictFiles: (opts?: { forEdit?: boolean }) => Promise<unknown[]>;
   // Unconditionally implemented in preload.cts; required-ness verified t/3532.
   loadConflictClusters: () => Promise<unknown | null>;
   loadAggregatedCruxes: () => Promise<unknown | null>;
-  saveConflictFile: (claimId: string, data: unknown) => Promise<void>;
+  saveConflictFile: (claimId: string, data: unknown) => Promise<{ staleFiles: string[] } | undefined>;
   createConflictFile: (claimId: string, data: unknown) => Promise<void>;
   deleteConflictFile: (claimId: string) => Promise<void>;
 

@@ -10,6 +10,7 @@ Behavioral norms live in `AGENTS.md`; this file is discovery only.
 | `ipc/` | Per-domain IPC handler modules (taxonomy, source, ai, debate, chat, apiKey, dataRepo, organization, flightRecorder, community, system) |
 | `preload.cts` | Preload script — exposes safe APIs to renderer |
 | `fileIO.ts` | File system read/write operations |
+| `loadedFiles.ts` | What each window read for editing, so a save over a file changed on disk is refused (t/3558) |
 | `debateIO.ts` | Debate save/load to disk |
 | `debateExport.ts` | Debate export (Markdown, JSON) |
 | `chatIO.ts` | Chat history persistence |
