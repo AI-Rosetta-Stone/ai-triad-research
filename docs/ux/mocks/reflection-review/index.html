@@ -1,0 +1,185 @@
+<!doctype html>
+<!-- t/3554 mock-up (Design). Uses the app's own tokens. All items are made up. Open with ?theme=light|dark|harvard|bkc -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reflection review: mock-up (t/3554)</title>
+<link rel="stylesheet" href="../../../../taxonomy-editor/src/renderer/styles.css">
+<style>
+  html, body { height: auto; overflow: auto; }
+  body { margin: 0; background: var(--bg-secondary); color: var(--text-primary); }
+  .panel { max-width: 800px; margin: 0 auto; background: var(--bg-primary); border: 1px solid var(--border-color); }
+  .head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--border-color); }
+  .head h1 { font-size: var(--text-lg); margin: 0 auto 0 0; }
+  .body { padding: 16px; }
+  .case { font-size: var(--text-xs); color: var(--text-muted); margin: 20px 0 4px; text-transform: uppercase; letter-spacing: .04em; }
+  .card { border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 12px; font-size: var(--text-sm); line-height: 1.45; }
+  .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .chip { border: 1px solid var(--border-color); border-radius: 999px; padding: 1px 8px; font-size: var(--text-xs); font-weight: 600; }
+  .yes { background: var(--success-bg); color: var(--success-text); border-color: transparent; }
+  .call { background: var(--warning-bg); color: var(--warning-text); border-color: var(--warning-border); }
+  .no { background: var(--bg-tertiary); color: var(--text-secondary); border-color: transparent; }
+  .meta { color: var(--text-muted); font-size: var(--text-xs); }
+  .title { font-size: var(--text-lg); font-weight: 600; margin: 8px 0 4px; }
+  .title s { color: var(--text-muted); font-weight: 400; }
+  h2 { font-size: var(--text-xs); text-transform: uppercase; letter-spacing: .04em; color: var(--text-secondary); margin: 12px 0 4px; }
+  p { margin: 4px 0; }
+  .sum { margin: 4px 0; }
+  details { margin: 6px 0 0; }
+  summary { cursor: pointer; color: var(--link-color); min-height: 24px; }
+  table.points { border-collapse: collapse; margin: 4px 0; }
+  table.points td { padding: 1px 12px 1px 0; }
+  ul.changes { list-style: none; padding: 0; margin: 0; }
+  ul.changes li { display: grid; grid-template-columns: 76px 1fr auto; gap: 8px; padding: 4px 8px; border-radius: var(--radius-sm, 4px); margin-bottom: 2px; }
+  li.del { background: var(--error-bg); }
+  li.add { background: var(--success-bg); }
+  li .verb { font-weight: 600; }
+  li.del .verb { color: var(--error-text); }
+  li.add .verb { color: var(--success-text); }
+  li.del .what { text-decoration: line-through; }
+  .why { font-size: var(--text-xs); color: var(--text-primary); }
+  .warn { border: 1px solid var(--warning-border); background: var(--warning-bg); border-radius: var(--radius-md); padding: 8px 10px; margin-top: 8px; }
+  .warn strong { color: var(--warning-text); }
+  .compare { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 4px; }
+  .compare > div { border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 8px; }
+  .compare textarea { width: 100%; box-sizing: border-box; min-height: 130px; font: inherit; color: inherit; background: var(--bg-input); border: 1px solid var(--input-border); border-radius: var(--radius-sm, 4px); padding: 6px; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .actions .btn { min-height: 32px; }
+  .quiet { background: var(--bg-secondary); }
+  @media (max-width: 640px) {
+    .compare { grid-template-columns: 1fr; }
+    ul.changes li { grid-template-columns: 1fr; gap: 0; }
+    .actions .btn { min-height: 44px; flex: 1 1 auto; }
+  }
+</style>
+</head>
+<body>
+<main class="panel">
+  <div class="head">
+    <h1>Post-Debate Reflections</h1>
+    <button class="btn btn-primary">Approve recommended (1)</button>
+    <button class="btn">Dismiss all</button>
+    <button class="btn" aria-label="Close">×</button>
+  </div>
+  <div class="body" id="body">
+    <p class="meta">7 proposed changes: 1 recommended, 4 your call, 1 not now, 1 from before strength was recorded. “Approve recommended” applies only the recommended ones.</p>
+  </div>
+</main>
+<template id="compare">
+  <details>
+    <summary>Full text, current and proposed</summary>
+    <div class="compare">
+      <div><h2 style="margin-top:0">Current</h2><p class="cur"></p></div>
+      <div><h2 style="margin-top:0">Proposed (you can edit)</h2><textarea aria-label="Proposed text"></textarea></div>
+    </div>
+  </details>
+  <details><summary>Earlier wordings (2)</summary>
+    <p><b>Dec 11</b> · reflection · “Auditing hiring tools”<br><span class="meta">Reason given then: the audit case showed a condition the item missed.</span></p>
+    <p><b>May 25</b> · first wording</p>
+  </details>
+</template>
+<script>
+  const q = new URLSearchParams(location.search);
+  document.documentElement.dataset.theme = q.get('theme') || 'harvard';
+
+  const change = (verb, what, why) => ({ verb, what, why });
+  const cards = [
+    { name: '1. A recommended edit', kind: 'Make more general', outcome: ['yes', 'Recommended'], meta: 'Beliefs · saf-beliefs-000',
+      title: 'Untested safeguards fail when first needed',
+      sum: 'Missed something, against an item that no debate has challenged. Recommended.',
+      points: [['Strength of the change: missed something', 2], ['Needed: how much the item has been used and challenged', 0], ['Needed: rewrites in the last 90 days', 0], ['Needed: how much would be lost', 0]],
+      why: 'The item names software safeguards only. The same argument held for physical interlocks.',
+      claims: 'AN-4: supported by 2, attacked by 0.',
+      changes: [change('Added', 'physical interlocks and manual overrides', 'AN-4')],
+      cur: 'A Belief within safety discourse that safeguards never exercised fail when first needed. Encompasses: software limits, monitoring alerts. Excludes: the claim that testing removes all risk.',
+      next: 'A Belief within safety discourse that safeguards never exercised fail when first needed. Encompasses: software limits, monitoring alerts, physical interlocks and manual overrides. Excludes: the claim that testing removes all risk.',
+      actions: [['primary', 'Approve & apply'], ['', 'Add as a new item instead'], ['', 'Dismiss']] },
+    { name: '2. Your call', kind: 'Make more specific', outcome: ['call', 'Your call'], meta: 'Intentions · saf-intentions-000',
+      title: 'Require a safety case before high-stakes release',
+      sum: 'Partly wrong, against an item used in 25 debates and challenged 15 times. One point short.',
+      points: [['Strength of the change: partly wrong', 4], ['Needed: how much the item has been used and challenged', 4], ['Needed: rewrites in the last 90 days', 0], ['Needed: how much would be lost', 1]],
+      why: 'The debater conceded that a safety case cannot be demanded of a model already released openly.',
+      claims: 'AN-9: attacked by 2, conceded.',
+      changes: [change('Removed', 'recall of openly released weights', 'AN-9')],
+      cur: 'An Intention within safety discourse that high-stakes release waits for a safety case. Encompasses: pre-release review, recall of openly released weights. Excludes: research previews.',
+      next: 'An Intention within safety discourse that high-stakes release waits for a safety case. Encompasses: pre-release review. Excludes: research previews.',
+      actions: [['', 'Approve & apply'], ['', 'Add as a new item instead'], ['', 'Dismiss']] },
+    { name: '3. Not now', kind: 'Reword', outcome: ['no', 'Not now'], meta: 'Desires · saf-desires-000', quiet: true,
+      title: 'People keep the power to stop a system',
+      sum: 'Could be slightly improved, against an item that has been challenged 15 times. Saved as a note on the item. Nothing changes.',
+      points: [['Strength of the change: could be slightly improved', 1], ['Needed: how much the item has been used and challenged', 4], ['Needed: rewrites in the last 90 days', 0], ['Needed: how much would be lost', 0]],
+      why: '“Stop” reads better than “halt” for a general reader.', claims: 'No claim cited.',
+      changes: [change('Removed', 'halt authority', 'no reason given'), change('Added', 'authority to stop', 'no reason given')],
+      cur: 'A Desire within safety discourse that a named person keeps halt authority.', next: 'A Desire within safety discourse that a named person keeps authority to stop.',
+      collapsed: true,
+      actions: [['', 'Apply anyway'], ['', 'Delete the note']] },
+    { name: '4. An edit that replaces most of the item', kind: 'Make more specific', outcome: ['call', 'Your call'], meta: 'Intentions · saf-intentions-001',
+      title: '<s>Stop releases that show proven dangers</s> → Review political ads before they are amplified',
+      sum: 'Wrong, against an item with no challenges since its last rewrite. The points allow it, but it replaces most of the item.',
+      points: [['Strength of the change: wrong (the debater’s word)', 8], ['Needed: how much the item has been used and challenged', 0], ['Needed: rewrites in the last 90 days', 1], ['Needed: how much would be lost', 2]],
+      warn: '<strong>⚠ This replaces most of what the item covers.</strong> The new words come from this debate: <em>political ads, amplification, voter harm</em>. An item is used in many debates; a finding about one subject usually belongs in a new item.',
+      why: 'The debater says the attack showed the item was too broad.', claims: 'AN-17: supported by 5, attacked by 1, ended strong.',
+      changes: [change('Removed', 'biological dangers', 'no reason given'), change('Removed', 'cyber dangers', 'no reason given'), change('Added', 'high-reach political ads', 'AN-17')],
+      cur: 'An Intention within safety discourse that demonstrated dangers face pre-release stops. Encompasses: biological dangers, cyber dangers. Excludes: speculative harms.',
+      next: 'An Intention within safety discourse that high-reach political ads are reviewed before amplification. Encompasses: high-reach political ads. Excludes: speculative harms.',
+      actions: [['primary', 'Add as a new item instead'], ['', 'Replace the item anyway'], ['', 'Dismiss']] },
+    { name: '5. Offered as a new item, here with a near-copy (without one, Add new item is the main button)', kind: 'New item', outcome: ['call', 'Your call'], meta: 'Intentions · linked to saf-intentions-000',
+      title: 'Test content-ranking changes before an election',
+      sum: 'Missed something, against an item challenged 7 times: one point short of rewriting it, so it is offered beside it. The original stays as it is.',
+      points: [['Strength of the change: missed something', 2], ['Needed to rewrite the original', 3]],
+      warn: '<strong>⚠ Very close to an existing item:</strong> <a href="#">Check ranking changes before elections (saf-intentions-002)</a>. Read it before adding this one.',
+      why: 'The debate worked out what the general item means for election ranking.', claims: 'AN-12: supported by 3, attacked by 1, ended strong.',
+      changes: [change('Added', 'the whole item', 'AN-12')], noCompare: 'An Intention within safety discourse that ranking changes are tested before an election. Encompasses: ranking changes, election periods. Excludes: routine fixes.',
+      actions: [['', 'Add new item'], ['', 'Change the original instead'], ['', 'Dismiss']] },
+    { name: '6. Scope cannot be checked', kind: 'Add a condition', outcome: ['call', 'Your call'], meta: 'Beliefs · saf-beliefs-001',
+      title: 'Harms from frontier systems can be irreversible',
+      sum: 'Missed something, against an item challenged once. What would be lost can’t be measured, so this is your call.',
+      points: [['Strength of the change: missed something', 2], ['Needed: how much the item has been used and challenged', 1], ['Needed: how much would be lost', '?']],
+      warn: '<strong>⚠ Scope not checked.</strong> This item has no “Encompasses” list, so the app can’t tell what the new text drops. Read both texts.',
+      why: 'The claim holds only where there is no way to undo the act.', claims: 'AN-6: supported by 1, attacked by 1.',
+      changes: [], open: true,
+      cur: 'A Belief within safety discourse that harms from frontier systems can be irreversible.',
+      next: 'A Belief within safety discourse that harms from frontier systems can be irreversible where no means of undoing the act exists.',
+      actions: [['', 'Approve & apply'], ['', 'Add as a new item instead'], ['', 'Dismiss']] },
+    { name: '7. An old debate: no kind or strength', kind: null, outcome: null, meta: 'Desires · saf-desires-001',
+      title: 'Developers answer for what they release',
+      sum: 'This reflection ran before the kind and strength of a change were recorded. The app can still show what changes.',
+      why: 'The debate raised liability for resellers.', claims: 'AN-2: supported by 1, attacked by 0.',
+      changes: [change('Added', 'resellers', 'no reason given')],
+      cur: 'A Desire within safety discourse that developers answer for releases. Encompasses: developers. Excludes: end users.',
+      next: 'A Desire within safety discourse that developers answer for releases. Encompasses: developers, resellers. Excludes: end users.',
+      actions: [['', 'Approve & apply'], ['', 'Add as a new item instead'], ['', 'Dismiss']] },
+  ];
+
+  const body = document.getElementById('body');
+  for (const c of cards) {
+    const points = c.points ? `<details><summary>How this was worked out</summary><table class="points">${c.points.map(([k, v]) => `<tr><td>${k}</td><td><b>${v}</b></td></tr>`).join('')}</table><p class="meta">A change is recommended when its strength is at least the sum of what is needed. The numbers are advice.</p></details>` : '';
+    const inner = `
+      ${c.warn ? `<div class="warn" role="note">${c.warn}</div>` : ''}
+      <h2>Why</h2><p>${c.why}</p><p class="meta">${c.claims}</p>
+      ${c.changes.length ? `<h2>What changes</h2><ul class="changes">${c.changes.map(x => `<li class="${x.verb === 'Added' ? 'add' : 'del'}"><span class="verb">${x.verb === 'Added' ? '+ Added' : '− Removed'}</span><span class="what">${x.what}</span><span class="why">${x.why}</span></li>`).join('')}</ul>` : ''}
+      ${c.noCompare ? `<h2>New item</h2><div class="compare" style="grid-template-columns:1fr"><textarea aria-label="New item text">${c.noCompare}</textarea></div>` : '<div class="slot"></div>'}`;
+    const el = document.createElement('section');
+    el.innerHTML = `<p class="case">${c.name}</p><article class="card ${c.quiet ? 'quiet' : ''}">
+      <div class="row">${c.outcome ? `<span class="chip ${c.outcome[0]}">${c.outcome[1]}</span>` : ''}${c.kind ? `<span class="chip">${c.kind}</span>` : ''}<span class="meta">${c.meta}</span></div>
+      <div class="title">${c.title}</div>
+      <p class="sum">${c.sum}</p>
+      ${points}
+      ${c.collapsed ? `<details><summary>Why and what would change</summary>${inner}</details>` : inner}
+      <div class="actions">${c.actions.map(([k, a]) => `<button class="btn ${k ? 'btn-primary' : ''}">${a}</button>`).join('')}</div>
+    </article>`;
+    const slot = el.querySelector('.slot');
+    if (slot && c.cur) {
+      const t = document.getElementById('compare').content.cloneNode(true);
+      t.querySelector('.cur').textContent = c.cur;
+      t.querySelector('textarea').value = c.next;
+      if (c.open) t.querySelector('details').open = true;
+      slot.replaceWith(t);
+    }
+    body.appendChild(el);
+  }
+  if (q.has('open')) document.querySelectorAll('details').forEach(d => { d.open = true; });
+</script>
+</body>
+</html>

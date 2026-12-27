@@ -7,6 +7,7 @@ Active UX specs in `docs/ux/`. Design owns these; coding agents reference them d
 
 | Spec | Purpose |
 |---|---|
+| `reflection-review.md` | Post-debate reflection review card: outcome, kind, sum in words, entry-by-entry changes, replaced-scope warning, the seven cases; mock in `mocks/reflection-review/` (t/3554) |
 | `onboarding.md` | *Superseded:* first-time user tour (t/664, t/665), replaced by the Rosetta Stone home page (t/4542) |
 | `possibly-aligned-tab.md` | Possibly Aligned tab: the AI-matched, unchecked cross-camp tab on a BDI item (caption, no strength number, expandable rows, Expand all, pop-out card, default only with rows); replaces `aligned-tab.md` (t/2509, t/2558, t/2581) |
 | `admin-community-removal.md` | Admin removal of community items (t/748) |
