@@ -32,12 +32,21 @@ export const REFLECTION_STRENGTHS = [
 ] as const;
 export type ReflectionStrength = (typeof REFLECTION_STRENGTHS)[number];
 
-export interface ReflectionScopeChange {
-  change: 'removed' | 'added';
-  /** The part of the item's scope taken out or put in. */
-  part: string;
-  /** Argument-network claim that justifies it, e.g. "AN-12". */
-  claim_id?: string;
+/** An "Encompasses" entry the edit takes out, and the claim that defeated it. */
+export interface ReflectionScopeRemoval {
+  entry: string;
+  defeated_by?: string;
+}
+
+/** An "Encompasses" entry the edit puts in, and the claim that showed it. */
+export interface ReflectionScopeAddition {
+  entry: string;
+  shown_by?: string;
+}
+
+export interface ReflectionScopeChanges {
+  removed: ReflectionScopeRemoval[];
+  added: ReflectionScopeAddition[];
 }
 
 export interface ReflectionChangeFields {
@@ -45,7 +54,7 @@ export interface ReflectionChangeFields {
   strength?: ReflectionStrength;
   /** The model's reason for the strength, in its words. */
   strength_reason?: string;
-  scope_changes?: ReflectionScopeChange[];
+  scope_changes?: ReflectionScopeChanges;
 }
 
 /** "Partly wrong", "partly-wrong" and "partly_wrong" are one value. */
@@ -70,29 +79,43 @@ function readOneOf<T extends string>(allowed: readonly T[], value: unknown, fiel
   return found;
 }
 
-function readScopeChange(value: unknown): ReflectionScopeChange | undefined {
+function readEntry<K extends 'defeated_by' | 'shown_by'>(value: unknown, claimField: K) {
   if (typeof value !== 'object' || value === null) return undefined;
-  const { change, part, claim_id } = value as Record<string, unknown>;
-  if ((change !== 'removed' && change !== 'added') || typeof part !== 'string' || !part.trim()) return undefined;
+  const v = value as Record<string, unknown>;
+  const entry = typeof v.entry === 'string' ? v.entry.trim() : '';
+  if (!entry) return undefined;
+  const claim = v[claimField];
   return {
-    change,
-    part: part.trim(),
-    ...(typeof claim_id === 'string' && claim_id.trim() ? { claim_id: claim_id.trim() } : {}),
-  };
+    entry,
+    ...(typeof claim === 'string' && claim.trim() ? { [claimField]: claim.trim() } : {}),
+  } as { entry: string } & Partial<Record<K, string>>;
 }
 
-function readScopeChanges(value: unknown, context: string): ReflectionScopeChange[] | undefined {
-  if (value === undefined || value === null) return undefined;
+function readEntries<K extends 'defeated_by' | 'shown_by'>(value: unknown, claimField: K, field: string, context: string) {
+  if (value === undefined || value === null) return [];
   if (!Array.isArray(value)) {
+    warnUnreadable(field, value, context);
+    return undefined;
+  }
+  const read = value.map(v => readEntry(v, claimField));
+  const unreadable = value.filter((_, i) => read[i] === undefined);
+  if (unreadable.length > 0) warnUnreadable(`${field} entry`, unreadable, context);
+  const kept = read.filter((e): e is NonNullable<typeof e> => e !== undefined);
+  // An empty list says "no entry changes"; a list with nothing readable says nothing.
+  return kept.length > 0 || value.length === 0 ? kept : undefined;
+}
+
+function readScopeChanges(value: unknown, context: string): ReflectionScopeChanges | undefined {
+  if (value === undefined || value === null) return undefined;
+  const v = value as Record<string, unknown>;
+  if (typeof value !== 'object' || Array.isArray(value) || (v.removed === undefined && v.added === undefined)) {
     warnUnreadable('scope_changes', value, context);
     return undefined;
   }
-  const read = value.map(readScopeChange);
-  const unreadable = value.filter((_, i) => read[i] === undefined);
-  if (unreadable.length > 0) warnUnreadable('scope_changes entry', unreadable, context);
-  const kept = read.filter((c): c is ReflectionScopeChange => c !== undefined);
-  // An empty list from the model says "no part changes"; a list with nothing readable says nothing.
-  return kept.length > 0 || value.length === 0 ? kept : undefined;
+  const removed = readEntries(v.removed, 'defeated_by', 'scope_changes.removed', context);
+  const added = readEntries(v.added, 'shown_by', 'scope_changes.added', context);
+  // Half a list would read as "nothing removed" or "nothing added", so both or neither.
+  return removed && added ? { removed, added } : undefined;
 }
 
 /**

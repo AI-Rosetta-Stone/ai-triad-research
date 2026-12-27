@@ -14,12 +14,12 @@ describe('readReflectionChange (t/3552)', () => {
       change_kind: 'add_condition',
       strength: 'partly_wrong',
       strength_reason: ' AN-4 held against it ',
-      scope_changes: [{ change: 'removed', part: 'all deployments', claim_id: 'AN-4' }, { change: 'added', part: 'high-risk ones' }],
+      scope_changes: { removed: [{ entry: 'all deployments', defeated_by: 'AN-4' }], added: [{ entry: 'high-risk ones' }] },
     }, 'safetyist saf-1')).toEqual({
       change_kind: 'add_condition',
       strength: 'partly_wrong',
       strength_reason: 'AN-4 held against it',
-      scope_changes: [{ change: 'removed', part: 'all deployments', claim_id: 'AN-4' }, { change: 'added', part: 'high-risk ones' }],
+      scope_changes: { removed: [{ entry: 'all deployments', defeated_by: 'AN-4' }], added: [{ entry: 'high-risk ones' }] },
     });
     expect(warn).not.toHaveBeenCalled();
   });
@@ -40,15 +40,16 @@ describe('readReflectionChange (t/3552)', () => {
     expect(warn.mock.calls[0][0]).toContain('safetyist saf-1');
   });
 
-  it('keeps the readable scope changes and warns about the rest', () => {
-    expect(readReflectionChange({ scope_changes: [{ change: 'added', part: 'audits' }, { change: 'moved', part: 'x' }, 'y'] }, 'x'))
-      .toEqual({ scope_changes: [{ change: 'added', part: 'audits' }] });
+  it('keeps the readable scope entries and warns about the rest', () => {
+    expect(readReflectionChange({ scope_changes: { added: [{ entry: 'audits', shown_by: 'AN-3' }, { part: 'x' }, 'y'] } }, 'x'))
+      .toEqual({ scope_changes: { removed: [], added: [{ entry: 'audits', shown_by: 'AN-3' }] } });
     expect(warn).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps an empty list but not a list with nothing readable', () => {
-    expect(readReflectionChange({ scope_changes: [] }, 'x')).toEqual({ scope_changes: [] });
-    expect(readReflectionChange({ scope_changes: [{}] }, 'x')).toEqual({});
+  it('keeps empty lists, but drops the field when either list cannot be read', () => {
+    expect(readReflectionChange({ scope_changes: { removed: [], added: [] } }, 'x')).toEqual({ scope_changes: { removed: [], added: [] } });
+    expect(readReflectionChange({ scope_changes: { removed: [{}], added: [] } }, 'x')).toEqual({});
+    expect(readReflectionChange({ scope_changes: [{ entry: 'audits' }] }, 'x')).toEqual({});
     expect(readReflectionChange({ scope_changes: 'audits' }, 'x')).toEqual({});
   });
 });
