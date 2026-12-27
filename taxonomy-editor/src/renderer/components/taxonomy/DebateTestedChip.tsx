@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { useState, useEffect } from 'react';
+import { DEBATE_TESTED_DEFAULTS } from '@lib/debate/debateTested';
 import type { DebateTestedTier, DebateTestedRecord } from '../../bridge/types';
 import type { PovNode } from '../../types/taxonomy';
 import './DebateTestedChip.css';
@@ -20,6 +21,15 @@ const TIER_LABELS: Record<DebateTestedTier, string> = {
   well_tested: 'Well Tested',
 };
 
+const OLD_RULE_TITLE = 'Counts results judged by the old rule';
+
+/** t/3550#11: true when the 'well tested' tier counts any entry written before claims named their own items (no `basis`). */
+function countsOldRuleEntries(record: DebateTestedRecord | undefined): boolean {
+  if (record?.tier !== 'well_tested') return false;
+  return record.record.some(e => !e.basis && (
+    e.verdict === 'held' || (e.strongest_attack_encountered?.strength ?? 0) >= DEBATE_TESTED_DEFAULTS.SEVERE_ATTACK_THRESHOLD));
+}
+
 export async function computeSha256(text: string): Promise<string> {
   const data = new TextEncoder().encode(text);
   const buf = await crypto.subtle.digest('SHA-256', data);
@@ -37,6 +47,7 @@ interface DebateTestedChipProps {
 export function DebateTestedChip({ record, description, onClick, compact }: DebateTestedChipProps) {
   const tier: DebateTestedTier = record?.tier ?? 'untested';
   const colors = TIER_COLORS[tier];
+  const oldRule = countsOldRuleEntries(record);
   const [isStale, setIsStale] = useState(false);
 
   useEffect(() => {
@@ -57,9 +68,10 @@ export function DebateTestedChip({ record, description, onClick, compact }: Deba
       // eslint-disable-next-line local/no-inline-style -- tier colors computed from record.tier, not static
       style={{ background: colors.bg, color: colors.fg }}
       onClick={onClick}
-      title={isStale ? 'Stale — node description changed since last test' : `Debate-Tested: ${TIER_LABELS[tier]}`}
+      title={isStale ? 'Stale — node description changed since last test' : `Debate-Tested: ${TIER_LABELS[tier]}${oldRule ? `. ${OLD_RULE_TITLE}` : ''}`}
     >
       {TIER_LABELS[tier]}
+      {oldRule && <span className="debate-tested-old-rule">(old rule)</span>}
       {isStale && <span className="debate-tested-stale" title="Description changed since last test">⚠</span>}
     </span>
   );
@@ -86,10 +98,12 @@ export function NodeStatusBadge({ node, onToggleDrilldown }: { node: PovNode; on
         className="nd-header-status"
         data-tier={tier}
         onClick={onToggleDrilldown}
+        title={countsOldRuleEntries(record) ? OLD_RULE_TITLE : undefined}
       >
         {/* Design, t/4574#15 nit: sentence case in the meta line, as in the mockup —
             TIER_LABELS stays Title Case for its other (chip) consumers. */}
         {tier === 'well_tested' ? '✓ Well tested' : TIER_LABELS[tier]}
+        {countsOldRuleEntries(record) && ' (old rule)'}
       </button>
     </>
   );

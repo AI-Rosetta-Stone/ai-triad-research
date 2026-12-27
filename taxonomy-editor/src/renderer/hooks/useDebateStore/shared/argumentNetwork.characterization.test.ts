@@ -27,12 +27,13 @@ const h = vi.hoisted(() => ({
   prInputs: [] as any[],
   gc: { override: [] as unknown[] },
   anon: { signedIn: false },
+  camp: { file: null as null | { nodes: unknown[] } },
 }));
 
 vi.mock('@bridge', () => ({ api: h.api, setActiveDebateId: vi.fn(), isElectronMode: () => true }));
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record: h.record }) }));
 vi.mock('../../useTaxonomyStore', () => ({
-  useTaxonomyStore: { getState: () => ({ edgesFile: { edges: [] }, getLabelForId: (id: string) => `label:${id}` }) },
+  useTaxonomyStore: { getState: () => ({ edgesFile: { edges: [] }, getLabelForId: (id: string) => `label:${id}`, accelerationist: h.camp.file }) },
 }));
 vi.mock('./modelConfig', () => ({ getConfiguredModel: () => 'test-model' }));
 vi.mock('../../../lib/flightRecorderInit', () => ({ triggerManualDump: h.dump }));
@@ -104,6 +105,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   h.gate.override = [];
   h.anon.signedIn = false;
+  h.camp.file = null;
   h.boom.convergence = false; h.boom.crux = false; h.convCalls.length = 0; h.prInputs.length = 0; h.gc.override = [];
   h.api.generateText.mockResolvedValue(reply({ claims: [{ text: CLAIM_A, bdi_category: 'desire', base_strength: 0.7 }] }));
   h.api.computeQueryEmbedding.mockResolvedValue({ vector: [0.1, 0.2] });
@@ -1406,5 +1408,45 @@ describe('prior claims offered to the extraction: the desktop and the engine agr
     expect(desktop).toContain('AN-7'); // the older claim that shares words with the statement
     expect(desktop).toContain('AN-45'); // the most recent
     expect(desktop).not.toMatch(/AN-10(?!\d)/); // an unrelated older claim is left out
+  });
+});
+
+describe('t/3550: each claim records the cited items it is about', () => {
+  const ITEM = { id: 'acc-b-001', label: 'Open weights help', description: 'Open weights spread capability. More text.', category: 'Beliefs' };
+  const claim = (text: string, about_items?: string[]) => ({ text, base_strength: 0.7, ...(about_items ? { about_items } : {}) });
+  const nodes = (s: ReturnType<typeof makeStore>) => s.state.activeDebate.argument_network.nodes;
+  const promptOf = (call: number) => String(h.api.generateText.mock.calls[call][0]);
+  beforeEach(() => { h.camp.file = { nodes: [ITEM] }; });
+
+  it('extract path: the prompt lists the cited item and the claim keeps only cited ids', async () => {
+    h.api.generateText.mockResolvedValue(reply({ claims: [claim(CLAIM_A, ['acc-b-001', 'acc-b-999'])] }));
+    const s = makeStore();
+    await run(s);
+    expect(promptOf(0)).toContain('acc-b-001: Open weights help');
+    expect(nodes(s)[0].about_refs).toEqual(['acc-b-001']);
+  });
+
+  it('classify path: the same, when the debater supplied claims', async () => {
+    h.api.generateText.mockResolvedValue(reply({ claims: [claim(CLAIM_A, ['acc-b-001'])] }));
+    const s = makeStore();
+    await run(s, { sketches: [{ claim: CLAIM_A, targets: [] }] });
+    expect(promptOf(0)).toContain('acc-b-001: Open weights help');
+    expect(nodes(s)[0].about_refs).toEqual(['acc-b-001']);
+  });
+
+  it('regenerate path: the retry prompt lists the item and its claims carry about_refs', async () => {
+    const gate = (delta: number, pass: boolean, text: string) => ({
+      batchResult: { pass, utility_delta: delta, threshold: -0.01, utility_before: 0, utility_after: delta, tentative_claims: [], tentative_network_size: { nodes: 1, edges: 0 } },
+      perClaim: [{ index: 0, text, base_strength: 0.7, marginal_delta: delta, classification: pass ? 'STRONG' : 'WEAK', dominant_component: 'x' }],
+    });
+    h.gate.override = [gate(-0.5, false, CLAIM_A), gate(0.2, true, CLAIM_B)];
+    h.api.generateText
+      .mockResolvedValueOnce(reply({ claims: [claim(CLAIM_A, ['acc-b-001'])] }))
+      .mockResolvedValueOnce(reply({ claims: [claim(CLAIM_B, [])] }));
+    const s = makeStore();
+    await run(s, { regen: vi.fn().mockResolvedValue({ statement: STATEMENT }) });
+    expect(promptOf(1)).toContain('acc-b-001: Open weights help');
+    expect(nodes(s).map((n: any) => n.text)).toEqual([CLAIM_B]);
+    expect(nodes(s)[0].about_refs).toEqual([]);
   });
 });

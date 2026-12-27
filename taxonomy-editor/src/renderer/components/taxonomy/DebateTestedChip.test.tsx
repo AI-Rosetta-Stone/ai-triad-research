@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, act, fireEvent, waitFor } from '@testing-library/react';
 import { DebateTestedChip, NodeStatusBadge, computeSha256 } from './DebateTestedChip';
+import { DebateTestedDrilldown } from './DebateTestedDrilldown';
 import type { DebateTestedRecord } from '../../bridge/types';
 import type { PovNode } from '../../types/taxonomy';
 
@@ -176,5 +177,40 @@ describe('computeSha256', () => {
     const a = await computeSha256('input A');
     const b = await computeSha256('input B');
     expect(a).not.toBe(b);
+  });
+});
+
+describe('t/3550: results judged by the old rule', () => {
+  const entry = (over: Partial<DebateTestedRecord['record'][number]> = {}): DebateTestedRecord['record'][number] => ({
+    debate_id: 'debate-1234567890', date: '2026-07-01', pipeline_version: '1', verdict: 'held',
+    strongest_attack_encountered: null, claim_outcomes: { thrived: 1, survived: 0, died: 0 }, concession: null, ...over,
+  });
+  const wellTested = (...record: DebateTestedRecord['record']) => makeRecord({ tier: 'well_tested', record });
+
+  it('notes "(old rule)" beside Well Tested when any counting entry has no basis', () => {
+    render(<DebateTestedChip record={wellTested(entry(), entry({ basis: 'own_claims' }))} />);
+    expect(screen.getByText('(old rule)')).toBeTruthy();
+  });
+
+  it('has no note when every entry has a basis, or the only old entry is cited, or the tier is lower', () => {
+    render(<>
+      <DebateTestedChip record={wellTested(entry({ basis: 'own_claims' }))} />
+      <DebateTestedChip record={wellTested(entry({ basis: 'own_claims' }), entry({ verdict: 'cited' }))} />
+      <DebateTestedChip record={makeRecord({ tier: 'contested', record: [entry()] })} />
+    </>);
+    expect(screen.queryByText('(old rule)')).toBeNull();
+  });
+
+  it('the meta-line badge carries the note too', () => {
+    const node = { graph_attributes: { debate_tested: wellTested(entry()) } } as unknown as PovNode;
+    render(<NodeStatusBadge node={node} onToggleDrilldown={() => {}} />);
+    expect(screen.getByRole('button').textContent).toBe('✓ Well tested (old rule)');
+  });
+
+  it('the drill-down relabels an old challenged result and leaves new and cited ones', () => {
+    const record = makeRecord({ tier: 'contested', record: [entry(), entry({ verdict: 'weakened', basis: 'own_claims' }), entry({ verdict: 'cited' })] });
+    const { container } = render(<DebateTestedDrilldown record={record} onClose={() => {}} />);
+    expect([...container.querySelectorAll('.dt-drilldown-verdict')].map(e => e.textContent))
+      .toEqual(['Used and challenged (old rule)', 'weakened', 'cited']);
   });
 });

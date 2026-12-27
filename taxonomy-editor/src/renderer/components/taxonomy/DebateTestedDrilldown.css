@@ -104,6 +104,10 @@
   font-size: 0.78rem;
 }
 
+.dt-drilldown-verdict.old-rule {
+  text-transform: none;
+}
+
 .dt-drilldown-date {
   font-size: 0.65rem;
   color: var(--text-muted);
