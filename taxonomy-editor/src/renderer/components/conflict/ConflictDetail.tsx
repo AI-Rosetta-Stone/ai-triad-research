@@ -23,6 +23,7 @@ import { InlineConfirm } from './InlineConfirm';
 import { earliestInstanceDate, campColorVarForNodeId } from './conflictMeta';
 import { allNodesById, isSuperseded } from '../../hooks/useTaxonomyStore/superseded';
 import './ConflictDetail.css';
+import { InstanceDocumentAction } from './InstanceDocumentAction';
 import { useTopic } from '../../topic/TopicProvider';
 import type { TopicContext } from '@lib/topic/browser';
 import { useCampShort } from '../shared/campOptions';
@@ -736,6 +737,7 @@ function InstancesSection({ claimId, instances, readOnly, updateConflictInstance
               rows={3}
               renderRead={(v) => <blockquote className="cd-evidence-quote">{v || <span className="cd-empty">(no assertion)</span>}</blockquote>}
             />
+            <InstanceDocumentAction docId={inst.doc_id} />
           </div>
         );
       })}

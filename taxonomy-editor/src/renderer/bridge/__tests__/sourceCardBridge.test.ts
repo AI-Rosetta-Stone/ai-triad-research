@@ -1,8 +1,8 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-// t/2402 (t/2400): getSourceCard reads GET /api/source-card/:docId through the shared get(); an unknown id is `{ available: false }`, and a failed
-// read answers `{ available: false }` too (a Sources row without a card, never an error).
+// t/2402 (t/2400): getSourceCard reads GET /api/source-card/:docId through the shared get(); an unknown id is `{ available: false }`; a failed
+// read is thrown (t/3539, D-291), so no page says "no link is stored" about a document it couldn't read.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
@@ -43,10 +43,10 @@ describe('web-bridge getSourceCard (t/2402)', () => {
     await expect(api.getSourceCard('nope')).resolves.toEqual({ available: false });
   });
 
-  it('answers `{ available: false }` when the read fails', async () => {
+  it('throws when the read fails, so it is not taken for "no card"', async () => {
     resilientFetch.mockResolvedValue(jsonResponse({ error: 'boom' }, 500));
     const { api } = await import('../web-bridge');
-    await expect(api.getSourceCard('doc-1')).resolves.toEqual({ available: false });
+    await expect(api.getSourceCard('doc-1')).rejects.toThrow();
   });
 
   // t/2906: the source routes limit each caller; a 429 is not 'no card'.

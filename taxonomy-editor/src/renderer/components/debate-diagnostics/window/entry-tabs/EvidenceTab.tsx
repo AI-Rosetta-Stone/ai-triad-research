@@ -1,12 +1,14 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-import React from 'react';
+import React, { useRef } from 'react';
 import type { EntryDiagnostics, ArgumentNetworkNode, ArgumentNetworkEdge } from '../../../../types/debate';
 import type { Verbatim } from '@lib/sourceIndex/types';
 import { formatVerbatimDisplay } from '@lib/sourceIndex/verbatim';
+import { classifyUrl } from '@lib/debate/urlClassify';
 import { Highlight, Section, CopyButton } from '../helpers';
 import { httpHref } from './safeHref';
+import { useSeen, useSourceCard } from '../../../debate-workspace/SourceCardDetails';
 import './EvidenceTab.css';
 
 interface EvidenceWP {
@@ -155,6 +157,46 @@ function SourceFactsSection({ evidenceWP }: { evidenceWP: EvidenceWP | undefined
 }
 
 // -- 3. Key Points --
+/** A stored address as a link target. A search-page fallback is not the document's address. */
+function sourceHref(url: string | null | undefined): string | undefined {
+  if (!url || classifyUrl(url).endsWith('_fallback')) return undefined;
+  return httpHref(url);
+}
+
+/** The address recorded with the turn, from the citation pipeline. */
+function turnSourceHref(evidenceWP: EvidenceWP, docId: string): string | undefined {
+  const pipeline = (evidenceWP as Record<string, unknown>).citation_pipeline as Array<{ doc_id: string; resolved_url: string | null }> | undefined;
+  return sourceHref(pipeline?.find(p => p.doc_id === docId)?.resolved_url);
+}
+
+function DocLink({ docId, href }: { docId: string; href: string }) {
+  return (
+    <a href={href} target="_blank" rel="noopener noreferrer" className="evid-doc-link" title={`Open source: ${docId}`}>
+      {docId}
+    </a>
+  );
+}
+
+/** A turn with no address: the document may still have one, so ask its source card. "None stored" is said only once it has answered. */
+function CardDocSource({ docId }: { docId: string }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const { state } = useSourceCard(docId, useSeen(ref)); // only rows that have been on screen ask: guests get 12 a minute
+  const card = state.status === 'ready' && state.card;
+  const href = card ? sourceHref(card.url) : undefined;
+  if (href) return <DocLink docId={docId} href={href} />;
+  return (
+    <>
+      <span ref={ref} className="evid-doc-link">{docId}</span>
+      {state.status === 'ready' && <span className="evid-muted-2xs">No source link stored</span>}
+    </>
+  );
+}
+
+/** A quoted document: linked to its stored address (D-291), or saying none is stored. */
+function QuotedDocSource({ docId, href }: { docId: string; href: string | undefined }) {
+  return href ? <DocLink docId={docId} href={href} /> : <CardDocSource docId={docId} />;
+}
+
 function KeyPointsSection({ evidenceWP }: { evidenceWP: EvidenceWP | undefined }) {
   if (!evidenceWP?.keyPoints || evidenceWP.keyPoints.length === 0) return null;
   return (
@@ -178,15 +220,7 @@ function KeyPointsSection({ evidenceWP }: { evidenceWP: EvidenceWP | undefined }
                 color: stanceColor, background: `color-mix(in srgb, ${stanceColor} 9%, transparent)`,
               }}>{kp.stance?.toUpperCase() ?? 'POINT'}</span>
               <span className="evid-muted-2xs">{kp.pov}</span>
-              <a
-                href={`https://scholar.google.com/scholar?q=${encodeURIComponent(kp.doc_id.replace(/-/g, ' ').replace(/\d{4}$/, ''))}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="evid-doc-link"
-                title={`Search for: ${kp.doc_id}`}
-              >
-                {kp.doc_id}
-              </a>
+              <QuotedDocSource docId={kp.doc_id} href={turnSourceHref(evidenceWP, kp.doc_id)} />
             </div>
             <div className="evid-claim">{kp.point}</div>
             {/* t/1228: a multi-span quote is an array; formatVerbatimDisplay quotes each span and joins them with ' ... ' (t/1222). */}
