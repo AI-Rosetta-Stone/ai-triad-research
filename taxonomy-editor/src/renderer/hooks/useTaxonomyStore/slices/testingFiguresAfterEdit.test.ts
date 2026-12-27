@@ -6,6 +6,8 @@ import type { PovNode } from '../../../types/taxonomy';
 
 const computeEmbeddings = vi.fn();
 const record = vi.fn();
+const baselines = new Map<string, PovNode>();
+vi.mock('./staleBranchHint', () => ({ baselineNodeFor: (id: string) => baselines.get(id) }));
 vi.mock('@bridge', () => ({ api: { computeEmbeddings: (...a: unknown[]) => computeEmbeddings(...a) } }));
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record }) }));
 vi.mock('../campFiles', () => ({
@@ -13,7 +15,7 @@ vi.mock('../campFiles', () => ({
   campPatch: (k: string, f: unknown) => ({ [k]: f }),
 }));
 
-const { followTestingFigures } = await import('./testingFiguresAfterEdit');
+const { followTestingFigures, compareEditedScopes } = await import('./testingFiguresAfterEdit');
 
 const before = 'A belief. Encompasses: faster chips; cheaper power. Excludes: nothing.';
 const node = (description: string, previous = before): PovNode => ({
@@ -21,56 +23,53 @@ const node = (description: string, previous = before): PovNode => ({
   description_history: [{ date: '2026-12-27', previous, value: description, source: 'interactive' }],
 } as unknown as PovNode);
 
-function store(n: PovNode) {
-  const state = { acc: { nodes: [n] }, dirty: new Set<string>() };
+function store(n: PovNode, loaded?: PovNode) {
+  if (loaded) baselines.set(loaded.id, loaded);
+  const state = { campKeys: ['acc'], acc: { nodes: [n] }, dirty: new Set(['acc']) };
   return { state, set: (update: (s: never) => object) => { Object.assign(state, update(state as never)); } };
 }
-const settle = () => new Promise(resolve => setTimeout(resolve, 0));
-const entry = (s: ReturnType<typeof store>) => s.state.acc.nodes[0].description_history![0];
+const loadedNode = () => ({ id: 'acc-beliefs-001', category: 'Beliefs', label: 'x', description: before } as unknown as PovNode);
+const lost = (s: ReturnType<typeof store>) => s.state.acc.nodes[0].description_history!.map(h => h.scope_lost);
+const chipsVectors = async (texts: string[]) => ({ vectors: texts.map(t => (t.includes('faster chips') ? [1, 0] : [0, 1])) });
+const save = (s: ReturnType<typeof store>) => compareEditedScopes(s.state as never, s.set);
 
 describe('testing figures after a description change (t/3573)', () => {
-  beforeEach(() => { vi.clearAllMocks(); });
+  beforeEach(() => { vi.clearAllMocks(); baselines.clear(); });
 
-  it('redoes the figures for the new wording at once', () => {
-    computeEmbeddings.mockReturnValue(new Promise(() => {}));
+  it('redoes the figures for the new wording at once, without comparing', () => {
     const n = node('A new wording. Encompasses: faster chips.');
-    followTestingFigures(n, before, 'acc', store(n).set);
+    followTestingFigures(n, before);
     expect(n.graph_attributes?.testing_figures).toBeDefined();
+    expect(computeEmbeddings).not.toHaveBeenCalled();
   });
 
   it('marks nothing lost when every Encompasses entry survives', async () => {
-    computeEmbeddings.mockImplementation(async (texts: string[]) => ({ vectors: texts.map(t => (t.includes('chips') ? [1, 0] : [0, 1])) }));
-    const n = node('Reworded. Encompasses: faster chips; cheaper power. Excludes: nothing.');
-    const s = store(n);
-    followTestingFigures(n, before, 'acc', s.set);
-    await settle();
-    expect(entry(s).scope_lost).toBe(false);
-    expect(s.state.dirty.has('acc')).toBe(true);
+    computeEmbeddings.mockImplementation(chipsVectors);
+    const s = store(node('Reworded. Encompasses: faster chips; cheaper power. Excludes: nothing.'), loadedNode());
+    await save(s);
+    expect(lost(s)).toEqual([false]);
   });
 
-  it('marks a dropped entry as lost', async () => {
-    computeEmbeddings.mockImplementation(async (texts: string[]) => ({ vectors: texts.map(t => (t.includes('chips') ? [1, 0] : [0, 1])) }));
-    const n = node('Narrower. Encompasses: faster chips. Excludes: nothing.');
-    const s = store(n);
-    followTestingFigures(n, before, 'acc', s.set);
-    await settle();
-    expect(entry(s).scope_lost).toBe(true);
+  // Quality on #8916: typing reaches the store one keystroke at a time.
+  it('compares once, with the loaded wording, and marks every entry of a gradual rewrite', async () => {
+    computeEmbeddings.mockImplementation(chipsVectors);
+    const steps = ['Encompasses: fasteer chips; cheaper power.', 'Encompasses: sloweer chips; cheaper power.', 'Encompasses: slower chips; cheaper power.'];
+    const n = { ...node(steps[2]), description_history: steps.map((value, i) => ({ date: '2026-12-27', previous: steps[i - 1] ?? before, value, source: 'interactive' })) } as unknown as PovNode;
+    const s = store(n, loadedNode());
+    await save(s);
+    expect(computeEmbeddings).toHaveBeenCalledTimes(1);
+    expect(lost(s)).toEqual([true, true, true]);
   });
 
   it('without an embedder leaves the entry unmarked and records a warning', async () => {
     computeEmbeddings.mockRejectedValue(new Error('no model'));
-    const n = node('Narrower. Encompasses: faster chips.');
-    const s = store(n);
-    followTestingFigures(n, before, 'acc', s.set);
-    await settle();
-    expect(entry(s).scope_lost).toBeUndefined();
+    const s = store(node('Narrower. Encompasses: faster chips.'), loadedNode());
+    await save(s);
+    expect(lost(s)).toEqual([undefined]);
     expect(record).toHaveBeenCalledWith(expect.objectContaining({ level: 'warn' }));
   });
 
-  it('does nothing when the description did not change', () => {
-    const n = node(before);
-    followTestingFigures(n, before, 'acc', store(n).set);
-    expect(n.graph_attributes).toBeUndefined();
-    expect(computeEmbeddings).not.toHaveBeenCalled();
+  it('does not wait when no description changed', () => {
+    expect(save(store(node(before), loadedNode()))).toBeNull();
   });
 });
