@@ -6,7 +6,7 @@ packages:
 
   - workflow-app
 overrides:
-  axios: ">=1.20.0 <2"
+  axios: ">=1.22.0 <2"
   brace-expansion: ">=5.0.12 <6"
   sharp: ">=0.35.5 <0.36"
   # t/506 (Trivy #6558, CVE-2026-126066, low) closes by raising the floor to the first patched line 5.12.0; capped below 5.13.
@@ -122,6 +122,9 @@ overrides:
   "semver@>=5.0.0 <5.7.3": ">=5.7.3 <6"
   "semver@>=6.0.0 <6.3.2": ">=6.3.2 <7"
   "semver@>=7.0.0 <7.8.6": ">=7.8.6 <8"
+  # t/3560 (Dependabot #544-#550). Both are dev-only, through azurite (and its sequelize) and wait-on. mysql2 3.25.0 closes #544/#546
+  # (HIGH); axios 1.22.0, raised in place above, closes #547/#548 (HIGH) and #549/#550 (MEDIUM). Colon-space-free per t/3440.
+  mysql2: ">=3.25.0 <4"
 
 allowBuilds:
   '@google/genai': true
