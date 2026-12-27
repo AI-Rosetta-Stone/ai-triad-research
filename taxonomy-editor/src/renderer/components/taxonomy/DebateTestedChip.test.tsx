@@ -212,6 +212,17 @@ describe('t/3550: results judged by the old rule', () => {
     expect(screen.getByRole('button').textContent).toBe('✓ Well tested (old rule)');
   });
 
+  it('the drill-down summary says held and weakened include old-rule results, only when they do', () => {
+    const note = 'Held and weakened include old-rule results.';
+    const view = (...record: DebateTestedRecord['record']) =>
+      render(<DebateTestedDrilldown record={makeRecord({ tier: 'contested', record })} onClose={() => {}} />);
+    const old = view(entry({ verdict: 'weakened' }));
+    expect(screen.getByText(note)).toBeTruthy();
+    old.unmount();
+    view(entry({ basis: 'own_claims' }), entry({ verdict: 'cited' }), entry({ verdict: 'open' }));
+    expect(screen.queryByText(note)).toBeNull();
+  });
+
   it('the drill-down relabels an old challenged result and leaves new and cited ones', () => {
     const record = makeRecord({ tier: 'contested', record: [entry(), entry({ verdict: 'weakened', basis: 'own_claims' }), entry({ verdict: 'cited' })] });
     const { container } = render(<DebateTestedDrilldown record={record} onClose={() => {}} />);

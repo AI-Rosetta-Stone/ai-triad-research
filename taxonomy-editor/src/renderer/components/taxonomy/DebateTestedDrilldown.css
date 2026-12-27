@@ -37,6 +37,11 @@
   color: var(--text-secondary);
 }
 
+.dt-drilldown-old-rule-note {
+  font-size: 0.7rem;
+  color: var(--text-secondary);
+}
+
 .dt-drilldown-meta {
   font-size: 0.7rem;
   color: var(--text-muted);

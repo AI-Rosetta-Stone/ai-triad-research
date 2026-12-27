@@ -75,6 +75,9 @@ export function DebateTestedDrilldown({ record, description, onClose }: DebateTe
           <span>{record.held} held</span>
           <span>{record.weakened} weakened</span>
         </div>
+        {record.record.some(e => !e.basis && (e.verdict === 'held' || e.verdict === 'weakened')) && (
+          <div className="dt-drilldown-old-rule-note">Held and weakened include old-rule results.</div>
+        )}
         <div className="dt-drilldown-meta">
           Last tested: {record.last_tested}
           {record.revisions.length > 0 && (
