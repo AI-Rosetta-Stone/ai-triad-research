@@ -94,7 +94,7 @@ function ChangedFilesList({ files, onViewDiff }: { files: { path: string; status
 function DataUpdateWarning({ warning, onDismiss }: { warning: string; onDismiss: () => void }) {
   return (
     <div className="data-update-banner">
-      <span className="data-update-result warning" role="alert">{warning}</span>
+      <span className="data-update-result warning" role="alert" title={warning}>{warning}</span>
       <button className="data-update-dismiss" onClick={onDismiss} aria-label="Dismiss this warning">&times;</button>
     </div>
   );

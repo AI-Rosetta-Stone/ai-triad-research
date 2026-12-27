@@ -91,6 +91,9 @@ describe('appHelpers (t/1581)', () => {
     const bad = pullResultTitle('Update failed: timeout');
     expect(bad).toContain('The update failed.');
     expect(bad.endsWith('Full error: Update failed: timeout')).toBe(true);
+    // t/3595: a refusal is its own explanation; no network guess around it.
+    const refused = 'Update failed: Nothing in your data folder was changed. edges.json clashes.';
+    expect(pullResultTitle(refused)).toBe(refused);
   });
 
   it('fileStatusBadge: M/A/D map to MOD/ADD/DEL, anything else shows itself', () => {

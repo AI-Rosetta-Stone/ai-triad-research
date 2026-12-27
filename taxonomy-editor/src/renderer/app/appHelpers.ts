@@ -95,9 +95,10 @@ export function pullSucceeded(result: string): boolean {
 
 /** The hover text of the pull result line. */
 export function pullResultTitle(result: string): string {
-  return pullSucceeded(result)
-    ? 'Data updated to the latest version. The taxonomy is being reloaded with the new data.'
-    : `The update failed. This is typically caused by network issues or slow connections — not by missing credentials. The data repository is public.\n\nFull error: ${result}`;
+  if (pullSucceeded(result)) return 'Data updated to the latest version. The taxonomy is being reloaded with the new data.';
+  // A refusal is not a network problem: it says what to do itself (t/3595, Design).
+  if (result.includes('Nothing in your data folder was changed')) return result;
+  return `The update failed. A network problem is a common cause. No sign-in is needed: the data repository is public.\n\nFull error: ${result}`;
 }
 
 /** The three-letter badge of a changed file's git status; an unknown status shows as itself. */
