@@ -42,7 +42,7 @@ beforeEach(() => {
   h.reload.mockResolvedValue({ ok: true, message: null });
   h.missing.mockReturnValue([fix.node_id, 'saf-desires-903']);
 });
-afterEach(() => { cleanup(); vi.clearAllMocks(); window.localStorage.clear(); usePastEditDrafts.setState({ runs: {} }); });
+afterEach(() => { cleanup(); vi.clearAllMocks(); window.localStorage.clear(); usePastEditDrafts.setState({ runs: null }); });
 
 const open = async () => {
   renderWithTopic(<PastEditPage onClose={() => {}} />);

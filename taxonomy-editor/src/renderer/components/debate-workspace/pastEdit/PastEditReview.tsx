@@ -8,7 +8,7 @@ import { useRef, useState, useEffect } from 'react';
 import { ActionableError } from '@lib/debate/errors';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { chipOf, isDecided, ReviewRefusal, shownIdeas, type Order, type Show } from './pastEditModel';
-import { setDraft, usePastEditDrafts } from './pastEditDrafts';
+import { loadDrafts, setDraft, usePastEditDrafts } from './pastEditDrafts';
 import { CHIP_TONE, dayWords } from './pastEditWords';
 import { PastEditDetail } from './PastEditDetail';
 import type { Busy, Draft, Failure, PastEditActions, ScreenIdea } from './types';
@@ -36,7 +36,8 @@ export function PastEditReview({ runId, runCreatedAt, ideas, otherUnsaved, actio
   const [order, setOrder] = useState<Order>('as_run');
   const rows = shownIdeas(ideas, show, order) as ScreenIdea[];
   const [selectedId, setSelectedId] = useState<string | null>(() => rows[0]?.item.node_id ?? null);
-  const drafts = usePastEditDrafts(s => s.runs[runId] ?? NO_DRAFTS);
+  useState(loadDrafts);
+  const drafts = usePastEditDrafts(s => s.runs?.[runId] ?? NO_DRAFTS);
   const [busy, setBusy] = useState<Busy>(null);
   const [failure, setFailure] = useState<(Failure & { nodeId: string }) | null>(null);
   const [focusTitle, setFocusTitle] = useState(0);

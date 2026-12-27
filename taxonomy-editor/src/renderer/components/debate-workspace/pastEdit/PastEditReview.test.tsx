@@ -13,7 +13,7 @@ import { ReviewRefusal } from './pastEditModel';
 import type { PastEditActions, ScreenIdea } from './types';
 
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record: vi.fn() }) }));
-afterEach(() => { cleanup(); window.localStorage.clear(); usePastEditDrafts.setState({ runs: {} }); });
+afterEach(() => { cleanup(); window.localStorage.clear(); usePastEditDrafts.setState({ runs: null }); });
 
 const [fix, steady, failed] = EXAMPLE_REVIEW_RUN.items;
 const fixDecision = EXAMPLE_REVIEW_DECISIONS.decisions['saf-desires-901'];
@@ -203,6 +203,7 @@ describe('PastEditReview', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Edit text' }));
     fireEvent.change(screen.getByLabelText('Proposed title'), { target: { value: 'Mine' } });
     cleanup();
+    usePastEditDrafts.setState({ runs: null }); // as after a restart: read back from storage
     show();
     fireEvent.click(screen.getByRole('button', { name: 'Edit text' }));
     expect(screen.getByLabelText('Proposed title')).toHaveProperty('value', 'Mine');
