@@ -5,7 +5,7 @@
 
 import { useState, type RefObject } from 'react';
 import type { ReviewText } from '@lib/debate/reflectionReview/types';
-import { acceptGate, acceptLabel, chipOf, newIdeaEntry, textEdited } from './pastEditModel';
+import { acceptGate, acceptLabel, alreadyAdded, chipOf, newIdeaEntry, textEdited } from './pastEditModel';
 import { CHIP_TONE } from './pastEditWords';
 import { CardBanners } from './CardBanners';
 import { Checks, NewIdeas, Why } from './CardExtras';
@@ -42,7 +42,7 @@ function tickedIdeas(idea: ScreenIdea, draft: Draft) {
   if (idea.item.status !== 'done') return [];
   return idea.item.new_ideas.flatMap((_, index) => {
     const entry = newIdeaEntry(idea, index, draft.newIdeas[index]);
-    return entry.ticked ? [{ index, ...entry.text }] : [];
+    return entry.ticked && !alreadyAdded(idea, index) ? [{ index, ...entry.text }] : [];
   });
 }
 

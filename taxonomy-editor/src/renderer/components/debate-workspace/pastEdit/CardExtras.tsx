@@ -4,7 +4,7 @@
 // t/3565: what sits around the two texts: the code's checks, proposed new ideas, and why the change helps.
 
 import type { ReviewedItem, ReviewText } from '@lib/debate/reflectionReview/types';
-import { checkText, newIdeaEntry } from './pastEditModel';
+import { alreadyAdded, checkText, newIdeaEntry } from './pastEditModel';
 import { CONFIDENCE_WORDS, dayWords } from './pastEditWords';
 import type { Draft, ScreenIdea } from './types';
 
@@ -34,6 +34,7 @@ export function NewIdeas({ idea, item, draft, onDraft, disabled }: { idea: Scree
   return (
     <>
       {item.new_ideas.map((_, index) => {
+        if (alreadyAdded(idea, index)) return null;
         const entry = newIdeaEntry(idea, index, draft.newIdeas[index]);
         const set = (next: typeof entry) => onDraft({ ...draft, newIdeas: { ...draft.newIdeas, [index]: next } });
         const near = item.checks.find(c => c.check === 'new_idea_near_copy' && c.on === `new_ideas[${index}]`);

@@ -132,6 +132,13 @@ export function newIdeaEntry(state: IdeaState, index: number, typed: { ticked: b
   return { ticked: !!stopped, text: { label: proposed?.label ?? '', description: proposed?.description ?? '' } };
 }
 
+/** A new idea an earlier Accept added and that is still there: it is not offered again (the main process would ignore the tick). */
+export function alreadyAdded({ decision }: IdeaState, index: number): boolean {
+  const added = decision?.new_ideas?.find(n => n.index === index);
+  if (!added) return false;
+  return decision?.state === 'undone' || (decision?.state === 'accepting' && !!decision.adding && !decision.adding.includes(added.id));
+}
+
 export const textEdited = (text: ReviewText, current: ReviewText | null): boolean => !current || text.label !== current.label || text.description !== current.description;
 
 function offReasonOf({ state, text, otherUnsaved, supersededBy }: AcceptInputs): string | null {

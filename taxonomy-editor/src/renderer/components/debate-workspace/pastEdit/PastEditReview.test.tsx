@@ -116,6 +116,14 @@ describe('PastEditReview', () => {
     expect(a.accept).toHaveBeenCalledWith(expect.objectContaining({ text: final, editedByPerson: true, newIdeas: [expect.objectContaining({ index: 0 })] }));
   });
 
+  it('does not offer again a new idea that an Undo left in place', () => {
+    const list = ideas();
+    list[0] = { ...list[0], decision: { ...fixDecision, state: 'undone' } };
+    show(actions(), list);
+    expect(screen.queryByLabelText('Also add this as a new idea')).toBeNull();
+    expect(screen.getByText(/An idea added by that Accept is still there/)).toBeTruthy();
+  });
+
   it('turns Accept on for a failed proposal only once edited', () => {
     const list = ideas().slice(2);
     show(actions(), list);
