@@ -4,8 +4,8 @@
 function Test-DepPythonPackages {
     <#
     .SYNOPSIS
-        sentence-transformers presence (+ test-mode outdated-pip check against
-        requirements.txt) and the markitdown pip auto-install path, for
+        sentence-transformers presence and minimum version (+ test-mode outdated-pip
+        check against requirements.txt) and the markitdown pip auto-install path, for
         Invoke-DependencyCheck's section 6 (t/3910). Extracted verbatim.
     #>
     [CmdletBinding()]
@@ -25,7 +25,7 @@ function Test-DepPythonPackages {
         try {
             $ImportTest = & $PythonCmd -c "import sentence_transformers; print(sentence_transformers.__version__)" 2>$null
             if ($LASTEXITCODE -eq 0 -and $ImportTest) {
-                Write-DepPass -Ctx $Ctx -Message "sentence-transformers $("$ImportTest".Trim())"
+                Write-DepSentenceTransformersVersion -Ctx $Ctx -ReqFile $ReqFile -Installed "$ImportTest".Trim()
 
                 # Test mode: check if pip packages are outdated
                 if ($IsTestMode) {
@@ -82,5 +82,44 @@ function Test-DepPythonPackages {
             if ($LASTEXITCODE -eq 0) { $Ctx.Fixed++; Write-DepPass -Ctx $Ctx -Message 'markitdown installed' }
             else { Write-DepFail -Ctx $Ctx -Message 'markitdown pip install failed' }
         }
+    }
+}
+
+function Write-DepSentenceTransformersVersion {
+    # t/3547: a version below the requirements.txt minimum is a warning, never a pass.
+    # -Fix deliberately does not upgrade it: the upgrade also moves transformers/torch,
+    # which other installs on the same Python may pin.
+    param(
+        [Parameter(Mandatory)][hashtable]$Ctx,
+        [Parameter(Mandatory)][string]$ReqFile,
+        [Parameter(Mandatory)][string]$Installed
+    )
+
+    $Required = $null
+    foreach ($Line in Get-Content $ReqFile) {
+        if ($Line -match '^sentence[-_]transformers\s*(?:>=|==|~=)\s*(\d+(?:\.\d+)*)') { $Required = $Matches[1]; break }
+    }
+    if (-not $Required) {
+        Write-Verbose "No minimum for sentence-transformers in $ReqFile."
+        Write-DepPass -Ctx $Ctx -Message "sentence-transformers $Installed"
+        return
+    }
+
+    # Release digits only ('6.3.0.dev0' -> 6.3.0), padded so [version] compares 6.3 == 6.3.0.
+    $Parse = {
+        param([string]$Text)
+        if ($Text -notmatch '^\d+(\.\d+)*') { return $null }
+        $Parts = @($Matches[0] -split '\.') + @('0', '0', '0')
+        [version]($Parts[0..2] -join '.')
+    }
+    $Have = & $Parse $Installed
+    if ($null -eq $Have) {
+        Write-DepWarn -Ctx $Ctx -Message "sentence-transformers '$Installed': unreadable version, not checked against the required $Required"
+    }
+    elseif ($Have -lt (& $Parse $Required)) {
+        Write-DepWarn -Ctx $Ctx -Message "sentence-transformers $Installed is below the required $Required (scripts/requirements.txt)"
+    }
+    else {
+        Write-DepPass -Ctx $Ctx -Message "sentence-transformers $Installed"
     }
 }

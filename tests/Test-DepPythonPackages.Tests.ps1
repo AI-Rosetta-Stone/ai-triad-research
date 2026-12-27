@@ -113,6 +113,35 @@ Describe 'Test-DepPythonPackages (t/4884)' -Tag 'summary' {
     }
 }
 
+Describe 'sentence-transformers minimum version (t/3547)' -Tag 'summary' {
+
+    It 'installed <Installed> against >=<Required> is reported as <Status>' -ForEach @(
+        @{ Installed = '4.1.0'; Required = '6.3.0'; Status = 'warn' }
+        @{ Installed = '6.2.9'; Required = '6.3.0'; Status = 'warn' }
+        @{ Installed = '6.3.0'; Required = '6.3.0'; Status = 'pass' }
+        @{ Installed = '6.3'; Required = '6.3.0'; Status = 'pass' }
+        @{ Installed = '10.0.0.dev0'; Required = '6.3.0'; Status = 'pass' }
+        @{ Installed = 'unknown'; Required = '6.3.0'; Status = 'warn' }
+    ) {
+        $Root = Join-Path $TestDrive "repo-$(New-Guid)"
+        New-Item -ItemType Directory -Path (Join-Path $Root 'scripts') -Force | Out-Null
+        Set-Content -Path (Join-Path $Root 'scripts/requirements.txt') -Value @('requests>=2.0', "sentence-transformers>=$Required")
+        InModuleScope AITriad -Parameters @{ Root = $Root; Installed = $Installed; Status = $Status } {
+            param($Root, $Installed, $Status)
+            function script:fakepython3 { }
+            $script:FakeVersion = $Installed
+            Mock fakepython3 { $global:LASTEXITCODE = 0; return $script:FakeVersion }
+
+            $Ctx = @{ Passed = 0; Warned = 0; Failed = 0; Fixed = 0; Outdated = 0; Results = [System.Collections.Generic.List[PSObject]]::new() }
+            Test-DepPythonPackages -Ctx $Ctx -RepoRoot $Root -PythonCmd 'fakepython3' -IsTestMode $false -IsInstallMode $false -Fix $false
+
+            $Found = @($Ctx.Results | Where-Object { $_.Message -like 'sentence-transformers*' })
+            $Found.Count | Should -Be 1
+            $Found[0].Status | Should -Be $Status
+        }
+    }
+}
+
 Describe 'Get-DepPipFailureClass (t/4884, Quality must-fix at t/4884#10)' -Tag 'summary' {
 
     It 'classifies a genuine resolution failure as ResolutionFailure' {
