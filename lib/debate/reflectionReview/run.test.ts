@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PovNode } from '../taxonomyTypes.js';
-import { parseReviewArgs } from '../reflectionReviewCli.js';
+import { isRefusedCall, parseReviewArgs } from '../reflectionReviewCli.js';
 import { runReview, type ReviewDeps, type ReviewRequest } from './run.js';
 import { decisionsFileName, type ReviewedItem, type ReviewRunFile } from './types.js';
 
@@ -43,6 +43,7 @@ const deps = (): ReviewDeps => ({
     const seen = [...new Set(texts)];
     return texts.map(t => seen.map(s => (s === t ? 1 : 0)));
   },
+  refused: isRefusedCall,
   now: () => new Date('2026-12-27T12:00:00Z'),
   log: () => {},
 });
@@ -148,6 +149,58 @@ describe('runReview', () => {
     replies = [reply({ description: OLD.replace('alpha, beta', 'alpha, beta, gamma, delta, epsilon, zeta, eta') })];
     await runReview(request({ ids: ['i-1'] }), deps());
     expect((readRun().items[0] as ReviewedItem).checks.map(c => c.check)).not.toContain('three_line_form');
+  });
+
+  it('has the spend on disk when a check fails after a paid call', async () => {
+    let calls = 0;
+    const failing = deps();
+    const embed = failing.embed;
+    failing.embed = async texts => {
+      if (prompts.length > 0) { calls++; throw new Error('embedder down'); }
+      return embed(texts);
+    };
+
+    await expect(runReview(request({ ids: ['i-1'] }), failing)).rejects.toThrow(/embedder down/);
+    expect(calls).toBe(1);
+    expect(readRun()).toMatchObject({ calls: 1, cost_usd: 0.02, items: [] });
+  });
+
+  it('keeps the earlier proposal when a redo fails', async () => {
+    await runReview(request({ ids: ['i-1'] }), deps());
+    replies = ['not json', 'not json'];
+    const result = await runReview(request({ ids: [], redo: ['i-1'] }), deps());
+
+    expect(result.failed).toEqual(['i-1']);
+    expect(readRun().items).toEqual([expect.objectContaining({ node_id: 'i-1', status: 'done' })]);
+    expect(readRun().calls).toBe(3);
+  });
+
+  it.each([
+    'Claude API error 400: You have reached your specified API usage limits.',
+    'Claude 429: rate limited',
+    'Gemini API error 401: bad key',
+  ])('stops at once, at no cost, when the call is refused: %s', async message => {
+    const refusing = { ...deps(), generate: vi.fn(async () => { throw new Error(message); }) };
+
+    await expect(runReview(request(), refusing)).rejects.toThrow(/the call was refused/);
+    expect(refusing.generate).toHaveBeenCalledTimes(1);
+    expect(readRun()).toMatchObject({ calls: 1, cost_usd: 0, items: [] });
+  });
+
+  it.each(['fetch failed: connect ETIMEDOUT 1.2.3.4:443', 'AI call timed out after 420s', 'Claude API error 529: overloaded'])(
+    'counts the most a call could cost when it may have been billed: %s', async message => {
+      const failing = { ...deps(), generate: vi.fn(async () => { throw new Error(message); }) };
+      const result = await runReview(request({ ids: ['i-1'] }), failing);
+
+      expect(result.failed).toEqual(['i-1']);
+      expect(failing.generate).toHaveBeenCalledTimes(2);
+      expect(readRun().cost_usd).toBeGreaterThan(0.3);
+    });
+
+  it('leaves out an idea another has replaced, named or not', async () => {
+    const camps = [{ pov: 'safetyist', nodes: [idea('i-1'), { ...idea('i-2'), superseded_by: 'i-1' }] }];
+    expect((await runReview(request({ camps, dryRun: true }), deps())).planned).toEqual(['i-1']);
+    expect((await runReview(request({ camps, ids: ['i-2'], dryRun: true }), deps())).planned).toEqual([]);
   });
 
   it('refuses to redo an idea with a decision, and leaves the decisions file alone', async () => {

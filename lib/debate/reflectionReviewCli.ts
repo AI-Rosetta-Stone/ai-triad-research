@@ -13,6 +13,7 @@
 import fs from 'fs';
 import path from 'path';
 import { estimateCost } from '../ai-client/registry.js';
+import { isKeyRoutingRefusal } from '../ai-client/apiKeyFallback.js';
 import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';
 import { createCLIAdapter } from './aiAdapter.js';
 import { ActionableError } from './errors.js';
@@ -95,16 +96,28 @@ function debateTitles(dataRoot: string): ReviewRequest['debateTitle'] {
   };
 }
 
+/** A provider names the status in its message: `Claude API error 400:`. 408 is a timeout, which may have been billed. */
+const REFUSED_STATUS = /\b(?:API error|Claude|Gemini|OpenAI|Groq|DeepSeek|Moonshot|Ollama|Z\.AI) (4\d\d):/;
+
+/** Whether the call was turned away before any work: a 4xx, a key limit, or no usable key. */
+export function isRefusedCall(err: unknown): boolean {
+  const e = err as Partial<ActionableError> | undefined;
+  if (isKeyRoutingRefusal(err) || e?.location === 'aiAdapter.resolveApiKey') return true;
+  const status = e?.httpStatus ?? Number(REFUSED_STATUS.exec(String(e?.message))?.[1]);
+  return status >= 400 && status < 500 && status !== 408;
+}
+
 function cliDeps(repoRoot: string): ReviewDeps {
   const adapter = createCLIAdapter(repoRoot);
   return {
     async generate(prompt, model) {
       let usage: TokenCount | undefined;
-      const text = await adapter.generateText(prompt, model, { maxTokens: MAX_OUTPUT_TOKENS, onUsage: u => { usage = u; } });
+      const text = await adapter.generateText(prompt, model, { maxTokens: MAX_OUTPUT_TOKENS, noFallback: true, onUsage: u => { usage = u; } });
       return { text, usage: usage && (usage.inputTokens > 0 || usage.outputTokens > 0) ? usage : undefined };
     },
     cost: (model, u) => estimateCost(adapter.registry, model, { promptTokens: u.inputTokens, completionTokens: u.outputTokens }),
     embed: texts => adapter.computeEmbeddings!(texts),
+    refused: isRefusedCall,
     now: () => new Date(),
     log: line => console.log(line),
   };

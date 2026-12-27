@@ -8,7 +8,7 @@
 
 import fs from 'fs';
 import path from 'path';
-import { ActionableError } from '../errors.js';
+import { ActionableError, errorMessage } from '../errors.js';
 import { atomicWriteSync } from '../persistence.js';
 import { TESTING_FIGURES_FORMULA_VERSION } from '../testingFigures.js';
 import type { EmbedTexts } from '../editWeighing.js';
@@ -39,6 +39,8 @@ export interface ReviewDeps {
   /** Cost in US dollars, or undefined when the model has no price. */
   cost(model: string, usage: TokenCount): number | undefined;
   embed: EmbedTexts;
+  /** Whether a failed call was turned away before it could cost anything (a 4xx, a key limit, no usable key). */
+  refused(err: unknown): boolean;
   now(): Date;
   log(line: string): void;
 }
@@ -81,6 +83,12 @@ interface Target {
 
 const fail = (problem: string, nextSteps: string[]): ActionableError =>
   new ActionableError({ goal: 'Review past reflection edits', problem, location: 'reflectionReview.runReview', nextSteps });
+
+/** An idea another has replaced is left alone. */
+const current = (targets: readonly Target[], log: ReviewDeps['log']): Target[] => targets.filter(t => {
+  if (t.node.superseded_by) log(`  WARN ${t.node.id}: replaced by ${t.node.superseded_by}, so not reviewed`);
+  return !t.node.superseded_by;
+});
 
 function selectTargets(request: ReviewRequest): Target[] {
   const all = request.camps.flatMap(c => c.nodes.map(node => ({ pov: c.pov, node })));
@@ -151,8 +159,20 @@ async function estimate(todo: readonly Target[], request: ReviewRequest, deps: R
 
 class CapReached extends Error {}
 
-/** One call, counted. Refuses before a call that could pass the cap. */
-async function ask(prompt: string, run: ReviewRunFile, deps: ReviewDeps): Promise<string> {
+/** The provider will refuse the next call too, so the run stops with its message. */
+const CALL_REFUSED = 'call-refused';
+
+const refusal = (err: unknown): ActionableError => new ActionableError({
+  goal: 'Review past reflection edits', problem: `the call was refused, so the run stopped: ${err instanceof ActionableError ? err.problem : errorMessage(err)}`,
+  innerError: err,
+  location: 'reflectionReview.runReview', nextSteps: ['Fix the key or the limit, then run again with the same --run-id.'], code: CALL_REFUSED,
+});
+
+/** Errors that end the whole run, not just one idea. */
+const endsRun = (err: unknown): boolean => err instanceof CapReached || (err as Partial<ActionableError>).code === CALL_REFUSED;
+
+/** One call, counted and written to the review file at once, so what was paid survives whatever fails next. Refuses before a call that could pass the cap. */
+async function ask(prompt: string, run: ReviewRunFile, deps: ReviewDeps, persist: () => void): Promise<string> {
   const worst = { inputTokens: promptTokens(prompt), outputTokens: MAX_OUTPUT_TOKENS };
   if (run.cost_usd + priced(deps, run.model, worst) > run.cost_cap_usd) throw new CapReached();
   run.calls++;
@@ -162,24 +182,27 @@ async function ask(prompt: string, run: ReviewRunFile, deps: ReviewDeps): Promis
     run.cost_usd += priced(deps, run.model, reply.usage ?? worst);
     return reply.text;
   } catch (err) {
+    if (deps.refused(err)) throw refusal(err);
     // A failed call may still have been billed: count the worst case rather than nothing.
     run.cost_usd += priced(deps, run.model, worst);
     throw err;
+  } finally {
+    persist();
   }
 }
 
 /** The parsed answer, asking twice at most; a string says why there is none. */
-async function answerFor(prompt: string, id: string, run: ReviewRunFile, deps: ReviewDeps): Promise<ParsedReply | string> {
+async function answerFor(prompt: string, id: string, run: ReviewRunFile, deps: ReviewDeps, persist: () => void): Promise<ParsedReply | string> {
   let problem = '';
   for (let attempt = 1; attempt <= 2; attempt++) {
     try {
-      const reply = await ask(prompt, run, deps);
+      const reply = await ask(prompt, run, deps, persist);
       const parsed = parseReviewReply(reply);
       if (parsed) return parsed;
       warnUnused(`${id}: the reply could not be read`, reply);
       problem = 'The reply could not be read as the required JSON, twice.';
     } catch (err) {
-      if (err instanceof CapReached) throw err;
+      if (endsRun(err)) throw err;
       problem = `The model call failed: ${(err as Error).message}`;
     }
     deps.log(`  WARN ${id}: attempt ${attempt} failed`);
@@ -191,22 +214,27 @@ async function answerFor(prompt: string, id: string, run: ReviewRunFile, deps: R
 const judged = (steps: readonly ReviewStep[], parsed: ParsedReply): ReviewStep[] =>
   steps.map(s => (s.wording === 1 ? s : { ...s, ...(parsed.judgements.get(s.wording) ?? {}) }));
 
-async function reviewOne(target: Target, run: ReviewRunFile, request: ReviewRequest, deps: ReviewDeps): Promise<ReviewItem> {
+async function reviewOne(target: Target, run: ReviewRunFile, request: ReviewRequest, deps: ReviewDeps, persist: () => void): Promise<ReviewItem> {
   const { node, pov } = target;
   const base = { node_id: node.id, pov, category: node.category as string, current_hash: reviewTextHash(node.label, node.description) };
   const steps = await reviewSteps(node, request.debateTitle, deps.embed);
-  const answer = await answerFor(reflectionReviewPrompt(reviewItemBlock(node, pov, steps)), node.id, run, deps);
+  const answer = await answerFor(reflectionReviewPrompt(reviewItemBlock(node, pov, steps)), node.id, run, deps, persist);
   if (typeof answer === 'string') return { ...base, status: 'failed', error: answer };
   const { judgements: _judgements, ...fields } = answer;
   const existing = (request.camps.find(c => c.pov === pov)?.nodes ?? []).filter(n => n.id !== node.id).map(n => ({ id: n.id, text: `${n.label}\n${n.description}` }));
   return { ...base, status: 'done', ...fields, steps: judged(steps, answer), checks: await checkReply(answer, steps, node.description, existing, deps.embed) };
 }
 
+/** A redo that failed leaves the earlier proposal in place. */
+function put(run: ReviewRunFile, item: ReviewItem): void {
+  const at = run.items.findIndex(i => i.node_id === item.node_id);
+  if (at < 0) run.items.push(item);
+  else if (item.status === 'done' || run.items[at].status === 'failed') run.items[at] = item;
+  else warnUnused(`${item.node_id}: the redo failed, so the earlier proposal is kept`, item.error);
+}
+
 function save(run: ReviewRunFile, item: ReviewItem | null, file: string, now: Date): void {
-  if (item) {
-    const at = run.items.findIndex(i => i.node_id === item.node_id);
-    if (at >= 0) run.items[at] = item; else run.items.push(item);
-  }
+  if (item) put(run, item);
   run.updated_at = now.toISOString();
   atomicWriteSync(file, JSON.stringify(run, null, 2) + '\n');
 }
@@ -215,7 +243,7 @@ function save(run: ReviewRunFile, item: ReviewItem | null, file: string, now: Da
 async function reviewAll(todo: readonly Target[], run: ReviewRunFile, request: ReviewRequest, deps: ReviewDeps, result: ReviewResult): Promise<void> {
   for (const [i, target] of todo.entries()) {
     try {
-      const item = await reviewOne(target, run, request, deps);
+      const item = await reviewOne(target, run, request, deps, () => save(run, null, result.file, deps.now()));
       save(run, item, result.file, deps.now());
       (item.status === 'done' ? result.done : result.failed).push(item.node_id);
       deps.log(`  ${item.node_id}: ${item.status}  (spent $${run.cost_usd.toFixed(3)} of $${run.cost_cap_usd})`);
@@ -237,7 +265,7 @@ export async function runReview(request: ReviewRequest, deps: ReviewDeps): Promi
   priced(deps, request.model, { inputTokens: 1, outputTokens: 1 });
   const run = openRun(request, file, deps.now());
   assertRedoable(request, dir);
-  const todo = stillToDo(selectTargets(request), run, request.redo);
+  const todo = stillToDo(current(selectTargets(request), deps.log), run, request.redo);
   const result: ReviewResult = { file, planned: todo.map(t => t.node.id), done: [], failed: [], notRun: [], calls: 0, costUsd: run.cost_usd, estimatedUsd: 0 };
   if (request.dryRun) {
     result.estimatedUsd = await estimate(todo, request, deps);
