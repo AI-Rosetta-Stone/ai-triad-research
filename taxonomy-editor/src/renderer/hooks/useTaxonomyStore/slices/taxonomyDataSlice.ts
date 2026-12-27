@@ -423,7 +423,6 @@ function collectValidNodeIds(state: TaxonomyDataSlice): { validNodeIds: Set<stri
 }
 
 // --- save helpers ---
-
 type SaveState = TaxonomyDataSlice;
 
 function validatePovKey(
