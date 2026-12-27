@@ -24,6 +24,13 @@ describe('encompassesEntries', () => {
 });
 
 describe('compareScope', () => {
+  it('lists a similarity match with different words as reworded, and does not count it as lost', async () => {
+    // 'beta' and 'gamma' are made to match; 'Alpha' and 'alpha' differ only in case.
+    const near: EmbedTexts = async texts => texts.map(t => (/beta|gamma/.test(t) ? [1, 0] : [0, 1]));
+    expect(await compareScope(describe_('Alpha, beta'), describe_('alpha, gamma'), near))
+      .toEqual({ checked: true, direction: 'unchanged', lost: [], added: [], reworded: [{ from: 'beta', to: 'gamma' }], size: 0 });
+  });
+
   it.each([
     ['a, b, c', 'a, b, c', 'unchanged', 0],
     ['a, b', 'a, b, c', 'more_general', 0],
@@ -54,7 +61,7 @@ function idea(challenged: number, rewrites: string[] = []): PovNode {
   return { id: 'i', category: 'Beliefs', description: 'd', description_history, graph_attributes: { debate_tested: { record } } } as unknown as PovNode;
 }
 
-const scope = (size: 0 | 1 | 2): ScopeComparison => ({ checked: true, direction: 'unchanged', lost: [], added: [], size });
+const scope = (size: 0 | 1 | 2): ScopeComparison => ({ checked: true, direction: 'unchanged', lost: [], added: [], reworded: [], size });
 
 describe('weighEdit', () => {
   // The worked cases in Comp-Linguist's design: a standing of log2(1 + tests).

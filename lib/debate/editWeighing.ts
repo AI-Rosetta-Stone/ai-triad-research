@@ -30,6 +30,11 @@ export type EmbedTexts = (texts: string[]) => Promise<number[][]>;
 
 export type ScopeDirection = 'unchanged' | 'more_general' | 'more_specific' | 'replaced';
 
+export interface RewordedPair {
+  from: string;
+  to: string;
+}
+
 export type ScopeComparison =
   /** The old text has no "Encompasses" list, so nothing can be compared. Show it; silence is not a pass. */
   | { checked: false }
@@ -39,6 +44,8 @@ export type ScopeComparison =
     /** Old entries with no counterpart in the new text, and new entries with none in the old. */
     lost: string[];
     added: string[];
+    /** Kept by similarity but worded differently: not lost, and worth a person's look. */
+    reworded: RewordedPair[];
     /** 0 nothing lost, 1 some lost, 2 most lost. */
     size: 0 | 1 | 2;
   };
@@ -77,44 +84,21 @@ function sizeOf(lost: number, of: number): 0 | 1 | 2 {
   return lost * 2 > of ? 2 : 1;
 }
 
-export interface RewordedPair {
-  from: string;
-  to: string;
-}
-
-const sameWords = (entry: string): string => entry.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-
-/** The index of the vector most like this one, if any reaches the threshold that counts an entry as kept. */
-function closest(vector: number[], among: number[][]): number | null {
-  const scores = among.map(v => cosine(vector, v));
-  const best = scores.indexOf(Math.max(...scores));
-  return scores[best] >= EDIT_WEIGHING.ENTRY_KEPT_SIMILARITY ? best : null;
-}
+/** The same text for this purpose: case, spacing and end punctuation do not count (t/3563#10). */
+const sameText = (entry: string): string => entry.toLowerCase().replace(/\s+/g, ' ').replace(/^[\p{P} ]+|[\p{P} ]+$/gu, '');
 
 /**
- * The entries whose words changed but that `compareScope` counts as neither lost nor added. Similarity can pair two different things
- * (t/3563#8), so these are shown for judgement, not treated as unchanged.
+ * Old entries counted as kept by similarity alone, each with its closest new entry. Similarity can pair two different things, so a
+ * person or the model judges them; they are not lost and change neither size, direction nor advice (t/3563#10).
  */
-export async function rewordedPairs(oldDescription: string, newDescription: string, embed: EmbedTexts): Promise<RewordedPair[]> {
-  const before = encompassesEntries(oldDescription);
-  const after = encompassesEntries(newDescription);
-  const unchanged = new Set(before.map(sameWords).filter(w => after.map(sameWords).includes(w)));
-  const changed = (entry: string): boolean => !unchanged.has(sameWords(entry));
-  if (!before.some(changed) && !after.some(changed)) return [];
-  const vectors = await embed([...before, ...after]);
-  const beforeVectors = vectors.slice(0, before.length);
-  const afterVectors = vectors.slice(before.length);
-  const pairs: RewordedPair[] = [];
-  for (const [i, from] of before.entries()) {
-    const at = changed(from) ? closest(beforeVectors[i], afterVectors) : null;
-    if (at !== null) pairs.push({ from, to: after[at] });
-  }
-  // A new entry no pair shows yet: two entries split from one, say.
-  for (const [i, to] of after.entries()) {
-    const at = changed(to) && !pairs.some(p => p.to === to) ? closest(afterVectors[i], beforeVectors) : null;
-    if (at !== null) pairs.push({ from: before[at], to });
-  }
-  return pairs;
+function rewordedOf(before: string[], after: string[], beforeVectors: number[][], afterVectors: number[][]): RewordedPair[] {
+  const unchanged = new Set(after.map(sameText));
+  return before.flatMap((from, i) => {
+    if (unchanged.has(sameText(from))) return [];
+    const scores = afterVectors.map(v => cosine(beforeVectors[i], v));
+    const best = scores.indexOf(Math.max(...scores));
+    return scores[best] >= EDIT_WEIGHING.ENTRY_KEPT_SIMILARITY ? [{ from, to: after[best] }] : [];
+  });
 }
 
 /** A new text that drops the whole list has lost every entry. An embedder failure is the caller's to handle: it throws. */
@@ -127,7 +111,8 @@ export async function compareScope(oldDescription: string, newDescription: strin
   const afterVectors = vectors.slice(before.length);
   const lost = after.length === 0 ? before : unmatched(before, beforeVectors, afterVectors);
   const added = unmatched(after, afterVectors, beforeVectors);
-  return { checked: true, direction: directionOf(lost.length, added.length), lost, added, size: sizeOf(lost.length, before.length) };
+  const reworded = rewordedOf(before, after, beforeVectors, afterVectors);
+  return { checked: true, direction: directionOf(lost.length, added.length), lost, added, reworded, size: sizeOf(lost.length, before.length) };
 }
 
 export type EditAdvice =

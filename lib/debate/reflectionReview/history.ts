@@ -6,14 +6,11 @@
  * measured or recorded; it does not see the debate's claims.
  */
 
-import { compareScope, rewordedPairs, type EmbedTexts, type RewordedPair } from '../editWeighing.js';
+import { compareScope, type EmbedTexts } from '../editWeighing.js';
 import type { PovNode, TextHistoryEntry } from '../taxonomyTypes.js';
 import type { ReviewStep } from './types.js';
 
 export type DebateTitleOf = (debateId: string) => string | null;
-
-/** A step with what the model is shown and the review file does not keep. */
-export type HistoryStep = ReviewStep & { reworded: RewordedPair[] };
 
 const day = (date: string | undefined): string => (date ?? '').slice(0, 10);
 
@@ -61,16 +58,16 @@ function labelOn(node: PovNode, date: string, last: boolean): string {
   return known ?? history[0]?.previous ?? history[0]?.value ?? node.label;
 }
 
-async function measured(before: string | undefined, after: string, embed: EmbedTexts): Promise<Pick<ReviewStep, 'scope_checked' | 'direction' | 'lost' | 'added' | 'size'>> {
+async function measured(before: string | undefined, after: string, embed: EmbedTexts): Promise<Pick<ReviewStep, 'scope_checked' | 'direction' | 'lost' | 'added' | 'reworded' | 'size'>> {
   const scope = before === undefined ? null : await compareScope(before, after, embed);
   if (!scope?.checked) return { scope_checked: false, direction: null, lost: [], added: [], size: 0 };
-  return { scope_checked: true, direction: scope.direction, lost: scope.lost, added: scope.added, size: scope.size };
+  return { scope_checked: true, direction: scope.direction, lost: scope.lost, added: scope.added, reworded: scope.reworded, size: scope.size };
 }
 
 /** The steps before the model has judged them. */
-export async function reviewSteps(node: PovNode, debateTitle: DebateTitleOf, embed: EmbedTexts): Promise<HistoryStep[]> {
+export async function reviewSteps(node: PovNode, debateTitle: DebateTitleOf, embed: EmbedTexts): Promise<ReviewStep[]> {
   const all = wordings(node);
-  const steps: HistoryStep[] = [];
+  const steps: ReviewStep[] = [];
   for (const [i, w] of all.entries()) {
     steps.push({
       ...w,
@@ -78,7 +75,6 @@ export async function reviewSteps(node: PovNode, debateTitle: DebateTitleOf, emb
       label: labelOn(node, w.date, i === all.length - 1),
       debate_title: w.debate_id === null ? null : debateTitle(w.debate_id),
       ...await measured(all[i - 1]?.description, w.description, embed),
-      reworded: i === 0 ? [] : await rewordedPairs(all[i - 1].description, w.description, embed),
       reason_earns_it: null,
       problem: null,
     });
@@ -88,17 +84,18 @@ export async function reviewSteps(node: PovNode, debateTitle: DebateTitleOf, emb
 
 const list = (entries: readonly string[]): string => `[${entries.join('; ')}]`;
 
-function measuredLine(step: HistoryStep): string {
+function measuredLine(step: ReviewStep): string {
+  const reworded = step.reworded ?? [];
   if (!step.scope_checked) return '    measured: not compared (no "Encompasses" line before it)';
   const parts = [
     step.lost.length > 0 ? `lost ${list(step.lost)}` : '',
     step.added.length > 0 ? `added ${list(step.added)}` : '',
-    step.reworded.length > 0 ? `reworded or swapped: ${step.reworded.map(p => `"${p.from}" -> "${p.to}"`).join('; ')}` : '',
+    reworded.length > 0 ? `reworded or swapped: ${reworded.map(p => `"${p.from}" -> "${p.to}"`).join('; ')}` : '',
   ].filter(Boolean);
   return `    measured by word similarity: ${parts.join('; ') || 'no entry changed'}`;
 }
 
-function stepLines(step: HistoryStep): string[] {
+function stepLines(step: ReviewStep): string[] {
   const lines = [`\n[${step.wording}] ${step.date || 'date unknown'}, source: ${step.source}`];
   if (step.debate_id !== null) lines.push(`    debate: ${step.debate_title ?? '(debate not saved)'}`);
   if (step.reason !== null) lines.push(`    reason given then: ${step.reason}`);
@@ -107,7 +104,7 @@ function stepLines(step: HistoryStep): string[] {
   return lines;
 }
 
-export function reviewItemBlock(node: PovNode, pov: string, steps: readonly HistoryStep[]): string {
+export function reviewItemBlock(node: PovNode, pov: string, steps: readonly ReviewStep[]): string {
   const record = node.graph_attributes?.debate_tested;
   return [
     `ITEM ${node.id} (${pov}, ${node.category})`,

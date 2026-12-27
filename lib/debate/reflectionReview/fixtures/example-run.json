@@ -15,7 +15,7 @@
       "node_id": "saf-desires-901",
       "pov": "safetyist",
       "category": "Desires",
-      "current_hash": "fnv1a:d6bccc14",
+      "current_hash": "fnv1a:26ce3412",
       "summary": "This idea was a general call for testing before release, and one debate about school tutoring turned it into a rule about schools. The proposed text puts the general idea back and keeps the school point as a separate idea.",
       "steps": [
         {
@@ -37,7 +37,7 @@
         },
         {
           "label": "Test School Tutoring Systems Before Release",
-          "description": "A Desire within safetyist discourse that tutoring systems are tested before schools use them.\nEncompasses: classroom trials, named testers, parent notice.\nExcludes: research bans, liability after harm.",
+          "description": "A Desire within safetyist discourse that tutoring systems are tested before schools use them.\nEncompasses: classroom trials, named school testers, parent notice.\nExcludes: research bans, liability after harm.",
           "wording": 2,
           "date": "2026-12-26",
           "source": "debate_reflection",
@@ -53,6 +53,12 @@
           "added": [
             "classroom trials",
             "parent notice"
+          ],
+          "reworded": [
+            {
+              "from": "named testers",
+              "to": "named school testers"
+            }
           ],
           "size": 2,
           "reason_earns_it": "no",

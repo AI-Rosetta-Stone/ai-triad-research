@@ -198,9 +198,8 @@ async function reviewOne(target: Target, run: ReviewRunFile, request: ReviewRequ
   const answer = await answerFor(reflectionReviewPrompt(reviewItemBlock(node, pov, steps)), node.id, run, deps);
   if (typeof answer === 'string') return { ...base, status: 'failed', error: answer };
   const { judgements: _judgements, ...fields } = answer;
-  const kept = steps.map(({ reworded: _reworded, ...step }) => step);
   const existing = (request.camps.find(c => c.pov === pov)?.nodes ?? []).filter(n => n.id !== node.id).map(n => ({ id: n.id, text: `${n.label}\n${n.description}` }));
-  return { ...base, status: 'done', ...fields, steps: judged(kept, answer), checks: await checkReply(answer, kept, node.description, existing, deps.embed) };
+  return { ...base, status: 'done', ...fields, steps: judged(steps, answer), checks: await checkReply(answer, steps, node.description, existing, deps.embed) };
 }
 
 function save(run: ReviewRunFile, item: ReviewItem | null, file: string, now: Date): void {

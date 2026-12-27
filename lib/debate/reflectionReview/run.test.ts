@@ -141,8 +141,7 @@ describe('runReview', () => {
 
     expect(prompts[0]).toContain('measured by word similarity: reworded or swapped: "beta" -> "gamma"\n');
     const [, step] = (readRun().items[0] as ReviewedItem).steps;
-    expect(step).toMatchObject({ lost: [], added: [] });
-    expect(step).not.toHaveProperty('reworded');
+    expect(step).toMatchObject({ lost: [], added: [], reworded: [{ from: 'beta', to: 'gamma' }] });
   });
 
   it('accepts a proposal with more than five entries', async () => {
