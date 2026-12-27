@@ -71,6 +71,8 @@ export function readAboutRefs(
   aboutItems: unknown,
   citedIds: readonly string[] | undefined,
   claimText: string,
+  /** Redirects a superseded id to the one that replaced it, as `taxonomy_refs` are. */
+  resolveRef?: (id: string) => string,
 ): string[] | undefined {
   if (citedIds === undefined) return undefined;
   if (citedIds.length === 0) return [];
@@ -83,5 +85,5 @@ export function readAboutRefs(
     console.warn(message);
     getGlobalRecorder()?.record({ type: 'system.error', component: 'argument-network', level: 'warn', message });
   }
-  return [...new Set(kept)];
+  return [...new Set(resolveRef ? kept.map(resolveRef) : kept)];
 }

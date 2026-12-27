@@ -255,7 +255,7 @@ export async function processExtractedClaims(
       speaker: speaker as ArgumentNetworkNode['speaker'],
       source_entry_id: entryId,
       taxonomy_refs: taxonomyRefIds,
-      about_refs: readAboutRefs(claim.about_items, input.citedItemIds, claim.text)?.map(id => resolveRef?.(id) ?? id),
+      about_refs: readAboutRefs(claim.about_items, input.citedItemIds, claim.text, resolveRef),
       turn_number: turnNumber,
       base_strength: typeof claim.base_strength === 'number' ? claim.base_strength : 0.5,
       scoring_method: typeof claim.base_strength === 'number'
