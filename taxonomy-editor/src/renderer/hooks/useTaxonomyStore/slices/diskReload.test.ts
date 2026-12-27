@@ -4,7 +4,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { ConflictFile, Edge, EdgesFile } from '../../../types/taxonomy';
 
-const api = vi.hoisted(() => ({ loadEdges: vi.fn(), loadConflictFiles: vi.fn(), saveEdges: vi.fn(), saveConflictFile: vi.fn(), taxonomyFilesInUse: vi.fn() }));
+const api = vi.hoisted(() => ({ loadEdgesForEdit: vi.fn(), loadConflictFilesForEdit: vi.fn(), saveEdges: vi.fn(), saveConflictFile: vi.fn(), taxonomyFilesInUse: vi.fn() }));
 vi.mock('@bridge', () => ({ api }));
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => null }));
 
@@ -49,7 +49,7 @@ describe('reloading edges and conflicts (t/3558)', () => {
   it('re-reads edges, keeps an unsaved edit and names a link changed on both sides', async () => {
     rememberEdges(edges(edge('a', 1), edge('b', 1)));
     const s = store({ edgesFile: edges(edge('a', 2), edge('b', 1)), conflicts: [], dirty: new Set(['edges']) });
-    api.loadEdges.mockResolvedValue(edges(edge('a', 3), edge('b', 9)));
+    api.loadEdgesForEdit.mockResolvedValue(edges(edge('a', 3), edge('b', 9)));
     const r = await reloadEdges(s.get, s.set, id => id.toUpperCase());
     expect(s.state.edgesFile?.edges.map(e => e.confidence).sort()).toEqual([2, 9]);
     expect(r).toEqual({ error: null, names: ['the link S → A'] });
@@ -59,14 +59,14 @@ describe('reloading edges and conflicts (t/3558)', () => {
     const s = store({ edgesFile: null, conflicts: [], dirty: new Set() });
     await reloadEdges(s.get, s.set);
     await reloadConflicts(s.get, s.set);
-    expect(api.loadEdges).not.toHaveBeenCalled();
-    expect(api.loadConflictFiles).not.toHaveBeenCalled();
+    expect(api.loadEdgesForEdit).not.toHaveBeenCalled();
+    expect(api.loadConflictFilesForEdit).not.toHaveBeenCalled();
   });
 
   it('a failed read keeps what was loaded and says why', async () => {
     const before = edges(edge('a', 2));
     const s = store({ edgesFile: before, conflicts: [], dirty: new Set() });
-    api.loadEdges.mockRejectedValue(new Error('disk gone'));
+    api.loadEdgesForEdit.mockRejectedValue(new Error('disk gone'));
     const r = await reloadEdges(s.get, s.set);
     expect(r.error).toBeTruthy();
     expect(s.state.edgesFile).toBe(before);
@@ -75,7 +75,7 @@ describe('reloading edges and conflicts (t/3558)', () => {
   it('keeps an edited conflict, takes the disk version of the others', async () => {
     rememberConflicts([conflict('conflict-1', 'old'), conflict('conflict-2', 'old')]);
     const s = store({ edgesFile: null, conflicts: [conflict('conflict-1', 'mine'), conflict('conflict-2', 'old')], dirty: new Set(['conflict-1']) });
-    api.loadConflictFiles.mockResolvedValue([conflict('conflict-1', 'disk'), conflict('conflict-2', 'disk')]);
+    api.loadConflictFilesForEdit.mockResolvedValue([conflict('conflict-1', 'disk'), conflict('conflict-2', 'disk')]);
     const r = await reloadConflicts(s.get, s.set);
     expect(s.state.conflicts.map(c => (c as unknown as { description: string }).description).sort()).toEqual(['disk', 'mine']);
     expect(r.names).toEqual(['label conflict-1']);

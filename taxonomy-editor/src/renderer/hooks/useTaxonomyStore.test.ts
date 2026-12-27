@@ -11,13 +11,13 @@ const { mockApi } = vi.hoisted(() => {
     loadTaxonomyFileForEdit: vi.fn().mockResolvedValue({ nodes: [] }),
     saveTaxonomyFile: vi.fn().mockResolvedValue(undefined),
     loadPolicyRegistry: vi.fn().mockResolvedValue({ policies: [] }),
-    loadConflictFiles: vi.fn().mockResolvedValue([]),
+    loadConflictFilesForEdit: vi.fn().mockResolvedValue([]),
     loadConflictClusters: vi.fn().mockResolvedValue({ clusters: [] }),
     loadAggregatedCruxes: vi.fn().mockResolvedValue({ cruxes: [] }),
     saveConflictFile: vi.fn().mockResolvedValue(undefined),
     syncCommit: vi.fn().mockResolvedValue({ commitSha: 'abc', filesCommitted: 1 }),
     updateNodeEmbeddings: vi.fn().mockResolvedValue(undefined),
-    loadEdges: vi.fn().mockResolvedValue({ edges: [] }),
+    loadEdgesForEdit: vi.fn().mockResolvedValue({ edges: [] }),
     loadAIModels: vi.fn().mockResolvedValue(null),
     computeEmbeddings: vi.fn().mockResolvedValue({ vectors: [] }),
     computeQueryEmbedding: vi.fn().mockResolvedValue({ vector: [] }),
@@ -1240,7 +1240,7 @@ describe('useTaxonomyStore', () => {
     describe('loadEdges', () => {
       it('loads edges from API', async () => {
         const edgesFile = { edges: [{ source: 'a', target: 'b', type: 'supports' }] };
-        mockApi.loadEdges.mockResolvedValueOnce(edgesFile);
+        mockApi.loadEdgesForEdit.mockResolvedValueOnce(edgesFile);
 
         await useTaxonomyStore.getState().loadEdges();
         expect(useTaxonomyStore.getState().edgesFile).toEqual(edgesFile);
@@ -1250,7 +1250,7 @@ describe('useTaxonomyStore', () => {
       it('skips if already loaded', async () => {
         useTaxonomyStore.setState({ edgesFile: { edges: [] } as any });
         await useTaxonomyStore.getState().loadEdges();
-        expect(mockApi.loadEdges).not.toHaveBeenCalled();
+        expect(mockApi.loadEdgesForEdit).not.toHaveBeenCalled();
       });
     });
 

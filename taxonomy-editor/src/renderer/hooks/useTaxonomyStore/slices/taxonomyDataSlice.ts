@@ -1256,7 +1256,7 @@ export const createTaxonomyDataSlice: StateCreator<TaxonomyStore, [], [], Taxono
     if (get().edgesFile) return;
     set({ edgesLoading: true });
     try {
-      const raw = await api.loadEdges();
+      const raw = await api.loadEdgesForEdit();
       set({ edgesFile: raw as EdgesFile | null, edgesLoading: false }); rememberEdges(raw as EdgesFile | null);
     } catch (err) {
       getGlobalRecorder()?.record({ type: 'system.error', component: 'taxonomy-store', level: 'error', message: 'Failed to load edges file', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
@@ -1367,7 +1367,7 @@ function startDeferredLoads(set: SliceSet): void {
   // API reads (5s). Let critical taxonomy data render first; the server-side
   // cache warm will likely complete before this fires.
   setTimeout(() => {
-    void api.loadConflictFiles().then((c) => { rememberConflicts(c as ConflictFile[]); set({ conflicts: c as ConflictFile[] }); }).catch((err) => { getGlobalRecorder()?.record({ type: 'system.error', component: 'taxonomy-store', level: 'warn', message: 'Failed to load conflict files (deferred)', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } }); });
+    void api.loadConflictFilesForEdit().then((c) => { rememberConflicts(c as ConflictFile[]); set({ conflicts: c as ConflictFile[] }); }).catch((err) => { getGlobalRecorder()?.record({ type: 'system.error', component: 'taxonomy-store', level: 'warn', message: 'Failed to load conflict files (deferred)', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } }); });
   }, 3000);
   void api.loadConflictClusters().then((d) => {
     const clusters = d && typeof d === 'object' && Array.isArray((d as { clusters: unknown }).clusters)

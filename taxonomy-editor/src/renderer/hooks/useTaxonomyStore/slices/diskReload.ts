@@ -116,7 +116,7 @@ function readFailure(what: string, err: unknown) {
 export async function reloadEdges(get: () => SideState, set: SideSet, nameOf: (id: string) => string = id => id): Promise<SideReload> {
   if (!get().edgesFile) return { error: null, names: [] };
   try {
-    const fresh = await api.loadEdges() as EdgesFile | null;
+    const fresh = await api.loadEdgesForEdit() as EdgesFile | null;
     const local = get().edgesFile;
     if (!fresh || !Array.isArray(fresh.edges) || !local) return { error: null, names: [] };
     const edited = get().dirty.has('edges');
@@ -134,7 +134,7 @@ export async function reloadEdges(get: () => SideState, set: SideSet, nameOf: (i
 export async function reloadConflicts(get: () => SideState, set: SideSet): Promise<SideReload> {
   if (get().conflicts.length === 0) return { error: null, names: [] };
   try {
-    const fresh = await api.loadConflictFiles() as ConflictFile[];
+    const fresh = await api.loadConflictFilesForEdit() as ConflictFile[];
     const { conflicts: local, dirty } = get();
     const base = [...conflictBase.values()];
     // Only a dirty conflict has local edits; every other one takes the disk version.

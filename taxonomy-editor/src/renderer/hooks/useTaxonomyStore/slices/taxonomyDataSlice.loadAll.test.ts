@@ -9,7 +9,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 const h = vi.hoisted(() => ({
   api: {
-    loadTaxonomyFileForEdit: vi.fn(), loadPolicyRegistry: vi.fn(), loadConflictFiles: vi.fn(),
+    loadTaxonomyFileForEdit: vi.fn(), loadPolicyRegistry: vi.fn(), loadConflictFilesForEdit: vi.fn(),
     loadConflictClusters: vi.fn(), loadAggregatedCruxes: vi.fn(),
   },
   records: [] as Array<Record<string, unknown>>,
@@ -43,7 +43,7 @@ function serve(): void {
     return { nodes: [{ id: 'sit-001', label: 'S', description: 'd' }] };
   });
   h.api.loadPolicyRegistry.mockResolvedValue({ policies: [{ id: 'pol-001', action: 'A' }] });
-  h.api.loadConflictFiles.mockResolvedValue([{ claim_id: 'conflict-001' }]);
+  h.api.loadConflictFilesForEdit.mockResolvedValue([{ claim_id: 'conflict-001' }]);
   h.api.loadConflictClusters.mockResolvedValue({ clusters: [{ label: 'c', nodeIds: ['x'] }] });
   h.api.loadAggregatedCruxes.mockResolvedValue({ cruxes: [{ id: 'cr' }] });
 }
@@ -159,11 +159,11 @@ describe('taxonomyDataSlice.loadAll (t/1035)', () => {
   it('the conflict files load only after three seconds', async () => {
     const s = makeSlice();
     await s.loadAll(true);
-    expect(h.api.loadConflictFiles).not.toHaveBeenCalled();
+    expect(h.api.loadConflictFilesForEdit).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(2_999);
-    expect(h.api.loadConflictFiles).not.toHaveBeenCalled();
+    expect(h.api.loadConflictFilesForEdit).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1);
-    expect(h.api.loadConflictFiles).toHaveBeenCalledTimes(1);
+    expect(h.api.loadConflictFilesForEdit).toHaveBeenCalledTimes(1);
     expect(s.conflicts).toEqual([{ claim_id: 'conflict-001' }]);
   });
 
@@ -184,7 +184,7 @@ describe('taxonomyDataSlice.loadAll (t/1035)', () => {
   });
 
   it('a failed deferred load is recorded as a warning with its own text and does not fail the load', async () => {
-    h.api.loadConflictFiles.mockRejectedValue(new TypeError('a'));
+    h.api.loadConflictFilesForEdit.mockRejectedValue(new TypeError('a'));
     h.api.loadConflictClusters.mockRejectedValue(new TypeError('b'));
     h.api.loadAggregatedCruxes.mockRejectedValue(new TypeError('c'));
     const s = makeSlice();

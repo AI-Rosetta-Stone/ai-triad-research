@@ -29,6 +29,15 @@ describe('every read for editing is confirmed (t/3558)', () => {
     expect(readers.find(r => r.file.endsWith('reloadKeepingEdits.ts'))?.text).toContain('await confirmFilesInUse(FILES)');
   });
 
+  // Only the …ForEdit reads note what the page holds; filling the store from a plain read would let a save pass over a
+  // change made on disk. A plain read elsewhere (a debate's How details) is fine: it does not reach the store.
+  it('the store is never filled from a plain edges or conflicts read', () => {
+    const plain = /\bapi\s*\.\s*(loadEdges|loadConflictFiles)\s*\(/;
+    const writers = sources.filter(s => s.file.startsWith('hooks/useTaxonomyStore/') || s.text.includes('useTaxonomyStore.setState('));
+    expect(writers.length).toBeGreaterThan(3);
+    expect(writers.filter(s => plain.test(s.text)).map(s => s.file)).toEqual([]);
+  });
+
   it('loadAll confirms the first camp and the rest with situations', () => {
     const text = readers.find(r => r.file.endsWith('taxonomyDataSlice.ts'))?.text ?? '';
     expect(text).toContain('confirmFilesInUse([first.key])');

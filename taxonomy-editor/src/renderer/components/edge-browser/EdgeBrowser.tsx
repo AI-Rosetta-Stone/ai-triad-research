@@ -421,7 +421,7 @@ export function EdgeBrowser() {
 
   const reloadEdges = useCallback(async () => {
     try {
-      const raw = await api.loadEdges();
+      const raw = await api.loadEdgesForEdit();
       useTaxonomyStore.setState({ edgesFile: raw as EdgesFile | null }); rememberEdges(raw as EdgesFile | null); // t/3558
     } catch (err) {
       getGlobalRecorder()?.record({
