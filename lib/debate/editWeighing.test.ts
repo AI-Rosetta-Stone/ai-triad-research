@@ -24,6 +24,30 @@ describe('encompassesEntries', () => {
 });
 
 describe('compareScope', () => {
+  // Entries that start with the same letter are made to match, so a test can say which are similar.
+  const byLetter: EmbedTexts = async texts => texts.map(t => ['a', 'b', 'c', 'd'].map(l => (t.startsWith(l) ? 1 : 0)));
+
+  it.each([
+    ['a split', 'alpha, beta', 'alpha, apex, beta', [{ from: 'alpha', to: 'apex' }]],
+    ['a merge', 'alpha, apex, beta', 'amber, beta', [{ from: 'alpha', to: 'amber' }, { from: 'apex', to: 'amber' }]],
+  ])('shows %s as reworded, losing nothing', async (_what, before, after, reworded) => {
+    expect(await compareScope(describe_(before), describe_(after), byLetter)).toMatchObject({ lost: [], added: [], reworded, size: 0 });
+  });
+
+  it('leaves no changed entry out of lost, added and reworded', async () => {
+    const lists = ['alpha', 'apex', 'beta', 'bold', 'cedar', 'delta'];
+    const subsets = Array.from({ length: 63 }, (_, n) => lists.filter((_e, i) => (n + 1) & (1 << i)));
+    for (const before of subsets) {
+      for (const after of subsets) {
+        const scope = await compareScope(describe_(before.join(', ')), describe_(after.join(', ')), byLetter);
+        if (!scope.checked) throw new Error('not compared');
+        const shown = new Set([...scope.lost, ...scope.added, ...scope.reworded.flatMap(p => [p.from, p.to])]);
+        const changed = [...before.filter(e => !after.includes(e)), ...after.filter(e => !before.includes(e))];
+        expect(changed.filter(e => !shown.has(e))).toEqual([]);
+      }
+    }
+  });
+
   it('lists a similarity match with different words as reworded, and does not count it as lost', async () => {
     // 'beta' and 'gamma' are made to match; 'Alpha' and 'alpha' differ only in case.
     const near: EmbedTexts = async texts => texts.map(t => (/beta|gamma/.test(t) ? [1, 0] : [0, 1]));

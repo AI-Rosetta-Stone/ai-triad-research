@@ -87,18 +87,30 @@ function sizeOf(lost: number, of: number): 0 | 1 | 2 {
 /** The same text for this purpose: case, spacing and end punctuation do not count (t/3563#10). */
 const sameText = (entry: string): string => entry.toLowerCase().replace(/\s+/g, ' ').replace(/^[\p{P} ]+|[\p{P} ]+$/gu, '');
 
+/** The entry of `among` most like this one, if any reaches the threshold that counts an entry as kept. */
+function closest(vector: number[], among: string[], vectors: number[][]): string | undefined {
+  const scores = vectors.map(v => cosine(vector, v));
+  const best = scores.indexOf(Math.max(...scores));
+  return scores[best] >= EDIT_WEIGHING.ENTRY_KEPT_SIMILARITY ? among[best] : undefined;
+}
+
 /**
- * Old entries counted as kept by similarity alone, each with its closest new entry. Similarity can pair two different things, so a
- * person or the model judges them; they are not lost and change neither size, direction nor advice (t/3563#10).
+ * Entries whose text is in only one version but that similarity counts as kept, paired from both sides so that a split or a merge shows
+ * too: every changed entry is in `lost`, `added` or here (t/3563#12). Similarity can pair two different things, so a person or the model
+ * judges the pairs; they are not lost and change neither size, direction nor advice.
  */
 function rewordedOf(before: string[], after: string[], beforeVectors: number[][], afterVectors: number[][]): RewordedPair[] {
-  const unchanged = new Set(after.map(sameText));
-  return before.flatMap((from, i) => {
-    if (unchanged.has(sameText(from))) return [];
-    const scores = afterVectors.map(v => cosine(beforeVectors[i], v));
-    const best = scores.indexOf(Math.max(...scores));
-    return scores[best] >= EDIT_WEIGHING.ENTRY_KEPT_SIMILARITY ? [{ from, to: after[best] }] : [];
+  const inBefore = new Set(before.map(sameText));
+  const inAfter = new Set(after.map(sameText));
+  const fromOld = before.flatMap((from, i) => {
+    const to = inAfter.has(sameText(from)) ? undefined : closest(beforeVectors[i], after, afterVectors);
+    return to === undefined ? [] : [{ from, to }];
   });
+  const fromNew = after.flatMap((to, i) => {
+    const from = inBefore.has(sameText(to)) ? undefined : closest(afterVectors[i], before, beforeVectors);
+    return from === undefined ? [] : [{ from, to }];
+  });
+  return [...new Map([...fromOld, ...fromNew].map(p => [JSON.stringify([p.from, p.to]), p])).values()];
 }
 
 /** A new text that drops the whole list has lost every entry. An embedder failure is the caller's to handle: it throws. */
