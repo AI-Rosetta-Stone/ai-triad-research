@@ -122,10 +122,12 @@ while IFS="$(printf '	')" read -r path ref locked; do
   ign=$(git -C "$path" ls-files --others --ignored --exclude-standard --directory 2>/dev/null) \
     || { skip "git read failed (ignored files); fail closed"; continue; }
   # Cache allowlist (SO p/44#123): an entry is rebuildable if ANY path component is one of these names,
-  # or it is a *.tsbuildinfo file. Everything else ignored (a .env, .claude/settings.local.json, a
+  # or it is a *.tsbuildinfo file. One exact path is also rebuildable (t/3544, Debate Engine p/319#85): the debate engine's local threshold tuning, reseeded from the
+  # tracked calibration-config.json. Everything else ignored (a .env, .claude/settings.local.json, a
   # scratch dir, a nested .worktrees/) would be lost, so it blocks the removal.
   kept=$(printf '%s\n' "$ign" | awk -F/ '
     NF == 0 || $0 == "" { next }
+    $0 == "lib/debate/calibration-config.local.json" { next }
     {
       for (i = 1; i <= NF; i++) {
         c = $i

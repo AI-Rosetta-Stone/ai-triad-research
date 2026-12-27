@@ -342,7 +342,8 @@ function Invoke-SweepAndReport {
     if ($run.TimedOut) { Ping (Get-SweepTimeoutText $TimeoutSeconds $out $run.Termination); return 1 }
     # Only real WARN lines ('<script>: WARN ...' or 'WARN <script>: ...'). A bare 'WARN' match counted the
     # summary line ('... 0 WARN ...'), so every clean run reported 1 WARN (p/233#344, #349).
-    $warns = @($out | ForEach-Object { "$_" } | Where-Object { $_ -match '^(\S+: WARN\b|WARN\b)' })
+    # t/3544: the runner's JSON result lines repeat every warning, and '{"ok":...,"warnings":["<script>: WARN' matched too (10 for 8, each sent three times).
+    $warns = @($out | ForEach-Object { "$_" } | Where-Object { $_ -notmatch '^\{' -and $_ -match '^(\S+: WARN\b|WARN\b)' })
     if ($code -ne 0) {
         Ping ("Worktree sweep (automated, t/9, removal mode) exited $code without completing cleanly; this ping does not establish how many worktrees were removed - the sweep log and the output below are the record.`n`n``````text`n" + (($out | Select-Object -Last 15) -join "`n") + "`n``````")
     } elseif ($warns.Count -gt 0) {
