@@ -65,6 +65,12 @@ describe('automatic fact check model (t/3609)', () => {
     expect(check()).toMatchObject({ explanation: NOT_SEARCHED });
   });
 
+  it('says a key is needed when Tavily turns the key down (t/3614)', async () => {
+    mockApi.generateTextWithSearch.mockRejectedValueOnce(new Error('Search the web with Tavily: Tavily API error 401: unauthorized'));
+    await run();
+    expect(check()).toMatchObject({ explanation: `${NOT_SEARCHED} ${NEEDS_SEARCH_KEY}` });
+  });
+
   it('reads both the desktop and the server wording of a missing key', () => {
     expect(isMissingKeyError(desktopNoKey())).toBe(true);
     expect(isMissingKeyError(new Error('No API key configured for gemini.'))).toBe(true);

@@ -897,7 +897,7 @@ async function searchInlineFactCheckEvidence(
     console.warn(`[Verify] Web search failed for ${pNode.id}, proceeding without:`, searchErr);
     pushWarning(get, set, 'Web verification unavailable for some claims');
     webContext = '(Web search unavailable)';
-    keyRefused = /search grounding error (401|403|429)|quota/i.test(String(searchErr));
+    keyRefused = /(search grounding|Tavily API) error (401|403|429|432)|quota/i.test(String(searchErr));
   }
   return { webContext, webQueries, webCitations, webGrounding, keyRefused };
 }
