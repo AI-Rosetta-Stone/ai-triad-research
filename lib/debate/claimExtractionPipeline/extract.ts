@@ -86,7 +86,7 @@ export async function extractClaims(
   if (!response) return;
   const { text } = response;
   const claims = parseExtraction(turn, prompt, text);
-  if (!claims) return;
+  if (claims === null) return;
 
   trace.candidates_proposed = claims.length;
   if (claims.length === 0) {

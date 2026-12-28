@@ -156,6 +156,14 @@ exports[`executeTurnWithRetry characterization (t/3656) > judge context: evidenc
 ~ RESULT pipelineResult @17 "stage":"evidence",["attempt":0} => "attempt":0,"work_product":{"facts":[{"claim":"ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","doc_id":"d1"}] … @20 {[ => }],"keyPoints":[{"point":"kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk","doc_id":"d2"},{}]}},{] … @33 "stage":"evidence",["attempt":1} => "attempt":1,"work_product":{"keyPoints":[{"point":"only","doc_id":"d3"}]}}]"
 `;
 
+exports[`executeTurnWithRetry characterization (t/3656) > judge context: evidence is not a list 1`] = `
+"~ CALL assembleResult @17 "stage":"evidence",["attempt":0} => "attempt":0,"work_product":{"facts":{}] … @19 ,[ => "keyPoints":7}},]
+~ CALL assembleResult @17 "stage":"evidence",["attempt":0} => "attempt":0,"work_product":{"facts":{}] … @19 ,[ => "keyPoints":7}},]
+~ RESULT attempt-0 @41 "stage":"evidence",["attempt":0} => "attempt":0,"work_product":{"facts":{}] … @43 ,[ => "keyPoints":7}},]
+~ RESULT attempt-1 @41 "stage":"evidence",["attempt":0} => "attempt":0,"work_product":{"facts":{}] … @43 ,[ => "keyPoints":7}},]
+~ RESULT pipelineResult @17 "stage":"evidence",["attempt":0} => "attempt":0,"work_product":{"facts":{}] … @19 ,[ => "keyPoints":7}},]"
+`;
+
 exports[`executeTurnWithRetry characterization (t/3656) > judge context: evidence stage found nothing 1`] = `
 "~ CALL assembleResult @17 "stage":"evidence",["attempt":0} => "attempt":0,"work_product":{}}]
 ~ CALL assembleResult @17 "stage":"evidence",["attempt":0} => "attempt":0,"work_product":{}}]

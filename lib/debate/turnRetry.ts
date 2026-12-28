@@ -204,12 +204,18 @@ function describeEvidence(diagnostics: StageDiagnostics): string | undefined {
   const evidenceDiagForJudge = diagnostics.find(s => s.stage === 'evidence');
   const evidenceWpForJudge = evidenceDiagForJudge?.work_product as Record<string, unknown> | undefined;
   if (!evidenceWpForJudge) return undefined;
-  const facts = (evidenceWpForJudge.facts as Array<{ claim?: string; doc_id?: string }>) ?? [];
-  const kps = (evidenceWpForJudge.keyPoints as Array<{ point?: string; doc_id?: string }>) ?? [];
+  return listEvidence(
+    (evidenceWpForJudge.facts as Array<{ claim?: string; doc_id?: string }>) ?? [],
+    (evidenceWpForJudge.keyPoints as Array<{ point?: string; doc_id?: string }>) ?? [],
+  );
+}
+
+function listEvidence(facts: Array<{ claim?: string; doc_id?: string }>, kps: Array<{ point?: string; doc_id?: string }>): string | undefined {
+  if (!(facts.length > 0 || kps.length > 0)) return undefined;
   const lines: string[] = [];
   for (const f of facts) lines.push(`- Fact: "${f.claim?.slice(0, 100)}" (${f.doc_id})`);
   for (const kp of kps) lines.push(`- Key point: "${kp.point?.slice(0, 100)}" (${kp.doc_id})`);
-  return lines.length > 0 ? lines.join('\n') : undefined;
+  return lines.join('\n');
 }
 
 function recordAttempt(state: RetryState, model: string, validation: TurnValidation): void {

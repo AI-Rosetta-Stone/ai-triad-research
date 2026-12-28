@@ -109,6 +109,7 @@ const cases: Record<string, (s: Setup) => void> = {
   'judge context: no bank size': s => { stage(s.pipeline[0], 'draft').citation_resolution = {}; },
   'judge context: evidence': s => { stage(s.pipeline[0], 'evidence').work_product = { facts: [{ claim: 'c'.repeat(101), doc_id: 'd1' }, {}], keyPoints: [{ point: 'k'.repeat(101), doc_id: 'd2' }, {}] }; stage(s.pipeline[1], 'evidence').work_product = { keyPoints: [{ point: 'only', doc_id: 'd3' }] }; },
   'judge context: evidence stage found nothing': s => { stage(s.pipeline[0], 'evidence').work_product = {}; },
+  'judge context: evidence is not a list': s => { stage(s.pipeline[0], 'evidence').work_product = { facts: {}, keyPoints: 7 }; },
   'no stage diagnostics': s => { s.pipeline[0].stage_diagnostics = []; s.pipeline[1].stage_diagnostics = []; },
 
   // Whether to retry
