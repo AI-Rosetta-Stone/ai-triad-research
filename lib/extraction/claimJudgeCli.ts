@@ -108,17 +108,20 @@ function readItems(itemsPath: string): ReturnType<typeof gateItemsOf> {
 const defaultClient = (registry: ModelRegistry, apiKey: string): ReturnType<NonNullable<CliDeps['createClient']>> =>
   createAIClient({ fetch: globalThis.fetch, resolveApiKey: () => apiKey, onRetryLog: (m) => console.warn(`WARN ${m}`) }, registry);
 
-interface CallResult { text: string; stopReason?: string; rawStopReason?: string; usage?: { promptTokens?: number; completionTokens?: number; totalTokens?: number } }
+interface CallResult { text: string; stopReason?: string; rawStopReason?: string; usage?: { promptTokens?: number; completionTokens?: number; totalTokens?: number }; diagnostics?: { thoughtsTokenCount?: number } }
 
 const nn = <T>(v: T | undefined): T | null => (v === undefined ? null : v);
 const sub = (a: number | undefined, ...rest: (number | undefined)[]): number | null =>
   a === undefined || rest.some((x) => x === undefined) ? null : Math.max(0, a - rest.reduce<number>((n, x) => n + (x as number), 0));
 
 /** One record per model call (t/1474): the provider's stop reason and token counts as reported, with thinking derived
- *  (Gemini's completion count excludes its thinking tokens), null wherever the provider said nothing. */
+ *  (`completion_tokens` here is the answer without the thinking), null wherever the provider said nothing. */
 function callRecord(n: number, user: string, r: CallResult, maxTokens: number, cost: number): Record<string, unknown> {
   const u = r.usage ?? {};
-  const thinking = sub(u.totalTokens, u.promptTokens, u.completionTokens);
+  // The usage's completion count is billed output, thinking included (t/3615); the record keeps the two apart.
+  const thoughts = r.diagnostics?.thoughtsTokenCount ?? 0;
+  const visible = u.completionTokens === undefined ? undefined : Math.max(0, u.completionTokens - thoughts);
+  const thinking = sub(u.totalTokens, u.promptTokens, visible);
   return {
     call: n,
     claims: (user.match(/^Claim \d+:/gm) ?? []).length,
@@ -126,7 +129,7 @@ function callRecord(n: number, user: string, r: CallResult, maxTokens: number, c
     raw_stop_reason: nn(r.rawStopReason),
     max_tokens: maxTokens,
     prompt_tokens: nn(u.promptTokens),
-    completion_tokens: nn(u.completionTokens),
+    completion_tokens: nn(visible),
     total_tokens: nn(u.totalTokens),
     thinking_tokens_derived: thinking,
     output_tokens_incl_thinking: sub(u.totalTokens, u.promptTokens),

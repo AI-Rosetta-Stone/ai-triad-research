@@ -120,6 +120,14 @@ describe('Gemini output-budget diagnostics (t/1548)', () => {
     expect(r.diagnostics?.truncationCause).toBeUndefined();
     expect(r.diagnostics).toMatchObject({ rawStopReason: 'STOP', maxTokensSent: 16384, thoughtsTokenCount: 300 });
   });
+  it('counts thinking tokens in usage.completionTokens, also when there is no answer count (t/3615)', async () => {
+    const both = await call(respond('STOP', { promptTokenCount: 10, candidatesTokenCount: 200, thoughtsTokenCount: 300, totalTokenCount: 510 }));
+    expect(both.usage).toMatchObject({ promptTokens: 10, completionTokens: 500, totalTokens: 510 });
+    const thinkingOnly = await call(respond('MAX_TOKENS', { thoughtsTokenCount: 16000 }));
+    expect(thinkingOnly.usage?.completionTokens).toBe(16000);
+    const neither = await call(respond('STOP', { promptTokenCount: 10 }));
+    expect(neither.usage?.completionTokens).toBeUndefined();
+  });
   it('copes with a response that has no usageMetadata', () => {
     const d = geminiOutputDiagnostics(undefined, 'MAX_TOKENS', 16384);
     expect(d.thoughtsTokenCount).toBeUndefined();
