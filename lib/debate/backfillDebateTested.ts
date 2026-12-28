@@ -26,7 +26,7 @@
 import { execFileSync } from 'child_process';
 import fs from 'fs';
 import path from 'path';
-import { harvestDebateTested, computeTierAndSortKey, setDescriptionHasher, categoryToBdiImpact, citedBasis } from './debateTested.js';
+import { harvestDebateTested, computeTierAndSortKey, setDescriptionHasher, categoryToBdiImpact, citedBasis, newestDate } from './debateTested.js';
 import { computeDescriptionHash } from './debateTestedHash.js';
 import { refreshTestingFigures } from './testingFigures.js';
 import { auditDebateTestedLag, campRefFilter, collectSessionTaxonomyRefs, formatLagLine } from './harvestOnSave.js';
@@ -68,7 +68,7 @@ interface DebateSession {
   };
   transcript?: Array<{
     speaker?: string;
-    taxonomy_refs?: string[];
+    taxonomy_refs?: Array<string | { node_id: string }>;
   }>;
 }
 
@@ -162,7 +162,7 @@ function mergeCitedEntry(
     held: existing?.held ?? 0,
     weakened: existing?.weakened ?? 0,
     revisions,
-    last_tested: entry.date,
+    last_tested: newestDate(record, existing),
     description_hash: existing?.description_hash ?? computeDescriptionHash(description),
     record,
   };
@@ -240,15 +240,19 @@ function applyRecordedWording(nodes: Iterable<PovNode>, sessions: ReadonlyMap<st
   }
 }
 
-/** t/3559: every record's tier is worked out again by the current rule, not only those this run added to. A figures-only run leaves tiers. */
+/**
+ * t/3559: every record's tier is worked out again by the current rule, not only those this run added to, and so is its
+ * last-tested date (t/3641). A figures-only run leaves both.
+ */
 function recalculateTiers(nodes: ReadonlyMap<string, PovNode>, changed: Set<string>, figuresOnly?: boolean): void {
   if (figuresOnly) return;
   for (const [id, node] of nodes) {
     const record = node.graph_attributes?.debate_tested;
     if (!record || !categoryToBdiImpact(node.category)) continue;
     const { tier, sort_key } = computeTierAndSortKey(record.record ?? [], record.revisions ?? []);
-    if (tier === record.tier && sort_key === record.sort_key) continue;
-    Object.assign(record, { tier, sort_key });
+    const last_tested = newestDate(record.record ?? [], record);
+    if (tier === record.tier && sort_key === record.sort_key && last_tested === record.last_tested) continue;
+    Object.assign(record, { tier, sort_key, last_tested });
     changed.add(id);
   }
 }

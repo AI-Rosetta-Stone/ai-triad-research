@@ -480,3 +480,20 @@ describe('harvestDebateTestedForSession on the AI topic (t/2778 pins)', () => {
     }
   });
 });
+
+describe('t/3640, t/3641: harvest on save', () => {
+  const read = (repoRoot: string) => JSON.parse(fs.readFileSync(path.join(repoRoot, 'data', 'taxonomy', 'Origin', 'accelerationist.json'), 'utf-8')).nodes[0].graph_attributes.debate_tested;
+
+  it('counts reference objects, and keeps last_tested at the newest debate when an older one is saved later', () => {
+    const { repoRoot, cleanup } = makeTempDataRoot([makePovNode('acc-beliefs-001')]);
+    try {
+      const session = (id: string, day: string): HarvestableSession => ({
+        id, created_at: `${day}T10:00:00Z`, app_version: '2.0.0',
+        transcript: [{ speaker: 'accelerationist', taxonomy_refs: [{ node_id: 'acc-beliefs-001' }] }],
+      });
+      expect(harvestDebateTestedForSession(session('new', '2026-09-09'), repoRoot, BUILTIN_AI_CONTEXT).entriesCreated).toBe(1);
+      expect(harvestDebateTestedForSession(session('old', '2026-09-01'), repoRoot, BUILTIN_AI_CONTEXT).entriesCreated).toBe(1);
+      expect(read(repoRoot).last_tested).toBe('2026-09-09');
+    } finally { cleanup(); }
+  });
+});
