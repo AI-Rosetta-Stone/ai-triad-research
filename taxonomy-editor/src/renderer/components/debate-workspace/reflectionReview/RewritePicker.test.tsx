@@ -27,15 +27,55 @@ const proposed = { label: 'Open weights', description: 'Releasing weights widens
 
 const edit = { edit_type: 'revise', node_id: 'acc-beliefs-010', proposed_label: proposed.label, proposed_description: proposed.description } as ReflectionEdit;
 
-function Harness({ onState, from = current, to = proposed }: { onState: (s: SaveState) => void; from?: typeof current; to?: typeof current }) {
+function Harness({ onState, from = current, to = proposed, off = false }: { onState: (s: SaveState) => void; from?: typeof current; to?: typeof current; off?: boolean }) {
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
   const [edited, setEdited] = useState<typeof current | null>(null);
   const state = saveState(from, to, ticked, edited);
   onState(state);
   return <RewritePicker edit={{ ...edit, proposed_label: to.label, proposed_description: to.description }} current={from} state={state} ticked={ticked}
     onTick={id => setTicked(before => { const next = new Set(before); if (!next.delete(id)) next.add(id); return next; })}
-    edited={edited} onEdit={setEdited} disabled={false} />;
+    onTickAll={(ids, on) => setTicked(before => { const next = new Set(before); for (const id of ids) { if (on) next.add(id); else next.delete(id); } return next; })}
+    edited={edited} onEdit={setEdited} disabled={off} />;
 }
+
+describe('tick all (t/3662)', () => {
+  const all = (list: string) => screen.queryByRole<HTMLInputElement>('checkbox', { name: `Tick all ${list} changes` });
+  const rows = () => screen.getByRole('group', { name: 'Encompasses' }).querySelectorAll<HTMLInputElement>('.rewrite-row:not(.rewrite-all) input');
+
+  it('shows none, some or all, and leaves the other list and short lists alone', () => {
+    let state!: SaveState;
+    render(<Harness onState={s => { state = s; }} />);
+    const box = all('Encompasses')!;
+    expect(box.checked).toBe(false);
+    expect(box.indeterminate).toBe(false);
+    expect(all('Excludes')).toBeNull();
+
+    fireEvent.click(rows()[0]);
+    expect(box.indeterminate).toBe(true);
+    expect(box.checked).toBe(false);
+
+    fireEvent.click(box);
+    expect(box.checked).toBe(true);
+    expect(box.indeterminate).toBe(false);
+    expect(state.taken).toHaveLength(rows().length);
+    expect(state.text.description).toContain('Excludes: closed APIs.');
+    expect(state.text.label).toBe(current.label);
+
+    fireEvent.click(box);
+    expect(state.taken).toHaveLength(0);
+    for (const row of rows()) expect(row).not.toBeChecked();
+  });
+
+  it('is off when the row boxes are', () => {
+    const { unmount } = render(<Harness onState={() => {}} off />);
+    expect(all('Encompasses')).toBeDisabled();
+    unmount();
+    render(<Harness onState={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Edit text' }));
+    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Mine' } });
+    expect(all('Encompasses')).toBeDisabled();
+  });
+});
 
 describe('picking changes', () => {
   it('saves the old text plus only the two ticked additions, when the rewrite also drops an entry', () => {

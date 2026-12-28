@@ -38,7 +38,14 @@ function reason({ suggested_count: suggested, matched_current_count: matched, ne
   return suggested === 0 ? 'The model suggested no edits.' : null;
 }
 
+/** t/3659: the answer ran out of room (any writing model), so whatever was read from it may be only part. */
+function cutOff({ edits, new_item_proposals: proposals }: ReflectionResult): string {
+  const lost = edits.length || proposals?.length ? 'some suggestions may be missing' : 'no suggested edits could be read';
+  return `The model's answer was cut off before it finished, so ${lost}.`;
+}
+
 export function NoEditsNote({ result }: { result: ReflectionResult }) {
+  if (result.cut_off) return <div className="rp-no-edits" role="status">{cutOff(result)}</div>;
   if (result.edits.length > 0) return null;
   const why = reason(result);
   // With new items shown, "no edits" alone says nothing the cards don't.

@@ -1,6 +1,6 @@
 # Reflection review screen (t/3554, t/3600)
 
-**Last updated:** 2026-12-27  **Author:** Design
+**Last updated:** 2026-12-28  **Author:** Design
 
 Decisions D-296 (a) and D-305 (d). Mock-up: `mocks/reflection-review/index.html` (all items made up; add `?theme=light|dark|harvard|bkc`). The new-item action follows the Tech Lead's ruling at t/3554#20 and is not in the mock-up. Splitting and applying rules: t/3600#2 (Tech Lead). The changes come from `splitIdeaEdit` and `applyIdeaChanges` (`lib/debate/ideaChanges.ts`, t/3601#2). The past-edit review (t/3556) is a separate screen.
 
@@ -30,7 +30,7 @@ One line in `--text-secondary`, small, under the title: `Used in 12 debates · c
 - It wraps; it is never cut.
 ## Pick the changes
 
-Heading `Pick the changes`, then `Nothing changes unless you tick it.` and a count: `0 of 5 ticked`. One checkbox per change, all unticked. There is no "Tick all".
+Heading `Pick the changes`, then `Nothing changes unless you tick it.` and a count: `0 of 5 ticked`. One checkbox per change, all unticked. The `Encompasses` and `Excludes` groups each have a **Tick all** box (below); nothing ticks the whole rewrite, the title or the first sentence.
 
 | Change | Checkbox label | Also shown |
 |---|---|---|
@@ -43,6 +43,15 @@ Heading `Pick the changes`, then `Nothing changes unless you tick it.` and a cou
 | Whole list (`list_replaced`) | `Replace the Encompasses list` (or `Excludes`) | Now and Proposed side by side, `− Drops: <words>` when given, and `These entries can't be told apart safely, so the list changes as a whole.` |
 
 Order: title, first sentence, then an `Encompasses` group and an `Excludes` group. A group with no change is not shown.
+
+### Tick all, per list (t/3662)
+
+- **Where:** the first line inside the group, directly under its name, its box in line with the row boxes, with a thin `--border-color` rule below it. The name (`legend`) stays `Encompasses` or `Excludes`.
+- **Label:** `Tick all`. Accessible name `Tick all Encompasses changes` / `Tick all Excludes changes`.
+- **States:** empty when no row in the group is ticked, mixed (`indeterminate`) when some are, checked when all are. It follows ticks made by hand.
+- **Click:** empty or mixed ticks every row in the group, removals included; checked clears them. One update; the other group, the title and the first sentence don't change.
+- **Off** whenever the row boxes are off (edited text, saving). **Not shown** for a group with one row, which includes a replaced list.
+- Count, saved text, warnings and blocks behave as for ticks made by hand. A row at least 44 px high under 640 px.
 
 ## Text that will be saved
 

@@ -226,3 +226,35 @@ describe('reflection writing model after a Flash-Lite debate (t/3634, D-311)', (
     expect(result.model).toBe('gemini-3.6-flash');
   });
 });
+
+describe('long reflections (t/3659)', () => {
+  const run = async (debateModel: string, reply: { text: string; stopReason?: string }) => {
+    seedTaxonomy();
+    seedDebate();
+    useDebateStore.setState({ debateModel } as never);
+    mockApi.generateText.mockClear();
+    mockApi.generateText.mockResolvedValue(reply);
+    await useDebateStore.getState().requestReflections();
+    return useDebateStore.getState().reflections[0];
+  };
+  const sentMaxTokens = () => (mockApi.generateText.mock.calls[0][4] as { maxTokens?: number }).maxTokens;
+  const complete = { text: '{"reflection_summary":"s","edits":[]}', stopReason: 'stop' };
+
+  it('gives the stronger writer 16,384 tokens', async () => {
+    expect(await run('gemini-3.5-flash-lite', complete)).not.toHaveProperty('cut_off');
+    expect(sentMaxTokens()).toBe(16384);
+  });
+
+  it('leaves a debate model that writes its own at the default', async () => {
+    await run('gemini-3.6-flash', complete);
+    expect(sentMaxTokens()).toBeUndefined();
+  });
+
+  it('marks a cut-off answer, counts nothing and does not try another model', async () => {
+    const result = await run('gemini-3.5-flash-lite', { text: '{"reflection_summary":"s","edits":[]}', stopReason: 'max_tokens' });
+    expect(result).toMatchObject({ cut_off: true, model: 'claude-sonnet-5-6' });
+    expect(result).not.toHaveProperty('suggested_count');
+    expect(result).not.toHaveProperty('unavailable_model');
+    expect(mockApi.generateText).toHaveBeenCalledTimes(1);
+  });
+});

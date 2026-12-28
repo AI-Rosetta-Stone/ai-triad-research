@@ -1113,15 +1113,15 @@ async function reflectOnCamp(
   const { prompt, povKey, engagementById } = buildCampReflectionPrompt(run, pover, info, results);
 
   try {
-    const { text, ...wroteWith } = await writeReflection(model, (m, pauseOnBilling) =>
-      generateTextWithProgress(prompt, m, `${info.label} is reflecting...`, set, 120_000, undefined, pauseOnBilling), activeDebate.id);
+    const { text, ...wroteWith } = await writeReflection(model, (m, pauseOnBilling, maxTokens) =>
+      generateTextWithProgress(prompt, m, `${info.label} is reflecting...`, set, 120_000, maxTokens, pauseOnBilling), activeDebate.id);
     if (!isStillValid()) return false;
     const { reflection_summary, edits, newItemProposals, counts } = parseCampReflection(text, run, povKey, pover, engagementById);
 
     // DOLCE compliance retry (up to 3 times), then the t/4214 R-2 tag check on the final text
     if (await runReflectionPostChecks(edits, povKey, wroteWith.model, info, activeDebate, set, isStillValid)) return false;
 
-    results.push({ pover: povKey, label: info.label, reflection_summary, edits, new_item_proposals: newItemProposals, instructions: run.instructions, ...wroteWith, ...counts });
+    results.push({ pover: povKey, label: info.label, reflection_summary, edits, new_item_proposals: newItemProposals, instructions: run.instructions, ...wroteWith, ...(wroteWith.cut_off ? {} : counts) });
     set({ reflections: [...results] });
   } catch (err) {
     // User cancel / model switch (t/2508) — stop the reflection loop quietly, don't push

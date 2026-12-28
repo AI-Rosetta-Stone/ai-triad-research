@@ -24,6 +24,7 @@ export interface Rewrite {
   applied: SaveState | null;
   ticked: ReadonlySet<string>;
   tick: (id: string) => void;
+  tickAll: (ids: string[], on: boolean) => void;
   edited: IdeaText | null;
   setEdited: (text: IdeaText | null) => void;
   /** Ticked changes the idea no longer offers, because it changed since they were ticked. */
@@ -81,6 +82,11 @@ export function useRewrite(edit: ReflectionEdit, node: PovNode | null): Rewrite 
     if (!next.delete(id)) next.add(id);
     return next;
   });
+  const tickAll = (ids: string[], on: boolean) => setTicked(before => {
+    const next = new Set([...before].filter(t => offered.has(t)));
+    for (const id of ids) { if (on) next.add(id); else next.delete(id); }
+    return next;
+  });
   /** The description the compliance check reads: the one that would be saved. */
   const checked = (plain: string): string => (save ? save.text.description : plain);
   // History records each change not taken, in the words of its checkbox.
@@ -88,7 +94,7 @@ export function useRewrite(edit: ReflectionEdit, node: PovNode | null): Rewrite 
   const onSend = () => { if (save && current) setSent({ save, current }); };
   const actions = save ? { save, onSend, onApplied: () => setApplied(save), options } : undefined;
   const newItem = useNewItem(edit, current, save, edited);
-  return { save, current, applied, ticked, tick, edited, setEdited, stale, actions, checked, newItem };
+  return { save, current, applied, ticked, tick, tickAll, edited, setEdited, stale, actions, checked, newItem };
 }
 
 /** A rewrite shows the idea's current title and how it has fared in debates; any other card shows `children`. */
@@ -172,7 +178,7 @@ export function RewriteBlock({ edit, rewrite, disabled, pover, editIndex }: Bloc
         </p>
       )}
       {save && current && edit.status === 'pending' && (
-        <RewritePicker edit={edit} current={current} state={save} ticked={rewrite.ticked} onTick={rewrite.tick}
+        <RewritePicker edit={edit} current={current} state={save} ticked={rewrite.ticked} onTick={rewrite.tick} onTickAll={rewrite.tickAll}
           edited={rewrite.edited} onEdit={rewrite.setEdited} disabled={disabled} />
       )}
       <AppliedChanges applied={rewrite.applied} />
