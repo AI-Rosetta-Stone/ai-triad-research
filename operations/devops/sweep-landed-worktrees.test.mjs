@@ -540,6 +540,23 @@ test('t/3544: links inside node_modules are cleared first, so the whole folder g
   assert.equal(existsSync(w.path), false, r.out);
 });
 
+test('t/3544: junctions pointing OUTSIDE, node_modules itself included, are cleared and their targets survive', opts, () => {
+  const outside = mkdtempSync(path.join(os.tmpdir(), 'sweep-outside-'));
+  mkdirSync(path.join(outside, 'pkg'));
+  writeFileSync(path.join(outside, 'pkg', 'keep.txt'), 'keep');
+  const s = setup();
+  ignore(s, 'node_modules');
+  const w = s.wt('linkout', { commit: true, push: true });
+  s.pr('linkout', 'MERGED', w.head);
+  mkdirSync(path.join(w.path, 'lib'));
+  symlinkSync(outside, path.join(w.path, 'node_modules'), 'junction');
+  symlinkSync(path.join(outside, 'pkg'), path.join(w.path, 'lib', 'node_modules'), 'junction');
+  const r = s.run();
+  assert.doesNotMatch(r.out, /folder left/);
+  assert.equal(existsSync(w.path), false, r.out);
+  assert.equal(existsSync(path.join(outside, 'pkg', 'keep.txt')), true, r.out);
+});
+
 test('t/3544: a failed removal prints git\'s own words and what is true of the folder', opts, () => {
   const s = setup();
   const w = s.wt('refused', { commit: true });

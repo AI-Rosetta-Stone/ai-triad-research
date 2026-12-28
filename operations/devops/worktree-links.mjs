@@ -3,7 +3,8 @@
 
 // t/3544: run by sweep-landed-worktrees.sh just before `git worktree remove`. On 12-28 git failed with "Function not implemented" on the directory links a
 // Linux (WSL) install leaves in node_modules, after deleting part of the worktree; with junctions it reported success and left them and their parent folders.
-// This removes the LINKS under node_modules that point inside the worktree, and never follows one. Every link is checked before the first is removed.
+// This removes the LINKS at or under a node_modules, wherever they point, and never follows one, so a link's target is not touched. A Linux link anywhere else
+// stops the removal. Every link is checked before the first is removed.
 //
 // Usage: node operations/devops/worktree-links.mjs <worktree>. Last line 'links-cleared <N>' and exit 0 = safe to remove; anything else = do not remove.
 
@@ -32,16 +33,14 @@ export function findLinks(root, fsApi = fs) {
 }
 
 /**
- * PURE. Which links to remove, and which stop the removal. Only links under a node_modules directory are touched (anywhere else a link may be tracked work).
- * A link there that points OUTSIDE the worktree stops it if `isLinuxLink` says git cannot delete it; otherwise it is left to git, which removes the link itself.
+ * PURE. Which links to remove, and which stop the removal. A link at or under a node_modules is removed (the link only), inside or outside the worktree:
+ * git would otherwise leave the folder behind. A link anywhere else may be tracked work and is left to git, except a Linux link, which git cannot delete.
  */
 export function planLinks(root, links, isLinuxLink) {
-  const inside = `${norm(root)}${path.sep}`;
   const remove = [];
   const blocked = [];
   for (const l of links) {
-    if (!path.relative(path.resolve(root), l.path).split(path.sep).slice(0, -1).includes('node_modules')) continue;
-    if (norm(l.target).startsWith(inside)) remove.push(l.path);
+    if (path.relative(path.resolve(root), l.path).split(path.sep).includes('node_modules')) remove.push(l.path);
     else if (isLinuxLink(l)) blocked.push(l);
   }
   return { remove, blocked };
@@ -62,7 +61,7 @@ export function main(argv = process.argv.slice(2), { out = (l) => console.log(l)
     // A Windows junction or symlink made here has a drive or UNC target as written; a Linux link's is relative or starts with '/'.
     const isLinuxLink = (l) => process.platform === 'win32' && !/^([A-Za-z]:|\\\\)/.test(fs.readlinkSync(l.path));
     const { remove, blocked } = planLinks(root, findLinks(root), isLinuxLink);
-    if (blocked.length) { err(`worktree-links: ${blocked.length} Linux link(s) point outside the worktree (first: ${blocked[0].path} -> ${blocked[0].target})`); return 1; }
+    if (blocked.length) { err(`worktree-links: ${blocked.length} Linux link(s) outside node_modules, which git cannot delete (first: ${blocked[0].path} -> ${blocked[0].target})`); return 1; }
     for (const p of remove) removeLink(p);
     out(`${DONE_PREFIX}${remove.length}`);
     return 0;

@@ -12,16 +12,19 @@ const link = (rel, target) => ({ path: path.join(root, rel), target });
 const inPkg = path.join(root, 'node_modules', '.pnpm', 'pkg');
 const away = path.resolve('elsewhere');
 
-test('only links under node_modules that point inside the worktree are removed', () => {
-  const links = [link('node_modules/a', inPkg), link('lib/x/node_modules/b', inPkg), link('docs/c', inPkg), link('node_modules/d', away), link('node_modules/e', root + '-other')];
+test('every link at or under a node_modules is removed, wherever it points; others are left to git', () => {
+  const links = [link('node_modules', away), link('lib/node_modules', inPkg), link('node_modules/a', inPkg), link('node_modules/d', away), link('lib/x/node_modules/y/b', inPkg), link('docs/c', inPkg), link('node_modules_old/e', away)];
   const r = planLinks(root, links, () => false);
-  assert.deepEqual(r.remove, [links[0].path, links[1].path]);
+  assert.deepEqual(r.remove, links.slice(0, 5).map((l) => l.path));
   assert.deepEqual(r.blocked, []);
 });
 
-test('a Linux link that points outside the worktree blocks the removal', () => {
-  const links = [link('node_modules/a', inPkg), link('node_modules/d', away)];
-  assert.deepEqual(planLinks(root, links, () => true).blocked, [links[1]]);
+test('a Linux link that is not cleared blocks the removal, wherever it is and wherever it points', () => {
+  const cleared = [link('node_modules', away), link('lib/node_modules', away), link('node_modules/p', away)];
+  const stuck = [link('dist/x', away), link('dist/y', inPkg), link('z', inPkg)];
+  const r = planLinks(root, [...cleared, ...stuck], () => true);
+  assert.deepEqual(r.remove, cleared.map((l) => l.path));
+  assert.deepEqual(r.blocked, stuck);
 });
 
 test('removeLink: unlink only when the entry is not a directory; any other rmdir error is thrown', () => {
