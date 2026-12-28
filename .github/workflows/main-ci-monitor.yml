@@ -296,7 +296,7 @@ jobs:
       # docs-only push at a single head). This walks a window of recent commits instead of just
       # the head, so an uncovered, non-docs-only commit older than the deadline is caught. Uses
       # the SAME ESCALATED_LABEL + openOrUpdate/closeIfOpen plumbing as the alerts above, so it
-      # surfaces through the existing r/23 bridge with no new reminder (t/4126 acceptance).
+      # surfaces through the local task 'AITriad CI alert notify' (t/4126 acceptance).
       # Scheduled/dispatch only, same cadence reasoning as the other secondary checks below.
       - name: Push liveness — fetch + classify recent main commits (t/4126)
         if: github.event_name != 'workflow_run'
@@ -510,8 +510,8 @@ jobs:
               const added = now.filter(x => !before.has(x));
               const cleared = [...before].filter(x => !now.includes(x));
               if (added.length) {
-                // NEW problems: re-surface through r/23 (drop owner-acked) AND outside Orca (@mention) —
-                // r/23 is an Orca reminder and stalls with the Orca host (t/4053#5, CL p/210#99).
+                // NEW problems: re-surface through 'AITriad CI alert notify' (drop owner-acked) AND by @mention,
+                // which works when this machine is off (t/4053#5, CL p/210#99).
                 if (issue.labels.some(l => (l.name || l) === ACK)) {
                   await github.rest.issues.removeLabel({ owner, repo, issue_number: issue.number, name: ACK }).catch(() => {});
                 }
