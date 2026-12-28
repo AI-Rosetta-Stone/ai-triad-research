@@ -22,7 +22,7 @@ import { ReflectionTagCheckBanner, tagCheckFlagged } from './ReflectionTagCheck'
 import { ReflectionChangeDetails, useReflectionMismatches } from './ReflectionChangeDetails';
 import { useCampKeyOfNodeId } from './campOptions';
 import type { TabId } from '../../types/taxonomy';
-import { AddNewItemsButton, CardHeading, CardNotes, RewriteBlock, useNearCopy, useRewrite, type Rewrite } from '../debate-workspace/reflectionReview/RewriteParts';
+import { AddNewItemsButton, CopyCheckNote, CardHeading, CardNotes, RewriteBlock, useNearCopy, useRewrite, type Rewrite } from '../debate-workspace/reflectionReview/RewriteParts';
 import { useBulkNewItems } from '../debate-workspace/reflectionReview/useBulkNewItems';
 import { editItemKey, NearCopiesContext, proposalItemKey } from '../debate-workspace/reflectionReview/useNearCopies';
 import './ReflectionsPanel.css';
@@ -627,6 +627,13 @@ function applyButton(rewrite: Rewrite['actions'], plain: boolean | undefined, ar
   };
 }
 
+/** The text the apply call carries: a rewrite's built text (noted as sent, t/3618), else the person's edit, else the proposal. */
+function textToSend(rewrite: Rewrite['actions'], edited: { label: string; description: string } | undefined) {
+  if (!rewrite) return edited;
+  rewrite.onSend();
+  return rewrite.save.text;
+}
+
 function EditCardActions({ resolved, editing, isModified, isNoOpEdit, applying, editType, setApplying, setApplyError, setTrackedEnrichNodeId, applyReflectionEdit, editedLabel, editedDescription, regeneratePhrases, pover, editIndex, handleReset, handleCancel, dismissReflectionEdit, unsupportedEvidence, rewrite, plain }: {
   resolved: boolean;
   editing: boolean;
@@ -689,7 +696,7 @@ function EditCardActions({ resolved, editing, isModified, isNoOpEdit, applying, 
               setApplying(true);
               setApplyError(null);
               try {
-                const overrides = rewrite ? rewrite.save.text : editing && isModified ? { label: editedLabel, description: editedDescription } : undefined;
+                const overrides = textToSend(rewrite, editing && isModified ? { label: editedLabel, description: editedDescription } : undefined);
                 const result = await applyReflectionEdit(pover, editIndex, overrides, { ...applyOptions(regeneratePhrases, armed), ...rewrite?.options });
                 const toArm = overrideToArm(result, unsupportedEvidence, armed);
                 if (toArm) {
@@ -1293,7 +1300,7 @@ export function ReflectionsPanel({ onClose }: { onClose: () => void }) {
     sum + r.edits.filter(e => e.status === 'approved').length
         + (r.new_item_proposals ?? []).filter((_, i) => newItemProposalStatus[`${r.pover}#${i}`] === 'approved').length, 0);
 
-  const { nearCopies, editInBulk, proposalInBulk, bulkCount, rewritePending } = useBulkNewItems(reflections, bulkApplicable, proposalIsPending);
+  const { nearCopies, editInBulk, proposalInBulk, bulkCount, rewritePending, checkFailed } = useBulkNewItems(reflections, bulkApplicable, proposalIsPending);
 
   const [bulkSummary, setBulkSummary] = useState<string | null>(null);
   const unchecked = useRef(new Set<string>()).current;
@@ -1413,6 +1420,7 @@ export function ReflectionsPanel({ onClose }: { onClose: () => void }) {
           >&times;</button>
         </div>
 
+        <CopyCheckNote failed={checkFailed} />
         {rewritePending && <p className="rp-order-note">Changes to existing ideas are picked one by one on their cards.</p>}
 
         {/* Content */}

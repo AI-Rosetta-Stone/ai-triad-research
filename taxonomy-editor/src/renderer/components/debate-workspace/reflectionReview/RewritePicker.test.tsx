@@ -105,15 +105,15 @@ describe('useNearCopies', () => {
   it('names the existing item a new one nearly repeats, and clears the others', async () => {
     computeEmbeddings.mockResolvedValue({ vectors: [[1, 0], [0, 1], [1, 0.01]] });
     const { result } = renderHook(() => useNearCopies(reflections));
-    expect(result.current).toEqual({});
-    await waitFor(() => expect(result.current[proposalItemKey('accelerationist', 0)]).toEqual({ near: 'acc-beliefs-001' }));
-    expect(result.current[proposalItemKey('accelerationist', 1)]).toEqual({ near: null });
+    expect(result.current.copies).toEqual({});
+    await waitFor(() => expect(result.current.copies[proposalItemKey('accelerationist', 0)]).toEqual({ near: 'acc-beliefs-001' }));
+    expect(result.current.copies[proposalItemKey('accelerationist', 1)]).toEqual({ near: null });
   });
 
   it('leaves every item unchecked when the check fails', async () => {
     computeEmbeddings.mockRejectedValue(new Error('no model'));
     const { result } = renderHook(() => useNearCopies(reflections));
-    await waitFor(() => expect(computeEmbeddings).toHaveBeenCalled());
-    expect(result.current).toEqual({});
+    await waitFor(() => expect(result.current.failed).toBe(true));
+    expect(result.current.copies).toEqual({});
   });
 });
