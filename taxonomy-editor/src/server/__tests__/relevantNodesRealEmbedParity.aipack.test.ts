@@ -41,6 +41,7 @@ import {
 } from '../../../../lib/debate/relevanceSelection.js';
 import { POVER_INFO, getPovDoctrinalBoundaries } from '../../../../lib/debate/poverInfo.js';
 import { buildSupersessionIndex } from '../../../../lib/debate/supersession.js';
+import { isRetiredPolicy } from '../../../../lib/policy/mergedPolicies.js';
 import * as fileIO from '../storage/fileIO.js';
 import { setDefaultTopicCampPrefixes } from '../storage/defaultTopicCamps.js';
 import * as ai from '../ai/aiBackends.js';
@@ -138,8 +139,9 @@ describeAiPack('POST /api/taxonomy/relevant-nodes — REAL-embed parity capture 
     const povNodes = allPovNodes.filter(n => !isSuperseded(n.id));
     const sitFile = await fileIO.readTaxonomyFile('situations') as { nodes?: SelectRelevantTaxonomyInput['situationNodes'] };
     const situationNodes = sitFile?.nodes ?? [];
-    const policyRaw = await fileIO.readPolicyRegistry() as { policies?: { id: string; action: string; source_povs?: string[] }[] } | null;
-    const policyRegistry = (policyRaw?.policies ?? []).map(p => ({ id: p.id, action: p.action, source_povs: p.source_povs }));
+    const policyRaw = await fileIO.readPolicyRegistry() as { policies?: { id: string; action: string; source_povs?: string[]; status?: string }[] } | null;
+    // t/3637 (t/3254): merged and retired policies are never candidates, on either side.
+    const policyRegistry = (policyRaw?.policies ?? []).filter(p => !isRetiredPolicy(p)).map(p => ({ id: p.id, action: p.action, source_povs: p.source_povs }));
     const lineageRaw = await fileIO.readLineageCategories() as { mapping?: Record<string, { l2: string }> } | null;
     const lineageMapping = lineageRaw?.mapping;
     const povInfo = Object.values(POVER_INFO).find(i => i.pov === POV);
@@ -170,6 +172,13 @@ describeAiPack('POST /api/taxonomy/relevant-nodes — REAL-embed parity capture 
     expect(A.nodeSourceMap).toEqual(B.nodeSourceMap);     // AN-vs-topic provenance identical
     expect(A.anchoring).toEqual(B.anchoring);
     expect(A.policyRegistry).toEqual(B.policyRegistry);
+
+    // t/3637: the data does hold retired policies (they stay in the file for old debates), and neither side offers one.
+    const retiredIds = new Set((policyRaw?.policies ?? []).filter(p => isRetiredPolicy(p)).map(p => p.id));
+    expect(retiredIds.size, 'the AI pack must hold a retired policy, or this filter goes untested').toBeGreaterThan(0);
+    for (const side of [A.policyRegistry, B.policyRegistry]) {
+      expect((side as { id: string }[]).filter(p => retiredIds.has(p.id))).toEqual([]);
+    }
 
     // Capture evidence for the GV.
     const anBacked = Object.values(B.nodeSourceMap).filter(s => (s as { source?: string }).source === 'an').length;
