@@ -308,6 +308,21 @@ test('NEVER: consult-hold, joint-gv and awaiting-pi suppress normal actions; t/2
   assert.deepEqual(decide([aged]).actions, []);
 });
 
+test('t/3627: a Dependabot PR keeps its no-auto-enqueue hold quietly; only the bot author is exempt', async () => {
+  const held = await itemOf('pr-6196-approved-green-dropped-from-queue', T6196);
+  held.facts.labels = ['no-auto-enqueue'];
+  held.meta.authorLogin = 'dependabot[bot]';
+  const quiet = decide([held], EMPTY(), T6196, { actClasses: ACT_ALL });
+  assert.deepEqual(quiet.actions, []);
+  assert.match(quiet.skipped[0].reason, /hold label no-auto-enqueue/);
+  for (const login of ['someone', 'not-dependabot', null]) {
+    const human = structuredClone(held);
+    human.meta.headRef = 'dependabot/npm_and_yarn/minor-and-patch-5a6a732146';
+    human.meta.authorLogin = login;
+    assert.equal(decide([human], EMPTY(), T6196).actions[0].template, 'ping-invalid-no-auto-enqueue', String(login));
+  }
+});
+
 test('NEVER: a draft', async () => {
   const it = await itemOf('pr-6196-approved-green-dropped-from-queue', T6196);
   it.facts.isDraft = true;
