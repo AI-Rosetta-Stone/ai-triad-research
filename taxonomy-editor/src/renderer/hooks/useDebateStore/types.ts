@@ -84,6 +84,8 @@ export interface ReflectionDecision {
   outcome: 'applied' | 'dismissed' | 'overridden';
   at: string;
   overrides?: ('evidence' | 'cross_tag')[];
+  /** Set when the rewrite was added as a new item instead (t/3622). */
+  newNodeId?: string;
 }
 
 export interface ReflectionResult {

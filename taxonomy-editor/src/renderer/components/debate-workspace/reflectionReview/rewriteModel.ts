@@ -27,6 +27,13 @@ export function blockReason(current: IdeaText, next: IdeaText): string | null {
   return isThreeLine(next) ? null : 'The text needs its three lines: the idea, Encompasses, Excludes.';
 }
 
+/** Why the proposed rewrite, or the person's version of it, can't yet be added as its own item; null when it can. */
+export function newItemBlock(currentLabel: string, proposed: IdeaText, next: IdeaText): string | null {
+  const title = next.label.trim().toLowerCase();
+  if (!title || title === currentLabel.trim().toLowerCase()) return 'Give the new item a title of its own.';
+  return blockReason(proposed, next) ? 'The text needs its three lines: the idea, Encompasses, Excludes.' : null;
+}
+
 export interface SaveState {
   split: IdeaSplit;
   /** The text that would be saved. */

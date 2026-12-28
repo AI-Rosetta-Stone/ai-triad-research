@@ -6,6 +6,7 @@
 
 import { createContext, useEffect, useState } from 'react';
 import { api } from '@bridge';
+import type { IdeaText } from '@lib/debate/ideaChanges';
 import { NEAR_COPY_SIMILARITY } from '@lib/debate/reflectionReview/reply';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { useTaxonomyStore } from '../../../hooks/useTaxonomyStore';
@@ -56,6 +57,12 @@ async function check(items: Item[]): Promise<NearCopies> {
     });
   }
   return result;
+}
+
+/** The camp's item `text` nearly repeats, or null. `prefix` is the camp's id prefix. Throws when the check can't run. */
+export async function nearestCopy(text: IdeaText, prefix: string): Promise<string | null> {
+  const result = await check([{ key: 'one', text: `${text.label}\n${text.description}`, prefix }]);
+  return result.one.near;
 }
 
 export function useNearCopies(reflections: readonly ReflectionResult[]): { copies: NearCopies; failed: boolean } {
