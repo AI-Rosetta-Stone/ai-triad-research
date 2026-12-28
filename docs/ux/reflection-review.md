@@ -11,7 +11,7 @@ A rewrite of an existing idea is no longer approved whole. The person picks each
 ## Card for a rewrite of an existing idea, top to bottom
 
 1. Kind chip (`Revise`), category and id. A saved trial result also shows its kind and strength line, as built. It ticks nothing.
-2. **Title:** the current label.
+2. **Title:** the current label, then the **facts line** (below).
 3. **Why:** the debater's reason and evidence, then the warnings that apply.
 4. **Pick the changes** (below).
 5. **Text that will be saved** (below).
@@ -20,6 +20,14 @@ A rewrite of an existing idea is no longer approved whole. The person picks each
 
 The old Current / Proposed boxes, the "First line now / proposed" boxes and the removed / added list are replaced by parts 4 and 5.
 
+## Facts line
+
+One line in `--text-secondary`, small, under the title: `Used in 12 debates · challenged in 4 · last rewritten Dec 11, 2026`
+
+- Facts only: no advice, colour, icon or `held`.
+- A missing figure is left out with its separator; zero is a figure and shows. No figures, no line.
+- `1 debate`, not `1 debates`. When the first figure is missing, the next reads in full: `Challenged in 4 debates`.
+- It wraps; it is never cut.
 ## Pick the changes
 
 Heading `Pick the changes`, then `Nothing changes unless you tick it.` and a count: `0 of 5 ticked`. One checkbox per change, all unticked. There is no "Tick all".
