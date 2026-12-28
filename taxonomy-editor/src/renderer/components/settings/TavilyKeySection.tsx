@@ -6,12 +6,20 @@
 import { useEffect, useState } from 'react';
 import { api } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
+import { useAuthStatus } from '../../hooks/useAuthStatus';
+
+/** t/3616: the website never uses a signed-out visitor's Tavily key (t/1177), so it isn't offered to them. Unknown counts as signed out. */
+export function useTavilyOffered(): boolean {
+  const auth = useAuthStatus();
+  return import.meta.env.VITE_TARGET !== 'web' || auth?.anonymous === false;
+}
 
 export function TavilyKeySection({ refreshTrigger, onSaved }: { refreshTrigger: number; onSaved: () => void }) {
   const [keyInput, setKeyInput] = useState('');
   const [saving, setSaving] = useState(false);
   const [isSet, setIsSet] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const offered = useTavilyOffered();
 
   useEffect(() => {
     void api.hasApiKey('tavily').then(setIsSet).catch((err) => { getGlobalRecorder()?.record({ type: 'system.error', component: 'settings-dialog', level: 'warn', message: 'hasApiKey check failed for tavily', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } }); });
@@ -32,6 +40,8 @@ export function TavilyKeySection({ refreshTrigger, onSaved }: { refreshTrigger: 
       setSaving(false);
     }
   };
+
+  if (!offered) return null;
 
   return (
     <div className="settings-key-section">

@@ -21,7 +21,7 @@ import { useSettingsDialog } from '../../hooks/useSettingsDialog';
 import { FreeTierSettingsNote } from '../shared/FreeTierDisclosure'; // t/4410 item D
 import { useDialog } from '../shared/useDialog'; // t/4901
 import './SettingsDialog.css';
-import { TavilyKeySection } from './TavilyKeySection';
+import { TavilyKeySection, useTavilyOffered } from './TavilyKeySection';
 
 /** Every backend that holds a key: the AI backends that need one, and Tavily (t/3613). */
 const KEY_ROWS: { value: string; label: string }[] = [...AI_BACKENDS.filter(b => b.value !== 'ollama'), { value: 'tavily', label: 'Tavily' }];
@@ -61,6 +61,7 @@ function ShowKeysSection({ onKeysChanged }: { onKeysChanged?: () => void }) {
   const [verifyStatus, setVerifyStatus] = useState<Record<string, { index: number; valid: boolean; error?: string }[]>>({});
   const [verifying, setVerifying] = useState<string | null>(null);
 
+  const tavilyOffered = useTavilyOffered();
   const backendLabel: Record<string, string> = Object.fromEntries(
     KEY_ROWS.map(b => [b.value, b.label]),
   );
@@ -188,7 +189,7 @@ function ShowKeysSection({ onKeysChanged }: { onKeysChanged?: () => void }) {
       </button>
       {expanded && (
         <div className="settings-key-summary" ref={summaryRef}>
-          {KEY_ROWS.map(b => {
+          {KEY_ROWS.filter(b => b.value !== 'tavily' || tavilyOffered).map(b => {
             const keys = keysByBackend[b.value] ?? [];
             return (
               <div key={b.value} className="settings-key-backend-group">
