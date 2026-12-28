@@ -59,6 +59,30 @@ describe('runBackfill and a saved debate of another topic', () => {
     await runBackfill(root, true, BUILTIN_AI_CONTEXT);
     expect(fs.readFileSync(taxFile(), 'utf-8')).toBe(once);
   });
+  it('t/3640: counts an idea the transcript cites with a reference object, as saved debates do', async () => {
+    fs.writeFileSync(path.join(root, 'debates', 'debate-obj.json'), JSON.stringify({
+      id: 'obj', created_at: '2026-09-05T10:00:00Z', transcript: [{ speaker: 'accelerationist', taxonomy_refs: [{ node_id: 'acc-beliefs-001', relevance: 'cited' }] }],
+    }));
+    expect((await runBackfill(root, true, BUILTIN_AI_CONTEXT)).entriesCreated).toBe(1);
+  });
+  it('t/3641: last_tested is the newest entry, whatever order the debates are read in', async () => {
+    const dated = (id: string, day: string) => JSON.stringify({ id, created_at: `${day}T10:00:00Z`, transcript: [{ speaker: 'accelerationist', taxonomy_refs: ['acc-beliefs-001'] }] });
+    fs.writeFileSync(path.join(root, 'debates', 'debate-a.json'), dated('a', '2026-09-09'));
+    fs.writeFileSync(path.join(root, 'debates', 'debate-b.json'), dated('b', '2026-09-01'));   // read second, and older
+    await runBackfill(root, true, BUILTIN_AI_CONTEXT);
+    expect(JSON.parse(fs.readFileSync(taxFile(), 'utf-8')).nodes[0].graph_attributes.debate_tested.last_tested).toBe('2026-09-09');
+  });
+  it('t/3641: corrects a stored date that is older than an entry it already has', async () => {
+    const data = JSON.parse(fs.readFileSync(taxFile(), 'utf-8'));
+    const entry = (date: string) => ({ debate_id: date, date, pipeline_version: 'p', verdict: 'cited', strongest_attack_encountered: null, claim_outcomes: { thrived: 0, survived: 0, died: 0 }, concession: null });
+    data.nodes[0].graph_attributes.debate_tested = {
+      tier: 'cited', sort_key: 0, engagements: 2, challenges: 0, held: 0, weakened: 0, revisions: [], last_tested: '2026-09-01', description_hash: 'h',
+      record: [entry('2026-09-09'), entry('2026-09-01')],
+    };
+    fs.writeFileSync(taxFile(), JSON.stringify(data, null, 2) + '\n');
+    await runBackfill(root, true, BUILTIN_AI_CONTEXT);
+    expect(JSON.parse(fs.readFileSync(taxFile(), 'utf-8')).nodes[0].graph_attributes.debate_tested.last_tested).toBe('2026-09-09');
+  });
   it('t/3551: a figures-only run writes the figures and adds no debate to any record', async () => {
     fs.writeFileSync(path.join(root, 'debates', 'debate-old.json'), debate('old'));
     const stats = await runBackfill(root, true, BUILTIN_AI_CONTEXT, true);

@@ -46,11 +46,33 @@ test('NO new unpinned pull site: every workflow or Dockerfile pull is digest-pin
   assert.deepEqual(r.drift.map((s) => `${s.file}:${s.line} ${s.ref} (wanted ${s.wanted})`), [], 'a pinned site for a listed image uses another digest than .github/ci/image-sources.json');
 });
 
-test('the buildkit digest in every workflow equals the listed one (the three hand-edited copies of #7703 cannot drift)', () => {
-  const want = DATA.images.find((i) => i.id === 'buildkit').digest;
-  const sites = REAL_SITES.filter((s) => /moby\/buildkit/.test(s.ref));
-  assert.ok(sites.length >= 4, `expected the ci.yml/base-image.yml/container.yml buildkit sites, found ${sites.length}`);
-  for (const s of sites) assert.ok(s.ref.endsWith(`@${want}`), `${s.file}:${s.line} uses ${s.ref}`);
+// t/3211: every workflow takes these two images from ci-image-sources, so a hand-written pull (pinned or not) is a regression.
+const workflowText = () => repoFiles().filter((f) => f.startsWith('.github/workflows/')).map((f) => ({ f, lines: fs.readFileSync(path.join(ROOT, f), 'utf8').split(/\r?\n/) }));
+
+test('no workflow names a buildkit or binfmt image itself: they come from ci-image-sources', () => {
+  const hits = workflowText().flatMap(({ f, lines }) => lines.map((l, i) => ({ at: `${f}:${i + 1}`, l })).filter(({ l }) => !l.trim().startsWith('#') && /moby\/buildkit|tonistiigi\/binfmt/.test(l)));
+  assert.deepEqual(hits.map((h) => h.at), []);
+});
+
+test('every setup-qemu-action step passes the image ci-image-sources pulled (its default is a floating Docker Hub tag), and that job asks for it', () => {
+  let found = 0;
+  for (const { f, lines } of workflowText()) {
+    lines.forEach((l, i) => {
+      if (!/uses:\s*docker\/setup-qemu-action@/.test(l)) return;
+      found++;
+      assert.equal(lines.slice(i + 1, i + 3).map((x) => x.trim()).join(' | '), 'with: | image: ${{ steps.image_sources.outputs.binfmt-image }}', `${f}:${i + 1}`);
+      assert.ok(lines.slice(0, i).some((x) => x.trim() === "binfmt: 'true'"), `${f}: ci-image-sources is not asked for binfmt before QEMU`);
+    });
+  }
+  assert.ok(found >= 1, 'no setup-qemu-action found: the scan is broken');
+});
+
+test('base-image.yml and container.yml run ci-image-sources and hand its buildkit image and config to setup-buildx', () => {
+  for (const name of ['base-image.yml', 'container.yml']) {
+    const s = fs.readFileSync(path.join(ROOT, '.github', 'workflows', name), 'utf8');
+    assert.match(s, /id: image_sources\r?\n\s+uses: \.\/\.github\/actions\/ci-image-sources/, name);
+    assert.match(s, /driver-opts: image=\$\{\{ steps\.image_sources\.outputs\.buildkit-image \}\}\r?\n\s+buildkitd-config: \$\{\{ steps\.image_sources\.outputs\.buildkitd-config \}\}/, name);
+  }
 });
 
 // ---- the scanner and the checker, on synthetic input ----

@@ -171,7 +171,8 @@ function offReasonOf({ state, text, otherUnsaved, supersededBy }: AcceptInputs):
   if (state.recovery === 'matches_neither') return neitherReason(state);
   if (changedSince(state)) return 'This idea changed after the proposal was made. Accept is off.';
   if (otherUnsaved) return 'You have unsaved changes elsewhere. Save them first; Accept writes straight to the file.';
-  if (!hasThreeLineForm(text.description)) return 'The text needs its three lines: the idea, Encompasses, Excludes.';
+  // An unchanged idea is left as it is, whatever its form, so there is nothing to refuse (t/3643).
+  if (textEdited(text, state.current) && !hasThreeLineForm(text.description)) return 'The text needs its three lines: the idea, Encompasses, Excludes.';
   return null;
 }
 
@@ -179,6 +180,16 @@ function offReasonOf({ state, text, otherUnsaved, supersededBy }: AcceptInputs):
 export function acceptGate(inputs: AcceptInputs): AcceptGate {
   const offReason = offReasonOf(inputs);
   return { offReason, on: offReason === null && (inputs.addsNewIdea || textEdited(inputs.text, inputs.state.current)) };
+}
+
+/**
+ * How many proposed new ideas Accept would leave behind while changing the idea's text: a change often moves details into them, and
+ * those are lost unless ticked (t/3643).
+ */
+export function newIdeasLeftOut(state: IdeaState, typed: Record<number, { ticked: boolean; text: ReviewText }>, text: ReviewText): number {
+  const { item } = state;
+  if (item.status !== 'done' || item.proposal.kind !== 'new_text' || !textEdited(text, state.current)) return 0;
+  return item.new_ideas.filter((_, i) => !alreadyAdded(state, i) && !newIdeaEntry(state, i, typed[i]).ticked).length;
 }
 
 export function acceptLabel(edited: boolean, newIdeas: number): string {

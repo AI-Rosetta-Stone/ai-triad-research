@@ -340,6 +340,19 @@
     ],
     "_doc": "Not wired to callByUsage — uses generateTextWithSearch (Grounding API). Config-only for model/timeout visibility."
   },
+  "debate.reflection-after-flash-lite": {
+    "description": "Write the reflections of a debate that ran on a Gemini Flash-Lite model (desktop; t/3634, PI D-311). Only the model is read.",
+    "model": "claude-sonnet-5-6",
+    "temperature": 0.7,
+    "maxTokens": 8192,
+    "timeoutMs": 120000,
+    "jsonMode": true,
+    "tags": [
+      "debate",
+      "reflection"
+    ],
+    "_doc": "Not wired to callByUsage: shared/reflectionModel.ts reads the model and runs the normal reflection call."
+  },
   "synthesis.extract": {
     "description": "Phase 1/3: Extract agreements, disagreements, cruxes, and unresolved questions from debate transcript",
     "model": "gemini-3.6-flash",

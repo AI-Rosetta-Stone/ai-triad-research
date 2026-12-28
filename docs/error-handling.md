@@ -1,5 +1,7 @@
 # Error Handling Standard
 
+**Last updated:** 2026-12-28  **Author:** Documentation
+
 This document defines the project-wide error handling standard for AI Triad Research. All agents and contributors must follow these patterns when writing or modifying code.
 
 ## Principles
@@ -9,6 +11,7 @@ This document defines the project-wide error handling standard for AI Triad Rese
 3. **Report** — when recovery fails, produce a structured diagnostic for humans AND AI agents.
 4. **Never** silently swallow errors or produce bare `throw "something broke"`.
 5. **Never** take a fallback path silently — see **Fallback-Path Logging** below.
+6. **Never** put a password, key or token, or any part of one, in an error message or a log.
 
 ## Fallback-Path Logging (log every fallback, and why)
 
@@ -103,7 +106,7 @@ $result = Invoke-WithRecovery -Goal 'Calling Gemini API for summarization' `
     -Action { Invoke-GeminiCompletion -Prompt $prompt } `
     -MaxRetries 2 -RetryDelaySeconds 5 `
     -NextSteps @(
-        'Run: echo $env:GEMINI_API_KEY | Select-Object -First 8  (verify key is set)'
+        'Run: [bool]$env:GEMINI_API_KEY  (True if the key is set; never print the value)'
         'Check API quota at https://aistudio.google.com/apikey'
         'Try a different backend: -Model claude-sonnet-4-20250514'
     )

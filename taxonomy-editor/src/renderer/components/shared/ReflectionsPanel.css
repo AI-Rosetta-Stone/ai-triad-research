@@ -331,7 +331,7 @@
 /* Summary background/border-left color is per-pover accent color */
 .rp-summary-box { font-size: 0.75rem; line-height: 1.5; padding: 8px 12px; margin-bottom: 10px; border-radius: 0 6px 6px 0; }
 
-.rp-no-edits { font-size: 0.72rem; color: var(--text-muted); font-style: italic; }
+.rp-no-edits { font-size: 0.72rem; color: var(--text-secondary); font-style: italic; }
 
 /* ── ProposalCard ── */
 

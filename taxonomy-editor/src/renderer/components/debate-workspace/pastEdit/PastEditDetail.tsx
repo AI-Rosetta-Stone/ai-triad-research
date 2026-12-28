@@ -5,7 +5,7 @@
 
 import { useState, type RefObject } from 'react';
 import type { ReviewText } from '@lib/debate/reflectionReview/types';
-import { acceptGate, acceptLabel, alreadyAdded, chipOf, newIdeaEntry, textEdited, undoOffReason } from './pastEditModel';
+import { acceptGate, acceptLabel, alreadyAdded, chipOf, newIdeaEntry, newIdeasLeftOut, textEdited, undoOffReason } from './pastEditModel';
 import { CHIP_TONE } from './pastEditWords';
 import { CardBanners } from './CardBanners';
 import { Checks, NewIdeas, Why } from './CardExtras';
@@ -70,12 +70,23 @@ function Accepted({ idea, busy, actions, onAct, onNext }: Props) {
 }
 
 /** Accept, Keep current and Skip, with why Accept is off written beside them. */
-function Decide({ idea, otherUnsaved, busy, actions, onAct, text, edited, ticked }: Props & { text: ReviewText; edited: boolean; ticked: AcceptRequest['newIdeas'] }) {
+/** t/3643: the change moves details into new ideas, and Accept would leave the unticked ones out. */
+function LeftOutWarning({ count }: { count: number }) {
+  if (count === 0) return null;
+  return (
+    <p className="past-edit-flag" role="status">
+      ⚠ This change moves details into {count} new idea{count === 1 ? '' : 's'} that you haven&apos;t ticked. Accepting leaves those details out.
+    </p>
+  );
+}
+
+function Decide({ idea, draft, otherUnsaved, busy, actions, onAct, text, edited, ticked }: Props & { text: ReviewText; edited: boolean; ticked: AcceptRequest['newIdeas'] }) {
   const id = idea.item.node_id;
   const noChange = isNoChange(idea);
   const disabled = busy !== null;
   const gate = acceptGate({ state: idea, text, otherUnsaved, supersededBy: idea.supersededBy?.id ?? null, addsNewIdea: ticked.length > 0 });
   const offWhy = gate.on ? null : gate.offReason ?? 'Nothing to accept unless you edit the text.';
+  const leftOut = gate.on ? newIdeasLeftOut(idea, draft.newIdeas, text) : 0;
   const keep = (
     <button type="button" className={noChange ? 'btn btn-primary' : 'btn'} disabled={disabled} onClick={() => onAct('keep', () => actions.keep(id))}>Keep current</button>
   );
@@ -91,6 +102,7 @@ function Decide({ idea, otherUnsaved, busy, actions, onAct, text, edited, ticked
         {noChange ? <>{keep}{accept}</> : <>{accept}{keep}</>}
         <button type="button" className="btn" disabled={disabled} onClick={() => onAct('skip', () => actions.skip(id))}>Skip</button>
       </div>
+      <LeftOutWarning count={leftOut} />
       {offWhy && <p className="past-edit-meta" id="past-edit-off-why">{offWhy}</p>}
     </div>
   );

@@ -15,6 +15,10 @@ inputs:
     description: Comma-separated Dockerfiles whose syntax directive line is probed (the frontend is a floating tag until t/2381 P2b).
     required: false
     default: taxonomy-editor/Dockerfile,deploy/azure/Dockerfile.base
+  binfmt:
+    description: "'true' also pulls the QEMU binfmt image by digest (for docker/setup-qemu-action image:)."
+    required: false
+    default: 'false'
 
 outputs:
   buildkitd-config:
@@ -23,6 +27,9 @@ outputs:
   buildkit-image:
     description: The buildkit image reference that was pulled by digest (driver-opts image=).
     value: ${{ steps.pull.outputs.image }}
+  binfmt-image:
+    description: The binfmt image reference that was pulled by digest (setup-qemu-action image:); empty unless the binfmt input is 'true'.
+    value: ${{ steps.binfmt.outputs.image }}
   fallback:
     description: true when the buildkit image came from a source after the first.
     value: ${{ steps.pull.outputs.fallback }}
@@ -69,6 +76,14 @@ runs:
       run: |
         set -uo pipefail
         node operations/devops/ci-pull-image.mjs --image buildkit --github-output "$GITHUB_OUTPUT"
+
+    - name: Pull the binfmt image by digest from the ordered sources (only when asked)
+      id: binfmt
+      if: inputs.binfmt == 'true'
+      shell: bash
+      run: |
+        set -uo pipefail
+        node operations/devops/ci-pull-image.mjs --image binfmt --github-output "$GITHUB_OUTPUT"
 
     - name: Probe the preferred sources (advisory)
       shell: bash

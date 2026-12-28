@@ -47,14 +47,6 @@
     "max": 25,
     "countOver": 2
   },
-  "src/renderer/components/debate-diagnostics/window/EntryDetailRouter.parts.tsx": {
-    "max": 17,
-    "countOver": 1
-  },
-  "src/renderer/components/debate-diagnostics/window/overview-tabs/ArgumentNetworkTab.tsx": {
-    "max": 17,
-    "countOver": 1
-  },
   "src/renderer/components/debate-diagnostics/window/overview-tabs/ReflectionsTab.tsx": {
     "max": 17,
     "countOver": 1
@@ -171,10 +163,6 @@
     "max": 25,
     "countOver": 2
   },
-  "src/server/routes/diagnostics.ts": {
-    "max": 16,
-    "countOver": 1
-  },
   "src/server/routes/inquiry.ts": {
     "max": 20,
     "countOver": 1
@@ -185,10 +173,6 @@
   },
   "src/server/routes/relevantNodes.ts": {
     "max": 17,
-    "countOver": 1
-  },
-  "src/server/security/accessControl.ts": {
-    "max": 19,
     "countOver": 1
   },
   "src/server/security/githubAppAuth.ts": {

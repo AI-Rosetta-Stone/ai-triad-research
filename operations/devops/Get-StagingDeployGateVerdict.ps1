@@ -155,6 +155,6 @@ function Get-StagingDeployGateVerdict {
     }
 }
 
-# Dot-sourced only (same pattern as Get-ReminderLivenessVerdict.ps1) -- the caller (deploy-
+# Dot-sourced only (same pattern as DataCheckoutDriftVerdict.ps1) -- the caller (deploy-
 # staging.yml's gate job) supplies the already-computed facts and handles GITHUB_OUTPUT / WARN
 # itself, since a skip here is a legitimate, expected outcome, never a thrown error.

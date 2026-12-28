@@ -15,10 +15,10 @@
 //
 // Output: one JSON line. Exit 0 on OK, 1 on ALERT.
 //
-// Run hourly by an Interweave reminder in the DevOps Worker's session. On ALERT the Worker pings the
-// DevOps Lead once per distinct state: `isNewState` compares the state key (verdict + sorted reasons)
-// with the ledger; pass `--record` after a successful ping to store it. An OK clears the ledger, so
-// the next ALERT pings again.
+// Run hourly by the task 'AITriad shared-checkout drift hourly' (scheduled/shared-checkout-drift.ps1); no
+// reminder runs it. shared-folder-alerts.ps1 (t/3531) then tells the DevOps Lead what is new, and repeats
+// daily while it lasts. `isNewState` compares the state key (verdict + sorted reasons) with the ledger;
+// `--record` stores it, and an OK clears the ledger.
 //
 //   node operations/devops/check-shared-checkout-drift.mjs [--repo <path>] [--record]
 //   (--repo defaults to the shared checkout: the parent of `git rev-parse --git-common-dir`, so it

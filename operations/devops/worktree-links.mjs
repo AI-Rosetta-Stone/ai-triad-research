@@ -5,6 +5,7 @@
 // Linux (WSL) install leaves in node_modules, after deleting part of the worktree; with junctions it reported success and left them and their parent folders.
 // This removes the LINKS at or under a node_modules, wherever they point, and never follows one, so a link's target is not touched. A Linux link anywhere else
 // stops the removal. Every link is checked before the first is removed.
+// Only a linked worktree is accepted (`.git` is a file): in the shared checkout or a clone (`.git` is a folder) this would break the installed packages (t/3629).
 //
 // Usage: node operations/devops/worktree-links.mjs <worktree>. Last line 'links-cleared <N>' and exit 0 = safe to remove; anything else = do not remove.
 
@@ -56,7 +57,8 @@ export function removeLink(p, fsApi = fs) {
 
 export function main(argv = process.argv.slice(2), { out = (l) => console.log(l), err = (l) => console.error(l) } = {}) {
   const [root] = argv;
-  if (!root || !fs.existsSync(path.join(root, '.git'))) { err(`worktree-links: not a worktree (no .git): ${root}`); return 1; }
+  const dotGit = root && fs.statSync(path.join(root, '.git'), { throwIfNoEntry: false });
+  if (!dotGit?.isFile()) { err(`worktree-links: not a linked worktree (no .git file): ${root}`); return 1; }
   try {
     // A Windows junction or symlink made here has a drive or UNC target as written; a Linux link's is relative or starts with '/'.
     const isLinuxLink = (l) => process.platform === 'win32' && !/^([A-Za-z]:|\\\\)/.test(fs.readlinkSync(l.path));

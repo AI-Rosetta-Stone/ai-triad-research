@@ -5,6 +5,8 @@
 // .github/actions/ci-image-sources and ci.yml. No docker, no network.
 // Run: node --test operations/devops/ci-image-sources.test.mjs
 
+import { spawnSync } from 'node:child_process';
+import os from 'node:os';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -165,8 +167,30 @@ test('the pin test trusts only the image_sources step output, not any step', asy
   const mk = (id) => findPullSites('.github/workflows/x.yml', `          driver-opts: image=\${{ steps.${id}.outputs.buildkit-image }}`)[0];
   assert.equal(mk('image_sources').pinned, true); assert.equal(mk('other_action').pinned, false);
 });
-test('the other workflows are NOT touched by P2 (P3 does them): container.yml and base-image.yml keep their own pre-pull', () => {
-  for (const f of ['.github/workflows/container.yml', '.github/workflows/base-image.yml']) assert.ok(!read(f).includes('ci-image-sources'), f);
+test('the action pulls binfmt only when asked, and outputs the ref it pulled (t/3211)', () => {
+  const s = read('.github/actions/ci-image-sources/action.yml').replace(/\r\n/g, '\n');
+  assert.match(s, /\n  binfmt:\n(?:    .*\n)+?    default: 'false'\n/);
+  assert.match(s, /id: binfmt\n      if: inputs\.binfmt == 'true'\n[\s\S]*?ci-pull-image\.mjs --image binfmt --github-output "\$GITHUB_OUTPUT"/);
+  assert.match(s, /binfmt-image:\n(?:    .*\n)+?    value: \$\{\{ steps\.binfmt\.outputs\.image \}\}/);
+});
+test('container.yml stops before lint when the commit has no ci-image-sources, and goes on when it has (t/3211, the real step script)', () => {
+  const s = read('.github/workflows/container.yml').replace(/\r\n/g, '\n');
+  const at = s.indexOf('- name: Check this commit has ci-image-sources');
+  assert.ok(at > 0 && at < s.indexOf('uses: hadolint/hadolint-action') && at < s.indexOf('uses: ./.github/actions/ci-image-sources'), 'the check comes before lint and any pull');
+  const script = /        run: \|\n((?:          .*\n)+)/.exec(s.slice(at))[1].replace(/^          /gm, '');
+  const bash = process.platform === 'win32' ? 'C:/Program Files/Git/bin/bash.exe' : 'bash';
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 't3211-'));
+  try {
+    const run = () => spawnSync(bash, ['-c', script], { cwd: dir, encoding: 'utf8', env: { ...process.env, BUILT_SHA: 'abc1234' } });
+    const without = run();
+    assert.equal(without.status, 1, without.stderr);
+    assert.match(without.stdout, /::error::Goal: .*Problem: commit abc1234 has no .*540626ef7.*Location: .*Next Steps: .*Invoke-GatedRollback\.ps1/);
+    fs.mkdirSync(path.join(dir, '.github/actions/ci-image-sources'), { recursive: true });
+    fs.writeFileSync(path.join(dir, '.github/actions/ci-image-sources/action.yml'), 'x');
+    const withIt = run();
+    assert.equal(withIt.status, 0, withIt.stderr);
+    assert.equal(withIt.stdout, '');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
 test('config main: a bare host gets https://; each missing path argument is a usage error naming all three; a stray argument is named', () => {

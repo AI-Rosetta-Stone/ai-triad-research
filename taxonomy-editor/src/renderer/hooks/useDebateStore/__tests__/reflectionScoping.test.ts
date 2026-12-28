@@ -153,3 +153,76 @@ describe('reflection edits — evidence validation (t/3512)', () => {
     expect(mockTaxonomyState.updatePovNode).toHaveBeenCalled();
   });
 });
+
+describe('reflection results — model and suggestion counts (t/3634)', () => {
+  const run = async () => {
+    seedTaxonomy();
+    seedDebate();
+    await useDebateStore.getState().requestReflections();
+    return useDebateStore.getState().reflections[0];
+  };
+
+  it('names the model and counts what was left out for matching the current text', async () => {
+    respondWithEdit({ edit_type: 'revise', node_id: 'acc-beliefs-010', current_description: 'same', proposed_description: 'same' });
+    const result = await run();
+    expect(result).toMatchObject({ suggested_count: 1, matched_current_count: 1 });
+    expect(result.edits).toHaveLength(0);
+    expect(result.model).toBeTruthy();
+  });
+
+  it('counts zero when the model suggested none', async () => {
+    mockApi.generateText.mockResolvedValue({ text: '{"reflection_summary":"s","edits":[]}' });
+    expect(await run()).toMatchObject({ suggested_count: 0, matched_current_count: 0 });
+  });
+
+  it('leaves the counts unset when the reply cannot be parsed', async () => {
+    mockApi.generateText.mockResolvedValue({ text: 'not json' });
+    const result = await run();
+    expect(result.model).toBeTruthy();
+    expect(result).not.toHaveProperty('suggested_count');
+    expect(result).not.toHaveProperty('matched_current_count');
+  });
+
+  it('leaves the counts unset when the call fails', async () => {
+    mockApi.generateText.mockRejectedValue(new Error('boom'));
+    const result = await run();
+    expect(result).not.toHaveProperty('suggested_count');
+    expect(result).not.toHaveProperty('model');
+  });
+});
+
+describe('reflection writing model after a Flash-Lite debate (t/3634, D-311)', () => {
+  const run = async (debateModel: string) => {
+    seedTaxonomy();
+    seedDebate({ debate_model: debateModel });
+    useDebateStore.setState({ debateModel } as never);
+    mockApi.generateText.mockClear();
+    await useDebateStore.getState().requestReflections();
+    return useDebateStore.getState().reflections[0];
+  };
+  const modelsCalled = () => mockApi.generateText.mock.calls.map(c => c[1]);
+  const none = { text: '{"reflection_summary":"s","edits":[]}' };
+
+  it('is written by the usage model', async () => {
+    mockApi.generateText.mockResolvedValue(none);
+    const result = await run('gemini-3.5-flash-lite');
+    expect(modelsCalled()).toEqual(['claude-sonnet-5-6']);
+    expect(result.model).toBe('claude-sonnet-5-6');
+    expect(result).not.toHaveProperty('unavailable_model');
+  });
+
+  it('falls back to the debate model and records which one was unavailable', async () => {
+    mockApi.generateText.mockRejectedValueOnce(new Error('No Claude API key configured')).mockResolvedValue(none);
+    const result = await run('gemini-3.5-flash-lite');
+    expect(modelsCalled()).toEqual(['claude-sonnet-5-6', 'gemini-3.5-flash-lite']);
+    expect(result).toMatchObject({ model: 'gemini-3.5-flash-lite', unavailable_model: 'claude-sonnet-5-6', suggested_count: 0 });
+    expect(useDebateStore.getState().dailyLimitPaused).toBeFalsy();
+  });
+
+  it('leaves other Gemini models to write their own', async () => {
+    mockApi.generateText.mockResolvedValue(none);
+    const result = await run('gemini-3.6-flash');
+    expect(modelsCalled()).toEqual(['gemini-3.6-flash']);
+    expect(result.model).toBe('gemini-3.6-flash');
+  });
+});

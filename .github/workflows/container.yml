@@ -115,6 +115,21 @@ jobs:
         with:
           ref: ${{ inputs.sha || github.sha }}
 
+      # t/3211: inputs.sha can name a commit from before the action existed. This job holds packages: write and id-token: write, so it
+      # does not fetch the action from main (t/1733) and keeps no inline copy: it stops here, before lint or any pull.
+      - name: Check this commit has ci-image-sources
+        env:
+          BUILT_SHA: ${{ inputs.sha || github.sha }}
+        run: |
+          if [ ! -f .github/actions/ci-image-sources/action.yml ]; then
+            echo "::error::Goal: build the container image. Problem: commit ${BUILT_SHA} has no .github/actions/ci-image-sources/action.yml (added by 540626ef7), so its build images cannot be pulled. Location: .github/workflows/container.yml. Next Steps: to roll back, use Invoke-GatedRollback.ps1 (it re-uses an existing image); to build old code, branch from that commit, add the action and its scripts, get CI green and build the new commit."
+            exit 1
+          fi
+
+      - name: Pre-pull build images by digest + mirror config (ci-image-sources)
+        id: image_sources
+        uses: ./.github/actions/ci-image-sources
+
       - name: Lint Dockerfile
         uses: hadolint/hadolint-action@06be81baf89a55ffd0e24b8f04a4185738dd3387  # v3.5.0
         with:
@@ -150,26 +165,11 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      # Pre-pull buildkit with retry — see t/2065 (Docker Hub boot flake).
-      - name: Pre-pull buildkit image with retry (t/2065)
-        run: |
-          for i in 1 2 3; do
-            if docker pull mirror.gcr.io/moby/buildkit@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c; then break; fi
-            if [ "$i" -lt 3 ]; then
-              echo "buildkit pull attempt $i failed; retry in $((i * 10))s"; sleep $((i * 10))
-            else
-              echo "buildkit pre-pull failed after $i attempts; setup-buildx will attempt its own pull"
-            fi
-          done
-
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4
         with:
-          driver-opts: image=mirror.gcr.io/moby/buildkit@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
-          # t/2379: every Docker Hub pull inside buildkit (the Dockerfile frontend, the FROM images) goes to Google's public mirror first and falls back to Docker Hub itself.
-          buildkitd-config-inline: |
-            [registry."docker.io"]
-              mirrors = ["mirror.gcr.io"]
+          driver-opts: image=${{ steps.image_sources.outputs.buildkit-image }}
+          buildkitd-config: ${{ steps.image_sources.outputs.buildkitd-config }}
 
       - name: Log in to GitHub Container Registry
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550  # v4

@@ -4,17 +4,19 @@
 // t/3565: what sits around the two texts: the code's checks, proposed new ideas, and why the change helps.
 
 import type { ReviewedItem, ReviewText } from '@lib/debate/reflectionReview/types';
-import { alreadyAdded, checkText, newIdeaEntry } from './pastEditModel';
+import { alreadyAdded, checkText, newIdeaEntry, textEdited } from './pastEditModel';
 import { CONFIDENCE_WORDS, dayWords } from './pastEditWords';
 import type { Draft, ScreenIdea } from './types';
 
 export function Checks({ idea, text, edited }: { idea: ScreenIdea; text: ReviewText; edited: boolean }) {
   const checks = checkText(text.description, idea);
+  // The form is asked of a change only: an idea left as it is isn't at fault here (t/3643).
+  const threeLines = checks.threeLines || !textEdited(text, idea.current);
   // The command's findings are about the proposal as written; after an edit only the screen's own checks apply.
   const found = !edited && idea.item.status === 'done'
     ? idea.item.checks.filter(c => c.on === 'proposal' && c.check !== 'three_line_form' && c.check !== 'scope_not_checked')
     : [];
-  if (checks.threeLines && checks.scopeChecked && !checks.restored.length && !checks.newEntries.length && !found.length) return null;
+  if (threeLines && checks.scopeChecked && !checks.restored.length && !checks.newEntries.length && !found.length) return null;
   return (
     <ul className="past-edit-checks" aria-label="Checks on the proposed text">
       {checks.restored.map(r => <li key={r.entry} className="past-edit-back"><b>Restored</b> “{r.entry}”, from {dayWords(r.fromDate)}.</li>)}
@@ -24,7 +26,7 @@ export function Checks({ idea, text, edited }: { idea: ScreenIdea; text: ReviewT
         </li>
       ))}
       {!checks.scopeChecked && <li className="past-edit-flag"><b>⚠ Scope not checked.</b></li>}
-      {!checks.threeLines && <li className="past-edit-flag"><b>⚠ The text needs its three lines:</b> the idea, Encompasses, Excludes.</li>}
+      {!threeLines && <li className="past-edit-flag"><b>⚠ The text needs its three lines:</b> the idea, Encompasses, Excludes.</li>}
       {found.map(c => <li key={`${c.check}:${c.detail}`} className="past-edit-flag">⚠ {c.detail}</li>)}
     </ul>
   );

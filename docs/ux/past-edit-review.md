@@ -1,6 +1,6 @@
 # Past reflection edits: the review screen
 
-**Last updated:** 2026-12-27  **Author:** Design  **Ticket:** t/3565 (screen), under t/3556
+**Last updated:** 2026-12-28  **Author:** Design  **Ticket:** t/3565 (screen), under t/3556
 
 A screen for going through old reflection edits one idea at a time: how the idea changed, what went wrong, a proposed text to edit, and why it helps. Data, saving and recovery are in `engineering/tech-lead/design/t3556-past-edit-review.md`. Labels and before-and-after words are shared with [reflection-review.md](reflection-review.md).
 
@@ -10,7 +10,7 @@ Desktop only, with no feature flag (t/3565#14). Opened from a File menu item **P
 
 ## Layout
 
-Header: title, the run (date, how many ideas, how many decided), **Show** (Undecided (default), All, Decided, Needs attention), **Order** (As run, Least sure first), Close.
+Header: title, the run (date, how many ideas, how many decided), **Show** (Undecided (default), All, Decided, Needs attention), **Order** (As listed in the review, Least sure first), Close.
 
 Below it, a list of ideas and a detail pane.
 
@@ -73,7 +73,7 @@ After an Accept the two sides are `Before this Accept` and `Current`, marked the
 | entry in no earlier wording | `⚠ New, not from any earlier version: "…". The model's reason: "…"` |
 | same, and not listed by the model | add `The model didn't mention adding it.` |
 | no "Encompasses" list | `⚠ Scope not checked.` |
-| wrong form | `⚠ The text needs its three lines: the idea, Encompasses, Excludes.` Accept is off. |
+| wrong form, in a changed text | `⚠ The text needs its three lines: the idea, Encompasses, Excludes.` Accept is off. An unchanged idea is not flagged, whatever its form (t/3643). |
 
 **A new idea** has its own box, a tick box `Also add this as a new idea` (never ticked to start), editable text, `It will be linked to this idea as one that assumes it.`, and the near-copy warning with a link when the check finds one.
 
@@ -88,6 +88,10 @@ After an Accept the two sides are `Before this Accept` and `Current`, marked the
 | No change | **Keep current** (primary), Accept (off until the title or text is edited), Skip |
 | Accepted | Undo, **Next undecided** (primary) |
 | Undone | as Fix proposed |
+
+**Left-out warning** (t/3643): when Accept would change the text and leave proposed new ideas unticked (and not already added), a flag line sits under the buttons: `⚠ This change moves details into 2 new ideas that you haven't ticked. Accepting leaves those details out.` (`1 new idea` for one). The count follows the ticks and the line goes when all are ticked. Accept still works, with no extra dialog, and the boxes start unticked.
+
+When there is nothing to accept, the line beside the off button reads `Nothing to accept unless you edit the text.`
 
 After Accept the card stays, so the person can see the result and undo. After Keep current or Skip, move to the next undecided idea and put focus on its title.
 

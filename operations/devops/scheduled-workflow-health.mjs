@@ -10,7 +10,7 @@
  * provisioned), dependabot-weekly failed every Monday, cluster-conflicts every Sunday for 6 weeks —
  * all with nothing escalating (t/4058#1). This module judges each DECLARED scheduled workflow from
  * its recent `schedule`-event runs; main-ci-monitor's scheduled path feeds it and routes problems
- * through the existing `alert-escalated` latch, which DevOps' hourly r/23 bridge surfaces.
+ * through the existing `alert-escalated` latch, which the local task 'AITriad CI alert notify' surfaces.
  *
  * DECLARED, not inferred (scheduled-workflows.json): each entry carries its own silence budget, and
  * the lint in the test suite fails when a workflow with `schedule:` is missing from the list — an
