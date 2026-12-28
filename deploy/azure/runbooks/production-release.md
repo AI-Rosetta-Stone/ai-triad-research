@@ -217,5 +217,4 @@ If the image ever needs to go private, design around **ACR + managed identity**.
 ## Known Issues
 
 - **Duplicate dispatch**: `gh workflow run` occasionally emits two `workflow_dispatch` events. The deploy workflow has `cancel-in-progress: false`, so a duplicate is queued behind the running one, not cancelled. If you see a failed run alongside a successful one for the same commit, check both before investigating.
-- **BCP318/BCP422 warnings**: `runner/runner.bicep` emits null-safety warnings during every deploy. These are cosmetic — the runner module is disabled (`enabled=false`) and the warnings don't affect the Container App deployment.
 - **AlertsManagement RP warnings**: Bicep may emit stderr warnings about the AlertsManagement resource provider. These don't affect deployment (`failOnStdErr: false` is set).
