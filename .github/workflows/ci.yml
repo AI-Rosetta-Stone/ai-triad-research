@@ -1996,13 +1996,13 @@ jobs:
         working-directory: taxonomy-editor
         run: pnpm run smoke:styled
 
-      # t/2177 S3-4 (TL t/2177#50): the topic-pages render smoke (smoke/topic-pages.smoke.mjs) is NON-BLOCKING first. The blocking step
-      # above skips it (playwright.config.mjs testIgnore unless SMOKE_TOPIC_PAGES is set); this step runs only that spec. A failure
-      # leaves the job and ci-gate green (continue-on-error) but shows as a red step plus the summary line below, which a reviewer reads.
-      # Promotion to blocking: after 10 consecutive green runs on main with 0 flakes, a T2 PR citing the run list (D-179). Same CLI path
-      # as smoke/run-smoke.mjs (not npx). Needs the data repo checked out above: with no data a welcome dialog hides the links.
-      - name: Render smoke — topic pages (NON-BLOCKING, t/2177 S3-4)
-        continue-on-error: true
+      # t/2177 S3-4, promoted to BLOCKING by t/2733: the topic-pages render smoke (smoke/topic-pages.smoke.mjs). The step above
+      # skips it (playwright.config.mjs testIgnore unless SMOKE_TOPIC_PAGES is set); this step runs only that spec, and a failure
+      # fails render-smoke and so ci-gate. Same CLI path as smoke/run-smoke.mjs (not npx). It needs the data repo checked out
+      # above (with no data a welcome dialog hides the links), at the data repo's HEAD of the moment: a broken link THERE fails
+      # this step on a PR that did not touch it, so the failure names the data commit it tested. If this step flakes, demote it
+      # first (restore continue-on-error: true on it), then fix.
+      - name: Render smoke — topic pages (BLOCKING gate via ci-gate, t/2733)
         working-directory: taxonomy-editor
         env:
           SMOKE_TOPIC_PAGES: '1'
@@ -2010,8 +2010,16 @@ jobs:
           rc=0
           node node_modules/@playwright/test/cli.js test -c smoke/playwright.config.mjs topic-pages || rc=$?
           if [ "$rc" -ne 0 ]; then
-            echo "::error title=Topic-pages smoke (non-blocking)::smoke/topic-pages.smoke.mjs failed (exit $rc); the job stays green by decision until it is promoted (t/2177)"
-            [ -z "$GITHUB_STEP_SUMMARY" ] || echo "topic-pages smoke FAILED (exit $rc), non-blocking until promotion (t/2177)" >> "$GITHUB_STEP_SUMMARY"
+            # The .git test stops `git -C` from walking up and reporting the CODE repo's commit as the data commit.
+            data=''
+            if [ -e "$GITHUB_WORKSPACE/ai-triad-data/.git" ]; then data=$(git -C "$GITHUB_WORKSPACE/ai-triad-data" rev-parse HEAD) || data=''; fi
+            if [ -z "$data" ]; then
+              echo "::warning::Topic-pages smoke: could not read the data commit; the data checkout above probably failed."
+              data='unknown'
+            fi
+            msg="smoke/topic-pages.smoke.mjs failed (exit $rc), tested against AI-Rosetta-Stone/ai-triad-data commit $data. If this change did not touch the topic pages, the data repo may hold a broken link: ask DevOps & Release, giving this run and that commit. A re-run tests the data repo's current commit."
+            echo "::error title=Topic-pages smoke::$msg"
+            [ -z "$GITHUB_STEP_SUMMARY" ] || echo "$msg" >> "$GITHUB_STEP_SUMMARY"
           fi
           exit "$rc"
 
