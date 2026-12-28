@@ -33,6 +33,7 @@ import { fileURLToPath } from 'node:url';
 import { checkRunningCopy, currencyRefusalMessage, currencyOkLine, REPO_ROOT } from './running-copy-current.mjs';
 // t/3549: run by sweep-landed-worktrees.sh, not by this file; imported so the running-copy check compares it (and the keep-list reader it uses) with origin/main.
 import './worktree-keep.mjs';
+import './worktree-links.mjs'; // t/3544: the same, for the link clearing
 import { remoteBranchPass } from './remote-branch-report.mjs';
 
 export const SELF = 'operations/devops/run-worktree-sweep.mjs';

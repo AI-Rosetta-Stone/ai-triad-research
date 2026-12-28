@@ -35,8 +35,8 @@ function Log([string]$m) {
 }
 # t/1753 (Lead p/233#894): the stages before the work are BOUNDED. A git call that stalls (12-09: runs that never reported, 5 to 10 min lost before node started, ended by the task's
 # 20 min limit without a trace) is killed WITH its child processes after min(GitStageTimeoutSeconds, what is left of PreNodeBudgetSeconds), and the run STOPS with an ERROR and the failure ping;
-# a timed-out fetch is NOT retried (retries stay for the quick 'cannot lock ref' and DNS failures). Every bounded call logs one 'stage' line with its elapsed seconds. The budgets are
-# checked against the task's 1200 s limit by tests/ScheduledWrapperStages.Tests.ps1 (pre-node 180 s + node hard cap 930 s + margin 60 s = 1170 s). Validated: a whole number in a range, else a throw, never a default.
+# a timed-out fetch is NOT retried (retries stay for the quick 'cannot lock ref' and DNS failures). Every bounded call logs one 'stage' line with its elapsed seconds. This task's
+# limit is 1800 s (PT30M); the node bound is at Get-SweepBound below. Validated: a whole number in a range, else a throw, never a default.
 $script:GitStageTimeoutSeconds = 120
 $script:PreNodeBudgetSeconds = 180
 function Get-ValidSeconds([string]$Name, $Value, [int]$Min, [int]$Max) {
