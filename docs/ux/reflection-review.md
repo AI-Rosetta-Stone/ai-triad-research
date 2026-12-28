@@ -139,6 +139,8 @@ The reason shows beside the button, as above.
 | Title empty, or the same as the current label (ignore case and outer spaces) | `Give the new item a title of its own.` |
 | Text loses the three-line form, or a list is empty (only when the proposed text passes that test) | `The text needs its three lines: the idea, Encompasses, Excludes.` |
 
+The card's evidence and tag checks apply to the new item too. After a refusal the reason shows under the actions, and the button reads `Add anyway (no evidence)` or `Add anyway (different tag)`.
+
 ### Near-copy warning
 
 The same check and words as for other new items (`Very close to an existing item:` and a link), against all of the camp's items, the current one included. It runs when the form opens and again when the person leaves a changed field. While it warns, `Add new item` stays on but is not the primary button. If the check can't run: `The new item couldn't be checked against existing ones.`
