@@ -280,10 +280,6 @@
     "max": 28,
     "countOver": 4
   },
-  "debate/orchestration.ts": {
-    "max": 139,
-    "countOver": 3
-  },
   "debate/overgenPipeline.ts": {
     "max": 39,
     "countOver": 1
