@@ -90,6 +90,8 @@ export interface OpeningPipelineInput {
   sourceContent?: string;
   documentAnalysis?: DocumentAnalysis;
   audience?: import('../types.js').DebateAudience;
+  /** t/3624: the sources the debate was given; the readability edit may not drop a title the draft named. */
+  docTitles?: import('../evidenceFromSummaries.js').DocMetaMap;
   model: string;
   briefModel?: string;
   planModel?: string;
@@ -386,7 +388,7 @@ export async function runOpeningPipeline(
   // ── Post-draft readability edit pass ──
   let editingMeta: OpeningPipelineResult['editing_meta'];
   if (draft?.statement) {
-    const editResult = await runReadabilityEditPass(draft.statement, input.audience, generate, input.model, input.label);
+    const editResult = await runReadabilityEditPass(draft.statement, input.audience, generate, input.model, input.label, false, input.docTitles);
     (draft as Record<string, unknown>).statement = editResult.statement;
     editingMeta = editResult.editing_meta;
   }

@@ -50,7 +50,7 @@ async function readabilityEdit(run: StageRun, draft: DraftWorkProduct | undefine
   // ── Post-draft readability edit pass ──
   onProgress?.('postDraft', `${input.label} post-processing draft...`, { step: run.nextStep(), total: totalStages });
   if (draft?.statement) {
-    const editResult = await runReadabilityEditPass(draft.statement, input.audience, generate, input.model, `${input.label}`, keepLeadInThroughEdit(input));
+    const editResult = await runReadabilityEditPass(draft.statement, input.audience, generate, input.model, `${input.label}`, keepLeadInThroughEdit(input), input.docTitles);
     (draft as Record<string, unknown>).statement = editResult.statement;
     editingMeta = editResult.editing_meta;
   }

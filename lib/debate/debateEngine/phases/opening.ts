@@ -140,6 +140,7 @@ export async function runOpeningStatements(engine: DebateEngineInternals): Promi
       sourceContent: engine.session.document_analysis ? undefined : engine.config.sourceContent,
       documentAnalysis: engine.session.document_analysis,
       audience: engine.config.audience,
+      docTitles: engine.docTitles,
       model: resolveModelForSpeaker(engine, poverId),
       briefModel: engine.config.stageModels?.brief,
       planModel: engine.config.stageModels?.plan,
