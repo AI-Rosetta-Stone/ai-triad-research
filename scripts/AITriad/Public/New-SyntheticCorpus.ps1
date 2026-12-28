@@ -134,9 +134,11 @@ function New-SyntheticCorpus {
     # ── Spend: price, projection, cap (t/1431) ──────────────────────────
     $Prices = Get-SyntheticCorpusPrice -Models $Models
     $ProjectedUsd = Get-SyntheticCorpusProjection -AllPrompts $AllPrompts -CompletedHashes $CompletedHashes -Prices $Prices
-    $CapUsd = Resolve-SyntheticCorpusCap -ProjectedUsd $ProjectedUsd -MaxCostUsd $MaxCostUsd -CapGiven $PSBoundParameters.ContainsKey('MaxCostUsd') -Force:$Force -RemainingCount $RemainingCount
-    Write-Host "  Projected cost: ~$([Math]::Round($ProjectedUsd, 2)) USD  Cap: $CapUsd USD (hard stop)" -ForegroundColor White
+    # Kept in $MaxCostUsd on purpose: assigning to it checks the default cap against the parameter's own range too.
+    $MaxCostUsd = Resolve-SyntheticCorpusCap -ProjectedUsd $ProjectedUsd -MaxCostUsd $MaxCostUsd -CapGiven $PSBoundParameters.ContainsKey('MaxCostUsd') -Force:$Force -RemainingCount $RemainingCount
+    Write-Host "  Projected cost: ~$([Math]::Round($ProjectedUsd, 2)) USD  Cap: $MaxCostUsd USD (hard stop)" -ForegroundColor White
     $Spend = [hashtable]::Synchronized(@{ Usd = 0.0; Pending = 0.0; InputTokens = 0L; OutputTokens = 0L; Calls = 0; Halted = '' })
+    $CapUsd = $MaxCostUsd
 
     # ── Generation ──────────────────────────────────────────────────────
     $StatementCount = 0

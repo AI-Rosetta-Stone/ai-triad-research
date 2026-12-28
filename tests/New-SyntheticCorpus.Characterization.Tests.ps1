@@ -22,7 +22,7 @@ BeforeDiscovery {
         'hundred-prompts', 'over-a-hundred', 'groups', 'two-models', 'options'
         'answers', 'usage', 'short-hash', 'rate-line', 'rate-line-throws', 'rate-line-skipped-by-failure'
         'resume-corpus', 'resume-bad-corpus', 'resume-checkpoints', 'resume-checkpoints-empty', 'reset-checkpoint', 'all-done'
-        'cap-refused', 'cap-equal', 'cap-forced', 'cap-default-long', 'cap-halts', 'cap-halts-replace', 'cap-counts-remaining'
+        'cap-refused', 'cap-equal', 'cap-forced', 'cap-default-long', 'cap-default-at-limit', 'cap-default-over-limit', 'cap-halts', 'cap-halts-replace', 'cap-counts-remaining'
         'merge', 'merge-same-hash', 'merge-no-entries', 'replace', 'replace-resumes'
         'p-answers', 'p-usage', 'p-short-hash', 'p-groups', 'p-two-models', 'p-resume', 'p-merge', 'p-halts', 'p-halts-replace', 'p-all-done'
     )
@@ -172,6 +172,9 @@ Describe 'New-SyntheticCorpus characterization (t/3652)' -Tag 'ingestion' {
                     'cap-equal' { Mock Get-ClaimModelPrice { [pscustomobject]@{ InputPer1M = 0.0; OutputPer1M = 100.0 } }; Invoke-ScScenario ($Pilot + @{ MaxCostUsd = 0.02 }) @(New-ScPrompt 'acc-beliefs-001' 'hash-0001' 'none') }
                     'cap-forced' { Invoke-ScScenario ($Pilot + @{ MaxCostUsd = 0.05; Force = $true }) @(1..3 | ForEach-Object { New-ScPrompt 'acc-beliefs-001' "hash-000$_" 'null-usage' -Count 25 }) }
                     'cap-default-long' { $Long = New-ScPrompt 'acc-beliefs-001' 'hash-0001' -Count 50; $Long.system = 'S' * 400000; $Long.user = 'none ' + ('U' * 200000); Invoke-ScScenario $Pilot @($Long, (New-ScPrompt 'acc-beliefs-002' 'hash-0002' -Count 3)) | ForEach-Object { $_ -replace 'S{99,}', '<S>' -replace 'U{99,}', '<U>' } }
+                    # The default cap must stay in -MaxCostUsd's own range: 1000 USD is allowed, more is refused.
+                    'cap-default-at-limit' { Mock Get-ClaimModelPrice { [pscustomobject]@{ InputPer1M = 0.0; OutputPer1M = 1111111.1 } }; Invoke-ScScenario $Pilot @((New-ScPrompt 'acc-beliefs-001' 'hash-0001' 'none'), (New-ScPrompt 'acc-beliefs-001' 'hash-0002' 'none'), (New-ScPrompt 'acc-beliefs-001' 'hash-0003' 'none')) }
+                    'cap-default-over-limit' { Mock Get-ClaimModelPrice { [pscustomobject]@{ InputPer1M = 0.0; OutputPer1M = 5000000.0 } }; Invoke-ScScenario $Pilot $Pair }
                     'cap-halts' { Invoke-ScScenario ($Pilot + @{ MaxCostUsd = 1 }) $DearPrompts }
                     'cap-halts-replace' { Set-ScCorpus 'acc' $Old; Invoke-ScScenario ($Pilot + @{ MaxCostUsd = 1; ReplaceExisting = $true }) $DearPrompts }
                     'cap-counts-remaining' { Set-ScCorpus 'acc' @((New-ScEntry 'acc-beliefs-001' 'hash-0001' 'Done.')); Invoke-ScScenario ($Pilot + @{ MaxCostUsd = 0.03 }) @((New-ScPrompt 'acc-beliefs-001' 'hash-0001' -Count 100), (New-ScPrompt 'acc-beliefs-001' 'hash-0002' -Count 25)) }

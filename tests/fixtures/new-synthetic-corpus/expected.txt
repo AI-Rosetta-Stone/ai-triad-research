@@ -1151,6 +1151,45 @@ FILE|corpus_acc.json|1 line(s)
   ENTRY|{"node_id":"acc-beliefs-002","statement":"Second.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:11Z","prompt_hash":"hash-0002","description_hash":"d-hash-0002","rationale":null,"pruned":false,"prune_reason":null}
 FILE|metadata.json|20 line(s)
   TEXT|{\n  "last_generation": "2026-01-02T03:04:11Z",\n  "models": [\n    "gemini-3.5-flash-lite"\n  ],\n  "temperature": 1.0,\n  "concurrency": 1,\n  "mode": "pilot",\n  "nodes_generated": 1,\n  "total_statements": 2,\n  "api_calls": 2,\n  "skipped_calls": 0,\n  "failed_calls": 0,\n  "elapsed_seconds": 6.0,\n  "input_tokens": 2000,\n  "output_tokens": 1000,\n  "cost_usd": 0.012,\n  "cap_usd": 0.3,\n  "halted": ""\n}
+### cap-default-at-limit
+HOST|Cyan|\nSynthetic Corpus — PILOT mode (2 nodes)
+HOST|DarkGray|Models: gemini-3.5-flash-lite  Temperature: 1
+HOST|DarkGray|Fetching prompts from PromptAssembler...
+HOST|White|\n  Prompts: 3
+HOST|White|  Estimated statements: 6
+HOST|White|  API calls: 3
+HOST|DarkGray|\n  Archetype groups: 1
+VERBOSE|  Resume state: 0 total completed hashes from corpus files
+HOST|White|  Projected cost: ~666.67 USD  Cap: 1000 USD (hard stop)
+HOST|Cyan|\n  [arch] → gemini-3.5-flash-lite (3 prompts)
+HOST|Yellow|    acc-beliefs-001 — 0 statements
+HOST|Yellow|    acc-beliefs-001 — 0 statements
+HOST|White|  Spend (measured from provider usage, upper bound): 1111.1111 USD of 1000 USD cap; 2000 input and 1000 output tokens
+WARN|New-SyntheticCorpus HALTED: the next call would cross the cap of 1000 USD (measured so far 1111.1111 USD). Prompts done so far are checkpointed; run the same command again (with a higher -MaxCostUsd) to resume without paying for them twice.
+HOST|Cyan|\n════════════════════════════════════════════════════════════════════════
+HOST|Cyan| GENERATION COMPLETE
+HOST|Cyan|════════════════════════════════════════════════════════════════════════
+HOST|White|  Calls: 2  Skipped: 0  Failed: 0  Statements: 0  (6s)
+HOST|DarkGray|\n  Metadata: <DRIVE>/synthetic/metadata.json
+HOST|default|
+RESULT|NodesGenerated=0 | TotalStatements=0 | ApiCalls=2 | FailedCalls=0 | ElapsedSeconds=6 | CorpusDir=<DRIVE>/synthetic | InputTokens=2000 | OutputTokens=1000 | CostUsd=1111.1111 | CapUsd=1000 | Halted=the next call would cross the cap of 1000 USD (measured so far 1111.1111 USD)
+CALL|PYTHON|<REPO>/scripts/generate_corpus.py get-prompts --taxonomy-dir <DRIVE> --camp-file accelerationist=accelerationist.json --camp-prefix accelerationist=acc --camp-label accelerationist=Accelerationist --camp-file safetyist=safetyist.json --camp-prefix safetyist=saf --camp-label safetyist=Safetyist --camp-file skeptic=skeptic.json --camp-prefix skeptic=skp --camp-label skeptic=Skeptic --profile-dir <REPO>/research/comp-linguist --node-ids acc-beliefs-001,saf-desires-002
+CALL|RANDOM|0|1
+CALL|API|none hash-0001|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|none hash-0002|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+FILE|metadata.json|20 line(s)
+  TEXT|{\n  "last_generation": "2026-01-02T03:04:11Z",\n  "models": [\n    "gemini-3.5-flash-lite"\n  ],\n  "temperature": 1.0,\n  "concurrency": 1,\n  "mode": "pilot",\n  "nodes_generated": 0,\n  "total_statements": 0,\n  "api_calls": 2,\n  "skipped_calls": 0,\n  "failed_calls": 0,\n  "elapsed_seconds": 6.0,\n  "input_tokens": 2000,\n  "output_tokens": 1000,\n  "cost_usd": 1111.1111,\n  "cap_usd": 1000.0,\n  "halted": "the next call would cross the cap of 1000 USD (measured so far 1111.1111 USD)"\n}
+### cap-default-over-limit
+HOST|Cyan|\nSynthetic Corpus — PILOT mode (2 nodes)
+HOST|DarkGray|Models: gemini-3.5-flash-lite  Temperature: 1
+HOST|DarkGray|Fetching prompts from PromptAssembler...
+HOST|White|\n  Prompts: 2
+HOST|White|  Estimated statements: 4
+HOST|White|  API calls: 2
+HOST|DarkGray|\n  Archetype groups: 1
+VERBOSE|  Resume state: 0 total completed hashes from corpus files
+THROW|The variable cannot be validated because the value 3000 is not a valid value for the MaxCostUsd variable.
+CALL|PYTHON|<REPO>/scripts/generate_corpus.py get-prompts --taxonomy-dir <DRIVE> --camp-file accelerationist=accelerationist.json --camp-prefix accelerationist=acc --camp-label accelerationist=Accelerationist --camp-file safetyist=safetyist.json --camp-prefix safetyist=saf --camp-label safetyist=Safetyist --camp-file skeptic=skeptic.json --camp-prefix skeptic=skp --camp-label skeptic=Skeptic --profile-dir <REPO>/research/comp-linguist --node-ids acc-beliefs-001,saf-desires-002
 ### cap-halts
 HOST|Cyan|\nSynthetic Corpus — PILOT mode (2 nodes)
 HOST|DarkGray|Models: gemini-3.5-flash-lite  Temperature: 1
