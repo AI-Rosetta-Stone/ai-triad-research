@@ -32,7 +32,7 @@ D-304 and D-309 covered only the first 47 debates. A no to one part does not blo
 
 ## 3. Choose what goes in
 
-Leave out unfinished debates and any the PI says no to. Copy the debates that go in to a new folder outside the data checkout and give
+For new debates, leave out unfinished ones and any the PI says no to (`corrections` touches only debates already in a record). Copy the debates that go in to a new folder outside the data checkout and give
 that folder to `--debates-from`. Freeze the list: each file's id and sha256, so the run can be repeated and checked. The app can rewrite
 a saved debate at any time; the frozen hash records what was read.
 
@@ -46,8 +46,7 @@ npx tsx lib/debate/backfillDebateTested.ts --write --data-root <clean checkout> 
 ```
 
 Without `--entries` only new debates are added. `--entries both` adds both when both were agreed. A second `--write` on the same checkout
-needs the first one committed. Which debates count as "already in a record" is read from the camp files as the run finds them, so run
-`corrections` before `new` when doing both separately; after `new`, the debates just added would count as already listed.
+needs the first one committed.
 
 It writes the three camp files and nothing else, never commits, and refuses a camp file with uncommitted edits. It also recalculates every
 idea's tier, last-tested date and testing figures, so some ideas with no new entry can change.
