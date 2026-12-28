@@ -3,7 +3,8 @@
 
 <#
 .SYNOPSIS
-    Orca-side reader for the data-compliance alert watchdog (t/4053, leg b), run by DevOps' hourly r/23.
+    Orca-side reader for the data-compliance alert watchdog (t/4053, leg b). Not scheduled: the reminder that ran it
+    (r/23) stopped on 2026-11-21, and scheduled/data-compliance-notify.ps1 and its watchdog task replaced it (t/2951).
 .DESCRIPTION
     Impure runner for DataComplianceWatchdogVerdict.ps1. PULLS from GitHub (there is no GitHub->Orca
     inbound path, t/4053#5):

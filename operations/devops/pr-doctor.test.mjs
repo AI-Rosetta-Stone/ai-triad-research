@@ -639,9 +639,6 @@ test('runner: the wrapper never passes --act-classes (only the Lead does, by han
   const code = ps.split('\n').filter((l) => !/^\s*#/.test(l)).join('\n');
   const line = code.split('\n').find((l) => /--act-classes/.test(l));
   assert.match(line, /if \(\$ActClasses\)/, 'the flag is added only when -ActClasses is passed to the wrapper');
-  const task = ps.split('\n').find((l) => /COMMAND LINE/.test(l)) ?? '';
-  assert.ok(!/ActClasses/.test(fs.readFileSync(path.join(here, 'alerting-reminders.json'), 'utf8')), 'no registered reminder or task text passes -ActClasses');
-  void task;
 });
 
 test('runner: a failed ping is NOT recorded, so the next run retries it (no writer call either way)', async () => {

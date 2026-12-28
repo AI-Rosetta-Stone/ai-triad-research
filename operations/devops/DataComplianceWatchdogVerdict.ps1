@@ -9,7 +9,9 @@
     reminder (r/25 -> CL). Orca reminders coalesce missed fires and stop while the Orca host is down
     (t/4053#3/#5), so a GitHub-scheduled watchdog (ai-triad-data data-compliance-watchdog.yml, leg a)
     labels any alert left unrouted past its threshold `bridge-stale` and @-mentions the PI. This
-    predicate is leg b: it decides, from already-fetched state, what DevOps' hourly r/23 must surface.
+    predicate is leg b: it decides, from already-fetched state, what must be surfaced. Both reminders (r/25, r/23)
+    stopped on 2026-11-21 and nothing schedules this predicate now: scheduled/data-compliance-notify.ps1 delivers
+    the alerts and data-compliance-notify-watchdog.ps1 watches that task (t/2951).
 
     Two failure shapes:
       - an open `bridge-stale` issue without `owner-acked`  -> an alert sat unrouted; route it to CL.
