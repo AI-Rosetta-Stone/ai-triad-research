@@ -27,7 +27,7 @@ import {
   computeTierAndSortKey,
   DEBATE_TESTED_DEFAULTS,
   setDescriptionHasher,
-  categoryToBdiImpact, citedBasis,
+  categoryToBdiImpact, citedBasis, newestDate,
 } from './debateTested.js';
 import { refreshTestingFigures } from './testingFigures.js';
 import { computeDescriptionHash } from './debateTestedHash.js';
@@ -95,7 +95,8 @@ export interface HarvestableSession {
   };
   transcript?: Array<{
     speaker?: string;
-    taxonomy_refs?: string[];
+    /** Saved debates hold `{ node_id }` objects here; older ones hold bare ids (t/3640). */
+    taxonomy_refs?: Array<string | { node_id: string }>;
   }>;
 }
 
@@ -149,7 +150,7 @@ function mergeCitedEntry(
     held: existing?.held ?? 0,
     weakened: existing?.weakened ?? 0,
     revisions,
-    last_tested: entry.date,
+    last_tested: newestDate(record, existing?.last_tested),
     description_hash: existing?.description_hash ?? computeDescriptionHash(description),
     record,
   };
@@ -214,11 +215,10 @@ function replaces(entry: DebateTestedEntry | undefined, old: DebateTestedEntry):
 function inPlace(record: DebateTestedRecord, entry: DebateTestedEntry, previous: Previous): DebateTestedRecord {
   const entries = record.record.filter(e => e !== entry);
   entries.splice(previous.at, 0, entry);
-  const last = previous.record.last_tested;
   return {
     ...record,
     record: entries,
-    last_tested: last && last > entry.date ? last : entry.date,
+    last_tested: newestDate(entries, previous.record.last_tested),
     ...computeTierAndSortKey(entries, record.revisions),
   };
 }
@@ -262,19 +262,13 @@ export function campRefFilter(camps: CampSlice): (id: string) => boolean {
  */
 export function collectSessionTaxonomyRefs(session: HarvestableSession, camps: CampSlice = BUILTIN_AI_CONTEXT): string[] {
   const isCampRef = campRefFilter(camps);
-  const refs = new Set<string>();
-  for (const anNode of session.argument_network?.nodes ?? []) {
-    for (const ref of anNode.taxonomy_refs ?? []) {
-      const nodeId = typeof ref === 'string' ? ref : (ref as { node_id: string }).node_id;
-      if (isCampRef(nodeId)) refs.add(nodeId);
-    }
-  }
-  for (const entry of session.transcript ?? []) {
-    for (const ref of entry.taxonomy_refs ?? []) {
-      if (typeof ref === 'string' && isCampRef(ref)) refs.add(ref);
-    }
-  }
-  return [...refs];
+  const holders: ReadonlyArray<{ taxonomy_refs?: ReadonlyArray<string | { node_id: string }> }> =
+    [...(session.argument_network?.nodes ?? []), ...(session.transcript ?? [])];
+  const refs = holders
+    .flatMap(h => h.taxonomy_refs ?? [])
+    .map(ref => (typeof ref === 'string' ? ref : ref?.node_id))
+    .filter(id => typeof id === 'string' && isCampRef(id));
+  return [...new Set(refs)];
 }
 
 /**
