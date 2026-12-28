@@ -48,7 +48,7 @@ Edit types (apply when disposition = "edit_existing" — all MODIFY an existing 
     nodeIdRule: `- node_id rules: For REVISE/QUALIFY/DEPRECATE (the only edit_existing types), node_id MUST be a valid existing ID from YOUR taxonomy above (e.g. "${exampleNodeId(camps, 1, 'beliefs-003')}") — edit_existing NEVER creates a node. New nodes are created only via disposition "propose_new" (which generates the ID and wires edges).`,
     encompassesLine: '"Encompasses: [3-5 sub-themes as comma-separated list]."',
     editRationale: `"In turn S13, ${campLabel(camps, 1)} showed X and I couldn't counter it. That told me..."`,
-    editEvidence: '["S13", "S15"]',
+    editEvidence: '["AN-6", "AN-15"]',
     editKindFields: `      "disposition": "edit_existing",
       "edit_type": "revise",`,
     newKindFields: `      "disposition": "propose_new",`,
