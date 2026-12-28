@@ -26,6 +26,7 @@ import { isGateFile } from './gate-file-change.mjs';
 import { escalationLevel, REQUIRED_CONTEXTS, REQUIRED_CONTEXT_PATHS } from './stuck-pr-classifier.mjs';
 import { monitorsProblem } from './pr-doctor-monitor.mjs';
 import { annotateBlockers } from './pr-doctor-blockers.mjs';
+import { isDependabotAuthor } from './pr-budget.mjs';
 import { hasChildStillToPush, parallelTrainReason, trainArea } from './landing-vehicle.mjs';
 
 export const STUCK_RERUN_MINUTES = 90;      // a required run queued/in-flight this long is re-run once (t/1495#2 c)
@@ -304,7 +305,8 @@ export function decideActions(items, ledger, nowMs, config = {}) {
 
     // ---- draft and holds ----
     if (facts.isDraft) { skipped.push({ pr, reason: 'draft' }); continue; }
-    if (labels.includes('no-auto-enqueue') && !(trainArea(meta.headRef) && hasChildStillToPush(facts.body))) {
+    // t/3627: dependabot.yml sets the label on purpose, and removing it is what releases the PR to land (t/797): never suggest that.
+    if (labels.includes('no-auto-enqueue') && !isDependabotAuthor(meta.authorLogin) && !(trainArea(meta.headRef) && hasChildStillToPush(facts.body))) {
       const to = item.owner?.to ?? COLLABORATORS['DevOps Lead'];
       const key = keyOf(pr, head, 'invalid-no-auto-enqueue', `ping-ping-invalid-no-auto-enqueue-${to}`);
       if (!keys[key]) actions.push({ pr, head, class: 'invalid-no-auto-enqueue', action: 'ping', key, reason: 'no-auto-enqueue used outside a draft or train with a pending child', acting: false, mode: 'ping', to, template: 'ping-invalid-no-auto-enqueue', need: 'use the label only for a draft or an area train with a pending child', sha7, ownerWhy: ownerWhyOf(item.owner) });
