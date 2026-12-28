@@ -403,3 +403,15 @@ test('t/3639: the weekly workflow measures both PowerShell trees before the repo
   assert.match(yml, /foreach \(\$root in 'scripts', 'operations'\)/)
   assert.ok(yml.indexOf('Test-ComplexityBudget -Path') < yml.indexOf('complexity-tickets.mjs report'))
 })
+
+test('t/3639: the run log says which PowerShell trees were read and warns for a missing one', () => {
+  const lines = []
+  const repo = mkdtempSync(join(tmpdir(), 'cxl-'))
+  mkdirSync(join(repo, 'complexity-reports'))
+  writeFileSync(join(repo, 'complexity-reports', 'ps-scripts.json'), JSON.stringify({ root: 'scripts', violations: [{ File: 'a.ps1', Observed: { max: 40 } }] }))
+  const saved = [console.log, console.warn]
+  console.log = console.warn = m => lines.push(m)
+  try { report({ repoRoot: repo, top: 1, dryRun: false, run: () => '' }) } finally { [console.log, console.warn] = saved; rmSync(repo, { recursive: true, force: true }) }
+  assert.ok(lines.includes('PowerShell scan: read scripts, 1 file(s) over budget'))
+  assert.ok(lines.some(l => /^WARN .*no PowerShell scan of operations/.test(l)))
+})
