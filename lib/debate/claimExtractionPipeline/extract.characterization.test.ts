@@ -267,6 +267,7 @@ const cases: Record<string, (s: Setup) => void> = {
   'crux refresh: no cascade': s => { s.script.detectConcessionCascade = { detected: false, concessions: [] }; },
   'crux refresh: through the usage registry': s => { s.config.usageDeps = { deps: 1 }; },
   'crux refresh: empty answer': s => { s.script['crux refresh'] = '{}'; },
+  'crux refresh: verdicts is false': s => { s.script['crux refresh'] = '{"crux_verdicts":false}'; },
   'crux refresh: request fails': s => { s.script['crux refresh'] = new RangeError('crux boom'); },
   'crux refresh: long texts, no topic text': s => { s.session.transcript[0].content = 'q'.repeat(301); delete s.session.topic.text; s.session.transcript.unshift(...Array.from({ length: 4 }, (_, i) => ({ id: `g${i}`, type: 'system', speaker: 'system' })) as Json[]); },
   'reward: turn not validated': s => { delete s.session.turn_validations; },

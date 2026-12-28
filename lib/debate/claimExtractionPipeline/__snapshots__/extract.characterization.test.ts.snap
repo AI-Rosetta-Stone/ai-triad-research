@@ -331,6 +331,15 @@ exports[`extractClaims characterization (t/3655) > crux refresh: through the usa
 ~ LEFT crux_tracker @3 "id":"AN-1",["state":"resolved", => "state":"engaged",] … @22 "id":"AN-7",["state":"resolved", => "state":"identified",]"
 `;
 
+exports[`extractClaims characterization (t/3655) > crux refresh: verdicts is false 1`] = `
+"- CALL transitionCrux {"id":"AN-1","state":"engaged","description":"Is s
+- CALL transitionCrux {"id":"AN-7","state":"identified","description":"T
+~ RECORD {"type":"debate.crux_refresh","component":"debate-engine","level":"info","debate_id":"debate-1","message":"Crux @5 "debate_id":"debate-1",["message":"Crux refresh after cascade: 2 transitioned, 1 emerging", => "message":"Crux refresh after cascade: 0 transitioned, 0 emerging",] … @9 "cascade_concessions":2,["verdicts":[{"id":"AN-1","verdict":"resolved","reason":"agreed"},{"id":"AN-7","verdict":"superseded","reason":"moved on"},{"id":"AN-2","verdict":"active","reason":"no"},{"id":"AN-99","verdict":"resolved","reason":"unknown id"}], => "verdicts":false,] … @32 "emerging":[[{"description":"new","speakers_involved":[ => ] … @37 ,["disagreement_type":"EMPIRICAL","reason":"r"}],"transitioned":2} => "transitioned":0}]
+~ CALL computeProcessReward @16 "taxonomyRefCount":2,["activeCruxCount":0} => "activeCruxCount":2}]
+~ CALL updateCruxTracker @3 "id":"AN-1",["state":"resolved", => "state":"engaged",] … @22 "id":"AN-7",["state":"resolved", => "state":"identified",]
+~ LEFT crux_tracker @3 "id":"AN-1",["state":"resolved", => "state":"engaged",] … @22 "id":"AN-7",["state":"resolved", => "state":"identified",]"
+`;
+
 exports[`extractClaims characterization (t/3655) > embedding: empty vectors 1`] = `
 "~ CALL computeClaimTaxonomyAttribution @11 "a":1}[,"embedding":[34,1],"attribution_embedding":[12,1] => ] … @26 "source_entry_id":"e3",["base_strength":0.4,"embedding":[29,1]} => "base_strength":0.4}]
 ~ CALL runNliDirectionGate @12 ,["embedding":[34,1],"attribution_embedding":[12,1], => ] … @31 "base_strength":0.4,["embedding":[29,1], => ]
