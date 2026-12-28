@@ -10,9 +10,11 @@ import type { ReflectionEdit } from '../../../hooks/useDebateStore/types';
 import { useTaxonomyStore } from '../../../hooks/useTaxonomyStore';
 import { allNodesById } from '../../../hooks/useTaxonomyStore/superseded';
 import type { TabId } from '../../../types/taxonomy';
+import { useDebateStore } from '../../../hooks/useDebateStore';
 import { useCampKeyOfNodeId } from '../../shared/campOptions';
+import { NewItemForm } from './NewItemForm';
 import { RewritePicker } from './RewritePicker';
-import { changeWords, factsLine, isRewrite, proposedText, saveState, type SaveState } from './rewriteModel';
+import { changeWords, dropsMost, factsLine, isRewrite, proposedText, saveState, type SaveState } from './rewriteModel';
 import { NearCopiesContext } from './useNearCopies';
 
 export interface Rewrite {
@@ -29,6 +31,33 @@ export interface Rewrite {
   /** What the card's apply button needs; undefined on any other card. */
   actions: { save: SaveState; onSend: () => void; onApplied: () => void; options: { leftOut?: string[] } } | undefined;
   checked: (plain: string) => string;
+  /** t/3554: saving the rewrite as its own item instead. */
+  newItem: NewItem;
+}
+
+export interface NewItem {
+  /** Only a rewrite that drops most of the idea offers it. */
+  offered: boolean;
+  open: boolean;
+  setOpen: (open: boolean) => void;
+  /** What the form holds: what was typed there, else the person's edited text, else the proposed text. */
+  text: IdeaText;
+  setText: (text: IdeaText) => void;
+  /** The form has been closed again, so focus belongs on the button that opened it. */
+  returned: boolean;
+  added: { id: string; label: string } | null;
+  setAdded: (added: { id: string; label: string }) => void;
+}
+
+/** Kept by the card, so closing the form loses nothing. */
+function useNewItem(edit: ReflectionEdit, current: IdeaText | null, save: SaveState | null, edited: IdeaText | null): NewItem {
+  const [open, setOpenState] = useState(false);
+  const [returned, setReturned] = useState(false);
+  const setOpen = (next: boolean) => { setReturned(!next); setOpenState(next); };
+  const [typed, setText] = useState<IdeaText | null>(null);
+  const [added, setAdded] = useState<{ id: string; label: string } | null>(null);
+  const offered = !!save && !!current && dropsMost(current, save.split);
+  return { offered, open, setOpen, returned, text: typed ?? edited ?? proposedText(edit), setText, added, setAdded };
 }
 
 /** The ticks and the person's own text for one rewrite, and what they would save. */
@@ -57,7 +86,8 @@ export function useRewrite(edit: ReflectionEdit, node: PovNode | null): Rewrite 
   const options = save && save.leftOut.length > 0 ? { leftOut: save.leftOut.map(changeWords) } : {};
   const onSend = () => { if (save && current) setSent({ save, current }); };
   const actions = save ? { save, onSend, onApplied: () => setApplied(save), options } : undefined;
-  return { save, current, applied, ticked, tick, edited, setEdited, stale, actions, checked };
+  const newItem = useNewItem(edit, current, save, edited);
+  return { save, current, applied, ticked, tick, edited, setEdited, stale, actions, checked, newItem };
 }
 
 /** A rewrite shows the idea's current title and how it has fared in debates; any other card shows `children`. */
@@ -84,9 +114,48 @@ function AppliedChanges({ applied }: { applied: SaveState | null }) {
   );
 }
 
-/** The picker while the edit is pending; afterwards, what was taken. */
-export function RewriteBlock({ edit, rewrite, disabled }: { edit: ReflectionEdit; rewrite: Rewrite; disabled: boolean }) {
-  const { save, current } = rewrite;
+/** An existing idea by title and id, opening it when pressed. */
+function ItemLink({ id }: { id: string }) {
+  const title = useTaxonomyStore(s => allNodesById(s).get(id)?.label);
+  const campKeyOf = useCampKeyOfNodeId();
+  const navigateToNode = useTaxonomyStore(s => s.navigateToNode);
+  const go = () => { const tab = campKeyOf(id); if (tab) navigateToNode(tab as TabId, id); };
+  return <button type="button" className="btn rp-btn-sm" onClick={go}>{title ? `${title} (${id})` : id}</button>;
+}
+
+/** Offered beside Apply when the rewrite drops most of the idea; opening it saves nothing. */
+export function AddInsteadButton({ newItem }: { newItem: NewItem | undefined }) {
+  if (!newItem?.offered) return null;
+  return <button type="button" className="btn rp-btn-sm" autoFocus={newItem.returned} onClick={() => newItem.setOpen(true)}>Add as a new item instead</button>;
+}
+
+/** The card's toggle and actions give way to the new-item form's own. */
+export function Unless({ when, children }: { when: boolean; children: ReactNode }) {
+  return when ? null : <>{children}</>;
+}
+
+interface BlockProps { edit: ReflectionEdit; rewrite: Rewrite; disabled: boolean; pover: string; editIndex: number }
+
+function NewItemBlock({ edit, rewrite, pover, editIndex }: Omit<BlockProps, 'disabled'>) {
+  const addAsNewItem = useDebateStore(s => s.applyReflectionEditAsNewItem);
+  const dismiss = useDebateStore(s => s.dismissReflectionEdit);
+  const { current, newItem } = rewrite;
+  if (!current) return null;
+  return (
+    <NewItemForm currentLabel={current.label} proposed={proposedText(edit)} text={newItem.text} onText={newItem.setText}
+      prefix={(edit.node_id ?? '').split('-', 1)[0]} onAdd={text => addAsNewItem(pover, editIndex, text)}
+      onAdded={(id, label) => { newItem.setAdded({ id, label }); newItem.setOpen(false); }}
+      onBack={() => newItem.setOpen(false)} onDismiss={() => dismiss(pover, editIndex)} renderCopy={id => <ItemLink id={id} />} />
+  );
+}
+
+/** The picker or the new-item form while the edit is pending; afterwards, what was done. */
+export function RewriteBlock({ edit, rewrite, disabled, pover, editIndex }: BlockProps) {
+  const { save, current, newItem } = rewrite;
+  if (newItem.added) {
+    return <p className="rewrite-meta" role="status">Added as a new item: <ItemLink id={newItem.added.id} />. “{current?.label}” is unchanged.</p>;
+  }
+  if (newItem.open && edit.status === 'pending') return <NewItemBlock edit={edit} rewrite={rewrite} pover={pover} editIndex={editIndex} />;
   return (
     <>
       {edit.status === 'pending' && rewrite.stale > 0 && (
@@ -107,15 +176,10 @@ export function RewriteBlock({ edit, rewrite, disabled }: { edit: ReflectionEdit
 export const useNearCopy = (key: string): string | null => useContext(NearCopiesContext)[key]?.near ?? null;
 
 function NearCopyNote({ id }: { id: string | null }) {
-  const title = useTaxonomyStore(s => (id ? allNodesById(s).get(id)?.label : undefined));
-  const campKeyOf = useCampKeyOfNodeId();
-  const navigateToNode = useTaxonomyStore(s => s.navigateToNode);
   if (!id) return null;
-  const go = () => { const tab = campKeyOf(id); if (tab) navigateToNode(tab as TabId, id); };
   return (
     <p className="rp-change-mismatch rewrite-near" role="note">
-      Very close to an existing item:{' '}
-      <button type="button" className="btn rp-btn-sm" onClick={go}>{title ? `${title} (${id})` : id}</button>
+      Very close to an existing item: <ItemLink id={id} />
     </p>
   );
 }
