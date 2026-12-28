@@ -14,25 +14,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 type Json = Record<string, any>;
 
-const h = vi.hoisted(() => {
-  const state = { log: [] as string[], script: {} as Record<string, any> };
-  const show = (value: unknown): string => JSON.stringify(value, (_k, v) => {
-    if (v === undefined) return '(undefined)';
-    if (typeof v === 'number' && !Number.isFinite(v)) return `(${v})`;
-    if (typeof v === 'function') return '(function)';
-    if (v?.hasPackLayout) return `(camps ${v.id})`;
-    if (v instanceof Map) return { map: [...v] };
-    if (v instanceof Set) return { set: [...v] };
-    return v;
-  }) ?? '(undefined)';
-  /** A stand-in that notes its call and gives the scripted answer: a value, or a function of the arguments. */
-  const stand = (name: string) => (...args: unknown[]) => {
-    state.log.push(`CALL ${name} ${args.map(show).join(' | ')}`);
-    const answer = state.script[name];
-    return typeof answer === 'function' ? answer(...args) : answer;
-  };
-  return { state, show, stand };
-});
+const h = await vi.hoisted(async () => import('../__tests__/callPins.js'));
 
 vi.mock('../argumentNetwork.js', async importOriginal => ({
   ...await importOriginal<object>(),
@@ -57,7 +39,7 @@ vi.mock('./nliDirectionGate.js', async importOriginal => ({ ...await importOrigi
 import { extractClaims } from './extract.js';
 import type { ClaimExtractionContext } from './context.js';
 import { BUILTIN_AI_CONTEXT } from '../../topic/browser.js';
-import { FlightRecorder, getGlobalRecorder, setGlobalRecorder } from '../../flight-recorder/index.js';
+const { pins, show, errorText, answer, later, difference } = h;
 
 const STATEMENT = 'Audits should come first. Slow releases protect people.';
 
@@ -145,73 +127,29 @@ function setup() {
 }
 type Setup = ReturnType<typeof setup>;
 
-const later = () => vi.setSystemTime(Date.now() + 250);
-const errorText = (e: unknown): string => (e instanceof Error ? `${e.name}: ${e.message}` : String(e));
-
-/** The scripted text for one AI request; an Error is thrown instead. */
-function answer(name: string, ...args: unknown[]): any {
-  const scripted = h.state.script[name];
-  const value = typeof scripted === 'function' ? scripted(...args) : scripted;
-  if (value instanceof Error) throw value;
-  return value;
-}
-
 async function run(change: (s: Setup) => void): Promise<string[]> {
   const s = setup();
   change(s);
-  h.state.log.length = 0;
-  h.state.script = s.script;
-  const log = h.state.log;
+  pins.log.length = 0;
+  pins.script = s.script;
+  const log = pins.log;
   const ctx = {
     camps: BUILTIN_AI_CONTEXT, session: s.session, config: s.config, taxonomy: s.taxonomy,
     adapter: {
       ...(s.embeds ? { computeQueryEmbedding: async (text: string) => { log.push(`EMBED ${text.length} ${text.slice(0, 60)}`); return answer('embedding', text); } } : {}),
-      generateText: async (prompt: string, model: string, options: unknown) => { log.push(`AI generateText ${prompt} | ${model} | ${h.show(options)}`); later(); return answer('crux refresh'); },
+      generateText: async (prompt: string, model: string, options: unknown) => { log.push(`AI generateText ${prompt} | ${model} | ${show(options)}`); later(); return answer('crux refresh'); },
     },
     generateWithEvaluator: async (...args: unknown[]) => { log.push(`AI evaluator ${args.map(h.show).join(' | ')}`); later(); return answer(args[1] as string); },
     resolveStageModel: (key: string) => `${key}-model`,
-    addEntry: (entry: Json) => { log.push(`ENTRY ${h.show(entry)}`); return { ...entry, id: 'added' }; },
-    recordDiagnostic: (id: string, data: Json) => { log.push(`DIAGNOSTIC ${id} ${h.show(data)}`); s.session.diagnostics.entries[id] = { ...s.session.diagnostics.entries[id], ...data }; },
+    addEntry: (entry: Json) => { log.push(`ENTRY ${show(entry)}`); return { ...entry, id: 'added' }; },
+    recordDiagnostic: (id: string, data: Json) => { log.push(`DIAGNOSTIC ${id} ${show(data)}`); s.session.diagnostics.entries[id] = { ...s.session.diagnostics.entries[id], ...data }; },
     warn: (operation: string, error: unknown, recovery: string) => { log.push(`WARN ${operation} | ${errorText(error)} | ${recovery}`); },
     getKnownNodeIds: () => new Set(['known-1']), resolveRef: (id: string) => id, getActivatedSituations: () => s.situations, entailmentRng: () => 0.5,
   } as unknown as ClaimExtractionContext;
   try {
     await extractClaims(ctx, STATEMENT, 'safetyist', 'e3', s.refs, s.debaterClaims as Parameters<typeof extractClaims>[5]);
   } catch (e) { log.push(`THROW ${errorText(e)}`); }
-  return [...log, ...Object.entries(s.session).map(([k, v]) => `LEFT ${k} ${h.show(v)}`)];
-}
-
-/** What a line is about: its first two words. */
-const topic = (line: string): string => line.split(' ').slice(0, 2).join(' ');
-
-/** The parts of a line that changed, each as `@piece before[old => new]`, by the longest run of pieces both lines share. */
-function changedPart(was: string, now: string): string {
-  const cut = (line: string) => line.split(/(?<=[,{}[\]|])/);
-  const [a, b] = [cut(was), cut(now)];
-  const shared = Array.from({ length: a.length + 1 }, () => new Array<number>(b.length + 1).fill(0));
-  for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--) shared[i][j] = a[i] === b[j] ? shared[i + 1][j + 1] + 1 : Math.max(shared[i + 1][j], shared[i][j + 1]);
-  const parts: string[] = [];
-  for (let i = 0, j = 0; i < a.length || j < b.length;) {
-    if (i < a.length && j < b.length && a[i] === b[j]) { i++; j++; continue; }
-    const [oldFrom, newFrom] = [i, j];
-    while ((i < a.length || j < b.length) && !(i < a.length && j < b.length && a[i] === b[j])) {
-      if (j >= b.length || (i < a.length && shared[i + 1][j] >= shared[i][j + 1])) i++; else j++;
-    }
-    parts.push(`@${oldFrom} ${a[oldFrom - 1] ?? ''}[${a.slice(oldFrom, i).join('')} => ${b.slice(newFrom, j).join('')}]`);
-  }
-  return `~ ${topic(was)} ${parts.join(' … ')}`;
-}
-
-/** Lines only one side has, in order; a gone and a new line about the same thing show only the part that changed. A gone line is cut short: the base case shows it whole. */
-function difference(base: string[], lines: string[]): string {
-  const only = (a: string[], b: string[]) => { const rest = [...b]; return a.filter(line => { const i = rest.indexOf(line); if (i < 0) return true; rest.splice(i, 1); return false; }); };
-  const gone = only(base, lines);
-  const now = only(lines, base).map(line => {
-    const i = gone.findIndex(g => topic(g) === topic(line));
-    return i < 0 ? `+ ${line}` : changedPart(gone.splice(i, 1)[0], line);
-  });
-  const order = base.filter(l => lines.includes(l)).join('\n') === lines.filter(l => base.includes(l)).join('\n') ? [] : ['! the shared lines come in another order'];
-  return [...order, ...gone.map(l => `- ${l.slice(0, 70)}`), ...now].join('\n') || '(nothing changes)';
+  return [...log, ...Object.entries(s.session).map(([k, v]) => `LEFT ${k} ${show(v)}`)];
 }
 
 const noNodes = async () => ({ newNodes: [], newEdges: [], commitments: { asserted: [], conceded: [], challenged: [] }, accepted: [], rejected: [], rejectionReasons: {}, rejectedOverlapPcts: [], maxOverlapVsExisting: 0 });
@@ -279,26 +217,15 @@ const cases: Record<string, (s: Setup) => void> = {
 };
 
 describe('extractClaims characterization (t/3655)', () => {
-  const recorder = getGlobalRecorder();
-  beforeEach(() => {
-    vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(new Date('2026-06-01T12:00:00.000Z'));
-    const stand = new FlightRecorder({ capacity: 50 });
-    vi.spyOn(stand, 'record').mockImplementation(((e: Json) => { h.state.log.push(`RECORD ${h.show(e.error ? { ...e, error: { ...e.error, stack: typeof e.error.stack } } : e)}`); }) as never);
-    setGlobalRecorder(stand);
-    vi.spyOn(console, 'warn').mockImplementation((...args: unknown[]) => { h.state.log.push(`CONSOLE ${args.map(a => (typeof a === 'string' ? a : errorText(a))).join(' ')}`); });
-  });
-  afterEach(() => {
-    vi.useRealTimers();
-    vi.restoreAllMocks();
-    setGlobalRecorder(recorder as never);
-  });
+  let stop: () => void;
+  beforeEach(() => { stop = h.watchOutput(); });
+  afterEach(() => stop());
 
   it('a turn that does everything', async () => { expect((await run(() => {})).join('\n')).toMatchSnapshot(); });
 
   it.each(Object.keys(cases))('%s', async name => {
     const base = await run(() => {});
-    vi.setSystemTime(new Date('2026-06-01T12:00:00.000Z'));
+    h.restartClock();
     expect(difference(base, await run(cases[name]))).toMatchSnapshot();
   });
 });
