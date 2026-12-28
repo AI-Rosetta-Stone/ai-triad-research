@@ -162,7 +162,7 @@ describe('SettingsDialog', () => {
     await user.click(screen.getByRole('tab', { name: 'API Keys' }));
     const keyInput = screen.getByPlaceholderText('AIza...');
     await user.type(keyInput, 'AIzaSyTestKey');
-    await user.click(screen.getByText('Save'));
+    await user.click(screen.getByRole('button', { name: 'Save' }));
     expect(mockApi.addApiKey).toHaveBeenCalledWith('AIzaSyTestKey', 'gemini');
     expect(await screen.findByText(/key saved/i)).toBeInTheDocument();
   });

@@ -21,6 +21,10 @@ import { useSettingsDialog } from '../../hooks/useSettingsDialog';
 import { FreeTierSettingsNote } from '../shared/FreeTierDisclosure'; // t/4410 item D
 import { useDialog } from '../shared/useDialog'; // t/4901
 import './SettingsDialog.css';
+import { TavilyKeySection } from './TavilyKeySection';
+
+/** Every backend that holds a key: the AI backends that need one, and Tavily (t/3613). */
+const KEY_ROWS: { value: string; label: string }[] = [...AI_BACKENDS.filter(b => b.value !== 'ollama'), { value: 'tavily', label: 'Tavily' }];
 
 type SettingsTab = 'ai' | 'apiKeys' | 'appearance';
 
@@ -58,13 +62,12 @@ function ShowKeysSection({ onKeysChanged }: { onKeysChanged?: () => void }) {
   const [verifying, setVerifying] = useState<string | null>(null);
 
   const backendLabel: Record<string, string> = Object.fromEntries(
-    AI_BACKENDS.map(b => [b.value, b.label]),
+    KEY_ROWS.map(b => [b.value, b.label]),
   );
 
   const refreshKeys = useCallback(async () => {
     const result: Record<string, { index: number; masked: string }[]> = {};
-    for (const b of AI_BACKENDS) {
-      if (b.value === 'ollama') continue;
+    for (const b of KEY_ROWS) {
       try {
         result[b.value] = await api.getApiKeys(b.value);
       } catch { /* telemetry — silent by design */ }
@@ -170,6 +173,7 @@ function ShowKeysSection({ onKeysChanged }: { onKeysChanged?: () => void }) {
   }, []);
 
   const modelsForBackend = (backend: string) => {
+    if (backend === 'tavily') return 'web search for fact checks';
     const models = MODELS_BY_BACKEND[backend as keyof typeof MODELS_BY_BACKEND];
     if (!models || models.length === 0) return 'no models configured';
     return models.map(m => m.label).join(', ');
@@ -184,7 +188,7 @@ function ShowKeysSection({ onKeysChanged }: { onKeysChanged?: () => void }) {
       </button>
       {expanded && (
         <div className="settings-key-summary" ref={summaryRef}>
-          {AI_BACKENDS.filter(b => b.value !== 'ollama').map(b => {
+          {KEY_ROWS.map(b => {
             const keys = keysByBackend[b.value] ?? [];
             return (
               <div key={b.value} className="settings-key-backend-group">
@@ -198,7 +202,7 @@ function ShowKeysSection({ onKeysChanged }: { onKeysChanged?: () => void }) {
                   <span className="settings-key-summary-models" title={modelsForBackend(b.value)}>
                     {modelsForBackend(b.value)}
                   </span>
-                  {keys.length > 0 && (
+                  {keys.length > 0 && b.value !== 'tavily' && (
                     <button
                       className="btn btn-sm settings-dialog-verify-btn"
                       onClick={() => void handleVerifyKeys(b.value)}
@@ -1048,6 +1052,7 @@ export function SettingsDialog({ onClose }: SettingsDialogProps) {
               keyError={keyError}
               keySuccess={keySuccess}
             />
+            <TavilyKeySection refreshTrigger={keyRefreshTrigger} onSaved={() => setKeyRefreshTrigger(n => n + 1)} />
 
             <div className="settings-key-actions-row">
               <TestKeysButton hasKey={hasKey} />

@@ -341,6 +341,12 @@
   cursor: pointer;
 }
 
+.settings-dialog-tavily-hint {
+  margin: 0 0 6px;
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+}
+
 /* Refresh Models config-guard outcome (t/2041) */
 .settings-refresh-refused {
   margin-bottom: 8px;
