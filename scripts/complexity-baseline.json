@@ -554,10 +554,6 @@
     "max": 53,
     "countOver": 1
   },
-  "AITriad/Public/New-SyntheticCorpus.ps1": {
-    "max": 92,
-    "countOver": 1
-  },
   "AITriad/Public/Read-FlightRecorderDump.ps1": {
     "max": 76,
     "countOver": 2
