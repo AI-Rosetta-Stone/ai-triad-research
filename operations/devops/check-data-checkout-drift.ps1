@@ -4,9 +4,9 @@
 <#
 .SYNOPSIS
     Scheduled drift check for the fleet's shared DATA checkouts (t/4005): ai-triad-data and
-    ai-triad-sources. check-shared-drift.ps1 (r/11) covers only the CODE checkout; this is the
+    ai-triad-sources. check-shared-drift.ps1 covers only the CODE checkout; this is the
     data-side equivalent, surfaced by the t/4001 surviving vector (63 uncommitted ingested
-    sources sat ~3 weeks, found only by chance, p/210#70).
+    sources sat ~3 weeks, found only by chance, p/210#70). Run hourly by shared-folder-alerts.ps1 (t/3531).
 .DESCRIPTION
     DETECTION ONLY. Never commits, deletes, stashes, or syncs anything in either checkout.
 

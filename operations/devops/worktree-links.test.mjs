@@ -4,8 +4,10 @@
 // t/3544. Run: node --test operations/devops/worktree-links.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
-import { planLinks, removeLink } from './worktree-links.mjs';
+import { main, planLinks, removeLink } from './worktree-links.mjs';
 
 const root = path.resolve('wt');
 const link = (rel, target) => ({ path: path.join(root, rel), target });
@@ -34,4 +36,29 @@ test('removeLink: unlink only when the entry is not a directory; any other rmdir
   assert.deepEqual(calls, ['f']);
   assert.throws(() => removeLink('g', fsWith('ENOTEMPTY')), /ENOTEMPTY/);
   assert.deepEqual(calls, ['f']);
+});
+
+test('a folder whose .git is a folder or missing is refused and keeps its links; a linked worktree is cleared', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wtl-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(dir, 'pkg'));
+  const make = (name) => {
+    const wt = path.join(dir, name);
+    fs.mkdirSync(path.join(wt, 'node_modules'), { recursive: true });
+    fs.symlinkSync(path.join(dir, 'pkg'), path.join(wt, 'node_modules', 'a'), 'junction');
+    return wt;
+  };
+  const quiet = { out: () => {}, err: () => {} };
+  const shared = make('shared');
+  fs.mkdirSync(path.join(shared, '.git'));
+  const bare = make('bare');
+  for (const wt of [shared, bare]) {
+    assert.equal(main([wt], quiet), 1);
+    assert.ok(fs.lstatSync(path.join(wt, 'node_modules', 'a')).isSymbolicLink());
+  }
+  const linked = make('linked');
+  fs.writeFileSync(path.join(linked, '.git'), 'gitdir: elsewhere');
+  assert.equal(main([linked], quiet), 0);
+  assert.deepEqual(fs.readdirSync(path.join(linked, 'node_modules')), []);
+  assert.ok(fs.existsSync(path.join(dir, 'pkg')));
 });

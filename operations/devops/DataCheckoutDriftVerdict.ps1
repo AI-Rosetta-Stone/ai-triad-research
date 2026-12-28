@@ -3,12 +3,12 @@
 
 <#
 .SYNOPSIS
-    Pure predicate: should the hourly drift check alarm on a shared DATA checkout
+    Pure predicate: should the hourly drift check (check-data-checkout-drift.ps1, run by shared-folder-alerts.ps1) alarm on a shared DATA checkout
     (ai-triad-data / ai-triad-sources)? Detection only — never commits, deletes, or syncs
     anything. (t/4005, the surviving vector from t/4001: 63 uncommitted ingested sources
     sat for ~3 weeks, backed up nowhere, found only by chance.)
 .DESCRIPTION
-    check-shared-drift.ps1 (r/11) covers only the CODE checkout; nothing watched either data
+    check-shared-drift.ps1 covers only the CODE checkout; nothing watched either data
     checkout. This predicate is the data-side equivalent, scoped to what matters for data:
     uncommitted work going stale, and uncommitted work that a future sync would conflict with.
 
