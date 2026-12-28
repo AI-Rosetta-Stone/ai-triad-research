@@ -126,7 +126,7 @@ export function PastEditReview({ runId, runCreatedAt, runUpdatedAt, runs, onRun,
         </label>
         <label>Order
           <select value={order} onChange={e => setOrder(e.target.value as Order)}>
-            <option value="as_run">As run (newest changes first)</option>
+            <option value="as_run">As listed in the review</option>
             <option value="least_sure">Least sure first</option>
           </select>
         </label>
