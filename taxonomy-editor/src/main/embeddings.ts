@@ -918,7 +918,9 @@ async function generateWithTavily(
     maxResults: 5,
     includeAnswer: true,
     searchDepth: 'basic',
-  }, net.fetch as unknown as typeof fetch);
+  }, net.fetch as unknown as typeof fetch).catch((err: unknown) => {
+    throw tavilyFailure(err, tavilyKey);
+  });
 
   const { augmentedPrompt, searchQueries, citations: searchCitations } = buildSearchAugmentedPrompt(prompt, searchResult);
 
@@ -1013,11 +1015,32 @@ function buildGroundingResult(candidate: GroundedCandidate): { text: string; sea
   };
 }
 
+/** A failed Tavily search, with the provider's reason and no key material in it. */
+function tavilyFailure(err: unknown, tavilyKey: string): ActionableError {
+  const reason = (err instanceof Error ? err.message : String(err)).split(tavilyKey).join('***');
+  getGlobalRecorder()?.record({ type: 'system.error', component: 'embeddings', level: 'warn', message: `Tavily search failed: ${reason}` });
+  return new ActionableError({
+    goal: 'Search the web with Tavily',
+    problem: reason,
+    location: 'embeddings.generateWithTavily',
+    nextSteps: ['Check the Tavily key in Settings → API Keys.', 'Check your connection, then try again.'],
+  });
+}
+
+const tavilyApiKey = (): string | undefined => loadApiKey('tavily') || process.env.TAVILY_API_KEY || undefined;
+
+/** Each step down from Gemini's own search is logged, so an answer judged without it never passes unnoticed. */
+function warnSearchStepDown(what: string): void {
+  const message = `generateTextWithSearch: ${what}`;
+  getGlobalRecorder()?.record({ type: 'state.change', component: 'embeddings', level: 'warn', message });
+  console.warn(`[AI] WARN ${message}`);
+}
+
 /**
  * Generate text with web search grounding.
- * Gemini: uses built-in google_search tool.
- * Other backends: uses Tavily search + LLM if TAVILY_API_KEY is available.
- * Falls back to regular generateText when no search provider is available.
+ * Gemini: uses built-in google_search tool; when its search quota is spent, Tavily if there is a key, judged by the same model (t/3614).
+ * Other backends: uses Tavily search + LLM if there is a key, else plain generateText.
+ * A Gemini model with no Gemini key is refused: the caller retries with another model, which lands on the Tavily path.
  */
 export async function generateTextWithSearch(
   prompt: string,
@@ -1030,19 +1053,17 @@ export async function generateTextWithSearch(
 
   // Non-Gemini: use Tavily search + LLM if Tavily key is available
   if (backend !== 'gemini') {
-    const tavilyKey = loadApiKey('tavily') || process.env.TAVILY_API_KEY;
+    const tavilyKey = tavilyApiKey();
     if (tavilyKey) {
       return generateWithTavily(prompt, resolvedModel, tavilyKey, searchQuery);
     }
-    // t/3609: an answer with no search behind it must not pass unnoticed.
-    const message = `generateTextWithSearch: no web search (model ${resolvedModel} is not Gemini and there is no Tavily key); answering without one`;
-    getGlobalRecorder()?.record({ type: 'state.change', component: 'embeddings', level: 'warn', message });
-    console.warn(`[AI] WARN ${message}`);
+    warnSearchStepDown(`no web search (model ${resolvedModel} is not Gemini and there is no Tavily key); answering without one`);
     const { text } = await generateText(prompt, resolvedModel);
     return { text };
   }
 
   const apiKey = loadApiKey(backend);
+  if (!apiKey) warnSearchStepDown(`no Gemini API key for ${resolvedModel}; no search on this model`);
   if (!apiKey) throw new ActionableError({
     goal: 'Generate text with web search grounding via Gemini',
     problem: 'No Gemini API key configured.',
@@ -1080,6 +1101,12 @@ export async function generateTextWithSearch(
 
   if (!response.ok) {
     const body = await response.text();
+    // 429 = the search quota is spent (the hosted app takes the same step, degradeGroundedSearch).
+    if (response.status === 429) {
+      const tavilyKey = tavilyApiKey();
+      warnSearchStepDown(`Gemini search quota spent (429) for ${resolvedModel}; ${tavilyKey ? 'searching with Tavily' : 'there is no Tavily key, so no search'}`);
+      if (tavilyKey) return generateWithTavily(prompt, resolvedModel, tavilyKey, searchQuery);
+    }
     throw new ActionableError({
       goal: 'Generate text with web search grounding via Gemini',
       problem: `Gemini search grounding error ${response.status}: ${body.slice(0, 300)}`,
