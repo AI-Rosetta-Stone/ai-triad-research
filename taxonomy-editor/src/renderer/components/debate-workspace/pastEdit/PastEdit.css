@@ -44,6 +44,7 @@
 .past-edit-checks li { padding: 4px 8px; border-radius: 4px; margin-bottom: 2px; }
 .past-edit-back { background: var(--bg-secondary); }
 .past-edit-flag { background: var(--warning-bg); border: 1px solid var(--warning-border); }
+p.past-edit-flag { padding: 4px 8px; border-radius: 4px; margin: 8px 0 0; }
 .past-edit-flag b { color: var(--warning-text); }
 .past-edit-new { margin-top: 12px; }
 .past-edit-new label { display: flex; gap: 8px; align-items: center; min-height: 28px; font-weight: 600; }
