@@ -5,7 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { probe } from './ci-image-probe.mjs';
-import { dayStates, daysToRead, openTickets, parseWarning, readDay, reportLine, run, trailing } from './ci-image-fallback-report.mjs';
+import { dayStates, daysToRead, openTickets, parseWarning, readDay, reportLine, run, ticketText, trailing } from './ci-image-fallback-report.mjs';
 import { readImageLine, run as batching } from './pr-budget-report.mjs';
 
 const NOW = Date.parse('2026-12-30T12:00:00Z');
@@ -136,4 +136,11 @@ test('t/3667: a day is started only if it can finish: 80 s days give two of the 
     assert.equal(Object.keys(state.days).length, read, `${seconds} s days`);
     assert.equal(warned.some((m) => /out of time/.test(m)), read < 3);
   }
+});
+
+test('t/3212: the repeated-failure ticket for an image we would copy names t/3212, and no other image does', () => {
+  const stored = stateOf('fallback', 'fallback', 'fallback').days;
+  assert.match(ticketText('buildkit', Object.keys(stored), stored), /reopen t\/3212/);
+  const other = Object.fromEntries(Object.entries(stored).map(([d, v]) => [d, { ...v, images: { 'dockerfile-frontend': v.images.buildkit } }]));
+  assert.doesNotMatch(ticketText('dockerfile-frontend', Object.keys(other), other), /t\/3212/);
 });
