@@ -5,8 +5,8 @@
 
 import { describe, it, expect } from 'vitest';
 import { EXAMPLE_REVIEW_RUN, EXAMPLE_REVIEW_DECISIONS } from '@lib/debate/reflectionReview/fixtures/example';
-import type { ReviewedItem } from '@lib/debate/reflectionReview/types';
-import { acceptGate, acceptLabel, checkText, chipOf, hasThreeLineForm, shownIdeas, stepKind, wordDiff, type AcceptInputs, type IdeaState } from './pastEditModel';
+import { reviewTextHash, type ReviewedItem } from '@lib/debate/reflectionReview/types';
+import { acceptGate, acceptLabel, checkText, chipOf, hasThreeLineForm, newIdeasLeftOut, shownIdeas, stepKind, wordDiff, type AcceptInputs, type IdeaState } from './pastEditModel';
 
 const [fix, steady, failed] = EXAMPLE_REVIEW_RUN.items;
 const narrowed = (fix as ReviewedItem).steps[1];
@@ -81,5 +81,32 @@ describe('wordDiff', () => {
     expect(d.before.filter(p => p.changed).map(p => p.text.trim())).toEqual(['school']);
     expect(d.after.filter(p => p.changed).map(p => p.text.trim())).toEqual(['always']);
     expect(d.after.map(p => p.text).join('')).toBe('risky systems are always tested');
+  });
+});
+
+describe('newIdeasLeftOut (t/3643)', () => {
+  const idea = { label: 'n', description: 'd' };
+  const two = { ...open, item: { ...open.item, new_ideas: [{ ...idea, from_wording: null }, { ...idea, from_wording: null }] } as IdeaState['item'] };
+  const ticked = (...on: number[]) => Object.fromEntries(on.map(i => [i, { ticked: true, text: idea }]));
+  const left = (state: IdeaState, typed = {}, text = proposal) => newIdeasLeftOut(state, typed, text);
+
+  it('counts the unticked ones: none ticked, some, all', () => {
+    expect(left(two)).toBe(2);
+    expect(left(two, ticked(0))).toBe(1);
+    expect(left(two, ticked(0, 1))).toBe(0);
+  });
+
+  it('does not count one an earlier Accept added', () => {
+    const undone: IdeaState = { ...two, decision: { state: 'undone', at: '', edited_by_person: false, new_ideas: [{ id: 'saf-desires-999', index: 0, ...idea }] } };
+    expect(left(undone)).toBe(1);
+  });
+
+  it('says nothing when the text is left as it is', () => {
+    expect(left(two, {}, open.current!)).toBe(0);
+  });
+
+  it('does not fault the form of an idea left as it is', () => {
+    const flat = { label: 'Flat', description: 'one line' };
+    expect(gate({ state: { ...open, current: flat, item: { ...open.item, current_hash: reviewTextHash(flat.label, flat.description) } as IdeaState['item'] }, text: flat }).offReason).toBeNull();
   });
 });

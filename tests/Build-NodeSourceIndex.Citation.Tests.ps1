@@ -59,8 +59,8 @@ Describe 'Build-NodeSourceIndex citations (t/3182, D-147)' -Tag 'config','topic'
         $sum | Should -Be $script:Index.totals.entries
     }
 
-    It 'keeps citation links out of the built-in AI index until the reader is in production' {
-        $root = Join-Path $TestDrive 'ai-no-citations'
+    It 'writes citation links for the built-in AI topic too (t/3186)' {
+        $root = Join-Path $TestDrive 'ai-citations'
         $tax = Join-Path $root 'taxonomy'
         $sum = Join-Path $root 'summaries'
         New-Item -ItemType Directory -Path $tax, $sum -Force | Out-Null
@@ -71,7 +71,8 @@ Describe 'Build-NodeSourceIndex citations (t/3182, D-147)' -Tag 'config','topic'
         $env:AI_TRIAD_DATA_ROOT = $root
         InModuleScope AITriad { Initialize-DataConfig }
         $ix = Build-NodeSourceIndex -SummariesDir $sum -TaxonomyDir $tax -OutputPath (Join-Path $root 'source_index.json') -PassThru
-        @($ix.totals.byLinkSource.Keys) | Should -Not -Contain 'citation'
-        @($ix.index.'acc-beliefs-001').Count | Should -Be 0
+        $ix.totals.byLinkSource.citation | Should -Be 1
+        @($ix.index.'acc-beliefs-001').Count | Should -Be 1
+        $ix.index.'acc-beliefs-001'[0].link_source | Should -Be 'citation'
     }
 }

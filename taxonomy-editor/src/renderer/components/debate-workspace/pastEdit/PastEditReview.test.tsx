@@ -72,6 +72,20 @@ describe('PastEditReview', () => {
     expect(document.getElementById(accept.getAttribute('aria-describedby') ?? '')?.textContent).toContain('three lines');
   });
 
+  it('warns beside Accept while a new idea is unticked, and stops once ticked (t/3643)', () => {
+    show();
+    const warning = /This change moves details into 1 new idea that you haven't ticked/;
+    expect(screen.getByText(warning)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Accept' })).toHaveProperty('disabled', false);
+    fireEvent.click(screen.getByLabelText('Also add this as a new idea'));
+    expect(screen.queryByText(warning)).toBeNull();
+  });
+
+  it('offers the order as the review lists it (t/3643)', () => {
+    show();
+    expect(screen.getByRole('option', { name: 'As listed in the review' })).toBeTruthy();
+  });
+
   it('asks before a past wording replaces edited text', () => {
     show();
     fireEvent.click(screen.getByRole('button', { name: 'Edit text' }));
