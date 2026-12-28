@@ -622,7 +622,8 @@ describe('requestReflections', () => {
   it('a generation failure yields an Error reflection with no edits and a recorded error, and the run continues', async () => {
     seedDebate({ active_povers: ['accelerationist', 'safetyist'] });
     tax.safetyist = { nodes: [] };
-    mockApi.generateText.mockRejectedValueOnce(new Error('model down')).mockResolvedValue({ text: JSON.stringify({ reflection_summary: 'ok', edits: [] }) });
+    // Twice: the harness debate runs on Flash-Lite, so a failed call is tried again on the debate's own model (t/3634).
+    mockApi.generateText.mockRejectedValueOnce(new Error('model down')).mockRejectedValueOnce(new Error('model down')).mockResolvedValue({ text: JSON.stringify({ reflection_summary: 'ok', edits: [] }) });
     await useDebateStore.getState().requestReflections({ caller: 't' });
     const rs = useDebateStore.getState().reflections;
     expect(rs).toHaveLength(2);
