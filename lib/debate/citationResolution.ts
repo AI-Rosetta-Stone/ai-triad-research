@@ -475,15 +475,8 @@ export function scrubCitations(
     }
   }
 
-  // 4. Check legislation patterns
-  for (const match of draft.matchAll(LEGISLATION_PATTERN)) {
-    if (!fuzzyMatchBank(match[0], bankTitles)) {
-      removed.push(match[0]);
-      fabrications.push({ citation_text: match[0], pattern: 'legislation', action: 'hedged', replacement: 'proposed regulatory frameworks' });
-      // Keep but hedge
-      result = result.replace(match[0], 'proposed regulatory frameworks');
-    }
-  }
+  // Law names are never rewritten (t/3625): the pattern sees only a name's last word, so a rewrite cut the name in half and
+  // called a law in force 'proposed'. An unmatched one is a warning from validateCitationsAgainstBank.
 
   // Clean up artifacts from removals (double spaces, empty parens)
   result = result
@@ -559,6 +552,16 @@ export function validateCitationsAgainstBank(
       warnings.push({
         citation: match[0],
         reason: 'Executive Order not found in citation bank',
+      });
+    }
+  }
+
+  // Check law names (t/3625). Executive Orders are checked above by number.
+  for (const match of draftText.matchAll(LEGISLATION_PATTERN)) {
+    if (match[0] !== 'Executive Order' && !fuzzyMatchBank(match[0], bankTitles)) {
+      warnings.push({
+        citation: match[0],
+        reason: 'Law name not found in citation bank',
       });
     }
   }

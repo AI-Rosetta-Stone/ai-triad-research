@@ -198,6 +198,17 @@ describe('scrubCitations', () => {
     expect(cleanedDraft).toContain('relevant policy directives');
   });
 
+  it('leaves a law name as written, and reports it as a warning (t/3625)', () => {
+    const bank = makeSampleBank();
+    const draft = "The EU's Digital Services Act and the Colorado Fairness Act require audits.";
+    const { cleanedDraft, removed } = scrubCitations(draft, bank);
+    expect([cleanedDraft, removed]).toEqual([draft, []]);
+    expect(validateCitationsAgainstBank(draft, bank).map(w => [w.citation, w.reason])).toEqual([
+      ['Services Act', 'Law name not found in citation bank'],
+      ['Fairness Act', 'Law name not found in citation bank'],
+    ]);
+  });
+
   it('returns clean result for drafts without citations', () => {
     const bank = makeSampleBank();
     const draft = 'AI safety is important for responsible development.';

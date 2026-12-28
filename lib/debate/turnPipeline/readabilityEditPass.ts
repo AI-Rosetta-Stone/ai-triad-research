@@ -7,6 +7,8 @@ import type { StageGenerateFn } from './types.js';
 import { AUDIENCE_GRADE_TARGET, DEFAULT_AUDIENCE } from '../prompts/shared-helpers.js';
 import { readabilityEditPassPrompt } from '../prompts/editPass.js';
 import { measureReadability, findIntroducedTells } from '../../oped/readabilityMeasure.js';
+import { lostInEdit } from './editLosses.js';
+import type { DocTitleMap, DocMetaMap } from '../evidenceFromSummaries.js';
 import { getGlobalRecorder } from '../../flight-recorder/index.js';
 
 /** Debate-specific trigger thresholds (para cap looser than op-eds — turns are longer). */
@@ -54,6 +56,22 @@ function withoutEchoedNote(edited: string, violations: string, label: string): s
   return cleaned;
 }
 
+/** Whether an edit must be thrown away: it added a banned phrase, or dropped a figure, link or named source (t/3624). Says why in a WARN. */
+function refusesEdit(original: string, edited: string, docs: DocTitleMap | DocMetaMap | undefined, label: string, attempt: number): boolean {
+  const tells = findIntroducedTells(original, edited);
+  const lost = tells.length > 0 ? [] : lostInEdit(original, edited, docs);
+  if (tells.length === 0 && lost.length === 0) return false;
+  const message = tells.length > 0 ? `Edit introduced banned tells: ${tells.join(', ')} — reverting` : `Edit dropped ${lost.join(', ')} — keeping the draft`;
+  getGlobalRecorder()?.record({
+    type: 'turn.repair', component: 'readability-edit-pass', level: 'warn',
+    speaker: label,
+    message,
+    data: { attempt, ...(tells.length > 0 ? { tells } : { lost }) },
+  });
+  console.warn(`[readability-edit-pass] ${label}: ${message}`);
+  return true;
+}
+
 /**
  * Conditional, non-fatal readability edit pass for debate turns.
  * Runs after the draft is finalised; skips entirely when the draft is already on-target.
@@ -67,6 +85,8 @@ export async function runReadabilityEditPass(
   label: string,
   /** t/2342: the draft opens with a lead-in sentence; the edit is told to keep its form. */
   keepLeadIn?: boolean,
+  /** t/3624: the sources the debate was given, so an edit that drops a title the draft named is refused. */
+  docTitles?: DocTitleMap | DocMetaMap,
 ): Promise<{ statement: string; editing_meta: EditingMeta }> {
   const effectiveAudience: DebateAudience = audience ?? DEFAULT_AUDIENCE;
   const { target, ceiling } = AUDIENCE_GRADE_TARGET[effectiveAudience];
@@ -103,16 +123,7 @@ export async function runReadabilityEditPass(
       const editedText = withoutEchoedNote(parsed.statement ?? '', violations, label);
       if (!editedText || editedText.length < original.length * 0.5) break;
 
-      const introducedTells = findIntroducedTells(original, editedText);
-      if (introducedTells.length > 0) {
-        getGlobalRecorder()?.record({
-          type: 'turn.repair', component: 'readability-edit-pass', level: 'warn',
-          speaker: label,
-          message: `Edit introduced banned tells: ${introducedTells.join(', ')} — reverting`,
-          data: { attempt, tells: introducedTells },
-        });
-        break;
-      }
+      if (refusesEdit(original, editedText, docTitles, label, attempt)) break;
 
       const after = measureReadability(editedText);
       editNotes = parsed.edit_notes;

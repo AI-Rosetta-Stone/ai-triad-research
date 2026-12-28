@@ -56,6 +56,11 @@ const FIELD_EXEMPTIONS: Record<string, { engineRequired: boolean; rendererRequir
     rendererRequired: false,
     note: 'BUG t/3774: renderer omits stage_models?.draft — remove this exemption when fixed',
   },
+  docTitles: {
+    engineRequired: true,
+    rendererRequired: false,
+    note: 't/3624: the renderer omits it, so its opening edits are guarded for figures and links but not source titles',
+  },
   briefMaxRetries: {
     engineRequired: true,
     rendererRequired: false,
