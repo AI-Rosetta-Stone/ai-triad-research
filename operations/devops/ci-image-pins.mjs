@@ -9,9 +9,9 @@
 
 const DIGEST = /@sha256:[0-9a-f]{64}\b/;
 export const isDigestPinned = (ref) => DIGEST.test(String(ref));
-// t/2381 P2: the ci-image-sources action pulls the buildkit image BY DIGEST from .github/ci/image-sources.json and outputs the ref it pulled; a workflow that passes that output on is pinned.
+// t/2381 P2: the ci-image-sources action pulls the buildkit (and, t/3211, binfmt) image BY DIGEST from .github/ci/image-sources.json and outputs the ref it pulled; a workflow that passes that output on is pinned.
 // Only the step id `image_sources` that ci.yml gives the action: another step's output of the same name is NOT trusted.
-const ACTION_OUTPUT = /^\$\{\{\s*steps\.image_sources\.outputs\.buildkit-image\s*\}\}$/;
+const ACTION_OUTPUT = /^\$\{\{\s*steps\.image_sources\.outputs\.(?:buildkit|binfmt)-image\s*\}\}$/;
 export const isPinnedRef = (ref) => isDigestPinned(ref) || ACTION_OUTPUT.test(String(ref));
 
 const clean = (s) => String(s).trim().replace(/^["']+|["';,]+$/g, '').replace(/[;&|)]+$/, '');

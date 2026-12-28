@@ -22,6 +22,17 @@
           "status": "planned"
         }
       ]
+    },
+    {
+      "id": "binfmt",
+      "digest": "sha256:400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0",
+      "retag": "ci-pinned/binfmt:current",
+      "why": "the QEMU image docker/setup-qemu-action pulls (base-image.yml); its default is the floating docker.io/tonistiigi/binfmt:latest (t/3211). This digest is tag qemu-v10.2.3, read 2026-12-26 from Hub and the mirror",
+      "sources": [
+        { "registry": "mirror.gcr.io", "repository": "tonistiigi/binfmt" },
+        { "registry": "docker.io", "repository": "tonistiigi/binfmt" },
+        { "registry": "ghcr.io", "repository": "ai-rosetta-stone/ci-mirror/binfmt", "status": "planned" }
+      ]
     }
   ],
   "knownUnpinned": [
@@ -29,7 +40,7 @@
       "file": ".github/workflows/base-image.yml",
       "kind": "image-key",
       "text": "image: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ steps.date_tag.outputs.tag }}",
-      "reason": "our own ai-triad-base image on GHCR by the date tag the job just pushed, an input to a scan or attest step; GHCR, not Docker Hub; P3/P4 of t/2381 decide whether it needs a fallback"
+      "reason": "our own ai-triad-base image on GHCR by the date tag the job just pushed, an input to a scan or attest step; GHCR, not Docker Hub; one source, so not wired by decision (t/3211#7)"
     },
     {
       "file": ".github/workflows/ci.yml",
@@ -41,37 +52,37 @@
       "file": ".github/workflows/container.yml",
       "kind": "docker-pull",
       "text": "docker pull \"$IMAGE\"",
-      "reason": "our own taxonomy-editor image on GHCR by the digest the build job just output (a workflow variable, so not judged statically); GHCR, not Docker Hub; P3 of t/2381 wires or pins it"
+      "reason": "our own taxonomy-editor image on GHCR by the digest the build job just output (a workflow variable, so not judged statically); GHCR, not Docker Hub; one source, so not wired by decision (t/3211#7); reopen if a GHCR pull failure blocks a build or deploy"
     },
     {
       "file": ".github/workflows/deployed-image-scan.yml",
       "kind": "docker-pull",
       "text": "if ! docker pull \"$IMG\"; then",
-      "reason": "our own taxonomy-editor image on GHCR by the floating :latest tag (IMG is a workflow variable); GHCR, not Docker Hub; P3 of t/2381 wires or pins it"
+      "reason": "our own taxonomy-editor image on GHCR by the floating :latest tag (IMG is a workflow variable); GHCR, not Docker Hub; one source, so not wired by decision (t/3211#7); reopen if a GHCR pull failure blocks a build or deploy"
     },
     {
       "file": ".github/workflows/sbom.yml",
       "kind": "docker-pull",
       "text": "docker pull \"${REGISTRY}/${IMAGE_NAME}@${DIGEST}\"",
-      "reason": "our own taxonomy-editor image on GHCR from workflow variables (a digest read at run time, or the floating :latest); GHCR, not Docker Hub; P3 of t/2381 wires or pins it"
+      "reason": "our own taxonomy-editor image on GHCR from workflow variables (a digest read at run time, or the floating :latest); GHCR, not Docker Hub; one source, so not wired by decision (t/3211#7); reopen if a GHCR pull failure blocks a build or deploy"
     },
     {
       "file": ".github/workflows/sbom.yml",
       "kind": "docker-pull",
       "text": "docker pull \"${REGISTRY}/${IMAGE_NAME}:latest\"",
-      "reason": "our own taxonomy-editor image on GHCR from workflow variables (a digest read at run time, or the floating :latest); GHCR, not Docker Hub; P3 of t/2381 wires or pins it"
+      "reason": "our own taxonomy-editor image on GHCR from workflow variables (a digest read at run time, or the floating :latest); GHCR, not Docker Hub; one source, so not wired by decision (t/3211#7); reopen if a GHCR pull failure blocks a build or deploy"
     },
     {
       "file": ".github/workflows/sbom.yml",
       "kind": "image-key",
       "text": "image: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}@${{ steps.latest_image.outputs.digest }}",
-      "reason": "our own taxonomy-editor image on GHCR from workflow variables (a digest read at run time, or the floating :latest); GHCR, not Docker Hub; P3 of t/2381 wires or pins it"
+      "reason": "our own taxonomy-editor image on GHCR from workflow variables (a digest read at run time, or the floating :latest); GHCR, not Docker Hub; one source, so not wired by decision (t/3211#7); reopen if a GHCR pull failure blocks a build or deploy"
     },
     {
       "file": ".github/workflows/smoke-image.yml",
       "kind": "docker-pull",
       "text": "run: docker pull \"$IMAGE\"",
-      "reason": "the reference is the workflow input inputs.image, supplied by the caller, so it cannot be judged statically; P3 of t/2381 wires or pins it"
+      "reason": "the reference is the workflow input inputs.image, supplied by the caller, so it cannot be judged statically; one source, so not wired by decision (t/3211#7); reopen if a GHCR pull failure blocks a build or deploy"
     }
   ]
 }
