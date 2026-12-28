@@ -29,6 +29,8 @@ function stubGh(fixtures, { fail = null, mutate = null } = {}) {
     if (p.startsWith('pulls?state=open')) return JSON.stringify([[...byNumber.values()].map((a) => ({ number: a.pull.number, draft: a.pull.draft, head: a.pull.head }))]);
     if ((m = /^pulls\/(\d+)$/.exec(p))) return JSON.stringify(byNumber.get(Number(m[1])).pull);
     if ((m = /^actions\/runs\?head_sha=([0-9a-f]+)/.exec(p))) { for (const a of byNumber.values()) if (a.pull.head.sha === m[1]) return JSON.stringify({ workflow_runs: a.runs }); throw new Error('no runs fixture'); }
+    // t/3646: jobs of a run. A test sets `api.jobs` ({ <run id>: [job] }); default is none, so the run's conclusion stands.
+    if ((m = /^actions\/runs\/(\d+)\/jobs/.exec(p))) return JSON.stringify({ jobs: [...byNumber.values()].flatMap((a) => a.jobs?.[m[1]] ?? []) });
     if ((m = /^issues\/(\d+)\/comments/.exec(p))) return JSON.stringify(byNumber.get(Number(m[1])).comments);
     if ((m = /^pulls\/(\d+)\/reviews/.exec(p))) return JSON.stringify(byNumber.get(Number(m[1])).reviews);
     if ((m = /^git\/commits\/([0-9a-f]+)/.exec(p))) { for (const a of byNumber.values()) if (a.pull.head.sha === m[1]) return JSON.stringify(a.commit); throw new Error('no commit fixture'); }

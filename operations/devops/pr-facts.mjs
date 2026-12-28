@@ -174,6 +174,19 @@ export async function fetchPrFacts(repo, number, { gh = defaultGh, sleep = sleep
     }
     for (const [p, entry] of byPathAnyEvent) if (!byPath.has(p)) byPath.set(p, entry);
 
+    // t/3646: a run ends `cancelled` or `failure` when ANY of its jobs does, required or not (#8955: a hung advisory job, `ci-gate` green). So when a
+    // required context's run did not succeed, the job NAMED for the context decides. No such job, or a failed read: the run's conclusion stands.
+    for (const name of REQUIRED_CONTEXTS) {
+      const run = byPath.get(REQUIRED_CONTEXT_PATHS[name]);
+      if (!run || run.status !== 'completed' || run.conclusion === 'success') continue;
+      try {
+        const job = c.get(`actions/runs/${run.id}/jobs?per_page=100`).jobs.find((j) => j.name === name);
+        if (job?.conclusion === 'success') byPath.set(run.path, { ...run, conclusion: 'success', runConclusion: run.conclusion });
+      } catch (e) {
+        console.warn(`WARN: pr-facts: #${number}: could not read the jobs of run ${run.id}; '${name}' is judged by the run's conclusion (${run.conclusion}). ${whyOf(e)}`);
+      }
+    }
+
     const looksArmedButBlocked = (!!full.auto_merge || mergeQueue.isInMergeQueue) && full.mergeable_state === 'blocked'
       && REQUIRED_CONTEXTS.every((n) => {
         const run = byPath.get(REQUIRED_CONTEXT_PATHS[n]);
