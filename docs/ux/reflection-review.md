@@ -1,59 +1,111 @@
-# Reflection review screen (t/3554)
+# Reflection review screen (t/3554, t/3600)
 
 **Last updated:** 2026-12-27  **Author:** Design
 
-Design, 2026-12-27. Decision D-296 (a). Mock-up: `mocks/reflection-review/index.html` (all items made up; add `?theme=light|dark|harvard|bkc`, `&open` to expand everything). Content and rules: Comp-Linguist (t/3542#12, #15). The past-edit review (t/3556) reuses the labels and the before-and-after view.
+Decisions D-296 (a) and D-305 (d). Mock-up: `mocks/reflection-review/index.html` (all items made up; add `?theme=light|dark|harvard|bkc`). Splitting and applying rules: t/3600#2 (Tech Lead). The changes come from `splitIdeaEdit` and `applyIdeaChanges` (`lib/debate/ideaChanges.ts`, t/3601#2). The past-edit review (t/3556) is a separate screen.
 
-## One card, top to bottom
+## What D-305 changed
 
-1. **Outcome chip** (`Recommended`, `Your call`, `Not now`), **kind chip**, category and id.
-2. **Title**: the label; a changed label shows old struck through, arrow, new.
-3. **One sentence with the sum in words.** It names the strength, how often the item was used and challenged, and the result.
-4. **How this was worked out** (closed): the points, and "The numbers are advice."
-5. **Warning**, only when one applies.
-6. **Why**: the debater's reason, then each claim and how it fared.
-7. **What changes**: one row per entry, `+ Added` or `− Removed`, with the claim that justifies it or `no reason given`.
-8. **Full text, current and proposed** (closed): side by side, stacked under 640 px. The proposed side is editable.
-9. **Earlier wordings** (closed).
-10. Actions.
+A rewrite of an existing idea is no longer approved whole. The person picks each change; anything the rewrite drops stays unless ticked. So an edit to an existing idea has no `Recommended` / `Your call` / `Not now` outcome, no `Approve & apply`, and is never in bulk.
 
-## Words
+## Card for a rewrite of an existing idea, top to bottom
 
-| Thing | Words |
+1. Kind chip (`Revise`), category and id. A saved trial result also shows its kind and strength line, as built. It ticks nothing.
+2. **Title:** the current label, then the **facts line** (below).
+3. **Why:** the debater's reason and evidence, then the warnings that apply.
+4. **Pick the changes** (below).
+5. **Text that will be saved** (below).
+6. Existing blocks, unchanged: compliance, unsupported evidence, tag check, rephrase toggle, apply errors, enrichment status.
+7. Actions.
+
+The old Current / Proposed boxes, the "First line now / proposed" boxes and the removed / added list are replaced by parts 4 and 5.
+
+## Facts line
+
+One line in `--text-secondary`, small, under the title: `Used in 12 debates · challenged in 4 · last rewritten Dec 11, 2026`
+
+- Facts only: no advice, colour, icon or `held`.
+- A missing figure is left out with its separator; zero is a figure and shows. No figures, no line.
+- `1 debate`, not `1 debates`. When the first figure is missing, the next reads in full: `Challenged in 4 debates`.
+- It wraps; it is never cut.
+## Pick the changes
+
+Heading `Pick the changes`, then `Nothing changes unless you tick it.` and a count: `0 of 5 ticked`. One checkbox per change, all unticked. There is no "Tick all".
+
+| Change | Checkbox label | Also shown |
+|---|---|---|
+| Title | `Change the title` | Now and Proposed side by side, changed words marked, then `− Drops: <words>` when `dropped` is not empty |
+| First sentence | `Change the first sentence` | Now and Proposed side by side, changed words marked, then `− Drops: <words>` in the removal style |
+| Added entry | `+ Add “<entry>”` | |
+| Removed entry | `− Remove “<entry>”` | removal style |
+| Reworded entry | `~ Change “<old>” to “<new>”` | one checkbox for the pair |
+| Unsure match (`may_be_same_as`) | a `Remove` row and an `Add` row, next to each other | `These two may be the same point. Ticking only “Add” keeps both.` |
+| Whole list (`list_replaced`) | `Replace the Encompasses list` (or `Excludes`) | Now and Proposed side by side, `− Drops: <words>` when given, and `These entries can't be told apart safely, so the list changes as a whole.` |
+
+Order: title, first sentence, then an `Encompasses` group and an `Excludes` group. A group with no change is not shown.
+
+## Text that will be saved
+
+Always visible, below the changes: title, then the three lines. It starts as the current text and updates with each tick; ticked changes are marked in it. An entry nobody touched stays word for word and in place.
+
+- When a list has more than 5 entries, a quiet note: `Encompasses now has 7 entries.` Saving is still allowed.
+- `Edit text` turns the block into a title field and a text box. Once the person types, the checkboxes are off, with `You edited the text. Reset to pick changes again.` and a `Reset to ticked changes` button. Nothing typed is lost without that button.
+
+## Buttons
+
+| State | Primary button | Other | Note beside the button |
+|---|---|---|---|
+| Nothing ticked, not edited | `Apply changes`, off | `Dismiss` | `Tick a change, or edit the text.` |
+| N ticked | `Apply 1 change` / `Apply N changes` | `Dismiss` | |
+| Edited by hand, differs from current | `Apply edited text` | `Dismiss` | |
+| `pickable: false` | `Apply edited text`, off until edited | `Use proposed text`, `Dismiss` | `The current text isn't in the three-line form, so changes can't be picked one by one.` (or `The proposed text`, by `reason`) |
+
+After applying: `Applied 2 of 5 changes.` and `Left out:` with the unticked changes. A hand-edited save says `Applied your edited text.`
+
+In the three-line-form fallback, the current and proposed texts show side by side (stacked under 640 px) and the box to save starts as the current text. `Use proposed text` copies the proposed text into the box; it saves nothing by itself.
+
+## When Apply is blocked
+
+The button is off and the reason shows beside it (`aria-describedby`). This applies to ticked changes and to hand-edited text.
+
+| The result would | Reason |
 |---|---|
-| Kinds | `Make more specific`, `Make more general`, `Add a condition`, `Reword`, `New item`, `Retire` |
-| Strengths | `Could be slightly improved`, `Missed something`, `Partly wrong`, `Wrong` |
-| Record | `used in N debates`, `challenged N times`. Never `held`. |
-| Bulk button | `Approve recommended (N)` (replaces `Approve All`) |
+| have no `Encompasses` entry | `This would leave Encompasses empty. Keep at least one entry.` |
+| have no `Excludes` entry | `This would leave Excludes empty. Keep at least one entry.` |
+| lose the three-line form in another way | `The text needs its three lines: the idea, Encompasses, Excludes.` |
 
-## The cases
+Each test applies only when the current text passes it: an idea that was never in the three-line form can still be edited by hand.
 
-| Case | Chip | Primary button | Other buttons | In bulk |
-|---|---|---|---|---|
-| Recommended edit | Recommended | `Approve & apply` | `Add as a new item instead`, `Dismiss` | yes |
-| Your call | Your call | none | `Approve & apply`, `Add as a new item instead`, `Dismiss` | no |
-| Not now | Not now, quieter card, details closed | none | `Apply anyway`, `Delete the note` | no |
-| Replaces most of the item | Your call, even when the points allow it | `Add as a new item instead` | `Replace the item anyway`, `Dismiss` | no |
-| An edit the app turned into a new item | Your call, kind `New item` | `Add new item` | `Change the original instead`, `Dismiss` | no |
-| A new item the debater proposed | as today, kind `New item` | `Add new item` | `Dismiss` | yes |
-| Scope cannot be checked | Your call | none | as Your call; full text opens by itself | no |
-| Old debate, no kind or strength | no chips | none | as Your call | no |
+## When the idea has changed
 
-**Near-copy.** A new item that is very close to an existing one, whoever proposed it, carries the warning "Very close to an existing item:" with a link to that item. It has no primary button and is not in bulk.
+Changes are always worked out against the idea as it is now.
 
-Turned-into-new edits stay out of bulk because too many new ideas is the main risk being watched; revisit after the trial (t/3555, Tech Lead, t/3554#4).
+- Changed since the debate: `This idea changed after the debate. The changes below compare the new text with the idea as it is now.`
+- A tick no longer fits at save: `Not saved. “<entry>” is no longer in the idea. Check your ticks.` The list is worked out again; ticks that still fit stay.
 
-`Retire` uses the Recommended or Your call layout; its change rows are replaced by "The whole item is retired." A reflection with no change shows the debater's summary only, as today.
+## Header and bulk
 
-The other existing blocks (compliance, unsupported evidence, tag check, rephrase toggle, apply errors, enrichment status) keep their present behaviour, between **What changes** and the actions.
+- `Approve recommended (N)` becomes **`Add new items (N)`**. It adds only new items the debater proposed; never a change to an existing idea, never a retirement, never a near-copy. It is hidden when N is 0.
+- Line under the header, when any rewrite is pending: `Changes to existing ideas are picked one by one on their cards.`
+- `Dismiss all` is unchanged.
+
+## Other cards
+
+| Card | Primary | Other | In bulk |
+|---|---|---|---|
+| New item the debater proposed | as built | `Dismiss` | yes |
+| New item with a near-copy (`Very close to an existing item:` and a link) | none | as built, `Dismiss` | no |
+| Retirement (`The whole item is retired.`) | `Approve & apply` | `Dismiss` | no |
+
+A reflection with no change shows the debater's summary only.
+
+## Warnings
+
+- Most entries would go: `⚠ The new text drops most of what this idea covers. It stays unless you tick the removal.`
 
 ## Accessibility
 
-- Added and removed are said in words and a sign, not by colour alone.
-- Chips are text. Warnings use `role="note"`.
-- Buttons are 44 px high under 640 px.
-- Text contrast measured on the mock: at least 4.5:1 in light, dark and harvard; bkc after one fix.
-
-## Scope that cannot be checked
-
-An item with no "Encompasses" list has no size points, so such an edit is never Recommended (Tech Lead, t/3554#4; Comp-Linguist may object).
+- Each group is a `fieldset` with a `legend`. The checkbox label carries the verb, so nothing is said by colour or sign alone.
+- The ticked count is `role="status"`. The saved-text block is not announced on each tick.
+- Rows are at least 44 px high under 640 px; the label is part of the hit area.
+- Removal style: `--error-bg` behind `--text-primary`; added: `--success-bg`. Text contrast at least 4.5:1 in all 4 themes.
