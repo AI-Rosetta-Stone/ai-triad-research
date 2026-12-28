@@ -190,12 +190,12 @@ describe('scrubCitations', () => {
     expect(cleanedDraft).toContain('https://example.com/aisi-2025');
   });
 
-  it('replaces fabricated Executive Orders with hedged text', () => {
+  it('leaves an unmatched Executive Order as written, and reports its number (t/3628)', () => {
     const bank = makeSampleBank();
     const draft = 'Under Executive Order 99999, all AI must be licensed.';
     const { cleanedDraft, removed } = scrubCitations(draft, bank);
-    expect(removed).toContain('Executive Order 99999');
-    expect(cleanedDraft).toContain('relevant policy directives');
+    expect([cleanedDraft, removed]).toEqual([draft, []]);
+    expect(validateCitationsAgainstBank(draft, bank).map(w => w.citation)).toEqual(['Executive Order 99999']);
   });
 
   it('leaves a law name as written, and reports it as a warning (t/3625)', () => {
@@ -204,8 +204,8 @@ describe('scrubCitations', () => {
     const { cleanedDraft, removed } = scrubCitations(draft, bank);
     expect([cleanedDraft, removed]).toEqual([draft, []]);
     expect(validateCitationsAgainstBank(draft, bank).map(w => [w.citation, w.reason])).toEqual([
-      ['Services Act', 'Law name not found in citation bank'],
-      ['Fairness Act', 'Law name not found in citation bank'],
+      ['Digital Services Act', 'Law name not found in citation bank'],
+      ['Colorado Fairness Act', 'Law name not found in citation bank'],
     ]);
   });
 

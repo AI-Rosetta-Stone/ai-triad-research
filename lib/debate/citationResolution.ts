@@ -431,6 +431,12 @@ const QUOTED_TITLE_PATTERN = /"([^"]{10,120})"/g;
 const LEGISLATION_PATTERN = /\b[A-Z][a-z]+ (?:Act|Bill|Order|Directive|Regulation)\b/g;
 const EXEC_ORDER_PATTERN = /\bExecutive Order \d+\b/gi;
 
+/** The capitalised words leading up to a matched law name, so a warning names 'Digital Services Act', not 'Services Act' (t/3628). */
+function wholeLawName(text: string, match: RegExpExecArray): string {
+  const lead = /(?:\b[A-Z][A-Za-z-]*[ \t]+)*$/.exec(text.slice(0, match.index))![0];
+  return (lead + match[0]).replace(/^(?:The|This|That|A|An|Under|In) (?=\S+ )/, '');
+}
+
 /**
  * Scrub fabricated citations from a draft statement.
  * Extracts citation-like patterns and fuzzy-matches against the bank.
@@ -466,17 +472,8 @@ export function scrubCitations(
     }
   }
 
-  // 3. Check Executive Orders — must fuzzy-match bank
-  for (const match of draft.matchAll(EXEC_ORDER_PATTERN)) {
-    if (!fuzzyMatchBank(match[0], bankTitles)) {
-      removed.push(match[0]);
-      fabrications.push({ citation_text: match[0], pattern: 'legislation', action: 'hedged', replacement: 'relevant policy directives' });
-      result = result.replace(match[0], 'relevant policy directives');
-    }
-  }
-
-  // Law names are never rewritten (t/3625): the pattern sees only a name's last word, so a rewrite cut the name in half and
-  // called a law in force 'proposed'. An unmatched one is a warning from validateCitationsAgainstBank.
+  // Law names and Executive Orders are never rewritten (t/3625, t/3628): a stock phrase cut names in half, lost the
+  // number and gave a real law a false status. An unmatched one is a warning from validateCitationsAgainstBank.
 
   // Clean up artifacts from removals (double spaces, empty parens)
   result = result
@@ -560,7 +557,7 @@ export function validateCitationsAgainstBank(
   for (const match of draftText.matchAll(LEGISLATION_PATTERN)) {
     if (match[0] !== 'Executive Order' && !fuzzyMatchBank(match[0], bankTitles)) {
       warnings.push({
-        citation: match[0],
+        citation: wholeLawName(draftText, match),
         reason: 'Law name not found in citation bank',
       });
     }
