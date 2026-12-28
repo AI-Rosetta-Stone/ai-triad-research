@@ -10,7 +10,7 @@ import { execFile } from 'child_process';
 import { resolveDataPath } from './fileIO.js';
 import { runPackGit, type GitRun } from '../../../lib/topic/packGit.js';
 import { findUpdateBlockers, blockedMessage, shortList, folderChanges, rebaseInProgress, type DataGit } from './dataUpdatePrecheck.js';
-import { planVectors, setAsideVectors, putBackVectors, writeVectors, localCopyPath, type Embed, type VectorPlan } from './dataUpdateVectors.js';
+import { planVectors, setAsideVectors, putBackVectors, writeVectors, localCopyPath, BACKUP_NAME, type Embed, type VectorPlan } from './dataUpdateVectors.js';
 import { isChosenFolder } from './topicList.js';
 import fs from 'fs';
 import path from 'path';
@@ -183,7 +183,13 @@ function computedFile(dataRoot: string): string | null {
 
 /** `git rebase --autostash` exits 0 when the update works but putting the changes back conflicts. */
 async function autostashConflict(dataRoot: string, stderr: string): Promise<string | null> {
-  const unmerged = (await runGit(['diff', '--name-only', '--diff-filter=U'], dataRoot)).split('\n').filter(Boolean);
+  let unmerged: string[] = [];
+  try {
+    unmerged = (await runGit(['diff', '--name-only', '--diff-filter=U'], dataRoot)).split('\n').filter(Boolean);
+  } catch (err) {
+    // The update is already in: failing to list the files must not report it as failed. git's own message below still counts.
+    getGlobalRecorder()?.record({ type: 'system.error', component: 'data-update-checker', level: 'warn', message: 'data update applied, but conflicting files could not be listed', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
+  }
   if (unmerged.length === 0 && !/Applying autostash resulted in conflicts/i.test(stderr)) return null;
   console.warn(`[DataUpdateChecker] WARN autostash restore conflicted after pull: ${unmerged.length} unmerged file(s); local edits kept in stash@{0} (t/682)`);
   const files = unmerged.length > 0 ? ` Conflicted: ${unmerged.join(', ')}.` : '';
@@ -227,7 +233,13 @@ async function finishVectors(dataRoot: string, git: DataGit, upstream: string, p
     getGlobalRecorder()?.record({ type: 'system.error', component: 'data-update-checker', level: 'warn', message: 'data update applied, but the vectors could not be written', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
     console.warn(`[DataUpdateChecker] WARN update applied, vectors not written: ${String(err)}`);
     const staleNodeIds = plan.ideas.map((i) => i.id);
-    const copy = await localCopyPath(git, dataRoot);
+    let copy: string;
+    try {
+      copy = await localCopyPath(git, dataRoot);
+    } catch (pathErr) {
+      getGlobalRecorder()?.record({ type: 'system.error', component: 'data-update-checker', level: 'warn', message: 'data update: git could not say where the local copy is; naming the usual place', error: { name: (pathErr as Error).name ?? 'Error', message: String(pathErr), stack: (pathErr as Error).stack } });
+      copy = path.join(dataRoot, '.git', BACKUP_NAME);
+    }
     const which = staleNodeIds.length > 0 ? ` for these ideas: ${shortList(staleNodeIds)}` : '';
     return { staleNodeIds, warning: `The update was applied, but search may be out of date${which}. A copy of the search file from before the update is at ${copy}.` };
   }
