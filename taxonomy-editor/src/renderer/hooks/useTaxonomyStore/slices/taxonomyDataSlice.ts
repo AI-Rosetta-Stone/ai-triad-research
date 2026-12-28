@@ -298,7 +298,7 @@ export interface TaxonomyDataSlice {
   dismissOrphanedTagNotice: () => void;
   dismissPolicyRecountNotice: () => void;
 
-  updatePovNode: (pov: Pov, nodeId: string, updates: Partial<PovNode>, editSource?: { source: TextEditSource; debateId?: string; reason?: string }) => void;
+  updatePovNode: (pov: Pov, nodeId: string, updates: Partial<PovNode>, editSource?: NodeEditSource) => void;
   createPovNode: (pov: Pov, category: Category) => string;
   deletePovNode: (pov: Pov, nodeId: string) => void;
   movePovNodeCategory: (pov: Pov, nodeId: string, newCategory: Category) => string | null;
@@ -1314,7 +1314,7 @@ export const createTaxonomyDataSlice: StateCreator<TaxonomyStore, [], [], Taxono
   showCruxDetail: (id) => set({ cruxDetailId: id }),
 });
 
-type NodeEditSource = { source: TextEditSource; debateId?: string; reason?: string };
+type NodeEditSource = { source: TextEditSource; debateId?: string; reason?: string; leftOut?: string[] }; // leftOut: t/3604
 
 function applyLabelHistory(patched: PovNode, n: PovNode, updates: Partial<PovNode>, date: string, source: TextEditSource, editSource?: NodeEditSource): void {
   if ('label' in updates && updates.label !== n.label) {
@@ -1325,7 +1325,7 @@ function applyLabelHistory(patched: PovNode, n: PovNode, updates: Partial<PovNod
 
 function applyDescriptionHistory(patched: PovNode, n: PovNode, updates: Partial<PovNode>, date: string, source: TextEditSource, editSource?: NodeEditSource): void {
   if ('description' in updates && updates.description !== n.description) {
-    const entry: TextHistoryEntry = { date, previous: n.description, value: updates.description!, source, ...(editSource?.debateId ? { debate_id: editSource.debateId } : {}), ...(editSource?.reason ? { reason: editSource.reason } : {}) };
+    const entry: TextHistoryEntry = { date, previous: n.description, value: updates.description!, source, ...(editSource?.debateId ? { debate_id: editSource.debateId } : {}), ...(editSource?.reason ? { reason: editSource.reason } : {}), ...(editSource?.leftOut?.length ? { left_out: editSource.leftOut } : {}) };
     patched.description_history = [...(n.description_history ?? []), entry];
     patched.plain_description = null; patched.plain_description_provenance = null; noteDescriptionChanged(n.id, n.plain_description_provenance); // t/1898, t/3561
   }

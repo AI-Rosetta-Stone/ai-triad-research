@@ -127,7 +127,7 @@ export interface DebateReflectionSlice {
   /** `allowCrossTag` (t/4214 R-3) applies an edit the tag gate flagged (foreign, conflict, unchecked or a stale
    *  check) — again only on an explicit, confirmed human override, which is recorded. While TAG_GATE_ENFORCED is
    *  off, a flagged edit applies and `note` carries the would-block reason. */
-  applyReflectionEdit: (pover: string, editIndex: number, overrides?: { label?: string; description?: string }, options?: { regeneratePhrases?: boolean; allowUnsupportedEvidence?: boolean; allowCrossTag?: boolean }) => Promise<{ ok: boolean; error?: string; enrichNodeId?: string; note?: string; refusedBy?: ApplyRefusal }>;
+  applyReflectionEdit: (pover: string, editIndex: number, overrides?: { label?: string; description?: string }, options?: { regeneratePhrases?: boolean; allowUnsupportedEvidence?: boolean; allowCrossTag?: boolean; leftOut?: string[] }) => Promise<{ ok: boolean; error?: string; enrichNodeId?: string; note?: string; refusedBy?: ApplyRefusal }>;
   retryReflectionEditAfterFix: (pover: string, editIndex: number) => Promise<{ ok: boolean; error?: string }>;
   dismissReflectionEdit: (pover: string, editIndex: number) => void;
   /** Apply a `propose_new` proposal (t/1773): create the new POV node AND persist its
@@ -493,10 +493,10 @@ function deprecatedDescription(edit: ReflectionEdit, finalDescription: string): 
  */
 function applyReflectionEditToExistingNode(
   povKey: Pov, edit: ReflectionEdit, finalLabel: string, finalDescription: string,
-  taxStore: TaxStore, get: ReflectionGet,
+  taxStore: TaxStore, get: ReflectionGet, leftOut?: string[],
 ): string | null {
   if (!edit.node_id) return null;
-  const reflectionSource = { source: 'debate_reflection' as const, debateId: get().activeDebateId ?? undefined, reason: edit.rationale || undefined };
+  const reflectionSource = { source: 'debate_reflection' as const, debateId: get().activeDebateId ?? undefined, reason: edit.rationale || undefined, leftOut }; // t/3604
   const label = finalLabel || edit.current_label || '';
   if (edit.edit_type === 'deprecate') {
     taxStore.updatePovNode(povKey, edit.node_id, { label, description: deprecatedDescription(edit, finalDescription) }, reflectionSource);
@@ -1177,7 +1177,7 @@ async function finishAppliedEdit(
  */
 async function applyEditToNode(
   povKey: Pov, edit: ReflectionEdit,
-  opts: { finalLabel: string; finalDescription: string; startTime: number; pover: string; editIndex: number },
+  opts: { finalLabel: string; finalDescription: string; startTime: number; pover: string; editIndex: number; leftOut?: string[] },
   taxStore: TaxStore, get: ReflectionGet,
 ): Promise<{ ok: true; createdNodeId: string | null } | { ok: false; error: string }> {
   if (edit.edit_type === 'add') {
@@ -1185,7 +1185,7 @@ async function applyEditToNode(
     return addResult.ok ? { ok: true, createdNodeId: addResult.nodeId } : { ok: false, error: addResult.error };
   }
   if (!edit.node_id) return { ok: true, createdNodeId: null };
-  return { ok: true, createdNodeId: applyReflectionEditToExistingNode(povKey, edit, opts.finalLabel, opts.finalDescription, taxStore, get) };
+  return { ok: true, createdNodeId: applyReflectionEditToExistingNode(povKey, edit, opts.finalLabel, opts.finalDescription, taxStore, get, opts.leftOut) };
 }
 
 /** Record the start of a proposal apply. */
@@ -1274,7 +1274,7 @@ export const createDebateReflectionSlice: StateCreator<DebateStore, [], [], Deba
     await saveDebate('requestReflections');
   },
 
-  applyReflectionEdit: applyOnce('edit', (pover, i) => { const e = get().reflections.find(r => r.pover === pover)?.edits[i]; return !!e && e.status !== 'pending'; }, async (pover: string, editIndex: number, overrides?: { label?: string; description?: string }, options?: { regeneratePhrases?: boolean; allowUnsupportedEvidence?: boolean; allowCrossTag?: boolean }) => {
+  applyReflectionEdit: applyOnce('edit', (pover, i) => { const e = get().reflections.find(r => r.pover === pover)?.edits[i]; return !!e && e.status !== 'pending'; }, async (pover: string, editIndex: number, overrides?: { label?: string; description?: string }, options?: { regeneratePhrases?: boolean; allowUnsupportedEvidence?: boolean; allowCrossTag?: boolean; leftOut?: string[] }) => {
     const startTime = performance.now();
     const reflection = get().reflections.find(r => r.pover === pover);
     const edit = reflection?.edits[editIndex];
@@ -1287,7 +1287,7 @@ export const createDebateReflectionSlice: StateCreator<DebateStore, [], [], Deba
     const taxStore = useTaxonomyStore.getState();
     const povKey = pover as Pov;
 
-    const change = await applyEditToNode(povKey, edit, { finalLabel, finalDescription, startTime, pover, editIndex }, taxStore, get);
+    const change = await applyEditToNode(povKey, edit, { finalLabel, finalDescription, startTime, pover, editIndex, leftOut: options?.leftOut }, taxStore, get);
     if (!change.ok) return { ok: false, error: change.error };
 
     await taxStore.save();
