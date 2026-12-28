@@ -242,6 +242,7 @@ const cases: Record<string, (s: Setup) => void> = {
   'turn: the last speaker was picked': s => { noMove(s); s.script.selection.responder = 'accelerationist'; },
   'turn: the last speaker was picked, someone has not spoken': s => { noMove(s); s.input.round = 2; s.script.selection.responder = 'accelerationist'; s.input.transcript = [said('safetyist'), said('accelerationist')]; },
   'turn: the last speaker is the only debater': s => { noMove(s); s.input.activePovers = ['accelerationist']; s.script.selection.responder = 'accelerationist'; },
+  'turn: the last words were an opening, then the moderator, the user and the system': s => { noMove(s); s.input.round = 2; s.script.selection.responder = 'skeptic'; s.input.transcript = [said('safetyist'), said('accelerationist'), { ...said('skeptic'), type: 'opening' }, said('moderator'), said('user'), said('system'), { ...said('safetyist'), type: 'note' }]; },
   'turn: nobody has spoken': s => { noMove(s); s.input.round = 1; s.input.transcript = []; s.script.selection.responder = 'Nobody'; },
   'turn: one debater is far behind': s => { noMove(s); s.input.round = 3; s.input.transcript = [said('safetyist'), said('accelerationist'), said('safetyist'), said('accelerationist')]; },
   'turn: one debater is far behind, before round three': s => { noMove(s); s.input.round = 2; s.input.transcript = [said('safetyist'), said('accelerationist'), said('safetyist'), said('accelerationist')]; },

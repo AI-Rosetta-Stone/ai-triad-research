@@ -128,6 +128,8 @@ const cases: Record<string, (s: Setup) => void> = {
   'retry: more than three hints, some dropped': s => { s.verdicts[0].repairHints = ['One is weak', CITE_HINT, 'Two is weak', 'Three is weak', 'Four is weak']; },
   'retry: the retry fails': s => { s.pipeline[1] = new RangeError('b'.repeat(120)); },
   'retry: the retry fails without an Error': s => { let n = 0; s.script.runPipeline = () => { if (n++ === 1) throw 'plain text'; return s.pipeline.shift(); }; },
+  'retry: the retry comes back without diagnostics': s => { delete s.pipeline[1].stage_diagnostics; },
+  'retry: the retry comes back with nothing': s => { s.pipeline[1] = undefined; },
   'retry: a micro-fixed draft with a draft hint is redone': microFixed([DRAFT_HINT]),
   'retry: a micro-fixed draft with only a judge hint is kept': microFixed(['The judge failed to parse', 'The process_reward is odd']),
   'retry: a micro-fix that failed': s => { s.verdicts[0].repairHints = ['The judge failed to parse']; stage(s.pipeline[0], 'micro-fix').work_product = { success: false }; },

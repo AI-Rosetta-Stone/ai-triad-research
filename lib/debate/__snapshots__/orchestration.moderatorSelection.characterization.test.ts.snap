@@ -1829,3 +1829,35 @@ exports[`runModeratorSelection characterization (t/3656) > turn: the last speake
 ~ RESULT modState @2 "fresh":true,["round":5, => "round":2,]
 ~ RESULT diagnostics @3 "selectionResponse":"{[\\"responder\\":\\"Safetyist\\", => \\"responder\\":\\"accelerationist\\",] … @8 \\"drift_detected\\":1,[\\"intervene\\":true, => \\"intervene\\":false,] … @30 "recentScheme":"ARGUMENT_FROM_METAPHOR",["metaphorReframeOffered":"garden"} => "metaphorReframeOffered":null}]"
 `;
+
+exports[`runModeratorSelection characterization (t/3656) > turn: the last words were an opening, then the moderator, the user and the system 1`] = `
+"! the shared lines come in another order
+- CALL selectReframingMetaphor ["river"] | 5 | "(camps ai-policy)"
+- CALL validateRecommendation {"responder":"safetyist","addressing":"ske
+- CALL recordEnginePin {"responder":"safetyist","addressing":"skeptic","
+- CALL formatRecentTranscript "(transcript)" | "(camps ai-policy)" | 4 |
+- CALL moderatorInterventionPrompt "PIN" | "family" | "Skeptic" | "the r
+- AI "INTERVENE PROMPT" | "quick-model" | {"temperature":0.7,"timeoutMs"
+- CALL aborted 
+- CALL buildIntervention {"proceed":true,"validated_move":"PIN","validat
+- CALL buildInterventionBriefInjection {"family":"family","move":"PIN","
+- ENTRY {"type":"intervention","speaker":"moderator","content":"Please a
+- PROGRESS "debate" | "(undefined)" | "Moderator: PIN → Skeptic"
+~ CALL computeDebateHealthScore @12  {["accelerationist":2, => "accelerationist":1,] … @16  |[ 2 | =>  0 |]
+~ CALL updateSliBreaches @7 "fresh":true,["round":5, => "round":2,]
+~ CALL formatUnansweredClaimsHint @6  |[ 5 =>  2]
+~ CALL computeTriggerEvaluationContext @2 "fresh":true,["round":5, => "round":2,] … @17  {["accelerationist":2, => "accelerationist":1,]
+~ CALL shouldFirePolicyChallenge @3 "phase":"argumentation",["argumentationRoundCount":1, => "argumentationRoundCount":0,] … @27 "fresh":true,["round":5, => "round":2,]
+~ CALL detectCruxFocusTrigger @5  |[ 5 | =>  2 |] … @8 "fresh":true,["round":5, => "round":2,]
+~ CALL moderatorSelectionPrompt @24  "ARGUMENT_FROM_METAPHOR" |[ {"source":"garden"} | =>  null |]
+~ AI "SELECT @6  |[ "Round 5: Moderator selection" =>  "Round 2: Moderator selection"]
+~ CALL applyEngineFloor @1 CALL applyEngineFloor {["responder":"safetyist", => "responder":"skeptic",] … @6 "drift_detected":true,["intervene":true, => "intervene":false,] … @18  {["round":5, => "round":2,] … @22 "dialecticalStyle":"(undefined)",["responder":"safetyist", => "responder":"skeptic",] … @45 "fresh":true,["round":5, => "round":2,]
+~ CALL checkModeratorDormancy @2 "fresh":true,["round":5, => "round":2,]
+~ RESULT responder @0 [RESULT responder "skeptic" => RESULT responder "accelerationist"]
+~ RESULT selectionResult @1 RESULT selectionResult {["responder":"safetyist", => "responder":"skeptic",] … @6 "drift_detected":true,["intervene":true, => "intervene":false,]
+~ RESULT intervention @0 [RESULT intervention {"family":"family","move":"PIN","force":"force","burden":"burden","target_debater":"skeptic","trigger_reason":"the reason","source_evidence":{"signal":"signal","claim":"claim","round":2},"prerequisite_applied":"prerequisite","original_claim_text":"The original claim","text":"Please answer."} => RESULT intervention "(undefined)"]
+~ RESULT engineValidation @0 [RESULT engineValidation {"proceed":true,"validated_move":"PIN","validated_family":"family","validated_target":"skeptic"} => RESULT engineValidation "(undefined)"]
+~ RESULT interventionBriefInjection @0 [RESULT interventionBriefInjection "BRIEF" => RESULT interventionBriefInjection ""]
+~ RESULT modState @2 "fresh":true,["round":5, => "round":2,]
+~ RESULT diagnostics @3 "selectionResponse":"{[\\"responder\\":\\"Safetyist\\", => \\"responder\\":\\"skeptic\\",] … @8 \\"drift_detected\\":1,[\\"intervene\\":true, => \\"intervene\\":false,] … @30 "recentScheme":"ARGUMENT_FROM_METAPHOR",["metaphorReframeOffered":"garden"} => "metaphorReframeOffered":null}]"
+`;

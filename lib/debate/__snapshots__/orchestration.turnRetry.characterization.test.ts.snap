@@ -465,6 +465,40 @@ exports[`executeTurnWithRetry characterization (t/3656) > retry: only hints nobo
 ~ RESULT pipelineResult @1 RESULT pipelineResult {["brief":"brief 1","plan":"plan 1","draft":"draft 1","evidenceBlock":"evidence 1","total_time_ms":101, => "brief":"brief 0","plan":"plan 0","draft":"draft 0","evidenceBlock":"evidence 0","total_time_ms":100,] … @20 {["stage":"micro-fix","attempt":0},{"stage":"brief","attempt":1},{"stage":"plan","attempt":1},{"stage":"evidence","attempt":1},{ => ] … @37 "stage":"draft",["attempt":1,"raw_response":"raw draft 1"} => "attempt":0,"raw_response":"raw draft 0"}] … @42 "stage":"micro-fix",["attempt":1} => "attempt":0}] … @46 "stage":"cite",["attempt":1} => "attempt":0}]"
 `;
 
+exports[`executeTurnWithRetry characterization (t/3656) > retry: the retry comes back with nothing 1`] = `
+"! the shared lines come in another order
+- CALL aborted 
+- CALL assembleResult {"brief":"brief 1","plan":"plan 1","draft":"draft 
+- CALL validateTurn {"statement":"statement of draft 1","taxonomyRefs":[
+- CONSOLE-LOG [orchestration] Hint effectiveness: 1 fixed, 0 ignored, 0 
+- RECORD {"type":"turn.orchestration.retry_decision","component":"orches
+- RESULT attempt-1 {"attempt":1,"model":"a-model","prompt_delta":"","raw
++ RECORD {"type":"system.error","component":"orchestration","level":"warn","message":"Pipeline retry 1 failed","error":{"name":"TypeError","message":"TypeError: Cannot read properties of undefined (reading 'stage_diagnostics')","stack":"string"}}
++ CONSOLE [orchestration] Pipeline retry 1 failed: Cannot read properties of undefined (reading 'stage_diagnostics')
+~ RESULT statement @0 [RESULT statement "statement of draft 1" => RESULT statement "statement of draft 0"]
+~ RESULT taxonomyRefs @2 {["node_id":"draft 1"} => "node_id":"draft 0"}]
+~ RESULT meta @1 RESULT meta {["from":"draft 1"} => "from":"draft 0"}]
+~ RESULT validation @1 RESULT validation {["outcome":"pass","process_reward":0.8, => "outcome":"retry","process_reward":0.4,] … @4 "repairHints":[[] => "The second paragraph is cut off"]]
+~ RESULT pipelineResult @0 [RESULT pipelineResult {"brief":"brief 1","plan":"plan 1","draft":"draft 1","evidenceBlock":"evidence 1","total_time_ms":101,"stage_diagnostics":[{"stage":"brief","attempt":0},{"stage":"plan","attempt":0},{"stage":"evidence","attempt":0},{"stage":"micro-fix","attempt":0},{"stage":"brief","attempt":1},{"stage":"plan","attempt":1},{"stage":"evidence","attempt":1},{"stage":"draft","attempt":1,"raw_response":"raw draft 1"},{"stage":"micro-fix","attempt":1},{"stage":"cite","attempt":1}]} => RESULT pipelineResult "(undefined)"]"
+`;
+
+exports[`executeTurnWithRetry characterization (t/3656) > retry: the retry comes back without diagnostics 1`] = `
+"! the shared lines come in another order
+- CALL aborted 
+- CALL assembleResult {"brief":"brief 1","plan":"plan 1","draft":"draft 
+- CALL validateTurn {"statement":"statement of draft 1","taxonomyRefs":[
+- CONSOLE-LOG [orchestration] Hint effectiveness: 1 fixed, 0 ignored, 0 
+- RECORD {"type":"turn.orchestration.retry_decision","component":"orches
+- RESULT attempt-1 {"attempt":1,"model":"a-model","prompt_delta":"","raw
++ RECORD {"type":"system.error","component":"orchestration","level":"warn","message":"Pipeline retry 1 failed","error":{"name":"TypeError","message":"TypeError: pipelineResult.stage_diagnostics is not iterable","stack":"string"}}
++ CONSOLE [orchestration] Pipeline retry 1 failed: pipelineResult.stage_diagnostics is not iterable
+~ RESULT statement @0 [RESULT statement "statement of draft 1" => RESULT statement "statement of draft 0"]
+~ RESULT taxonomyRefs @2 {["node_id":"draft 1"} => "node_id":"draft 0"}]
+~ RESULT meta @1 RESULT meta {["from":"draft 1"} => "from":"draft 0"}]
+~ RESULT validation @1 RESULT validation {["outcome":"pass","process_reward":0.8, => "outcome":"retry","process_reward":0.4,] … @4 "repairHints":[[] => "The second paragraph is cut off"]]
+~ RESULT pipelineResult @5 "evidenceBlock":"evidence 1",["total_time_ms":101,"stage_diagnostics":[{"stage":"brief","attempt":0},{"stage":"plan","attempt":0},{"stage":"evidence","attempt":0},{"stage":"micro-fix","attempt":0},{"stage":"brief","attempt":1},{"stage":"plan","attempt":1},{"stage":"evidence","attempt":1},{"stage":"draft","attempt":1,"raw_response":"raw draft 1"},{"stage":"micro-fix","attempt":1},{"stage":"cite","attempt":1}]} => "total_time_ms":101}]"
+`;
+
 exports[`executeTurnWithRetry characterization (t/3656) > retry: the retry fails 1`] = `
 "! the shared lines come in another order
 - CALL aborted 
