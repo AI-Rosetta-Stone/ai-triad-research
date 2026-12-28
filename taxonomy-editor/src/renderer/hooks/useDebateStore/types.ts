@@ -106,6 +106,8 @@ export interface ReflectionResult {
   model?: string;
   /** The model that should have written this reflection but could not run, so `model` wrote it (t/3634). */
   unavailable_model?: string;
+  /** The answer ran out of room, so edits may be missing (t/3659). The two counts below are then absent. */
+  cut_off?: boolean;
   /** How many edits the model suggested, new items included (t/3634). Absent when the reply held no readable
    *  `edits` list, so that "suggested none" is only ever said when the model did. */
   suggested_count?: number;
