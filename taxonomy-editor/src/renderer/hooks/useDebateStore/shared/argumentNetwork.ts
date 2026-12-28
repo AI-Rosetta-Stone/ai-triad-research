@@ -881,9 +881,10 @@ export function performFactCheckVerdict(
 async function searchInlineFactCheckEvidence(
   pNode: NewAnNode, debate: DebateSession, get: () => any, set: (partial: any) => void,
   fcModel: ReturnType<typeof getConfiguredModel>,
-): Promise<{ webContext: string; webQueries: string[]; webCitations: GroundingCitation[]; webGrounding?: SearchGrounding }> {
+): Promise<{ webContext: string; webQueries: string[]; webCitations: GroundingCitation[]; webGrounding?: SearchGrounding; keyRefused: boolean }> {
   let webContext = '', webQueries: string[] = [], webCitations: GroundingCitation[] = [];
   let webGrounding: SearchGrounding | undefined;
+  let keyRefused = false; // t/3612: the search service turned the key down (rejected, or out of quota)
   // Pass 1: web search for evidence (same as manual path)
   try {
     const searchResult = await debateGenerateTextWithSearch('fact check (web search)', factCheckSearchPrompt(pNode.text, storeTopic().domainPhrase), fcModel, pNode.text);
@@ -897,8 +898,9 @@ async function searchInlineFactCheckEvidence(
     console.warn(`[Verify] Web search failed for ${pNode.id}, proceeding without:`, searchErr);
     pushWarning(get, set, 'Web verification unavailable for some claims');
     webContext = '(Web search unavailable)';
+    keyRefused = /search grounding error (401|403|429)|quota/i.test(String(searchErr));
   }
-  return { webContext, webQueries, webCitations, webGrounding };
+  return { webContext, webQueries, webCitations, webGrounding, keyRefused };
 }
 
 function buildInlineFactCheckPrompt(pNode: NewAnNode, webContext: string, get: () => any): string {
@@ -919,15 +921,16 @@ async function verifyInlineFactCheckNode(pNode: NewAnNode, get: () => any, set: 
     const models = factCheckModelCandidates(selected);
     if (!(err instanceof ActionableError) || err.location !== 'factCheckModel.runFactCheckWithKeyFallback') throw err;
     getGlobalRecorder()?.record({ type: 'system.error', debate_id: debate.id, component: 'debate-store', level: 'warn', message: `Inline fact check: no key for ${models.join(' or ')}`, error: { name: err.name, message: err.message, stack: err.stack } });
-    return recordUnsearched(pNode, '', selected, debate.id, get, set);
+    return recordUnsearched(pNode, '', selected, debate.id, get, set, true);
   }
 }
 
 async function verifyInlineWith(fcModel: string, pNode: NewAnNode, get: () => any, set: (partial: any) => void, entryId: string, debate: DebateSession): Promise<boolean> {
-  const { webContext, webQueries, webCitations, webGrounding } = await searchInlineFactCheckEvidence(pNode, debate, get, set, fcModel);
+  const fellBack = fcModel !== factCheckModelCandidates(getConfiguredModel())[0]; // the fact check's own model had no key
+  const { webContext, webQueries, webCitations, webGrounding, keyRefused } = await searchInlineFactCheckEvidence(pNode, debate, get, set, fcModel);
   if (!get().activeDebate) return false; // t/3420: left during the search; no verdict call
   if (webCitations.length === 0 && webQueries.length === 0) { // t/3418: a failed search too
-    return recordUnsearched(pNode, webContext === '(Web search unavailable)' ? '' : webContext, fcModel, debate.id, get, set);
+    return recordUnsearched(pNode, webContext === '(Web search unavailable)' ? '' : webContext, fcModel, debate.id, get, set, fellBack || keyRefused);
   }
   // Pass 2: structured verdict analysis with all evidence
   const { text: vText } = await debateGenerateText('fact check (verdict)', buildInlineFactCheckPrompt(pNode, webContext, get), fcModel);
