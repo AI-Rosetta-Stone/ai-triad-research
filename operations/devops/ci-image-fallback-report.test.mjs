@@ -126,3 +126,14 @@ test('change 5: a run counts dockerfile-frontend although image-sources.json lac
   assert.equal(state.days['2026-12-29'].images['dockerfile-frontend'].state, 'clean');
   assert.match(line, /WARN: unknown image name\(s\): newimage/);
 });
+
+test('t/3667: a day is started only if it can finish: 80 s days give two of the three, 100 s days one', async () => {
+  const api = async (p) => (p.includes('/workflows/') ? { total_count: 0, workflow_runs: [] } : { total_count: 0, jobs: [] });
+  for (const [seconds, read] of [[80, 2], [100, 1], [20, 3]]) {
+    let t = 0;
+    const warned = [];
+    const { state } = await run({ ...O, send: false }, { images: ['buildkit'], api, now: NOW, clock: () => t, warn: (m) => warned.push(m), load: () => ({}), save: () => {}, budget: async () => { t += seconds * 1000; return { ok: true }; } });
+    assert.equal(Object.keys(state.days).length, read, `${seconds} s days`);
+    assert.equal(warned.some((m) => /out of time/.test(m)), read < 3);
+  }
+});
