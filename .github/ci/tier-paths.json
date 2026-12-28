@@ -27,7 +27,6 @@
     "deploy/azure/*.ps1",
     "deploy/azure/*.sh",
     "deploy/azure/Dockerfile*",
-    "deploy/azure/runner/*",
     "deploy/azure/.env.template",
     "deploy/azure/docker-compose*.yml"
   ],

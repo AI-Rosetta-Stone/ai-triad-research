@@ -87,22 +87,6 @@ updates:
     rebase-strategy: disabled  # t/313
     open-pull-requests-limit: 1
 
-  - package-ecosystem: npm
-    # t/753 (TL ruling): every Dependabot PR opens held. 'labels' replaces Dependabot's defaults,
-    # so the two it applied before are listed too. Remove the hold only after reading the commits.
-    labels: ['dependencies', 'javascript', 'no-auto-enqueue']
-    directory: /deploy/azure/runner/function
-    schedule:
-      interval: weekly
-      day: monday
-      time: '05:35'  # t/317
-      timezone: Etc/UTC
-    groups:
-      minor-and-patch:
-        update-types: [minor, patch]
-    rebase-strategy: disabled  # t/313
-    open-pull-requests-limit: 1
-
   # ── github-actions — monthly (actions rarely change; weekly was noise) ──
   - package-ecosystem: github-actions
     # t/753 (TL ruling): every Dependabot PR opens held. 'labels' replaces Dependabot's defaults,

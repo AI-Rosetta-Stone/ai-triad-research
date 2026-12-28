@@ -776,7 +776,7 @@ jobs:
         uses: azure/arm-deploy@a1361c2c2cd398621955b16ca32e01c65ea340f5  # v2
         id: deploy
         with:
-          # Bicep emits compile warnings (e.g. BCP422/BCP318 from runner.bicep)
+          # Bicep emits compile and linter warnings
           # to stderr. arm-deploy defaults failOnStdErr:true, which would fail
           # this step on those warnings even though the ARM deployment succeeds —
           # masking real failures and skipping the blue-green / DEPLOY_SHA steps

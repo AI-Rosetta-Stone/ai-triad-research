@@ -416,18 +416,6 @@ param freeTierGeminiKeyStaging string = ''
 @description('Paid Gemini API key for fallback when user has no key and free tier is exhausted. Omit to disable paid fallback.')
 param geminiPaidKey string = ''
 
-// ── Ephemeral self-hosted runner (ACI + Azure Function) ──
-@description('Enable ephemeral GitHub Actions runner infrastructure (Azure Function + ACI)')
-param ephemeralRunnerEnabled bool = false
-
-@secure()
-@description('GitHub PAT with repo + admin:org scope for runner registration tokens')
-param githubRunnerPat string = ''
-
-@secure()
-@description('HMAC secret for verifying GitHub runner webhook signatures')
-param githubRunnerWebhookSecret string = ''
-
 // Prod's own resources, as a single source of truth (t/4203 SO C1, p/682#44 / e/307#2):
 // stagingLoadTestSize below reads these instead of a hardcoded literal, so the load test
 // always measures whatever prod's CURRENT size actually is, not a stale snapshot of it — the
@@ -2542,20 +2530,6 @@ module monitoring 'infra-monitoring.bicep' = if (budgetAlertConfigured) {
   }
 }
 
-// ── Ephemeral Runner Module ──
-module ephemeralRunner 'runner/runner.bicep' = {
-  name: 'ephemeral-runner'
-  params: {
-    location: location
-    uniqueSuffix: uniqueSuffix
-    enabled: ephemeralRunnerEnabled
-    githubRunnerPat: githubRunnerPat
-    githubRunnerWebhookSecret: githubRunnerWebhookSecret
-    logAnalyticsWorkspaceId: logAnalytics.id
-    keyVaultName: keyVault.name
-  }
-}
-
 // ── Outputs ──
 
 output appUrl string = 'https://${containerApp.properties.configuration.ingress.fqdn}'
@@ -2567,4 +2541,3 @@ output stagingUrl string = 'https://${containerAppStaging.properties.configurati
 output appInsightsName string = appInsights.name
 output storageAccountName string = storageAccount.name
 output storageAccountBlobUrl string = storageAccount.properties.primaryEndpoints.blob
-output runnerWebhookUrl string = ephemeralRunner.outputs.webhookUrl
