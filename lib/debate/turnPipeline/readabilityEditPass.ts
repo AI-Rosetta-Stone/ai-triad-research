@@ -37,6 +37,24 @@ function buildDebateViolationsText(
 }
 
 /**
+ * The edit model sometimes copies the note it was given into the text it returns, and the added words lower the measured grade, so the
+ * copy passes as an improvement (t/3608). Take the note out before the text is measured or kept.
+ */
+function withoutEchoedNote(edited: string, violations: string, label: string): string {
+  const note = ['MEASURED PROBLEMS:', ...violations.split('\n')];
+  const cleaned = note.reduce((text, line) => text.split(line).join(''), edited).trim();
+  if (cleaned !== edited.trim()) {
+    getGlobalRecorder()?.record({
+      type: 'turn.repair', component: 'readability-edit-pass', level: 'warn',
+      speaker: label,
+      message: 'Edit copied its instructions into the statement — removed them',
+    });
+    console.warn(`[readability-edit-pass] ${label}: removed the edit instructions copied into the statement`);
+  }
+  return cleaned;
+}
+
+/**
  * Conditional, non-fatal readability edit pass for debate turns.
  * Runs after the draft is finalised; skips entirely when the draft is already on-target.
  * Any error → degrades to the original draft with a WARN log.
@@ -82,7 +100,7 @@ export async function runReadabilityEditPass(
         break;
       }
 
-      const editedText = parsed.statement?.trim();
+      const editedText = withoutEchoedNote(parsed.statement ?? '', violations, label);
       if (!editedText || editedText.length < original.length * 0.5) break;
 
       const introducedTells = findIntroducedTells(original, editedText);
