@@ -128,6 +128,7 @@ Rules:
 - **Backup and archive work is never pushed to the repo (TL p/7#223; t/532).** The repo is public, and unreviewed code is not published. Write it to a local git bundle under `C:\tmp\c\worktree-archive\` and record the bundle path and head SHA on the ticket. Do not open a PR for it. Examples: `backup/t183-readonly-cache` (#5184) and `archive/t268-4953` (#5116) were opened as PRs and should have been local bundles.
 - **Never skip the pre-push hook** (`AITRIAD_PREPUSH=skip` or equivalent) without the TL's go.
 - **Holds:** the `consult-hold` label (T2 only) is the only hold. Draft state, hold comments and condition checklists are optional.
+  - On a T2 PR it is added automatically and a Tech Lead approval at the head lifts it. Removing it by hand before that only brings it back (t/2632).
   - It clears with the Second Opinion's clearing comment, which checks each of its own conditions against the head;
   - or with the "SO did not review" note plus the human approval.
   - Adding `consult-hold` or `joint-gv` removes a PR from the queue, and the queue guards refuse any batch containing one.
