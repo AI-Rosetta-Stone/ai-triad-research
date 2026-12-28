@@ -7,11 +7,6 @@ import { useEffect, useState } from 'react';
 import { api } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 
-const record = (message: string, err: unknown) => getGlobalRecorder()?.record({
-  type: 'system.error', component: 'settings-dialog', level: 'warn', message,
-  error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
-});
-
 export function TavilyKeySection({ refreshTrigger, onSaved }: { refreshTrigger: number; onSaved: () => void }) {
   const [keyInput, setKeyInput] = useState('');
   const [saving, setSaving] = useState(false);
@@ -19,7 +14,7 @@ export function TavilyKeySection({ refreshTrigger, onSaved }: { refreshTrigger: 
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    void api.hasApiKey('tavily').then(setIsSet).catch((err) => record('hasApiKey check failed for tavily', err));
+    void api.hasApiKey('tavily').then(setIsSet).catch((err) => { getGlobalRecorder()?.record({ type: 'system.error', component: 'settings-dialog', level: 'warn', message: 'hasApiKey check failed for tavily', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } }); });
   }, [refreshTrigger]);
 
   const save = async () => {
@@ -31,7 +26,7 @@ export function TavilyKeySection({ refreshTrigger, onSaved }: { refreshTrigger: 
       setIsSet(true);
       onSaved();
     } catch (err) {
-      record('failed to save the Tavily key', err);
+      getGlobalRecorder()?.record({ type: 'system.error', component: 'settings-dialog', level: 'warn', message: 'failed to save the Tavily key', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
       setError(String(err));
     } finally {
       setSaving(false);
