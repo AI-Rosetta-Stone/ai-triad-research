@@ -23,7 +23,7 @@ async function check(search: { searchQueries?: string[]; citations?: { uri: stri
   const node = claim();
   const transcript: { content: string; metadata?: Record<string, unknown> }[] = [];
   const generateText = vi.fn(async () => VERDICT);
-  const generateTextWithSearch = vi.fn(async () => { if (search instanceof Error) throw search; return { text: FOUND, ...search }; });
+  const generateTextWithSearch = vi.fn(async (_prompt: string, model: string) => { if (search instanceof Error) throw search; if (model === 'spent') throw new Error('quota'); return { text: FOUND, ...search }; });
   const ctx = {
     adapter: { generateText, generateTextWithSearch, factCheckModel },
     config: { model: 'm' }, camps: {}, session: { id: 'd1', transcript }, warn: () => {},
@@ -64,6 +64,13 @@ describe('verifyPreciseClaims: search, then verdict (t/3397)', () => {
     expect(generateTextWithSearch).toHaveBeenCalledWith(expect.any(String), 'searcher', expect.any(String));
     expect(generateText).toHaveBeenCalledWith(expect.any(String), 'searcher');
     expect(node.verification_status).toBe('disputed');
+  });
+
+  it('tries the debate\'s model when the fact-check model\'s search fails (t/3621)', async () => {
+    const { node, entry, generateText, generateTextWithSearch } = await check(SOURCES, () => 'spent');
+    expect(generateTextWithSearch.mock.calls.map(c => c[1])).toEqual(['spent', 'm']);
+    expect(generateText).toHaveBeenCalledWith(expect.any(String), 'm');
+    expect([node.verification_status, entry.metadata?.web_search_used]).toEqual(['disputed', true]);
   });
 
   it('a failed search leaves the claim pending and its strength unchanged', async () => {

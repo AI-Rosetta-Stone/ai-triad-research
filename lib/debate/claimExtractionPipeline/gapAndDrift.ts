@@ -612,6 +612,59 @@ function recordedAsUnsearched(
   return true;
 }
 
+/** One search and verdict on `model`. Nothing is recorded unless both calls return. */
+async function checkOnModel(ctx: ClaimExtractionContext, adapter: ExtendedAIAdapter, node: ArgumentNetworkNode, model: string): Promise<void> {
+  const result = await adapter.generateTextWithSearch!(factCheckSearchPrompt(node.text, ctx.config.domainPhrase), model, node.text); // t/3511: Tavily searches the claim
+  if (recordedAsUnsearched(ctx, node, result, model)) return;
+  const reply = await adapter.generateText(factCheckVerdictPrompt(node.text, result.text), model);
+  const parsed = parseJsonRobust(reply) as { verdict?: string; evidence?: string; confidence?: number };
+
+  if (parsed.verdict) {
+    // Read-time alias shim: the prompt asks for legacy 'verified'; normalize to 'supported'.
+    const verdict = normalizeVerdict(parsed.verdict);
+    node.verification_status = verdict;
+    node.verification_evidence = parsed.evidence;
+    node.base_strength = factCheckToBaseStrength(verdict, parsed.confidence as unknown as string | undefined);
+    node.scoring_method = 'fact_check';
+
+    ctx.session.transcript.push({
+      id: generateId(),
+      timestamp: nowISO(),
+      type: 'fact-check',
+      speaker: 'system',
+      content: `Claim ${node.id} — ${verdict}: ${parsed.evidence ?? ''}`.trim(),
+      taxonomy_refs: [],
+      metadata: {
+        source: 'auto',
+        claim_id: node.id,
+        claim_text: node.text,
+        verdict,
+        evidence: parsed.evidence,
+        confidence: parsed.confidence,
+        web_search_used: true,
+        web_search_queries: result.searchQueries,
+        web_search_query_count: result.searchQueries?.length ?? 0,
+        web_search_evidence: parsed.evidence,
+        web_search_citations: result.citations,
+      },
+    });
+  }
+}
+
+/** The check on the adapter's fact-check model (t/3610), then once on the debate's model if that model's call fails (t/3621). */
+async function checkWithSearch(ctx: ClaimExtractionContext, adapter: ExtendedAIAdapter, node: ArgumentNetworkNode): Promise<void> {
+  const debateModel = ctx.config.model;
+  const model = adapter.factCheckModel?.(debateModel) ?? debateModel;
+  try {
+    await checkOnModel(ctx, adapter, node, model);
+  } catch (err) {
+    if (model === debateModel) throw err;
+    getGlobalRecorder()?.record({ type: 'ai.fallback', component: 'debate-engine', level: 'warn', debate_id: ctx.session?.id, message: `Fact check on ${model} failed; trying the debate's model ${debateModel}. claim=${node.id}`, error: { name: (err as Error).name ?? 'Error', message: String(err) } });
+    ctx.warn(`Fact check on ${model} for ${node.id}`, err, `Trying the debate's model ${debateModel}`);
+    await checkOnModel(ctx, adapter, node, debateModel);
+  }
+}
+
 /**
  * After claim extraction, auto-fact-check precise Belief claims via web search.
  * Cap at 2 per turn. Updates node verification_status and inserts system warning if disputed.
@@ -650,42 +703,7 @@ export async function verifyPreciseClaims(
       }
 
       // ── Fallback: search, then a verdict on what was found (t/3397)
-      const model = adapter.factCheckModel?.(ctx.config.model) ?? ctx.config.model; // t/3610
-      const result = await adapter.generateTextWithSearch(factCheckSearchPrompt(node.text, ctx.config.domainPhrase), model, node.text); // t/3511: Tavily searches the claim
-      if (recordedAsUnsearched(ctx, node, result, model)) continue;
-      const reply = await adapter.generateText(factCheckVerdictPrompt(node.text, result.text), model);
-      const parsed = parseJsonRobust(reply) as { verdict?: string; evidence?: string; confidence?: number };
-
-      if (parsed.verdict) {
-        // Read-time alias shim: the prompt asks for legacy 'verified'; normalize to 'supported'.
-        const verdict = normalizeVerdict(parsed.verdict);
-        node.verification_status = verdict;
-        node.verification_evidence = parsed.evidence;
-        node.base_strength = factCheckToBaseStrength(verdict, parsed.confidence as unknown as string | undefined);
-        node.scoring_method = 'fact_check';
-
-        ctx.session.transcript.push({
-          id: generateId(),
-          timestamp: nowISO(),
-          type: 'fact-check',
-          speaker: 'system',
-          content: `Claim ${node.id} — ${verdict}: ${parsed.evidence ?? ''}`.trim(),
-          taxonomy_refs: [],
-          metadata: {
-            source: 'auto',
-            claim_id: node.id,
-            claim_text: node.text,
-            verdict,
-            evidence: parsed.evidence,
-            confidence: parsed.confidence,
-            web_search_used: true,
-            web_search_queries: result.searchQueries,
-            web_search_query_count: result.searchQueries?.length ?? 0,
-            web_search_evidence: parsed.evidence,
-            web_search_citations: result.citations,
-          },
-        });
-      }
+      await checkWithSearch(ctx, adapter, node);
     } catch (err) {
       getGlobalRecorder()?.record({ type: 'ai.error', component: 'debate-engine', level: 'warn', debate_id: ctx.session?.id, message: `Inline verification failed for ${node.id}`, error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
       ctx.warn(`Inline verification for ${node.id}`, err, 'Non-critical — claim unverified');
