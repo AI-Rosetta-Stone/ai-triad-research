@@ -104,13 +104,15 @@ test('run: a stored fallback survives a re-read that cannot see it; a low budget
 
 test('change 6: when the image count fails or is killed, the batching report still goes out and says the count is missing', async () => {
   const sent = [];
+  const warned = [];
   const deps = {
-    now: NOW, log: () => {}, warn: () => {}, writeOut: () => {}, fetch: () => ({ prs: [], calls: 0 }), readStall: async () => ({ stalled: { ok: false }, owed: { ok: false } }),
+    now: NOW, log: () => {}, warn: (m) => warned.push(m), writeOut: () => {}, fetch: () => ({ prs: [], calls: 0 }), readStall: async () => ({ stalled: { ok: false }, owed: { ok: false } }),
     appRun: async (app, command, input) => { sent.push(input.body); },
     readImages: () => readImageLine({ repo: 'o/r', daemon: 'http://127.0.0.1:1', sender: 's' }, { exec: async () => { throw Object.assign(new Error('x'), { killed: true }); } }),
   };
   await batching({ repo: 'o/r', send: true, sender: 's', tl: 'tl', out: null }, deps);
   assert.equal(sent.length, 1);
   assert.match(sent[0], /image fallbacks: count missing \(no answer in 240 s\)/);
+  assert.match(warned.join('\n'), /WARN: pr-budget-report: the image-fallback count failed/);
   assert.equal(await readImageLine({ repo: 'o/r' }, { exec: async () => ({ stdout: 'x\n{"line":"ok"}\n', stderr: '' }) }), 'ok');
 });

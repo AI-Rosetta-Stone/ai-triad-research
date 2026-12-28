@@ -313,7 +313,12 @@ export async function run(o, deps = {}) {
   });
   r.stallLine = stallLine(stallSources, now);
   // t/3213: the image-fallback line, from its own bounded child. Its failure says so in the message and never stops the report.
-  if (deps.readImages) r.imageLine = await deps.readImages().catch((e) => `image fallbacks: count missing (${whyImages(e)})`);
+  if (deps.readImages) {
+    r.imageLine = await deps.readImages().catch((e) => {
+      warn(`WARN: pr-budget-report: the image-fallback count failed (${whyImages(e)}); the message says it is missing.`);
+      return `image fallbacks: count missing (${whyImages(e)})`;
+    });
+  }
   const report = { ...r, githubCalls: { search: calls, bodyReads } };
   if (o.json) log(JSON.stringify({ ...report, mergedTodayList: r.mergedTodayList.map(slim), }, null, 2));
   else log(formatText(r));
