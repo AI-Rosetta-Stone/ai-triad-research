@@ -103,6 +103,7 @@ Rules:
 ## PR-Flow Practice Rules
 
 - **Merge promptly on green,** or record why not.
+- **A PR that failed on something since fixed on `main`:** editing its body or re-running CI can test the same old merge again, and closing and reopening it is not enough on its own: the run the reopen starts can begin before GitHub rebuilds the merge (#8958, 2026-12-28). (1) Close it, wait for the `cancel-superseded-runs` run to finish (it may end `cancelled` when there was nothing to cancel), then reopen it at the same head. (2) Wait until the first parent of `refs/pull/<N>/merge` includes the fix. (3) Edit the PR body to start another run. (4) In one of that run's finished jobs, check that the checkout log names the new merge commit. `merge-approval` stays green, since the head has not moved.
 - **Self-check before you ask for review (t/2887, TL decision 2026-12-22, from t/2884).** At every tier, before the first review request:
   1. **Behaviour → test table in the PR body**, one row for each behaviour the PR promises and each `Ruling:` or `Decision:` condition in its tickets:
 

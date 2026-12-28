@@ -6,8 +6,9 @@
 #   - upserts ONE tracking issue (label complexity:report) with the worst offenders per
 #     language, edited in place each week;
 #   - closes complexity:refactor issues (filed by ci.yml job complexity-tickets when a
-#     PR trips the budget) whose file is no longer in any baseline.
-# Reads only the committed baseline JSONs, so it needs no install or scan.
+#     PR trips the budget) whose file is gone or shown to be at or under the threshold.
+# Reads the committed baseline JSONs, and scans the PowerShell trees (no install) so a
+# new over-threshold file, which is in no baseline, is not closed as fixed (t/3639).
 # Logic + tests: .github/scripts/complexity-tickets.mjs / complexity-tickets.test.mjs.
 
 name: Complexity report
@@ -28,13 +29,26 @@ concurrency:
 jobs:
   report:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v6
         with:
           node-version: '22'
+
+      # A failed scan writes no file for that root, and the script then leaves its issues open.
+      - name: Measure PowerShell complexity
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          Import-Module ./scripts/AITriad/AITriad.psd1 -Force
+          New-Item -ItemType Directory -Force -Path complexity-reports | Out-Null
+          foreach ($root in 'scripts', 'operations') {
+            $result = Test-ComplexityBudget -Path "./$root"
+            [pscustomobject]@{ root = $root; violations = @($result.Violations) } |
+              ConvertTo-Json -Depth 6 | Set-Content -Path "complexity-reports/ps-$root.json" -Encoding utf8
+          }
 
       - name: Update offender report and close resolved refactor issues
         env:

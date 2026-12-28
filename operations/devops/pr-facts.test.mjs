@@ -484,3 +484,25 @@ test('t/1836: a quoted value after a scheme word, and an unterminated single quo
     assert.ok(!w.includes('123SECRET') && !w.includes('abc'), text + ' -> ' + w);
   }
 });
+
+test('t/3646: a required context is judged by its own job, not by a run another job cancelled; without that job or that read the run stands', async () => {
+  const fx = load('pr-6205-waiting-on-review');
+  const read = async (jobs, fail = null) => {
+    const mutate = (m) => {
+      const a = m.get(6205);
+      const ci = a.runs.find((x) => x.path.endsWith('/ci.yml'));
+      ci.conclusion = 'cancelled';
+      if (jobs) a.jobs = { [ci.id]: jobs };
+    };
+    const r = await fetchPrFacts(REPO, 6205, { gh: stubGh([fx], { mutate, fail }).gh, sleep: async () => {} });
+    assert.equal(r.ok, true, JSON.stringify(r));
+    return { conclusion: r.facts.runs.find((x) => x.path.endsWith('/ci.yml')).conclusion, cls: classifyBlocker(r.facts, Date.parse(fx.meta.asOf))?.class };
+  };
+  const passed = await read([{ name: 'advisory-checks', conclusion: 'cancelled' }, { name: 'ci-gate', conclusion: 'success' }]);
+  assert.equal(passed.conclusion, 'success');
+  assert.notEqual(passed.cls, 'required-check-failed');
+  for (const r of [await read([{ name: 'ci-gate', conclusion: 'failure' }]), await read(null), await read([{ name: 'ci-gate', conclusion: 'success' }], '/jobs')]) {
+    assert.equal(r.conclusion, 'cancelled');
+    assert.equal(r.cls, 'required-check-failed');
+  }
+});

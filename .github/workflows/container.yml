@@ -543,12 +543,17 @@ jobs:
   smoke-published:
     needs: [build-and-push]
     runs-on: ubuntu-latest
-    # Only runs when the image was actually pushed to GHCR.
+    timeout-minutes: 20
+    # Least privilege: it only reads the checkout and pulls the image, and its token is passed into the container (t/3516).
+    permissions:
+      contents: read
+      packages: read
+    # Only runs when the image was actually pushed to GHCR. inputs.push is a boolean, so it goes through format() before the string compare (a bare comparison to 'true' is always false; t/3516).
     # A no-push dispatch (push=false) skips this job; the workflow still
     # succeeds so deploy-staging.yml is not spuriously blocked.
     if: |
       needs.build-and-push.result == 'success' &&
-      (github.event_name == 'push' || inputs.push == 'true')
+      (github.event_name == 'push' || format('{0}', inputs.push) == 'true')
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
         with:
