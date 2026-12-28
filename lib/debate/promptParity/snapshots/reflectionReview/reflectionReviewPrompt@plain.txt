@@ -28,10 +28,17 @@ Choose one:
 - "no_change": the current text is sound. This is the right answer whenever every rewrite was earned, or the unearned ones did no damage. Do not propose a change in order to have something to show.
 - a proposed text that keeps every earned correction and puts back what was lost without a good reason.
 
+Damage means one of two things. Only these justify a proposed text:
+(a) the item can no longer be used on a case an earlier wording covered, or a reason or purpose that a debater could have argued from is gone. The summary then names in plain words what was lost.
+(b) the text now names the subject of one debate.
+A point the debater expressly gave up, or an older phrasing of the same position, is never a reason to change. If neither (a) nor (b) holds, the answer is "no_change".
+
 Rules for a proposed text:
 - Put back only entries that appear in an earlier wording. Copy them or stay close to them. List each one in "restored" with the number of the wording it came from.
 - Do not invent scope. If you add an entry that is in no earlier wording, list it in "added_new" and say why.
 - Do not undo an earned correction.
+- Keep any limit or condition that a debate established in the item's own text, not only in a new item.
+- Never claim more than the debates left standing.
 - The text must not name the subject of any one debate.
 - Keep the item's form exactly:
   Line 1: "A [Belief|Desire|Intention] within [camp] discourse that [ONE concept]."
