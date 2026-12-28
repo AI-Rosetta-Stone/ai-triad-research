@@ -20,7 +20,11 @@ Reference index of the key modules in `lib/debate/` (the debate engine core). **
 | `unsupportedFigures.ts` | Which figures a turn states that nothing it was given states (t/3394); the one definition of a figure |
 | `figureLabels.ts` | Whether a figure's sentence reads as a proposal or a what-if (t/3394) |
 | `debateEngine/phases/figureRecord.ts` | Writes a turn's unsupported figures into its diagnostics (t/3394) |
-| `orchestration.ts` | Moderator selection, turn retry logic (shared by engine + renderer) |
+| `orchestration.ts` | Moderator selection: who speaks next and why (shared by engine + renderer); also exports the turn retry |
+| `moderatorInterventions.ts` | The four ways the moderator steps in: the closing COMMIT, the policy challenge, the crux focus and the move the model picks |
+| `turnRetry.ts` | Runs a turn, has it checked, and tries again when the check asks for it; keeps the best attempt |
+| `turnRetryHints.ts` | Which repair hints a retry can act on, and how well they worked |
+| `calibrationLogger/extract-math.ts` | The small calculations behind the calibration data point |
 | `turnPipeline.ts` | Per-turn 4-stage pipeline (Brief → Plan → Draft → Cite) |
 | `argumentNetwork.ts` | Incremental argument graph extraction and mapping |
 | `qbaf.ts` | QBAF strength computation, Shapley attribution |
