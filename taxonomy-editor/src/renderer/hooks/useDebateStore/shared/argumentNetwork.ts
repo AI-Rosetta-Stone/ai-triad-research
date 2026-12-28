@@ -883,8 +883,7 @@ async function searchInlineFactCheckEvidence(
   fcModel: ReturnType<typeof getConfiguredModel>,
 ): Promise<{ webContext: string; webQueries: string[]; webCitations: GroundingCitation[]; webGrounding?: SearchGrounding; keyRefused: boolean }> {
   let webContext = '', webQueries: string[] = [], webCitations: GroundingCitation[] = [];
-  let webGrounding: SearchGrounding | undefined;
-  let keyRefused = false; // t/3612: the search service turned the key down (rejected, or out of quota)
+  let webGrounding: SearchGrounding | undefined, keyRefused = false; // t/3612: the service turned the key down (rejected, out of quota)
   // Pass 1: web search for evidence (same as manual path)
   try {
     const searchResult = await debateGenerateTextWithSearch('fact check (web search)', factCheckSearchPrompt(pNode.text, storeTopic().domainPhrase), fcModel, pNode.text);
@@ -910,17 +909,14 @@ ${webContext}` : '',
     get().activeDebate?.audience, !!webContext && webContext !== '(Web search unavailable)');
 }
 
-// t/3609: the debate's model can only search if it is Gemini (or there is a Tavily key), so this runs on the fact check's own
-// model first, as the right-click check does, and falls back to the debate's model when that one has no key.
+// t/3609: the debate's model may be unable to search, so the fact check's own model goes first (as the right-click check does).
 async function verifyInlineFactCheckNode(pNode: NewAnNode, get: () => any, set: (partial: any) => void, entryId: string, debate: DebateSession): Promise<boolean> {
   const selected = getConfiguredModel();
   try {
     return await runFactCheckWithKeyFallback(selected, (model) => verifyInlineWith(model, pNode, get, set, entryId, debate));
   } catch (err) {
-    // No model had a key for the search: say the claim is not checked rather than skip it.
-    const models = factCheckModelCandidates(selected);
     if (!(err instanceof ActionableError) || err.location !== 'factCheckModel.runFactCheckWithKeyFallback') throw err;
-    getGlobalRecorder()?.record({ type: 'system.error', debate_id: debate.id, component: 'debate-store', level: 'warn', message: `Inline fact check: no key for ${models.join(' or ')}`, error: { name: err.name, message: err.message, stack: err.stack } });
+    getGlobalRecorder()?.record({ type: 'system.error', debate_id: debate.id, component: 'debate-store', level: 'warn', message: `Inline fact check: no key for ${factCheckModelCandidates(selected).join(' or ')}`, error: { name: err.name, message: err.message, stack: err.stack } });
     return recordUnsearched(pNode, '', selected, debate.id, get, set, true);
   }
 }
