@@ -238,6 +238,9 @@ describe('PastEditReview after a proposal is replaced (t/3592)', () => {
     // Typing over the new one keeps the old.
     fireEvent.change(title(), { target: { value: 'Newer still' } });
     fireEvent.click(screen.getByRole('button', { name: 'Use my earlier text' }));
+    // Typed text is not replaced without asking.
+    expect(title()).toHaveProperty('value', 'Newer still');
+    fireEvent.click(screen.getByRole('button', { name: 'Replace' }));
     expect(title()).toHaveProperty('value', 'Mine');
   });
 
