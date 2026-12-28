@@ -1120,6 +1120,18 @@
       }
     }
   ],
+  "ignoredModels": [
+    {
+      "backend": "gemini",
+      "apiModelId": "gemini-4-argon",
+      "reason": "Deprecated by Google: since 2026-12-15 requests route to gemini-4-carbon, which is registered. Retired here in #5918 (ai.google.dev/gemini-api/docs/deprecations, read 2026-12-28)."
+    },
+    {
+      "backend": "gemini",
+      "apiModelId": "gemini-4-helium",
+      "reason": "Another id for gemini-helium, which is registered: the docs page for models/gemini-4-helium is the gemini-helium page, byte for byte (ai.google.dev, read 2026-12-28)."
+    }
+  ],
   "defaults": {
     "gemini": "gemini-3.5-flash-lite",
     "claude": "claude-sonnet-4-6",
