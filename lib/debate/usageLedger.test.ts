@@ -115,11 +115,11 @@ describe('cached input has one meaning for every provider', () => {
 });
 
 describe('thinking tokens are billed output', () => {
-  it('adds Gemini thinking to the answer count', async () => {
+  it('counts Gemini thinking once: the completion count already holds it', async () => {
     const ledger = createUsageLedger();
     await ledger.track({ model: 'm', apiModelId: 'a', backend: 'gemini' }, (async () => new Response('')) as typeof fetch, async f => {
       await f('http://stub');
-      return { usage: { promptTokens: 100, completionTokens: 5 }, diagnostics: { thoughtsTokenCount: 40 } };
+      return { usage: { promptTokens: 100, completionTokens: 45 }, diagnostics: { thoughtsTokenCount: 40 } };
     });
     expect(ledger.totals()[0]).toMatchObject({ outputTokens: 45 });
   });

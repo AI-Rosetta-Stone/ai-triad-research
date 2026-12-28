@@ -143,7 +143,7 @@ describe('runCli (t/1282)', () => {
     let spent = 0;
     const generateText = vi.fn(async () => {
       spent += 0.01;
-      return { text: JSON.stringify({ verdicts: [{ n: 1, v: 'fail', label: 'unsupported', reason: 'r' }, { n: 2, v: 'accept' }] }), stopReason: 'stop', rawStopReason: 'STOP', usage: { promptTokens: 1000, completionTokens: 300, totalTokens: 5300 } };
+      return { text: JSON.stringify({ verdicts: [{ n: 1, v: 'fail', label: 'unsupported', reason: 'r' }, { n: 2, v: 'accept' }] }), stopReason: 'stop', rawStopReason: 'STOP', usage: { promptTokens: 1000, completionTokens: 4300, totalTokens: 5300 }, diagnostics: { thoughtsTokenCount: 4000 } };
     });
     const createClient = vi.fn(() => ({ generateText, getCostSummary: () => ({ accumulatedCostUsd: spent, pricedCalls: 1, unpricedCalls: 0 }) }));
     const e = io();
