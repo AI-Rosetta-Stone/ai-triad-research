@@ -19,7 +19,7 @@ failover_tracking: {"count":1}
 argumentative_saturation_at_transition: 0.7
 argumentation_exit_threshold: 0.65
 engaging_real_disagreement: true
-crux_addressed_ratio: 0.4
+crux_addressed_ratio: 0.3333333333333333
 crux_status_counts: {"addressed":2,"partially_addressed":1,"unaddressed":1}
 avg_utilization_rate: 0.41666666666666663
 avg_primary_utilization: 0.16666666666666666
@@ -37,7 +37,7 @@ an_nodes_at_synthesis: 6
 gc_runs: 2
 gc_trigger: 175
 crux_resolution_divergence_rate: 0.5
-crux_match_stats: {"engine_total":5,"evaluator_total":5,"engine_embeddable":3,"evaluator_embeddable":2,"matched":2,"engine_unmatched":1,"evaluator_unmatched":0,"mean_match_similarity":1,"match_threshold":0.5}
+crux_match_stats: {"engine_total":5,"evaluator_total":6,"engine_embeddable":3,"evaluator_embeddable":2,"matched":2,"engine_unmatched":1,"evaluator_unmatched":0,"mean_match_similarity":1,"match_threshold":0.5}
 crux_undecided_rate: 0.6
 counterfactual_type_distribution: {"interventional":1,"backtracking":1,"normative":1,"none":1}
 polarity_resolved_threshold: 0.85

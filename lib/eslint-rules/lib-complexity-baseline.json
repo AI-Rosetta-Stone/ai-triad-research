@@ -100,10 +100,6 @@
     "max": 47,
     "countOver": 9
   },
-  "debate/calibrationLogger/extract.ts": {
-    "max": 189,
-    "countOver": 4
-  },
   "debate/calibrationOptimizer.ts": {
     "max": 42,
     "countOver": 3

@@ -48,7 +48,7 @@ function fullSession(): Json {
       { checkpoint: 'midpoint', overall_assessment: { debate_is_engaging_real_disagreement: false }, cruxes: [] },
       {
         checkpoint: 'final', overall_assessment: { debate_is_engaging_real_disagreement: true },
-        cruxes: ['addressed', 'partially_addressed', 'unaddressed', 'addressed', 'other'].map((status, i) => ({ id: `nc-${i}`, status, description: `crux ${i}`, speakers_involved: ['A'], ...(i < 2 ? { embedding: [1 - i, i] } : {}) })),
+        cruxes: ['addressed', 'partially_addressed', 'unaddressed', 'addressed', 'other', 'other'].map((status, i) => ({ id: `nc-${i}`, status, description: `crux ${i}`, speakers_involved: ['A'], ...(i < 2 ? { embedding: [1 - i, i] } : {}) })),
       },
     ],
     neutral_speaker_mapping: { reverse: { 'Speaker A': 'accelerationist' } },
