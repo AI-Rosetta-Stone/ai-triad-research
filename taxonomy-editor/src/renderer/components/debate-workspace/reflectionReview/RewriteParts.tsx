@@ -39,10 +39,11 @@ export function useRewrite(edit: ReflectionEdit, node: PovNode | null): Rewrite 
   const [sent, setSent] = useState<{ save: SaveState; current: IdeaText } | null>(null);
   const live = node ? { label: node.label, description: node.description } : null;
   // t/3618: our own write changes the idea while the edit is still pending (and leaves it so if the save then fails). The card
-  // keeps showing what was sent, rather than reading that write as a change made elsewhere.
+  // keeps comparing with the idea as it was before that write, rather than reading it as a change made elsewhere. Only that
+  // baseline is kept: the ticks and the person's text stay live, so a retry sends what the card now shows.
   const ours = sent && live && live.label === sent.save.text.label && live.description === sent.save.text.description ? sent : null;
   const current = ours ? ours.current : live;
-  const save = ours ? ours.save : isRewrite(edit) && current ? saveState(current, proposedText(edit), ticked, edited) : null;
+  const save = isRewrite(edit) && current ? saveState(current, proposedText(edit), ticked, edited) : null;
   const offered = new Set(save?.split.changes.map(c => c.id));
   const stale = save ? [...ticked].filter(id => !offered.has(id)).length : 0;
   // A new tick drops the ones that no longer apply, which ends the notice.
