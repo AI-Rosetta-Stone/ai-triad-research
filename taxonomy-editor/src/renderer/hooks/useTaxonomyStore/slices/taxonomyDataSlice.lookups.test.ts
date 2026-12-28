@@ -165,6 +165,15 @@ describe('updatePovNode state update (t/1035)', () => {
     expect(s.accelerationist.nodes[1].description_history[0]).toEqual({ date: '2026-12-05', previous: 'D-acc-beliefs-002', value: 'D', source: 'debate', reason: 'why' });
   });
 
+  it('left-out changes are recorded on the description entry, and only when there are any (t/3604)', () => {
+    const { s } = makeSlice(base());
+    s.updatePovNode('accelerationist', 'acc-beliefs-001', { label: 'A', description: 'B' }, { source: 'debate', leftOut: ['drops X'] });
+    expect(s.accelerationist.nodes[0].description_history[0].left_out).toEqual(['drops X']);
+    expect(s.accelerationist.nodes[0].label_history[0].left_out).toBeUndefined();
+    s.updatePovNode('accelerationist', 'acc-beliefs-002', { description: 'D' }, { source: 'debate', leftOut: [] });
+    expect(s.accelerationist.nodes[1].description_history[0]).not.toHaveProperty('left_out');
+  });
+
   it('an update without label or description changes only those fields and adds no history', () => {
     const { s } = makeSlice(base());
     s.updatePovNode('accelerationist', 'acc-beliefs-001', { parent_id: 'acc-beliefs-002' });
