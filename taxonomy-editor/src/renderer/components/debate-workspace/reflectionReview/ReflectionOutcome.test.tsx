@@ -10,7 +10,7 @@ import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../../hooks/useTaxonomyStore/slices/settingsSlice', async original => ({
-  ...(await original<Record<string, unknown>>()), MODELS_BY_BACKEND: { gemini: [{ value: 'g-lite', label: 'Gemini Flash-Lite' }] },
+  ...(await original<Record<string, unknown>>()), MODELS_BY_BACKEND: { gemini: [{ value: 'g-lite', label: 'Gemini Flash-Lite' }], claude: [{ value: 'sonnet', label: 'Claude Sonnet' }] },
 }));
 
 import type { ReflectionResult } from '../../../hooks/useDebateStore';
@@ -47,5 +47,16 @@ describe('ReflectionModelNote', () => {
     expect(screen.getByText('Reflections written by Gemini Flash-Lite.')).toBeInTheDocument();
     cleanup();
     expect(render(<ReflectionModelNote reflections={[result()]} />).container).toBeEmptyDOMElement();
+  });
+});
+
+describe('the fallback line (t/3634 part 2)', () => {
+  const fell = result({ model: 'g-lite', unavailable_model: 'sonnet' });
+  const line = (reflections: ReflectionResult[]) => { cleanup(); render(<ReflectionModelNote reflections={reflections} />); return screen.queryByRole('status')?.textContent; };
+
+  it('says which model couldn\'t run, naming debaters only when some got it', () => {
+    expect(line([fell, { ...fell, pover: 'saf', label: 'Saf' }])).toBe("Claude Sonnet couldn't run, so the debate's own model was used.");
+    expect(line([result({ model: 'sonnet' }), { ...fell, pover: 'saf', label: 'Saf' }])).toBe("Claude Sonnet couldn't run for Saf, so the debate's own model was used.");
+    expect(line([result({ model: 'sonnet' })])).toBeUndefined();
   });
 });

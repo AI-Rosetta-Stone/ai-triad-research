@@ -12,7 +12,22 @@ export function ReflectionModelNote({ reflections }: { reflections: readonly Ref
   const models = [...new Set(reflections.flatMap(r => r.model ?? []))];
   if (models.length === 0) return null;
   const options = Object.values(MODELS_BY_BACKEND).flat();
-  return <p className="rp-order-note">Reflections written by {models.map(m => modelLabel(m, options)).join(', ')}.</p>;
+  const name = (model: string) => modelLabel(model, options);
+  return (
+    <>
+      <p className="rp-order-note">Reflections written by {models.map(name).join(', ')}.</p>
+      <FallbackNote reflections={reflections} name={name} />
+    </>
+  );
+}
+
+/** t/3634 part 2: the model meant to write the reflections couldn't run (any failure, not only a missing key). Names the debaters only when some of them got it. */
+function FallbackNote({ reflections, name }: { reflections: readonly ReflectionResult[]; name: (model: string) => string }) {
+  const fellBack = reflections.filter(r => r.unavailable_model);
+  if (fellBack.length === 0) return null;
+  const wanted = [...new Set(fellBack.map(r => name(r.unavailable_model!)))].join(', ');
+  const whom = fellBack.length < reflections.length ? ` for ${fellBack.map(r => r.label).join(', ')}` : '';
+  return <p className="rp-order-note" role="status">{wanted} couldn&apos;t run{whom}, so the debate&apos;s own model was used.</p>;
 }
 
 /** The counts are absent when the reply couldn't be read or the call failed, so neither reason is claimed then. */
