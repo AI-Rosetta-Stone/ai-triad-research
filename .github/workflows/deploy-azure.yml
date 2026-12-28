@@ -433,7 +433,7 @@ jobs:
           echo "Deploying digest-pinned image: ${{ needs.preflight.outputs.image_ref }}"
 
       - name: Log in to Azure
-        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906  # v3
+        uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e  # v3
         with:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
@@ -1574,7 +1574,7 @@ jobs:
       # toward RUNNING the rollback. deploy-azure-guard-refusal.test.mjs pins all of this.
       - name: Re-authenticate before rollback
         if: always() && (steps.health_check.outputs.healthy != 'true' || steps.mount_probe.outputs.ready == 'false' || steps.acceptance.outputs.accepted == 'false' || steps.persona.outputs.accepted == 'false' || steps.warm_gate.outputs.warm == 'false') && steps.current_revision.outputs.revision != '' && steps.deploy.outcome != 'skipped'
-        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906  # v3
+        uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e  # v3
         with:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
@@ -1768,7 +1768,7 @@ jobs:
 
       - name: Re-authenticate before AC2 rollback (t/4309)
         if: always() && steps.ac2_verdict.outputs.action == 'rollback'
-        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906  # v3
+        uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e  # v3
         with:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
@@ -1986,7 +1986,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
 
       - name: Log in to Azure
-        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906  # v3
+        uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e  # v3
         with:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
@@ -2050,7 +2050,7 @@ jobs:
       - name: Re-authenticate after the soak
         # The OIDC token from the first login can age out across a ~15 min soak.
         if: steps.soak.outputs.passed == 'true'
-        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906  # v3
+        uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e  # v3
         with:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
@@ -2209,7 +2209,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
 
       - name: Log in to Azure
-        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906  # v3
+        uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e  # v3
         with:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
