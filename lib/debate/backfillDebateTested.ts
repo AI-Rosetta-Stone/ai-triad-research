@@ -162,7 +162,7 @@ function mergeCitedEntry(
     held: existing?.held ?? 0,
     weakened: existing?.weakened ?? 0,
     revisions,
-    last_tested: newestDate(record, existing?.last_tested),
+    last_tested: newestDate(record, existing),
     description_hash: existing?.description_hash ?? computeDescriptionHash(description),
     record,
   };
@@ -250,7 +250,7 @@ function recalculateTiers(nodes: ReadonlyMap<string, PovNode>, changed: Set<stri
     const record = node.graph_attributes?.debate_tested;
     if (!record || !categoryToBdiImpact(node.category)) continue;
     const { tier, sort_key } = computeTierAndSortKey(record.record ?? [], record.revisions ?? []);
-    const last_tested = newestDate(record.record ?? [], record.last_tested);
+    const last_tested = newestDate(record.record ?? [], record);
     if (tier === record.tier && sort_key === record.sort_key && last_tested === record.last_tested) continue;
     Object.assign(record, { tier, sort_key, last_tested });
     changed.add(id);

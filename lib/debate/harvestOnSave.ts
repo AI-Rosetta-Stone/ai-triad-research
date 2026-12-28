@@ -150,7 +150,7 @@ function mergeCitedEntry(
     held: existing?.held ?? 0,
     weakened: existing?.weakened ?? 0,
     revisions,
-    last_tested: newestDate(record, existing?.last_tested),
+    last_tested: newestDate(record, existing),
     description_hash: existing?.description_hash ?? computeDescriptionHash(description),
     record,
   };
@@ -218,7 +218,7 @@ function inPlace(record: DebateTestedRecord, entry: DebateTestedEntry, previous:
   return {
     ...record,
     record: entries,
-    last_tested: newestDate(entries, previous.record.last_tested),
+    last_tested: newestDate(entries, previous.record),
     ...computeTierAndSortKey(entries, record.revisions),
   };
 }

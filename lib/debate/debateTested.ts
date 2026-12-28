@@ -574,7 +574,7 @@ function mergeEntry(
     held,
     weakened,
     revisions,
-    last_tested: newestDate(record, existing?.last_tested),
+    last_tested: newestDate(record, existing),
     description_hash: newDescriptionHash,
     record,
   };
@@ -582,10 +582,10 @@ function mergeEntry(
 
 /**
  * t/3641: a record's `last_tested` is its newest entry's date, never the last one added — a data run adds debates in file-name
- * order. `prior` is the date already stored, which this never goes back from.
+ * order. `prior` is the stored record, whose date this never goes back from.
  */
-export function newestDate(record: readonly DebateTestedEntry[], prior = ''): string {
-  return record.reduce((newest, e) => (e.date > newest ? e.date : newest), prior);
+export function newestDate(record: readonly DebateTestedEntry[], prior?: Pick<DebateTestedRecord, 'last_tested'>): string {
+  return record.reduce((newest, e) => (e.date > newest ? e.date : newest), prior?.last_tested ?? '');
 }
 
 // ── NodeTestingRecord — cross-language contract with PS Get-NodeTestingRecord ─
@@ -613,7 +613,7 @@ export interface NodeTestingRecord {
 // ── Re-eligibility check (Phase 3 exclusion lever) ───────────────────────────
 
 export function getLastTestedDate(dt: DebateTestedRecord): Date {
-  return new Date(newestDate(dt.record, dt.last_tested));
+  return new Date(newestDate(dt.record, dt));
 }
 
 export function getChallengerCamps(dt: DebateTestedRecord): Set<string> {
