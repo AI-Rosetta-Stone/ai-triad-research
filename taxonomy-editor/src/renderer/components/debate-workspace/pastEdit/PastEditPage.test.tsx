@@ -117,3 +117,17 @@ describe('PastEditPage', () => {
     expect(screen.getByText(/bad: not JSON/)).toBeTruthy();
   });
 });
+
+describe('PastEditPage with more than one run (t/3592)', () => {
+  const summary = (runId: string, createdAt: string, undecided: number) => ({ runId, createdAt, updatedAt: createdAt, model: 'm', items: 3, failed: 0, undecided });
+
+  it('opens the newest, and reads the older one when it is picked', async () => {
+    h.list.mockResolvedValue([summary('old', '2026-12-01T12:00:00Z', 2), summary('new', '2026-12-27T12:00:00Z', 3)]);
+    await open();
+    expect(h.read).toHaveBeenLastCalledWith('new');
+    const picker = screen.getByRole('combobox', { name: 'Run' });
+    expect(picker.textContent).toContain('Dec 1, 07:00 EST · 3 ideas · 2 undecided');
+    fireEvent.change(picker, { target: { value: 'old' } });
+    await waitFor(() => expect(h.read).toHaveBeenLastCalledWith('old'));
+  });
+});

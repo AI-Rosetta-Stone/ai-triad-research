@@ -1,19 +1,19 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-// t/3565: "Past reflection edits" as the app opens it: the newest run, read and written through the desktop bridge. The caller offers
+// t/3565: "Past reflection edits" as the app opens it: the newest run (or the one picked), read and written through the desktop bridge. The caller offers
 // it on the desktop only.
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { errorMessage } from '@lib/debate/errors';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { useTopic } from '../../../topic/TopicProvider';
 import { useTaxonomyStore } from '../../../hooks/useTaxonomyStore';
 import type { TabId } from '../../../types/taxonomy';
 import { PastEditReview } from './PastEditReview';
-import { loadedNodes, openLatestRun, pastEditActions, screenIdeas } from './pastEditData';
+import { loadedNodes, openRun, pastEditActions, screenIdeas } from './pastEditData';
 
-type Loaded = Awaited<ReturnType<typeof openLatestRun>>;
+type Loaded = Awaited<ReturnType<typeof openRun>>;
 
 export function PastEditPage({ onClose }: { onClose: () => void }) {
   const topic = useTopic();
@@ -21,9 +21,11 @@ export function PastEditPage({ onClose }: { onClose: () => void }) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
 
+  // A ref, so a write already under way reads back whichever run is picked by then.
+  const picked = useRef<string | null>(null);
   const reread = useCallback(async () => {
     try {
-      setLoaded(await openLatestRun());
+      setLoaded(await openRun(picked.current));
     } catch (err) {
       const error = err instanceof Error ? err : new Error(String(err));
       getGlobalRecorder()?.record({ type: 'system.error', component: 'PastEditPage', level: 'error', message: 'Reading the past-edit review failed', error: { name: error.name, message: error.message, stack: error.stack } });
@@ -31,6 +33,7 @@ export function PastEditPage({ onClose }: { onClose: () => void }) {
     }
   }, []);
   useEffect(() => { void reread(); }, [reread]);
+  const pickRun = useCallback((id: string) => { picked.current = id; void reread(); }, [reread]);
 
   const openIdea = useCallback((nodeId: string) => {
     onClose();
@@ -57,7 +60,8 @@ export function PastEditPage({ onClose }: { onClose: () => void }) {
   return (
     <div className="past-edit">
       {noteList}
-      <PastEditReview runId={loaded.runId} runCreatedAt={loaded.read.review.created_at} ideas={ideas} otherUnsaved={otherUnsaved} actions={actions} onClose={onClose} />
+      <PastEditReview key={loaded.runId} runId={loaded.runId} runCreatedAt={loaded.read.review.created_at} runUpdatedAt={loaded.read.review.updated_at}
+        runs={loaded.runs} onRun={pickRun} ideas={ideas} otherUnsaved={otherUnsaved} actions={actions} onClose={onClose} />
     </div>
   );
 }

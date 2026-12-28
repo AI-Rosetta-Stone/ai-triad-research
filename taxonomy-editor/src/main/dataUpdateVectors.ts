@@ -33,7 +33,7 @@ export interface VectorPlan {
 }
 
 /** Where the last local copy is kept, inside .git so no update or commit sees it. */
-const BACKUP_NAME = 'aitriad-embeddings.local.json';
+export const BACKUP_NAME = 'aitriad-embeddings.local.json';
 
 /** The same clause the generator (scripts/embed_taxonomy.py) and the save path take out of a description. */
 const excludesOf = (description: string): string | undefined =>
@@ -155,14 +155,16 @@ const reworded = (a: number[], b: number[]): boolean => a.length !== b.length ||
 
 /**
  * Keeps this computer's entries that the published copy would otherwise lose: those added here, and policies or
- * conflicts recalculated here. One the update removed stays removed.
+ * conflicts recalculated here whose published vector did not change. One the update removed stays removed.
  */
 function keepLocalOnly(data: EmbeddingsFile, local: EmbeddingsFile, base: EmbeddingsFile, recalculated: Set<string>): void {
   for (const [id, entry] of Object.entries(local.nodes)) {
     if (recalculated.has(id)) continue;
     const before = base.nodes[id];
     const addedHere = !before && !data.nodes[id];
-    const reworkedHere = before !== undefined && data.nodes[id] !== undefined && NOT_IDEAS.has(entry.pov) && reworded(entry.vector, before.vector);
+    const published = data.nodes[id];
+    const reworkedHere = before !== undefined && published !== undefined && NOT_IDEAS.has(entry.pov)
+      && reworded(entry.vector, before.vector) && !reworded(published.vector, before.vector); // the update's new text wins
     if (addedHere || reworkedHere) data.nodes[id] = entry;
   }
 }

@@ -13,20 +13,24 @@ import { patchAnNode } from './anNodePatch';
 /** The engine's words; a test keeps the two the same. */
 export const NOT_SEARCHED = 'No web search ran, so this claim is not checked.';
 
+/** t/3612: shown under NOT_SEARCHED when it was a key that stopped the search (Design's words). */
+export const NEEDS_SEARCH_KEY = 'To search the web, fact checks need a working Gemini or Tavily key (Settings → API Keys).';
+
 export function recordUnsearched(
   claim: Pick<ArgumentNetworkNode, 'id' | 'text'>, modelAnswer: string, model: string | undefined, debateId: string,
-  get: () => any, set: (partial: any) => void,
+  get: () => any, set: (partial: any) => void, keyStoppedIt = false,
 ): boolean {
+  const explanation = keyStoppedIt ? `${NOT_SEARCHED} ${NEEDS_SEARCH_KEY}` : NOT_SEARCHED;
   getGlobalRecorder()?.record({ type: 'ai.fallback', component: 'debate-store', level: 'warn', debate_id: debateId, message: `Fact check ran no web search; recorded unverifiable. claim=${claim.id} model=${model}` });
   console.warn(`WARN fact check ran no web search; recorded unverifiable. claim=${claim.id}`);
-  if (!patchAnNode(get, set, claim, { verification_status: 'unverifiable', verification_evidence: NOT_SEARCHED })) return false; // t/3528
+  if (!patchAnNode(get, set, claim, { verification_status: 'unverifiable', verification_evidence: explanation })) return false; // t/3528
   get().addTranscriptEntry?.({
     type: 'fact-check',
     speaker: 'system',
-    content: formatFactCheckContent(claim.text, NOT_SEARCHED),
+    content: formatFactCheckContent(claim.text, explanation),
     taxonomy_refs: [],
     metadata: {
-      fact_check: { verdict: 'unverifiable', explanation: NOT_SEARCHED, checked_text: claim.text, model_answer: modelAnswer, web_search_used: false, target_an_id: claim.id },
+      fact_check: { verdict: 'unverifiable', explanation, checked_text: claim.text, model_answer: modelAnswer, web_search_used: false, target_an_id: claim.id },
     },
   });
   return true;

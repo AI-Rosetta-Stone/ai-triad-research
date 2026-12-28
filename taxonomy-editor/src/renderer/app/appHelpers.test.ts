@@ -94,6 +94,9 @@ describe('appHelpers (t/1581)', () => {
     // t/3595: a refusal is its own explanation; no network guess around it.
     const refused = 'Update failed: Nothing in your data folder was changed. edges.json clashes.';
     expect(pullResultTitle(refused)).toBe(refused);
+    // t/3607: so is a refusal from the git check.
+    const gitRefused = 'Update failed: [Goal] check [Problem] The update was not applied: git merge-tree failed (exit 129).';
+    expect(pullResultTitle(gitRefused)).toBe(gitRefused);
   });
 
   it('fileStatusBadge: M/A/D map to MOD/ADD/DEL, anything else shows itself', () => {

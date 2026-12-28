@@ -9,12 +9,16 @@ import { acceptGate, acceptLabel, alreadyAdded, chipOf, newIdeaEntry, textEdited
 import { CHIP_TONE } from './pastEditWords';
 import { CardBanners } from './CardBanners';
 import { Checks, NewIdeas, Why } from './CardExtras';
+import { EarlierText } from './EarlierText';
 import { HistorySteps } from './HistorySteps';
+import { draftFor, proposalKey, savedText } from './proposalMemory';
 import { ProposalTexts } from './ProposalTexts';
 import type { AcceptRequest, Busy, Draft, Failure, PastEditActions, ScreenIdea } from './types';
 
 interface Props {
   idea: ScreenIdea;
+  /** When the run file last changed. */
+  runUpdatedAt: string;
   draft: Draft;
   onDraft: (draft: Draft) => void;
   otherUnsaved: boolean;
@@ -30,8 +34,8 @@ interface Props {
 const EMPTY: ReviewText = { label: '', description: '' };
 
 /** The text the box starts with: what was being saved, else the proposal, else the idea as it is. */
-function startingText({ item, decision, current }: ScreenIdea): ReviewText {
-  if (decision?.final) return decision.final;
+function startingText({ item, current }: ScreenIdea, saved: ReviewText | undefined): ReviewText {
+  if (saved) return saved;
   if (item.status === 'done' && item.proposal.kind === 'new_text') return { label: item.proposal.label, description: item.proposal.description };
   return current ?? EMPTY;
 }
@@ -132,9 +136,12 @@ function Header({ idea, titleRef }: Pick<Props, 'idea' | 'titleRef'>) {
 }
 
 export function PastEditDetail(props: Props) {
-  const { idea, draft, onDraft, busy, failure, titleRef, actions, onAct } = props;
+  const { idea, onDraft: keepDraft, busy, failure, titleRef, actions, onAct } = props;
   const accepted = idea.decision?.state === 'accepted';
-  const start = startingText(idea);
+  const saved = savedText(idea, props.runUpdatedAt);
+  const draft = draftFor(idea.item, props.draft);
+  const onDraft = (next: Draft) => keepDraft({ ...next, over: proposalKey(idea.item) });
+  const start = startingText(idea, saved.box);
   const text = draft.text ?? start;
   const edited = textEdited(text, start);
   const setText = (next: ReviewText) => onDraft({ ...draft, text: next });
@@ -146,7 +153,8 @@ export function PastEditDetail(props: Props) {
       <div className="past-edit-cols">
         <Why idea={idea} />
         <section className="past-edit-texts" aria-label="Current and proposed text">
-          {accepted ? <Accepted {...props} /> : <Undecided {...props} text={text} edited={edited} onText={setText} />}
+          {accepted ? <Accepted {...props} /> : <Undecided {...props} draft={draft} onDraft={onDraft} text={text} edited={edited} onText={setText} />}
+          {!accepted && <EarlierText earlier={draft.earlier ?? saved.earlier} shown={text} edited={edited} disabled={busy !== null} onUse={setText} />}
         </section>
         <HistorySteps steps={idea.item.status === 'done' ? idea.item.steps : []} onUse={accepted || busy !== null ? undefined : setText} edited={edited} />
       </div>

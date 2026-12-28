@@ -33,7 +33,7 @@ const actions = (over: Partial<PastEditActions> = {}): PastEditActions => ({
 });
 
 const show = (a = actions(), list = ideas()) =>
-  render(<PastEditReview runId="example-run" runCreatedAt={EXAMPLE_REVIEW_RUN.created_at} ideas={list} otherUnsaved={false} actions={a} onClose={() => {}} />);
+  render(<PastEditReview runId="example-run" runCreatedAt={EXAMPLE_REVIEW_RUN.created_at} runUpdatedAt={EXAMPLE_REVIEW_RUN.updated_at} ideas={list} otherUnsaved={false} actions={a} onClose={() => {}} />);
 
 const card = () => screen.getByRole('article');
 
@@ -215,5 +215,41 @@ describe('PastEditReview', () => {
     show(actions(), list);
     expect(screen.getByText(/No proposal: the model/)).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Accept' })).toHaveProperty('disabled', true);
+  });
+});
+
+describe('PastEditReview after a proposal is replaced (t/3592)', () => {
+  const replaced = (): ScreenIdea[] => {
+    const [first, ...rest] = ideas();
+    if (first.item.status !== 'done') return [first, ...rest];
+    return [{ ...first, item: { ...first.item, proposal: { kind: 'new_text', label: 'A newer title', description: first.current!.description } } }, ...rest];
+  };
+  const title = () => screen.getByLabelText('Proposed title');
+
+  it('shows the new proposal and offers the text typed over the old one', () => {
+    show();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit text' }));
+    fireEvent.change(title(), { target: { value: 'Mine' } });
+    cleanup();
+    show(actions(), replaced());
+    fireEvent.click(screen.getByRole('button', { name: 'Edit text' }));
+    expect(title()).toHaveProperty('value', 'A newer title');
+    expect(screen.getByRole('region', { name: 'Your earlier text' }).textContent).toContain('Mine');
+    // Typing over the new one keeps the old.
+    fireEvent.change(title(), { target: { value: 'Newer still' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Use my earlier text' }));
+    // Typed text is not replaced without asking.
+    expect(title()).toHaveProperty('value', 'Newer still');
+    fireEvent.click(screen.getByRole('button', { name: 'Replace' }));
+    expect(title()).toHaveProperty('value', 'Mine');
+  });
+
+  it('offers, and does not put in the box, text saved before the run last changed', () => {
+    const [first, ...rest] = ideas();
+    const skipped: ScreenIdea = { ...first, decision: { state: 'skipped', at: '2000-01-01T00:00:00Z', final: { label: 'Saved long ago', description: 'd' }, edited_by_person: true } };
+    show(actions(), [skipped, ...rest]);
+    fireEvent.change(screen.getByRole('combobox', { name: 'Show' }), { target: { value: 'all' } });
+    fireEvent.click(screen.getAllByRole('button', { name: /saf-desires-901/ })[0]);
+    expect(screen.getByRole('region', { name: 'Your earlier text' }).textContent).toContain('Saved long ago');
   });
 });

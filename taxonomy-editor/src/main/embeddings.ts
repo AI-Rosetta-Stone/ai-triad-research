@@ -1034,6 +1034,10 @@ export async function generateTextWithSearch(
     if (tavilyKey) {
       return generateWithTavily(prompt, resolvedModel, tavilyKey, searchQuery);
     }
+    // t/3609: an answer with no search behind it must not pass unnoticed.
+    const message = `generateTextWithSearch: no web search (model ${resolvedModel} is not Gemini and there is no Tavily key); answering without one`;
+    getGlobalRecorder()?.record({ type: 'state.change', component: 'embeddings', level: 'warn', message });
+    console.warn(`[AI] WARN ${message}`);
     const { text } = await generateText(prompt, resolvedModel);
     return { text };
   }

@@ -21,6 +21,8 @@ const hoisted = vi.hoisted(() => ({
   dataRoot: '',
   embed: null as null | ((items: { id: string; text: string }[]) => Promise<Record<string, number[]>>),
   failWrite: false,
+  /** git arguments that fail when a command holds them. */
+  failGit: [] as string[],
   skipCheck: false,
 }));
 
@@ -35,6 +37,14 @@ vi.mock('../fileIO.js', async () => {
       guard(dirname(hoisted.dataRoot)).writeFileSync(file, text);
     },
   };
+});
+vi.mock('child_process', async (actual) => {
+  const real = await actual<typeof import('child_process')>();
+  const execFile = (file: string, args: string[], options: object, done: (err: unknown, stdout: string, stderr: string) => void) => (
+    hoisted.failGit.some((f) => args.join(' ').includes(f))
+      ? done(Object.assign(new Error('git failed'), { code: 128 }), '', 'git failed')
+      : real.execFile(file, args, options, done));
+  return { ...real, default: { ...real, execFile }, execFile };
 });
 vi.mock('../embeddings.js', () => ({ embedItems: (items: { id: string; text: string }[]) => hoisted.embed!(items) }));
 vi.mock('../dataUpdatePrecheck.js', async (actual) => {
@@ -108,6 +118,7 @@ beforeEach(() => {
   tfs = guardedFs(tmp);
   hoisted.embed = fakeModel;
   hoisted.failWrite = false;
+  hoisted.failGit = [];
   hoisted.skipCheck = false;
   const origin = path.join(tmp, 'origin.git');
   git(tmp, 'init', '-q', '--bare', '-b', 'main', origin);
@@ -174,6 +185,12 @@ describe('check first (t/3595)', () => {
     write(seed(), '.gitignore', '');
     publish({ 'notes.local': 'theirs\n' });
     expect(await update()).toEqual(refused('notes.local'));
+  });
+
+  it('still reports an applied update when git then cannot list conflicting files', async () => {
+    publish({ 'summaries/new.json': '{}\n' });
+    hoisted.failGit = ['--diff-filter=U'];
+    expect((await pullDataUpdates()).success).toBe(true);
   });
 
   const rebasing = () => ['rebase-merge', 'rebase-apply'].some((d) => fs.existsSync(path.join(hoisted.dataRoot, '.git', d)));
@@ -279,16 +296,18 @@ describe('embeddings.json changed on both sides (t/3595)', () => {
     } as never);
     const shared: Record<string, [string, number[]]> = { 'acc-1': ['accelerationist', [1, 1, 1, 1]], 'acc-2': ['accelerationist', [2, 2, 2, 2]] };
     git(hoisted.dataRoot, 'checkout', '--', VECTORS, CAMP);
-    publish({ [VECTORS]: kinds('base', { ...shared, 'pol-1': ['policy', [3, 3, 3, 3]], 'pol-2': ['policy', [4, 4, 4, 4]], 'pol-gone': ['policy', [5, 5, 5, 5]] }) });
+    publish({ [VECTORS]: kinds('base', { ...shared, 'pol-1': ['policy', [3, 3, 3, 3]], 'pol-2': ['policy', [4, 4, 4, 4]], 'pol-gone': ['policy', [5, 5, 5, 5]], 'pol-3': ['policy', [7, 7, 7, 7]] }) });
     git(hoisted.dataRoot, 'pull', '-q');
-    write(hoisted.dataRoot, VECTORS, kinds('mine', { ...shared, 'pol-1': ['policy', [30, 3, 3, 3]], 'pol-2': ['policy', [4, 4, 4, 4]], 'pol-gone': ['policy', [5, 5, 5, 5]], 'pol-new': ['policy', [6, 6, 6, 6]] }));
-    publish({ [VECTORS]: kinds('theirs', { ...shared, 'pol-1': ['policy', [3.5, 3, 3, 3]], 'pol-2': ['policy', [4.5, 4, 4, 4]] }) });
+    write(hoisted.dataRoot, VECTORS, kinds('mine', { ...shared, 'pol-1': ['policy', [30, 3, 3, 3]], 'pol-2': ['policy', [4, 4, 4, 4]], 'pol-gone': ['policy', [5, 5, 5, 5]], 'pol-3': ['policy', [70, 7, 7, 7]], 'pol-new': ['policy', [6, 6, 6, 6]] }));
+    // pol-1 differs only by library noise, pol-2 and pol-3 were reworded upstream.
+    publish({ [VECTORS]: kinds('theirs', { ...shared, 'pol-1': ['policy', [3.00001, 3, 3, 3]], 'pol-2': ['policy', [4.5, 4, 4, 4]], 'pol-3': ['policy', [7.5, 7, 7, 7]] }) });
 
     expect(await pullDataUpdates()).toMatchObject({ success: true });
 
     expect(entry('pol-new').vector).toEqual([6, 6, 6, 6]);
     expect(entry('pol-1').vector).toEqual([30, 3, 3, 3]);
     expect(entry('pol-2').vector).toEqual([4.5, 4, 4, 4]);
+    expect(entry('pol-3').vector).toEqual([7.5, 7, 7, 7]);
     expect(entry('pol-gone')).toBeUndefined();
   });
 
@@ -316,6 +335,16 @@ describe('embeddings.json changed on both sides (t/3595)', () => {
     expect(read(VECTORS)).toBe(PUBLISHED);
     expect(read(CAMP)).toContain(EDITED);
     expect(read('.git/aitriad-embeddings.local.json')).toBe(LOCAL);
+  });
+
+  it('names the local copy even when git cannot say where it is', async () => {
+    hoisted.failWrite = true;
+    hoisted.embed = async (items) => { hoisted.failGit = []; return fakeModel(items); };
+    const before = vi.mocked(console.warn);
+    before.mockImplementation((line) => { if (String(line).includes('is kept at')) hoisted.failGit = ['--git-path aitriad']; });
+    const result = await pullDataUpdates();
+    expect(result.success).toBe(true);
+    expect(result.warning).toContain('aitriad-embeddings.local.json');
   });
 
   it('puts the local file back byte for byte when git refuses the update', async () => {

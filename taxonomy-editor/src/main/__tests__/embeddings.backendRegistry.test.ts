@@ -10,7 +10,7 @@
 //
 // Mock scaffold mirrors embeddings.servedModel.test.ts.
 
-import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
 import fs from 'fs';
 import type { ModelRegistry } from '../../../../lib/ai-client/index.js';
 
@@ -152,6 +152,20 @@ describe('generateTextWithSearch: what Tavily is asked (t/3523)', () => {
   it('asks the start of the prompt without one, or with a blank one', async () => {
     expect(await asked(prompt)).toBe(prompt.slice(0, 400));
     expect(await asked(prompt, '  ')).toBe(prompt.slice(0, 400));
+  });
+});
+
+describe('generateTextWithSearch: no search without a key (t/3609)', () => {
+  afterEach(() => { vi.unstubAllEnvs(); mockLoadApiKey.mockImplementation(() => 'fake-api-key'); });
+
+  it('answers without searching, and warns', async () => {
+    mockLoadApiKey.mockImplementation((backend?: string) => (backend === 'tavily' ? '' : 'fake-api-key'));
+    vi.stubEnv('TAVILY_API_KEY', '');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect(await generateTextWithSearch('prompt', 'gemini-lookalike-t4141')).toEqual({ text: 'ok' }); // model-lint:allow-nonselect synthetic registry entry (t/4141)
+    expect(mockTavilySearch).not.toHaveBeenCalled();
+    expect(warn.mock.calls.some((c) => String(c[0]).includes('no web search'))).toBe(true);
+    warn.mockRestore();
   });
 });
 

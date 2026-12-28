@@ -9,7 +9,7 @@ import { makeSession, mockApi } from './storeTestHarness';
 import { useDebateStore } from '../../useDebateStore';
 import { runInlineFactCheck } from '../shared/argumentNetwork';
 import { factCheckUsageModel, isMissingKeyError } from '../shared/factCheckModel';
-import { NOT_SEARCHED } from '../shared/factCheckUnsearched';
+import { NOT_SEARCHED, NEEDS_SEARCH_KEY } from '../shared/factCheckUnsearched';
 
 const recorderMock = vi.hoisted(() => ({ record: vi.fn() }));
 vi.mock('@lib/flight-recorder/index', async (importOriginal) => {
@@ -45,14 +45,24 @@ describe('automatic fact check model (t/3609)', () => {
     await run();
     expect(mockApi.generateTextWithSearch.mock.calls.map((c) => c[1])).toEqual([factCheckUsageModel(), CLAUDE]);
     expect(warns().some((m) => m.includes('no API key'))).toBe(true);
-    expect(check()).toMatchObject({ explanation: NOT_SEARCHED, web_search_used: false, model_answer: 'from memory' });
+    expect(check()).toMatchObject({ explanation: `${NOT_SEARCHED} ${NEEDS_SEARCH_KEY}`, web_search_used: false, model_answer: 'from memory' });
     expect(mockApi.generateText).not.toHaveBeenCalled();
   });
 
   it('with no key for either model the claim is recorded as not checked, not skipped', async () => {
     mockApi.generateTextWithSearch.mockRejectedValue(desktopNoKey());
     await run();
-    expect(check()).toMatchObject({ explanation: NOT_SEARCHED, web_search_used: false });
+    expect(check()).toMatchObject({ explanation: `${NOT_SEARCHED} ${NEEDS_SEARCH_KEY}`, web_search_used: false });
+  });
+
+  it('says a key is needed when the service turns the key down, not when the network fails (t/3612)', async () => {
+    mockApi.generateTextWithSearch.mockRejectedValueOnce(new Error('Gemini search grounding error 429: quota'));
+    await run();
+    expect(check()).toMatchObject({ explanation: `${NOT_SEARCHED} ${NEEDS_SEARCH_KEY}` });
+    useDebateStore.setState({ activeDebate: makeSession({ phase: 'debate', transcript: [] }) as never });
+    mockApi.generateTextWithSearch.mockRejectedValueOnce(new Error('fetch failed'));
+    await run();
+    expect(check()).toMatchObject({ explanation: NOT_SEARCHED });
   });
 
   it('reads both the desktop and the server wording of a missing key', () => {
