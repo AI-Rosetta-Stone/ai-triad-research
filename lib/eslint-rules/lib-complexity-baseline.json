@@ -144,10 +144,6 @@
     "max": 31,
     "countOver": 2
   },
-  "debate/convergenceSignals.ts": {
-    "max": 68,
-    "countOver": 3
-  },
   "debate/corpusCoverage.ts": {
     "max": 23,
     "countOver": 3
@@ -236,10 +232,6 @@
     "max": 19,
     "countOver": 1
   },
-  "debate/formatters.ts": {
-    "max": 67,
-    "countOver": 2
-  },
   "debate/harvestOnSave.ts": {
     "max": 26,
     "countOver": 1
@@ -254,10 +246,6 @@
   },
   "debate/inquiryGrounding.ts": {
     "max": 44,
-    "countOver": 1
-  },
-  "debate/inquirySynthesis.ts": {
-    "max": 16,
     "countOver": 1
   },
   "debate/judgeAudit.ts": {
@@ -315,10 +303,6 @@
   "debate/phaseTransitions.ts": {
     "max": 33,
     "countOver": 4
-  },
-  "debate/policyScoring.ts": {
-    "max": 18,
-    "countOver": 1
   },
   "debate/prompts/moderator.ts": {
     "max": 21,
@@ -388,10 +372,6 @@
     "max": 19,
     "countOver": 2
   },
-  "debate/taxonomyLoader.ts": {
-    "max": 20,
-    "countOver": 1
-  },
   "debate/taxonomyRelevance.ts": {
     "max": 74,
     "countOver": 4
@@ -424,17 +404,9 @@
     "max": 20,
     "countOver": 1
   },
-  "debate/turnValidator/core.ts": {
-    "max": 66,
-    "countOver": 3
-  },
   "debate/turnValidator/directiveCompliance.ts": {
     "max": 25,
     "countOver": 1
-  },
-  "debate/turnValidator/stageValidation.ts": {
-    "max": 70,
-    "countOver": 3
   },
   "debate/urlClassify.ts": {
     "max": 16,
@@ -460,10 +432,6 @@
     "max": 22,
     "countOver": 1
   },
-  "electron-shared/modelDiscovery.ts": {
-    "max": 22,
-    "countOver": 1
-  },
   "electron-shared/utils/errorMessages.ts": {
     "max": 43,
     "countOver": 1
@@ -482,10 +450,6 @@
   },
   "inquiry/inquiryExport.ts": {
     "max": 18,
-    "countOver": 2
-  },
-  "oped/generate.ts": {
-    "max": 67,
     "countOver": 2
   },
   "oped/promptLoader.ts": {
