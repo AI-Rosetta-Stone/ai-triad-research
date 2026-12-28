@@ -74,6 +74,7 @@ export const GATE_SCRIPTS = [
   'operations/devops/run-worktree-sweep.mjs',
   // t/3549: decides which worktrees the sweep must not remove.
   'operations/devops/worktree-keep.mjs',
+  'operations/devops/worktree-links.mjs', // t/3544: removes links just before the sweep removes a worktree
   'operations/devops/sweep-idle-worktrees.mjs', // holds the keep-list reader worktree-keep.mjs uses
   'operations/devops/worktree-owner-core.mjs', // loaded by sweep-idle-worktrees.mjs
   'operations/devops/worktree-keep.json', // the keep list: dropping a line lets the unattended sweeps delete that worktree
