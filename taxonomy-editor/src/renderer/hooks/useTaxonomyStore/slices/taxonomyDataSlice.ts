@@ -1314,7 +1314,7 @@ export const createTaxonomyDataSlice: StateCreator<TaxonomyStore, [], [], Taxono
   showCruxDetail: (id) => set({ cruxDetailId: id }),
 });
 
-type NodeEditSource = { source: TextEditSource; debateId?: string; reason?: string; leftOut?: string[] }; // leftOut: t/3604
+type NodeEditSource = { source: TextEditSource; debateId?: string; reason?: string; leftOut?: string[]; fromNodeId?: string }; // leftOut: t/3604; fromNodeId: t/3623
 
 function applyLabelHistory(patched: PovNode, n: PovNode, updates: Partial<PovNode>, date: string, source: TextEditSource, editSource?: NodeEditSource): void {
   if ('label' in updates && updates.label !== n.label) {
@@ -1325,7 +1325,7 @@ function applyLabelHistory(patched: PovNode, n: PovNode, updates: Partial<PovNod
 
 function applyDescriptionHistory(patched: PovNode, n: PovNode, updates: Partial<PovNode>, date: string, source: TextEditSource, editSource?: NodeEditSource): void {
   if ('description' in updates && updates.description !== n.description) {
-    const entry: TextHistoryEntry = { date, previous: n.description, value: updates.description!, source, ...(editSource?.debateId ? { debate_id: editSource.debateId } : {}), ...(editSource?.reason ? { reason: editSource.reason } : {}), ...(editSource?.leftOut?.length ? { left_out: editSource.leftOut } : {}) };
+    const entry: TextHistoryEntry = { date, previous: n.description, value: updates.description!, source, ...(editSource?.debateId ? { debate_id: editSource.debateId } : {}), ...(editSource?.reason ? { reason: editSource.reason } : {}), ...(editSource?.leftOut?.length ? { left_out: editSource.leftOut } : {}), ...(editSource?.fromNodeId ? { from_node_id: editSource.fromNodeId } : {}) };
     patched.description_history = [...(n.description_history ?? []), entry];
     patched.plain_description = null; patched.plain_description_provenance = null; noteDescriptionChanged(n.id, n.plain_description_provenance); // t/1898, t/3561
   }
