@@ -6,7 +6,8 @@
 //
 //   report            Upsert ONE tracking issue (label complexity:report) listing the
 //                     worst offenders across every complexity baseline, and close any
-//                     complexity:refactor issue whose file is no longer an offender.
+//                     complexity:refactor issue whose file is shown to be fixed or gone
+//                     (see resolution below; t/3639).
 //                     Run weekly by .github/workflows/complexity-report.yml.
 //
 //   file-violations   For each file a CI run flagged (ESLint local/complexity-budget or
@@ -14,7 +15,8 @@
 //                     comment on the open one. Inputs are the JSON reports uploaded by
 //                     test-electron / complexity-budget (ci.yml job complexity-tickets).
 //
-// Flags: --dir <reports dir> (file-violations), --top <N> (report), --dry-run (print
+// Flags: --dir <reports dir> (file-violations; report: the PowerShell scan's ps-<root>.json
+// files), --top <N> (report), --dry-run (print
 // writes instead of calling gh). Author-run tests:
 //   node --test .github/scripts/complexity-tickets.test.mjs
 
@@ -100,6 +102,40 @@ export function violationsFromPs({ root, violations }) {
   })
 }
 
+/**
+ * The PowerShell scan made for the report: ps-<root>.json files ({ root, violations }) in `dir`.
+ * Returns the roots that were scanned and the files still over budget in them.
+ */
+export function readPsScan(dir) {
+  const roots = new Set()
+  const over = new Set()
+  if (!existsSync(dir)) return { roots, over }
+  for (const name of readdirSync(dir)) {
+    if (!/^ps-.+\.json$/.test(name)) continue
+    const json = JSON.parse(readFileSync(join(dir, name), 'utf-8').replace(/^\uFEFF/, ''))
+    roots.add(json.root)
+    for (const v of violationsFromPs(json)) over.add(v.path)
+  }
+  return { roots, over }
+}
+
+const NEW_FILE_NOTE = 'Not in the baseline on main: this is a new over-threshold file.'
+
+/**
+ * t/3639: why a refactor issue whose file is in no baseline may be closed, or null to leave it open.
+ * Being in no baseline is not evidence by itself: a new over-threshold file was never in one.
+ */
+export function resolution(path, body, { repoRoot, scan }) {
+  if (!existsSync(join(repoRoot, path))) return 'no longer exists on main'
+  const root = path.split('/')[0]
+  if (/\.psm?1$/i.test(path) && scan.roots.has(root)) {
+    return scan.over.has(path) ? null : 'measures at or under the threshold on main'
+  }
+  // Not measured here. An issue filed for a baselined file is resolved when its entry is gone:
+  // Update-ComplexityBaseline and the ESLint generator drop an entry only at or under the threshold.
+  return String(body ?? '').includes('Recorded on main:') ? 'has left its complexity baseline' : null
+}
+
 /** Merge per-message violations into one entry per file. */
 export function groupByPath(violations) {
   const byPath = new Map()
@@ -152,7 +188,7 @@ function trigger(ctx) {
 export function newIssueBody({ path, details }, baselineRow, ctx) {
   const current = baselineRow
     ? `Recorded on main: max **${baselineRow.max}**, **${baselineRow.countOver}** function(s) over the threshold of 15.`
-    : 'Not in the baseline on main: this is a new over-threshold file.'
+    : NEW_FILE_NOTE
   return [
     `\`${path}\` hit the complexity budget in ${trigger(ctx)}:`,
     '',
@@ -168,7 +204,7 @@ export function newIssueBody({ path, details }, baselineRow, ctx) {
     '- PowerShell: `Update-ComplexityBaseline`',
     '',
     `Later hits are added as comments. The weekly \`${REPORT_LABEL}\` job closes this issue`,
-    'once the file is no longer in any baseline.',
+    'once the file is gone or is shown to be at or under the threshold.',
   ].join('\n')
 }
 
@@ -350,7 +386,7 @@ export function fileViolations({ dir, repoRoot, dryRun, run }) {
   }
 }
 
-export function report({ repoRoot, top, dryRun, run }) {
+export function report({ repoRoot, top, dryRun, run, dir = join(repoRoot, 'complexity-reports') }) {
   // t/2214 (PI, D-167): the report lists every language, PowerShell included (t/1570 had left it out).
   const rows = loadOffenders(repoRoot)
   const gh = makeGh(dryRun, run)
@@ -358,16 +394,22 @@ export function report({ repoRoot, top, dryRun, run }) {
   gh.ensureLabel(REFACTOR_LABEL, 'D93F0B', 'File is over its complexity budget; refactor it below baseline')
 
   const offenderPaths = new Set(rows.map(r => r.path))
-  const refactorIssues = gh.list(REFACTOR_LABEL)
+  const refactorIssues = gh.list(REFACTOR_LABEL, true)
+  const scan = readPsScan(dir)
+  // Say what was read: the scan step may fail without reddening the run.
+  for (const root of new Set(BASELINES.filter(b => b.lang === 'PowerShell').map(b => b.root))) {
+    if (scan.roots.has(root)) console.log(`PowerShell scan: read ${root}, ${[...scan.over].filter(p => p.startsWith(`${root}/`)).length} file(s) over budget`)
+    else console.warn(`WARN complexity-tickets: no PowerShell scan of ${root} in ${dir}; its new over-threshold files cannot be shown fixed, so their issues stay open`)
+  }
   for (const i of refactorIssues) {
     const path = pathFromTitle(i.title)
-    if (path && !offenderPaths.has(path)) {
-      gh.close(i.number, `\`${path}\` is no longer in any complexity baseline on main (at or under the threshold, or removed). Closing.`)
-      console.log(`${path}: closed #${i.number}`)
-    }
+    if (!path || offenderPaths.has(path)) continue
+    const why = resolution(path, i.body, { repoRoot, scan })
+    if (!why) continue
+    gh.close(i.number, `\`${path}\` ${why}. Closing.`)
+    console.log(`${path}: closed #${i.number}`)
   }
-  const reportPaths = new Set(rows.map(r => r.path))
-  const stillOpen = refactorIssues.filter(i => reportPaths.has(pathFromTitle(i.title)))
+  const stillOpen = refactorIssues.filter(i => offenderPaths.has(pathFromTitle(i.title)))
 
   const body = reportBody(rows, { top, refactorIssues: stillOpen, date: new Date().toISOString().slice(0, 10) })
   const [existing] = gh.list(REPORT_LABEL, true)
@@ -392,7 +434,7 @@ function parseArgs(argv) {
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const opts = parseArgs(process.argv.slice(2))
   const repoRoot = process.env.GITHUB_WORKSPACE || process.cwd()
-  if (opts.mode === 'report') report({ repoRoot, top: opts.top, dryRun: opts.dryRun })
+  if (opts.mode === 'report') report({ repoRoot, top: opts.top, dryRun: opts.dryRun, dir: opts.dir })
   else if (opts.mode === 'file-violations') fileViolations({ dir: opts.dir, repoRoot, dryRun: opts.dryRun })
   else {
     console.error('usage: complexity-tickets.mjs <report|file-violations> [--dir D] [--top N] [--dry-run]')

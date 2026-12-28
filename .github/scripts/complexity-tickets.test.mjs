@@ -350,3 +350,68 @@ test('t/2214: an open PowerShell refactor issue stays open while its file is bas
   const closed = writes.filter(w => w.method === 'PATCH' && w.payload.state === 'closed').map(w => Number(w.path.match(/issues\/(\d+)/)[1]))
   assert.deepEqual(closed.sort(), [3, 4], 'baselined PS issues (1, 2) and the still-offending TS issue (5) stay open; files that left every baseline close')
 })
+
+// ── t/3639: being in no baseline is not evidence that a file was fixed ──
+function runClose({ files = [], scans = {}, open }) {
+  const repo = mkdtempSync(join(tmpdir(), 'cxc-'))
+  const put = (rel, text) => { const f = join(repo, rel); mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, text) }
+  for (const f of files) put(f, '')
+  for (const [root, over] of Object.entries(scans)) {
+    // A BOM, as Windows PowerShell writes it.
+    put(`complexity-reports/ps-${root}.json`, '\uFEFF' + JSON.stringify({ root, violations: over.map(File => ({ File, Reason: 'new-offender', Observed: { max: 40 } })) }))
+  }
+  const closed = []
+  const run = args => {
+    if (args.includes(`labels=${REFACTOR_LABEL}`)) return open.map(([path, body], n) => JSON.stringify({ number: n + 1, title: issueTitle(path), body })).join('\n')
+    const i = args.indexOf('--input')
+    if (i >= 0 && JSON.parse(readFileSync(args[i + 1], 'utf-8')).state === 'closed') closed.push(Number(args.find(a => a.startsWith('repos/')).split('/').pop()))
+    return ''
+  }
+  const saved = [console.log, console.warn]
+  console.log = console.warn = () => {}
+  try { report({ repoRoot: repo, top: 1, dryRun: false, run }) } finally { [console.log, console.warn] = saved; rmSync(repo, { recursive: true, force: true }) }
+  return closed.map(n => open[n - 1][0])
+}
+const asNew = newIssueBody({ path: 'x', details: [] }, undefined, { sha: '', pr: '', runUrl: '' })
+const asBaselined = newIssueBody({ path: 'x', details: [] }, { max: 30, countOver: 1 }, { sha: '', pr: '', runUrl: '' })
+
+test('t/3639: a new over-threshold PowerShell file is in no baseline but its issue stays open', () => {
+  const path = 'operations/devops/A.ps1'
+  assert.deepEqual(runClose({ files: [path], scans: { operations: ['devops/A.ps1'] }, open: [[path, asNew]] }), [])
+})
+
+test('t/3639: it closes once the scan finds it under the threshold, or the file is gone', () => {
+  const kept = 'scripts/AITriad/Private/Fixed.ps1'
+  const gone = 'scripts/Gone.ps1'
+  assert.deepEqual(runClose({ files: [kept], scans: { scripts: [] }, open: [[kept, asNew], [gone, asNew]] }), [kept, gone])
+})
+
+test('t/3639: with no scan, a new file stays open and a once-baselined one still closes', () => {
+  const ps = 'scripts/New.ps1'
+  const ts = 'taxonomy-editor/src/new.ts'
+  const was = 'taxonomy-editor/src/was.ts'
+  assert.deepEqual(runClose({ files: [ps, ts, was], open: [[ps, asNew], [ts, asNew], [was, asBaselined]] }), [was])
+})
+
+test('t/3639: a scan of one tree says nothing about the other', () => {
+  const path = 'operations/B.psm1'
+  assert.deepEqual(runClose({ files: [path], scans: { scripts: [] }, open: [[path, asNew]] }), [])
+})
+
+test('t/3639: the weekly workflow measures both PowerShell trees before the report runs', () => {
+  const yml = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'workflows', 'complexity-report.yml'), 'utf-8')
+  assert.match(yml, /foreach \(\$root in 'scripts', 'operations'\)/)
+  assert.ok(yml.indexOf('Test-ComplexityBudget -Path') < yml.indexOf('complexity-tickets.mjs report'))
+})
+
+test('t/3639: the run log says which PowerShell trees were read and warns for a missing one', () => {
+  const lines = []
+  const repo = mkdtempSync(join(tmpdir(), 'cxl-'))
+  mkdirSync(join(repo, 'complexity-reports'))
+  writeFileSync(join(repo, 'complexity-reports', 'ps-scripts.json'), JSON.stringify({ root: 'scripts', violations: [{ File: 'a.ps1', Observed: { max: 40 } }] }))
+  const saved = [console.log, console.warn]
+  console.log = console.warn = m => lines.push(m)
+  try { report({ repoRoot: repo, top: 1, dryRun: false, run: () => '' }) } finally { [console.log, console.warn] = saved; rmSync(repo, { recursive: true, force: true }) }
+  assert.ok(lines.includes('PowerShell scan: read scripts, 1 file(s) over budget'))
+  assert.ok(lines.some(l => /^WARN .*no PowerShell scan of operations/.test(l)))
+})

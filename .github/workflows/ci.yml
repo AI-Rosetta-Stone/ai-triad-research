@@ -110,6 +110,11 @@ env:
   # t/4548: pinned so both Install Pester sites (and their cache keys) agree on exactly
   # which version is installed/restored. Bump deliberately, not opportunistically.
   PESTER_VERSION: '5.7.1'
+  # t/3647: a single HTTPS connection sometimes stalls in `git fetch` with no output until the job is cancelled. Git aborts a
+  # transfer that stays under 1000 bytes/s for 60 s, and actions/checkout then retries the fetch (3 attempts). Applies to every
+  # git command in this workflow.
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 60
 
 jobs:
   # ── record-base-ref (t/3687): retarget stale-green guard sink ──────────────
@@ -1687,7 +1692,8 @@ jobs:
         # the summary step warns rather than hiding the gap. One leg only (shard 1): the vitest
         # suite is not sharded here, so 8 legs would 8x the same work for one count.
         if: matrix.shard == 1
-        timeout-minutes: 25
+        # t/3660: the suite passed 25 m on the 2026-12-28 nightly (15-24 m the days before). The job cap is 60.
+        timeout-minutes: 40
         shell: bash
         run: |
           cd taxonomy-editor
