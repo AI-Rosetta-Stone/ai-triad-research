@@ -712,6 +712,32 @@ describe('ReflectionsPanel — a rewrite of an existing item (t/3600)', () => {
     delete taxStore.accelerationist;
   });
 
+  it('offers a mostly-replaced idea as a new item, and leaves the idea alone', async () => {
+    const now = { id: 'acc-beliefs-010', label: 'Open weights', description: 'Releasing weights widens access.\nEncompasses: audits; local use.' };
+    taxStore.accelerationist = { nodes: [now] };
+    addReviseReflection(true);
+    Object.assign(debateStore.reflections[0].edits[0], {
+      node_id: now.id, proposed_label: now.label, current_description: now.description,
+      proposed_description: 'Schools need their own rule.\nEncompasses: classroom limits.',
+    });
+    debateStore.applyReflectionEditAsNewItem = vi.fn(async () => ({ ok: true, nodeId: 'acc-beliefs-011' }));
+    renderWithTopic(<ReflectionsPanel onClose={vi.fn()} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add as a new item instead' }));
+    expect(screen.queryByRole('button', { name: 'Apply changes' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Back to changes' }));
+    expect(screen.getByRole('button', { name: 'Add as a new item instead' })).toHaveFocus();
+    fireEvent.click(screen.getByRole('button', { name: 'Add as a new item instead' }));
+    fireEvent.change(screen.getByLabelText('Title for the new item'), { target: { value: 'School rules' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add new item' }));
+
+    expect(await screen.findByText(/Added as a new item:/)).toHaveTextContent('“Open weights” is unchanged.');
+    expect(debateStore.applyReflectionEditAsNewItem).toHaveBeenCalledWith('accelerationist', 0,
+      { label: 'School rules', description: 'Schools need their own rule.\nEncompasses: classroom limits.' }, {});
+    expect(debateStore.applyReflectionEdit).not.toHaveBeenCalled();
+    delete taxStore.accelerationist;
+  });
+
   it('applies only the ticked change and passes on what was left out', async () => {
     const now = { id: 'acc-beliefs-010', label: 'Open weights', description: 'Releasing weights widens access.\nEncompasses: audits; local use.' };
     taxStore.accelerationist = { nodes: [now] };
