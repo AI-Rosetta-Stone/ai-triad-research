@@ -3,14 +3,13 @@
 
 <#
 .SYNOPSIS
-    Local escalation bridge (t/3912): surface persisting main-ci-monitor alerts and a dead monitor
-    for scheduled/ci-alert-notify.ps1, the task 'AITriad CI alert notify'.
+    By-hand reader (t/3912) for persisting main-ci-monitor alerts and a dead monitor. Nothing schedules it.
 .DESCRIPTION
     Impure runner for CiAlertEscalationVerdict.ps1. Reads, from GitHub:
       - open issues labelled `alert-escalated` (latched once per episode by main-ci-monitor.yml);
       - the open `main-ci-monitor-heartbeat` issue body (its timestamp is the monitor's liveness).
-    Returns the verdict object. ci-alert-notify.ps1 (t/3313) tells each owner which alerts are open; it never
-    adds `owner-acked`, which the owner sets once the alert is handled.
+    Returns the verdict object. The task 'AITriad CI alert notify' (scheduled/ci-alert-notify.ps1, t/3313) does
+    not run this script: it loads CiAlertEscalationVerdict.ps1 itself and does its own reads.
 
     A gh failure is NOT read as "nothing to report": it returns ShouldAct=$true with QueryError set,
     because an unreadable alarm state is itself something the owner must see (t/3671 cond 1).
