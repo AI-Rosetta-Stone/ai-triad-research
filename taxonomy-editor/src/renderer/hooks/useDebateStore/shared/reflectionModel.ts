@@ -18,11 +18,19 @@ export const REFLECTION_USAGE = 'debate.reflection-after-flash-lite';
 const isGeminiFlashLite = (model: string): boolean =>
   resolveBackend(model, getModelRegistry()) === 'gemini' && /-flash-lite(-|$)/.test(model);
 
+const writerUsage = () => (aiUsages as Record<string, { model?: unknown; maxTokens?: unknown } | undefined>)[REFLECTION_USAGE];
+
 /** The model that should write the reflections of a debate that ran on `debateModel`. */
 export function reflectionWriterModel(debateModel: string): string {
   if (!isElectronMode() || !isGeminiFlashLite(debateModel)) return debateModel;
-  const usage = (aiUsages as Record<string, { model?: unknown } | undefined>)[REFLECTION_USAGE];
-  return typeof usage?.model === 'string' && usage.model ? usage.model : debateModel;
+  const model = writerUsage()?.model;
+  return typeof model === 'string' && model ? model : debateModel;
+}
+
+/** The answer length allowed to the stronger writer (t/3659): the provider default cuts long reflections off. */
+function writerMaxTokens(): number | undefined {
+  const maxTokens = writerUsage()?.maxTokens;
+  return typeof maxTokens === 'number' ? maxTokens : undefined;
 }
 
 export interface WrittenReflection {
@@ -31,6 +39,18 @@ export interface WrittenReflection {
   model: string;
   /** Set when the intended writer could not run and the debate's model wrote instead. */
   unavailable_model?: string;
+  /** Set when the answer ran out of room and stops part-way (t/3659). No retry: it has already been paid for. */
+  cut_off?: true;
+}
+
+type Generate = (model: string, pauseOnBilling: boolean, maxTokens?: number) => Promise<{ text: string; stopReason?: string }>;
+
+async function writeWith(generate: Generate, model: string, pauseOnBilling: boolean, maxTokens?: number): Promise<WrittenReflection> {
+  const { text, stopReason } = await generate(model, pauseOnBilling, maxTokens);
+  if (stopReason !== 'max_tokens') return { text, model };
+  getGlobalRecorder()?.record({ type: 'ai.fallback', component: 'debate-store', level: 'warn', message: `Reflections: the answer from ${model} was cut off at its length limit` });
+  console.warn(`[debate] WARN reflections: the answer from ${model} was cut off at its length limit`);
+  return { text, model, cut_off: true };
 }
 
 /**
@@ -39,13 +59,13 @@ export interface WrittenReflection {
  */
 export async function writeReflection(
   debateModel: string,
-  generate: (model: string, pauseOnBilling: boolean) => Promise<{ text: string }>,
+  generate: Generate,
   debateId: string,
 ): Promise<WrittenReflection> {
   const writer = reflectionWriterModel(debateModel);
-  if (writer === debateModel) return { text: (await generate(debateModel, true)).text, model: debateModel };
+  if (writer === debateModel) return writeWith(generate, debateModel, true);
   try {
-    return { text: (await generate(writer, false)).text, model: writer };
+    return await writeWith(generate, writer, false, writerMaxTokens());
   } catch (err) {
     if (isCancellationError(err)) throw err;
     getGlobalRecorder()?.record({
@@ -54,6 +74,6 @@ export async function writeReflection(
       error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
     });
     console.warn(`[debate] WARN reflections: ${writer} could not run, using ${debateModel}:`, err);
-    return { text: (await generate(debateModel, true)).text, model: debateModel, unavailable_model: writer };
+    return { ...await writeWith(generate, debateModel, true), unavailable_model: writer };
   }
 }
