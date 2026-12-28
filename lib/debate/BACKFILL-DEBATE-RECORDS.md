@@ -32,7 +32,8 @@ D-304 and D-309 covered only the first 47 debates. A no to one part does not blo
 
 ## 3. Choose what goes in
 
-For new debates, leave out unfinished ones and any the PI says no to (`corrections` touches only debates already in a record). Copy the debates that go in to a new folder outside the data checkout and give
+For new debates, leave out unfinished ones and any the PI says no to (`corrections` touches only debates already in a record). The folder for
+a `corrections` run must hold those already-recorded debates (the saved-debates folder does): given only new ones, it adds nothing. Copy the debates that go in to a new folder outside the data checkout and give
 that folder to `--debates-from`. Freeze the list: each file's id and sha256, so the run can be repeated and checked. The app can rewrite
 a saved debate at any time; the frozen hash records what was read.
 
