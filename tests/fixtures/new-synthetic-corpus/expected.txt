@@ -1,0 +1,1908 @@
+### pilot
+HOST|Cyan|\nSynthetic Corpus — PILOT mode (2 nodes)
+HOST|DarkGray|Models: gemini-3.5-flash-lite  Temperature: 1
+HOST|DarkGray|Fetching prompts from PromptAssembler...
+HOST|White|\n  Prompts: 2
+HOST|White|  Estimated statements: 4
+HOST|White|  API calls: 2
+HOST|DarkGray|\n  Archetype groups: 1
+VERBOSE|  Resume state: 0 total completed hashes from corpus files
+HOST|White|  Projected cost: ~0 USD  Cap: 0.01 USD (hard stop)
+HOST|Cyan|\n  [arch] → gemini-3.5-flash-lite (2 prompts)
+VERBOSE|    acc-beliefs-001 — checkpointed 2 entries (hash-000)
+HOST|Green|    acc-beliefs-001 — 2 statements
+VERBOSE|    saf-desires-002 — checkpointed 2 entries (hash-000)
+HOST|Green|    saf-desires-002 — 2 statements
+HOST|White|  Spend (measured from provider usage, upper bound): 0.012 USD of 0.01 USD cap; 2000 input and 1000 output tokens
+HOST|Cyan|\n════════════════════════════════════════════════════════════════════════
+HOST|Cyan| GENERATION COMPLETE
+HOST|Cyan|════════════════════════════════════════════════════════════════════════
+HOST|White|  Calls: 2  Skipped: 0  Failed: 0  Statements: 4  (6s)
+VERBOSE|  acc merge: 0 preserved + 2 new = 2 total
+HOST|Green|  acc — 2 new entries (1 nodes) → <DRIVE>/synthetic/corpus_acc.json
+VERBOSE|  saf merge: 0 preserved + 2 new = 2 total
+HOST|Green|  saf — 2 new entries (1 nodes) → <DRIVE>/synthetic/corpus_saf.json
+VERBOSE|  Removing checkpoint: _checkpoint_seq.jsonl
+HOST|DarkGray|\n  Metadata: <DRIVE>/synthetic/metadata.json
+HOST|default|
+RESULT|NodesGenerated=2 | TotalStatements=4 | ApiCalls=2 | FailedCalls=0 | ElapsedSeconds=6 | CorpusDir=<DRIVE>/synthetic | InputTokens=2000 | OutputTokens=1000 | CostUsd=0.012 | CapUsd=0.01 | Halted=
+CALL|PYTHON|<REPO>/scripts/generate_corpus.py get-prompts --taxonomy-dir <DRIVE> --camp-file accelerationist=accelerationist.json --camp-prefix accelerationist=acc --camp-label accelerationist=Accelerationist --camp-file safetyist=safetyist.json --camp-prefix safetyist=saf --camp-label safetyist=Safetyist --camp-file skeptic=skeptic.json --camp-prefix skeptic=skp --camp-label skeptic=Skeptic --profile-dir <REPO>/research/comp-linguist --node-ids acc-beliefs-001,saf-desires-002
+CALL|RANDOM|0|1
+CALL|API|two hash-0001|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|two hash-0002|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+FILE|corpus_acc.json|1 line(s)
+  HEAD|{"pov":"acc","generated_at":"2026-01-02T03:04:11Z","node_count":1,"entry_count":2,"models":["gemini-3.5-flash-lite"],"temperature":1.0}
+  ENTRY|{"node_id":"acc-beliefs-001","statement":"First.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:08Z","prompt_hash":"hash-0001","description_hash":"d-hash-0001","rationale":"why","pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"acc-beliefs-001","statement":"Second.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:08Z","prompt_hash":"hash-0001","description_hash":"d-hash-0001","rationale":null,"pruned":false,"prune_reason":null}
+FILE|corpus_saf.json|1 line(s)
+  HEAD|{"pov":"saf","generated_at":"2026-01-02T03:04:11Z","node_count":1,"entry_count":2,"models":["gemini-3.5-flash-lite"],"temperature":1.0}
+  ENTRY|{"node_id":"saf-desires-002","statement":"First.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:11Z","prompt_hash":"hash-0002","description_hash":"d-hash-0002","rationale":"why","pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"saf-desires-002","statement":"Second.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:11Z","prompt_hash":"hash-0002","description_hash":"d-hash-0002","rationale":null,"pruned":false,"prune_reason":null}
+FILE|metadata.json|20 line(s)
+  TEXT|{\n  "last_generation": "2026-01-02T03:04:11Z",\n  "models": [\n    "gemini-3.5-flash-lite"\n  ],\n  "temperature": 1.0,\n  "concurrency": 1,\n  "mode": "pilot",\n  "nodes_generated": 2,\n  "total_statements": 4,\n  "api_calls": 2,\n  "skipped_calls": 0,\n  "failed_calls": 0,\n  "elapsed_seconds": 6.0,\n  "input_tokens": 2000,\n  "output_tokens": 1000,\n  "cost_usd": 0.012,\n  "cap_usd": 0.01,\n  "halted": ""\n}
+### full
+HOST|Cyan|\nSynthetic Corpus — FULL mode (pov=all)
+HOST|DarkGray|Models: gemini-3.5-flash-lite  Temperature: 1
+HOST|DarkGray|Fetching prompts from PromptAssembler...
+HOST|White|\n  Prompts: 2
+HOST|White|  Estimated statements: 4
+HOST|White|  API calls: 2
+HOST|DarkGray|\n  Archetype groups: 1
+VERBOSE|  Resume state: 0 total completed hashes from corpus files
+HOST|White|  Projected cost: ~0 USD  Cap: 0.01 USD (hard stop)
+HOST|Cyan|\n  [arch] → gemini-3.5-flash-lite (2 prompts)
+VERBOSE|    acc-beliefs-001 — checkpointed 2 entries (hash-000)
+HOST|Green|    acc-beliefs-001 — 2 statements
+VERBOSE|    saf-desires-002 — checkpointed 2 entries (hash-000)
+HOST|Green|    saf-desires-002 — 2 statements
+HOST|White|  Spend (measured from provider usage, upper bound): 0.012 USD of 0.01 USD cap; 2000 input and 1000 output tokens
+HOST|Cyan|\n════════════════════════════════════════════════════════════════════════
+HOST|Cyan| GENERATION COMPLETE
+HOST|Cyan|════════════════════════════════════════════════════════════════════════
+HOST|White|  Calls: 2  Skipped: 0  Failed: 0  Statements: 4  (6s)
+VERBOSE|  acc merge: 0 preserved + 2 new = 2 total
+HOST|Green|  acc — 2 new entries (1 nodes) → <DRIVE>/synthetic/corpus_acc.json
+VERBOSE|  saf merge: 0 preserved + 2 new = 2 total
+HOST|Green|  saf — 2 new entries (1 nodes) → <DRIVE>/synthetic/corpus_saf.json
+VERBOSE|  Removing checkpoint: _checkpoint_seq.jsonl
+HOST|DarkGray|\n  Metadata: <DRIVE>/synthetic/metadata.json
+HOST|default|
+RESULT|NodesGenerated=2 | TotalStatements=4 | ApiCalls=2 | FailedCalls=0 | ElapsedSeconds=6 | CorpusDir=<DRIVE>/synthetic | InputTokens=2000 | OutputTokens=1000 | CostUsd=0.012 | CapUsd=0.01 | Halted=
+CALL|PYTHON|<REPO>/scripts/generate_corpus.py get-prompts --taxonomy-dir <DRIVE> --camp-file accelerationist=accelerationist.json --camp-prefix accelerationist=acc --camp-label accelerationist=Accelerationist --camp-file safetyist=safetyist.json --camp-prefix safetyist=saf --camp-label safetyist=Safetyist --camp-file skeptic=skeptic.json --camp-prefix skeptic=skp --camp-label skeptic=Skeptic --profile-dir <REPO>/research/comp-linguist --pov all
+CALL|RANDOM|0|1
+CALL|API|two hash-0001|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|two hash-0002|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+FILE|corpus_acc.json|1 line(s)
+  HEAD|{"pov":"acc","generated_at":"2026-01-02T03:04:11Z","node_count":1,"entry_count":2,"models":["gemini-3.5-flash-lite"],"temperature":1.0}
+  ENTRY|{"node_id":"acc-beliefs-001","statement":"First.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:08Z","prompt_hash":"hash-0001","description_hash":"d-hash-0001","rationale":"why","pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"acc-beliefs-001","statement":"Second.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:08Z","prompt_hash":"hash-0001","description_hash":"d-hash-0001","rationale":null,"pruned":false,"prune_reason":null}
+FILE|corpus_saf.json|1 line(s)
+  HEAD|{"pov":"saf","generated_at":"2026-01-02T03:04:11Z","node_count":1,"entry_count":2,"models":["gemini-3.5-flash-lite"],"temperature":1.0}
+  ENTRY|{"node_id":"saf-desires-002","statement":"First.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:11Z","prompt_hash":"hash-0002","description_hash":"d-hash-0002","rationale":"why","pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"saf-desires-002","statement":"Second.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:11Z","prompt_hash":"hash-0002","description_hash":"d-hash-0002","rationale":null,"pruned":false,"prune_reason":null}
+FILE|metadata.json|20 line(s)
+  TEXT|{\n  "last_generation": "2026-01-02T03:04:11Z",\n  "models": [\n    "gemini-3.5-flash-lite"\n  ],\n  "temperature": 1.0,\n  "concurrency": 1,\n  "mode": "full",\n  "nodes_generated": 2,\n  "total_statements": 4,\n  "api_calls": 2,\n  "skipped_calls": 0,\n  "failed_calls": 0,\n  "elapsed_seconds": 6.0,\n  "input_tokens": 2000,\n  "output_tokens": 1000,\n  "cost_usd": 0.012,\n  "cap_usd": 0.01,\n  "halted": ""\n}
+### full-one-pov
+HOST|Cyan|\nSynthetic Corpus — FULL mode (pov=saf)
+HOST|DarkGray|Models: gemini-3.5-flash-lite  Temperature: 1
+HOST|DarkGray|Fetching prompts from PromptAssembler...
+HOST|White|\n  Prompts: 2
+HOST|White|  Estimated statements: 4
+HOST|White|  API calls: 2
+HOST|DarkGray|\n  Archetype groups: 1
+VERBOSE|  Resume state: 0 total completed hashes from corpus files
+HOST|White|  Projected cost: ~0 USD  Cap: 0.01 USD (hard stop)
+HOST|Cyan|\n  [arch] → gemini-3.5-flash-lite (2 prompts)
+VERBOSE|    acc-beliefs-001 — checkpointed 2 entries (hash-000)
+HOST|Green|    acc-beliefs-001 — 2 statements
+VERBOSE|    saf-desires-002 — checkpointed 2 entries (hash-000)
+HOST|Green|    saf-desires-002 — 2 statements
+HOST|White|  Spend (measured from provider usage, upper bound): 0.012 USD of 0.01 USD cap; 2000 input and 1000 output tokens
+HOST|Cyan|\n════════════════════════════════════════════════════════════════════════
+HOST|Cyan| GENERATION COMPLETE
+HOST|Cyan|════════════════════════════════════════════════════════════════════════
+HOST|White|  Calls: 2  Skipped: 0  Failed: 0  Statements: 4  (6s)
+VERBOSE|  acc merge: 0 preserved + 2 new = 2 total
+HOST|Green|  acc — 2 new entries (1 nodes) → <DRIVE>/synthetic/corpus_acc.json
+VERBOSE|  saf merge: 0 preserved + 2 new = 2 total
+HOST|Green|  saf — 2 new entries (1 nodes) → <DRIVE>/synthetic/corpus_saf.json
+VERBOSE|  Removing checkpoint: _checkpoint_seq.jsonl
+HOST|DarkGray|\n  Metadata: <DRIVE>/synthetic/metadata.json
+HOST|default|
+RESULT|NodesGenerated=2 | TotalStatements=4 | ApiCalls=2 | FailedCalls=0 | ElapsedSeconds=6 | CorpusDir=<DRIVE>/synthetic | InputTokens=2000 | OutputTokens=1000 | CostUsd=0.012 | CapUsd=0.01 | Halted=
+CALL|PYTHON|<REPO>/scripts/generate_corpus.py get-prompts --taxonomy-dir <DRIVE> --camp-file accelerationist=accelerationist.json --camp-prefix accelerationist=acc --camp-label accelerationist=Accelerationist --camp-file safetyist=safetyist.json --camp-prefix safetyist=saf --camp-label safetyist=Safetyist --camp-file skeptic=skeptic.json --camp-prefix skeptic=skp --camp-label skeptic=Skeptic --profile-dir <REPO>/research/comp-linguist --pov saf
+CALL|RANDOM|0|1
+CALL|API|two hash-0001|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|two hash-0002|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+FILE|corpus_acc.json|1 line(s)
+  HEAD|{"pov":"acc","generated_at":"2026-01-02T03:04:11Z","node_count":1,"entry_count":2,"models":["gemini-3.5-flash-lite"],"temperature":1.0}
+  ENTRY|{"node_id":"acc-beliefs-001","statement":"First.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:08Z","prompt_hash":"hash-0001","description_hash":"d-hash-0001","rationale":"why","pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"acc-beliefs-001","statement":"Second.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:08Z","prompt_hash":"hash-0001","description_hash":"d-hash-0001","rationale":null,"pruned":false,"prune_reason":null}
+FILE|corpus_saf.json|1 line(s)
+  HEAD|{"pov":"saf","generated_at":"2026-01-02T03:04:11Z","node_count":1,"entry_count":2,"models":["gemini-3.5-flash-lite"],"temperature":1.0}
+  ENTRY|{"node_id":"saf-desires-002","statement":"First.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:11Z","prompt_hash":"hash-0002","description_hash":"d-hash-0002","rationale":"why","pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"saf-desires-002","statement":"Second.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:11Z","prompt_hash":"hash-0002","description_hash":"d-hash-0002","rationale":null,"pruned":false,"prune_reason":null}
+FILE|metadata.json|20 line(s)
+  TEXT|{\n  "last_generation": "2026-01-02T03:04:11Z",\n  "models": [\n    "gemini-3.5-flash-lite"\n  ],\n  "temperature": 1.0,\n  "concurrency": 1,\n  "mode": "full",\n  "nodes_generated": 2,\n  "total_statements": 4,\n  "api_calls": 2,\n  "skipped_calls": 0,\n  "failed_calls": 0,\n  "elapsed_seconds": 6.0,\n  "input_tokens": 2000,\n  "output_tokens": 1000,\n  "cost_usd": 0.012,\n  "cap_usd": 0.01,\n  "halted": ""\n}
+### no-mode
+THROW|\n  Goal:     Generate synthetic corpus\n  Error:    Must specify -PilotNodes or -Full\n  Location: New-SyntheticCorpus\n  Resolve:\n   1. Use -PilotNodes for pilot generation or -Full for all nodes.
+### script-missing
+THROW|\n  Goal:     Generate synthetic corpus\n  Error:    generate_corpus.py not found at <DRIVE>/scripts/generate_corpus.py\n  Location: New-SyntheticCorpus\n  Resolve:\n   1. Ensure scripts/generate_corpus.py exists.
+### python3
+HOST|Cyan|\nSynthetic Corpus — PILOT mode (2 nodes)
+HOST|DarkGray|Models: gemini-3.5-flash-lite  Temperature: 1
+HOST|DarkGray|Fetching prompts from PromptAssembler...
+HOST|White|\n  Prompts: 2
+HOST|White|  Estimated statements: 4
+HOST|White|  API calls: 2
+HOST|DarkGray|\n  Archetype groups: 1
+VERBOSE|  Resume state: 0 total completed hashes from corpus files
+HOST|White|  Projected cost: ~0 USD  Cap: 0.01 USD (hard stop)
+HOST|Cyan|\n  [arch] → gemini-3.5-flash-lite (2 prompts)
+VERBOSE|    acc-beliefs-001 — checkpointed 2 entries (hash-000)
+HOST|Green|    acc-beliefs-001 — 2 statements
+VERBOSE|    saf-desires-002 — checkpointed 2 entries (hash-000)
+HOST|Green|    saf-desires-002 — 2 statements
+HOST|White|  Spend (measured from provider usage, upper bound): 0.012 USD of 0.01 USD cap; 2000 input and 1000 output tokens
+HOST|Cyan|\n════════════════════════════════════════════════════════════════════════
+HOST|Cyan| GENERATION COMPLETE
+HOST|Cyan|════════════════════════════════════════════════════════════════════════
+HOST|White|  Calls: 2  Skipped: 0  Failed: 0  Statements: 4  (6s)
+VERBOSE|  acc merge: 0 preserved + 2 new = 2 total
+HOST|Green|  acc — 2 new entries (1 nodes) → <DRIVE>/synthetic/corpus_acc.json
+VERBOSE|  saf merge: 0 preserved + 2 new = 2 total
+HOST|Green|  saf — 2 new entries (1 nodes) → <DRIVE>/synthetic/corpus_saf.json
+VERBOSE|  Removing checkpoint: _checkpoint_seq.jsonl
+HOST|DarkGray|\n  Metadata: <DRIVE>/synthetic/metadata.json
+HOST|default|
+RESULT|NodesGenerated=2 | TotalStatements=4 | ApiCalls=2 | FailedCalls=0 | ElapsedSeconds=6 | CorpusDir=<DRIVE>/synthetic | InputTokens=2000 | OutputTokens=1000 | CostUsd=0.012 | CapUsd=0.01 | Halted=
+CALL|PYTHON3|<REPO>/scripts/generate_corpus.py get-prompts --taxonomy-dir <DRIVE> --camp-file accelerationist=accelerationist.json --camp-prefix accelerationist=acc --camp-label accelerationist=Accelerationist --camp-file safetyist=safetyist.json --camp-prefix safetyist=saf --camp-label safetyist=Safetyist --camp-file skeptic=skeptic.json --camp-prefix skeptic=skp --camp-label skeptic=Skeptic --profile-dir <REPO>/research/comp-linguist --node-ids acc-beliefs-001,saf-desires-002
+CALL|RANDOM|0|1
+CALL|API|two hash-0001|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|two hash-0002|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+FILE|corpus_acc.json|1 line(s)
+  HEAD|{"pov":"acc","generated_at":"2026-01-02T03:04:11Z","node_count":1,"entry_count":2,"models":["gemini-3.5-flash-lite"],"temperature":1.0}
+  ENTRY|{"node_id":"acc-beliefs-001","statement":"First.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:08Z","prompt_hash":"hash-0001","description_hash":"d-hash-0001","rationale":"why","pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"acc-beliefs-001","statement":"Second.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:08Z","prompt_hash":"hash-0001","description_hash":"d-hash-0001","rationale":null,"pruned":false,"prune_reason":null}
+FILE|corpus_saf.json|1 line(s)
+  HEAD|{"pov":"saf","generated_at":"2026-01-02T03:04:11Z","node_count":1,"entry_count":2,"models":["gemini-3.5-flash-lite"],"temperature":1.0}
+  ENTRY|{"node_id":"saf-desires-002","statement":"First.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:11Z","prompt_hash":"hash-0002","description_hash":"d-hash-0002","rationale":"why","pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"saf-desires-002","statement":"Second.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:11Z","prompt_hash":"hash-0002","description_hash":"d-hash-0002","rationale":null,"pruned":false,"prune_reason":null}
+FILE|metadata.json|20 line(s)
+  TEXT|{\n  "last_generation": "2026-01-02T03:04:11Z",\n  "models": [\n    "gemini-3.5-flash-lite"\n  ],\n  "temperature": 1.0,\n  "concurrency": 1,\n  "mode": "pilot",\n  "nodes_generated": 2,\n  "total_statements": 4,\n  "api_calls": 2,\n  "skipped_calls": 0,\n  "failed_calls": 0,\n  "elapsed_seconds": 6.0,\n  "input_tokens": 2000,\n  "output_tokens": 1000,\n  "cost_usd": 0.012,\n  "cap_usd": 0.01,\n  "halted": ""\n}
+### python-notes
+HOST|Cyan|\nSynthetic Corpus — PILOT mode (2 nodes)
+HOST|DarkGray|Models: gemini-3.5-flash-lite  Temperature: 1
+HOST|DarkGray|Fetching prompts from PromptAssembler...
+HOST|DarkGray|  note one
+HOST|DarkGray|  note two
+HOST|White|\n  Prompts: 2
+HOST|White|  Estimated statements: 4
+HOST|White|  API calls: 2
+HOST|DarkGray|\n  Archetype groups: 1
+VERBOSE|  Resume state: 0 total completed hashes from corpus files
+HOST|White|  Projected cost: ~0 USD  Cap: 0.01 USD (hard stop)
+HOST|Cyan|\n  [arch] → gemini-3.5-flash-lite (2 prompts)
+VERBOSE|    acc-beliefs-001 — checkpointed 2 entries (hash-000)
+HOST|Green|    acc-beliefs-001 — 2 statements
+VERBOSE|    saf-desires-002 — checkpointed 2 entries (hash-000)
+HOST|Green|    saf-desires-002 — 2 statements
+HOST|White|  Spend (measured from provider usage, upper bound): 0.012 USD of 0.01 USD cap; 2000 input and 1000 output tokens
+HOST|Cyan|\n════════════════════════════════════════════════════════════════════════
+HOST|Cyan| GENERATION COMPLETE
+HOST|Cyan|════════════════════════════════════════════════════════════════════════
+HOST|White|  Calls: 2  Skipped: 0  Failed: 0  Statements: 4  (6s)
+VERBOSE|  acc merge: 0 preserved + 2 new = 2 total
+HOST|Green|  acc — 2 new entries (1 nodes) → <DRIVE>/synthetic/corpus_acc.json
+VERBOSE|  saf merge: 0 preserved + 2 new = 2 total
+HOST|Green|  saf — 2 new entries (1 nodes) → <DRIVE>/synthetic/corpus_saf.json
+VERBOSE|  Removing checkpoint: _checkpoint_seq.jsonl
+HOST|DarkGray|\n  Metadata: <DRIVE>/synthetic/metadata.json
+HOST|default|
+RESULT|NodesGenerated=2 | TotalStatements=4 | ApiCalls=2 | FailedCalls=0 | ElapsedSeconds=6 | CorpusDir=<DRIVE>/synthetic | InputTokens=2000 | OutputTokens=1000 | CostUsd=0.012 | CapUsd=0.01 | Halted=
+CALL|PYTHON|<REPO>/scripts/generate_corpus.py get-prompts --taxonomy-dir <DRIVE> --camp-file accelerationist=accelerationist.json --camp-prefix accelerationist=acc --camp-label accelerationist=Accelerationist --camp-file safetyist=safetyist.json --camp-prefix safetyist=saf --camp-label safetyist=Safetyist --camp-file skeptic=skeptic.json --camp-prefix skeptic=skp --camp-label skeptic=Skeptic --profile-dir <REPO>/research/comp-linguist --node-ids acc-beliefs-001,saf-desires-002
+CALL|RANDOM|0|1
+CALL|API|two hash-0001|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|two hash-0002|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+FILE|corpus_acc.json|1 line(s)
+  HEAD|{"pov":"acc","generated_at":"2026-01-02T03:04:11Z","node_count":1,"entry_count":2,"models":["gemini-3.5-flash-lite"],"temperature":1.0}
+  ENTRY|{"node_id":"acc-beliefs-001","statement":"First.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:08Z","prompt_hash":"hash-0001","description_hash":"d-hash-0001","rationale":"why","pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"acc-beliefs-001","statement":"Second.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:08Z","prompt_hash":"hash-0001","description_hash":"d-hash-0001","rationale":null,"pruned":false,"prune_reason":null}
+FILE|corpus_saf.json|1 line(s)
+  HEAD|{"pov":"saf","generated_at":"2026-01-02T03:04:11Z","node_count":1,"entry_count":2,"models":["gemini-3.5-flash-lite"],"temperature":1.0}
+  ENTRY|{"node_id":"saf-desires-002","statement":"First.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:11Z","prompt_hash":"hash-0002","description_hash":"d-hash-0002","rationale":"why","pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"saf-desires-002","statement":"Second.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:11Z","prompt_hash":"hash-0002","description_hash":"d-hash-0002","rationale":null,"pruned":false,"prune_reason":null}
+FILE|metadata.json|20 line(s)
+  TEXT|{\n  "last_generation": "2026-01-02T03:04:11Z",\n  "models": [\n    "gemini-3.5-flash-lite"\n  ],\n  "temperature": 1.0,\n  "concurrency": 1,\n  "mode": "pilot",\n  "nodes_generated": 2,\n  "total_statements": 4,\n  "api_calls": 2,\n  "skipped_calls": 0,\n  "failed_calls": 0,\n  "elapsed_seconds": 6.0,\n  "input_tokens": 2000,\n  "output_tokens": 1000,\n  "cost_usd": 0.012,\n  "cap_usd": 0.01,\n  "halted": ""\n}
+### python-fails
+HOST|Cyan|\nSynthetic Corpus — PILOT mode (2 nodes)
+HOST|DarkGray|Models: gemini-3.5-flash-lite  Temperature: 1
+HOST|DarkGray|Fetching prompts from PromptAssembler...
+HOST|DarkGray|  no such file
+THROW|\n  Goal:     Generate synthetic corpus\n  Error:    generate_corpus.py get-prompts failed (exit 3)\n  Location: New-SyntheticCorpus\n  Resolve:\n   1. Check that scripts/_archetype_templates.py exists and that the taxonomy dir holds the topic's camp files\nno such file
+CALL|PYTHON|<REPO>/scripts/generate_corpus.py get-prompts --taxonomy-dir <DRIVE> --camp-file accelerationist=accelerationist.json --camp-prefix accelerationist=acc --camp-label accelerationist=Accelerationist --camp-file safetyist=safetyist.json --camp-prefix safetyist=saf --camp-label safetyist=Safetyist --camp-file skeptic=skeptic.json --camp-prefix skeptic=skp --camp-label skeptic=Skeptic --profile-dir <REPO>/research/comp-linguist --node-ids acc-beliefs-001,saf-desires-002
+### no-prompts
+HOST|Cyan|\nSynthetic Corpus — PILOT mode (2 nodes)
+HOST|DarkGray|Models: gemini-3.5-flash-lite  Temperature: 1
+HOST|DarkGray|Fetching prompts from PromptAssembler...
+WARN|No prompts generated — check node IDs and prerequisite artifacts.
+CALL|PYTHON|<REPO>/scripts/generate_corpus.py get-prompts --taxonomy-dir <DRIVE> --camp-file accelerationist=accelerationist.json --camp-prefix accelerationist=acc --camp-label accelerationist=Accelerationist --camp-file safetyist=safetyist.json --camp-prefix safetyist=saf --camp-label safetyist=Safetyist --camp-file skeptic=skeptic.json --camp-prefix skeptic=skp --camp-label skeptic=Skeptic --profile-dir <REPO>/research/comp-linguist --node-ids acc-beliefs-001,saf-desires-002
+### no-synthetic-folder
+HOST|Cyan|\nSynthetic Corpus — PILOT mode (2 nodes)
+HOST|DarkGray|Models: gemini-3.5-flash-lite  Temperature: 1
+HOST|DarkGray|Fetching prompts from PromptAssembler...
+HOST|White|\n  Prompts: 2
+HOST|White|  Estimated statements: 4
+HOST|White|  API calls: 2
+HOST|DarkGray|\n  Archetype groups: 1
+VERBOSE|  Resume state: 0 total completed hashes from corpus files
+HOST|White|  Projected cost: ~0 USD  Cap: 0.01 USD (hard stop)
+HOST|Cyan|\n  [arch] → gemini-3.5-flash-lite (2 prompts)
+VERBOSE|    acc-beliefs-001 — checkpointed 2 entries (hash-000)
+HOST|Green|    acc-beliefs-001 — 2 statements
+VERBOSE|    saf-desires-002 — checkpointed 2 entries (hash-000)
+HOST|Green|    saf-desires-002 — 2 statements
+HOST|White|  Spend (measured from provider usage, upper bound): 0.012 USD of 0.01 USD cap; 2000 input and 1000 output tokens
+HOST|Cyan|\n════════════════════════════════════════════════════════════════════════
+HOST|Cyan| GENERATION COMPLETE
+HOST|Cyan|════════════════════════════════════════════════════════════════════════
+HOST|White|  Calls: 2  Skipped: 0  Failed: 0  Statements: 4  (6s)
+VERBOSE|  acc merge: 0 preserved + 2 new = 2 total
+HOST|Green|  acc — 2 new entries (1 nodes) → <DRIVE>/synthetic/corpus_acc.json
+VERBOSE|  saf merge: 0 preserved + 2 new = 2 total
+HOST|Green|  saf — 2 new entries (1 nodes) → <DRIVE>/synthetic/corpus_saf.json
+VERBOSE|  Removing checkpoint: _checkpoint_seq.jsonl
+HOST|DarkGray|\n  Metadata: <DRIVE>/synthetic/metadata.json
+HOST|default|
+RESULT|NodesGenerated=2 | TotalStatements=4 | ApiCalls=2 | FailedCalls=0 | ElapsedSeconds=6 | CorpusDir=<DRIVE>/synthetic | InputTokens=2000 | OutputTokens=1000 | CostUsd=0.012 | CapUsd=0.01 | Halted=
+CALL|PYTHON|<REPO>/scripts/generate_corpus.py get-prompts --taxonomy-dir <DRIVE> --camp-file accelerationist=accelerationist.json --camp-prefix accelerationist=acc --camp-label accelerationist=Accelerationist --camp-file safetyist=safetyist.json --camp-prefix safetyist=saf --camp-label safetyist=Safetyist --camp-file skeptic=skeptic.json --camp-prefix skeptic=skp --camp-label skeptic=Skeptic --profile-dir <REPO>/research/comp-linguist --node-ids acc-beliefs-001,saf-desires-002
+CALL|RANDOM|0|1
+CALL|API|two hash-0001|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|two hash-0002|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+FILE|corpus_acc.json|1 line(s)
+  HEAD|{"pov":"acc","generated_at":"2026-01-02T03:04:11Z","node_count":1,"entry_count":2,"models":["gemini-3.5-flash-lite"],"temperature":1.0}
+  ENTRY|{"node_id":"acc-beliefs-001","statement":"First.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:08Z","prompt_hash":"hash-0001","description_hash":"d-hash-0001","rationale":"why","pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"acc-beliefs-001","statement":"Second.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:08Z","prompt_hash":"hash-0001","description_hash":"d-hash-0001","rationale":null,"pruned":false,"prune_reason":null}
+FILE|corpus_saf.json|1 line(s)
+  HEAD|{"pov":"saf","generated_at":"2026-01-02T03:04:11Z","node_count":1,"entry_count":2,"models":["gemini-3.5-flash-lite"],"temperature":1.0}
+  ENTRY|{"node_id":"saf-desires-002","statement":"First.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:11Z","prompt_hash":"hash-0002","description_hash":"d-hash-0002","rationale":"why","pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"saf-desires-002","statement":"Second.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:11Z","prompt_hash":"hash-0002","description_hash":"d-hash-0002","rationale":null,"pruned":false,"prune_reason":null}
+FILE|metadata.json|20 line(s)
+  TEXT|{\n  "last_generation": "2026-01-02T03:04:11Z",\n  "models": [\n    "gemini-3.5-flash-lite"\n  ],\n  "temperature": 1.0,\n  "concurrency": 1,\n  "mode": "pilot",\n  "nodes_generated": 2,\n  "total_statements": 4,\n  "api_calls": 2,\n  "skipped_calls": 0,\n  "failed_calls": 0,\n  "elapsed_seconds": 6.0,\n  "input_tokens": 2000,\n  "output_tokens": 1000,\n  "cost_usd": 0.012,\n  "cap_usd": 0.01,\n  "halted": ""\n}
+### hundred-prompts
+HOST|Cyan|\nSynthetic Corpus — PILOT mode (2 nodes)
+HOST|DarkGray|Models: gemini-3.5-flash-lite  Temperature: 1
+HOST|DarkGray|Fetching prompts from PromptAssembler...
+HOST|White|\n  Prompts: 100
+HOST|White|  Estimated statements: 200
+HOST|White|  API calls: 100
+HOST|DarkGray|\n  Archetype groups: 1
+VERBOSE|  Corpus corpus_acc.json: 99 prompt hashes loaded
+VERBOSE|  Resume state: 99 total completed hashes from corpus files
+HOST|Green|  Resuming: 99/100 prompts already done, 1 remaining
+HOST|White|  Projected cost: ~0 USD  Cap: 0.01 USD (hard stop)
+HOST|Cyan|\n  [arch] → gemini-3.5-flash-lite (100 prompts)
+HOST|Red|    ⚠ acc-beliefs-001 — API error: Exception calling "Substring" with "2" argument(s): "Index and length must refer to a location within the string. (Parameter 'length')"
+HOST|White|  Spend (measured from provider usage, upper bound): 0.006 USD of 0.01 USD cap; 1000 input and 500 output tokens
+HOST|Cyan|\n════════════════════════════════════════════════════════════════════════
+HOST|Cyan| GENERATION COMPLETE
+HOST|Cyan|════════════════════════════════════════════════════════════════════════
+HOST|White|  Calls: 1  Skipped: 99  Failed: 1  Statements: 2  (3s)
+VERBOSE|  acc merge: 99 preserved + 2 new = 101 total
+HOST|Green|  acc — 2 new entries (1 nodes) → <DRIVE>/synthetic/corpus_acc.json
+VERBOSE|  Removing checkpoint: _checkpoint_seq.jsonl
+HOST|DarkGray|\n  Metadata: <DRIVE>/synthetic/metadata.json
+HOST|default|
+RESULT|NodesGenerated=1 | TotalStatements=2 | ApiCalls=1 | FailedCalls=1 | ElapsedSeconds=3 | CorpusDir=<DRIVE>/synthetic | InputTokens=1000 | OutputTokens=500 | CostUsd=0.006 | CapUsd=0.01 | Halted=
+CALL|PYTHON|<REPO>/scripts/generate_corpus.py get-prompts --taxonomy-dir <DRIVE> --camp-file accelerationist=accelerationist.json --camp-prefix accelerationist=acc --camp-label accelerationist=Accelerationist --camp-file safetyist=safetyist.json --camp-prefix safetyist=saf --camp-label safetyist=Safetyist --camp-file skeptic=skeptic.json --camp-prefix skeptic=skp --camp-label skeptic=Skeptic --profile-dir <REPO>/research/comp-linguist --node-ids acc-beliefs-001,saf-desires-002
+CALL|RANDOM|0|1
+CALL|API|two hash-1|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+FILE|corpus_acc.json|1 line(s)
+  HEAD|{"pov":"acc","generated_at":"2026-01-02T03:04:08Z","node_count":1,"entry_count":101,"models":["gemini-3.5-flash-lite"],"temperature":1.0}
+  ENTRY|{"node_id":"acc-beliefs-001","statement":"First.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:08Z","prompt_hash":"hash-1","description_hash":"d-hash-1","rationale":"why","pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"acc-beliefs-001","statement":"Second.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:08Z","prompt_hash":"hash-1","description_hash":"d-hash-1","rationale":null,"pruned":false,"prune_reason":null}
+FILE|metadata.json|20 line(s)
+  TEXT|{\n  "last_generation": "2026-01-02T03:04:08Z",\n  "models": [\n    "gemini-3.5-flash-lite"\n  ],\n  "temperature": 1.0,\n  "concurrency": 1,\n  "mode": "pilot",\n  "nodes_generated": 1,\n  "total_statements": 2,\n  "api_calls": 1,\n  "skipped_calls": 99,\n  "failed_calls": 1,\n  "elapsed_seconds": 3.0,\n  "input_tokens": 1000,\n  "output_tokens": 500,\n  "cost_usd": 0.006,\n  "cap_usd": 0.01,\n  "halted": ""\n}
+### over-a-hundred
+HOST|Cyan|\nSynthetic Corpus — PILOT mode (2 nodes)
+HOST|DarkGray|Models: gemini-3.5-flash-lite  Temperature: 1
+HOST|DarkGray|Fetching prompts from PromptAssembler...
+HOST|White|\n  Prompts: 101
+HOST|White|  Estimated statements: 202
+HOST|White|  API calls: 101
+HOST|Yellow|\n  This will make 101 API calls. Proceeding...
+HOST|DarkGray|\n  Archetype groups: 1
+VERBOSE|  Corpus corpus_acc.json: 100 prompt hashes loaded
+VERBOSE|  Resume state: 100 total completed hashes from corpus files
+HOST|Green|  Resuming: 100/101 prompts already done, 1 remaining
+HOST|White|  Projected cost: ~0 USD  Cap: 0.01 USD (hard stop)
+HOST|Cyan|\n  [arch] → gemini-3.5-flash-lite (101 prompts)
+HOST|Red|    ⚠ acc-beliefs-001 — API error: Exception calling "Substring" with "2" argument(s): "Index and length must refer to a location within the string. (Parameter 'length')"
+HOST|White|  Spend (measured from provider usage, upper bound): 0.006 USD of 0.01 USD cap; 1000 input and 500 output tokens
+HOST|Cyan|\n════════════════════════════════════════════════════════════════════════
+HOST|Cyan| GENERATION COMPLETE
+HOST|Cyan|════════════════════════════════════════════════════════════════════════
+HOST|White|  Calls: 1  Skipped: 100  Failed: 1  Statements: 2  (3s)
+VERBOSE|  acc merge: 100 preserved + 2 new = 102 total
+HOST|Green|  acc — 2 new entries (1 nodes) → <DRIVE>/synthetic/corpus_acc.json
+VERBOSE|  Removing checkpoint: _checkpoint_seq.jsonl
+HOST|DarkGray|\n  Metadata: <DRIVE>/synthetic/metadata.json
+HOST|default|
+RESULT|NodesGenerated=1 | TotalStatements=2 | ApiCalls=1 | FailedCalls=1 | ElapsedSeconds=3 | CorpusDir=<DRIVE>/synthetic | InputTokens=1000 | OutputTokens=500 | CostUsd=0.006 | CapUsd=0.01 | Halted=
+CALL|PYTHON|<REPO>/scripts/generate_corpus.py get-prompts --taxonomy-dir <DRIVE> --camp-file accelerationist=accelerationist.json --camp-prefix accelerationist=acc --camp-label accelerationist=Accelerationist --camp-file safetyist=safetyist.json --camp-prefix safetyist=saf --camp-label safetyist=Safetyist --camp-file skeptic=skeptic.json --camp-prefix skeptic=skp --camp-label skeptic=Skeptic --profile-dir <REPO>/research/comp-linguist --node-ids acc-beliefs-001,saf-desires-002
+CALL|RANDOM|0|1
+CALL|API|two hash-1|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+FILE|corpus_acc.json|1 line(s)
+  HEAD|{"pov":"acc","generated_at":"2026-01-02T03:04:08Z","node_count":1,"entry_count":102,"models":["gemini-3.5-flash-lite"],"temperature":1.0}
+  ENTRY|{"node_id":"acc-beliefs-001","statement":"First.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:08Z","prompt_hash":"hash-1","description_hash":"d-hash-1","rationale":"why","pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"acc-beliefs-001","statement":"Second.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:08Z","prompt_hash":"hash-1","description_hash":"d-hash-1","rationale":null,"pruned":false,"prune_reason":null}
+FILE|metadata.json|20 line(s)
+  TEXT|{\n  "last_generation": "2026-01-02T03:04:08Z",\n  "models": [\n    "gemini-3.5-flash-lite"\n  ],\n  "temperature": 1.0,\n  "concurrency": 1,\n  "mode": "pilot",\n  "nodes_generated": 1,\n  "total_statements": 2,\n  "api_calls": 1,\n  "skipped_calls": 100,\n  "failed_calls": 1,\n  "elapsed_seconds": 3.0,\n  "input_tokens": 1000,\n  "output_tokens": 500,\n  "cost_usd": 0.006,\n  "cap_usd": 0.01,\n  "halted": ""\n}
+### groups
+HOST|Cyan|\nSynthetic Corpus — PILOT mode (2 nodes)
+HOST|DarkGray|Models: gemini-3.5-flash-lite  Temperature: 1
+HOST|DarkGray|Fetching prompts from PromptAssembler...
+HOST|White|\n  Prompts: 4
+HOST|White|  Estimated statements: 9
+HOST|White|  API calls: 4
+HOST|DarkGray|\n  Archetype groups: 3
+VERBOSE|  Resume state: 0 total completed hashes from corpus files
+HOST|White|  Projected cost: ~0.01 USD  Cap: 5 USD (hard stop)
+HOST|Cyan|\n  [a-arch (press)] → gemini-3.5-flash-lite (1 prompts)
+VERBOSE|    acc-beliefs-001 — checkpointed 2 entries (hash-000)
+HOST|Green|    acc-beliefs-001 — 2 statements
+HOST|Cyan|\n  [b-arch] → gemini-3.5-flash-lite (1 prompts)
+VERBOSE|    acc-beliefs-001 — checkpointed 2 entries (hash-000)
+HOST|Green|    acc-beliefs-001 — 2 statements
+HOST|Cyan|\n  [b-arch (policy makers)] → gemini-3.5-flash-lite (2 prompts)
+VERBOSE|    skp-beliefs-001 — checkpointed 2 entries (hash-000)
+HOST|Green|    skp-beliefs-001 — 2 statements
+VERBOSE|    saf-beliefs-001 — checkpointed 2 entries (hash-000)
+HOST|Yellow|    saf-beliefs-001 — 2 statements
+HOST|White|  Spend (measured from provider usage, upper bound): 0.024 USD of 5 USD cap; 4000 input and 2000 output tokens
+HOST|Cyan|\n════════════════════════════════════════════════════════════════════════
+HOST|Cyan| GENERATION COMPLETE
+HOST|Cyan|════════════════════════════════════════════════════════════════════════
+HOST|White|  Calls: 4  Skipped: 0  Failed: 0  Statements: 8  (12s)
+VERBOSE|  acc merge: 0 preserved + 4 new = 4 total
+HOST|Green|  acc — 4 new entries (1 nodes) → <DRIVE>/synthetic/corpus_acc.json
+VERBOSE|  saf merge: 0 preserved + 2 new = 2 total
+HOST|Green|  saf — 2 new entries (1 nodes) → <DRIVE>/synthetic/corpus_saf.json
+VERBOSE|  skp merge: 0 preserved + 2 new = 2 total
+HOST|Green|  skp — 2 new entries (1 nodes) → <DRIVE>/synthetic/corpus_skp.json
+VERBOSE|  Removing checkpoint: _checkpoint_seq.jsonl
+HOST|DarkGray|\n  Metadata: <DRIVE>/synthetic/metadata.json
+HOST|default|
+RESULT|NodesGenerated=3 | TotalStatements=8 | ApiCalls=4 | FailedCalls=0 | ElapsedSeconds=12 | CorpusDir=<DRIVE>/synthetic | InputTokens=4000 | OutputTokens=2000 | CostUsd=0.024 | CapUsd=5 | Halted=
+CALL|PYTHON|<REPO>/scripts/generate_corpus.py get-prompts --taxonomy-dir <DRIVE> --camp-file accelerationist=accelerationist.json --camp-prefix accelerationist=acc --camp-label accelerationist=Accelerationist --camp-file safetyist=safetyist.json --camp-prefix safetyist=saf --camp-label safetyist=Safetyist --camp-file skeptic=skeptic.json --camp-prefix skeptic=skp --camp-label skeptic=Skeptic --profile-dir <REPO>/research/comp-linguist --node-ids acc-beliefs-001,saf-desires-002
+CALL|RANDOM|0|1
+CALL|API|two hash-0003|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|RANDOM|0|1
+CALL|API|two hash-0002|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|RANDOM|0|1
+CALL|API|two hash-0001|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|two hash-0004|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+FILE|corpus_acc.json|1 line(s)
+  HEAD|{"pov":"acc","generated_at":"2026-01-02T03:04:17Z","node_count":1,"entry_count":4,"models":["gemini-3.5-flash-lite"],"temperature":1.0}
+  ENTRY|{"node_id":"acc-beliefs-001","statement":"First.","archetype":"a-arch","audience":"press","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:08Z","prompt_hash":"hash-0003","description_hash":"d-hash-0003","rationale":"why","pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"acc-beliefs-001","statement":"Second.","archetype":"a-arch","audience":"press","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:08Z","prompt_hash":"hash-0003","description_hash":"d-hash-0003","rationale":null,"pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"acc-beliefs-001","statement":"First.","archetype":"b-arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:11Z","prompt_hash":"hash-0002","description_hash":"d-hash-0002","rationale":"why","pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"acc-beliefs-001","statement":"Second.","archetype":"b-arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:11Z","prompt_hash":"hash-0002","description_hash":"d-hash-0002","rationale":null,"pruned":false,"prune_reason":null}
+FILE|corpus_saf.json|1 line(s)
+  HEAD|{"pov":"saf","generated_at":"2026-01-02T03:04:17Z","node_count":1,"entry_count":2,"models":["gemini-3.5-flash-lite"],"temperature":1.0}
+  ENTRY|{"node_id":"saf-beliefs-001","statement":"First.","archetype":"b-arch","audience":"policy makers","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:17Z","prompt_hash":"hash-0004","description_hash":"d-hash-0004","rationale":"why","pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"saf-beliefs-001","statement":"Second.","archetype":"b-arch","audience":"policy makers","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:17Z","prompt_hash":"hash-0004","description_hash":"d-hash-0004","rationale":null,"pruned":false,"prune_reason":null}
+FILE|corpus_skp.json|1 line(s)
+  HEAD|{"pov":"skp","generated_at":"2026-01-02T03:04:17Z","node_count":1,"entry_count":2,"models":["gemini-3.5-flash-lite"],"temperature":1.0}
+  ENTRY|{"node_id":"skp-beliefs-001","statement":"First.","archetype":"b-arch","audience":"policy makers","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:14Z","prompt_hash":"hash-0001","description_hash":"d-hash-0001","rationale":"why","pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"skp-beliefs-001","statement":"Second.","archetype":"b-arch","audience":"policy makers","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:14Z","prompt_hash":"hash-0001","description_hash":"d-hash-0001","rationale":null,"pruned":false,"prune_reason":null}
+FILE|metadata.json|20 line(s)
+  TEXT|{\n  "last_generation": "2026-01-02T03:04:17Z",\n  "models": [\n    "gemini-3.5-flash-lite"\n  ],\n  "temperature": 1.0,\n  "concurrency": 1,\n  "mode": "pilot",\n  "nodes_generated": 3,\n  "total_statements": 8,\n  "api_calls": 4,\n  "skipped_calls": 0,\n  "failed_calls": 0,\n  "elapsed_seconds": 12.0,\n  "input_tokens": 4000,\n  "output_tokens": 2000,\n  "cost_usd": 0.024,\n  "cap_usd": 5.0,\n  "halted": ""\n}
+### two-models
+THROW|Cannot validate argument on parameter 'Models'. Invalid model 'gemini-3.5-flash'. Valid models: azure-gpt-4o, azure-gpt-4o-mini, azure-gpt-4.1, azure-gpt-4.1-mini, zai-glm-5-3, zai-glm-5-3-flash, zai-glm-5-2, moonshot-kimi-k3.1-pro, xai-grok-4-6, xai-grok-4-7, openai-gpt-4-0613, openai-gpt-4, openai-gpt-3.5-turbo, openai-gpt-5.6-luna, openai-gpt-3.5-turbo-instruct, openai-gpt-3.5-turbo-instruct-0914, openai-gpt-3.5-turbo-1106, openai-gpt-3.5-turbo-0125, openai-gpt-4-turbo, openai-gpt-4-turbo-2024-04-09, openai-gpt-4o, openai-gpt-4o-2024-05-13, openai-gpt-4o-mini-2024-07-18, openai-gpt-4o-mini, openai-gpt-4o-2024-08-06, openai-o1-2024-12-17, openai-o1, openai-o3-mini, openai-o3-mini-2025-01-31, openai-gpt-4o-2024-11-20, openai-gpt-4o-mini-search-preview-2025-03-11, openai-gpt-4o-mini-search-preview, openai-o1-pro-2025-03-19, openai-o1-pro, openai-gpt-4o-mini-tts, openai-o3-2025-04-16, openai-o4-mini-2025-04-16, openai-o3, openai-o4-mini, openai-gpt-4.1-2025-04-14, openai-gpt-4.1, openai-gpt-4.1-mini-2025-04-14, openai-gpt-4.1-mini, openai-gpt-4.1-nano-2025-04-14, openai-gpt-4.1-nano, openai-gpt-image-1, openai-gpt-5-chat-latest, openai-gpt-5-2025-08-07, openai-gpt-5, openai-gpt-5-mini-2025-08-07, openai-gpt-5-mini, openai-gpt-5-nano-2025-08-07, openai-gpt-5-nano, openai-gpt-5-codex, openai-gpt-image-1-mini, openai-gpt-5-pro-2025-10-06, openai-gpt-5-pro, openai-gpt-5-search-api, openai-gpt-5-search-api-2025-10-14, openai-gpt-5.1-chat-latest, openai-gpt-5.1-2025-11-13, openai-gpt-5.1, openai-gpt-5.1-codex, openai-gpt-5.1-codex-mini, openai-gpt-5.1-codex-max, openai-gpt-image-1.5, openai-gpt-5.2-2025-12-11, openai-gpt-5.2, openai-gpt-5.2-pro-2025-12-11, openai-gpt-5.2-pro, openai-gpt-5.2-chat-latest, openai-gpt-4o-mini-tts-2025-03-20, openai-gpt-4o-mini-tts-2025-12-15, openai-gpt-5.2-codex, openai-gpt-5.3-codex, openai-gpt-4o-search-preview, openai-gpt-4o-search-preview-2025-03-11, openai-gpt-5.3-chat-latest, openai-gpt-5.4-2026-03-05, openai-gpt-5.4-pro, openai-gpt-5.4-pro-2026-03-05, openai-gpt-5.4, openai-gpt-5.4-nano-2026-03-17, openai-gpt-5.4-nano, openai-gpt-5.4-mini-2026-03-17, openai-gpt-5.4-mini, openai-gpt-image-2, openai-gpt-image-2-2026-04-21, openai-gpt-5.5, openai-gpt-5.5-2026-04-23, openai-gpt-5.5-pro, openai-gpt-5.5-pro-2026-04-23, openai-gpt-5.6-sol, openai-gpt-5.6-terra, openai-gpt-3.5-turbo-16k, openai-gpt-6.2-sol, openai-gpt-6.2-astra, moonshot-kimi-k3.1-pro-highspeed, gemini-2.5-flash-lite, gemini-3.1-pro-preview, gemini-3.1-flash-lite, gemini-3.5-flash-lite, gemini-3.6-flash, gemini-3.8-flash, claude-sonnet-5-6, claude-opus-5-6, claude-fable-5-2, claude-haiku-5-5, claude-sonnet-5-5, claude-opus-5-5, claude-fable-5-1, claude-opus-5, claude-sonnet-5, claude-fable-5, claude-opus-4-8, claude-sonnet-4-6, claude-opus-4-6, claude-haiku-4-5, groq-openai-gpt-oss-120b, groq-openai-gpt-oss-20b, groq-allam-2-7b, groq-qwen-qwen3.8-27b, deepseek-deepseek-v4-pro, ollama-gemma4-e4b-it-q4-k-m, ollama-qwen2.5-coder-14b, ollama-qwen2.5-coder-1.5b, ollama-llama3.1-8b, ollama-qwen2.5-coder-1.5b-base, gemini-helium, gemini-4-hydrogen, gemini-4-neon, gemini-4-carbon, deepseek-deepseek-v4.1-flash
+### options
+HOST|Cyan|\nSynthetic Corpus — PILOT mode (2 nodes)
+HOST|DarkGray|Models: gemini-3.5-flash-lite  Temperature: 0.25
+HOST|DarkGray|Fetching prompts from PromptAssembler...
+HOST|White|\n  Prompts: 2
+HOST|White|  Estimated statements: 4
+HOST|White|  API calls: 2
+HOST|DarkGray|\n  Archetype groups: 1
+VERBOSE|  Resume state: 0 total completed hashes from corpus files
+HOST|White|  Projected cost: ~0 USD  Cap: 5 USD (hard stop)
+HOST|Cyan|\n  [arch] → gemini-3.5-flash-lite (2 prompts)
+VERBOSE|    acc-beliefs-001 — checkpointed 2 entries (hash-000)
+HOST|Green|    acc-beliefs-001 — 2 statements
+VERBOSE|    saf-desires-002 — checkpointed 2 entries (hash-000)
+HOST|Green|    saf-desires-002 — 2 statements
+HOST|White|  Spend (measured from provider usage, upper bound): 0.012 USD of 5 USD cap; 2000 input and 1000 output tokens
+HOST|Cyan|\n════════════════════════════════════════════════════════════════════════
+HOST|Cyan| GENERATION COMPLETE
+HOST|Cyan|════════════════════════════════════════════════════════════════════════
+HOST|White|  Calls: 2  Skipped: 0  Failed: 0  Statements: 4  (6s)
+VERBOSE|  acc merge: 0 preserved + 2 new = 2 total
+HOST|Green|  acc — 2 new entries (1 nodes) → <DRIVE>/synthetic/corpus_acc.json
+VERBOSE|  saf merge: 0 preserved + 2 new = 2 total
+HOST|Green|  saf — 2 new entries (1 nodes) → <DRIVE>/synthetic/corpus_saf.json
+VERBOSE|  Removing checkpoint: _checkpoint_seq.jsonl
+HOST|DarkGray|\n  Metadata: <DRIVE>/synthetic/metadata.json
+HOST|default|
+RESULT|NodesGenerated=2 | TotalStatements=4 | ApiCalls=2 | FailedCalls=0 | ElapsedSeconds=6 | CorpusDir=<DRIVE>/synthetic | InputTokens=2000 | OutputTokens=1000 | CostUsd=0.012 | CapUsd=5 | Halted=
+CALL|PYTHON|<REPO>/scripts/generate_corpus.py get-prompts --taxonomy-dir <DRIVE> --camp-file accelerationist=accelerationist.json --camp-prefix accelerationist=acc --camp-label accelerationist=Accelerationist --camp-file safetyist=safetyist.json --camp-prefix safetyist=saf --camp-label safetyist=Safetyist --camp-file skeptic=skeptic.json --camp-prefix skeptic=skp --camp-label skeptic=Skeptic --profile-dir <REPO>/research/comp-linguist --node-ids acc-beliefs-001,saf-desires-002
+CALL|RANDOM|0|1
+CALL|API|two hash-0001|system=SYS|gemini-3.5-flash-lite|0.25|json=True|4096
+CALL|API|two hash-0002|system=SYS|gemini-3.5-flash-lite|0.25|json=True|4096
+FILE|corpus_acc.json|1 line(s)
+  HEAD|{"pov":"acc","generated_at":"2026-01-02T03:04:11Z","node_count":1,"entry_count":2,"models":["gemini-3.5-flash-lite"],"temperature":0.25}
+  ENTRY|{"node_id":"acc-beliefs-001","statement":"First.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:08Z","prompt_hash":"hash-0001","description_hash":"d-hash-0001","rationale":"why","pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"acc-beliefs-001","statement":"Second.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:08Z","prompt_hash":"hash-0001","description_hash":"d-hash-0001","rationale":null,"pruned":false,"prune_reason":null}
+FILE|corpus_saf.json|1 line(s)
+  HEAD|{"pov":"saf","generated_at":"2026-01-02T03:04:11Z","node_count":1,"entry_count":2,"models":["gemini-3.5-flash-lite"],"temperature":0.25}
+  ENTRY|{"node_id":"saf-desires-002","statement":"First.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:11Z","prompt_hash":"hash-0002","description_hash":"d-hash-0002","rationale":"why","pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"saf-desires-002","statement":"Second.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:11Z","prompt_hash":"hash-0002","description_hash":"d-hash-0002","rationale":null,"pruned":false,"prune_reason":null}
+FILE|metadata.json|20 line(s)
+  TEXT|{\n  "last_generation": "2026-01-02T03:04:11Z",\n  "models": [\n    "gemini-3.5-flash-lite"\n  ],\n  "temperature": 0.25,\n  "concurrency": 1,\n  "mode": "pilot",\n  "nodes_generated": 2,\n  "total_statements": 4,\n  "api_calls": 2,\n  "skipped_calls": 0,\n  "failed_calls": 0,\n  "elapsed_seconds": 6.0,\n  "input_tokens": 2000,\n  "output_tokens": 1000,\n  "cost_usd": 0.012,\n  "cap_usd": 5.0,\n  "halted": ""\n}
+### answers
+HOST|Cyan|\nSynthetic Corpus — PILOT mode (2 nodes)
+HOST|DarkGray|Models: gemini-3.5-flash-lite  Temperature: 1
+HOST|DarkGray|Fetching prompts from PromptAssembler...
+HOST|White|\n  Prompts: 14
+HOST|White|  Estimated statements: 28
+HOST|White|  API calls: 14
+HOST|DarkGray|\n  Archetype groups: 1
+VERBOSE|  Resume state: 0 total completed hashes from corpus files
+HOST|White|  Projected cost: ~0.03 USD  Cap: 5 USD (hard stop)
+HOST|Cyan|\n  [arch] → gemini-3.5-flash-lite (14 prompts)
+VERBOSE|    acc-two-001 — checkpointed 2 entries (hash-two)
+HOST|Green|    acc-two-001 — 2 statements
+HOST|Yellow|    ⚠ acc-null-001 — null API response (missing key?)
+HOST|Red|    ⚠ acc-no-text-001 — API error: The property 'Text' cannot be found on this object. Verify that the property exists.
+HOST|Yellow|    ⚠ acc-empty-001 — empty response
+HOST|Yellow|    ⚠ acc-garbage-001 — JSON parse failed
+HOST|Yellow|    ⚠ acc-json-null-001 — JSON parse failed
+VERBOSE|    acc-truncated-001 — checkpointed 2 entries (hash-tru)
+HOST|Green|    acc-truncated-001 — 2 statements
+VERBOSE|    acc-strings-001 — checkpointed 3 entries (hash-str)
+HOST|Green|    acc-strings-001 — 3 statements
+VERBOSE|    acc-objects-001 — checkpointed 2 entries (hash-obj)
+HOST|Green|    acc-objects-001 — 2 statements
+VERBOSE|    acc-single-001 — checkpointed 1 entries (hash-sin)
+HOST|Yellow|    acc-single-001 — 1 statements
+HOST|Yellow|    acc-other-shape-001 — 1 statements
+VERBOSE|    acc-some-blank-001 — checkpointed 1 entries (hash-som)
+HOST|Green|    acc-some-blank-001 — 3 statements
+HOST|Yellow|    acc-none-001 — 0 statements
+HOST|Red|    ⚠ acc-throws-001 — API error: provider error
+HOST|White|  Spend (measured from provider usage, upper bound): 0.075 USD of 5 USD cap; 12000 input and 6000 output tokens
+HOST|Cyan|\n════════════════════════════════════════════════════════════════════════
+HOST|Cyan| GENERATION COMPLETE
+HOST|Cyan|════════════════════════════════════════════════════════════════════════
+HOST|White|  Calls: 14  Skipped: 0  Failed: 6  Statements: 11  (42s)
+VERBOSE|  acc merge: 0 preserved + 11 new = 11 total
+HOST|Green|  acc — 11 new entries (6 nodes) → <DRIVE>/synthetic/corpus_acc.json
+VERBOSE|  Removing checkpoint: _checkpoint_seq.jsonl
+HOST|DarkGray|\n  Metadata: <DRIVE>/synthetic/metadata.json
+HOST|default|
+RESULT|NodesGenerated=6 | TotalStatements=11 | ApiCalls=14 | FailedCalls=6 | ElapsedSeconds=42 | CorpusDir=<DRIVE>/synthetic | InputTokens=12000 | OutputTokens=6000 | CostUsd=0.075 | CapUsd=5 | Halted=
+CALL|PYTHON|<REPO>/scripts/generate_corpus.py get-prompts --taxonomy-dir <DRIVE> --camp-file accelerationist=accelerationist.json --camp-prefix accelerationist=acc --camp-label accelerationist=Accelerationist --camp-file safetyist=safetyist.json --camp-prefix safetyist=saf --camp-label safetyist=Safetyist --camp-file skeptic=skeptic.json --camp-prefix skeptic=skp --camp-label skeptic=Skeptic --profile-dir <REPO>/research/comp-linguist --node-ids acc-beliefs-001,saf-desires-002
+CALL|RANDOM|0|1
+CALL|API|two hash-two|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|null hash-null|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|no-text hash-no-text|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|empty hash-empty|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|garbage hash-garbage|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|json-null hash-json-null|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|truncated hash-truncated|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|strings hash-strings|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|objects hash-objects|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|single hash-single|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|other-shape hash-other-shape|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|some-blank hash-some-blank|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|none hash-none|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|throws hash-throws|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+FILE|corpus_acc.json|1 line(s)
+  HEAD|{"pov":"acc","generated_at":"2026-01-02T03:04:47Z","node_count":6,"entry_count":11,"models":["gemini-3.5-flash-lite"],"temperature":1.0}
+  ENTRY|{"node_id":"acc-objects-001","statement":"One.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:32Z","prompt_hash":"hash-objects","description_hash":"d-hash-objects","rationale":"r1","pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"acc-objects-001","statement":"Two.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:32Z","prompt_hash":"hash-objects","description_hash":"d-hash-objects","rationale":null,"pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"acc-single-001","statement":"Alone.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:35Z","prompt_hash":"hash-single","description_hash":"d-hash-single","rationale":"r","pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"acc-some-blank-001","statement":"Good.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:41Z","prompt_hash":"hash-some-blank","description_hash":"d-hash-some-blank","rationale":null,"pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"acc-strings-001","statement":"One.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:29Z","prompt_hash":"hash-strings","description_hash":"d-hash-strings","rationale":null,"pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"acc-strings-001","statement":"Two.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:29Z","prompt_hash":"hash-strings","description_hash":"d-hash-strings","rationale":null,"pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"acc-strings-001","statement":"Three.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:29Z","prompt_hash":"hash-strings","description_hash":"d-hash-strings","rationale":null,"pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"acc-truncated-001","statement":"Kept.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:26Z","prompt_hash":"hash-truncated","description_hash":"d-hash-truncated","rationale":"r","pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"acc-truncated-001","statement":"Cut","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:26Z","prompt_hash":"hash-truncated","description_hash":"d-hash-truncated","rationale":null,"pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"acc-two-001","statement":"First.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:08Z","prompt_hash":"hash-two","description_hash":"d-hash-two","rationale":"why","pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"acc-two-001","statement":"Second.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:08Z","prompt_hash":"hash-two","description_hash":"d-hash-two","rationale":null,"pruned":false,"prune_reason":null}
+FILE|metadata.json|20 line(s)
+  TEXT|{\n  "last_generation": "2026-01-02T03:04:47Z",\n  "models": [\n    "gemini-3.5-flash-lite"\n  ],\n  "temperature": 1.0,\n  "concurrency": 1,\n  "mode": "pilot",\n  "nodes_generated": 6,\n  "total_statements": 11,\n  "api_calls": 14,\n  "skipped_calls": 0,\n  "failed_calls": 6,\n  "elapsed_seconds": 42.0,\n  "input_tokens": 12000,\n  "output_tokens": 6000,\n  "cost_usd": 0.075,\n  "cap_usd": 5.0,\n  "halted": ""\n}
+### usage
+HOST|Cyan|\nSynthetic Corpus — PILOT mode (2 nodes)
+HOST|DarkGray|Models: gemini-3.5-flash-lite  Temperature: 1
+HOST|DarkGray|Fetching prompts from PromptAssembler...
+HOST|White|\n  Prompts: 5
+HOST|White|  Estimated statements: 10
+HOST|White|  API calls: 5
+HOST|DarkGray|\n  Archetype groups: 1
+VERBOSE|  Resume state: 0 total completed hashes from corpus files
+HOST|White|  Projected cost: ~0.01 USD  Cap: 5 USD (hard stop)
+HOST|Cyan|\n  [arch] → gemini-3.5-flash-lite (5 prompts)
+VERBOSE|    acc-no-usage-001 — checkpointed 2 entries (hash-no-)
+HOST|Green|    acc-no-usage-001 — 2 statements
+VERBOSE|    acc-null-usage-001 — checkpointed 2 entries (hash-nul)
+HOST|Green|    acc-null-usage-001 — 2 statements
+HOST|Red|    ⚠ acc-bad-usage-001 — API error: Cannot convert value "many" to type "System.Int64". Error: "The input string 'many' was not in a correct format."
+VERBOSE|    acc-thoughts-001 — checkpointed 2 entries (hash-tho)
+HOST|Green|    acc-thoughts-001 — 2 statements
+VERBOSE|    acc-no-thoughts-001 — checkpointed 2 entries (hash-no-)
+HOST|Green|    acc-no-thoughts-001 — 2 statements
+HOST|White|  Spend (measured from provider usage, upper bound): 0.0195 USD of 5 USD cap; 2000 input and 1250 output tokens
+HOST|Cyan|\n════════════════════════════════════════════════════════════════════════
+HOST|Cyan| GENERATION COMPLETE
+HOST|Cyan|════════════════════════════════════════════════════════════════════════
+HOST|White|  Calls: 5  Skipped: 0  Failed: 1  Statements: 8  (15s)
+VERBOSE|  acc merge: 0 preserved + 8 new = 8 total
+HOST|Green|  acc — 8 new entries (4 nodes) → <DRIVE>/synthetic/corpus_acc.json
+VERBOSE|  Removing checkpoint: _checkpoint_seq.jsonl
+HOST|DarkGray|\n  Metadata: <DRIVE>/synthetic/metadata.json
+HOST|default|
+RESULT|NodesGenerated=4 | TotalStatements=8 | ApiCalls=5 | FailedCalls=1 | ElapsedSeconds=15 | CorpusDir=<DRIVE>/synthetic | InputTokens=2000 | OutputTokens=1250 | CostUsd=0.0195 | CapUsd=5 | Halted=
+CALL|PYTHON|<REPO>/scripts/generate_corpus.py get-prompts --taxonomy-dir <DRIVE> --camp-file accelerationist=accelerationist.json --camp-prefix accelerationist=acc --camp-label accelerationist=Accelerationist --camp-file safetyist=safetyist.json --camp-prefix safetyist=saf --camp-label safetyist=Safetyist --camp-file skeptic=skeptic.json --camp-prefix skeptic=skp --camp-label skeptic=Skeptic --profile-dir <REPO>/research/comp-linguist --node-ids acc-beliefs-001,saf-desires-002
+CALL|RANDOM|0|1
+CALL|API|no-usage hash-no-usage|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|null-usage hash-null-usage|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|bad-usage hash-bad-usage|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|thoughts hash-thoughts|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|no-thoughts hash-no-thoughts|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+FILE|corpus_acc.json|1 line(s)
+  HEAD|{"pov":"acc","generated_at":"2026-01-02T03:04:20Z","node_count":4,"entry_count":8,"models":["gemini-3.5-flash-lite"],"temperature":1.0}
+  ENTRY|{"node_id":"acc-no-thoughts-001","statement":"First.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:20Z","prompt_hash":"hash-no-thoughts","description_hash":"d-hash-no-thoughts","rationale":"why","pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"acc-no-thoughts-001","statement":"Second.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:20Z","prompt_hash":"hash-no-thoughts","description_hash":"d-hash-no-thoughts","rationale":null,"pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"acc-no-usage-001","statement":"First.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:08Z","prompt_hash":"hash-no-usage","description_hash":"d-hash-no-usage","rationale":"why","pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"acc-no-usage-001","statement":"Second.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:08Z","prompt_hash":"hash-no-usage","description_hash":"d-hash-no-usage","rationale":null,"pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"acc-null-usage-001","statement":"First.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:11Z","prompt_hash":"hash-null-usage","description_hash":"d-hash-null-usage","rationale":"why","pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"acc-null-usage-001","statement":"Second.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:11Z","prompt_hash":"hash-null-usage","description_hash":"d-hash-null-usage","rationale":null,"pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"acc-thoughts-001","statement":"First.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:17Z","prompt_hash":"hash-thoughts","description_hash":"d-hash-thoughts","rationale":"why","pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"acc-thoughts-001","statement":"Second.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:17Z","prompt_hash":"hash-thoughts","description_hash":"d-hash-thoughts","rationale":null,"pruned":false,"prune_reason":null}
+FILE|metadata.json|20 line(s)
+  TEXT|{\n  "last_generation": "2026-01-02T03:04:20Z",\n  "models": [\n    "gemini-3.5-flash-lite"\n  ],\n  "temperature": 1.0,\n  "concurrency": 1,\n  "mode": "pilot",\n  "nodes_generated": 4,\n  "total_statements": 8,\n  "api_calls": 5,\n  "skipped_calls": 0,\n  "failed_calls": 1,\n  "elapsed_seconds": 15.0,\n  "input_tokens": 2000,\n  "output_tokens": 1250,\n  "cost_usd": 0.0195,\n  "cap_usd": 5.0,\n  "halted": ""\n}
+### short-hash
+HOST|Cyan|\nSynthetic Corpus — PILOT mode (2 nodes)
+HOST|DarkGray|Models: gemini-3.5-flash-lite  Temperature: 1
+HOST|DarkGray|Fetching prompts from PromptAssembler...
+HOST|White|\n  Prompts: 2
+HOST|White|  Estimated statements: 4
+HOST|White|  API calls: 2
+HOST|DarkGray|\n  Archetype groups: 1
+VERBOSE|  Resume state: 0 total completed hashes from corpus files
+HOST|White|  Projected cost: ~0 USD  Cap: 0.01 USD (hard stop)
+HOST|Cyan|\n  [arch] → gemini-3.5-flash-lite (2 prompts)
+HOST|Red|    ⚠ acc-beliefs-001 — API error: Exception calling "Substring" with "2" argument(s): "Index and length must refer to a location within the string. (Parameter 'length')"
+VERBOSE|    acc-beliefs-002 — checkpointed 2 entries (hash-000)
+HOST|Green|    acc-beliefs-002 — 2 statements
+HOST|White|  Spend (measured from provider usage, upper bound): 0.012 USD of 0.01 USD cap; 2000 input and 1000 output tokens
+HOST|Cyan|\n════════════════════════════════════════════════════════════════════════
+HOST|Cyan| GENERATION COMPLETE
+HOST|Cyan|════════════════════════════════════════════════════════════════════════
+HOST|White|  Calls: 2  Skipped: 0  Failed: 1  Statements: 4  (6s)
+VERBOSE|  acc merge: 0 preserved + 4 new = 4 total
+HOST|Green|  acc — 4 new entries (2 nodes) → <DRIVE>/synthetic/corpus_acc.json
+VERBOSE|  Removing checkpoint: _checkpoint_seq.jsonl
+HOST|DarkGray|\n  Metadata: <DRIVE>/synthetic/metadata.json
+HOST|default|
+RESULT|NodesGenerated=2 | TotalStatements=4 | ApiCalls=2 | FailedCalls=1 | ElapsedSeconds=6 | CorpusDir=<DRIVE>/synthetic | InputTokens=2000 | OutputTokens=1000 | CostUsd=0.012 | CapUsd=0.01 | Halted=
+CALL|PYTHON|<REPO>/scripts/generate_corpus.py get-prompts --taxonomy-dir <DRIVE> --camp-file accelerationist=accelerationist.json --camp-prefix accelerationist=acc --camp-label accelerationist=Accelerationist --camp-file safetyist=safetyist.json --camp-prefix safetyist=saf --camp-label safetyist=Safetyist --camp-file skeptic=skeptic.json --camp-prefix skeptic=skp --camp-label skeptic=Skeptic --profile-dir <REPO>/research/comp-linguist --node-ids acc-beliefs-001,saf-desires-002
+CALL|RANDOM|0|1
+CALL|API|two short|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|two hash-0002|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+FILE|corpus_acc.json|1 line(s)
+  HEAD|{"pov":"acc","generated_at":"2026-01-02T03:04:11Z","node_count":2,"entry_count":4,"models":["gemini-3.5-flash-lite"],"temperature":1.0}
+  ENTRY|{"node_id":"acc-beliefs-001","statement":"First.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:08Z","prompt_hash":"short","description_hash":"d-short","rationale":"why","pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"acc-beliefs-001","statement":"Second.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:08Z","prompt_hash":"short","description_hash":"d-short","rationale":null,"pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"acc-beliefs-002","statement":"First.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:11Z","prompt_hash":"hash-0002","description_hash":"d-hash-0002","rationale":"why","pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"acc-beliefs-002","statement":"Second.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:11Z","prompt_hash":"hash-0002","description_hash":"d-hash-0002","rationale":null,"pruned":false,"prune_reason":null}
+FILE|metadata.json|20 line(s)
+  TEXT|{\n  "last_generation": "2026-01-02T03:04:11Z",\n  "models": [\n    "gemini-3.5-flash-lite"\n  ],\n  "temperature": 1.0,\n  "concurrency": 1,\n  "mode": "pilot",\n  "nodes_generated": 2,\n  "total_statements": 4,\n  "api_calls": 2,\n  "skipped_calls": 0,\n  "failed_calls": 1,\n  "elapsed_seconds": 6.0,\n  "input_tokens": 2000,\n  "output_tokens": 1000,\n  "cost_usd": 0.012,\n  "cap_usd": 0.01,\n  "halted": ""\n}
+### rate-line
+HOST|Cyan|\nSynthetic Corpus — PILOT mode (2 nodes)
+HOST|DarkGray|Models: gemini-3.5-flash-lite  Temperature: 1
+HOST|DarkGray|Fetching prompts from PromptAssembler...
+HOST|White|\n  Prompts: 21
+HOST|White|  Estimated statements: 42
+HOST|White|  API calls: 21
+HOST|DarkGray|\n  Archetype groups: 1
+VERBOSE|  Resume state: 0 total completed hashes from corpus files
+HOST|White|  Projected cost: ~0.04 USD  Cap: 5 USD (hard stop)
+HOST|Cyan|\n  [arch] → gemini-3.5-flash-lite (21 prompts)
+HOST|Yellow|    acc-beliefs-001 — 0 statements
+HOST|Yellow|    acc-beliefs-001 — 0 statements
+HOST|Yellow|    acc-beliefs-001 — 0 statements
+HOST|Yellow|    acc-beliefs-001 — 0 statements
+HOST|Yellow|    acc-beliefs-001 — 0 statements
+HOST|Yellow|    acc-beliefs-001 — 0 statements
+HOST|Yellow|    acc-beliefs-001 — 0 statements
+HOST|Yellow|    acc-beliefs-001 — 0 statements
+HOST|Yellow|    acc-beliefs-001 — 0 statements
+HOST|Yellow|    acc-beliefs-001 — 0 statements
+HOST|Yellow|    acc-beliefs-001 — 0 statements
+HOST|Yellow|    acc-beliefs-001 — 0 statements
+HOST|Yellow|    acc-beliefs-001 — 0 statements
+HOST|Yellow|    acc-beliefs-001 — 0 statements
+HOST|Yellow|    acc-beliefs-001 — 0 statements
+HOST|Yellow|    acc-beliefs-001 — 0 statements
+HOST|Yellow|    acc-beliefs-001 — 0 statements
+HOST|Yellow|    acc-beliefs-001 — 0 statements
+HOST|Yellow|    acc-beliefs-001 — 0 statements
+HOST|Yellow|    acc-beliefs-001 — 0 statements
+HOST|DarkGray|    ── 20 calls, 0 skipped (20/min) ──
+HOST|Yellow|    acc-beliefs-001 — 0 statements
+HOST|White|  Spend (measured from provider usage, upper bound): 0.126 USD of 5 USD cap; 21000 input and 10500 output tokens
+HOST|Cyan|\n════════════════════════════════════════════════════════════════════════
+HOST|Cyan| GENERATION COMPLETE
+HOST|Cyan|════════════════════════════════════════════════════════════════════════
+HOST|White|  Calls: 21  Skipped: 0  Failed: 0  Statements: 0  (63s)
+HOST|DarkGray|\n  Metadata: <DRIVE>/synthetic/metadata.json
+HOST|default|
+RESULT|NodesGenerated=0 | TotalStatements=0 | ApiCalls=21 | FailedCalls=0 | ElapsedSeconds=63 | CorpusDir=<DRIVE>/synthetic | InputTokens=21000 | OutputTokens=10500 | CostUsd=0.126 | CapUsd=5 | Halted=
+CALL|PYTHON|<REPO>/scripts/generate_corpus.py get-prompts --taxonomy-dir <DRIVE> --camp-file accelerationist=accelerationist.json --camp-prefix accelerationist=acc --camp-label accelerationist=Accelerationist --camp-file safetyist=safetyist.json --camp-prefix safetyist=saf --camp-label safetyist=Safetyist --camp-file skeptic=skeptic.json --camp-prefix skeptic=skp --camp-label skeptic=Skeptic --profile-dir <REPO>/research/comp-linguist --node-ids acc-beliefs-001,saf-desires-002
+CALL|RANDOM|0|1
+CALL|API|none hash-001|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|none hash-002|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|none hash-003|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|none hash-004|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|none hash-005|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|none hash-006|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|none hash-007|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|none hash-008|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|none hash-009|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|none hash-0010|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|none hash-0011|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|none hash-0012|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|none hash-0013|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|none hash-0014|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|none hash-0015|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|none hash-0016|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|none hash-0017|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|none hash-0018|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|none hash-0019|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|none hash-0020|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|none hash-0021|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+FILE|metadata.json|20 line(s)
+  TEXT|{\n  "last_generation": "2026-01-02T03:05:08Z",\n  "models": [\n    "gemini-3.5-flash-lite"\n  ],\n  "temperature": 1.0,\n  "concurrency": 1,\n  "mode": "pilot",\n  "nodes_generated": 0,\n  "total_statements": 0,\n  "api_calls": 21,\n  "skipped_calls": 0,\n  "failed_calls": 0,\n  "elapsed_seconds": 63.0,\n  "input_tokens": 21000,\n  "output_tokens": 10500,\n  "cost_usd": 0.126,\n  "cap_usd": 5.0,\n  "halted": ""\n}
+### rate-line-throws
+HOST|Cyan|\nSynthetic Corpus — PILOT mode (2 nodes)
+HOST|DarkGray|Models: gemini-3.5-flash-lite  Temperature: 1
+HOST|DarkGray|Fetching prompts from PromptAssembler...
+HOST|White|\n  Prompts: 20
+HOST|White|  Estimated statements: 40
+HOST|White|  API calls: 20
+HOST|DarkGray|\n  Archetype groups: 1
+VERBOSE|  Resume state: 0 total completed hashes from corpus files
+HOST|White|  Projected cost: ~0.04 USD  Cap: 5 USD (hard stop)
+HOST|Cyan|\n  [arch] → gemini-3.5-flash-lite (20 prompts)
+HOST|Yellow|    acc-beliefs-001 — 0 statements
+HOST|Yellow|    acc-beliefs-001 — 0 statements
+HOST|Yellow|    acc-beliefs-001 — 0 statements
+HOST|Yellow|    acc-beliefs-001 — 0 statements
+HOST|Yellow|    acc-beliefs-001 — 0 statements
+HOST|Yellow|    acc-beliefs-001 — 0 statements
+HOST|Yellow|    acc-beliefs-001 — 0 statements
+HOST|Yellow|    acc-beliefs-001 — 0 statements
+HOST|Yellow|    acc-beliefs-001 — 0 statements
+HOST|Yellow|    acc-beliefs-001 — 0 statements
+HOST|Yellow|    acc-beliefs-001 — 0 statements
+HOST|Yellow|    acc-beliefs-001 — 0 statements
+HOST|Yellow|    acc-beliefs-001 — 0 statements
+HOST|Yellow|    acc-beliefs-001 — 0 statements
+HOST|Yellow|    acc-beliefs-001 — 0 statements
+HOST|Yellow|    acc-beliefs-001 — 0 statements
+HOST|Yellow|    acc-beliefs-001 — 0 statements
+HOST|Yellow|    acc-beliefs-001 — 0 statements
+HOST|Yellow|    acc-beliefs-001 — 0 statements
+HOST|Red|    ⚠ acc-beliefs-001 — API error: provider error
+HOST|DarkGray|    ── 20 calls, 0 skipped (20/min) ──
+HOST|White|  Spend (measured from provider usage, upper bound): 0.115 USD of 5 USD cap; 19000 input and 9500 output tokens
+HOST|Cyan|\n════════════════════════════════════════════════════════════════════════
+HOST|Cyan| GENERATION COMPLETE
+HOST|Cyan|════════════════════════════════════════════════════════════════════════
+HOST|White|  Calls: 20  Skipped: 0  Failed: 1  Statements: 0  (60s)
+HOST|DarkGray|\n  Metadata: <DRIVE>/synthetic/metadata.json
+HOST|default|
+RESULT|NodesGenerated=0 | TotalStatements=0 | ApiCalls=20 | FailedCalls=1 | ElapsedSeconds=60 | CorpusDir=<DRIVE>/synthetic | InputTokens=19000 | OutputTokens=9500 | CostUsd=0.115 | CapUsd=5 | Halted=
+CALL|PYTHON|<REPO>/scripts/generate_corpus.py get-prompts --taxonomy-dir <DRIVE> --camp-file accelerationist=accelerationist.json --camp-prefix accelerationist=acc --camp-label accelerationist=Accelerationist --camp-file safetyist=safetyist.json --camp-prefix safetyist=saf --camp-label safetyist=Safetyist --camp-file skeptic=skeptic.json --camp-prefix skeptic=skp --camp-label skeptic=Skeptic --profile-dir <REPO>/research/comp-linguist --node-ids acc-beliefs-001,saf-desires-002
+CALL|RANDOM|0|1
+CALL|API|none hash-001|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|none hash-002|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|none hash-003|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|none hash-004|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|none hash-005|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|none hash-006|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|none hash-007|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|none hash-008|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|none hash-009|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|none hash-0010|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|none hash-0011|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|none hash-0012|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|none hash-0013|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|none hash-0014|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|none hash-0015|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|none hash-0016|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|none hash-0017|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|none hash-0018|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|none hash-0019|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|throws hash-0020|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+FILE|metadata.json|20 line(s)
+  TEXT|{\n  "last_generation": "2026-01-02T03:05:05Z",\n  "models": [\n    "gemini-3.5-flash-lite"\n  ],\n  "temperature": 1.0,\n  "concurrency": 1,\n  "mode": "pilot",\n  "nodes_generated": 0,\n  "total_statements": 0,\n  "api_calls": 20,\n  "skipped_calls": 0,\n  "failed_calls": 1,\n  "elapsed_seconds": 60.0,\n  "input_tokens": 19000,\n  "output_tokens": 9500,\n  "cost_usd": 0.115,\n  "cap_usd": 5.0,\n  "halted": ""\n}
+### rate-line-skipped-by-failure
+HOST|Cyan|\nSynthetic Corpus — PILOT mode (2 nodes)
+HOST|DarkGray|Models: gemini-3.5-flash-lite  Temperature: 1
+HOST|DarkGray|Fetching prompts from PromptAssembler...
+HOST|White|\n  Prompts: 20
+HOST|White|  Estimated statements: 40
+HOST|White|  API calls: 20
+HOST|DarkGray|\n  Archetype groups: 1
+VERBOSE|  Resume state: 0 total completed hashes from corpus files
+HOST|White|  Projected cost: ~0.04 USD  Cap: 5 USD (hard stop)
+HOST|Cyan|\n  [arch] → gemini-3.5-flash-lite (20 prompts)
+HOST|Yellow|    acc-beliefs-001 — 0 statements
+HOST|Yellow|    acc-beliefs-001 — 0 statements
+HOST|Yellow|    acc-beliefs-001 — 0 statements
+HOST|Yellow|    acc-beliefs-001 — 0 statements
+HOST|Yellow|    acc-beliefs-001 — 0 statements
+HOST|Yellow|    acc-beliefs-001 — 0 statements
+HOST|Yellow|    acc-beliefs-001 — 0 statements
+HOST|Yellow|    acc-beliefs-001 — 0 statements
+HOST|Yellow|    acc-beliefs-001 — 0 statements
+HOST|Yellow|    acc-beliefs-001 — 0 statements
+HOST|Yellow|    acc-beliefs-001 — 0 statements
+HOST|Yellow|    acc-beliefs-001 — 0 statements
+HOST|Yellow|    acc-beliefs-001 — 0 statements
+HOST|Yellow|    acc-beliefs-001 — 0 statements
+HOST|Yellow|    acc-beliefs-001 — 0 statements
+HOST|Yellow|    acc-beliefs-001 — 0 statements
+HOST|Yellow|    acc-beliefs-001 — 0 statements
+HOST|Yellow|    acc-beliefs-001 — 0 statements
+HOST|Yellow|    acc-beliefs-001 — 0 statements
+HOST|Yellow|    ⚠ acc-beliefs-001 — JSON parse failed
+HOST|White|  Spend (measured from provider usage, upper bound): 0.12 USD of 5 USD cap; 20000 input and 10000 output tokens
+HOST|Cyan|\n════════════════════════════════════════════════════════════════════════
+HOST|Cyan| GENERATION COMPLETE
+HOST|Cyan|════════════════════════════════════════════════════════════════════════
+HOST|White|  Calls: 20  Skipped: 0  Failed: 1  Statements: 0  (60s)
+HOST|DarkGray|\n  Metadata: <DRIVE>/synthetic/metadata.json
+HOST|default|
+RESULT|NodesGenerated=0 | TotalStatements=0 | ApiCalls=20 | FailedCalls=1 | ElapsedSeconds=60 | CorpusDir=<DRIVE>/synthetic | InputTokens=20000 | OutputTokens=10000 | CostUsd=0.12 | CapUsd=5 | Halted=
+CALL|PYTHON|<REPO>/scripts/generate_corpus.py get-prompts --taxonomy-dir <DRIVE> --camp-file accelerationist=accelerationist.json --camp-prefix accelerationist=acc --camp-label accelerationist=Accelerationist --camp-file safetyist=safetyist.json --camp-prefix safetyist=saf --camp-label safetyist=Safetyist --camp-file skeptic=skeptic.json --camp-prefix skeptic=skp --camp-label skeptic=Skeptic --profile-dir <REPO>/research/comp-linguist --node-ids acc-beliefs-001,saf-desires-002
+CALL|RANDOM|0|1
+CALL|API|none hash-001|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|none hash-002|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|none hash-003|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|none hash-004|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|none hash-005|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|none hash-006|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|none hash-007|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|none hash-008|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|none hash-009|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|none hash-0010|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|none hash-0011|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|none hash-0012|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|none hash-0013|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|none hash-0014|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|none hash-0015|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|none hash-0016|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|none hash-0017|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|none hash-0018|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|none hash-0019|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|garbage hash-0020|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+FILE|metadata.json|20 line(s)
+  TEXT|{\n  "last_generation": "2026-01-02T03:05:05Z",\n  "models": [\n    "gemini-3.5-flash-lite"\n  ],\n  "temperature": 1.0,\n  "concurrency": 1,\n  "mode": "pilot",\n  "nodes_generated": 0,\n  "total_statements": 0,\n  "api_calls": 20,\n  "skipped_calls": 0,\n  "failed_calls": 1,\n  "elapsed_seconds": 60.0,\n  "input_tokens": 20000,\n  "output_tokens": 10000,\n  "cost_usd": 0.12,\n  "cap_usd": 5.0,\n  "halted": ""\n}
+### resume-corpus
+HOST|Cyan|\nSynthetic Corpus — PILOT mode (2 nodes)
+HOST|DarkGray|Models: gemini-3.5-flash-lite  Temperature: 1
+HOST|DarkGray|Fetching prompts from PromptAssembler...
+HOST|White|\n  Prompts: 2
+HOST|White|  Estimated statements: 4
+HOST|White|  API calls: 2
+HOST|DarkGray|\n  Archetype groups: 1
+VERBOSE|  Corpus corpus_acc.json: 1 prompt hashes loaded
+VERBOSE|  Resume state: 1 total completed hashes from corpus files
+HOST|Green|  Resuming: 1/2 prompts already done, 1 remaining
+HOST|White|  Projected cost: ~0 USD  Cap: 0.01 USD (hard stop)
+HOST|Cyan|\n  [arch] → gemini-3.5-flash-lite (2 prompts)
+VERBOSE|    acc-beliefs-001 — skipped (already completed)
+VERBOSE|    saf-desires-002 — checkpointed 2 entries (hash-000)
+HOST|Green|    saf-desires-002 — 2 statements
+HOST|White|  Spend (measured from provider usage, upper bound): 0.006 USD of 0.01 USD cap; 1000 input and 500 output tokens
+HOST|Cyan|\n════════════════════════════════════════════════════════════════════════
+HOST|Cyan| GENERATION COMPLETE
+HOST|Cyan|════════════════════════════════════════════════════════════════════════
+HOST|White|  Calls: 1  Skipped: 1  Failed: 0  Statements: 2  (3s)
+VERBOSE|  saf merge: 0 preserved + 2 new = 2 total
+HOST|Green|  saf — 2 new entries (1 nodes) → <DRIVE>/synthetic/corpus_saf.json
+VERBOSE|  Removing checkpoint: _checkpoint_seq.jsonl
+HOST|DarkGray|\n  Metadata: <DRIVE>/synthetic/metadata.json
+HOST|default|
+RESULT|NodesGenerated=1 | TotalStatements=2 | ApiCalls=1 | FailedCalls=0 | ElapsedSeconds=3 | CorpusDir=<DRIVE>/synthetic | InputTokens=1000 | OutputTokens=500 | CostUsd=0.006 | CapUsd=0.01 | Halted=
+CALL|PYTHON|<REPO>/scripts/generate_corpus.py get-prompts --taxonomy-dir <DRIVE> --camp-file accelerationist=accelerationist.json --camp-prefix accelerationist=acc --camp-label accelerationist=Accelerationist --camp-file safetyist=safetyist.json --camp-prefix safetyist=saf --camp-label safetyist=Safetyist --camp-file skeptic=skeptic.json --camp-prefix skeptic=skp --camp-label skeptic=Skeptic --profile-dir <REPO>/research/comp-linguist --node-ids acc-beliefs-001,saf-desires-002
+CALL|RANDOM|0|1
+CALL|API|two hash-0002|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+FILE|corpus_acc.json|11 line(s)
+  HEAD|{"pov":"acc"}
+  ENTRY|{"node_id":"acc-beliefs-001","statement":"Done.","prompt_hash":"hash-0001","pruned":false}
+FILE|corpus_saf.json|1 line(s)
+  HEAD|{"pov":"saf","generated_at":"2026-01-02T03:04:08Z","node_count":1,"entry_count":2,"models":["gemini-3.5-flash-lite"],"temperature":1.0}
+  ENTRY|{"node_id":"saf-desires-002","statement":"First.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:08Z","prompt_hash":"hash-0002","description_hash":"d-hash-0002","rationale":"why","pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"saf-desires-002","statement":"Second.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:08Z","prompt_hash":"hash-0002","description_hash":"d-hash-0002","rationale":null,"pruned":false,"prune_reason":null}
+FILE|metadata.json|20 line(s)
+  TEXT|{\n  "last_generation": "2026-01-02T03:04:08Z",\n  "models": [\n    "gemini-3.5-flash-lite"\n  ],\n  "temperature": 1.0,\n  "concurrency": 1,\n  "mode": "pilot",\n  "nodes_generated": 1,\n  "total_statements": 2,\n  "api_calls": 1,\n  "skipped_calls": 1,\n  "failed_calls": 0,\n  "elapsed_seconds": 3.0,\n  "input_tokens": 1000,\n  "output_tokens": 500,\n  "cost_usd": 0.006,\n  "cap_usd": 0.01,\n  "halted": ""\n}
+### resume-bad-corpus
+HOST|Cyan|\nSynthetic Corpus — PILOT mode (2 nodes)
+HOST|DarkGray|Models: gemini-3.5-flash-lite  Temperature: 1
+HOST|DarkGray|Fetching prompts from PromptAssembler...
+HOST|White|\n  Prompts: 2
+HOST|White|  Estimated statements: 4
+HOST|White|  API calls: 2
+HOST|DarkGray|\n  Archetype groups: 1
+VERBOSE|  Corpus corpus_saf.json: 1 prompt hashes loaded
+VERBOSE|  Resume state: 1 total completed hashes from corpus files
+HOST|Green|  Resuming: 1/2 prompts already done, 1 remaining
+HOST|White|  Projected cost: ~0 USD  Cap: 0.01 USD (hard stop)
+HOST|Cyan|\n  [arch] → gemini-3.5-flash-lite (2 prompts)
+VERBOSE|    acc-beliefs-001 — checkpointed 2 entries (hash-000)
+HOST|Green|    acc-beliefs-001 — 2 statements
+VERBOSE|    saf-desires-002 — skipped (already completed)
+HOST|White|  Spend (measured from provider usage, upper bound): 0.006 USD of 0.01 USD cap; 1000 input and 500 output tokens
+HOST|Cyan|\n════════════════════════════════════════════════════════════════════════
+HOST|Cyan| GENERATION COMPLETE
+HOST|Cyan|════════════════════════════════════════════════════════════════════════
+HOST|White|  Calls: 1  Skipped: 1  Failed: 0  Statements: 2  (3s)
+WARN|Could not read existing corpus: <DRIVE>/synthetic/corpus_acc.json
+VERBOSE|  acc merge: 0 preserved + 2 new = 2 total
+HOST|Green|  acc — 2 new entries (1 nodes) → <DRIVE>/synthetic/corpus_acc.json
+VERBOSE|  Removing checkpoint: _checkpoint_seq.jsonl
+HOST|DarkGray|\n  Metadata: <DRIVE>/synthetic/metadata.json
+HOST|default|
+RESULT|NodesGenerated=1 | TotalStatements=2 | ApiCalls=1 | FailedCalls=0 | ElapsedSeconds=3 | CorpusDir=<DRIVE>/synthetic | InputTokens=1000 | OutputTokens=500 | CostUsd=0.006 | CapUsd=0.01 | Halted=
+CALL|PYTHON|<REPO>/scripts/generate_corpus.py get-prompts --taxonomy-dir <DRIVE> --camp-file accelerationist=accelerationist.json --camp-prefix accelerationist=acc --camp-label accelerationist=Accelerationist --camp-file safetyist=safetyist.json --camp-prefix safetyist=saf --camp-label safetyist=Safetyist --camp-file skeptic=skeptic.json --camp-prefix skeptic=skp --camp-label skeptic=Skeptic --profile-dir <REPO>/research/comp-linguist --node-ids acc-beliefs-001,saf-desires-002
+CALL|RANDOM|0|1
+CALL|API|two hash-0001|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+FILE|corpus_acc.json|1 line(s)
+  HEAD|{"pov":"acc","generated_at":"2026-01-02T03:04:08Z","node_count":1,"entry_count":2,"models":["gemini-3.5-flash-lite"],"temperature":1.0}
+  ENTRY|{"node_id":"acc-beliefs-001","statement":"First.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:08Z","prompt_hash":"hash-0001","description_hash":"d-hash-0001","rationale":"why","pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"acc-beliefs-001","statement":"Second.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:08Z","prompt_hash":"hash-0001","description_hash":"d-hash-0001","rationale":null,"pruned":false,"prune_reason":null}
+FILE|corpus_saf.json|11 line(s)
+  HEAD|{"pov":"saf"}
+  ENTRY|{"node_id":"saf-desires-002","statement":"Done.","prompt_hash":"hash-0002","pruned":false}
+FILE|metadata.json|20 line(s)
+  TEXT|{\n  "last_generation": "2026-01-02T03:04:08Z",\n  "models": [\n    "gemini-3.5-flash-lite"\n  ],\n  "temperature": 1.0,\n  "concurrency": 1,\n  "mode": "pilot",\n  "nodes_generated": 1,\n  "total_statements": 2,\n  "api_calls": 1,\n  "skipped_calls": 1,\n  "failed_calls": 0,\n  "elapsed_seconds": 3.0,\n  "input_tokens": 1000,\n  "output_tokens": 500,\n  "cost_usd": 0.006,\n  "cap_usd": 0.01,\n  "halted": ""\n}
+### resume-checkpoints
+HOST|Cyan|\nSynthetic Corpus — PILOT mode (2 nodes)
+HOST|DarkGray|Models: gemini-3.5-flash-lite  Temperature: 1
+HOST|DarkGray|Fetching prompts from PromptAssembler...
+HOST|White|\n  Prompts: 2
+HOST|White|  Estimated statements: 4
+HOST|White|  API calls: 2
+HOST|DarkGray|\n  Archetype groups: 1
+VERBOSE|  Resume state: 0 total completed hashes from corpus files
+VERBOSE|  Loading crash checkpoints: 2 file(s)
+VERBOSE|    Checkpoint: acc-beliefs-001 [hash-000] — 2 entries
+VERBOSE|    Checkpoint: skp-beliefs-001 [abc] — 1 entries
+VERBOSE|    Checkpoint: saf-beliefs-007 [] — 1 entries
+HOST|Yellow|  Recovered 3 prompt results (4 statements) from interrupted run
+HOST|Green|  Resuming: 1/2 prompts already done, 1 remaining
+HOST|White|  Projected cost: ~0 USD  Cap: 0.01 USD (hard stop)
+HOST|Cyan|\n  [arch] → gemini-3.5-flash-lite (2 prompts)
+VERBOSE|    acc-beliefs-001 — skipped (already completed)
+VERBOSE|    saf-desires-002 — checkpointed 2 entries (hash-000)
+HOST|Green|    saf-desires-002 — 2 statements
+HOST|White|  Spend (measured from provider usage, upper bound): 0.006 USD of 0.01 USD cap; 1000 input and 500 output tokens
+HOST|Cyan|\n════════════════════════════════════════════════════════════════════════
+HOST|Cyan| GENERATION COMPLETE
+HOST|Cyan|════════════════════════════════════════════════════════════════════════
+HOST|White|  Calls: 1  Skipped: 1  Failed: 0  Statements: 6  (3s)
+VERBOSE|  acc merge: 0 preserved + 2 new = 2 total
+HOST|Green|  acc — 2 new entries (1 nodes) → <DRIVE>/synthetic/corpus_acc.json
+VERBOSE|  saf merge: 0 preserved + 3 new = 3 total
+HOST|Green|  saf — 3 new entries (2 nodes) → <DRIVE>/synthetic/corpus_saf.json
+VERBOSE|  skp merge: 0 preserved + 1 new = 1 total
+HOST|Green|  skp — 1 new entries (1 nodes) → <DRIVE>/synthetic/corpus_skp.json
+VERBOSE|  Removing checkpoint: _checkpoint_arch_.jsonl
+VERBOSE|  Removing checkpoint: _checkpoint_seq.jsonl
+HOST|DarkGray|\n  Metadata: <DRIVE>/synthetic/metadata.json
+HOST|default|
+RESULT|NodesGenerated=4 | TotalStatements=6 | ApiCalls=1 | FailedCalls=0 | ElapsedSeconds=3 | CorpusDir=<DRIVE>/synthetic | InputTokens=1000 | OutputTokens=500 | CostUsd=0.006 | CapUsd=0.01 | Halted=
+CALL|PYTHON|<REPO>/scripts/generate_corpus.py get-prompts --taxonomy-dir <DRIVE> --camp-file accelerationist=accelerationist.json --camp-prefix accelerationist=acc --camp-label accelerationist=Accelerationist --camp-file safetyist=safetyist.json --camp-prefix safetyist=saf --camp-label safetyist=Safetyist --camp-file skeptic=skeptic.json --camp-prefix skeptic=skp --camp-label skeptic=Skeptic --profile-dir <REPO>/research/comp-linguist --node-ids acc-beliefs-001,saf-desires-002
+CALL|RANDOM|0|1
+CALL|API|two hash-0002|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+FILE|corpus_acc.json|1 line(s)
+  HEAD|{"pov":"acc","generated_at":"2026-01-02T03:04:08Z","node_count":1,"entry_count":2,"models":["gemini-3.5-flash-lite"],"temperature":1.0}
+  ENTRY|{"node_id":"acc-beliefs-001","statement":"Saved one.","prompt_hash":"hash-0001"}
+  ENTRY|{"node_id":"acc-beliefs-001","statement":"Saved two.","prompt_hash":"hash-0001"}
+FILE|corpus_saf.json|1 line(s)
+  HEAD|{"pov":"saf","generated_at":"2026-01-02T03:04:08Z","node_count":2,"entry_count":3,"models":["gemini-3.5-flash-lite"],"temperature":1.0}
+  ENTRY|{"node_id":"saf-beliefs-007","statement":"No hash.","prompt_hash":""}
+  ENTRY|{"node_id":"saf-desires-002","statement":"First.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:08Z","prompt_hash":"hash-0002","description_hash":"d-hash-0002","rationale":"why","pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"saf-desires-002","statement":"Second.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:08Z","prompt_hash":"hash-0002","description_hash":"d-hash-0002","rationale":null,"pruned":false,"prune_reason":null}
+FILE|corpus_skp.json|1 line(s)
+  HEAD|{"pov":"skp","generated_at":"2026-01-02T03:04:08Z","node_count":1,"entry_count":1,"models":["gemini-3.5-flash-lite"],"temperature":1.0}
+  ENTRY|{"node_id":"skp-beliefs-001","statement":"Short hash.","prompt_hash":"abc"}
+FILE|metadata.json|20 line(s)
+  TEXT|{\n  "last_generation": "2026-01-02T03:04:08Z",\n  "models": [\n    "gemini-3.5-flash-lite"\n  ],\n  "temperature": 1.0,\n  "concurrency": 1,\n  "mode": "pilot",\n  "nodes_generated": 4,\n  "total_statements": 6,\n  "api_calls": 1,\n  "skipped_calls": 1,\n  "failed_calls": 0,\n  "elapsed_seconds": 3.0,\n  "input_tokens": 1000,\n  "output_tokens": 500,\n  "cost_usd": 0.006,\n  "cap_usd": 0.01,\n  "halted": ""\n}
+### resume-checkpoints-empty
+HOST|Cyan|\nSynthetic Corpus — PILOT mode (2 nodes)
+HOST|DarkGray|Models: gemini-3.5-flash-lite  Temperature: 1
+HOST|DarkGray|Fetching prompts from PromptAssembler...
+HOST|White|\n  Prompts: 2
+HOST|White|  Estimated statements: 4
+HOST|White|  API calls: 2
+HOST|DarkGray|\n  Archetype groups: 1
+VERBOSE|  Resume state: 0 total completed hashes from corpus files
+VERBOSE|  Loading crash checkpoints: 1 file(s)
+HOST|White|  Projected cost: ~0 USD  Cap: 0.01 USD (hard stop)
+HOST|Cyan|\n  [arch] → gemini-3.5-flash-lite (2 prompts)
+VERBOSE|    acc-beliefs-001 — checkpointed 2 entries (hash-000)
+HOST|Green|    acc-beliefs-001 — 2 statements
+VERBOSE|    saf-desires-002 — checkpointed 2 entries (hash-000)
+HOST|Green|    saf-desires-002 — 2 statements
+HOST|White|  Spend (measured from provider usage, upper bound): 0.012 USD of 0.01 USD cap; 2000 input and 1000 output tokens
+HOST|Cyan|\n════════════════════════════════════════════════════════════════════════
+HOST|Cyan| GENERATION COMPLETE
+HOST|Cyan|════════════════════════════════════════════════════════════════════════
+HOST|White|  Calls: 2  Skipped: 0  Failed: 0  Statements: 4  (6s)
+VERBOSE|  acc merge: 0 preserved + 2 new = 2 total
+HOST|Green|  acc — 2 new entries (1 nodes) → <DRIVE>/synthetic/corpus_acc.json
+VERBOSE|  saf merge: 0 preserved + 2 new = 2 total
+HOST|Green|  saf — 2 new entries (1 nodes) → <DRIVE>/synthetic/corpus_saf.json
+VERBOSE|  Removing checkpoint: _checkpoint_seq.jsonl
+HOST|DarkGray|\n  Metadata: <DRIVE>/synthetic/metadata.json
+HOST|default|
+RESULT|NodesGenerated=2 | TotalStatements=4 | ApiCalls=2 | FailedCalls=0 | ElapsedSeconds=6 | CorpusDir=<DRIVE>/synthetic | InputTokens=2000 | OutputTokens=1000 | CostUsd=0.012 | CapUsd=0.01 | Halted=
+CALL|PYTHON|<REPO>/scripts/generate_corpus.py get-prompts --taxonomy-dir <DRIVE> --camp-file accelerationist=accelerationist.json --camp-prefix accelerationist=acc --camp-label accelerationist=Accelerationist --camp-file safetyist=safetyist.json --camp-prefix safetyist=saf --camp-label safetyist=Safetyist --camp-file skeptic=skeptic.json --camp-prefix skeptic=skp --camp-label skeptic=Skeptic --profile-dir <REPO>/research/comp-linguist --node-ids acc-beliefs-001,saf-desires-002
+CALL|RANDOM|0|1
+CALL|API|two hash-0001|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|two hash-0002|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+FILE|corpus_acc.json|1 line(s)
+  HEAD|{"pov":"acc","generated_at":"2026-01-02T03:04:11Z","node_count":1,"entry_count":2,"models":["gemini-3.5-flash-lite"],"temperature":1.0}
+  ENTRY|{"node_id":"acc-beliefs-001","statement":"First.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:08Z","prompt_hash":"hash-0001","description_hash":"d-hash-0001","rationale":"why","pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"acc-beliefs-001","statement":"Second.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:08Z","prompt_hash":"hash-0001","description_hash":"d-hash-0001","rationale":null,"pruned":false,"prune_reason":null}
+FILE|corpus_saf.json|1 line(s)
+  HEAD|{"pov":"saf","generated_at":"2026-01-02T03:04:11Z","node_count":1,"entry_count":2,"models":["gemini-3.5-flash-lite"],"temperature":1.0}
+  ENTRY|{"node_id":"saf-desires-002","statement":"First.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:11Z","prompt_hash":"hash-0002","description_hash":"d-hash-0002","rationale":"why","pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"saf-desires-002","statement":"Second.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:11Z","prompt_hash":"hash-0002","description_hash":"d-hash-0002","rationale":null,"pruned":false,"prune_reason":null}
+FILE|metadata.json|20 line(s)
+  TEXT|{\n  "last_generation": "2026-01-02T03:04:11Z",\n  "models": [\n    "gemini-3.5-flash-lite"\n  ],\n  "temperature": 1.0,\n  "concurrency": 1,\n  "mode": "pilot",\n  "nodes_generated": 2,\n  "total_statements": 4,\n  "api_calls": 2,\n  "skipped_calls": 0,\n  "failed_calls": 0,\n  "elapsed_seconds": 6.0,\n  "input_tokens": 2000,\n  "output_tokens": 1000,\n  "cost_usd": 0.012,\n  "cap_usd": 0.01,\n  "halted": ""\n}
+### reset-checkpoint
+HOST|Cyan|\nSynthetic Corpus — PILOT mode (2 nodes)
+HOST|DarkGray|Models: gemini-3.5-flash-lite  Temperature: 1
+HOST|DarkGray|Fetching prompts from PromptAssembler...
+HOST|White|\n  Prompts: 2
+HOST|White|  Estimated statements: 4
+HOST|White|  API calls: 2
+HOST|DarkGray|\n  Archetype groups: 1
+HOST|Yellow|  Checkpoint reset.
+VERBOSE|  Resume state: 0 total completed hashes from corpus files
+HOST|White|  Projected cost: ~0 USD  Cap: 0.01 USD (hard stop)
+HOST|Cyan|\n  [arch] → gemini-3.5-flash-lite (2 prompts)
+VERBOSE|    acc-beliefs-001 — checkpointed 2 entries (hash-000)
+HOST|Green|    acc-beliefs-001 — 2 statements
+VERBOSE|    saf-desires-002 — checkpointed 2 entries (hash-000)
+HOST|Green|    saf-desires-002 — 2 statements
+HOST|White|  Spend (measured from provider usage, upper bound): 0.012 USD of 0.01 USD cap; 2000 input and 1000 output tokens
+HOST|Cyan|\n════════════════════════════════════════════════════════════════════════
+HOST|Cyan| GENERATION COMPLETE
+HOST|Cyan|════════════════════════════════════════════════════════════════════════
+HOST|White|  Calls: 2  Skipped: 0  Failed: 0  Statements: 4  (6s)
+VERBOSE|  acc merge: 0 preserved + 2 new = 2 total
+HOST|Green|  acc — 2 new entries (1 nodes) → <DRIVE>/synthetic/corpus_acc.json
+VERBOSE|  saf merge: 0 preserved + 2 new = 2 total
+HOST|Green|  saf — 2 new entries (1 nodes) → <DRIVE>/synthetic/corpus_saf.json
+VERBOSE|  Removing checkpoint: _checkpoint_seq.jsonl
+HOST|DarkGray|\n  Metadata: <DRIVE>/synthetic/metadata.json
+HOST|default|
+RESULT|NodesGenerated=2 | TotalStatements=4 | ApiCalls=2 | FailedCalls=0 | ElapsedSeconds=6 | CorpusDir=<DRIVE>/synthetic | InputTokens=2000 | OutputTokens=1000 | CostUsd=0.012 | CapUsd=0.01 | Halted=
+CALL|PYTHON|<REPO>/scripts/generate_corpus.py get-prompts --taxonomy-dir <DRIVE> --camp-file accelerationist=accelerationist.json --camp-prefix accelerationist=acc --camp-label accelerationist=Accelerationist --camp-file safetyist=safetyist.json --camp-prefix safetyist=saf --camp-label safetyist=Safetyist --camp-file skeptic=skeptic.json --camp-prefix skeptic=skp --camp-label skeptic=Skeptic --profile-dir <REPO>/research/comp-linguist --node-ids acc-beliefs-001,saf-desires-002
+CALL|RANDOM|0|1
+CALL|API|two hash-0001|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|two hash-0002|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+FILE|corpus_acc.json|1 line(s)
+  HEAD|{"pov":"acc","generated_at":"2026-01-02T03:04:11Z","node_count":1,"entry_count":2,"models":["gemini-3.5-flash-lite"],"temperature":1.0}
+  ENTRY|{"node_id":"acc-beliefs-001","statement":"First.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:08Z","prompt_hash":"hash-0001","description_hash":"d-hash-0001","rationale":"why","pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"acc-beliefs-001","statement":"Second.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:08Z","prompt_hash":"hash-0001","description_hash":"d-hash-0001","rationale":null,"pruned":false,"prune_reason":null}
+FILE|corpus_saf.json|1 line(s)
+  HEAD|{"pov":"saf","generated_at":"2026-01-02T03:04:11Z","node_count":1,"entry_count":2,"models":["gemini-3.5-flash-lite"],"temperature":1.0}
+  ENTRY|{"node_id":"saf-desires-002","statement":"First.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:11Z","prompt_hash":"hash-0002","description_hash":"d-hash-0002","rationale":"why","pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"saf-desires-002","statement":"Second.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:11Z","prompt_hash":"hash-0002","description_hash":"d-hash-0002","rationale":null,"pruned":false,"prune_reason":null}
+FILE|metadata.json|20 line(s)
+  TEXT|{\n  "last_generation": "2026-01-02T03:04:11Z",\n  "models": [\n    "gemini-3.5-flash-lite"\n  ],\n  "temperature": 1.0,\n  "concurrency": 1,\n  "mode": "pilot",\n  "nodes_generated": 2,\n  "total_statements": 4,\n  "api_calls": 2,\n  "skipped_calls": 0,\n  "failed_calls": 0,\n  "elapsed_seconds": 6.0,\n  "input_tokens": 2000,\n  "output_tokens": 1000,\n  "cost_usd": 0.012,\n  "cap_usd": 0.01,\n  "halted": ""\n}
+### all-done
+HOST|Cyan|\nSynthetic Corpus — PILOT mode (2 nodes)
+HOST|DarkGray|Models: gemini-3.5-flash-lite  Temperature: 1
+HOST|DarkGray|Fetching prompts from PromptAssembler...
+HOST|White|\n  Prompts: 2
+HOST|White|  Estimated statements: 4
+HOST|White|  API calls: 2
+HOST|DarkGray|\n  Archetype groups: 1
+VERBOSE|  Corpus corpus_acc.json: 2 prompt hashes loaded
+VERBOSE|  Resume state: 2 total completed hashes from corpus files
+HOST|Green|  Resuming: 2/2 prompts already done, 0 remaining
+HOST|White|  Projected cost: ~0 USD  Cap: 0.01 USD (hard stop)
+HOST|Green|\n  All prompts already completed. Use -ResetCheckpoint to regenerate.
+HOST|White|  Spend (measured from provider usage, upper bound): 0 USD of 0.01 USD cap; 0 input and 0 output tokens
+HOST|Cyan|\n════════════════════════════════════════════════════════════════════════
+HOST|Cyan| GENERATION COMPLETE
+HOST|Cyan|════════════════════════════════════════════════════════════════════════
+HOST|White|  Calls: 0  Skipped: 2  Failed: 0  Statements: 0  (0s)
+HOST|DarkGray|\n  Metadata: <DRIVE>/synthetic/metadata.json
+HOST|default|
+RESULT|NodesGenerated=0 | TotalStatements=0 | ApiCalls=0 | FailedCalls=0 | ElapsedSeconds=0 | CorpusDir=<DRIVE>/synthetic | InputTokens=0 | OutputTokens=0 | CostUsd=0 | CapUsd=0.01 | Halted=
+CALL|PYTHON|<REPO>/scripts/generate_corpus.py get-prompts --taxonomy-dir <DRIVE> --camp-file accelerationist=accelerationist.json --camp-prefix accelerationist=acc --camp-label accelerationist=Accelerationist --camp-file safetyist=safetyist.json --camp-prefix safetyist=saf --camp-label safetyist=Safetyist --camp-file skeptic=skeptic.json --camp-prefix skeptic=skp --camp-label skeptic=Skeptic --profile-dir <REPO>/research/comp-linguist --node-ids acc-beliefs-001,saf-desires-002
+FILE|corpus_acc.json|17 line(s)
+  HEAD|{"pov":"acc"}
+  ENTRY|{"node_id":"acc-beliefs-001","statement":"Done.","prompt_hash":"hash-0001","pruned":false}
+  ENTRY|{"node_id":"acc-beliefs-001","statement":"Done.","prompt_hash":"hash-0002","pruned":false}
+FILE|metadata.json|20 line(s)
+  TEXT|{\n  "last_generation": "2026-01-02T03:04:05Z",\n  "models": [\n    "gemini-3.5-flash-lite"\n  ],\n  "temperature": 1.0,\n  "concurrency": 1,\n  "mode": "pilot",\n  "nodes_generated": 0,\n  "total_statements": 0,\n  "api_calls": 0,\n  "skipped_calls": 2,\n  "failed_calls": 0,\n  "elapsed_seconds": 0.0,\n  "input_tokens": 0,\n  "output_tokens": 0,\n  "cost_usd": 0.0,\n  "cap_usd": 0.01,\n  "halted": ""\n}
+### cap-refused
+HOST|Cyan|\nSynthetic Corpus — PILOT mode (2 nodes)
+HOST|DarkGray|Models: gemini-3.5-flash-lite  Temperature: 1
+HOST|DarkGray|Fetching prompts from PromptAssembler...
+HOST|White|\n  Prompts: 9
+HOST|White|  Estimated statements: 360
+HOST|White|  API calls: 9
+HOST|DarkGray|\n  Archetype groups: 1
+VERBOSE|  Resume state: 0 total completed hashes from corpus files
+THROW|\n  Goal:     Generate synthetic corpus within a spend cap\n  Error:    The projected cost of the 9 remaining prompt(s) is about 0.32 USD, above -MaxCostUsd 0.01.\n  Location: New-SyntheticCorpus\n  Resolve:\n   1. Raise -MaxCostUsd to cover the projection, or -Force to run under the cap and stop when it is reached\n   2. Or generate fewer nodes
+CALL|PYTHON|<REPO>/scripts/generate_corpus.py get-prompts --taxonomy-dir <DRIVE> --camp-file accelerationist=accelerationist.json --camp-prefix accelerationist=acc --camp-label accelerationist=Accelerationist --camp-file safetyist=safetyist.json --camp-prefix safetyist=saf --camp-label safetyist=Safetyist --camp-file skeptic=skeptic.json --camp-prefix skeptic=skp --camp-label skeptic=Skeptic --profile-dir <REPO>/research/comp-linguist --node-ids acc-beliefs-001,saf-desires-002
+### cap-equal
+HOST|Cyan|\nSynthetic Corpus — PILOT mode (2 nodes)
+HOST|DarkGray|Models: gemini-3.5-flash-lite  Temperature: 1
+HOST|DarkGray|Fetching prompts from PromptAssembler...
+HOST|White|\n  Prompts: 1
+HOST|White|  Estimated statements: 2
+HOST|White|  API calls: 1
+HOST|DarkGray|\n  Archetype groups: 1
+VERBOSE|  Resume state: 0 total completed hashes from corpus files
+HOST|White|  Projected cost: ~0.02 USD  Cap: 0.02 USD (hard stop)
+HOST|Cyan|\n  [arch] → gemini-3.5-flash-lite (1 prompts)
+HOST|Yellow|    acc-beliefs-001 — 0 statements
+HOST|White|  Spend (measured from provider usage, upper bound): 0.05 USD of 0.02 USD cap; 1000 input and 500 output tokens
+HOST|Cyan|\n════════════════════════════════════════════════════════════════════════
+HOST|Cyan| GENERATION COMPLETE
+HOST|Cyan|════════════════════════════════════════════════════════════════════════
+HOST|White|  Calls: 1  Skipped: 0  Failed: 0  Statements: 0  (3s)
+HOST|DarkGray|\n  Metadata: <DRIVE>/synthetic/metadata.json
+HOST|default|
+RESULT|NodesGenerated=0 | TotalStatements=0 | ApiCalls=1 | FailedCalls=0 | ElapsedSeconds=3 | CorpusDir=<DRIVE>/synthetic | InputTokens=1000 | OutputTokens=500 | CostUsd=0.05 | CapUsd=0.02 | Halted=
+CALL|PYTHON|<REPO>/scripts/generate_corpus.py get-prompts --taxonomy-dir <DRIVE> --camp-file accelerationist=accelerationist.json --camp-prefix accelerationist=acc --camp-label accelerationist=Accelerationist --camp-file safetyist=safetyist.json --camp-prefix safetyist=saf --camp-label safetyist=Safetyist --camp-file skeptic=skeptic.json --camp-prefix skeptic=skp --camp-label skeptic=Skeptic --profile-dir <REPO>/research/comp-linguist --node-ids acc-beliefs-001,saf-desires-002
+CALL|RANDOM|0|1
+CALL|API|none hash-0001|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+FILE|metadata.json|20 line(s)
+  TEXT|{\n  "last_generation": "2026-01-02T03:04:08Z",\n  "models": [\n    "gemini-3.5-flash-lite"\n  ],\n  "temperature": 1.0,\n  "concurrency": 1,\n  "mode": "pilot",\n  "nodes_generated": 0,\n  "total_statements": 0,\n  "api_calls": 1,\n  "skipped_calls": 0,\n  "failed_calls": 0,\n  "elapsed_seconds": 3.0,\n  "input_tokens": 1000,\n  "output_tokens": 500,\n  "cost_usd": 0.05,\n  "cap_usd": 0.02,\n  "halted": ""\n}
+### cap-forced
+HOST|Cyan|\nSynthetic Corpus — PILOT mode (2 nodes)
+HOST|DarkGray|Models: gemini-3.5-flash-lite  Temperature: 1
+HOST|DarkGray|Fetching prompts from PromptAssembler...
+HOST|White|\n  Prompts: 3
+HOST|White|  Estimated statements: 75
+HOST|White|  API calls: 3
+HOST|DarkGray|\n  Archetype groups: 1
+VERBOSE|  Resume state: 0 total completed hashes from corpus files
+HOST|White|  Projected cost: ~0.07 USD  Cap: 0.05 USD (hard stop)
+HOST|Cyan|\n  [arch] → gemini-3.5-flash-lite (3 prompts)
+VERBOSE|    acc-beliefs-001 — checkpointed 2 entries (hash-000)
+HOST|Yellow|    acc-beliefs-001 — 2 statements
+VERBOSE|    acc-beliefs-001 — checkpointed 2 entries (hash-000)
+HOST|Yellow|    acc-beliefs-001 — 2 statements
+HOST|White|  Spend (measured from provider usage, upper bound): 0.045 USD of 0.05 USD cap; 0 input and 0 output tokens
+WARN|New-SyntheticCorpus HALTED: the next call would cross the cap of 0.05 USD (measured so far 0.045 USD). Prompts done so far are checkpointed; run the same command again (with a higher -MaxCostUsd) to resume without paying for them twice.
+HOST|Cyan|\n════════════════════════════════════════════════════════════════════════
+HOST|Cyan| GENERATION COMPLETE
+HOST|Cyan|════════════════════════════════════════════════════════════════════════
+HOST|White|  Calls: 2  Skipped: 0  Failed: 0  Statements: 4  (6s)
+VERBOSE|  acc merge: 0 preserved + 4 new = 4 total
+HOST|Green|  acc — 4 new entries (1 nodes) → <DRIVE>/synthetic/corpus_acc.json
+VERBOSE|  Removing checkpoint: _checkpoint_seq.jsonl
+HOST|DarkGray|\n  Metadata: <DRIVE>/synthetic/metadata.json
+HOST|default|
+RESULT|NodesGenerated=1 | TotalStatements=4 | ApiCalls=2 | FailedCalls=0 | ElapsedSeconds=6 | CorpusDir=<DRIVE>/synthetic | InputTokens=0 | OutputTokens=0 | CostUsd=0.045 | CapUsd=0.05 | Halted=the next call would cross the cap of 0.05 USD (measured so far 0.045 USD)
+CALL|PYTHON|<REPO>/scripts/generate_corpus.py get-prompts --taxonomy-dir <DRIVE> --camp-file accelerationist=accelerationist.json --camp-prefix accelerationist=acc --camp-label accelerationist=Accelerationist --camp-file safetyist=safetyist.json --camp-prefix safetyist=saf --camp-label safetyist=Safetyist --camp-file skeptic=skeptic.json --camp-prefix skeptic=skp --camp-label skeptic=Skeptic --profile-dir <REPO>/research/comp-linguist --node-ids acc-beliefs-001,saf-desires-002
+CALL|RANDOM|0|1
+CALL|API|null-usage hash-0001|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|null-usage hash-0002|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+FILE|corpus_acc.json|1 line(s)
+  HEAD|{"pov":"acc","generated_at":"2026-01-02T03:04:11Z","node_count":1,"entry_count":4,"models":["gemini-3.5-flash-lite"],"temperature":1.0}
+  ENTRY|{"node_id":"acc-beliefs-001","statement":"First.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:08Z","prompt_hash":"hash-0001","description_hash":"d-hash-0001","rationale":"why","pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"acc-beliefs-001","statement":"Second.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:08Z","prompt_hash":"hash-0001","description_hash":"d-hash-0001","rationale":null,"pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"acc-beliefs-001","statement":"First.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:11Z","prompt_hash":"hash-0002","description_hash":"d-hash-0002","rationale":"why","pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"acc-beliefs-001","statement":"Second.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:11Z","prompt_hash":"hash-0002","description_hash":"d-hash-0002","rationale":null,"pruned":false,"prune_reason":null}
+FILE|metadata.json|20 line(s)
+  TEXT|{\n  "last_generation": "2026-01-02T03:04:11Z",\n  "models": [\n    "gemini-3.5-flash-lite"\n  ],\n  "temperature": 1.0,\n  "concurrency": 1,\n  "mode": "pilot",\n  "nodes_generated": 1,\n  "total_statements": 4,\n  "api_calls": 2,\n  "skipped_calls": 0,\n  "failed_calls": 0,\n  "elapsed_seconds": 6.0,\n  "input_tokens": 0,\n  "output_tokens": 0,\n  "cost_usd": 0.045,\n  "cap_usd": 0.05,\n  "halted": "the next call would cross the cap of 0.05 USD (measured so far 0.045 USD)"\n}
+### cap-default-long
+HOST|Cyan|\nSynthetic Corpus — PILOT mode (2 nodes)
+HOST|DarkGray|Models: gemini-3.5-flash-lite  Temperature: 1
+HOST|DarkGray|Fetching prompts from PromptAssembler...
+HOST|White|\n  Prompts: 2
+HOST|White|  Estimated statements: 53
+HOST|White|  API calls: 2
+HOST|DarkGray|\n  Archetype groups: 1
+VERBOSE|  Resume state: 0 total completed hashes from corpus files
+HOST|White|  Projected cost: ~0.2 USD  Cap: 0.3 USD (hard stop)
+HOST|Cyan|\n  [arch] → gemini-3.5-flash-lite (2 prompts)
+HOST|Yellow|    acc-beliefs-001 — 0 statements
+VERBOSE|    acc-beliefs-002 — checkpointed 2 entries (hash-000)
+HOST|Yellow|    acc-beliefs-002 — 2 statements
+HOST|White|  Spend (measured from provider usage, upper bound): 0.012 USD of 0.3 USD cap; 2000 input and 1000 output tokens
+HOST|Cyan|\n════════════════════════════════════════════════════════════════════════
+HOST|Cyan| GENERATION COMPLETE
+HOST|Cyan|════════════════════════════════════════════════════════════════════════
+HOST|White|  Calls: 2  Skipped: 0  Failed: 0  Statements: 2  (6s)
+VERBOSE|  acc merge: 0 preserved + 2 new = 2 total
+HOST|Green|  acc — 2 new entries (1 nodes) → <DRIVE>/synthetic/corpus_acc.json
+VERBOSE|  Removing checkpoint: _checkpoint_seq.jsonl
+HOST|DarkGray|\n  Metadata: <DRIVE>/synthetic/metadata.json
+HOST|default|
+RESULT|NodesGenerated=1 | TotalStatements=2 | ApiCalls=2 | FailedCalls=0 | ElapsedSeconds=6 | CorpusDir=<DRIVE>/synthetic | InputTokens=2000 | OutputTokens=1000 | CostUsd=0.012 | CapUsd=0.3 | Halted=
+CALL|PYTHON|<REPO>/scripts/generate_corpus.py get-prompts --taxonomy-dir <DRIVE> --camp-file accelerationist=accelerationist.json --camp-prefix accelerationist=acc --camp-label accelerationist=Accelerationist --camp-file safetyist=safetyist.json --camp-prefix safetyist=saf --camp-label safetyist=Safetyist --camp-file skeptic=skeptic.json --camp-prefix skeptic=skp --camp-label skeptic=Skeptic --profile-dir <REPO>/research/comp-linguist --node-ids acc-beliefs-001,saf-desires-002
+CALL|RANDOM|0|1
+CALL|API|none <U>|system=<S>|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|two hash-0002|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+FILE|corpus_acc.json|1 line(s)
+  HEAD|{"pov":"acc","generated_at":"2026-01-02T03:04:11Z","node_count":1,"entry_count":2,"models":["gemini-3.5-flash-lite"],"temperature":1.0}
+  ENTRY|{"node_id":"acc-beliefs-002","statement":"First.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:11Z","prompt_hash":"hash-0002","description_hash":"d-hash-0002","rationale":"why","pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"acc-beliefs-002","statement":"Second.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:11Z","prompt_hash":"hash-0002","description_hash":"d-hash-0002","rationale":null,"pruned":false,"prune_reason":null}
+FILE|metadata.json|20 line(s)
+  TEXT|{\n  "last_generation": "2026-01-02T03:04:11Z",\n  "models": [\n    "gemini-3.5-flash-lite"\n  ],\n  "temperature": 1.0,\n  "concurrency": 1,\n  "mode": "pilot",\n  "nodes_generated": 1,\n  "total_statements": 2,\n  "api_calls": 2,\n  "skipped_calls": 0,\n  "failed_calls": 0,\n  "elapsed_seconds": 6.0,\n  "input_tokens": 2000,\n  "output_tokens": 1000,\n  "cost_usd": 0.012,\n  "cap_usd": 0.3,\n  "halted": ""\n}
+### cap-halts
+HOST|Cyan|\nSynthetic Corpus — PILOT mode (2 nodes)
+HOST|DarkGray|Models: gemini-3.5-flash-lite  Temperature: 1
+HOST|DarkGray|Fetching prompts from PromptAssembler...
+HOST|White|\n  Prompts: 3
+HOST|White|  Estimated statements: 6
+HOST|White|  API calls: 3
+HOST|DarkGray|\n  Archetype groups: 2
+VERBOSE|  Resume state: 0 total completed hashes from corpus files
+HOST|White|  Projected cost: ~0.01 USD  Cap: 1 USD (hard stop)
+HOST|Cyan|\n  [arch] → gemini-3.5-flash-lite (2 prompts)
+VERBOSE|    acc-beliefs-001 — checkpointed 2 entries (hash-000)
+HOST|Green|    acc-beliefs-001 — 2 statements
+HOST|Cyan|\n  [z-later] → gemini-3.5-flash-lite (1 prompts)
+HOST|White|  Spend (measured from provider usage, upper bound): 1 USD of 1 USD cap; 1000000 input and 0 output tokens
+WARN|New-SyntheticCorpus HALTED: the next call would cross the cap of 1 USD (measured so far 1 USD). Prompts done so far are checkpointed; run the same command again (with a higher -MaxCostUsd) to resume without paying for them twice.
+HOST|Cyan|\n════════════════════════════════════════════════════════════════════════
+HOST|Cyan| GENERATION COMPLETE
+HOST|Cyan|════════════════════════════════════════════════════════════════════════
+HOST|White|  Calls: 1  Skipped: 0  Failed: 0  Statements: 2  (3s)
+VERBOSE|  acc merge: 0 preserved + 2 new = 2 total
+HOST|Green|  acc — 2 new entries (1 nodes) → <DRIVE>/synthetic/corpus_acc.json
+VERBOSE|  Removing checkpoint: _checkpoint_seq.jsonl
+HOST|DarkGray|\n  Metadata: <DRIVE>/synthetic/metadata.json
+HOST|default|
+RESULT|NodesGenerated=1 | TotalStatements=2 | ApiCalls=1 | FailedCalls=0 | ElapsedSeconds=3 | CorpusDir=<DRIVE>/synthetic | InputTokens=1000000 | OutputTokens=0 | CostUsd=1 | CapUsd=1 | Halted=the next call would cross the cap of 1 USD (measured so far 1 USD)
+CALL|PYTHON|<REPO>/scripts/generate_corpus.py get-prompts --taxonomy-dir <DRIVE> --camp-file accelerationist=accelerationist.json --camp-prefix accelerationist=acc --camp-label accelerationist=Accelerationist --camp-file safetyist=safetyist.json --camp-prefix safetyist=saf --camp-label safetyist=Safetyist --camp-file skeptic=skeptic.json --camp-prefix skeptic=skp --camp-label skeptic=Skeptic --profile-dir <REPO>/research/comp-linguist --node-ids acc-beliefs-001,saf-desires-002
+CALL|RANDOM|0|1
+CALL|API|dear hash-0001|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|RANDOM|0|1
+FILE|corpus_acc.json|1 line(s)
+  HEAD|{"pov":"acc","generated_at":"2026-01-02T03:04:08Z","node_count":1,"entry_count":2,"models":["gemini-3.5-flash-lite"],"temperature":1.0}
+  ENTRY|{"node_id":"acc-beliefs-001","statement":"First.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:08Z","prompt_hash":"hash-0001","description_hash":"d-hash-0001","rationale":"why","pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"acc-beliefs-001","statement":"Second.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:08Z","prompt_hash":"hash-0001","description_hash":"d-hash-0001","rationale":null,"pruned":false,"prune_reason":null}
+FILE|metadata.json|20 line(s)
+  TEXT|{\n  "last_generation": "2026-01-02T03:04:08Z",\n  "models": [\n    "gemini-3.5-flash-lite"\n  ],\n  "temperature": 1.0,\n  "concurrency": 1,\n  "mode": "pilot",\n  "nodes_generated": 1,\n  "total_statements": 2,\n  "api_calls": 1,\n  "skipped_calls": 0,\n  "failed_calls": 0,\n  "elapsed_seconds": 3.0,\n  "input_tokens": 1000000,\n  "output_tokens": 0,\n  "cost_usd": 1.0,\n  "cap_usd": 1.0,\n  "halted": "the next call would cross the cap of 1 USD (measured so far 1 USD)"\n}
+### cap-halts-replace
+HOST|Cyan|\nSynthetic Corpus — PILOT mode (2 nodes)
+HOST|DarkGray|Models: gemini-3.5-flash-lite  Temperature: 1
+HOST|DarkGray|Fetching prompts from PromptAssembler...
+HOST|White|\n  Prompts: 3
+HOST|White|  Estimated statements: 6
+HOST|White|  API calls: 3
+HOST|DarkGray|\n  Archetype groups: 2
+VERBOSE|  Corpus corpus_acc.json: 1 prompt hashes loaded
+VERBOSE|  Resume state: 1 total completed hashes from corpus files
+HOST|White|  Projected cost: ~0.01 USD  Cap: 1 USD (hard stop)
+HOST|Cyan|\n  [arch] → gemini-3.5-flash-lite (2 prompts)
+VERBOSE|    acc-beliefs-001 — checkpointed 2 entries (hash-000)
+HOST|Green|    acc-beliefs-001 — 2 statements
+HOST|Cyan|\n  [z-later] → gemini-3.5-flash-lite (1 prompts)
+HOST|White|  Spend (measured from provider usage, upper bound): 1 USD of 1 USD cap; 1000000 input and 0 output tokens
+WARN|New-SyntheticCorpus HALTED: the next call would cross the cap of 1 USD (measured so far 1 USD). Prompts done so far are checkpointed; run the same command again (with a higher -MaxCostUsd) to resume without paying for them twice.
+WARN|New-SyntheticCorpus: -ReplaceExisting and the run halted: the corpus files were NOT written and no entry was replaced (checkpoints kept).
+RESULT|NodesGenerated=1 | TotalStatements=2 | ApiCalls=1 | FailedCalls=0 | ElapsedSeconds=3 | CorpusDir=<DRIVE>/synthetic | InputTokens=1000000 | OutputTokens=0 | CostUsd=1 | CapUsd=1 | Halted=the next call would cross the cap of 1 USD (measured so far 1 USD)
+CALL|PYTHON|<REPO>/scripts/generate_corpus.py get-prompts --taxonomy-dir <DRIVE> --camp-file accelerationist=accelerationist.json --camp-prefix accelerationist=acc --camp-label accelerationist=Accelerationist --camp-file safetyist=safetyist.json --camp-prefix safetyist=saf --camp-label safetyist=Safetyist --camp-file skeptic=skeptic.json --camp-prefix skeptic=skp --camp-label skeptic=Skeptic --profile-dir <REPO>/research/comp-linguist --node-ids acc-beliefs-001,saf-desires-002
+CALL|RANDOM|0|1
+CALL|API|dear hash-0001|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|RANDOM|0|1
+FILE|_checkpoint_seq.jsonl|1 line(s)
+  DONE|acc-beliefs-001|hash-0001|entries,node_id,prompt_hash|[{"node_id":"acc-beliefs-001","statement":"First.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:08Z","prompt_hash":"hash-0001","description_hash":"d-hash-0001","rationale":"why","pruned":false,"prune_reason":null},{"node_id":"acc-beliefs-001","statement":"Second.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:08Z","prompt_hash":"hash-0001","description_hash":"d-hash-0001","rationale":null,"pruned":false,"prune_reason":null}]
+FILE|corpus_acc.json|23 line(s)
+  HEAD|{"pov":"acc"}
+  ENTRY|{"node_id":"acc-beliefs-001","statement":"Old one.","prompt_hash":"old-hash-1","pruned":false}
+  ENTRY|{"node_id":"acc-beliefs-001","statement":"No hash.","prompt_hash":"","pruned":false}
+  ENTRY|{"node_id":"acc-beliefs-009","statement":"Other node.","prompt_hash":"old-hash-9","pruned":false}
+### cap-counts-remaining
+HOST|Cyan|\nSynthetic Corpus — PILOT mode (2 nodes)
+HOST|DarkGray|Models: gemini-3.5-flash-lite  Temperature: 1
+HOST|DarkGray|Fetching prompts from PromptAssembler...
+HOST|White|\n  Prompts: 2
+HOST|White|  Estimated statements: 125
+HOST|White|  API calls: 2
+HOST|DarkGray|\n  Archetype groups: 1
+VERBOSE|  Corpus corpus_acc.json: 1 prompt hashes loaded
+VERBOSE|  Resume state: 1 total completed hashes from corpus files
+HOST|Green|  Resuming: 1/2 prompts already done, 1 remaining
+HOST|White|  Projected cost: ~0.02 USD  Cap: 0.03 USD (hard stop)
+HOST|Cyan|\n  [arch] → gemini-3.5-flash-lite (2 prompts)
+VERBOSE|    acc-beliefs-001 — skipped (already completed)
+VERBOSE|    acc-beliefs-001 — checkpointed 2 entries (hash-000)
+HOST|Yellow|    acc-beliefs-001 — 2 statements
+HOST|White|  Spend (measured from provider usage, upper bound): 0.006 USD of 0.03 USD cap; 1000 input and 500 output tokens
+HOST|Cyan|\n════════════════════════════════════════════════════════════════════════
+HOST|Cyan| GENERATION COMPLETE
+HOST|Cyan|════════════════════════════════════════════════════════════════════════
+HOST|White|  Calls: 1  Skipped: 1  Failed: 0  Statements: 2  (3s)
+VERBOSE|  acc merge: 1 preserved + 2 new = 3 total
+HOST|Green|  acc — 2 new entries (1 nodes) → <DRIVE>/synthetic/corpus_acc.json
+VERBOSE|  Removing checkpoint: _checkpoint_seq.jsonl
+HOST|DarkGray|\n  Metadata: <DRIVE>/synthetic/metadata.json
+HOST|default|
+RESULT|NodesGenerated=1 | TotalStatements=2 | ApiCalls=1 | FailedCalls=0 | ElapsedSeconds=3 | CorpusDir=<DRIVE>/synthetic | InputTokens=1000 | OutputTokens=500 | CostUsd=0.006 | CapUsd=0.03 | Halted=
+CALL|PYTHON|<REPO>/scripts/generate_corpus.py get-prompts --taxonomy-dir <DRIVE> --camp-file accelerationist=accelerationist.json --camp-prefix accelerationist=acc --camp-label accelerationist=Accelerationist --camp-file safetyist=safetyist.json --camp-prefix safetyist=saf --camp-label safetyist=Safetyist --camp-file skeptic=skeptic.json --camp-prefix skeptic=skp --camp-label skeptic=Skeptic --profile-dir <REPO>/research/comp-linguist --node-ids acc-beliefs-001,saf-desires-002
+CALL|RANDOM|0|1
+CALL|API|two hash-0002|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+FILE|corpus_acc.json|1 line(s)
+  HEAD|{"pov":"acc","generated_at":"2026-01-02T03:04:08Z","node_count":1,"entry_count":3,"models":["gemini-3.5-flash-lite"],"temperature":1.0}
+  ENTRY|{"node_id":"acc-beliefs-001","statement":"Done.","prompt_hash":"hash-0001","pruned":false}
+  ENTRY|{"node_id":"acc-beliefs-001","statement":"First.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:08Z","prompt_hash":"hash-0002","description_hash":"d-hash-0002","rationale":"why","pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"acc-beliefs-001","statement":"Second.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:08Z","prompt_hash":"hash-0002","description_hash":"d-hash-0002","rationale":null,"pruned":false,"prune_reason":null}
+FILE|metadata.json|20 line(s)
+  TEXT|{\n  "last_generation": "2026-01-02T03:04:08Z",\n  "models": [\n    "gemini-3.5-flash-lite"\n  ],\n  "temperature": 1.0,\n  "concurrency": 1,\n  "mode": "pilot",\n  "nodes_generated": 1,\n  "total_statements": 2,\n  "api_calls": 1,\n  "skipped_calls": 1,\n  "failed_calls": 0,\n  "elapsed_seconds": 3.0,\n  "input_tokens": 1000,\n  "output_tokens": 500,\n  "cost_usd": 0.006,\n  "cap_usd": 0.03,\n  "halted": ""\n}
+### merge
+HOST|Cyan|\nSynthetic Corpus — PILOT mode (2 nodes)
+HOST|DarkGray|Models: gemini-3.5-flash-lite  Temperature: 1
+HOST|DarkGray|Fetching prompts from PromptAssembler...
+HOST|White|\n  Prompts: 2
+HOST|White|  Estimated statements: 4
+HOST|White|  API calls: 2
+HOST|DarkGray|\n  Archetype groups: 1
+VERBOSE|  Corpus corpus_acc.json: 2 prompt hashes loaded
+VERBOSE|  Resume state: 2 total completed hashes from corpus files
+HOST|White|  Projected cost: ~0 USD  Cap: 0.01 USD (hard stop)
+HOST|Cyan|\n  [arch] → gemini-3.5-flash-lite (2 prompts)
+VERBOSE|    acc-beliefs-001 — checkpointed 2 entries (hash-000)
+HOST|Green|    acc-beliefs-001 — 2 statements
+VERBOSE|    saf-desires-002 — checkpointed 2 entries (hash-000)
+HOST|Green|    saf-desires-002 — 2 statements
+HOST|White|  Spend (measured from provider usage, upper bound): 0.012 USD of 0.01 USD cap; 2000 input and 1000 output tokens
+HOST|Cyan|\n════════════════════════════════════════════════════════════════════════
+HOST|Cyan| GENERATION COMPLETE
+HOST|Cyan|════════════════════════════════════════════════════════════════════════
+HOST|White|  Calls: 2  Skipped: 0  Failed: 0  Statements: 4  (6s)
+VERBOSE|  acc merge: 3 preserved + 2 new = 5 total
+HOST|Green|  acc — 2 new entries (2 nodes) → <DRIVE>/synthetic/corpus_acc.json
+VERBOSE|  saf merge: 0 preserved + 2 new = 2 total
+HOST|Green|  saf — 2 new entries (1 nodes) → <DRIVE>/synthetic/corpus_saf.json
+VERBOSE|  Removing checkpoint: _checkpoint_seq.jsonl
+HOST|DarkGray|\n  Metadata: <DRIVE>/synthetic/metadata.json
+HOST|default|
+RESULT|NodesGenerated=2 | TotalStatements=4 | ApiCalls=2 | FailedCalls=0 | ElapsedSeconds=6 | CorpusDir=<DRIVE>/synthetic | InputTokens=2000 | OutputTokens=1000 | CostUsd=0.012 | CapUsd=0.01 | Halted=
+CALL|PYTHON|<REPO>/scripts/generate_corpus.py get-prompts --taxonomy-dir <DRIVE> --camp-file accelerationist=accelerationist.json --camp-prefix accelerationist=acc --camp-label accelerationist=Accelerationist --camp-file safetyist=safetyist.json --camp-prefix safetyist=saf --camp-label safetyist=Safetyist --camp-file skeptic=skeptic.json --camp-prefix skeptic=skp --camp-label skeptic=Skeptic --profile-dir <REPO>/research/comp-linguist --node-ids acc-beliefs-001,saf-desires-002
+CALL|RANDOM|0|1
+CALL|API|two hash-0001|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|two hash-0002|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+FILE|corpus_acc.json|1 line(s)
+  HEAD|{"pov":"acc","generated_at":"2026-01-02T03:04:11Z","node_count":2,"entry_count":5,"models":["gemini-3.5-flash-lite"],"temperature":1.0}
+  ENTRY|{"node_id":"acc-beliefs-001","statement":"Old one.","prompt_hash":"old-hash-1","pruned":false}
+  ENTRY|{"node_id":"acc-beliefs-001","statement":"No hash.","prompt_hash":"","pruned":false}
+  ENTRY|{"node_id":"acc-beliefs-001","statement":"First.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:08Z","prompt_hash":"hash-0001","description_hash":"d-hash-0001","rationale":"why","pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"acc-beliefs-001","statement":"Second.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:08Z","prompt_hash":"hash-0001","description_hash":"d-hash-0001","rationale":null,"pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"acc-beliefs-009","statement":"Other node.","prompt_hash":"old-hash-9","pruned":false}
+FILE|corpus_saf.json|1 line(s)
+  HEAD|{"pov":"saf","generated_at":"2026-01-02T03:04:11Z","node_count":1,"entry_count":2,"models":["gemini-3.5-flash-lite"],"temperature":1.0}
+  ENTRY|{"node_id":"saf-desires-002","statement":"First.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:11Z","prompt_hash":"hash-0002","description_hash":"d-hash-0002","rationale":"why","pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"saf-desires-002","statement":"Second.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:11Z","prompt_hash":"hash-0002","description_hash":"d-hash-0002","rationale":null,"pruned":false,"prune_reason":null}
+FILE|metadata.json|20 line(s)
+  TEXT|{\n  "last_generation": "2026-01-02T03:04:11Z",\n  "models": [\n    "gemini-3.5-flash-lite"\n  ],\n  "temperature": 1.0,\n  "concurrency": 1,\n  "mode": "pilot",\n  "nodes_generated": 2,\n  "total_statements": 4,\n  "api_calls": 2,\n  "skipped_calls": 0,\n  "failed_calls": 0,\n  "elapsed_seconds": 6.0,\n  "input_tokens": 2000,\n  "output_tokens": 1000,\n  "cost_usd": 0.012,\n  "cap_usd": 0.01,\n  "halted": ""\n}
+### merge-same-hash
+HOST|Cyan|\nSynthetic Corpus — PILOT mode (2 nodes)
+HOST|DarkGray|Models: gemini-3.5-flash-lite  Temperature: 1
+HOST|DarkGray|Fetching prompts from PromptAssembler...
+HOST|White|\n  Prompts: 2
+HOST|White|  Estimated statements: 4
+HOST|White|  API calls: 2
+HOST|DarkGray|\n  Archetype groups: 1
+VERBOSE|  Corpus corpus_acc.json: 3 prompt hashes loaded
+VERBOSE|  Resume state: 3 total completed hashes from corpus files
+VERBOSE|  Loading crash checkpoints: 1 file(s)
+VERBOSE|    Checkpoint: acc-beliefs-001 [hash-000] — 1 entries
+HOST|Yellow|  Recovered 1 prompt results (1 statements) from interrupted run
+HOST|Green|  Resuming: 1/2 prompts already done, 1 remaining
+HOST|White|  Projected cost: ~0 USD  Cap: 0.01 USD (hard stop)
+HOST|Cyan|\n  [arch] → gemini-3.5-flash-lite (2 prompts)
+VERBOSE|    acc-beliefs-001 — skipped (already completed)
+VERBOSE|    saf-desires-002 — checkpointed 2 entries (hash-000)
+HOST|Green|    saf-desires-002 — 2 statements
+HOST|White|  Spend (measured from provider usage, upper bound): 0.006 USD of 0.01 USD cap; 1000 input and 500 output tokens
+HOST|Cyan|\n════════════════════════════════════════════════════════════════════════
+HOST|Cyan| GENERATION COMPLETE
+HOST|Cyan|════════════════════════════════════════════════════════════════════════
+HOST|White|  Calls: 1  Skipped: 1  Failed: 0  Statements: 3  (3s)
+VERBOSE|  acc merge: 3 preserved + 1 new = 4 total
+HOST|Green|  acc — 1 new entries (2 nodes) → <DRIVE>/synthetic/corpus_acc.json
+VERBOSE|  saf merge: 0 preserved + 2 new = 2 total
+HOST|Green|  saf — 2 new entries (1 nodes) → <DRIVE>/synthetic/corpus_saf.json
+VERBOSE|  Removing checkpoint: _checkpoint_seq.jsonl
+HOST|DarkGray|\n  Metadata: <DRIVE>/synthetic/metadata.json
+HOST|default|
+RESULT|NodesGenerated=2 | TotalStatements=3 | ApiCalls=1 | FailedCalls=0 | ElapsedSeconds=3 | CorpusDir=<DRIVE>/synthetic | InputTokens=1000 | OutputTokens=500 | CostUsd=0.006 | CapUsd=0.01 | Halted=
+CALL|PYTHON|<REPO>/scripts/generate_corpus.py get-prompts --taxonomy-dir <DRIVE> --camp-file accelerationist=accelerationist.json --camp-prefix accelerationist=acc --camp-label accelerationist=Accelerationist --camp-file safetyist=safetyist.json --camp-prefix safetyist=saf --camp-label safetyist=Safetyist --camp-file skeptic=skeptic.json --camp-prefix skeptic=skp --camp-label skeptic=Skeptic --profile-dir <REPO>/research/comp-linguist --node-ids acc-beliefs-001,saf-desires-002
+CALL|RANDOM|0|1
+CALL|API|two hash-0002|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+FILE|corpus_acc.json|1 line(s)
+  HEAD|{"pov":"acc","generated_at":"2026-01-02T03:04:08Z","node_count":2,"entry_count":4,"models":["gemini-3.5-flash-lite"],"temperature":1.0}
+  ENTRY|{"node_id":"acc-beliefs-001","statement":"Old one.","prompt_hash":"old-hash-1","pruned":false}
+  ENTRY|{"node_id":"acc-beliefs-001","statement":"No hash.","prompt_hash":"","pruned":false}
+  ENTRY|{"node_id":"acc-beliefs-001","statement":"From the checkpoint.","prompt_hash":"hash-0001"}
+  ENTRY|{"node_id":"acc-beliefs-009","statement":"Other node.","prompt_hash":"old-hash-9","pruned":false}
+FILE|corpus_saf.json|1 line(s)
+  HEAD|{"pov":"saf","generated_at":"2026-01-02T03:04:08Z","node_count":1,"entry_count":2,"models":["gemini-3.5-flash-lite"],"temperature":1.0}
+  ENTRY|{"node_id":"saf-desires-002","statement":"First.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:08Z","prompt_hash":"hash-0002","description_hash":"d-hash-0002","rationale":"why","pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"saf-desires-002","statement":"Second.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:08Z","prompt_hash":"hash-0002","description_hash":"d-hash-0002","rationale":null,"pruned":false,"prune_reason":null}
+FILE|metadata.json|20 line(s)
+  TEXT|{\n  "last_generation": "2026-01-02T03:04:08Z",\n  "models": [\n    "gemini-3.5-flash-lite"\n  ],\n  "temperature": 1.0,\n  "concurrency": 1,\n  "mode": "pilot",\n  "nodes_generated": 2,\n  "total_statements": 3,\n  "api_calls": 1,\n  "skipped_calls": 1,\n  "failed_calls": 0,\n  "elapsed_seconds": 3.0,\n  "input_tokens": 1000,\n  "output_tokens": 500,\n  "cost_usd": 0.006,\n  "cap_usd": 0.01,\n  "halted": ""\n}
+### merge-no-entries
+HOST|Cyan|\nSynthetic Corpus — PILOT mode (2 nodes)
+HOST|DarkGray|Models: gemini-3.5-flash-lite  Temperature: 1
+HOST|DarkGray|Fetching prompts from PromptAssembler...
+HOST|White|\n  Prompts: 2
+HOST|White|  Estimated statements: 4
+HOST|White|  API calls: 2
+HOST|DarkGray|\n  Archetype groups: 1
+VERBOSE|  Resume state: 0 total completed hashes from corpus files
+HOST|White|  Projected cost: ~0 USD  Cap: 0.01 USD (hard stop)
+HOST|Cyan|\n  [arch] → gemini-3.5-flash-lite (2 prompts)
+VERBOSE|    acc-beliefs-001 — checkpointed 2 entries (hash-000)
+HOST|Green|    acc-beliefs-001 — 2 statements
+VERBOSE|    saf-desires-002 — checkpointed 2 entries (hash-000)
+HOST|Green|    saf-desires-002 — 2 statements
+HOST|White|  Spend (measured from provider usage, upper bound): 0.012 USD of 0.01 USD cap; 2000 input and 1000 output tokens
+HOST|Cyan|\n════════════════════════════════════════════════════════════════════════
+HOST|Cyan| GENERATION COMPLETE
+HOST|Cyan|════════════════════════════════════════════════════════════════════════
+HOST|White|  Calls: 2  Skipped: 0  Failed: 0  Statements: 4  (6s)
+VERBOSE|  acc merge: 0 preserved + 2 new = 2 total
+HOST|Green|  acc — 2 new entries (1 nodes) → <DRIVE>/synthetic/corpus_acc.json
+VERBOSE|  saf merge: 0 preserved + 2 new = 2 total
+HOST|Green|  saf — 2 new entries (1 nodes) → <DRIVE>/synthetic/corpus_saf.json
+VERBOSE|  Removing checkpoint: _checkpoint_seq.jsonl
+HOST|DarkGray|\n  Metadata: <DRIVE>/synthetic/metadata.json
+HOST|default|
+RESULT|NodesGenerated=2 | TotalStatements=4 | ApiCalls=2 | FailedCalls=0 | ElapsedSeconds=6 | CorpusDir=<DRIVE>/synthetic | InputTokens=2000 | OutputTokens=1000 | CostUsd=0.012 | CapUsd=0.01 | Halted=
+CALL|PYTHON|<REPO>/scripts/generate_corpus.py get-prompts --taxonomy-dir <DRIVE> --camp-file accelerationist=accelerationist.json --camp-prefix accelerationist=acc --camp-label accelerationist=Accelerationist --camp-file safetyist=safetyist.json --camp-prefix safetyist=saf --camp-label safetyist=Safetyist --camp-file skeptic=skeptic.json --camp-prefix skeptic=skp --camp-label skeptic=Skeptic --profile-dir <REPO>/research/comp-linguist --node-ids acc-beliefs-001,saf-desires-002
+CALL|RANDOM|0|1
+CALL|API|two hash-0001|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|two hash-0002|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+FILE|corpus_acc.json|1 line(s)
+  HEAD|{"pov":"acc","generated_at":"2026-01-02T03:04:11Z","node_count":1,"entry_count":2,"models":["gemini-3.5-flash-lite"],"temperature":1.0}
+  ENTRY|{"node_id":"acc-beliefs-001","statement":"First.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:08Z","prompt_hash":"hash-0001","description_hash":"d-hash-0001","rationale":"why","pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"acc-beliefs-001","statement":"Second.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:08Z","prompt_hash":"hash-0001","description_hash":"d-hash-0001","rationale":null,"pruned":false,"prune_reason":null}
+FILE|corpus_saf.json|1 line(s)
+  HEAD|{"pov":"saf","generated_at":"2026-01-02T03:04:11Z","node_count":1,"entry_count":2,"models":["gemini-3.5-flash-lite"],"temperature":1.0}
+  ENTRY|{"node_id":"saf-desires-002","statement":"First.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:11Z","prompt_hash":"hash-0002","description_hash":"d-hash-0002","rationale":"why","pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"saf-desires-002","statement":"Second.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:11Z","prompt_hash":"hash-0002","description_hash":"d-hash-0002","rationale":null,"pruned":false,"prune_reason":null}
+FILE|metadata.json|20 line(s)
+  TEXT|{\n  "last_generation": "2026-01-02T03:04:11Z",\n  "models": [\n    "gemini-3.5-flash-lite"\n  ],\n  "temperature": 1.0,\n  "concurrency": 1,\n  "mode": "pilot",\n  "nodes_generated": 2,\n  "total_statements": 4,\n  "api_calls": 2,\n  "skipped_calls": 0,\n  "failed_calls": 0,\n  "elapsed_seconds": 6.0,\n  "input_tokens": 2000,\n  "output_tokens": 1000,\n  "cost_usd": 0.012,\n  "cap_usd": 0.01,\n  "halted": ""\n}
+### replace
+HOST|Cyan|\nSynthetic Corpus — PILOT mode (2 nodes)
+HOST|DarkGray|Models: gemini-3.5-flash-lite  Temperature: 1
+HOST|DarkGray|Fetching prompts from PromptAssembler...
+HOST|White|\n  Prompts: 2
+HOST|White|  Estimated statements: 4
+HOST|White|  API calls: 2
+HOST|DarkGray|\n  Archetype groups: 1
+VERBOSE|  Corpus corpus_acc.json: 1 prompt hashes loaded
+VERBOSE|  Resume state: 1 total completed hashes from corpus files
+HOST|White|  Projected cost: ~0 USD  Cap: 0.01 USD (hard stop)
+HOST|Cyan|\n  [arch] → gemini-3.5-flash-lite (2 prompts)
+VERBOSE|    acc-beliefs-001 — checkpointed 2 entries (hash-000)
+HOST|Green|    acc-beliefs-001 — 2 statements
+VERBOSE|    saf-desires-002 — checkpointed 2 entries (hash-000)
+HOST|Green|    saf-desires-002 — 2 statements
+HOST|White|  Spend (measured from provider usage, upper bound): 0.012 USD of 0.01 USD cap; 2000 input and 1000 output tokens
+HOST|Cyan|\n════════════════════════════════════════════════════════════════════════
+HOST|Cyan| GENERATION COMPLETE
+HOST|Cyan|════════════════════════════════════════════════════════════════════════
+HOST|White|  Calls: 2  Skipped: 0  Failed: 0  Statements: 4  (6s)
+VERBOSE|  acc merge: 1 preserved + 2 new = 3 total
+HOST|Green|  acc — 2 new entries (2 nodes) → <DRIVE>/synthetic/corpus_acc.json
+VERBOSE|  saf merge: 0 preserved + 2 new = 2 total
+HOST|Green|  saf — 2 new entries (1 nodes) → <DRIVE>/synthetic/corpus_saf.json
+VERBOSE|  Removing checkpoint: _checkpoint_seq.jsonl
+HOST|DarkGray|\n  Metadata: <DRIVE>/synthetic/metadata.json
+HOST|default|
+RESULT|NodesGenerated=2 | TotalStatements=4 | ApiCalls=2 | FailedCalls=0 | ElapsedSeconds=6 | CorpusDir=<DRIVE>/synthetic | InputTokens=2000 | OutputTokens=1000 | CostUsd=0.012 | CapUsd=0.01 | Halted=
+CALL|PYTHON|<REPO>/scripts/generate_corpus.py get-prompts --taxonomy-dir <DRIVE> --camp-file accelerationist=accelerationist.json --camp-prefix accelerationist=acc --camp-label accelerationist=Accelerationist --camp-file safetyist=safetyist.json --camp-prefix safetyist=saf --camp-label safetyist=Safetyist --camp-file skeptic=skeptic.json --camp-prefix skeptic=skp --camp-label skeptic=Skeptic --profile-dir <REPO>/research/comp-linguist --node-ids acc-beliefs-001,saf-desires-002
+CALL|RANDOM|0|1
+CALL|API|two hash-0001|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|two hash-0002|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+FILE|corpus_acc.json|1 line(s)
+  HEAD|{"pov":"acc","generated_at":"2026-01-02T03:04:11Z","node_count":2,"entry_count":3,"models":["gemini-3.5-flash-lite"],"temperature":1.0}
+  ENTRY|{"node_id":"acc-beliefs-001","statement":"First.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:08Z","prompt_hash":"hash-0001","description_hash":"d-hash-0001","rationale":"why","pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"acc-beliefs-001","statement":"Second.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:08Z","prompt_hash":"hash-0001","description_hash":"d-hash-0001","rationale":null,"pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"acc-beliefs-009","statement":"Other node.","prompt_hash":"old-hash-9","pruned":false}
+FILE|corpus_saf.json|1 line(s)
+  HEAD|{"pov":"saf","generated_at":"2026-01-02T03:04:11Z","node_count":1,"entry_count":2,"models":["gemini-3.5-flash-lite"],"temperature":1.0}
+  ENTRY|{"node_id":"saf-desires-002","statement":"First.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:11Z","prompt_hash":"hash-0002","description_hash":"d-hash-0002","rationale":"why","pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"saf-desires-002","statement":"Second.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:11Z","prompt_hash":"hash-0002","description_hash":"d-hash-0002","rationale":null,"pruned":false,"prune_reason":null}
+FILE|metadata.json|20 line(s)
+  TEXT|{\n  "last_generation": "2026-01-02T03:04:11Z",\n  "models": [\n    "gemini-3.5-flash-lite"\n  ],\n  "temperature": 1.0,\n  "concurrency": 1,\n  "mode": "pilot",\n  "nodes_generated": 2,\n  "total_statements": 4,\n  "api_calls": 2,\n  "skipped_calls": 0,\n  "failed_calls": 0,\n  "elapsed_seconds": 6.0,\n  "input_tokens": 2000,\n  "output_tokens": 1000,\n  "cost_usd": 0.012,\n  "cap_usd": 0.01,\n  "halted": ""\n}
+### replace-resumes
+HOST|Cyan|\nSynthetic Corpus — PILOT mode (2 nodes)
+HOST|DarkGray|Models: gemini-3.5-flash-lite  Temperature: 1
+HOST|DarkGray|Fetching prompts from PromptAssembler...
+HOST|White|\n  Prompts: 2
+HOST|White|  Estimated statements: 4
+HOST|White|  API calls: 2
+HOST|DarkGray|\n  Archetype groups: 1
+VERBOSE|  Corpus corpus_acc.json: 1 prompt hashes loaded
+VERBOSE|  Corpus corpus_skp.json: 1 prompt hashes loaded
+VERBOSE|  Resume state: 2 total completed hashes from corpus files
+HOST|Green|  Resuming: 1/2 prompts already done, 1 remaining
+HOST|White|  Projected cost: ~0 USD  Cap: 0.01 USD (hard stop)
+HOST|Cyan|\n  [arch] → gemini-3.5-flash-lite (2 prompts)
+VERBOSE|    acc-beliefs-001 — checkpointed 2 entries (hash-000)
+HOST|Green|    acc-beliefs-001 — 2 statements
+VERBOSE|    saf-desires-002 — skipped (already completed)
+HOST|White|  Spend (measured from provider usage, upper bound): 0.006 USD of 0.01 USD cap; 1000 input and 500 output tokens
+HOST|Cyan|\n════════════════════════════════════════════════════════════════════════
+HOST|Cyan| GENERATION COMPLETE
+HOST|Cyan|════════════════════════════════════════════════════════════════════════
+HOST|White|  Calls: 1  Skipped: 1  Failed: 0  Statements: 2  (3s)
+VERBOSE|  acc merge: 1 preserved + 2 new = 3 total
+HOST|Green|  acc — 2 new entries (2 nodes) → <DRIVE>/synthetic/corpus_acc.json
+VERBOSE|  Removing checkpoint: _checkpoint_seq.jsonl
+HOST|DarkGray|\n  Metadata: <DRIVE>/synthetic/metadata.json
+HOST|default|
+RESULT|NodesGenerated=1 | TotalStatements=2 | ApiCalls=1 | FailedCalls=0 | ElapsedSeconds=3 | CorpusDir=<DRIVE>/synthetic | InputTokens=1000 | OutputTokens=500 | CostUsd=0.006 | CapUsd=0.01 | Halted=
+CALL|PYTHON|<REPO>/scripts/generate_corpus.py get-prompts --taxonomy-dir <DRIVE> --camp-file accelerationist=accelerationist.json --camp-prefix accelerationist=acc --camp-label accelerationist=Accelerationist --camp-file safetyist=safetyist.json --camp-prefix safetyist=saf --camp-label safetyist=Safetyist --camp-file skeptic=skeptic.json --camp-prefix skeptic=skp --camp-label skeptic=Skeptic --profile-dir <REPO>/research/comp-linguist --node-ids acc-beliefs-001,saf-desires-002
+CALL|RANDOM|0|1
+CALL|API|two hash-0001|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+FILE|corpus_acc.json|1 line(s)
+  HEAD|{"pov":"acc","generated_at":"2026-01-02T03:04:08Z","node_count":2,"entry_count":3,"models":["gemini-3.5-flash-lite"],"temperature":1.0}
+  ENTRY|{"node_id":"acc-beliefs-001","statement":"First.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:08Z","prompt_hash":"hash-0001","description_hash":"d-hash-0001","rationale":"why","pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"acc-beliefs-001","statement":"Second.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:08Z","prompt_hash":"hash-0001","description_hash":"d-hash-0001","rationale":null,"pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"acc-beliefs-009","statement":"Other node.","prompt_hash":"old-hash-9","pruned":false}
+FILE|corpus_skp.json|11 line(s)
+  HEAD|{"pov":"skp"}
+  ENTRY|{"node_id":"skp-beliefs-003","statement":"Same hash, other node.","prompt_hash":"hash-0002","pruned":false}
+FILE|metadata.json|20 line(s)
+  TEXT|{\n  "last_generation": "2026-01-02T03:04:08Z",\n  "models": [\n    "gemini-3.5-flash-lite"\n  ],\n  "temperature": 1.0,\n  "concurrency": 1,\n  "mode": "pilot",\n  "nodes_generated": 1,\n  "total_statements": 2,\n  "api_calls": 1,\n  "skipped_calls": 1,\n  "failed_calls": 0,\n  "elapsed_seconds": 3.0,\n  "input_tokens": 1000,\n  "output_tokens": 500,\n  "cost_usd": 0.006,\n  "cap_usd": 0.01,\n  "halted": ""\n}
+### p-answers
+HOST|Cyan|\nSynthetic Corpus — PILOT mode (2 nodes)
+HOST|DarkGray|Models: gemini-3.5-flash-lite  Temperature: 1
+HOST|DarkGray|Fetching prompts from PromptAssembler...
+HOST|White|\n  Prompts: 14
+HOST|White|  Estimated statements: 28
+HOST|White|  API calls: 14
+HOST|DarkGray|\n  Archetype groups: 1
+VERBOSE|  Resume state: 0 total completed hashes from corpus files
+HOST|White|  Projected cost: ~0.03 USD  Cap: 5 USD (hard stop)
+HOST|DarkGray|  Concurrency: 2 parallel archetype groups
+VERBOSE|  [arch|] Module loaded in parallel runspace
+HOST|Cyan|\n  [arch] → gemini-3.5-flash-lite (14 prompts)
+VERBOSE|    acc-two-001 — checkpointed 2 entries (hash-two)
+HOST|Green|    acc-two-001 — 2 statements
+HOST|Yellow|    ⚠ acc-null-001 — empty response
+HOST|Yellow|    ⚠ acc-no-text-001 — empty response
+HOST|Yellow|    ⚠ acc-empty-001 — empty response
+HOST|Yellow|    ⚠ acc-garbage-001 — JSON parse failed
+HOST|Yellow|    ⚠ acc-json-null-001 — JSON parse failed
+VERBOSE|    acc-truncated-001 — checkpointed 1 entries (hash-tru)
+HOST|Yellow|    acc-truncated-001 — 1 statements
+VERBOSE|    acc-strings-001 — checkpointed 3 entries (hash-str)
+HOST|Green|    acc-strings-001 — 3 statements
+VERBOSE|    acc-objects-001 — checkpointed 2 entries (hash-obj)
+HOST|Green|    acc-objects-001 — 2 statements
+VERBOSE|    acc-single-001 — checkpointed 1 entries (hash-sin)
+HOST|Yellow|    acc-single-001 — 1 statements
+HOST|Yellow|    acc-other-shape-001 — 1 statements
+VERBOSE|    acc-some-blank-001 — checkpointed 1 entries (hash-som)
+HOST|Green|    acc-some-blank-001 — 3 statements
+HOST|Yellow|    acc-none-001 — 0 statements
+HOST|Red|    ⚠ acc-throws-001 — API error: provider error
+HOST|DarkGray|  [arch] done — 14 calls, 10 statements
+HOST|White|  Spend (measured from provider usage, upper bound): 0.075 USD of 5 USD cap; 12000 input and 6000 output tokens
+HOST|Cyan|\n════════════════════════════════════════════════════════════════════════
+HOST|Cyan| GENERATION COMPLETE
+HOST|Cyan|════════════════════════════════════════════════════════════════════════
+HOST|White|  Calls: 14  Skipped: 0  Failed: 6  Statements: 10  (0s)
+VERBOSE|  acc merge: 0 preserved + 10 new = 10 total
+HOST|Green|  acc — 10 new entries (6 nodes) → <DRIVE>/synthetic/corpus_acc.json
+VERBOSE|  Removing checkpoint: _checkpoint_arch_.jsonl
+HOST|DarkGray|\n  Metadata: <DRIVE>/synthetic/metadata.json
+HOST|default|
+RESULT|NodesGenerated=6 | TotalStatements=10 | ApiCalls=14 | FailedCalls=6 | ElapsedSeconds=0 | CorpusDir=<DRIVE>/synthetic | InputTokens=12000 | OutputTokens=6000 | CostUsd=0.075 | CapUsd=5 | Halted=
+CALL|PYTHON|<REPO>/scripts/generate_corpus.py get-prompts --taxonomy-dir <DRIVE> --camp-file accelerationist=accelerationist.json --camp-prefix accelerationist=acc --camp-label accelerationist=Accelerationist --camp-file safetyist=safetyist.json --camp-prefix safetyist=saf --camp-label safetyist=Safetyist --camp-file skeptic=skeptic.json --camp-prefix skeptic=skp --camp-label skeptic=Skeptic --profile-dir <REPO>/research/comp-linguist --node-ids acc-beliefs-001,saf-desires-002
+CALL|LOGGER|pack-logger
+CALL|RANDOM|0|1
+CALL|API|two hash-two|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|null hash-null|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|no-text hash-no-text|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|empty hash-empty|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|garbage hash-garbage|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|json-null hash-json-null|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|truncated hash-truncated|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|strings hash-strings|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|objects hash-objects|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|single hash-single|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|other-shape hash-other-shape|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|some-blank hash-some-blank|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|none hash-none|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|throws hash-throws|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+FILE|corpus_acc.json|1 line(s)
+  HEAD|{"pov":"acc","generated_at":"2026-01-02T03:04:05Z","node_count":6,"entry_count":10,"models":["gemini-3.5-flash-lite"],"temperature":1.0}
+  ENTRY|{"node_id":"acc-objects-001","statement":"One.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:05Z","prompt_hash":"hash-objects","description_hash":"d-hash-objects","rationale":"r1","pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"acc-objects-001","statement":"Two.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:05Z","prompt_hash":"hash-objects","description_hash":"d-hash-objects","rationale":null,"pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"acc-single-001","statement":"Alone.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:05Z","prompt_hash":"hash-single","description_hash":"d-hash-single","rationale":"r","pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"acc-some-blank-001","statement":"Good.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:05Z","prompt_hash":"hash-some-blank","description_hash":"d-hash-some-blank","rationale":null,"pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"acc-strings-001","statement":"One.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:05Z","prompt_hash":"hash-strings","description_hash":"d-hash-strings","rationale":null,"pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"acc-strings-001","statement":"Two.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:05Z","prompt_hash":"hash-strings","description_hash":"d-hash-strings","rationale":null,"pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"acc-strings-001","statement":"Three.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:05Z","prompt_hash":"hash-strings","description_hash":"d-hash-strings","rationale":null,"pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"acc-truncated-001","statement":"Kept.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:05Z","prompt_hash":"hash-truncated","description_hash":"d-hash-truncated","rationale":"r","pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"acc-two-001","statement":"First.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:05Z","prompt_hash":"hash-two","description_hash":"d-hash-two","rationale":"why","pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"acc-two-001","statement":"Second.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:05Z","prompt_hash":"hash-two","description_hash":"d-hash-two","rationale":null,"pruned":false,"prune_reason":null}
+FILE|metadata.json|20 line(s)
+  TEXT|{\n  "last_generation": "2026-01-02T03:04:05Z",\n  "models": [\n    "gemini-3.5-flash-lite"\n  ],\n  "temperature": 1.0,\n  "concurrency": 2,\n  "mode": "pilot",\n  "nodes_generated": 6,\n  "total_statements": 10,\n  "api_calls": 14,\n  "skipped_calls": 0,\n  "failed_calls": 6,\n  "elapsed_seconds": 0.0,\n  "input_tokens": 12000,\n  "output_tokens": 6000,\n  "cost_usd": 0.075,\n  "cap_usd": 5.0,\n  "halted": ""\n}
+### p-usage
+HOST|Cyan|\nSynthetic Corpus — PILOT mode (2 nodes)
+HOST|DarkGray|Models: gemini-3.5-flash-lite  Temperature: 1
+HOST|DarkGray|Fetching prompts from PromptAssembler...
+HOST|White|\n  Prompts: 5
+HOST|White|  Estimated statements: 10
+HOST|White|  API calls: 5
+HOST|DarkGray|\n  Archetype groups: 1
+VERBOSE|  Resume state: 0 total completed hashes from corpus files
+HOST|White|  Projected cost: ~0.01 USD  Cap: 5 USD (hard stop)
+HOST|DarkGray|  Concurrency: 2 parallel archetype groups
+VERBOSE|  [arch|] Module loaded in parallel runspace
+HOST|Cyan|\n  [arch] → gemini-3.5-flash-lite (5 prompts)
+VERBOSE|    acc-no-usage-001 — checkpointed 2 entries (hash-no-)
+HOST|Green|    acc-no-usage-001 — 2 statements
+VERBOSE|    acc-null-usage-001 — checkpointed 2 entries (hash-nul)
+HOST|Green|    acc-null-usage-001 — 2 statements
+HOST|Red|    ⚠ acc-bad-usage-001 — API error: Cannot convert value "many" to type "System.Int64". Error: "The input string 'many' was not in a correct format."
+VERBOSE|    acc-thoughts-001 — checkpointed 2 entries (hash-tho)
+HOST|Green|    acc-thoughts-001 — 2 statements
+VERBOSE|    acc-no-thoughts-001 — checkpointed 2 entries (hash-no-)
+HOST|Green|    acc-no-thoughts-001 — 2 statements
+HOST|DarkGray|  [arch] done — 5 calls, 8 statements
+HOST|White|  Spend (measured from provider usage, upper bound): 0.0195 USD of 5 USD cap; 2000 input and 1250 output tokens
+HOST|Cyan|\n════════════════════════════════════════════════════════════════════════
+HOST|Cyan| GENERATION COMPLETE
+HOST|Cyan|════════════════════════════════════════════════════════════════════════
+HOST|White|  Calls: 5  Skipped: 0  Failed: 1  Statements: 8  (0s)
+VERBOSE|  acc merge: 0 preserved + 8 new = 8 total
+HOST|Green|  acc — 8 new entries (4 nodes) → <DRIVE>/synthetic/corpus_acc.json
+VERBOSE|  Removing checkpoint: _checkpoint_arch_.jsonl
+HOST|DarkGray|\n  Metadata: <DRIVE>/synthetic/metadata.json
+HOST|default|
+RESULT|NodesGenerated=4 | TotalStatements=8 | ApiCalls=5 | FailedCalls=1 | ElapsedSeconds=0 | CorpusDir=<DRIVE>/synthetic | InputTokens=2000 | OutputTokens=1250 | CostUsd=0.0195 | CapUsd=5 | Halted=
+CALL|PYTHON|<REPO>/scripts/generate_corpus.py get-prompts --taxonomy-dir <DRIVE> --camp-file accelerationist=accelerationist.json --camp-prefix accelerationist=acc --camp-label accelerationist=Accelerationist --camp-file safetyist=safetyist.json --camp-prefix safetyist=saf --camp-label safetyist=Safetyist --camp-file skeptic=skeptic.json --camp-prefix skeptic=skp --camp-label skeptic=Skeptic --profile-dir <REPO>/research/comp-linguist --node-ids acc-beliefs-001,saf-desires-002
+CALL|LOGGER|pack-logger
+CALL|RANDOM|0|1
+CALL|API|no-usage hash-no-usage|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|null-usage hash-null-usage|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|bad-usage hash-bad-usage|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|thoughts hash-thoughts|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|no-thoughts hash-no-thoughts|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+FILE|corpus_acc.json|1 line(s)
+  HEAD|{"pov":"acc","generated_at":"2026-01-02T03:04:05Z","node_count":4,"entry_count":8,"models":["gemini-3.5-flash-lite"],"temperature":1.0}
+  ENTRY|{"node_id":"acc-no-thoughts-001","statement":"First.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:05Z","prompt_hash":"hash-no-thoughts","description_hash":"d-hash-no-thoughts","rationale":"why","pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"acc-no-thoughts-001","statement":"Second.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:05Z","prompt_hash":"hash-no-thoughts","description_hash":"d-hash-no-thoughts","rationale":null,"pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"acc-no-usage-001","statement":"First.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:05Z","prompt_hash":"hash-no-usage","description_hash":"d-hash-no-usage","rationale":"why","pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"acc-no-usage-001","statement":"Second.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:05Z","prompt_hash":"hash-no-usage","description_hash":"d-hash-no-usage","rationale":null,"pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"acc-null-usage-001","statement":"First.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:05Z","prompt_hash":"hash-null-usage","description_hash":"d-hash-null-usage","rationale":"why","pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"acc-null-usage-001","statement":"Second.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:05Z","prompt_hash":"hash-null-usage","description_hash":"d-hash-null-usage","rationale":null,"pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"acc-thoughts-001","statement":"First.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:05Z","prompt_hash":"hash-thoughts","description_hash":"d-hash-thoughts","rationale":"why","pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"acc-thoughts-001","statement":"Second.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:05Z","prompt_hash":"hash-thoughts","description_hash":"d-hash-thoughts","rationale":null,"pruned":false,"prune_reason":null}
+FILE|metadata.json|20 line(s)
+  TEXT|{\n  "last_generation": "2026-01-02T03:04:05Z",\n  "models": [\n    "gemini-3.5-flash-lite"\n  ],\n  "temperature": 1.0,\n  "concurrency": 2,\n  "mode": "pilot",\n  "nodes_generated": 4,\n  "total_statements": 8,\n  "api_calls": 5,\n  "skipped_calls": 0,\n  "failed_calls": 1,\n  "elapsed_seconds": 0.0,\n  "input_tokens": 2000,\n  "output_tokens": 1250,\n  "cost_usd": 0.0195,\n  "cap_usd": 5.0,\n  "halted": ""\n}
+### p-short-hash
+HOST|Cyan|\nSynthetic Corpus — PILOT mode (2 nodes)
+HOST|DarkGray|Models: gemini-3.5-flash-lite  Temperature: 1
+HOST|DarkGray|Fetching prompts from PromptAssembler...
+HOST|White|\n  Prompts: 2
+HOST|White|  Estimated statements: 4
+HOST|White|  API calls: 2
+HOST|DarkGray|\n  Archetype groups: 1
+VERBOSE|  Resume state: 0 total completed hashes from corpus files
+HOST|White|  Projected cost: ~0 USD  Cap: 0.01 USD (hard stop)
+HOST|DarkGray|  Concurrency: 2 parallel archetype groups
+VERBOSE|  [arch|] Module loaded in parallel runspace
+HOST|Cyan|\n  [arch] → gemini-3.5-flash-lite (2 prompts)
+HOST|Red|    ⚠ acc-beliefs-001 — API error: Exception calling "Substring" with "2" argument(s): "Index and length must refer to a location within the string. (Parameter 'length')"
+VERBOSE|    acc-beliefs-002 — checkpointed 2 entries (hash-000)
+HOST|Green|    acc-beliefs-002 — 2 statements
+HOST|DarkGray|  [arch] done — 2 calls, 4 statements
+HOST|White|  Spend (measured from provider usage, upper bound): 0.012 USD of 0.01 USD cap; 2000 input and 1000 output tokens
+HOST|Cyan|\n════════════════════════════════════════════════════════════════════════
+HOST|Cyan| GENERATION COMPLETE
+HOST|Cyan|════════════════════════════════════════════════════════════════════════
+HOST|White|  Calls: 2  Skipped: 0  Failed: 1  Statements: 4  (0s)
+VERBOSE|  acc merge: 0 preserved + 4 new = 4 total
+HOST|Green|  acc — 4 new entries (2 nodes) → <DRIVE>/synthetic/corpus_acc.json
+VERBOSE|  Removing checkpoint: _checkpoint_arch_.jsonl
+HOST|DarkGray|\n  Metadata: <DRIVE>/synthetic/metadata.json
+HOST|default|
+RESULT|NodesGenerated=2 | TotalStatements=4 | ApiCalls=2 | FailedCalls=1 | ElapsedSeconds=0 | CorpusDir=<DRIVE>/synthetic | InputTokens=2000 | OutputTokens=1000 | CostUsd=0.012 | CapUsd=0.01 | Halted=
+CALL|PYTHON|<REPO>/scripts/generate_corpus.py get-prompts --taxonomy-dir <DRIVE> --camp-file accelerationist=accelerationist.json --camp-prefix accelerationist=acc --camp-label accelerationist=Accelerationist --camp-file safetyist=safetyist.json --camp-prefix safetyist=saf --camp-label safetyist=Safetyist --camp-file skeptic=skeptic.json --camp-prefix skeptic=skp --camp-label skeptic=Skeptic --profile-dir <REPO>/research/comp-linguist --node-ids acc-beliefs-001,saf-desires-002
+CALL|LOGGER|pack-logger
+CALL|RANDOM|0|1
+CALL|API|two short|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|two hash-0002|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+FILE|corpus_acc.json|1 line(s)
+  HEAD|{"pov":"acc","generated_at":"2026-01-02T03:04:05Z","node_count":2,"entry_count":4,"models":["gemini-3.5-flash-lite"],"temperature":1.0}
+  ENTRY|{"node_id":"acc-beliefs-001","statement":"First.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:05Z","prompt_hash":"short","description_hash":"d-short","rationale":"why","pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"acc-beliefs-001","statement":"Second.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:05Z","prompt_hash":"short","description_hash":"d-short","rationale":null,"pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"acc-beliefs-002","statement":"First.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:05Z","prompt_hash":"hash-0002","description_hash":"d-hash-0002","rationale":"why","pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"acc-beliefs-002","statement":"Second.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:05Z","prompt_hash":"hash-0002","description_hash":"d-hash-0002","rationale":null,"pruned":false,"prune_reason":null}
+FILE|metadata.json|20 line(s)
+  TEXT|{\n  "last_generation": "2026-01-02T03:04:05Z",\n  "models": [\n    "gemini-3.5-flash-lite"\n  ],\n  "temperature": 1.0,\n  "concurrency": 2,\n  "mode": "pilot",\n  "nodes_generated": 2,\n  "total_statements": 4,\n  "api_calls": 2,\n  "skipped_calls": 0,\n  "failed_calls": 1,\n  "elapsed_seconds": 0.0,\n  "input_tokens": 2000,\n  "output_tokens": 1000,\n  "cost_usd": 0.012,\n  "cap_usd": 0.01,\n  "halted": ""\n}
+### p-groups
+CALL|API|two hash-0001|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|two hash-0002|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|two hash-0003|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|two hash-0004|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|LOGGER|pack-logger
+CALL|LOGGER|pack-logger
+CALL|LOGGER|pack-logger
+CALL|PYTHON|<REPO>/scripts/generate_corpus.py get-prompts --taxonomy-dir <DRIVE> --camp-file accelerationist=accelerationist.json --camp-prefix accelerationist=acc --camp-label accelerationist=Accelerationist --camp-file safetyist=safetyist.json --camp-prefix safetyist=saf --camp-label safetyist=Safetyist --camp-file skeptic=skeptic.json --camp-prefix skeptic=skp --camp-label skeptic=Skeptic --profile-dir <REPO>/research/comp-linguist --node-ids acc-beliefs-001,saf-desires-002
+CALL|RANDOM|0|1
+CALL|RANDOM|0|1
+CALL|RANDOM|0|1
+HOST|Cyan| GENERATION COMPLETE
+HOST|Cyan|\n  [a-arch (press)] → gemini-3.5-flash-lite (1 prompts)
+HOST|Cyan|\n  [b-arch (policy makers)] → gemini-3.5-flash-lite (2 prompts)
+HOST|Cyan|\n  [b-arch] → gemini-3.5-flash-lite (1 prompts)
+HOST|Cyan|\nSynthetic Corpus — PILOT mode (2 nodes)
+HOST|Cyan|\n════════════════════════════════════════════════════════════════════════
+HOST|Cyan|════════════════════════════════════════════════════════════════════════
+HOST|DarkGray|  Concurrency: 2 parallel archetype groups
+HOST|DarkGray|  [a-arch (press)] done — 1 calls, 2 statements
+HOST|DarkGray|  [b-arch (policy makers)] done — 2 calls, 4 statements
+HOST|DarkGray|  [b-arch] done — 1 calls, 2 statements
+HOST|DarkGray|Fetching prompts from PromptAssembler...
+HOST|DarkGray|Models: gemini-3.5-flash-lite  Temperature: 1
+HOST|DarkGray|\n  Archetype groups: 3
+HOST|DarkGray|\n  Metadata: <DRIVE>/synthetic/metadata.json
+HOST|Green|    acc-beliefs-001 — 2 statements
+HOST|Green|    acc-beliefs-001 — 2 statements
+HOST|Green|    skp-beliefs-001 — 2 statements
+HOST|Green|  acc — 4 new entries (1 nodes) → <DRIVE>/synthetic/corpus_acc.json
+HOST|Green|  saf — 2 new entries (1 nodes) → <DRIVE>/synthetic/corpus_saf.json
+HOST|Green|  skp — 2 new entries (1 nodes) → <DRIVE>/synthetic/corpus_skp.json
+HOST|White|  API calls: 4
+HOST|White|  Calls: 4  Skipped: 0  Failed: 0  Statements: 8  (0s)
+HOST|White|  Estimated statements: 9
+HOST|White|  Projected cost: ~0.01 USD  Cap: 5 USD (hard stop)
+HOST|White|  Spend (measured from provider usage, upper bound): 0.024 USD of 5 USD cap; 4000 input and 2000 output tokens
+HOST|White|\n  Prompts: 4
+HOST|Yellow|    saf-beliefs-001 — 2 statements
+HOST|default|
+RESULT|NodesGenerated=3 | TotalStatements=8 | ApiCalls=4 | FailedCalls=0 | ElapsedSeconds=0 | CorpusDir=<DRIVE>/synthetic | InputTokens=4000 | OutputTokens=2000 | CostUsd=0.024 | CapUsd=5 | Halted=
+VERBOSE|    acc-beliefs-001 — checkpointed 2 entries (hash-000)
+VERBOSE|    acc-beliefs-001 — checkpointed 2 entries (hash-000)
+VERBOSE|    saf-beliefs-001 — checkpointed 2 entries (hash-000)
+VERBOSE|    skp-beliefs-001 — checkpointed 2 entries (hash-000)
+VERBOSE|  Removing checkpoint: _checkpoint_a-arch_press.jsonl
+VERBOSE|  Removing checkpoint: _checkpoint_b-arch_.jsonl
+VERBOSE|  Removing checkpoint: _checkpoint_b-arch_policy_makers.jsonl
+VERBOSE|  Resume state: 0 total completed hashes from corpus files
+VERBOSE|  [a-arch|press] Module loaded in parallel runspace
+VERBOSE|  [b-arch|] Module loaded in parallel runspace
+VERBOSE|  [b-arch|policy makers] Module loaded in parallel runspace
+VERBOSE|  acc merge: 0 preserved + 4 new = 4 total
+VERBOSE|  saf merge: 0 preserved + 2 new = 2 total
+VERBOSE|  skp merge: 0 preserved + 2 new = 2 total
+FILE|corpus_acc.json|1 line(s)
+  HEAD|{"pov":"acc","generated_at":"2026-01-02T03:04:05Z","node_count":1,"entry_count":4,"models":["gemini-3.5-flash-lite"],"temperature":1.0}
+  ENTRY|{"node_id":"acc-beliefs-001","statement":"First.","archetype":"b-arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:05Z","prompt_hash":"hash-0002","description_hash":"d-hash-0002","rationale":"why","pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"acc-beliefs-001","statement":"Second.","archetype":"b-arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:05Z","prompt_hash":"hash-0002","description_hash":"d-hash-0002","rationale":null,"pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"acc-beliefs-001","statement":"First.","archetype":"a-arch","audience":"press","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:05Z","prompt_hash":"hash-0003","description_hash":"d-hash-0003","rationale":"why","pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"acc-beliefs-001","statement":"Second.","archetype":"a-arch","audience":"press","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:05Z","prompt_hash":"hash-0003","description_hash":"d-hash-0003","rationale":null,"pruned":false,"prune_reason":null}
+FILE|corpus_saf.json|1 line(s)
+  HEAD|{"pov":"saf","generated_at":"2026-01-02T03:04:05Z","node_count":1,"entry_count":2,"models":["gemini-3.5-flash-lite"],"temperature":1.0}
+  ENTRY|{"node_id":"saf-beliefs-001","statement":"First.","archetype":"b-arch","audience":"policy makers","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:05Z","prompt_hash":"hash-0004","description_hash":"d-hash-0004","rationale":"why","pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"saf-beliefs-001","statement":"Second.","archetype":"b-arch","audience":"policy makers","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:05Z","prompt_hash":"hash-0004","description_hash":"d-hash-0004","rationale":null,"pruned":false,"prune_reason":null}
+FILE|corpus_skp.json|1 line(s)
+  HEAD|{"pov":"skp","generated_at":"2026-01-02T03:04:05Z","node_count":1,"entry_count":2,"models":["gemini-3.5-flash-lite"],"temperature":1.0}
+  ENTRY|{"node_id":"skp-beliefs-001","statement":"First.","archetype":"b-arch","audience":"policy makers","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:05Z","prompt_hash":"hash-0001","description_hash":"d-hash-0001","rationale":"why","pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"skp-beliefs-001","statement":"Second.","archetype":"b-arch","audience":"policy makers","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:05Z","prompt_hash":"hash-0001","description_hash":"d-hash-0001","rationale":null,"pruned":false,"prune_reason":null}
+FILE|metadata.json|20 line(s)
+  TEXT|{\n  "last_generation": "2026-01-02T03:04:05Z",\n  "models": [\n    "gemini-3.5-flash-lite"\n  ],\n  "temperature": 1.0,\n  "concurrency": 2,\n  "mode": "pilot",\n  "nodes_generated": 3,\n  "total_statements": 8,\n  "api_calls": 4,\n  "skipped_calls": 0,\n  "failed_calls": 0,\n  "elapsed_seconds": 0.0,\n  "input_tokens": 4000,\n  "output_tokens": 2000,\n  "cost_usd": 0.024,\n  "cap_usd": 5.0,\n  "halted": ""\n}
+### p-two-models
+THROW|Cannot validate argument on parameter 'Models'. Invalid model 'gemini-3.5-flash'. Valid models: azure-gpt-4o, azure-gpt-4o-mini, azure-gpt-4.1, azure-gpt-4.1-mini, zai-glm-5-3, zai-glm-5-3-flash, zai-glm-5-2, moonshot-kimi-k3.1-pro, xai-grok-4-6, xai-grok-4-7, openai-gpt-4-0613, openai-gpt-4, openai-gpt-3.5-turbo, openai-gpt-5.6-luna, openai-gpt-3.5-turbo-instruct, openai-gpt-3.5-turbo-instruct-0914, openai-gpt-3.5-turbo-1106, openai-gpt-3.5-turbo-0125, openai-gpt-4-turbo, openai-gpt-4-turbo-2024-04-09, openai-gpt-4o, openai-gpt-4o-2024-05-13, openai-gpt-4o-mini-2024-07-18, openai-gpt-4o-mini, openai-gpt-4o-2024-08-06, openai-o1-2024-12-17, openai-o1, openai-o3-mini, openai-o3-mini-2025-01-31, openai-gpt-4o-2024-11-20, openai-gpt-4o-mini-search-preview-2025-03-11, openai-gpt-4o-mini-search-preview, openai-o1-pro-2025-03-19, openai-o1-pro, openai-gpt-4o-mini-tts, openai-o3-2025-04-16, openai-o4-mini-2025-04-16, openai-o3, openai-o4-mini, openai-gpt-4.1-2025-04-14, openai-gpt-4.1, openai-gpt-4.1-mini-2025-04-14, openai-gpt-4.1-mini, openai-gpt-4.1-nano-2025-04-14, openai-gpt-4.1-nano, openai-gpt-image-1, openai-gpt-5-chat-latest, openai-gpt-5-2025-08-07, openai-gpt-5, openai-gpt-5-mini-2025-08-07, openai-gpt-5-mini, openai-gpt-5-nano-2025-08-07, openai-gpt-5-nano, openai-gpt-5-codex, openai-gpt-image-1-mini, openai-gpt-5-pro-2025-10-06, openai-gpt-5-pro, openai-gpt-5-search-api, openai-gpt-5-search-api-2025-10-14, openai-gpt-5.1-chat-latest, openai-gpt-5.1-2025-11-13, openai-gpt-5.1, openai-gpt-5.1-codex, openai-gpt-5.1-codex-mini, openai-gpt-5.1-codex-max, openai-gpt-image-1.5, openai-gpt-5.2-2025-12-11, openai-gpt-5.2, openai-gpt-5.2-pro-2025-12-11, openai-gpt-5.2-pro, openai-gpt-5.2-chat-latest, openai-gpt-4o-mini-tts-2025-03-20, openai-gpt-4o-mini-tts-2025-12-15, openai-gpt-5.2-codex, openai-gpt-5.3-codex, openai-gpt-4o-search-preview, openai-gpt-4o-search-preview-2025-03-11, openai-gpt-5.3-chat-latest, openai-gpt-5.4-2026-03-05, openai-gpt-5.4-pro, openai-gpt-5.4-pro-2026-03-05, openai-gpt-5.4, openai-gpt-5.4-nano-2026-03-17, openai-gpt-5.4-nano, openai-gpt-5.4-mini-2026-03-17, openai-gpt-5.4-mini, openai-gpt-image-2, openai-gpt-image-2-2026-04-21, openai-gpt-5.5, openai-gpt-5.5-2026-04-23, openai-gpt-5.5-pro, openai-gpt-5.5-pro-2026-04-23, openai-gpt-5.6-sol, openai-gpt-5.6-terra, openai-gpt-3.5-turbo-16k, openai-gpt-6.2-sol, openai-gpt-6.2-astra, moonshot-kimi-k3.1-pro-highspeed, gemini-2.5-flash-lite, gemini-3.1-pro-preview, gemini-3.1-flash-lite, gemini-3.5-flash-lite, gemini-3.6-flash, gemini-3.8-flash, claude-sonnet-5-6, claude-opus-5-6, claude-fable-5-2, claude-haiku-5-5, claude-sonnet-5-5, claude-opus-5-5, claude-fable-5-1, claude-opus-5, claude-sonnet-5, claude-fable-5, claude-opus-4-8, claude-sonnet-4-6, claude-opus-4-6, claude-haiku-4-5, groq-openai-gpt-oss-120b, groq-openai-gpt-oss-20b, groq-allam-2-7b, groq-qwen-qwen3.8-27b, deepseek-deepseek-v4-pro, ollama-gemma4-e4b-it-q4-k-m, ollama-qwen2.5-coder-14b, ollama-qwen2.5-coder-1.5b, ollama-llama3.1-8b, ollama-qwen2.5-coder-1.5b-base, gemini-helium, gemini-4-hydrogen, gemini-4-neon, gemini-4-carbon, deepseek-deepseek-v4.1-flash
+### p-resume
+HOST|Cyan|\nSynthetic Corpus — PILOT mode (2 nodes)
+HOST|DarkGray|Models: gemini-3.5-flash-lite  Temperature: 1
+HOST|DarkGray|Fetching prompts from PromptAssembler...
+HOST|White|\n  Prompts: 2
+HOST|White|  Estimated statements: 4
+HOST|White|  API calls: 2
+HOST|DarkGray|\n  Archetype groups: 1
+VERBOSE|  Corpus corpus_acc.json: 1 prompt hashes loaded
+VERBOSE|  Resume state: 1 total completed hashes from corpus files
+VERBOSE|  Loading crash checkpoints: 1 file(s)
+VERBOSE|    Checkpoint: saf-desires-002 [hash-000] — 1 entries
+HOST|Yellow|  Recovered 1 prompt results (1 statements) from interrupted run
+HOST|Green|  Resuming: 1/2 prompts already done, 1 remaining
+HOST|White|  Projected cost: ~0 USD  Cap: 0.01 USD (hard stop)
+HOST|DarkGray|  Concurrency: 2 parallel archetype groups
+VERBOSE|  [arch|] Module loaded in parallel runspace
+HOST|Cyan|\n  [arch] → gemini-3.5-flash-lite (2 prompts)
+VERBOSE|    acc-beliefs-001 — skipped (already completed)
+VERBOSE|    saf-desires-002 — checkpointed 2 entries (hash-000)
+HOST|Green|    saf-desires-002 — 2 statements
+HOST|DarkGray|  [arch] done — 1 calls, 2 statements
+HOST|White|  Spend (measured from provider usage, upper bound): 0.006 USD of 0.01 USD cap; 1000 input and 500 output tokens
+HOST|Cyan|\n════════════════════════════════════════════════════════════════════════
+HOST|Cyan| GENERATION COMPLETE
+HOST|Cyan|════════════════════════════════════════════════════════════════════════
+HOST|White|  Calls: 1  Skipped: 1  Failed: 0  Statements: 3  (0s)
+VERBOSE|  saf merge: 0 preserved + 3 new = 3 total
+HOST|Green|  saf — 3 new entries (1 nodes) → <DRIVE>/synthetic/corpus_saf.json
+VERBOSE|  Removing checkpoint: _checkpoint_arch_.jsonl
+HOST|DarkGray|\n  Metadata: <DRIVE>/synthetic/metadata.json
+HOST|default|
+RESULT|NodesGenerated=1 | TotalStatements=3 | ApiCalls=1 | FailedCalls=0 | ElapsedSeconds=0 | CorpusDir=<DRIVE>/synthetic | InputTokens=1000 | OutputTokens=500 | CostUsd=0.006 | CapUsd=0.01 | Halted=
+CALL|PYTHON|<REPO>/scripts/generate_corpus.py get-prompts --taxonomy-dir <DRIVE> --camp-file accelerationist=accelerationist.json --camp-prefix accelerationist=acc --camp-label accelerationist=Accelerationist --camp-file safetyist=safetyist.json --camp-prefix safetyist=saf --camp-label safetyist=Safetyist --camp-file skeptic=skeptic.json --camp-prefix skeptic=skp --camp-label skeptic=Skeptic --profile-dir <REPO>/research/comp-linguist --node-ids acc-beliefs-001,saf-desires-002
+CALL|LOGGER|pack-logger
+CALL|RANDOM|0|1
+CALL|API|two hash-0002|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+FILE|corpus_acc.json|11 line(s)
+  HEAD|{"pov":"acc"}
+  ENTRY|{"node_id":"acc-beliefs-001","statement":"Done.","prompt_hash":"hash-0001","pruned":false}
+FILE|corpus_saf.json|1 line(s)
+  HEAD|{"pov":"saf","generated_at":"2026-01-02T03:04:05Z","node_count":1,"entry_count":3,"models":["gemini-3.5-flash-lite"],"temperature":1.0}
+  ENTRY|{"node_id":"saf-desires-002","statement":"Saved.","prompt_hash":"hash-0009"}
+  ENTRY|{"node_id":"saf-desires-002","statement":"First.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:05Z","prompt_hash":"hash-0002","description_hash":"d-hash-0002","rationale":"why","pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"saf-desires-002","statement":"Second.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:05Z","prompt_hash":"hash-0002","description_hash":"d-hash-0002","rationale":null,"pruned":false,"prune_reason":null}
+FILE|metadata.json|20 line(s)
+  TEXT|{\n  "last_generation": "2026-01-02T03:04:05Z",\n  "models": [\n    "gemini-3.5-flash-lite"\n  ],\n  "temperature": 1.0,\n  "concurrency": 2,\n  "mode": "pilot",\n  "nodes_generated": 1,\n  "total_statements": 3,\n  "api_calls": 1,\n  "skipped_calls": 1,\n  "failed_calls": 0,\n  "elapsed_seconds": 0.0,\n  "input_tokens": 1000,\n  "output_tokens": 500,\n  "cost_usd": 0.006,\n  "cap_usd": 0.01,\n  "halted": ""\n}
+### p-merge
+HOST|Cyan|\nSynthetic Corpus — PILOT mode (2 nodes)
+HOST|DarkGray|Models: gemini-3.5-flash-lite  Temperature: 1
+HOST|DarkGray|Fetching prompts from PromptAssembler...
+HOST|White|\n  Prompts: 2
+HOST|White|  Estimated statements: 4
+HOST|White|  API calls: 2
+HOST|DarkGray|\n  Archetype groups: 1
+VERBOSE|  Corpus corpus_acc.json: 1 prompt hashes loaded
+VERBOSE|  Resume state: 1 total completed hashes from corpus files
+HOST|White|  Projected cost: ~0 USD  Cap: 0.01 USD (hard stop)
+HOST|DarkGray|  Concurrency: 2 parallel archetype groups
+VERBOSE|  [arch|] Module loaded in parallel runspace
+HOST|Cyan|\n  [arch] → gemini-3.5-flash-lite (2 prompts)
+VERBOSE|    acc-beliefs-001 — checkpointed 2 entries (hash-000)
+HOST|Green|    acc-beliefs-001 — 2 statements
+VERBOSE|    saf-desires-002 — checkpointed 2 entries (hash-000)
+HOST|Green|    saf-desires-002 — 2 statements
+HOST|DarkGray|  [arch] done — 2 calls, 4 statements
+HOST|White|  Spend (measured from provider usage, upper bound): 0.012 USD of 0.01 USD cap; 2000 input and 1000 output tokens
+HOST|Cyan|\n════════════════════════════════════════════════════════════════════════
+HOST|Cyan| GENERATION COMPLETE
+HOST|Cyan|════════════════════════════════════════════════════════════════════════
+HOST|White|  Calls: 2  Skipped: 0  Failed: 0  Statements: 4  (0s)
+VERBOSE|  acc merge: 1 preserved + 2 new = 3 total
+HOST|Green|  acc — 2 new entries (2 nodes) → <DRIVE>/synthetic/corpus_acc.json
+VERBOSE|  saf merge: 0 preserved + 2 new = 2 total
+HOST|Green|  saf — 2 new entries (1 nodes) → <DRIVE>/synthetic/corpus_saf.json
+VERBOSE|  Removing checkpoint: _checkpoint_arch_.jsonl
+HOST|DarkGray|\n  Metadata: <DRIVE>/synthetic/metadata.json
+HOST|default|
+RESULT|NodesGenerated=2 | TotalStatements=4 | ApiCalls=2 | FailedCalls=0 | ElapsedSeconds=0 | CorpusDir=<DRIVE>/synthetic | InputTokens=2000 | OutputTokens=1000 | CostUsd=0.012 | CapUsd=0.01 | Halted=
+CALL|PYTHON|<REPO>/scripts/generate_corpus.py get-prompts --taxonomy-dir <DRIVE> --camp-file accelerationist=accelerationist.json --camp-prefix accelerationist=acc --camp-label accelerationist=Accelerationist --camp-file safetyist=safetyist.json --camp-prefix safetyist=saf --camp-label safetyist=Safetyist --camp-file skeptic=skeptic.json --camp-prefix skeptic=skp --camp-label skeptic=Skeptic --profile-dir <REPO>/research/comp-linguist --node-ids acc-beliefs-001,saf-desires-002
+CALL|LOGGER|pack-logger
+CALL|RANDOM|0|1
+CALL|API|two hash-0001|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+CALL|API|two hash-0002|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+FILE|corpus_acc.json|1 line(s)
+  HEAD|{"pov":"acc","generated_at":"2026-01-02T03:04:05Z","node_count":2,"entry_count":3,"models":["gemini-3.5-flash-lite"],"temperature":1.0}
+  ENTRY|{"node_id":"acc-beliefs-001","statement":"First.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:05Z","prompt_hash":"hash-0001","description_hash":"d-hash-0001","rationale":"why","pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"acc-beliefs-001","statement":"Second.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:05Z","prompt_hash":"hash-0001","description_hash":"d-hash-0001","rationale":null,"pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"acc-beliefs-009","statement":"Other node.","prompt_hash":"old-hash-9","pruned":false}
+FILE|corpus_saf.json|1 line(s)
+  HEAD|{"pov":"saf","generated_at":"2026-01-02T03:04:05Z","node_count":1,"entry_count":2,"models":["gemini-3.5-flash-lite"],"temperature":1.0}
+  ENTRY|{"node_id":"saf-desires-002","statement":"First.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:05Z","prompt_hash":"hash-0002","description_hash":"d-hash-0002","rationale":"why","pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"saf-desires-002","statement":"Second.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:05Z","prompt_hash":"hash-0002","description_hash":"d-hash-0002","rationale":null,"pruned":false,"prune_reason":null}
+FILE|metadata.json|20 line(s)
+  TEXT|{\n  "last_generation": "2026-01-02T03:04:05Z",\n  "models": [\n    "gemini-3.5-flash-lite"\n  ],\n  "temperature": 1.0,\n  "concurrency": 2,\n  "mode": "pilot",\n  "nodes_generated": 2,\n  "total_statements": 4,\n  "api_calls": 2,\n  "skipped_calls": 0,\n  "failed_calls": 0,\n  "elapsed_seconds": 0.0,\n  "input_tokens": 2000,\n  "output_tokens": 1000,\n  "cost_usd": 0.012,\n  "cap_usd": 0.01,\n  "halted": ""\n}
+### p-halts
+HOST|Cyan|\nSynthetic Corpus — PILOT mode (2 nodes)
+HOST|DarkGray|Models: gemini-3.5-flash-lite  Temperature: 1
+HOST|DarkGray|Fetching prompts from PromptAssembler...
+HOST|White|\n  Prompts: 2
+HOST|White|  Estimated statements: 4
+HOST|White|  API calls: 2
+HOST|DarkGray|\n  Archetype groups: 1
+VERBOSE|  Resume state: 0 total completed hashes from corpus files
+HOST|White|  Projected cost: ~0 USD  Cap: 1 USD (hard stop)
+HOST|DarkGray|  Concurrency: 2 parallel archetype groups
+VERBOSE|  [arch|] Module loaded in parallel runspace
+HOST|Cyan|\n  [arch] → gemini-3.5-flash-lite (2 prompts)
+VERBOSE|    acc-beliefs-001 — checkpointed 2 entries (hash-000)
+HOST|Green|    acc-beliefs-001 — 2 statements
+HOST|DarkGray|  [arch] done — 1 calls, 2 statements
+HOST|White|  Spend (measured from provider usage, upper bound): 1 USD of 1 USD cap; 1000000 input and 0 output tokens
+WARN|New-SyntheticCorpus HALTED: the next call would cross the cap of 1 USD (measured so far 1 USD). Prompts done so far are checkpointed; run the same command again (with a higher -MaxCostUsd) to resume without paying for them twice.
+HOST|Cyan|\n════════════════════════════════════════════════════════════════════════
+HOST|Cyan| GENERATION COMPLETE
+HOST|Cyan|════════════════════════════════════════════════════════════════════════
+HOST|White|  Calls: 1  Skipped: 0  Failed: 0  Statements: 2  (0s)
+VERBOSE|  acc merge: 0 preserved + 2 new = 2 total
+HOST|Green|  acc — 2 new entries (1 nodes) → <DRIVE>/synthetic/corpus_acc.json
+VERBOSE|  Removing checkpoint: _checkpoint_arch_.jsonl
+HOST|DarkGray|\n  Metadata: <DRIVE>/synthetic/metadata.json
+HOST|default|
+RESULT|NodesGenerated=1 | TotalStatements=2 | ApiCalls=1 | FailedCalls=0 | ElapsedSeconds=0 | CorpusDir=<DRIVE>/synthetic | InputTokens=1000000 | OutputTokens=0 | CostUsd=1 | CapUsd=1 | Halted=the next call would cross the cap of 1 USD (measured so far 1 USD)
+CALL|PYTHON|<REPO>/scripts/generate_corpus.py get-prompts --taxonomy-dir <DRIVE> --camp-file accelerationist=accelerationist.json --camp-prefix accelerationist=acc --camp-label accelerationist=Accelerationist --camp-file safetyist=safetyist.json --camp-prefix safetyist=saf --camp-label safetyist=Safetyist --camp-file skeptic=skeptic.json --camp-prefix skeptic=skp --camp-label skeptic=Skeptic --profile-dir <REPO>/research/comp-linguist --node-ids acc-beliefs-001,saf-desires-002
+CALL|LOGGER|pack-logger
+CALL|RANDOM|0|1
+CALL|API|dear hash-0001|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+FILE|corpus_acc.json|1 line(s)
+  HEAD|{"pov":"acc","generated_at":"2026-01-02T03:04:05Z","node_count":1,"entry_count":2,"models":["gemini-3.5-flash-lite"],"temperature":1.0}
+  ENTRY|{"node_id":"acc-beliefs-001","statement":"First.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:05Z","prompt_hash":"hash-0001","description_hash":"d-hash-0001","rationale":"why","pruned":false,"prune_reason":null}
+  ENTRY|{"node_id":"acc-beliefs-001","statement":"Second.","archetype":"arch","audience":"","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:05Z","prompt_hash":"hash-0001","description_hash":"d-hash-0001","rationale":null,"pruned":false,"prune_reason":null}
+FILE|metadata.json|20 line(s)
+  TEXT|{\n  "last_generation": "2026-01-02T03:04:05Z",\n  "models": [\n    "gemini-3.5-flash-lite"\n  ],\n  "temperature": 1.0,\n  "concurrency": 2,\n  "mode": "pilot",\n  "nodes_generated": 1,\n  "total_statements": 2,\n  "api_calls": 1,\n  "skipped_calls": 0,\n  "failed_calls": 0,\n  "elapsed_seconds": 0.0,\n  "input_tokens": 1000000,\n  "output_tokens": 0,\n  "cost_usd": 1.0,\n  "cap_usd": 1.0,\n  "halted": "the next call would cross the cap of 1 USD (measured so far 1 USD)"\n}
+### p-halts-replace
+HOST|Cyan|\nSynthetic Corpus — PILOT mode (2 nodes)
+HOST|DarkGray|Models: gemini-3.5-flash-lite  Temperature: 1
+HOST|DarkGray|Fetching prompts from PromptAssembler...
+HOST|White|\n  Prompts: 2
+HOST|White|  Estimated statements: 4
+HOST|White|  API calls: 2
+HOST|DarkGray|\n  Archetype groups: 1
+VERBOSE|  Resume state: 0 total completed hashes from corpus files
+HOST|White|  Projected cost: ~0 USD  Cap: 1 USD (hard stop)
+HOST|DarkGray|  Concurrency: 2 parallel archetype groups
+VERBOSE|  [odd/arch name|press] Module loaded in parallel runspace
+HOST|Cyan|\n  [odd/arch name (press)] → gemini-3.5-flash-lite (2 prompts)
+VERBOSE|    acc-beliefs-001 — checkpointed 2 entries (hash-000)
+HOST|Green|    acc-beliefs-001 — 2 statements
+HOST|DarkGray|  [odd/arch name (press)] done — 1 calls, 2 statements
+HOST|White|  Spend (measured from provider usage, upper bound): 1 USD of 1 USD cap; 1000000 input and 0 output tokens
+WARN|New-SyntheticCorpus HALTED: the next call would cross the cap of 1 USD (measured so far 1 USD). Prompts done so far are checkpointed; run the same command again (with a higher -MaxCostUsd) to resume without paying for them twice.
+WARN|New-SyntheticCorpus: -ReplaceExisting and the run halted: the corpus files were NOT written and no entry was replaced (checkpoints kept).
+RESULT|NodesGenerated=1 | TotalStatements=2 | ApiCalls=1 | FailedCalls=0 | ElapsedSeconds=0 | CorpusDir=<DRIVE>/synthetic | InputTokens=1000000 | OutputTokens=0 | CostUsd=1 | CapUsd=1 | Halted=the next call would cross the cap of 1 USD (measured so far 1 USD)
+CALL|PYTHON|<REPO>/scripts/generate_corpus.py get-prompts --taxonomy-dir <DRIVE> --camp-file accelerationist=accelerationist.json --camp-prefix accelerationist=acc --camp-label accelerationist=Accelerationist --camp-file safetyist=safetyist.json --camp-prefix safetyist=saf --camp-label safetyist=Safetyist --camp-file skeptic=skeptic.json --camp-prefix skeptic=skp --camp-label skeptic=Skeptic --profile-dir <REPO>/research/comp-linguist --node-ids acc-beliefs-001,saf-desires-002
+CALL|LOGGER|pack-logger
+CALL|RANDOM|0|1
+CALL|API|dear hash-0001|system=SYS|gemini-3.5-flash-lite|1|json=True|4096
+FILE|_checkpoint_odd_arch_name_press.jsonl|1 line(s)
+  DONE|acc-beliefs-001|hash-0001|entries,node_id,prompt_hash|[{"node_id":"acc-beliefs-001","statement":"First.","archetype":"odd/arch name","audience":"press","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:05Z","prompt_hash":"hash-0001","description_hash":"d-hash-0001","rationale":"why","pruned":false,"prune_reason":null},{"node_id":"acc-beliefs-001","statement":"Second.","archetype":"odd/arch name","audience":"press","model":"gemini-3.5-flash-lite","generation_timestamp":"2026-01-02T03:04:05Z","prompt_hash":"hash-0001","description_hash":"d-hash-0001","rationale":null,"pruned":false,"prune_reason":null}]
+### p-all-done
+HOST|Cyan|\nSynthetic Corpus — PILOT mode (2 nodes)
+HOST|DarkGray|Models: gemini-3.5-flash-lite  Temperature: 1
+HOST|DarkGray|Fetching prompts from PromptAssembler...
+HOST|White|\n  Prompts: 2
+HOST|White|  Estimated statements: 4
+HOST|White|  API calls: 2
+HOST|DarkGray|\n  Archetype groups: 1
+VERBOSE|  Corpus corpus_acc.json: 2 prompt hashes loaded
+VERBOSE|  Resume state: 2 total completed hashes from corpus files
+HOST|Green|  Resuming: 2/2 prompts already done, 0 remaining
+HOST|White|  Projected cost: ~0 USD  Cap: 0.01 USD (hard stop)
+HOST|Green|\n  All prompts already completed. Use -ResetCheckpoint to regenerate.
+HOST|White|  Spend (measured from provider usage, upper bound): 0 USD of 0.01 USD cap; 0 input and 0 output tokens
+HOST|Cyan|\n════════════════════════════════════════════════════════════════════════
+HOST|Cyan| GENERATION COMPLETE
+HOST|Cyan|════════════════════════════════════════════════════════════════════════
+HOST|White|  Calls: 0  Skipped: 2  Failed: 0  Statements: 0  (0s)
+HOST|DarkGray|\n  Metadata: <DRIVE>/synthetic/metadata.json
+HOST|default|
+RESULT|NodesGenerated=0 | TotalStatements=0 | ApiCalls=0 | FailedCalls=0 | ElapsedSeconds=0 | CorpusDir=<DRIVE>/synthetic | InputTokens=0 | OutputTokens=0 | CostUsd=0 | CapUsd=0.01 | Halted=
+CALL|PYTHON|<REPO>/scripts/generate_corpus.py get-prompts --taxonomy-dir <DRIVE> --camp-file accelerationist=accelerationist.json --camp-prefix accelerationist=acc --camp-label accelerationist=Accelerationist --camp-file safetyist=safetyist.json --camp-prefix safetyist=saf --camp-label safetyist=Safetyist --camp-file skeptic=skeptic.json --camp-prefix skeptic=skp --camp-label skeptic=Skeptic --profile-dir <REPO>/research/comp-linguist --node-ids acc-beliefs-001,saf-desires-002
+FILE|corpus_acc.json|17 line(s)
+  HEAD|{"pov":"acc"}
+  ENTRY|{"node_id":"acc-beliefs-001","statement":"Done.","prompt_hash":"hash-0001","pruned":false}
+  ENTRY|{"node_id":"acc-beliefs-001","statement":"Done.","prompt_hash":"hash-0002","pruned":false}
+FILE|metadata.json|20 line(s)
+  TEXT|{\n  "last_generation": "2026-01-02T03:04:05Z",\n  "models": [\n    "gemini-3.5-flash-lite"\n  ],\n  "temperature": 1.0,\n  "concurrency": 2,\n  "mode": "pilot",\n  "nodes_generated": 0,\n  "total_statements": 0,\n  "api_calls": 0,\n  "skipped_calls": 2,\n  "failed_calls": 0,\n  "elapsed_seconds": 0.0,\n  "input_tokens": 0,\n  "output_tokens": 0,\n  "cost_usd": 0.0,\n  "cap_usd": 0.01,\n  "halted": ""\n}
