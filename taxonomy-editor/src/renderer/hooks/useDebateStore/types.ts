@@ -104,6 +104,8 @@ export interface ReflectionResult {
   proposal_decisions?: Record<number, ReflectionDecision>;
   /** The model that wrote the reflection (t/3634). Absent when the call failed, and on older results. */
   model?: string;
+  /** The model that should have written this reflection but could not run, so `model` wrote it (t/3634). */
+  unavailable_model?: string;
   /** How many edits the model suggested, new items included (t/3634). Absent when the reply held no readable
    *  `edits` list, so that "suggested none" is only ever said when the model did. */
   suggested_count?: number;

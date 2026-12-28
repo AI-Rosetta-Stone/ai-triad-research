@@ -190,3 +190,39 @@ describe('reflection results — model and suggestion counts (t/3634)', () => {
     expect(result).not.toHaveProperty('model');
   });
 });
+
+describe('reflection writing model after a Flash-Lite debate (t/3634, D-311)', () => {
+  const run = async (debateModel: string) => {
+    seedTaxonomy();
+    seedDebate({ debate_model: debateModel });
+    useDebateStore.setState({ debateModel } as never);
+    mockApi.generateText.mockClear();
+    await useDebateStore.getState().requestReflections();
+    return useDebateStore.getState().reflections[0];
+  };
+  const modelsCalled = () => mockApi.generateText.mock.calls.map(c => c[1]);
+  const none = { text: '{"reflection_summary":"s","edits":[]}' };
+
+  it('is written by the usage model', async () => {
+    mockApi.generateText.mockResolvedValue(none);
+    const result = await run('gemini-3.5-flash-lite');
+    expect(modelsCalled()).toEqual(['claude-sonnet-5-6']);
+    expect(result.model).toBe('claude-sonnet-5-6');
+    expect(result).not.toHaveProperty('unavailable_model');
+  });
+
+  it('falls back to the debate model and records which one was unavailable', async () => {
+    mockApi.generateText.mockRejectedValueOnce(new Error('No Claude API key configured')).mockResolvedValue(none);
+    const result = await run('gemini-3.5-flash-lite');
+    expect(modelsCalled()).toEqual(['claude-sonnet-5-6', 'gemini-3.5-flash-lite']);
+    expect(result).toMatchObject({ model: 'gemini-3.5-flash-lite', unavailable_model: 'claude-sonnet-5-6', suggested_count: 0 });
+    expect(useDebateStore.getState().dailyLimitPaused).toBeFalsy();
+  });
+
+  it('leaves other Gemini models to write their own', async () => {
+    mockApi.generateText.mockResolvedValue(none);
+    const result = await run('gemini-3.6-flash');
+    expect(modelsCalled()).toEqual(['gemini-3.6-flash']);
+    expect(result.model).toBe('gemini-3.6-flash');
+  });
+});

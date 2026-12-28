@@ -65,6 +65,8 @@ export async function generateTextWithProgress(
   set: (partial: any) => void,
   timeoutMs?: number,
   maxTokens?: number,
+  // t/3634: false for a call that has another model to fall back to, so its spent limit doesn't pause the debate.
+  pauseOnBilling = true,
 ): Promise<{ text: string; stopReason?: import('@lib/ai-client/types').StopReason }> {
   set({ debateGeneratingStartedAt: Date.now(), debateActivity: activity, debateProgress: null });
   const unsubscribe = api.onGenerateTextProgress((progress: Record<string, unknown>) => {
@@ -88,7 +90,7 @@ export async function generateTextWithProgress(
       getGlobalRecorder()?.record({ type: 'debate.lifecycle', component: 'debate-store', level: 'info', message: `AI generation cancelled: ${activity}` });
     }
     // t/1560: debateLoopSlice (answering the user) and debateReflectionSlice call this, not makeStageGenerate: a billing failure pauses the debate there too.
-    if (isBillingFailure(err)) throw pauseForBilling(set, err, activity);
+    if (pauseOnBilling && isBillingFailure(err)) throw pauseForBilling(set, err, activity);
     throw err;
   } finally {
     unsubscribe();
