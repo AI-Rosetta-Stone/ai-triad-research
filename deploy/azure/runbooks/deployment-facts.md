@@ -30,6 +30,10 @@ This is the single source of truth for the deployment's identity facts. The DevO
 | Region | East US |
 | App URL | https://taxonomy-editor-staging.yellowbush-aeda037d.eastus.azurecontainerapps.io |
 
+## Which route applies which template
+
+The infra apply (`Invoke-TaxEditorInfraApply`, which dispatches `deploy-infra.yml`) applies `deploy/azure/infra-monitoring.bicep` only: the alert rules and their action group. `deploy/azure/main.bicep`, including the budget, goes live only with a production deploy (`deploy-azure.yml`).
+
 ## Easy Auth limitations
 
 - **No client-directed GitHub sign-in.** `POST /.auth/login/github` with `{"access_token": …}` returns **500** (sub-status 74) for any token. The ACA Easy Auth middleware (v1.14.4.0) throws `System.NotImplementedException` in `GitHubProvider.HandleClientDirectedLoginAsync`. That's independent of the token store: it reproduced with a blob-backed store on staging (t/4134#25, 2026-10-20). Interactive sign-in (`GET /.auth/login/github` → 302) is unaffected.
