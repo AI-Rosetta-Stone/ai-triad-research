@@ -12,7 +12,7 @@ import type { TopicContext } from '@lib/topic/browser';
 import { useTaxonomyStore } from '../../../hooks/useTaxonomyStore';
 import { allNodesById } from '../../../hooks/useTaxonomyStore/superseded';
 import { missingPlainDescriptions, requestPlainDescriptions, usePlainDescriptionStore } from '../../../utils/plainDescriptionQueue';
-import type { ReviewRead, ReviewWriteResult } from '../../../bridge/reflectionReviewTypes';
+import type { ReviewRead, ReviewRunSummary, ReviewWriteResult } from '../../../bridge/reflectionReviewTypes';
 import { campLabelFor } from '../../analysis/engagementTree';
 import { setDraft } from './pastEditDrafts';
 import { ReviewRefusal } from './pastEditModel';
@@ -56,17 +56,20 @@ export const loadedNodes = (): Map<string, PovNode> => allNodesById(useTaxonomyS
 export interface OpenRun {
   runId: string;
   read: ReviewRead;
+  /** The readable runs, newest first. */
+  runs: ReviewRunSummary[];
   /** Run files that could not be read, with why. */
   unreadable: string[];
 }
 
-/** The newest run that can be read; null when there is none at all. */
-export async function openLatestRun(): Promise<OpenRun | { runId: null; unreadable: string[] }> {
-  const runs = await api.listReflectionReviews();
-  const unreadable = runs.filter(r => r.error).map(r => `${r.runId}: ${r.error}`);
-  const latest = runs.filter(r => !r.error).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
-  if (!latest) return { runId: null, unreadable };
-  return { runId: latest.runId, read: await api.readReflectionReview(latest.runId), unreadable };
+/** The run asked for, else the newest that can be read; null when there is none at all. */
+export async function openRun(wanted: string | null = null): Promise<OpenRun | { runId: null; unreadable: string[] }> {
+  const listed = await api.listReflectionReviews();
+  const unreadable = listed.filter(r => r.error).map(r => `${r.runId}: ${r.error}`);
+  const runs = listed.filter(r => !r.error).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const open = runs.find(r => r.runId === wanted) ?? runs[0];
+  if (!open) return { runId: null, unreadable };
+  return { runId: open.runId, read: await api.readReflectionReview(open.runId), runs, unreadable };
 }
 
 function refused(action: string, reason: string): ReviewRefusal {

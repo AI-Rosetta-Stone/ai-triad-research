@@ -49,5 +49,9 @@ export interface Failure {
 /** What the person has typed or ticked for one idea and not yet saved. */
 export interface Draft {
   text?: ReviewText;
+  /** proposalKey() of the proposal this was typed over (t/3592). */
+  over?: string;
+  /** Text typed over an earlier proposal, offered beside the newer one. */
+  earlier?: ReviewText;
   newIdeas: Record<number, { ticked: boolean; text: ReviewText }>;
 }
