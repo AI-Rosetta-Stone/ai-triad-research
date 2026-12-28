@@ -123,7 +123,7 @@ It is a secondary button, on whether or not anything is ticked. It saves nothing
 
 It replaces "Pick the changes", "Text that will be saved" and the actions row. The title, facts line and reason stay.
 
-- Heading `New item`, then `“<current label>” stays as it is.` and `The new item is filed under it, as a narrower version.`
+- Heading `New item`, then `“<current label>” stays as it is.` and where the new item goes: `The new item is filed under it, as a narrower version.`, or, when the current item already has a parent, `The new item is filed beside it, under “<parent label>”.` (t/3623)
 - `Title for the new item`: a text field. `Text`: the same text box as `Edit text`.
 - Both start with the **person's edited text** if they edited it, otherwise the **proposed title and text**. Ticks are not used.
 - Buttons: `Add new item` (primary) · `Back to changes` · `Dismiss`.
@@ -147,7 +147,7 @@ The same check and words as for other new items (`Very close to an existing item
 
 ### What is saved
 
-- The new item is in the camp of the current one, a child of it (`parent_id`, relationship `specializes`). Its category is the one its first sentence names, else the current item's.
+- The new item is in the camp of the current one. The hierarchy is two levels (t/3623): if the current item has no parent, the new one is its child (`parent_id`, relationship `specializes`); if it has one, the new one is a child of **that parent**, with the current item's `parent_relationship`. Its category is the one its first sentence names, else the current item's.
 - The current item's title, text, category and history don't change.
 - It is never part of `Add new items (N)`.
 - On failure, the usual error block shows and the form keeps the text. Trying again must not make a second item.
