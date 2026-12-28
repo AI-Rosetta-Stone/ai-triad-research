@@ -396,7 +396,11 @@ export function report({ repoRoot, top, dryRun, run, dir = join(repoRoot, 'compl
   const offenderPaths = new Set(rows.map(r => r.path))
   const refactorIssues = gh.list(REFACTOR_LABEL, true)
   const scan = readPsScan(dir)
-  if (scan.roots.size === 0) console.warn(`WARN complexity-tickets: no PowerShell scan in ${dir}; new over-threshold PowerShell files cannot be shown fixed, so their issues stay open`)
+  // Say what was read: the scan step may fail without reddening the run.
+  for (const root of new Set(BASELINES.filter(b => b.lang === 'PowerShell').map(b => b.root))) {
+    if (scan.roots.has(root)) console.log(`PowerShell scan: read ${root}, ${[...scan.over].filter(p => p.startsWith(`${root}/`)).length} file(s) over budget`)
+    else console.warn(`WARN complexity-tickets: no PowerShell scan of ${root} in ${dir}; its new over-threshold files cannot be shown fixed, so their issues stay open`)
+  }
   for (const i of refactorIssues) {
     const path = pathFromTitle(i.title)
     if (!path || offenderPaths.has(path)) continue
