@@ -116,3 +116,13 @@ test('change 6: when the image count fails or is killed, the batching report sti
   assert.match(warned.join('\n'), /WARN: pr-budget-report: the image-fallback count failed/);
   assert.equal(await readImageLine({ repo: 'o/r' }, { exec: async () => ({ stdout: 'x\n{"line":"ok"}\n', stderr: '' }) }), 'ok');
 });
+
+test('change 5: a run counts dockerfile-frontend although image-sources.json lacks it, and names an image it does not know', async () => {
+  const api = async (p) => (p.includes('/workflows/ci.yml/') ? { total_count: 1, workflow_runs: [{ id: 1, status: 'completed' }] }
+    : p.includes('/workflows/') ? { total_count: 0, workflow_runs: [] }
+      : p.includes('/annotations') ? [{ message: 'CI-IMAGE-FALLBACK newimage preferred m failed (r); pulled from x' }]
+        : { total_count: 1, jobs: [{ id: 7, html_url: 'u', steps: [{ name: 'Pre-pull (ci-image-sources)', conclusion: 'success' }] }] });
+  const { line, state } = await run({ ...O, send: false, day: '2026-12-29' }, { images: ['buildkit'], api, now: NOW, warn: () => {}, load: () => ({}), save: () => {}, budget: async () => ({ ok: true }) });
+  assert.equal(state.days['2026-12-29'].images['dockerfile-frontend'].state, 'clean');
+  assert.match(line, /WARN: unknown image name\(s\): newimage/);
+});
