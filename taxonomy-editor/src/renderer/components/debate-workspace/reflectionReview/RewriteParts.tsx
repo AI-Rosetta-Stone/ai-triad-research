@@ -68,10 +68,11 @@ export function useRewrite(edit: ReflectionEdit, node: PovNode | null): Rewrite 
   const [sent, setSent] = useState<{ save: SaveState; current: IdeaText } | null>(null);
   const live = node ? { label: node.label, description: node.description } : null;
   // t/3618: our own write changes the idea while the edit is still pending (and leaves it so if the save then fails). The card
-  // keeps showing what was sent, rather than reading that write as a change made elsewhere.
+  // keeps comparing with the idea as it was before that write, rather than reading it as a change made elsewhere. Only that
+  // baseline is kept: the ticks and the person's text stay live, so a retry sends what the card now shows.
   const ours = sent && live && live.label === sent.save.text.label && live.description === sent.save.text.description ? sent : null;
   const current = ours ? ours.current : live;
-  const save = ours ? ours.save : isRewrite(edit) && current ? saveState(current, proposedText(edit), ticked, edited) : null;
+  const save = isRewrite(edit) && current ? saveState(current, proposedText(edit), ticked, edited) : null;
   const offered = new Set(save?.split.changes.map(c => c.id));
   const stale = save ? [...ticked].filter(id => !offered.has(id)).length : 0;
   // A new tick drops the ones that no longer apply, which ends the notice.
@@ -143,7 +144,7 @@ function NewItemBlock({ edit, rewrite, pover, editIndex }: Omit<BlockProps, 'dis
   if (!current) return null;
   return (
     <NewItemForm currentLabel={current.label} proposed={proposedText(edit)} text={newItem.text} onText={newItem.setText}
-      prefix={(edit.node_id ?? '').split('-', 1)[0]} onAdd={text => addAsNewItem(pover, editIndex, text)}
+      prefix={(edit.node_id ?? '').split('-', 1)[0]} onAdd={(text, overrides) => addAsNewItem(pover, editIndex, text, overrides)}
       onAdded={(id, label) => { newItem.setAdded({ id, label }); newItem.setOpen(false); }}
       onBack={() => newItem.setOpen(false)} onDismiss={() => dismiss(pover, editIndex)} renderCopy={id => <ItemLink id={id} />} />
   );
@@ -152,8 +153,10 @@ function NewItemBlock({ edit, rewrite, pover, editIndex }: Omit<BlockProps, 'dis
 /** The picker or the new-item form while the edit is pending; afterwards, what was done. */
 export function RewriteBlock({ edit, rewrite, disabled, pover, editIndex }: BlockProps) {
   const { save, current, newItem } = rewrite;
-  if (newItem.added) {
-    return <p className="rewrite-meta" role="status">Added as a new item: <ItemLink id={newItem.added.id} />. “{current?.label}” is unchanged.</p>;
+  // The saved decision keeps the id, so the closed card still says it after a reload.
+  const addedId = newItem.added?.id ?? edit.decision?.newNodeId;
+  if (addedId) {
+    return <p className="rewrite-meta" role="status">Added as a new item: <ItemLink id={addedId} />. “{current?.label ?? edit.current_label}” is unchanged.</p>;
   }
   if (newItem.open && edit.status === 'pending') return <NewItemBlock edit={edit} rewrite={rewrite} pover={pover} editIndex={editIndex} />;
   return (

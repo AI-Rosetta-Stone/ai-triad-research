@@ -12,7 +12,15 @@ import { newItemBlock } from './rewriteModel';
 import { nearestCopy } from './useNearCopies';
 import './RewritePicker.css';
 
-export interface AddResult { ok: boolean; error?: string; nodeId?: string }
+export interface AddResult { ok: boolean; error?: string; nodeId?: string; refusedBy?: 'evidence' | 'cross_tag' }
+
+/** The gates a person has seen refuse and may now override (t/3512, t/4214): the same two as on the card. */
+export interface AddOverrides { allowUnsupportedEvidence?: boolean; allowCrossTag?: boolean }
+
+const addLabel = (armed: AddOverrides): string => {
+  if (armed.allowCrossTag) return 'Add anyway (different tag)';
+  return armed.allowUnsupportedEvidence ? 'Add anyway (no evidence)' : 'Add new item';
+};
 
 interface Props {
   currentLabel: string;
@@ -22,7 +30,7 @@ interface Props {
   onText: (text: IdeaText) => void;
   /** The camp's id prefix, for the near-copy check. */
   prefix: string;
-  onAdd: (text: IdeaText) => Promise<AddResult>;
+  onAdd: (text: IdeaText, overrides: AddOverrides) => Promise<AddResult>;
   onAdded: (nodeId: string, label: string) => void;
   onBack: () => void;
   onDismiss: () => void;
@@ -54,6 +62,11 @@ export function NewItemForm({ currentLabel, proposed, text, onText, prefix, onAd
   const title = useRef<HTMLInputElement>(null);
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [armed, setArmed] = useState<AddOverrides>({});
+  const arm = (refusedBy: AddResult['refusedBy']) => {
+    if (refusedBy === 'evidence') setArmed(a => ({ ...a, allowUnsupportedEvidence: true }));
+    if (refusedBy === 'cross_tag') setArmed(a => ({ ...a, allowCrossTag: true }));
+  };
   const copy = useCopyCheck(text, prefix);
   const blocked = newItemBlock(currentLabel, proposed, text);
   useEffect(() => { title.current?.focus({ preventScroll: true }); }, []);
@@ -62,9 +75,12 @@ export function NewItemForm({ currentLabel, proposed, text, onText, prefix, onAd
     setAdding(true);
     setError(null);
     try {
-      const result = await onAdd(text);
+      const result = await onAdd(text, armed);
       if (result.ok && result.nodeId) onAdded(result.nodeId, text.label);
-      else if (!result.ok) setError(result.error ?? 'Save failed — check SaveBar for details');
+      else if (!result.ok) {
+        arm(result.refusedBy);
+        setError(result.error ?? 'Save failed — check SaveBar for details');
+      }
     } catch (err) {
       const failure = err instanceof Error ? err : new Error(String(err));
       getGlobalRecorder()?.record({ type: 'system.error', component: 'new-item-instead', level: 'error', message: 'Adding a rewrite as a new item failed', error: { name: failure.name, message: failure.message, stack: failure.stack } });
@@ -84,7 +100,7 @@ export function NewItemForm({ currentLabel, proposed, text, onText, prefix, onAd
       {copy.failed && <p className="rewrite-meta" role="status">The new item couldn&apos;t be checked against existing ones.</p>}
       <div className="rp-actions-row">
         <button type="button" className={copy.near || blocked ? 'btn rp-btn-approve' : 'btn btn-primary rp-btn-approve'} disabled={adding || !!blocked}
-          aria-describedby={blocked ? 'rewrite-new-off' : undefined} onClick={() => void add()}>{adding ? 'Saving…' : 'Add new item'}</button>
+          aria-describedby={blocked ? 'rewrite-new-off' : undefined} onClick={() => void add()}>{adding ? 'Saving…' : addLabel(armed)}</button>
         <button type="button" className="btn rp-btn-sm" disabled={adding} onClick={onBack}>Back to changes</button>
         <button type="button" className="btn rp-btn-sm" disabled={adding} onClick={onDismiss}>Dismiss</button>
         {blocked && <span className="rewrite-meta" id="rewrite-new-off">{blocked}</span>}

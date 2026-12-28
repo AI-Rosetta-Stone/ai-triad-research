@@ -684,6 +684,34 @@ describe('ReflectionsPanel — a rewrite of an existing item (t/3600)', () => {
     delete taxStore.accelerationist;
   });
 
+  it('after a failed save, sends the ticks as they now are', async () => {
+    const now = { id: 'acc-beliefs-010', label: 'Open weights', description: 'Releasing weights widens access.\nEncompasses: audits; local use.' };
+    taxStore.accelerationist = { nodes: [now] };
+    addReviseReflection(true);
+    Object.assign(debateStore.reflections[0].edits[0], {
+      node_id: now.id, proposed_label: now.label, current_description: now.description,
+      proposed_description: 'Releasing weights widens access.\nEncompasses: audits; local use; cheaper replication; red-teaming.',
+    });
+    debateStore.applyReflectionEdit.mockImplementation(async (_pov: string, _i: number, text: { description: string }) => {
+      taxStore.accelerationist = { nodes: [{ ...now, description: text.description }] };
+      return { ok: false, error: 'disk full' };
+    });
+    renderWithTopic(<ReflectionsPanel onClose={vi.fn()} />);
+    fireEvent.click(screen.getByRole('checkbox', { name: /Add “cheaper replication”/ }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /Add “red-teaming”/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Apply 2 changes' }));
+    await screen.findByText('disk full');
+
+    fireEvent.click(screen.getByRole('checkbox', { name: /Add “red-teaming”/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Apply 1 change' }));
+
+    await waitFor(() => expect(debateStore.applyReflectionEdit).toHaveBeenLastCalledWith('accelerationist', 0,
+      { label: now.label, description: 'Releasing weights widens access.\nEncompasses: audits; local use; cheaper replication.' },
+      { regeneratePhrases: true, leftOut: ['+ Add “red-teaming”'] }));
+    expect(screen.queryByText(/changed elsewhere/)).toBeNull();
+    delete taxStore.accelerationist;
+  });
+
   it('offers a mostly-replaced idea as a new item, and leaves the idea alone', async () => {
     const now = { id: 'acc-beliefs-010', label: 'Open weights', description: 'Releasing weights widens access.\nEncompasses: audits; local use.' };
     taxStore.accelerationist = { nodes: [now] };
@@ -705,7 +733,7 @@ describe('ReflectionsPanel — a rewrite of an existing item (t/3600)', () => {
 
     expect(await screen.findByText(/Added as a new item:/)).toHaveTextContent('“Open weights” is unchanged.');
     expect(debateStore.applyReflectionEditAsNewItem).toHaveBeenCalledWith('accelerationist', 0,
-      { label: 'School rules', description: 'Schools need their own rule.\nEncompasses: classroom limits.' });
+      { label: 'School rules', description: 'Schools need their own rule.\nEncompasses: classroom limits.' }, {});
     expect(debateStore.applyReflectionEdit).not.toHaveBeenCalled();
     delete taxStore.accelerationist;
   });

@@ -52,6 +52,15 @@ describe('NewItemForm', () => {
     expect(add()).not.toHaveClass('btn-primary');
   });
 
+  it('offers the override after a gate refuses, and sends it on the next press', async () => {
+    const onAdd = vi.fn(async () => ({ ok: false, error: 'Unsupported by debate evidence', refusedBy: 'evidence' as const }));
+    render(<Harness onAdd={onAdd} />);
+    fireEvent.change(title(), { target: { value: 'School audits' } });
+    fireEvent.click(add());
+    fireEvent.click(await screen.findByRole('button', { name: 'Add anyway (no evidence)' }));
+    await waitFor(() => expect(onAdd).toHaveBeenLastCalledWith(expect.anything(), { allowUnsupportedEvidence: true }));
+  });
+
   it('keeps the text and says why when the save fails', async () => {
     const onAdded = vi.fn();
     render(<Harness onAdd={async () => ({ ok: false, error: 'disk full' })} onAdded={onAdded} />);
