@@ -68,7 +68,7 @@ function Picks({ changes, ticked, onTick, disabled }: { changes: IdeaChange[] } 
   const rows = (list: IdeaChange[]) => ordered(list).map(({ change, maybeSame }) => (
     <div key={change.id}>
       <Row change={change} ticked={ticked.has(change.id)} onTick={() => onTick(change.id)} disabled={disabled} />
-      {maybeSame && <p className="rewrite-meta">These two may be the same point. Ticking only “Add” keeps both.</p>}
+      {maybeSame && <p className="rewrite-meta rewrite-same">These two may be the same point. Ticking only “Add” keeps both.</p>}
     </div>
   ));
   const group = (list: IdeaList) => {

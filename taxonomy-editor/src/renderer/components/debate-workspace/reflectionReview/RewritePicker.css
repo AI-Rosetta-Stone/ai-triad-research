@@ -2,7 +2,12 @@
 .rewrite h4 { margin: 10px 0 4px; }
 .rewrite fieldset { border: 1px solid var(--border-color); border-radius: 4px; margin: 6px 0; padding: 4px 8px; }
 .rewrite-row label { display: flex; gap: 6px; align-items: flex-start; padding: 2px 4px; }
-.rewrite-meta { color: var(--text-secondary); }
+/* These are also used on the card outside .rewrite, so each sets its own size. */
+.rewrite-meta { color: var(--text-secondary); font-size: var(--text-xs); }
+.rewrite-sides .rewrite-meta { display: block; }
+.rewrite-same { margin-left: 22px; }
+.rewrite-left-out { padding-left: 18px; }
+.rewrite-near { font-size: var(--text-xs); }
 .rewrite-removed { background: var(--error-bg); color: var(--text-primary); border-radius: 4px; }
 .rewrite-added { background: var(--success-bg); color: var(--text-primary); border-radius: 4px; }
 .rewrite-sides { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
@@ -12,7 +17,7 @@
 .rewrite-saved p { white-space: pre-wrap; margin: 4px 0 0; }
 .rewrite-field { display: flex; flex-direction: column; gap: 2px; margin-bottom: 6px; }
 .rewrite-field input, .rewrite-field textarea { font: inherit; color: inherit; background: var(--bg-input); border: 1px solid var(--input-border); border-radius: 4px; padding: 4px 6px; }
-.rewrite-warning { border-left: 3px solid var(--warning); padding: 4px 8px; }
+.rewrite-warning { border-left: 3px solid var(--warning); padding: 4px 8px; font-size: var(--text-xs); }
 
 @media (max-width: 639px) {
   .rewrite-sides { grid-template-columns: 1fr; }

@@ -73,7 +73,7 @@ function AppliedChanges({ applied }: { applied: SaveState | null }) {
   return (
     <div className="rewrite-meta" role="status">
       <p>Applied {applied.taken.length} of {total} changes.</p>
-      {applied.leftOut.length > 0 && <>Left out:<ul>{applied.leftOut.map(c => <li key={c.id}>{changeWords(c)}</li>)}</ul></>}
+      {applied.leftOut.length > 0 && <>Left out:<ul className="rewrite-left-out">{applied.leftOut.map(c => <li key={c.id}>{changeWords(c)}</li>)}</ul></>}
     </div>
   );
 }
@@ -107,7 +107,7 @@ function NearCopyNote({ id }: { id: string | null }) {
   if (!id) return null;
   const go = () => { const tab = campKeyOf(id); if (tab) navigateToNode(tab as TabId, id); };
   return (
-    <p className="rp-change-mismatch" role="note">
+    <p className="rp-change-mismatch rewrite-near" role="note">
       Very close to an existing item:{' '}
       <button type="button" className="btn rp-btn-sm" onClick={go}>{title ? `${title} (${id})` : id}</button>
     </p>
