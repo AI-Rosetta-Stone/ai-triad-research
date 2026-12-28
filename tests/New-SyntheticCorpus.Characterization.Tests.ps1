@@ -156,7 +156,7 @@ Describe 'New-SyntheticCorpus characterization (t/3652)' -Tag 'ingestion' {
                         Set-ScCheckpoint 'arch_' @(
                             '{"prompt_hash":"hash-0001","node_id":"acc-beliefs-001","entries":[{"node_id":"acc-beliefs-001","statement":"Saved one.","prompt_hash":"hash-0001"},{"node_id":"acc-beliefs-001","statement":"Saved two.","prompt_hash":"hash-0001"}]}'
                             '', '{ broken', '{"prompt_hash":"abc","node_id":"skp-beliefs-001","entries":[{"node_id":"skp-beliefs-001","statement":"Short hash.","prompt_hash":"abc"}]}')
-                        Set-ScCheckpoint 'seq' @('{"prompt_hash":"","node_id":"saf-beliefs-007","entries":[{"node_id":"saf-beliefs-007","statement":"No hash.","prompt_hash":""}]}', '{"node_id":"saf-beliefs-008"}')
+                        Set-ScCheckpoint 'seq' @('{"prompt_hash":"","node_id":"saf-beliefs-007","entries":[{"node_id":"saf-beliefs-007","statement":"No hash.","prompt_hash":""}]}', '{"node_id":"saf-beliefs-008"}', '{"prompt_hash":"hash-0008","node_id":"saf-beliefs-010","entries":null}')
                         Invoke-ScScenario $Pilot $Pair
                     }
                     'resume-checkpoints-empty' { Set-ScCheckpoint 'seq' @(''); Invoke-ScScenario $Pilot $Pair }
