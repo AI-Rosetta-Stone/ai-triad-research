@@ -83,6 +83,37 @@ describe('splitIdeaEdit and applyIdeaChanges (t/3601)', () => {
     expect([gone.may_be_same_as, came.may_be_same_as]).toEqual([[came.id], [gone.id]]);
   });
 
+  it('keeps a space when a one-line idea loses a whole list (t/3602)', () => {
+    const now = text('A claim. Encompasses: alpha. Excludes: beta.');
+    const next = text('A claim. Encompasses: gamma. Excludes: beta.');
+    expect(apply(now, next, c => c.kind === 'entry_removed').text.description).toBe('A claim. Excludes: beta.');
+  });
+
+  it('joins a clause to its entry, so it is not ticked alone (t/3603)', () => {
+    const now = text('A claim.\nEncompasses: audits.\nExcludes: licensing, which other items cover, pledges.');
+    const next = text('A claim.\nEncompasses: audits.\nExcludes: pledges.');
+    expect(changesOf(now, next).map(c => [c.kind, c.old])).toEqual([['entry_removed', 'licensing, which other items cover']]);
+    expect(apply(now, next, () => true).text.description).toBe(next.description);
+  });
+
+  it('offers a list with a series inside an entry as one change (t/3603)', () => {
+    const now = text('A claim.\nEncompasses: tests of speed, power, and reach of models, audits.\nExcludes: pledges.');
+    const next = text('A claim.\nEncompasses: model tests, audits.\nExcludes: pledges.');
+    const [only, ...others] = changesOf(now, next);
+    expect([only.kind, only.list, only.old, only.new, others]).toEqual(['list_replaced', 'Encompasses', 'tests of speed, power, and reach of models, audits.', 'model tests, audits.', []]);
+    expect(apply(now, next, () => true).text.description).toBe(next.description);
+    expect(apply(now, next, () => false).text).toEqual(now);
+  });
+
+  it('marks an addition that may hold part of a reworded pair (t/3603)', () => {
+    const now = text('A claim.\nEncompasses: mandatory incident reporting or public registers.');
+    const next = text('A claim.\nEncompasses: mandatory incident reporting, public registers.');
+    const changes = changesOf(now, next);
+    const pair = changes.find(c => c.kind === 'entry_reworded')!;
+    const added = changes.find(c => c.kind === 'entry_added')!;
+    expect([pair.may_be_same_as, added.may_be_same_as]).toEqual([[added.id], [pair.id]]);
+  });
+
   it('shows what a new first sentence drops', () => {
     const next = text(CURRENT.description.replace('release should follow testing', 'release should follow review'));
     expect(changesOf(CURRENT, next)).toEqual([expect.objectContaining({ kind: 'first_sentence', dropped: ['testing.'] })]);
