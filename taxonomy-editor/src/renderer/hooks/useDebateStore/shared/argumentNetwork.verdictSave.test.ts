@@ -31,6 +31,7 @@ const { sameDebateOnly } = await import('./sameDebate');
 const { patchAnNode } = await import('./anNodePatch');
 const { performFactCheckVerdict } = await import('./argumentNetwork');
 const { recordUnsearched } = await import('./factCheckUnsearched');
+const { factCheckUsageModel } = await import('./factCheckModel'); // t/3609
 
 const CLAIM = 'Open weights models accelerate beneficial innovation across industry';
 const STATEMENT = `${CLAIM} and science quickly`;
@@ -204,6 +205,6 @@ describe('a check kept off a reused claim number adds nothing under it (t/3528)'
 describe('the automatic check asks the search engine for the claim (t/3523)', () => {
   it('passes the claim text as the search query', async () => {
     await savedClaim();
-    expect(h.api.generateTextWithSearch).toHaveBeenCalledWith(expect.stringContaining(CLAIM), 'test-model', CLAIM);
+    expect(h.api.generateTextWithSearch).toHaveBeenCalledWith(expect.stringContaining(CLAIM), factCheckUsageModel(), CLAIM);
   });
 });
