@@ -6,8 +6,10 @@
  *   npx tsx lib/debate/backfillDebateTested.ts                # dry-run (report only)
  *   npx tsx lib/debate/backfillDebateTested.ts --write --data-root <clean data checkout> --debates-from <saved debates>   # write
  *     (t/3559: a write names both places, and the debates folder may not be inside the data root written; AI topic only, t/3606)
+ *   npx tsx lib/debate/backfillDebateTested.ts --list-unrecorded --data-root <clean data checkout> --debates-from <saved debates>  # t/3657: read only
  *   npx tsx lib/debate/backfillDebateTested.ts --figures-only  # t/3551: recompute every idea's testing_figures; adds no debate to any record (--write also needs --data-root)
  *
+ * When to run it and what it needs before publishing: BACKFILL-DEBATE-RECORDS.md.
  * --topic-pack <dir> (else AI_TRIAD_TOPIC_PACK) names the topic; without it the run is the built-in AI topic. Another topic's camp files and
  * debates/ folder are read from its pack, and only its own debates that record the wording they used are counted (t/3326).
  * --write refuses a camp file with uncommitted edits, and never commits. A topic folder's own git settings can run a program, so another
@@ -45,6 +47,7 @@ import { ActionableError } from './errors.js';
 import { BUILTIN_AI_CONTEXT, type TopicContext } from '../topic/browser.js';
 import type { CampSlice } from './campSlice.js';
 import { checkSessionTopic } from './sessionTopic.js';
+import { findUnrecordedDebates, formatUnrecorded, type ListableSession, type UnrecordedDebate } from './unrecordedDebates.js';
 import { runPackGit } from '../topic/packGit.js';
 import { listPackDirSync, readPackFileSync, writePackFileSync } from '../topic/packFiles.js';
 
@@ -376,6 +379,41 @@ function skipReason(session: DebateSession, topicId: string): string | null {
   return lacksWording(session, topicId);
 }
 
+/** Every camp file of the topic, and every idea in them by id. */
+function loadCamps(taxonomyDir: string, campFiles: readonly string[], files: CampFiles): { povFiles: Map<string, PovFile>; nodeMap: Map<string, PovNode> } {
+  const povFiles: Map<string, PovFile> = new Map();
+  const nodeMap: Map<string, PovNode> = new Map();
+  for (const filename of campFiles) {
+    const data: PovFile = JSON.parse(files.read(path.join(taxonomyDir, filename)));
+    povFiles.set(filename, data);
+    for (const node of data.nodes) nodeMap.set(node.id, node);
+  }
+  return { povFiles, nodeMap };
+}
+
+/** t/3657: the saved debates a backfill would add entries for. Reads only; counts the debates the backfill counts. */
+export function listUnrecorded(repoRoot: string, topic: CampSlice | TopicContext, debatesFrom?: string): UnrecordedDebate[] {
+  const { taxonomyDir, campFiles, debatesDir, files } = layoutOf(topic, repoRoot, debatesFrom);
+  const { nodeMap } = loadCamps(taxonomyDir, campFiles, files);
+  const sessions: Array<{ file: string; session: ListableSession }> = [];
+  for (const file of listSessionFiles(debatesDir, files)) {
+    let session: DebateSession & ListableSession;
+    try {
+      session = JSON.parse(files.read(path.join(debatesDir, file)));
+    } catch (err) {
+      console.warn(`WARN: ${file} is left out of the list: ${readProblem(err)}`);
+      continue;
+    }
+    // Only what the listing reads is kept: all the debates together do not fit in memory.
+    if (skipReason(session, topic.id)) continue;
+    const { id, title, phase, created_at } = session;
+    const refsOnly = (turns: ReadonlyArray<{ taxonomy_refs?: Array<string | { node_id: string }>; type?: string }> = []) =>
+      turns.map(t => ({ taxonomy_refs: t.taxonomy_refs, type: t.type }));
+    sessions.push({ file, session: { id, title, phase, created_at, transcript: [...refsOnly(session.transcript), ...refsOnly(session.argument_network?.nodes)] } });
+  }
+  return findUnrecordedDebates(nodeMap, sessions, topic);
+}
+
 /**
  * @param topic The topic to backfill: the built-in AI one, or a pack's full context (t/3326).
  * @param figuresOnly Add nothing to any record; only recompute the testing figures (t/3551).
@@ -386,20 +424,7 @@ export async function runBackfill(repoRoot: string, writeMode: boolean, topic: C
   const isCampRef = campRefFilter(topic);
   const counted = new Map<string, Wording>();
 
-  // Load taxonomy POV files
-  const povFiles: Map<string, PovFile> = new Map();
-  const nodeMap: Map<string, PovNode> = new Map();
-  const nodeToFile: Map<string, string> = new Map();
-
-  for (const filename of campFiles) {
-    const filePath = path.join(taxonomyDir, filename);
-    const data: PovFile = JSON.parse(files.read(filePath));
-    povFiles.set(filename, data);
-    for (const node of data.nodes) {
-      nodeMap.set(node.id, node);
-      nodeToFile.set(node.id, filename);
-    }
-  }
+  const { povFiles, nodeMap } = loadCamps(taxonomyDir, campFiles, files);
 
   console.log(`Loaded ${nodeMap.size} taxonomy nodes from ${povFiles.size} POV files`);
 
@@ -646,6 +671,7 @@ export function backfillPlaces(argv: readonly string[], topicId: string = BUILTI
   }
   const dataRoot = folderAfter(argv, '--data-root');
   const debatesFrom = folderAfter(argv, '--debates-from');
+  if (argv.includes('--write') && argv.includes('--list-unrecorded')) throw placesError('--list-unrecorded only reads; leave out --write');
   if (!argv.includes('--write')) return { dataRoot, debatesFrom };
   if (!dataRoot) throw placesError('--write needs --data-root');
   if (argv.includes('--figures-only')) return { dataRoot };
@@ -665,6 +691,10 @@ if (isBatchToolEntry('backfillDebateTested')) {
   if (places.dataRoot) process.env.AI_TRIAD_DATA_ROOT = places.dataRoot;
   console.log(`Repo root: ${repoRoot}`);
   if (places.debatesFrom) console.log(`Debates read from: ${places.debatesFrom}`);
-  console.log(`Mode: ${writeMode ? 'WRITE' : 'DRY RUN'}\n`);
-  await runBackfill(repoRoot, writeMode, topic, process.argv.includes('--figures-only'), places.debatesFrom);
+  if (process.argv.includes('--list-unrecorded')) {
+    console.log(formatUnrecorded(listUnrecorded(repoRoot, topic, places.debatesFrom)));
+  } else {
+    console.log(`Mode: ${writeMode ? 'WRITE' : 'DRY RUN'}\n`);
+    await runBackfill(repoRoot, writeMode, topic, process.argv.includes('--figures-only'), places.debatesFrom);
+  }
 }

@@ -45,6 +45,7 @@ Reference index of the key modules in `lib/debate/` (the debate engine core). **
 | `harvestUtils.ts` | Promote debate findings into taxonomy |
 | `debateTested.ts` | Debate-tested harvest writer + tier/sort-key computation (t/1523) |
 | `testingFigures.ts` | Per-idea testing figures and unapplied reflection suggestions (t/3551); renderer-safe |
+| `unrecordedDebates.ts` | Saved debates not yet in the ideas' records (t/3657); how-to in `BACKFILL-DEBATE-RECORDS.md` |
 | `editWeighing.ts` | What a reflection edit removes and adds, and the advice from strength against standing (t/3553); renderer-safe |
 | `reflectionReview/` | Past-edit review: the review and decisions file types; a made-up example of each in `fixtures/`; the run, its code checks and `reflectionReviewCli.ts` (t/3563) |
 | `calibrationLogger.ts` | Calibration data collection |
