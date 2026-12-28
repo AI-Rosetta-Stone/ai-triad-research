@@ -4,7 +4,7 @@
 # Python stays on 3.12: requirements (e.g. markitdown, Requires-Python <3.15) and torch are
 # built against it (#5015's 3.15 bump broke the build, t/313). A Dependabot ignore for python
 # minor/major on `/` lands with #5023; until then reject any python tag-bump PR here.
-FROM python:3.12-slim-trixie@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS python
+FROM python:3.12-slim-trixie@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76 AS python
 
 FROM mcr.microsoft.com/devcontainers/javascript-node:26-trixie@sha256:294bebcbbc229249a8eb0867cf305e82aee9c307e95d46b02518c3335a663b51
 
