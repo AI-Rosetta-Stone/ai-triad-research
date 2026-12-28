@@ -154,7 +154,7 @@ export function PastEditDetail(props: Props) {
         <Why idea={idea} />
         <section className="past-edit-texts" aria-label="Current and proposed text">
           {accepted ? <Accepted {...props} /> : <Undecided {...props} draft={draft} onDraft={onDraft} text={text} edited={edited} onText={setText} />}
-          {!accepted && <EarlierText earlier={draft.earlier ?? saved.earlier} shown={text} disabled={busy !== null} onUse={setText} />}
+          {!accepted && <EarlierText earlier={draft.earlier ?? saved.earlier} shown={text} edited={edited} disabled={busy !== null} onUse={setText} />}
         </section>
         <HistorySteps steps={idea.item.status === 'done' ? idea.item.steps : []} onUse={accepted || busy !== null ? undefined : setText} edited={edited} />
       </div>

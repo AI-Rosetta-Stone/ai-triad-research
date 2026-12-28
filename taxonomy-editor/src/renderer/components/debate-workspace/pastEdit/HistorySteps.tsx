@@ -3,12 +3,11 @@
 
 // t/3565: "How it changed": the idea's saved wordings, oldest first (docs/ux/past-edit-review.md).
 
-import { useEffect, useRef, useState } from 'react';
 import type { ReviewStep, ReviewText } from '@lib/debate/reflectionReview/types';
-import { scrollWithin } from '../../../utils/scrollWithin';
 import { stepKind, wordDiff } from './pastEditModel';
 import { dayWords, sourceWords } from './pastEditWords';
 import { MarkedText } from './MarkedText';
+import { ReplaceButton } from './ReplaceButton';
 
 interface Props {
   steps: readonly ReviewStep[];
@@ -16,38 +15,6 @@ interface Props {
   onUse?: (text: ReviewText) => void;
   /** The box holds the person's own edit, which a past wording would replace. */
   edited: boolean;
-}
-
-/** Use this wording, asking first, beside the button, when it would replace the person's edit. */
-function UseWording({ text, onUse, edited }: { text: ReviewText; onUse: (text: ReviewText) => void; edited: boolean }) {
-  const [asking, setAsking] = useState(false);
-  const button = useRef<HTMLButtonElement>(null);
-  const question = useRef<HTMLDivElement>(null);
-  const keep = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (!asking) return;
-    scrollWithin(question.current, { block: 'center' });
-    keep.current?.focus({ preventScroll: true });
-  }, [asking]);
-  const answer = (replace: boolean) => {
-    if (replace) onUse(text);
-    setAsking(false);
-    button.current?.focus({ preventScroll: true });
-  };
-  return (
-    <>
-      <button type="button" ref={button} className="btn" onClick={() => edited ? setAsking(true) : onUse(text)}>Use this wording</button>
-      {asking && (
-        <div ref={question} className="past-edit-banner" role="alertdialog" aria-label="Replace your edited text?">
-          <strong>Replace your edited text with this wording?</strong>
-          <div className="past-edit-row">
-            <button type="button" className="btn" onClick={() => answer(true)}>Replace</button>
-            <button type="button" ref={keep} className="btn" onClick={() => answer(false)}>Keep my text</button>
-          </div>
-        </div>
-      )}
-    </>
-  );
 }
 
 /** The entries a step dropped, added and reworded. */
@@ -87,7 +54,10 @@ function Step({ step, before, onUse, edited }: { step: ReviewStep; before?: Revi
         <summary>Wording</summary>
         <div className="past-edit-wording-title">{step.label}</div>
         <p className="past-edit-pre">{step.description}</p>
-        {onUse && <UseWording text={{ label: step.label, description: step.description }} onUse={onUse} edited={edited} />}
+        {onUse && (
+          <ReplaceButton label="Use this wording" question="Replace your edited text with this wording?" edited={edited}
+            onReplace={() => onUse({ label: step.label, description: step.description })} />
+        )}
       </details>
     </li>
   );

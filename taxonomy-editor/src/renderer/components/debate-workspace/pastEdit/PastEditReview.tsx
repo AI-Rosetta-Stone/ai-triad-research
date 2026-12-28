@@ -9,7 +9,7 @@ import { ActionableError } from '@lib/debate/errors';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { chipOf, isDecided, ReviewRefusal, shownIdeas, type Order, type Show } from './pastEditModel';
 import { loadDrafts, setDraft, usePastEditDrafts } from './pastEditDrafts';
-import { CHIP_TONE, dayWords } from './pastEditWords';
+import { CHIP_TONE, dayWords, easternWords } from './pastEditWords';
 import { PastEditDetail } from './PastEditDetail';
 import type { ReviewRunSummary } from '../../../bridge/reflectionReviewTypes';
 import type { Busy, Draft, Failure, PastEditActions, ScreenIdea } from './types';
@@ -37,18 +37,19 @@ const NO_DRAFTS: Record<string, Draft> = {};
 
 const open = (idea: ScreenIdea): boolean => { const chip = chipOf(idea); return chip === 'Undone' || !isDecided(chip); };
 
+const ideasWords = (n: number): string => `${n} idea${n === 1 ? '' : 's'}`;
+
 /** Which run is open; a choice once there is more than one. */
 function RunLine({ runId, runCreatedAt, runs = [], onRun, ideas, decided, disabled }: Pick<Props, 'runId' | 'runCreatedAt' | 'runs' | 'onRun'> & { ideas: number; decided: number; disabled: boolean }) {
-  const counts = `${ideas} ideas · ${decided} decided`;
-  if (runs.length < 2 || !onRun) return <span className="past-edit-meta past-edit-run">Run of {dayWords(runCreatedAt)} · {counts}</span>;
+  if (runs.length < 2 || !onRun) return <span className="past-edit-meta past-edit-run">Run of {dayWords(runCreatedAt)} · {ideasWords(ideas)} · {decided} decided</span>;
   return (
     <span className="past-edit-meta past-edit-run">
       <label>Run
         <select value={runId} disabled={disabled} onChange={e => onRun(e.target.value)}>
-          {runs.map(r => <option key={r.runId} value={r.runId}>{dayWords(r.createdAt)} · {r.items} ideas · {r.undecided} undecided · {r.runId}</option>)}
+          {runs.map(r => <option key={r.runId} value={r.runId}>{easternWords(r.createdAt)} · {ideasWords(r.items)} · {r.undecided} undecided</option>)}
         </select>
       </label>
-      {counts}
+      Run id: <code>{runId}</code> · {decided} decided
     </span>
   );
 }

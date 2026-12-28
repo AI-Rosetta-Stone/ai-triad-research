@@ -126,7 +126,7 @@ describe('PastEditPage with more than one run (t/3592)', () => {
     await open();
     expect(h.read).toHaveBeenLastCalledWith('new');
     const picker = screen.getByRole('combobox', { name: 'Run' });
-    expect(picker.textContent).toContain('Dec 1 · 3 ideas · 2 undecided');
+    expect(picker.textContent).toContain('Dec 1, 07:00 EST · 3 ideas · 2 undecided');
     fireEvent.change(picker, { target: { value: 'old' } });
     await waitFor(() => expect(h.read).toHaveBeenLastCalledWith('old'));
   });
