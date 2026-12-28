@@ -1,5 +1,5 @@
 /* t/3565: the past-edit review screen (docs/ux/past-edit-review.md). */
-.past-edit { display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--bg-primary); color: var(--text-primary); font-size: var(--text-sm); line-height: 1.45; }
+.past-edit { display: flex; flex-direction: column; flex: 1; min-width: 0; height: 100%; min-height: 0; background: var(--bg-primary); color: var(--text-primary); font-size: var(--text-sm); line-height: 1.45; }
 .past-edit-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 10px 16px; border-bottom: 1px solid var(--border-color); }
 .past-edit-head h1 { font-size: var(--text-lg); margin: 0; }
 .past-edit-run { margin-right: auto; }
