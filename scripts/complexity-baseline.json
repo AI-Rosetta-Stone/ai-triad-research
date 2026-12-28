@@ -396,10 +396,6 @@
     "max": 57,
     "countOver": 1
   },
-  "AITriad/Public/Get-RelevantTaxonomyNodes.ps1": {
-    "max": 91,
-    "countOver": 1
-  },
   "AITriad/Public/Get-ServerLog.ps1": {
     "max": 51,
     "countOver": 1
