@@ -103,6 +103,7 @@ Rules:
 ## PR-Flow Practice Rules
 
 - **Merge promptly on green,** or record why not.
+- **A PR that failed on something since fixed on `main`:** editing its body or re-running CI can test the same old merge again (#8958, 2026-12-28). Close it, wait for the `cancel-superseded-runs` run to finish, then reopen it at the same head: the merge is rebuilt and `merge-approval` stays green. Check that the first parent of `refs/pull/<N>/merge` includes the fix.
 - **Self-check before you ask for review (t/2887, TL decision 2026-12-22, from t/2884).** At every tier, before the first review request:
   1. **Behaviour → test table in the PR body**, one row for each behaviour the PR promises and each `Ruling:` or `Decision:` condition in its tickets:
 
