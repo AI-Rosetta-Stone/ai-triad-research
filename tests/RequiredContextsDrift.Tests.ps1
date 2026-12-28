@@ -208,3 +208,154 @@ Describe 'Get-RequiredContextsAppPinVerdict (t/728)' -Tag 'devops' {
         }
     }
 }
+
+Describe 'Test-RequiredContextsListDrift.ps1 run with a stand-in gh (t/3666)' -Tag 'devops' {
+
+    BeforeAll {
+        $script:repoRoot = Split-Path -Parent $PSScriptRoot
+        $script:subject = Join-Path $repoRoot 'operations/devops/Test-RequiredContextsListDrift.ps1'
+        $script:ssot = Join-Path $TestDrive 'ssot.json'
+        @{
+            strict = $false; enforce_admins = $true
+            required_contexts = @(@{ context = 'ci-gate'; app_id = 15368 }, @{ context = 'merge-approval'; app_id = 5912670 })
+            merge_queue_ruleset = @{ name = 'q'; active = $true; code_scanning_rule = @{ tool = 'CodeQL'; security_alerts_threshold = 'high_or_higher'; alerts_threshold = 'none' } }
+        } | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $ssot
+
+        function script:New-Live {
+            $checks = @(@{ context = 'ci-gate'; app_id = 15368 }, @{ context = 'merge-approval'; app_id = 5912670 })
+            @{
+                branch = @{ protection = @{ enabled = $true; required_status_checks = @{ enforcement_level = 'everyone'; contexts = @('ci-gate', 'merge-approval'); checks = $checks } } }
+                rulesets = @(@{ id = 1; name = 'q'; enforcement = 'active' })
+                ruleset = @{ rules = @(
+                        @{ type = 'required_status_checks'; parameters = @{ required_status_checks = @(@{ context = 'ci-gate'; integration_id = 15368 }, @{ context = 'merge-approval'; integration_id = 5912670 }) } },
+                        @{ type = 'code_scanning'; parameters = @{ code_scanning_tools = @(@{ tool = 'CodeQL'; security_alerts_threshold = 'high_or_higher'; alerts_threshold = 'none' }) } }) }
+                required_status_checks = @{ strict = $false; checks = $checks }
+                protection = @{ enforce_admins = @{ enabled = $true } }
+            }
+        }
+        # Runs the script in a child pwsh whose `gh` is a function answering from $Live. A path it does not hold fails like a 404.
+        function script:Invoke-Drift {
+            param($Live, [switch]$AdminRead, [string]$SsotFile = $ssot)
+            $dir = Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
+            $null = New-Item -ItemType Directory -Path $dir
+            $Live | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath (Join-Path $dir 'live.json')
+            $runner = @'
+param($Dir, $Subject, $Ssot, [switch]$PublicRead)
+function global:gh {
+    $live = Get-Content -LiteralPath (Join-Path $env:DRIFT_STUB 'live.json') -Raw | ConvertFrom-Json
+    $path = [string]$args[1]
+    Add-Content -LiteralPath (Join-Path $env:DRIFT_STUB 'calls.txt') -Value $path
+    $key = switch -Regex ($path) {
+        '/branches/main$' { 'branch' } '/protection/required_status_checks$' { 'required_status_checks' } '/protection$' { 'protection' }
+        '/rulesets$' { 'rulesets' } '/rulesets/\d+$' { 'ruleset' }
+    }
+    if (-not $live.PSObject.Properties[$key]) { $global:LASTEXITCODE = 1; return 'gh: Not Found (HTTP 404)' }
+    $global:LASTEXITCODE = 0
+    ConvertTo-Json -InputObject $live.$key -Depth 12
+}
+$env:DRIFT_STUB = $Dir
+& $Subject -Repo o/r -SsotPath $Ssot -PublicRead:$PublicRead
+exit $LASTEXITCODE
+'@
+            $runnerPath = Join-Path $dir 'run.ps1'
+            Set-Content -LiteralPath $runnerPath -Value $runner
+            $pwshArgs = @('-NoProfile', '-File', $runnerPath, $dir, $subject, $SsotFile)
+            if (-not $AdminRead) { $pwshArgs += '-PublicRead' }
+            $out = (& pwsh @pwshArgs 2>&1 | ForEach-Object { "$_" }) -join "`n"
+            [PSCustomObject]@{ Code = $LASTEXITCODE; Output = $out; Calls = @(Get-Content -LiteralPath (Join-Path $dir 'calls.txt') -ErrorAction SilentlyContinue) }
+        }
+    }
+
+    It 'passes, reads only the public branch and the rulesets, and says strict was not compared' {
+        $r = Invoke-Drift (New-Live)
+        $r.Code | Should -Be 0 -Because $r.Output
+        $r.Output | Should -Match 'IN SYNC.*strict was not compared'
+        $r.Output | Should -Match "'strict' is NOT compared"
+        $r.Output | Should -Not -Match 'strict=(True|False)'
+        $r.Calls | Should -Be @('repos/o/r/branches/main', 'repos/o/r/rulesets', 'repos/o/r/rulesets/1')
+    }
+
+    It 'DRIFT (exit 1): <name>' -ForEach @(
+        @{ name = 'a required check is missing'; change = { param($l) $l.branch.protection.required_status_checks.checks = @(@{ context = 'ci-gate'; app_id = 15368 }) } }
+        @{ name = 'a required check is added'; change = { param($l) $l.branch.protection.required_status_checks.checks += @{ context = 'extra'; app_id = 15368 } } }
+        @{ name = 'an App id is wrong'; change = { param($l) $l.branch.protection.required_status_checks.checks[0].app_id = 1 } }
+        @{ name = 'an App id is missing'; change = { param($l) $l.branch.protection.required_status_checks.checks[0].Remove('app_id') } }
+        @{ name = 'enforcement_level non_admins'; change = { param($l) $l.branch.protection.required_status_checks.enforcement_level = 'non_admins' } }
+        @{ name = 'enforcement_level off'; change = { param($l) $l.branch.protection.required_status_checks.enforcement_level = 'off' } }
+        @{ name = 'the ruleset is off'; change = { param($l) $l.rulesets[0].enforcement = 'disabled' } }
+        @{ name = 'the code-scanning threshold changed'; change = { param($l) $l.ruleset.rules[1].parameters.code_scanning_tools[0].security_alerts_threshold = 'none' } }
+        @{ name = 'the code-scanning rule is gone'; change = { param($l) $l.ruleset.rules = @($l.ruleset.rules[0]) } }
+        @{ name = 'the ruleset is gone'; change = { param($l) $l.rulesets = @() } }
+        @{ name = 'a ruleset check has no integration_id'; change = { param($l) $l.ruleset.rules[0].parameters.required_status_checks[0].Remove('integration_id') } }
+    ) {
+        $live = New-Live
+        & $change $live
+        $r = Invoke-Drift $live
+        $r.Code | Should -Be 1 -Because $r.Output
+        $r.Output | Should -Not -Match 'IN SYNC'
+    }
+
+    It 'COULD NOT VERIFY (exit 2): <name>' -ForEach @(
+        @{ name = 'the branch cannot be read'; field = 'branches/main'; change = { param($l) $l.Remove('branch') } }
+        @{ name = 'no protection block'; field = "'protection' block"; change = { param($l) $l.branch.Remove('protection') } }
+        @{ name = 'no required_status_checks'; field = 'required_status_checks'; change = { param($l) $l.branch.protection.Remove('required_status_checks') } }
+        @{ name = 'no checks list, though contexts is there'; field = '\.checks'; change = { param($l) $l.branch.protection.required_status_checks.Remove('checks') } }
+        @{ name = 'an empty checks list'; field = 'is empty'; change = { param($l) $l.branch.protection.required_status_checks.checks = @() } }
+        @{ name = 'no enforcement_level'; field = 'enforcement_level'; change = { param($l) $l.branch.protection.required_status_checks.Remove('enforcement_level') } }
+        @{ name = 'an unknown enforcement_level'; field = 'enforcement_level'; change = { param($l) $l.branch.protection.required_status_checks.enforcement_level = 'Everyone' } }
+        @{ name = 'a ruleset with no rules'; field = "no 'rules'"; change = { param($l) $l.ruleset.Remove('rules') } }
+        @{ name = 'no enforcement in the ruleset list'; field = "no 'enforcement'"; change = { param($l) $l.rulesets[0].Remove('enforcement') } }
+        @{ name = 'no id in the ruleset list'; field = "no 'id'"; change = { param($l) $l.rulesets[0].Remove('id') } }
+        @{ name = 'no name in the ruleset list'; field = "no 'name'"; change = { param($l) $l.rulesets[0].Remove('name') } }
+        @{ name = 'no type on a rule'; field = "no 'type'"; change = { param($l) $l.ruleset.rules[1].Remove('type') } }
+        @{ name = 'no parameters on the required checks rule'; field = "no 'parameters'"; change = { param($l) $l.ruleset.rules[0].Remove('parameters') } }
+        @{ name = 'no required_status_checks in that rule'; field = "no 'required_status_checks'"; change = { param($l) $l.ruleset.rules[0].parameters.Remove('required_status_checks') } }
+        @{ name = 'no context on a ruleset check'; field = "no 'context'"; change = { param($l) $l.ruleset.rules[0].parameters.required_status_checks[0].Remove('context') } }
+        @{ name = 'no parameters on the code_scanning rule'; field = "no 'parameters'"; change = { param($l) $l.ruleset.rules[1].Remove('parameters') } }
+        @{ name = 'no code_scanning_tools'; field = "no 'code_scanning_tools'"; change = { param($l) $l.ruleset.rules[1].parameters.Remove('code_scanning_tools') } }
+        @{ name = 'no tool'; field = "no 'tool'"; change = { param($l) $l.ruleset.rules[1].parameters.code_scanning_tools[0].Remove('tool') } }
+        @{ name = 'no security_alerts_threshold'; field = "no 'security_alerts_threshold'"; change = { param($l) $l.ruleset.rules[1].parameters.code_scanning_tools[0].Remove('security_alerts_threshold') } }
+        @{ name = 'no alerts_threshold'; field = "no 'alerts_threshold'"; change = { param($l) $l.ruleset.rules[1].parameters.code_scanning_tools[0].Remove('alerts_threshold') } }
+    ) {
+        $live = New-Live
+        & $change $live
+        $r = Invoke-Drift $live
+        $r.Code | Should -Be 2 -Because $r.Output
+        $r.Output | Should -Match $field
+        $r.Output | Should -Not -Match 'IN SYNC'
+    }
+
+    It 'without -PublicRead a missing ruleset field is also could-not-verify' {
+        $live = New-Live
+        $live.rulesets[0].Remove('enforcement')
+        $r = Invoke-Drift $live -AdminRead
+        $r.Code | Should -Be 2 -Because $r.Output
+        $r.Output | Should -Not -Match 'IN SYNC'
+    }
+
+    It 'an error no check foresaw ends as could-not-verify, never in sync' {
+        $broken = Join-Path $TestDrive 'ssot-no-active.json'
+        $json = Get-Content -LiteralPath $ssot -Raw | ConvertFrom-Json
+        $json.merge_queue_ruleset.PSObject.Properties.Remove('active')
+        $json | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $broken
+        $r = Invoke-Drift (New-Live) -SsotFile $broken
+        $r.Code | Should -Be 2 -Because $r.Output
+        $r.Output | Should -Match 'unexpected error'
+        $r.Output | Should -Not -Match 'IN SYNC'
+    }
+
+    It 'without -PublicRead a wrong strict is still drift' {
+        $live = New-Live
+        $live.required_status_checks.strict = $true
+        $r = Invoke-Drift $live -AdminRead
+        $r.Code | Should -Be 1 -Because $r.Output
+        $r.Output | Should -Match "'strict' mismatch"
+    }
+
+    It 'the scheduled workflow reads publicly with the built-in token and names no RUNNER_PAT' {
+        $yml = Get-Content -LiteralPath (Join-Path $repoRoot '.github/workflows/required-contexts-drift.yml') -Raw
+        $yml | Should -Match 'GH_TOKEN: \$\{\{ github\.token \}\}'
+        $yml | Should -Match 'Test-RequiredContextsListDrift\.ps1 -PublicRead'
+        $yml | Should -Not -Match 'RUNNER_PAT'
+    }
+}

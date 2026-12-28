@@ -25,7 +25,7 @@ Each layer catches a different class of failure. Tests catch logic errors. Branc
 gh api repos/AI-Rosetta-Stone/ai-triad-research/branches/main/protection
 ```
 
-The authoritative mirror of the *required-context set* is `.github/ci/required-contexts.json`, and `operations/devops/Test-RequiredContextsListDrift.ps1` validates that mirror against the live API on a daily heartbeat. Trust the API and that mirror over any list written in prose.
+The authoritative mirror of the *required-context set* is `.github/ci/required-contexts.json`, and `operations/devops/Test-RequiredContextsListDrift.ps1` validates that mirror against the live API on a daily heartbeat. The scheduled run passes `-PublicRead`, so it needs no admin token (t/3666): it compares everything except `strict`, which GitHub shows only to admins. To compare `strict`, run the script without the switch under an admin login. Trust the API and that mirror over any list written in prose.
 
 How to read the settings — the field, its design-intent value, and what a deviation means:
 
