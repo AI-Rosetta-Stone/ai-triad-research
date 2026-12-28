@@ -24,6 +24,8 @@ const addLabel = (armed: AddOverrides): string => {
 
 interface Props {
   currentLabel: string;
+  /** The current item's parent: with one, the new item is filed beside the current item (t/3623). */
+  parentLabel?: string;
   /** The rewrite as proposed: its form decides what the text must keep. */
   proposed: IdeaText;
   text: IdeaText;
@@ -58,7 +60,7 @@ function useCopyCheck(text: IdeaText, prefix: string) {
   return { ...found, run };
 }
 
-export function NewItemForm({ currentLabel, proposed, text, onText, prefix, onAdd, onAdded, onBack, onDismiss, renderCopy }: Props) {
+export function NewItemForm({ currentLabel, parentLabel, proposed, text, onText, prefix, onAdd, onAdded, onBack, onDismiss, renderCopy }: Props) {
   const title = useRef<HTMLInputElement>(null);
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -93,7 +95,9 @@ export function NewItemForm({ currentLabel, proposed, text, onText, prefix, onAd
   return (
     <section className="rewrite" aria-label="New item">
       <h4>New item</h4>
-      <p className="rewrite-meta">“{currentLabel}” stays as it is. The new item is filed under it, as a narrower version.</p>
+      <p className="rewrite-meta">
+        “{currentLabel}” stays as it is. {parentLabel ? `The new item is filed beside it, under “${parentLabel}”.` : 'The new item is filed under it, as a narrower version.'}
+      </p>
       <label className="rewrite-field">Title for the new item<input ref={title} value={text.label} disabled={adding} onChange={e => onText({ ...text, label: e.target.value })} onBlur={copy.run} /></label>
       <label className="rewrite-field">Text<textarea rows={5} value={text.description} disabled={adding} onChange={e => onText({ ...text, description: e.target.value })} onBlur={copy.run} /></label>
       {copy.near && <p className="rp-change-mismatch rewrite-near" role="note">Very close to an existing item: {renderCopy(copy.near)}</p>}

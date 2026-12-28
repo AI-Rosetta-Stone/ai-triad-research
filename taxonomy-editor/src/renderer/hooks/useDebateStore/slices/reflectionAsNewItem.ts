@@ -2,7 +2,8 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 // t/3622 (t/3554): a pending rewrite taken as a new item instead. The current item keeps its title, text, category and
-// history; the proposed text is saved as a narrower item under it (Design, docs/ux/reflection-review.md).
+// history; the proposed text is saved as a narrower item under it, or beside it when it already has a parent, so there
+// is never a third level (t/3623). Design: docs/ux/reflection-review.md.
 
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { defaultGraphAttributes } from '@lib/debate/helpers';
@@ -34,21 +35,29 @@ function fail(error: string, pover: string, editIndex: number, extra: Partial<As
   return { ok: false, error, ...extra };
 }
 
+interface Place { parent: PovNode; relationship: PovNode['parent_relationship'] }
+
+/** Under the current item, unless it has a parent: then beside it, with its own relationship. */
+function placeFor(povKey: Pov, current: PovNode): Place {
+  const above = nodesOf(povKey).find(n => n.id === current.parent_id);
+  return above ? { parent: above, relationship: current.parent_relationship } : { parent: current, relationship: 'specializes' };
+}
+
 /** Writes the new item and lists it under its parent. Returns its id, or an empty string. */
-async function addChild(povKey: Pov, parent: PovNode, category: Category, text: { label: string; description: string }, edit: ReflectionEdit, deps: AsNewItemDeps): Promise<string> {
+async function addChild(povKey: Pov, current: PovNode, { parent, relationship }: Place, category: Category, text: { label: string; description: string }, edit: ReflectionEdit, deps: AsNewItemDeps): Promise<string> {
   const newId = await deps.createNode(povKey, category);
-  if (!newId || newId === parent.id) return '';
+  if (!newId || newId === parent.id || newId === current.id) return '';
   const debateId = deps.debateId();
   const povTags = deps.tags(povKey, newId);
   const taxStore = useTaxonomyStore.getState();
   taxStore.updatePovNode(povKey, newId, {
     ...text,
     parent_id: parent.id,
-    parent_relationship: 'specializes',
+    parent_relationship: relationship,
     graph_attributes: defaultGraphAttributes(povKey, category),
     debate_refs: debateId ? [debateId] : [],
     ...(povTags ? { pov_tags: povTags } : {}),
-  }, { source: 'debate_reflection', debateId, reason: edit.rationale || undefined });
+  }, { source: 'debate_reflection', debateId, reason: edit.rationale || undefined, fromNodeId: current.id });
   taxStore.updatePovNode(povKey, parent.id, { children: [...(parent.children ?? []), newId] });
   return newId;
 }
@@ -66,20 +75,21 @@ export async function applyEditAsNewItem(
   const edit = deps.edit();
   if (!edit) return fail('Edit not found', pover, editIndex);
   const povKey = pover as Pov;
-  const parent = nodesOf(povKey).find(n => n.id === edit.node_id);
-  if (!parent) return fail('The item this change is for is no longer there.', pover, editIndex);
+  const current = nodesOf(povKey).find(n => n.id === edit.node_id);
+  if (!current) return fail('The item this change is for is no longer there.', pover, editIndex);
   const label = text.label.trim();
   if (!label) return fail('Give the new item a title of its own.', pover, editIndex);
   const gates = deps.gates(edit);
   if (gates.refusal) return fail(gates.refusal, pover, editIndex, { refusedBy: gates.refusedBy });
 
-  const category = deps.categoryOf(text.description) ?? parent.category;
-  const newId = await addChild(povKey, parent, category, { label, description: text.description }, edit, deps);
+  const category = deps.categoryOf(text.description) ?? current.category;
+  const place = placeFor(povKey, current);
+  const newId = await addChild(povKey, current, place, category, { label, description: text.description }, edit, deps);
   if (!newId) return fail('Failed to create taxonomy node. Taxonomy data may not be loaded.', pover, editIndex);
   await useTaxonomyStore.getState().save();
   const { saveError, validationErrors } = useTaxonomyStore.getState();
   if (saveError) {
-    removeChild(povKey, parent, newId);
+    removeChild(povKey, place.parent, newId);
     return fail(formatSaveError(saveError, validationErrors), pover, editIndex);
   }
   await useTaxonomyStore.getState().loadAll(true, { quiet: true });

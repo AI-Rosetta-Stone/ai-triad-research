@@ -30,12 +30,21 @@ describe('applyReflectionEditAsNewItem', () => {
   it('adds a narrower item under the current one, in the category its first sentence names, and settles the edit', async () => {
     expect(await add()).toEqual({ ok: true, nodeId: 'acc-desires-009' });
     expect(tax.createPovNode).toHaveBeenCalledWith('accelerationist', 'Desires');
-    expect(tax.updatePovNode).toHaveBeenCalledWith('accelerationist', 'acc-desires-009', expect.objectContaining({ ...text, parent_id: current.id, parent_relationship: 'specializes' }), expect.objectContaining({ source: 'debate_reflection' }));
+    expect(tax.updatePovNode).toHaveBeenCalledWith('accelerationist', 'acc-desires-009', expect.objectContaining({ ...text, parent_id: current.id, parent_relationship: 'specializes' }), expect.objectContaining({ source: 'debate_reflection', fromNodeId: current.id }));
     // The current item only gains the child.
     expect(tax.updatePovNode.mock.calls.filter((c: unknown[]) => c[1] === current.id)).toEqual([['accelerationist', current.id, { children: ['acc-beliefs-002', 'acc-desires-009'] }]]);
     expect(status()).toBe('approved');
     expect(await add()).toMatchObject({ ok: false });
     expect(tax.createPovNode).toHaveBeenCalledTimes(1);
+  });
+
+  it('files it beside a current item that has a parent, so there is no third level (t/3623)', async () => {
+    const above = { id: 'acc-beliefs-100', category: 'Beliefs', label: 'Above', description: 'A.', children: [current.id] };
+    tax.accelerationist = { nodes: [above, { ...current, parent_id: above.id, parent_relationship: 'part_of' }] };
+    await add();
+    expect(tax.updatePovNode).toHaveBeenCalledWith('accelerationist', 'acc-desires-009', expect.objectContaining({ parent_id: above.id, parent_relationship: 'part_of' }), expect.objectContaining({ fromNodeId: current.id }));
+    expect(tax.updatePovNode).toHaveBeenCalledWith('accelerationist', above.id, { children: [current.id, 'acc-desires-009'] });
+    expect(tax.updatePovNode.mock.calls.filter((c: unknown[]) => c[1] === current.id)).toEqual([]);
   });
 
   it('takes the new item back out when the save fails, and leaves the edit pending', async () => {
