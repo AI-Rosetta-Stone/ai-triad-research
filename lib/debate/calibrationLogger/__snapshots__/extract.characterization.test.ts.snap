@@ -1,0 +1,1060 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`extractCalibrationData characterization (t/3654) > a debate with everything 1`] = `
+"schema_version: 1
+debate_id: "debate-1"
+timestamp: "2026-06-01T12:00:00.000Z"
+origin: "local"
+model: "model-a"
+rounds: 4
+prompt_version: (PROMPT_VERSION)
+config_revision: ""
+working_tree_state: "unknown"
+evaluator_model_id: "judge-1"
+speaker_models: {"safetyist":"m1"}
+speaker_model_failovers: [{"speaker":"safetyist"}]
+model_pool: ["m1","m2"]
+model_api_id: "api-1"
+failover_tracking: {"count":1}
+argumentative_saturation_at_transition: 0.7
+argumentation_exit_threshold: 0.65
+engaging_real_disagreement: true
+crux_addressed_ratio: 0.3333333333333333
+crux_status_counts: {"addressed":2,"partially_addressed":1,"unaddressed":1}
+avg_utilization_rate: 0.41666666666666663
+avg_primary_utilization: 0.16666666666666666
+relevance_threshold: 0.45
+qbaf_preference_concordance: 1
+attack_weights: [1,1.05,1.1]
+structural_error_rate: 0.4
+repetition_rate: 0.2
+draft_temperature: 0.7
+argumentative_saturation_signals_at_transition: {"a":2,"b":3}
+argumentative_saturation_weights: {"recycling_pressure":0.3,"crux_maturity":0.25,"concession_plateau":0.15,"engagement_fatigue":0.15,"pragmatic_convergence":0.05,"scheme_stagnation":0.1}
+claims_forgotten_rate: 0.3333333333333333
+recent_window: 8
+an_nodes_at_synthesis: 6
+gc_runs: 2
+gc_trigger: 175
+crux_resolution_divergence_rate: 0.5
+crux_match_stats: {"engine_total":5,"evaluator_total":6,"engine_embeddable":3,"evaluator_embeddable":2,"matched":2,"engine_unmatched":1,"evaluator_unmatched":0,"mean_match_similarity":1,"match_threshold":0.5}
+crux_undecided_rate: 0.6
+counterfactual_type_distribution: {"interventional":1,"backtracking":1,"normative":1,"none":1}
+polarity_resolved_threshold: 0.85
+relevance_score_variance: 0.042222222222222223
+max_nodes_cap: 50
+recycling_novelty_agreement: 0.75
+semantic_recycling_threshold: 0.85
+taxonomy_mapped_ratio: 0.6666666666666666
+cluster_min_similarity: 0.55
+near_miss_duplicate_count: 0
+duplicate_similarity_threshold: 0.85
+borderline_claim_survival_rate: 0.5
+fire_confidence_threshold: 0.7
+avg_branch_cohesion: null
+cohesion_clear_theme: 0.6
+claims_per_1k_words: 76.92307692307693
+kp_divisor: 500
+hit_api_ceiling: false
+termination_reason: "natural_conclusion"
+convergence_score_at_termination: 0.6
+total_api_calls: 42
+budget_hard_multiplier: 15
+situation_nodes_injected: 2
+situation_nodes_referenced: 2
+situation_crux_alignment: 1
+situation_reference_rate: 1
+situation_max_nodes: 8
+situation_component_scores: [{"node_id":"sit-001","composite":0.7900000000000001,"referenced":true,"relevance":0.9,"diversity":0.8,"freshness":0.7,"bdi_entropy":0.6,"conflict_openness":0.5},{"node_id":"sit-003","composite":0.21000000000000002,"referenced":false,"relevance":0.1,"diversity":0.2,"freshness":0.3,"bdi_entropy":0.4,"conflict_openness":0.5}]
+agent_utilities: {"accelerationist":{"position_strength":0.8,"attack_effectiveness":0,"crux_engagement":0.2,"composite":0.41000000000000003,"concession_asymmetry":-0.30000000000000004},"safetyist":{"position_strength":0.6,"attack_effectiveness":0.3333333333333333,"crux_engagement":0.4,"composite":0.44333333333333336,"concession_asymmetry":0.30000000000000004},"skeptic":{"position_strength":0.4,"attack_effectiveness":0.3333333333333333,"crux_engagement":0,"composite":0.16333333333333333,"concession_asymmetry":0.09999999999999998}}
+low_value_claims_rejected: 4
+topic_coherence_per_speaker: {"accelerationist":0.7058865787567897,"safetyist":0.9965457582448797}
+concession_asymmetry_per_speaker: {"accelerationist":-0.30000000000000004,"safetyist":0.30000000000000004,"skeptic":0.09999999999999998}
+concession_cascades: 1
+topic_wisdom_total: 11
+topic_reframed: true
+topic_weakest: ["crux_density","bdi_heterogeneity","situation_activation","conditionality","stakeholder","scope"]
+lineage_frame: "precaution"
+lineage_effectiveness: {"boosted_node_count":2,"promoted_node_count":3,"promoted_referenced_count":1,"promoted_reference_rate":0.333,"baseline_reference_rate":0.667}
+sycophancy_guard_fired: true
+max_sycophancy_score: 0.9
+claims_abandoned_rate: 0.25
+qbaf_oscillation_detected: true
+qbaf_iterations: 17
+qbaf_damping_level: 3
+qbaf_oscillation_rate: 0.25
+claim_outcome_summary: {"total":4,"thrived":2,"survived":2,"died":0,"thrived_rate":0.5,"died_rate":0}
+confidence_deferrals: 3
+confidence_escalations: 1
+confidence_bottleneck: "extraction"
+process_reward_series: [{"round":1,"speaker":"safetyist","score":0.5,"components":{"a":1}},{"round":2,"speaker":"skeptic","score":0.2,"components":{"a":2}},{"round":3,"speaker":"skeptic","score":0.9,"components":{"a":3}}]
+process_reward_mean: 0.5333333333333333
+process_reward_stddev: 0.28674417556808757
+process_reward_min: 0.2
+topic_scope_extracted: true
+topic_scope_confidence: 0.8
+topic_scope_disciplines: 2
+topic_scope_off_topics: 1
+topic_scope_drift_sigs: 3
+topic_alignment_rate: 0.667
+scope_extraction_populated: 0.667
+draft_repair_rate: 0.333
+taxonomy_demotion_rate: 0.375
+demoted_node_reference_rate: 0.333
+moderator_drift_intervention_rate: 0.333
+max_prompt_chars: 400
+mean_prompt_chars: 184
+avg_grounding_confidence: 0.75
+min_grounding_confidence: 0.6
+max_component_chars: {"taxonomy_chars":20,"transcript_chars":90,"hints_chars":31,"edge_chars":1,"commitment_chars":10,"an_summary_chars":5}
+extraction_coverage_rate: 0.45
+extraction_coverage_samples: 3
+mean_extraction_confidence: 0.694
+low_confidence_claims_rate: 0.25
+entailment_pass_rate: 0.667
+entailment_repair_rate: 0.333
+entailment_sampling_coverage: 0.5
+clarity_mean_sentence_length: 7.9
+clarity_lexical_diversity: 0.95
+clarity_jargon_density: 0.142
+affect_intensity_mean: 0.45
+affect_intensity_variance: 0.123
+affect_appropriateness: 0.259
+affect_profile_by_phase: {"confrontation":{"profile_mean":{"urgency":0.3333,"fear":0.3333,"hope":0,"outrage":0.3333,"empathy":0},"n_turns":1},"argumentation":{"profile_mean":{"urgency":0,"fear":0,"hope":1,"outrage":0,"empathy":0},"n_turns":1}}
+source_authority_mean: 0.65
+source_recency_mean: 0.758
+evidence_breadth_per_claim: 2
+camp_insularity_rate: 0.667
+camp_insularity_max: 1
+insularity_interventions: null
+peer_referencing_rate: 0.5
+peer_referencing_per_speaker: {"accelerationist":0,"safetyist":1,"skeptic":0.5}
+local_sufficiency_mean: 0.117
+unsupported_claim_rate: 0.667
+local_sufficiency_by_speaker: {"accelerationist":0.175,"safetyist":0}
+cross_camp_restatement_rate: 16.67
+unattributed_restatement_rate: 16.67
+operational_closure_rate: 0.333
+operational_closure_per_speaker: {"accelerationist":{"closure_rate":1,"closure_edges":1,"coupling_edges":0,"standalone_rate":0.5},"safetyist":{"closure_rate":0,"closure_edges":0,"coupling_edges":1,"standalone_rate":0},"skeptic":{"closure_rate":0,"closure_edges":0,"coupling_edges":1,"standalone_rate":0}}
+frames_declared_per_speaker: {"accelerationist":2,"skeptic":1}
+frame_persistence_per_speaker: {"accelerationist":null,"skeptic":0.5}
+frame_engagement_per_speaker: {"accelerationist":null,"skeptic":0.5}
+frame_crux_alignment: 1
+frame_reframe_targeted_count: 1
+frame_survival: 0.5
+drift_telemetry_series: [{"round":1,"value":0.1}]
+aif_b5_metrics: null"
+`;
+
+exports[`extractCalibrationData characterization (t/3654) > alignment: nobody measured 1`] = `
+"topic_alignment_rate: null
+draft_repair_rate: null"
+`;
+
+exports[`extractCalibrationData characterization (t/3654) > an empty debate 1`] = `
+"schema_version: 1
+debate_id: "debate-0"
+timestamp: "2026-06-01T12:00:00.000Z"
+origin: "local"
+model: "unknown"
+rounds: 0
+prompt_version: (PROMPT_VERSION)
+config_revision: ""
+working_tree_state: "unknown"
+argumentative_saturation_at_transition: null
+argumentation_exit_threshold: 0.65
+engaging_real_disagreement: null
+crux_addressed_ratio: null
+avg_utilization_rate: null
+avg_primary_utilization: null
+relevance_threshold: 0.45
+qbaf_preference_concordance: null
+attack_weights: [1,1.05,1.1]
+structural_error_rate: 0
+repetition_rate: 0
+draft_temperature: 0.7
+argumentative_saturation_signals_at_transition: null
+argumentative_saturation_weights: {"recycling_pressure":0.3,"crux_maturity":0.25,"concession_plateau":0.15,"engagement_fatigue":0.15,"pragmatic_convergence":0.05,"scheme_stagnation":0.1}
+claims_forgotten_rate: null
+recent_window: 8
+an_nodes_at_synthesis: 0
+gc_runs: 0
+gc_trigger: 175
+crux_resolution_divergence_rate: null
+crux_match_stats: null
+crux_undecided_rate: null
+counterfactual_type_distribution: null
+polarity_resolved_threshold: 0.85
+relevance_score_variance: null
+max_nodes_cap: 50
+recycling_novelty_agreement: null
+semantic_recycling_threshold: 0.85
+taxonomy_mapped_ratio: null
+cluster_min_similarity: 0.55
+near_miss_duplicate_count: null
+duplicate_similarity_threshold: 0.85
+borderline_claim_survival_rate: null
+fire_confidence_threshold: 0.7
+avg_branch_cohesion: null
+cohesion_clear_theme: 0.6
+claims_per_1k_words: null
+kp_divisor: 500
+hit_api_ceiling: false
+termination_reason: "first_round_exit"
+convergence_score_at_termination: null
+total_api_calls: 0
+budget_hard_multiplier: 15
+situation_nodes_injected: 0
+situation_nodes_referenced: 0
+situation_crux_alignment: null
+situation_reference_rate: null
+situation_max_nodes: 8
+situation_component_scores: null
+agent_utilities: null
+low_value_claims_rejected: 0
+topic_coherence_per_speaker: null
+concession_asymmetry_per_speaker: null
+concession_cascades: 0
+topic_wisdom_total: null
+topic_reframed: false
+topic_weakest: []
+lineage_frame: null
+lineage_effectiveness: null
+sycophancy_guard_fired: false
+max_sycophancy_score: 0
+claims_abandoned_rate: 0
+qbaf_oscillation_detected: false
+qbaf_iterations: 0
+qbaf_damping_level: 0
+qbaf_oscillation_rate: 0
+claim_outcome_summary: null
+confidence_deferrals: 0
+confidence_escalations: 0
+confidence_bottleneck: "none"
+process_reward_series: null
+process_reward_mean: null
+process_reward_stddev: null
+process_reward_min: null
+topic_scope_extracted: false
+topic_scope_confidence: null
+topic_scope_disciplines: null
+topic_scope_off_topics: null
+topic_scope_drift_sigs: null
+topic_alignment_rate: null
+scope_extraction_populated: null
+draft_repair_rate: null
+taxonomy_demotion_rate: null
+demoted_node_reference_rate: null
+moderator_drift_intervention_rate: null
+max_prompt_chars: null
+mean_prompt_chars: null
+avg_grounding_confidence: null
+min_grounding_confidence: null
+max_component_chars: null
+extraction_coverage_rate: null
+extraction_coverage_samples: 0
+mean_extraction_confidence: null
+low_confidence_claims_rate: null
+entailment_pass_rate: null
+entailment_repair_rate: null
+entailment_sampling_coverage: null
+clarity_mean_sentence_length: null
+clarity_lexical_diversity: null
+clarity_jargon_density: null
+affect_intensity_mean: null
+affect_intensity_variance: null
+affect_appropriateness: null
+affect_profile_by_phase: "(undefined)"
+source_authority_mean: null
+source_recency_mean: null
+evidence_breadth_per_claim: null
+camp_insularity_rate: null
+camp_insularity_max: null
+insularity_interventions: null
+peer_referencing_rate: null
+peer_referencing_per_speaker: null
+local_sufficiency_mean: null
+unsupported_claim_rate: null
+local_sufficiency_by_speaker: null
+cross_camp_restatement_rate: null
+unattributed_restatement_rate: null
+operational_closure_rate: null
+operational_closure_per_speaker: null
+frames_declared_per_speaker: "(undefined)"
+frame_persistence_per_speaker: "(undefined)"
+frame_engagement_per_speaker: "(undefined)"
+frame_crux_alignment: null
+frame_reframe_targeted_count: "(undefined)"
+frame_survival: null
+drift_telemetry_series: null
+aif_b5_metrics: null"
+`;
+
+exports[`extractCalibrationData characterization (t/3654) > another topic, camps of the session's own 1`] = `
+"agent_utilities: {"accelerationist":{"position_strength":0.8,"attack_effectiveness":0,"crux_engagement":0.2,"composite":0.33,"concession_asymmetry":-0.30000000000000004},"safetyist":{"position_strength":0.6,"attack_effectiveness":0.3333333333333333,"crux_engagement":0.4,"composite":0.44333333333333336,"concession_asymmetry":0.30000000000000004},"skeptic":{"position_strength":0.4,"attack_effectiveness":0.3333333333333333,"crux_engagement":0,"composite":0.24533333333333335,"concession_asymmetry":0.09999999999999998}}
+camp_insularity_rate: null
+camp_insularity_max: null"
+`;
+
+exports[`extractCalibrationData characterization (t/3654) > another topic, none held 1`] = `
+"agent_utilities: {"accelerationist":{"position_strength":0.8,"attack_effectiveness":0,"crux_engagement":0.2,"composite":0.33,"concession_asymmetry":-0.30000000000000004},"safetyist":{"position_strength":0.6,"attack_effectiveness":0.3333333333333333,"crux_engagement":0.4,"composite":0.44333333333333336,"concession_asymmetry":0.30000000000000004},"skeptic":{"position_strength":0.4,"attack_effectiveness":0.3333333333333333,"crux_engagement":0,"composite":0.24533333333333335,"concession_asymmetry":0.09999999999999998}}
+camp_insularity_rate: null
+camp_insularity_max: null
+{"type":"system.error","component":"calibration","level":"warn","message":"calibration: session debate-1 was run under topic \\"housing\\" but the caller holds no topic; its camp insularity is not measured","data":{"sessionId":"debate-1","sessionTopicId":"housing","callerTopicId":"(undefined)"}}"
+`;
+
+exports[`extractCalibrationData characterization (t/3654) > api ceiling hit 1`] = `
+"hit_api_ceiling: true
+termination_reason: "api_ceiling"
+sycophancy_guard_fired: false"
+`;
+
+exports[`extractCalibrationData characterization (t/3654) > concessions: a signal without the field 1`] = `"(nothing changes)"`;
+
+exports[`extractCalibrationData characterization (t/3654) > concessions: no signals 1`] = `"concession_cascades: 0"`;
+
+exports[`extractCalibrationData characterization (t/3654) > concessions: one speaker twice 1`] = `"concession_cascades: 0"`;
+
+exports[`extractCalibrationData characterization (t/3654) > concessions: two apart, then three apart 1`] = `"concession_cascades: 2"`;
+
+exports[`extractCalibrationData characterization (t/3654) > conflicts given 1`] = `"aif_b5_metrics: {"metric_def_version":"aif-b5-v1","crux_count":0,"crux_set":[],"convergence_score":0.714}"`;
+
+exports[`extractCalibrationData characterization (t/3654) > conflicts given, no nodes 1`] = `
+"qbaf_preference_concordance: null
+claims_forgotten_rate: null
+an_nodes_at_synthesis: 0
+crux_resolution_divergence_rate: null
+crux_match_stats: null
+taxonomy_mapped_ratio: null
+near_miss_duplicate_count: null
+borderline_claim_survival_rate: null
+claims_per_1k_words: null
+agent_utilities: null
+topic_coherence_per_speaker: null
+concession_asymmetry_per_speaker: null
+claim_outcome_summary: null
+mean_extraction_confidence: null
+low_confidence_claims_rate: null
+entailment_sampling_coverage: null
+clarity_jargon_density: null
+source_authority_mean: null
+source_recency_mean: null
+evidence_breadth_per_claim: null
+peer_referencing_rate: null
+peer_referencing_per_speaker: null
+local_sufficiency_mean: null
+unsupported_claim_rate: null
+local_sufficiency_by_speaker: null
+operational_closure_rate: null
+operational_closure_per_speaker: null
+frame_reframe_targeted_count: 0"
+`;
+
+exports[`extractCalibrationData characterization (t/3654) > cruxes: empty tracker 1`] = `
+"crux_resolution_divergence_rate: null
+crux_match_stats: null
+crux_undecided_rate: null
+counterfactual_type_distribution: null
+agent_utilities: {"accelerationist":{"position_strength":0.8,"attack_effectiveness":0,"crux_engagement":0,"composite":0.36000000000000004,"concession_asymmetry":-0.30000000000000004},"safetyist":{"position_strength":0.6,"attack_effectiveness":0.3333333333333333,"crux_engagement":0,"composite":0.2633333333333333,"concession_asymmetry":0.30000000000000004},"skeptic":{"position_strength":0.4,"attack_effectiveness":0.3333333333333333,"crux_engagement":0,"composite":0.16333333333333333,"concession_asymmetry":0.09999999999999998}}
+topic_coherence_per_speaker: null"
+`;
+
+exports[`extractCalibrationData characterization (t/3654) > cruxes: none tracked 1`] = `
+"crux_resolution_divergence_rate: null
+crux_match_stats: null
+crux_undecided_rate: null
+counterfactual_type_distribution: null
+agent_utilities: {"accelerationist":{"position_strength":0.8,"attack_effectiveness":0,"crux_engagement":0,"composite":0.36000000000000004,"concession_asymmetry":-0.30000000000000004},"safetyist":{"position_strength":0.6,"attack_effectiveness":0.3333333333333333,"crux_engagement":0,"composite":0.2633333333333333,"concession_asymmetry":0.30000000000000004},"skeptic":{"position_strength":0.4,"attack_effectiveness":0.3333333333333333,"crux_engagement":0,"composite":0.16333333333333333,"concession_asymmetry":0.09999999999999998}}
+topic_coherence_per_speaker: null"
+`;
+
+exports[`extractCalibrationData characterization (t/3654) > cruxes: tracker is not a list 1`] = `
+"qbaf_preference_concordance: null
+claims_forgotten_rate: null
+an_nodes_at_synthesis: 0
+crux_resolution_divergence_rate: null
+crux_match_stats: null
+crux_undecided_rate: null
+counterfactual_type_distribution: null
+taxonomy_mapped_ratio: null
+near_miss_duplicate_count: null
+borderline_claim_survival_rate: null
+claims_per_1k_words: null
+agent_utilities: null
+topic_coherence_per_speaker: null
+concession_asymmetry_per_speaker: null
+claim_outcome_summary: null
+mean_extraction_confidence: null
+low_confidence_claims_rate: null
+entailment_sampling_coverage: null
+clarity_jargon_density: null
+source_authority_mean: null
+source_recency_mean: null
+evidence_breadth_per_claim: null
+peer_referencing_rate: null
+peer_referencing_per_speaker: null
+local_sufficiency_mean: null
+unsupported_claim_rate: null
+local_sufficiency_by_speaker: null
+operational_closure_rate: null
+operational_closure_per_speaker: null
+frame_reframe_targeted_count: 0"
+`;
+
+exports[`extractCalibrationData characterization (t/3654) > density: document of no words 1`] = `"(nothing changes)"`;
+
+exports[`extractCalibrationData characterization (t/3654) > density: from a document 1`] = `"claims_per_1k_words: 4"`;
+
+exports[`extractCalibrationData characterization (t/3654) > density: nobody spoke 1`] = `
+"rounds: 0
+avg_utilization_rate: null
+avg_primary_utilization: null
+qbaf_preference_concordance: null
+structural_error_rate: 0
+repetition_rate: 0
+relevance_score_variance: null
+recycling_novelty_agreement: null
+taxonomy_mapped_ratio: 0
+claims_per_1k_words: null
+situation_nodes_injected: 0
+situation_nodes_referenced: 0
+situation_crux_alignment: null
+situation_reference_rate: null
+situation_component_scores: [{"node_id":"sit-001","composite":0.7900000000000001,"referenced":false,"relevance":0.9,"diversity":0.8,"freshness":0.7,"bdi_entropy":0.6,"conflict_openness":0.5},{"node_id":"sit-003","composite":0.21000000000000002,"referenced":false,"relevance":0.1,"diversity":0.2,"freshness":0.3,"bdi_entropy":0.4,"conflict_openness":0.5}]
+lineage_effectiveness: null
+topic_alignment_rate: null
+draft_repair_rate: null
+taxonomy_demotion_rate: 0
+demoted_node_reference_rate: null
+moderator_drift_intervention_rate: 0
+clarity_mean_sentence_length: null
+clarity_lexical_diversity: null
+clarity_jargon_density: null
+affect_intensity_mean: null
+affect_intensity_variance: null
+affect_appropriateness: null
+affect_profile_by_phase: "(undefined)"
+camp_insularity_rate: null
+camp_insularity_max: null
+peer_referencing_rate: null
+peer_referencing_per_speaker: null
+local_sufficiency_mean: 0.088
+unsupported_claim_rate: 0.75
+local_sufficiency_by_speaker: {"accelerationist":0.175,"safetyist":0,"skeptic":0}
+cross_camp_restatement_rate: null
+unattributed_restatement_rate: null
+frame_persistence_per_speaker: {"accelerationist":null,"skeptic":null}
+frame_engagement_per_speaker: {"accelerationist":null,"skeptic":null}
+frame_reframe_targeted_count: 0
+frame_survival: null"
+`;
+
+exports[`extractCalibrationData characterization (t/3654) > diagnostics: entries without content 1`] = `
+"topic_alignment_rate: null
+draft_repair_rate: null
+max_prompt_chars: null
+mean_prompt_chars: null
+avg_grounding_confidence: null
+min_grounding_confidence: null
+max_component_chars: null
+extraction_coverage_rate: null
+extraction_coverage_samples: 0
+entailment_pass_rate: null
+entailment_repair_rate: null
+entailment_sampling_coverage: 0"
+`;
+
+exports[`extractCalibrationData characterization (t/3654) > diagnostics: none 1`] = `
+"total_api_calls: 0
+topic_alignment_rate: null
+draft_repair_rate: null
+max_prompt_chars: null
+mean_prompt_chars: null
+avg_grounding_confidence: null
+min_grounding_confidence: null
+max_component_chars: null
+extraction_coverage_rate: null
+extraction_coverage_samples: 0
+entailment_pass_rate: null
+entailment_repair_rate: null
+entailment_sampling_coverage: 0"
+`;
+
+exports[`extractCalibrationData characterization (t/3654) > diagnostics: nothing repaired or entailed 1`] = `
+"entailment_pass_rate: 0
+entailment_repair_rate: 0
+entailment_sampling_coverage: 0.333"
+`;
+
+exports[`extractCalibrationData characterization (t/3654) > diagnostics: one component set 1`] = `
+"mean_prompt_chars: 250
+avg_grounding_confidence: 0.6
+max_component_chars: {"taxonomy_chars":10,"transcript_chars":90,"hints_chars":30,"edge_chars":1,"commitment_chars":9,"an_summary_chars":5}"
+`;
+
+exports[`extractCalibrationData characterization (t/3654) > drift: no claims 1`] = `
+"max_sycophancy_score: 0.4
+claims_abandoned_rate: 0
+drift_telemetry_series: null"
+`;
+
+exports[`extractCalibrationData characterization (t/3654) > drift: none 1`] = `
+"max_sycophancy_score: 0
+claims_abandoned_rate: 0
+drift_telemetry_series: null"
+`;
+
+exports[`extractCalibrationData characterization (t/3654) > evaluation: marked invalid 1`] = `
+"engaging_real_disagreement: null
+crux_addressed_ratio: null
+crux_resolution_divergence_rate: null
+crux_match_stats: null
+situation_crux_alignment: null
+frame_crux_alignment: null
+crux_status_counts: (no field)"
+`;
+
+exports[`extractCalibrationData characterization (t/3654) > evaluation: no cruxes 1`] = `
+"crux_addressed_ratio: null
+crux_resolution_divergence_rate: null
+crux_match_stats: null
+situation_crux_alignment: null
+frame_crux_alignment: null
+crux_status_counts: (no field)"
+`;
+
+exports[`extractCalibrationData characterization (t/3654) > evaluation: no final one 1`] = `
+"engaging_real_disagreement: null
+crux_addressed_ratio: null
+crux_resolution_divergence_rate: null
+crux_match_stats: null
+situation_crux_alignment: null
+frame_crux_alignment: null
+crux_status_counts: (no field)"
+`;
+
+exports[`extractCalibrationData characterization (t/3654) > evaluation: not engaging 1`] = `"engaging_real_disagreement: false"`;
+
+exports[`extractCalibrationData characterization (t/3654) > every setting 1`] = `
+"argumentation_exit_threshold: 0.11
+relevance_threshold: 0.12
+attack_weights: [1,2,3]
+draft_temperature: 0.13
+argumentative_saturation_weights: {"a":1}
+recent_window: 14
+gc_trigger: 15
+polarity_resolved_threshold: 0.16
+max_nodes_cap: 17
+semantic_recycling_threshold: 0.18
+cluster_min_similarity: 0.19
+duplicate_similarity_threshold: 0.2
+fire_confidence_threshold: 0.21
+cohesion_clear_theme: 0.22
+kp_divisor: 23
+budget_hard_multiplier: 24
+situation_max_nodes: 25"
+`;
+
+exports[`extractCalibrationData characterization (t/3654) > exploration summary 1`] = `
+"situation_max_nodes: 5
+exploration_source_id: "src-1"
+exploration_source_model: "src-model"
+seeded_crux_count: 2
+seeded_effective_situation_count: 1
+seeded_ineffective_situation_count: 3
+seeded_an_node_count: 4"
+`;
+
+exports[`extractCalibrationData characterization (t/3654) > exploration summary without advice 1`] = `
+"situation_max_nodes: 3
+exploration_source_id: "src-1"
+exploration_source_model: "src-model"
+seeded_crux_count: 2
+seeded_effective_situation_count: 1
+seeded_ineffective_situation_count: 3
+seeded_an_node_count: 4"
+`;
+
+exports[`extractCalibrationData characterization (t/3654) > first round exit 1`] = `
+"rounds: 1
+argumentative_saturation_at_transition: null
+structural_error_rate: 1
+repetition_rate: 0.5
+argumentative_saturation_signals_at_transition: null
+gc_runs: 0
+recycling_novelty_agreement: 1
+taxonomy_mapped_ratio: 0.5
+claims_per_1k_words: 136.36363636363635
+termination_reason: "first_round_exit"
+convergence_score_at_termination: null
+sycophancy_guard_fired: false
+confidence_deferrals: 0
+confidence_escalations: 0
+confidence_bottleneck: "none"
+topic_alignment_rate: 1
+draft_repair_rate: 0.5
+taxonomy_demotion_rate: 0.429
+moderator_drift_intervention_rate: 0.5
+clarity_mean_sentence_length: 8.25
+clarity_lexical_diversity: 0.922
+clarity_jargon_density: 0.168
+affect_intensity_mean: 0.8
+affect_intensity_variance: 0
+affect_appropriateness: 0.49
+affect_profile_by_phase: {"confrontation":{"profile_mean":{"urgency":0.3333,"fear":0.3333,"hope":0,"outrage":0.3333,"empathy":0},"n_turns":1}}
+camp_insularity_rate: 0.75
+peer_referencing_per_speaker: {"accelerationist":0,"safetyist":1}
+local_sufficiency_by_speaker: {"accelerationist":0.175,"skeptic":0}
+cross_camp_restatement_rate: 0
+unattributed_restatement_rate: 0
+frame_persistence_per_speaker: {"accelerationist":null,"skeptic":null}
+frame_engagement_per_speaker: {"accelerationist":null,"skeptic":1}
+frame_survival: null"
+`;
+
+exports[`extractCalibrationData characterization (t/3654) > fixed rounds: cut short 1`] = `
+"argumentative_saturation_at_transition: null
+argumentative_saturation_signals_at_transition: null
+gc_runs: 0
+termination_reason: "unknown"
+convergence_score_at_termination: null
+confidence_deferrals: 0
+confidence_escalations: 0
+confidence_bottleneck: "none""
+`;
+
+exports[`extractCalibrationData characterization (t/3654) > fixed rounds: finished 1`] = `
+"argumentative_saturation_at_transition: null
+argumentative_saturation_signals_at_transition: null
+gc_runs: 0
+termination_reason: "fixed_rounds_completed"
+convergence_score_at_termination: null
+confidence_deferrals: 0
+confidence_escalations: 0
+confidence_bottleneck: "none""
+`;
+
+exports[`extractCalibrationData characterization (t/3654) > fixed rounds: no record and no conclusion 1`] = `
+"argumentative_saturation_at_transition: null
+qbaf_preference_concordance: null
+argumentative_saturation_signals_at_transition: null
+gc_runs: 0
+termination_reason: "unknown"
+convergence_score_at_termination: null
+confidence_deferrals: 0
+confidence_escalations: 0
+confidence_bottleneck: "none""
+`;
+
+exports[`extractCalibrationData characterization (t/3654) > fixed rounds: none configured 1`] = `
+"argumentative_saturation_at_transition: null
+argumentative_saturation_signals_at_transition: null
+gc_runs: 0
+termination_reason: "unknown"
+convergence_score_at_termination: null
+confidence_deferrals: 0
+confidence_escalations: 0
+confidence_bottleneck: "none""
+`;
+
+exports[`extractCalibrationData characterization (t/3654) > frames: none declared 1`] = `
+"frames_declared_per_speaker: "(undefined)"
+frame_persistence_per_speaker: "(undefined)"
+frame_engagement_per_speaker: "(undefined)"
+frame_crux_alignment: null
+frame_reframe_targeted_count: "(undefined)"
+frame_survival: null"
+`;
+
+exports[`extractCalibrationData characterization (t/3654) > insularity: an empty list of interventions 1`] = `"(nothing changes)"`;
+
+exports[`extractCalibrationData characterization (t/3654) > insularity: interventions 1`] = `"insularity_interventions: [{"speaker":"accelerationist","round":2,"injected_node_id":"saf-beliefs-004","target_camp":"safetyist","engaged":true},{"speaker":"accelerationist","round":3,"injected_node_id":"saf-beliefs-004","target_camp":"safetyist","engaged":false},{"speaker":"accelerationist","round":0,"injected_node_id":"saf-beliefs-002","target_camp":"safetyist","engaged":false},{"speaker":"skeptic","round":-1,"injected_node_id":"none","target_camp":"safetyist","engaged":false}]"`;
+
+exports[`extractCalibrationData characterization (t/3654) > ledger: none 1`] = `"claims_forgotten_rate: 0"`;
+
+exports[`extractCalibrationData characterization (t/3654) > lineage: boosted, none promoted, none injected 1`] = `
+"avg_utilization_rate: null
+avg_primary_utilization: null
+relevance_score_variance: null
+lineage_effectiveness: {"boosted_node_count":2,"promoted_node_count":0,"promoted_referenced_count":0,"promoted_reference_rate":0,"baseline_reference_rate":0}
+taxonomy_demotion_rate: 3"
+`;
+
+exports[`extractCalibrationData characterization (t/3654) > lineage: nothing boosted 1`] = `"lineage_effectiveness: null"`;
+
+exports[`extractCalibrationData characterization (t/3654) > lineage: promoted only 1`] = `"lineage_effectiveness: null"`;
+
+exports[`extractCalibrationData characterization (t/3654) > model: from config 1`] = `"model: "model-b""`;
+
+exports[`extractCalibrationData characterization (t/3654) > model: from the session 1`] = `"model: "model-c""`;
+
+exports[`extractCalibrationData characterization (t/3654) > model: unknown 1`] = `"model: "unknown""`;
+
+exports[`extractCalibrationData characterization (t/3654) > moderator: no traces 1`] = `"moderator_drift_intervention_rate: null"`;
+
+exports[`extractCalibrationData characterization (t/3654) > network: document titles from the caller 1`] = `
+"source_authority_mean: 0.4
+source_recency_mean: 0.024
+evidence_breadth_per_claim: 1"
+`;
+
+exports[`extractCalibrationData characterization (t/3654) > network: evidence on a second claim 1`] = `"evidence_breadth_per_claim: 1.5"`;
+
+exports[`extractCalibrationData characterization (t/3654) > network: no confidence on any node 1`] = `
+"borderline_claim_survival_rate: null
+mean_extraction_confidence: null
+low_confidence_claims_rate: null"
+`;
+
+exports[`extractCalibrationData characterization (t/3654) > network: no nodes 1`] = `
+"qbaf_preference_concordance: null
+claims_forgotten_rate: null
+an_nodes_at_synthesis: 0
+crux_resolution_divergence_rate: null
+crux_match_stats: null
+taxonomy_mapped_ratio: null
+near_miss_duplicate_count: null
+borderline_claim_survival_rate: null
+claims_per_1k_words: null
+agent_utilities: null
+topic_coherence_per_speaker: null
+concession_asymmetry_per_speaker: null
+claim_outcome_summary: null
+mean_extraction_confidence: null
+low_confidence_claims_rate: null
+entailment_sampling_coverage: null
+clarity_jargon_density: null
+source_authority_mean: null
+source_recency_mean: null
+evidence_breadth_per_claim: null
+peer_referencing_rate: null
+peer_referencing_per_speaker: null
+local_sufficiency_mean: null
+unsupported_claim_rate: null
+local_sufficiency_by_speaker: null
+operational_closure_rate: null
+operational_closure_per_speaker: null
+frame_reframe_targeted_count: 0"
+`;
+
+exports[`extractCalibrationData characterization (t/3654) > network: none 1`] = `
+"qbaf_preference_concordance: null
+claims_forgotten_rate: null
+an_nodes_at_synthesis: 0
+crux_resolution_divergence_rate: null
+crux_match_stats: null
+taxonomy_mapped_ratio: null
+near_miss_duplicate_count: null
+borderline_claim_survival_rate: null
+claims_per_1k_words: null
+agent_utilities: null
+topic_coherence_per_speaker: null
+concession_asymmetry_per_speaker: null
+claim_outcome_summary: null
+mean_extraction_confidence: null
+low_confidence_claims_rate: null
+entailment_sampling_coverage: null
+clarity_jargon_density: null
+source_authority_mean: null
+source_recency_mean: null
+evidence_breadth_per_claim: null
+peer_referencing_rate: null
+peer_referencing_per_speaker: null
+local_sufficiency_mean: null
+unsupported_claim_rate: null
+local_sufficiency_by_speaker: null
+operational_closure_rate: null
+operational_closure_per_speaker: null
+frame_reframe_targeted_count: 0"
+`;
+
+exports[`extractCalibrationData characterization (t/3654) > network: only a document and the system 1`] = `
+"qbaf_preference_concordance: null
+claims_forgotten_rate: 1
+an_nodes_at_synthesis: 2
+crux_resolution_divergence_rate: null
+crux_match_stats: null
+taxonomy_mapped_ratio: 0.5
+borderline_claim_survival_rate: null
+claims_per_1k_words: 25.64102564102564
+agent_utilities: null
+topic_coherence_per_speaker: null
+concession_asymmetry_per_speaker: null
+claim_outcome_summary: {"total":0,"thrived":0,"survived":0,"died":0,"thrived_rate":0,"died_rate":0}
+mean_extraction_confidence: 0.777
+low_confidence_claims_rate: 0
+entailment_sampling_coverage: 1.5
+clarity_jargon_density: 0
+source_authority_mean: null
+source_recency_mean: null
+evidence_breadth_per_claim: null
+peer_referencing_rate: 0
+peer_referencing_per_speaker: {"accelerationist":0,"safetyist":0,"skeptic":0}
+local_sufficiency_mean: null
+unsupported_claim_rate: null
+local_sufficiency_by_speaker: null
+operational_closure_rate: null
+operational_closure_per_speaker: null
+frame_reframe_targeted_count: 0"
+`;
+
+exports[`extractCalibrationData characterization (t/3654) > optional records: none 1`] = `
+"structural_error_rate: 0
+repetition_rate: 0
+source_authority_mean: null
+source_recency_mean: null
+evaluator_model_id: (no field)
+speaker_models: (no field)
+speaker_model_failovers: (no field)
+model_pool: (no field)
+model_api_id: (no field)
+failover_tracking: (no field)"
+`;
+
+exports[`extractCalibrationData characterization (t/3654) > prompts: odd sizes round the mean 1`] = `
+"topic_alignment_rate: null
+draft_repair_rate: null
+max_prompt_chars: 3
+mean_prompt_chars: 3
+avg_grounding_confidence: null
+min_grounding_confidence: null
+max_component_chars: null
+extraction_coverage_rate: null
+extraction_coverage_samples: 0
+entailment_pass_rate: null
+entailment_repair_rate: null
+entailment_sampling_coverage: 0"
+`;
+
+exports[`extractCalibrationData characterization (t/3654) > recycling: no statements 1`] = `
+"rounds: 0
+avg_utilization_rate: 0.5
+avg_primary_utilization: 0.3333333333333333
+qbaf_preference_concordance: null
+structural_error_rate: 2
+repetition_rate: 1
+relevance_score_variance: null
+recycling_novelty_agreement: null
+taxonomy_mapped_ratio: 0.3333333333333333
+claims_per_1k_words: 545.4545454545454
+situation_nodes_referenced: 1
+situation_reference_rate: 0.5
+lineage_effectiveness: {"boosted_node_count":2,"promoted_node_count":3,"promoted_referenced_count":1,"promoted_reference_rate":0.333,"baseline_reference_rate":0.75}
+sycophancy_guard_fired: false
+topic_alignment_rate: 1
+draft_repair_rate: 0
+taxonomy_demotion_rate: 0.75
+moderator_drift_intervention_rate: 1
+clarity_mean_sentence_length: 5.5
+clarity_lexical_diversity: 1
+clarity_jargon_density: 0.273
+affect_intensity_mean: null
+affect_intensity_variance: null
+affect_appropriateness: null
+affect_profile_by_phase: "(undefined)"
+camp_insularity_rate: 0.5
+camp_insularity_max: 0.5
+peer_referencing_rate: 0
+peer_referencing_per_speaker: {"accelerationist":0}
+local_sufficiency_mean: 0.088
+unsupported_claim_rate: 0.75
+local_sufficiency_by_speaker: {"accelerationist":0.175,"safetyist":0,"skeptic":0}
+cross_camp_restatement_rate: 0
+unattributed_restatement_rate: 0
+frame_persistence_per_speaker: {"accelerationist":null,"skeptic":null}
+frame_engagement_per_speaker: {"accelerationist":null,"skeptic":null}
+frame_survival: null"
+`;
+
+exports[`extractCalibrationData characterization (t/3654) > rejections: none 1`] = `"low_value_claims_rejected: 0"`;
+
+exports[`extractCalibrationData characterization (t/3654) > rewards: empty 1`] = `
+"process_reward_series: null
+process_reward_mean: null
+process_reward_stddev: null
+process_reward_min: null"
+`;
+
+exports[`extractCalibrationData characterization (t/3654) > rewards: none 1`] = `
+"process_reward_series: null
+process_reward_mean: null
+process_reward_stddev: null
+process_reward_min: null"
+`;
+
+exports[`extractCalibrationData characterization (t/3654) > scope filter: demoted twice, referenced once 1`] = `
+"taxonomy_demotion_rate: 0.625
+demoted_node_reference_rate: 0.5"
+`;
+
+exports[`extractCalibrationData characterization (t/3654) > scope filter: nothing demoted 1`] = `
+"taxonomy_demotion_rate: 0
+demoted_node_reference_rate: null"
+`;
+
+exports[`extractCalibrationData characterization (t/3654) > scores: exactly three, equal 1`] = `"relevance_score_variance: 1.232595164407831e-32"`;
+
+exports[`extractCalibrationData characterization (t/3654) > scores: only two 1`] = `"relevance_score_variance: null"`;
+
+exports[`extractCalibrationData characterization (t/3654) > settings of zero are kept 1`] = `
+"argumentation_exit_threshold: 0
+relevance_threshold: 0
+draft_temperature: 0
+recent_window: 0
+gc_trigger: 0
+polarity_resolved_threshold: 0
+max_nodes_cap: 0
+semantic_recycling_threshold: 0
+cluster_min_similarity: 0
+duplicate_similarity_threshold: 0
+fire_confidence_threshold: 0
+cohesion_clear_theme: 0
+kp_divisor: 0
+budget_hard_multiplier: 0
+situation_max_nodes: 0"
+`;
+
+exports[`extractCalibrationData characterization (t/3654) > situations: empty scores 1`] = `"situation_component_scores: null"`;
+
+exports[`extractCalibrationData characterization (t/3654) > situations: no scores 1`] = `"situation_component_scores: null"`;
+
+exports[`extractCalibrationData characterization (t/3654) > situations: none injected 1`] = `
+"situation_nodes_injected: 0
+situation_nodes_referenced: 0
+situation_crux_alignment: null
+situation_reference_rate: null"
+`;
+
+exports[`extractCalibrationData characterization (t/3654) > situations: the referenced one also scored 1`] = `"situation_component_scores: [{"node_id":"sit-001","composite":0.7900000000000001,"referenced":true,"relevance":0.9,"diversity":0.8,"freshness":0.7,"bdi_entropy":0.6,"conflict_openness":0.5},{"node_id":"sit-003","composite":0.21000000000000002,"referenced":false,"relevance":0.1,"diversity":0.2,"freshness":0.3,"bdi_entropy":0.4,"conflict_openness":0.5},{"node_id":"acc-beliefs-001","composite":0.21000000000000002,"referenced":false,"relevance":0.1,"diversity":0.2,"freshness":0.3,"bdi_entropy":0.4,"conflict_openness":0.5},{"node_id":"sit-002","composite":0.21000000000000002,"referenced":true,"relevance":0.1,"diversity":0.2,"freshness":0.3,"bdi_entropy":0.4,"conflict_openness":0.5}]"`;
+
+exports[`extractCalibrationData characterization (t/3654) > solver: no runs 1`] = `
+"qbaf_oscillation_detected: false
+qbaf_iterations: 0
+qbaf_damping_level: 0
+qbaf_oscillation_rate: 0"
+`;
+
+exports[`extractCalibrationData characterization (t/3654) > solver: runs, none oscillated 1`] = `
+"qbaf_oscillation_detected: false
+qbaf_oscillation_rate: 0"
+`;
+
+exports[`extractCalibrationData characterization (t/3654) > staging: equal counts give extraction 1`] = `
+"argumentative_saturation_at_transition: null
+argumentative_saturation_signals_at_transition: null
+convergence_score_at_termination: null
+confidence_escalations: 0"
+`;
+
+exports[`extractCalibrationData characterization (t/3654) > staging: iteration cap 1`] = `"termination_reason: "max_iterations""`;
+
+exports[`extractCalibrationData characterization (t/3654) > staging: last entry has no scores 1`] = `
+"argumentative_saturation_at_transition: null
+argumentative_saturation_signals_at_transition: null
+gc_runs: 0
+convergence_score_at_termination: null"
+`;
+
+exports[`extractCalibrationData characterization (t/3654) > staging: legacy phases 1`] = `"termination_reason: "unknown""`;
+
+exports[`extractCalibrationData characterization (t/3654) > staging: low floors counted only with a global confidence 1`] = `
+"argumentative_saturation_at_transition: null
+argumentative_saturation_signals_at_transition: null
+convergence_score_at_termination: null
+confidence_escalations: 2
+confidence_bottleneck: "none""
+`;
+
+exports[`extractCalibrationData characterization (t/3654) > staging: no telemetry, one gc number 1`] = `
+"argumentative_saturation_at_transition: null
+argumentative_saturation_signals_at_transition: null
+gc_runs: 7
+convergence_score_at_termination: null
+confidence_escalations: 0
+confidence_bottleneck: "none""
+`;
+
+exports[`extractCalibrationData characterization (t/3654) > staging: none 1`] = `
+"argumentative_saturation_at_transition: null
+argumentative_saturation_signals_at_transition: null
+gc_runs: 0
+termination_reason: "fixed_rounds_completed"
+convergence_score_at_termination: null
+confidence_deferrals: 0
+confidence_escalations: 0
+confidence_bottleneck: "none""
+`;
+
+exports[`extractCalibrationData characterization (t/3654) > staging: other cap 1`] = `"termination_reason: "situation_cap""`;
+
+exports[`extractCalibrationData characterization (t/3654) > staging: stability is the bottleneck 1`] = `
+"argumentative_saturation_at_transition: null
+argumentative_saturation_signals_at_transition: null
+convergence_score_at_termination: null
+confidence_escalations: 0
+confidence_bottleneck: "stability""
+`;
+
+exports[`extractCalibrationData characterization (t/3654) > sycophancy: no guard 1`] = `"sycophancy_guard_fired: false"`;
+
+exports[`extractCalibrationData characterization (t/3654) > sycophancy: words from a speaker, not the system 1`] = `
+"rounds: 5
+avg_utilization_rate: 0.27777777777777773
+avg_primary_utilization: 0.1111111111111111
+structural_error_rate: 0.3333333333333333
+repetition_rate: 0.16666666666666666
+recycling_novelty_agreement: 0.8
+claims_per_1k_words: 74.07407407407408
+lineage_effectiveness: {"boosted_node_count":3,"promoted_node_count":3,"promoted_referenced_count":1,"promoted_reference_rate":0.333,"baseline_reference_rate":0.571}
+sycophancy_guard_fired: false
+clarity_mean_sentence_length: 7.08
+clarity_lexical_diversity: 0.958
+clarity_jargon_density: 0.118"
+`;
+
+exports[`extractCalibrationData characterization (t/3654) > topic: blank scope 1`] = `
+"topic_scope_confidence: 0
+topic_scope_disciplines: 0
+topic_scope_off_topics: 0
+topic_scope_drift_sigs: 0
+scope_extraction_populated: 0"
+`;
+
+exports[`extractCalibrationData characterization (t/3654) > topic: full scope 1`] = `"scope_extraction_populated: 1"`;
+
+exports[`extractCalibrationData characterization (t/3654) > topic: no critique 1`] = `
+"topic_wisdom_total: null
+topic_reframed: false
+topic_weakest: []
+lineage_frame: null"
+`;
+
+exports[`extractCalibrationData characterization (t/3654) > topic: no scope 1`] = `
+"topic_scope_extracted: false
+topic_scope_confidence: null
+topic_scope_disciplines: null
+topic_scope_off_topics: null
+topic_scope_drift_sigs: null
+scope_extraction_populated: null"
+`;
+
+exports[`extractCalibrationData characterization (t/3654) > topic: strong, no frame score 1`] = `
+"topic_reframed: false
+topic_weakest: ["evidence_coverage","abstraction_level"]
+lineage_frame: null"
+`;
+
+exports[`extractCalibrationData characterization (t/3654) > topic: the other frame scores are zero 1`] = `"topic_weakest: ["crux_density","bdi_heterogeneity","situation_activation","mechanism","tension"]"`;
+
+exports[`extractCalibrationData characterization (t/3654) > transcript: an entry without text 1`] = `
+"claims_per_1k_words: 107.14285714285714
+clarity_mean_sentence_length: 7.13
+clarity_lexical_diversity: 0.961
+clarity_jargon_density: 0.178
+affect_intensity_mean: 0.8
+affect_intensity_variance: 0
+affect_appropriateness: 0.49
+affect_profile_by_phase: {"confrontation":{"profile_mean":{"urgency":0.3333,"fear":0.3333,"hope":0,"outrage":0.3333,"empathy":0},"n_turns":1}}
+cross_camp_restatement_rate: 0
+unattributed_restatement_rate: 0"
+`;

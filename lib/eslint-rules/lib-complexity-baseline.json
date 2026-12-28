@@ -100,10 +100,6 @@
     "max": 47,
     "countOver": 9
   },
-  "debate/calibrationLogger/extract.ts": {
-    "max": 189,
-    "countOver": 4
-  },
   "debate/calibrationOptimizer.ts": {
     "max": 42,
     "countOver": 3
@@ -111,10 +107,6 @@
   "debate/citationResolution.ts": {
     "max": 31,
     "countOver": 2
-  },
-  "debate/claimExtractionPipeline/extract.ts": {
-    "max": 187,
-    "countOver": 1
   },
   "debate/claimExtractionPipeline/gapAndDrift.ts": {
     "max": 26,
@@ -287,10 +279,6 @@
   "debate/operationalityEvolution.ts": {
     "max": 28,
     "countOver": 4
-  },
-  "debate/orchestration.ts": {
-    "max": 139,
-    "countOver": 3
   },
   "debate/overgenPipeline.ts": {
     "max": 39,

@@ -1,0 +1,15 @@
+{
+  "id": "g3656-runmoderatorselection",
+  "file": "lib/debate/orchestration.ts",
+  "function": "runModeratorSelection",
+  "qname": "runModeratorSelection",
+  "startLine": 307,
+  "endLine": 683,
+  "cc": 10,
+  "targetCc": 10,
+  "characterizationTest": null,
+  "ticket": "t/3656",
+  "issue": 3227,
+  "fileBaseline": [],
+  "testCommand": "cd taxonomy-editor && node node_modules/vitest/vitest.mjs run --root .. lib/debate/orchestration.moderatorSelection.characterization.test.ts lib/debate/orchestration.test.ts"
+}

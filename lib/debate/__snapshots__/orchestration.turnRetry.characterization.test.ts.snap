@@ -1,0 +1,645 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`executeTurnWithRetry characterization (t/3656) > accepted at once 1`] = `
+"! the shared lines come in another order
+- PIPELINE {"phase":"argumentation","topic":"topic","repairHints":["The 
+- CALL aborted 
+- CALL assembleResult {"brief":"brief 1","plan":"plan 1","draft":"draft 
+- CALL validateTurn {"statement":"statement of draft 1","taxonomyRefs":[
+- CONSOLE-LOG [orchestration] Hint effectiveness: 1 fixed, 0 ignored, 0 
+- RECORD {"type":"turn.orchestration.retry_decision","component":"orches
+- RESULT attempt-1 {"attempt":1,"model":"a-model","prompt_delta":"","raw
+~ RECORD {"type":"turn.orchestration.retry_decision","component":"orchestration","level":"info","message":"Retry @4 "level":"info",["message":"Retry decision: RETRY (attempt=0, score=0.400, => "message":"Retry decision: ACCEPT (attempt=0, score=0.800,] … @10 "attempt":0,["process_reward":0.4,"best_score":0.4, => "process_reward":0.8,"best_score":0.8,] … @17 "retry_trigger":"score",["outcome":"retry","should_retry":true, => "outcome":"pass","should_retry":false,] … @20 "max_retries":2,["total_hints":1,"actionable_hints":1, => "total_hints":0,"actionable_hints":0,] … @23 "hint_texts":[["The second paragraph is cut off"] => ]]
+~ RESULT statement @0 [RESULT statement "statement of draft 1" => RESULT statement "statement of draft 0"]
+~ RESULT taxonomyRefs @2 {["node_id":"draft 1"} => "node_id":"draft 0"}]
+~ RESULT meta @1 RESULT meta {["from":"draft 1"} => "from":"draft 0"}]
+~ RESULT attempt-0 @7 "validation":{["outcome":"retry","process_reward":0.4, => "outcome":"pass","process_reward":0.8,] … @10 "repairHints":[["The second paragraph is cut off"] => ]]
+~ RESULT pipelineResult @1 RESULT pipelineResult {["brief":"brief 1","plan":"plan 1","draft":"draft 1","evidenceBlock":"evidence 1","total_time_ms":101, => "brief":"brief 0","plan":"plan 0","draft":"draft 0","evidenceBlock":"evidence 0","total_time_ms":100,] … @20 {["stage":"micro-fix","attempt":0},{"stage":"brief","attempt":1},{"stage":"plan","attempt":1},{"stage":"evidence","attempt":1},{ => ] … @37 "stage":"draft",["attempt":1,"raw_response":"raw draft 1"} => "attempt":0,"raw_response":"raw draft 0"}] … @42 "stage":"micro-fix",["attempt":1} => "attempt":0}] … @46 "stage":"cite",["attempt":1} => "attempt":0}]"
+`;
+
+exports[`executeTurnWithRetry characterization (t/3656) > accepted at once, bare verdict 1`] = `
+"! the shared lines come in another order
+- PIPELINE {"phase":"argumentation","topic":"topic","repairHints":["The 
+- CALL aborted 
+- CALL assembleResult {"brief":"brief 1","plan":"plan 1","draft":"draft 
+- CALL validateTurn {"statement":"statement of draft 1","taxonomyRefs":[
+- CONSOLE-LOG [orchestration] Hint effectiveness: 1 fixed, 0 ignored, 0 
+- RECORD {"type":"turn.orchestration.retry_decision","component":"orches
+- RESULT attempt-1 {"attempt":1,"model":"a-model","prompt_delta":"","raw
+~ RECORD {"type":"turn.orchestration.retry_decision","component":"orchestration","level":"info","message":"Retry @4 "level":"info",["message":"Retry decision: RETRY (attempt=0, score=0.400, judge=0.46, trigger=score)", => "message":"Retry decision: ACCEPT (attempt=0, score=0.000, judge=n/a, trigger=undefined)",] … @10 "attempt":0,["process_reward":0.4,"best_score":0.4,"stageA_score":0.1,"judge_quality_score":0.456,"judge_recommend":"revise","score_threshold":0.6,"retry_trigger":"score","outcome":"retry","should_retry":true, => "process_reward":0,"best_score":0,"stageA_score":"(undefined)","judge_quality_score":"(undefined)","judge_recommend":"(undefined)","score_threshold":"(undefined)","retry_trigger":"(undefined)","outcome":"pass","should_retry":false,] … @20 "max_retries":2,["total_hints":1,"actionable_hints":1, => "total_hints":0,"actionable_hints":0,] … @23 "hint_texts":[["The second paragraph is cut off"] => ]]
+~ RESULT statement @0 [RESULT statement "statement of draft 1" => RESULT statement "statement of draft 0"]
+~ RESULT taxonomyRefs @2 {["node_id":"draft 1"} => "node_id":"draft 0"}]
+~ RESULT meta @1 RESULT meta {["from":"draft 1"} => "from":"draft 0"}]
+~ RESULT validation @2 "outcome":"pass",["process_reward":0.8,"repairHints":[],"stageA_score":0.1,"judge_quality_score":0.456,"judge_recommend":"revise","score_threshold":0.6,"retry_trigger":"score", => ] … @12 "dimensions":{["schema":{"issues":[] => ] … @16 }[,"grounding":{"issues":[] => ] … @21 }[}} => ]
+~ RESULT attempt-0 @7 "validation":{["outcome":"retry","process_reward":0.4,"repairHints":["The second paragraph is cut off"],"stageA_score":0.1,"judge_quality_score":0.456,"judge_recommend":"revise","score_threshold":0.6,"retry_trigger":"score", => "outcome":"pass",] … @18 "dimensions":{["schema":{"issues":[] => ] … @22 }[,"grounding":{"issues":[] => ] … @27 }[}} => ]
+~ RESULT pipelineResult @1 RESULT pipelineResult {["brief":"brief 1","plan":"plan 1","draft":"draft 1","evidenceBlock":"evidence 1","total_time_ms":101, => "brief":"brief 0","plan":"plan 0","draft":"draft 0","evidenceBlock":"evidence 0","total_time_ms":100,] … @20 {["stage":"micro-fix","attempt":0},{"stage":"brief","attempt":1},{"stage":"plan","attempt":1},{"stage":"evidence","attempt":1},{ => ] … @37 "stage":"draft",["attempt":1,"raw_response":"raw draft 1"} => "attempt":0,"raw_response":"raw draft 0"}] … @42 "stage":"micro-fix",["attempt":1} => "attempt":0}] … @46 "stage":"cite",["attempt":1} => "attempt":0}]"
+`;
+
+exports[`executeTurnWithRetry characterization (t/3656) > hints: every class, score a little down 1`] = `
+"~ RECORD {"type":"turn.orchestration.retry_decision","component":"orchestration","level":"info","message":"Retry @20 "max_retries":2,["total_hints":1,"actionable_hints":1, => "total_hints":12,"actionable_hints":12,] … @23 "hint_texts":[["The second paragraph is cut off"] => "The second paragraph is cut off","Fix \\"the quoted words\\" now","Who pays for it?"]]
+~ PIPELINE {"phase":"argumentation","topic":"topic","repairHints":["The @4 "repairHints":[["The second paragraph is cut off"] => "The second paragraph is cut off","Fix \\"the quoted words\\" now","Who pays for it?","It is weak","[DRAFT] weak","QUALITY: weak","STRUCTURAL weak","Too much hedge","The node is weak","Unclear: The Agency said this and that; more","Short 'four' quote","The judge failed to parse"]]
+~ CALL assembleResult @38 "attempt":1,["raw_response":"raw draft 1"} => "raw_response":"nothing in common"}]
+~ CONSOLE-LOG [orchestration] @2 orchestration][ Hint effectiveness: 1 fixed, =>  Hint effectiveness: 0 fixed,] … @4  0 ignored,[ 0 worse out of 1 hints =>  0 worse out of 12 hints]
+~ RECORD {"type":"turn.orchestration.retry_decision","component":"orchestration","level":"info","message":"Retry @5 "message":"Retry decision: ACCEPT (attempt=1,[ score=0.800, =>  score=0.390,] … @10 "attempt":1,["process_reward":0.8,"best_score":0.8, => "process_reward":0.39,"best_score":0.4,]
++ CONSOLE-LOG [orchestration] Using best attempt (score 0.40) instead of last attempt (score 0.39)
+~ RESULT statement @0 [RESULT statement "statement of draft 1" => RESULT statement "statement of draft 0"]
+~ RESULT taxonomyRefs @2 {["node_id":"draft 1"} => "node_id":"draft 0"}]
+~ RESULT meta @1 RESULT meta {["from":"draft 1"} => "from":"draft 0"}]
+~ RESULT validation @1 RESULT validation {["outcome":"pass","process_reward":0.8, => "outcome":"retry","process_reward":0.4,] … @4 "repairHints":[[] => "The second paragraph is cut off","Fix \\"the quoted words\\" now","Who pays for it?","It is weak","[DRAFT] weak","QUALITY: weak","STRUCTURAL weak","Too much hedge","The node is weak","Unclear: The Agency said this and that; more","Short 'four' quote","The judge failed to parse"]]
+~ RESULT attempt-0 @10 "repairHints":[["The second paragraph is cut off"] => "The second paragraph is cut off","Fix \\"the quoted words\\" now","Who pays for it?","It is weak","[DRAFT] weak","QUALITY: weak","STRUCTURAL weak","Too much hedge","The node is weak","Unclear: The Agency said this and that; more","Short 'four' quote","The judge failed to parse"]]
+~ RESULT attempt-1 @4 "prompt_delta":"",["raw_response":"raw draft 1", => "raw_response":"nothing in common",] … @8 "outcome":"pass",["process_reward":0.8, => "process_reward":0.39,] … @62 "attempt":1,["raw_response":"raw draft 1"} => "raw_response":"nothing in common"}] … @79 "specificity":"concrete",["resolution":"fixed", => "resolution":"partially_fixed",] … @83 "pre_score":0.4,["post_score":0.8,"score_delta":0.4} => "post_score":0.39,"score_delta":-0.01},{"hint_text":"Fix \\"the quoted words\\" now","category":"QUALITY","source":"judge_weakness","specificity":"concrete","resolution":"partially_fixed","cited_fragment":"the quoted words","fragment_persists":false,"pre_score":0.4,"post_score":0.39,"score_delta":-0.01},{"hint_text":"Who pays for it?","category":"QUALITY","source":"judge_weakness","specificity":"structural","resolution":"partially_fixed","cited_fragment":"(undefined)","fragment_persists":"(undefined)","pre_score":0.4,"post_score":0.39,"score_delta":-0.01},{"hint_text":"It is weak","category":"QUALITY","source":"judge_weakness","specificity":"evaluative","resolution":"partially_fixed","cited_fragment":"(undefined)","fragment_persists":"(undefined)","pre_score":0.4,"post_score":0.39,"score_delta":-0.01},{"hint_text":"[DRAFT] weak","category":"DRAFT","source":"judge_weakness","specificity":"evaluative","resolution":"partially_fixed","cited_fragment":"(undefined)","fragment_persists":"(undefined)","pre_score":0.4,"post_score":0.39,"score_delta":-0.01},{"hint_text":"QUALITY: weak","category":"QUALITY","source":"judge_weakness","specificity":"evaluative","resolution":"partially_fixed","cited_fragment":"(undefined)","fragment_persists":"(undefined)","pre_score":0.4,"post_score":0.39,"score_delta":-0.01},{"hint_text":"STRUCTURAL weak","category":"STRUCTURAL","source":"judge_weakness","specificity":"evaluative","resolution":"partially_fixed","cited_fragment":"(undefined)","fragment_persists":"(undefined)","pre_score":0.4,"post_score":0.39,"score_delta":-0.01},{"hint_text":"Too much hedge","category":"DRAFT","source":"judge_weakness","specificity":"evaluative","resolution":"partially_fixed","cited_fragment":"(undefined)","fragment_persists":"(undefined)","pre_score":0.4,"post_score":0.39,"score_delta":-0.01},{"hint_text":"The node is weak","category":"STRUCTURAL","source":"judge_weakness","specificity":"evaluative","resolution":"partially_fixed","cited_fragment":"(undefined)","fragment_persists":"(undefined)","pre_score":0.4,"post_score":0.39,"score_delta":-0.01},{"hint_text":"Unclear: The Agency said this and that; more","category":"QUALITY","source":"judge_weakness","specificity":"evaluative","resolution":"partially_fixed","cited_fragment":"The Agency said this and that","fragment_persists":false,"pre_score":0.4,"post_score":0.39,"score_delta":-0.01},{"hint_text":"Short 'four' quote","category":"QUALITY","source":"judge_weakness","specificity":"evaluative","resolution":"partially_fixed","cited_fragment":"(undefined)","fragment_persists":"(undefined)","pre_score":0.4,"post_score":0.39,"score_delta":-0.01},{"hint_text":"The judge failed to parse","category":"QUALITY","source":"judge_weakness","specificity":"evaluative","resolution":"partially_fixed","cited_fragment":"(undefined)","fragment_persists":"(undefined)","pre_score":0.4,"post_score":0.39,"score_delta":-0.01}] … @88 "input_repair_hints":[["The second paragraph is cut off"] => "The second paragraph is cut off","Fix \\"the quoted words\\" now","Who pays for it?","It is weak","[DRAFT] weak","QUALITY: weak","STRUCTURAL weak","Too much hedge","The node is weak","Unclear: The Agency said this and that; more","Short 'four' quote","The judge failed to parse"]]
+~ RESULT pipelineResult @1 RESULT pipelineResult {["brief":"brief 1","plan":"plan 1","draft":"draft 1","evidenceBlock":"evidence 1","total_time_ms":101, => "brief":"brief 0","plan":"plan 0","draft":"draft 0","evidenceBlock":"evidence 0","total_time_ms":100,] … @20 {["stage":"micro-fix","attempt":0},{"stage":"brief","attempt":1},{"stage":"plan","attempt":1},{"stage":"evidence","attempt":1},{ => ] … @37 "stage":"draft",["attempt":1,"raw_response":"raw draft 1"} => "attempt":0,"raw_response":"raw draft 0"}] … @42 "stage":"micro-fix",["attempt":1} => "attempt":0}] … @46 "stage":"cite",["attempt":1} => "attempt":0}]"
+`;
+
+exports[`executeTurnWithRetry characterization (t/3656) > hints: every class, score down 1`] = `
+"~ RECORD {"type":"turn.orchestration.retry_decision","component":"orchestration","level":"info","message":"Retry @20 "max_retries":2,["total_hints":1,"actionable_hints":1, => "total_hints":12,"actionable_hints":12,] … @23 "hint_texts":[["The second paragraph is cut off"] => "The second paragraph is cut off","Fix \\"the quoted words\\" now","Who pays for it?"]]
+~ PIPELINE {"phase":"argumentation","topic":"topic","repairHints":["The @4 "repairHints":[["The second paragraph is cut off"] => "The second paragraph is cut off","Fix \\"the quoted words\\" now","Who pays for it?","It is weak","[DRAFT] weak","QUALITY: weak","STRUCTURAL weak","Too much hedge","The node is weak","Unclear: The Agency said this and that; more","Short 'four' quote","The judge failed to parse"]]
+~ CALL assembleResult @38 "attempt":1,["raw_response":"raw draft 1"} => "raw_response":"the quoted words"}]
+~ CONSOLE-LOG [orchestration] @2 orchestration][ Hint effectiveness: 1 fixed, 0 ignored, 0 worse out of 1 hints =>  Hint effectiveness: 0 fixed, 11 ignored, 0 worse out of 12 hints]
+~ RECORD {"type":"turn.orchestration.retry_decision","component":"orchestration","level":"info","message":"Retry @5 "message":"Retry decision: ACCEPT (attempt=1,[ score=0.800, =>  score=0.360,] … @10 "attempt":1,["process_reward":0.8,"best_score":0.8, => "process_reward":0.36,"best_score":0.4,]
++ CONSOLE-LOG [orchestration] Using best attempt (score 0.40) instead of last attempt (score 0.36)
+~ RESULT statement @0 [RESULT statement "statement of draft 1" => RESULT statement "statement of draft 0"]
+~ RESULT taxonomyRefs @2 {["node_id":"draft 1"} => "node_id":"draft 0"}]
+~ RESULT meta @1 RESULT meta {["from":"draft 1"} => "from":"draft 0"}]
+~ RESULT validation @1 RESULT validation {["outcome":"pass","process_reward":0.8, => "outcome":"retry","process_reward":0.4,] … @4 "repairHints":[[] => "The second paragraph is cut off","Fix \\"the quoted words\\" now","Who pays for it?","It is weak","[DRAFT] weak","QUALITY: weak","STRUCTURAL weak","Too much hedge","The node is weak","Unclear: The Agency said this and that; more","Short 'four' quote","The judge failed to parse"]]
+~ RESULT attempt-0 @10 "repairHints":[["The second paragraph is cut off"] => "The second paragraph is cut off","Fix \\"the quoted words\\" now","Who pays for it?","It is weak","[DRAFT] weak","QUALITY: weak","STRUCTURAL weak","Too much hedge","The node is weak","Unclear: The Agency said this and that; more","Short 'four' quote","The judge failed to parse"]]
+~ RESULT attempt-1 @4 "prompt_delta":"",["raw_response":"raw draft 1", => "raw_response":"the quoted words",] … @8 "outcome":"pass",["process_reward":0.8, => "process_reward":0.36,] … @62 "attempt":1,["raw_response":"raw draft 1"} => "raw_response":"the quoted words"}] … @79 "specificity":"concrete",["resolution":"fixed", => "resolution":"ignored",] … @83 "pre_score":0.4,["post_score":0.8,"score_delta":0.4} => "post_score":0.36,"score_delta":-0.04},{"hint_text":"Fix \\"the quoted words\\" now","category":"QUALITY","source":"judge_weakness","specificity":"concrete","resolution":"ignored","cited_fragment":"the quoted words","fragment_persists":true,"pre_score":0.4,"post_score":0.36,"score_delta":-0.04},{"hint_text":"Who pays for it?","category":"QUALITY","source":"judge_weakness","specificity":"structural","resolution":"ignored","cited_fragment":"(undefined)","fragment_persists":"(undefined)","pre_score":0.4,"post_score":0.36,"score_delta":-0.04},{"hint_text":"It is weak","category":"QUALITY","source":"judge_weakness","specificity":"evaluative","resolution":"ignored","cited_fragment":"(undefined)","fragment_persists":"(undefined)","pre_score":0.4,"post_score":0.36,"score_delta":-0.04},{"hint_text":"[DRAFT] weak","category":"DRAFT","source":"judge_weakness","specificity":"evaluative","resolution":"ignored","cited_fragment":"(undefined)","fragment_persists":"(undefined)","pre_score":0.4,"post_score":0.36,"score_delta":-0.04},{"hint_text":"QUALITY: weak","category":"QUALITY","source":"judge_weakness","specificity":"evaluative","resolution":"ignored","cited_fragment":"(undefined)","fragment_persists":"(undefined)","pre_score":0.4,"post_score":0.36,"score_delta":-0.04},{"hint_text":"STRUCTURAL weak","category":"STRUCTURAL","source":"judge_weakness","specificity":"evaluative","resolution":"ignored","cited_fragment":"(undefined)","fragment_persists":"(undefined)","pre_score":0.4,"post_score":0.36,"score_delta":-0.04},{"hint_text":"Too much hedge","category":"DRAFT","source":"judge_weakness","specificity":"evaluative","resolution":"ignored","cited_fragment":"(undefined)","fragment_persists":"(undefined)","pre_score":0.4,"post_score":0.36,"score_delta":-0.04},{"hint_text":"The node is weak","category":"STRUCTURAL","source":"judge_weakness","specificity":"evaluative","resolution":"ignored","cited_fragment":"(undefined)","fragment_persists":"(undefined)","pre_score":0.4,"post_score":0.36,"score_delta":-0.04},{"hint_text":"Unclear: The Agency said this and that; more","category":"QUALITY","source":"judge_weakness","specificity":"evaluative","resolution":"partially_fixed","cited_fragment":"The Agency said this and that","fragment_persists":false,"pre_score":0.4,"post_score":0.36,"score_delta":-0.04},{"hint_text":"Short 'four' quote","category":"QUALITY","source":"judge_weakness","specificity":"evaluative","resolution":"ignored","cited_fragment":"(undefined)","fragment_persists":"(undefined)","pre_score":0.4,"post_score":0.36,"score_delta":-0.04},{"hint_text":"The judge failed to parse","category":"QUALITY","source":"judge_weakness","specificity":"evaluative","resolution":"ignored","cited_fragment":"(undefined)","fragment_persists":"(undefined)","pre_score":0.4,"post_score":0.36,"score_delta":-0.04}] … @88 "input_repair_hints":[["The second paragraph is cut off"] => "The second paragraph is cut off","Fix \\"the quoted words\\" now","Who pays for it?","It is weak","[DRAFT] weak","QUALITY: weak","STRUCTURAL weak","Too much hedge","The node is weak","Unclear: The Agency said this and that; more","Short 'four' quote","The judge failed to parse"]]
+~ RESULT pipelineResult @1 RESULT pipelineResult {["brief":"brief 1","plan":"plan 1","draft":"draft 1","evidenceBlock":"evidence 1","total_time_ms":101, => "brief":"brief 0","plan":"plan 0","draft":"draft 0","evidenceBlock":"evidence 0","total_time_ms":100,] … @20 {["stage":"micro-fix","attempt":0},{"stage":"brief","attempt":1},{"stage":"plan","attempt":1},{"stage":"evidence","attempt":1},{ => ] … @37 "stage":"draft",["attempt":1,"raw_response":"raw draft 1"} => "attempt":0,"raw_response":"raw draft 0"}] … @42 "stage":"micro-fix",["attempt":1} => "attempt":0}] … @46 "stage":"cite",["attempt":1} => "attempt":0}]"
+`;
+
+exports[`executeTurnWithRetry characterization (t/3656) > hints: every class, score far down 1`] = `
+"~ RECORD {"type":"turn.orchestration.retry_decision","component":"orchestration","level":"info","message":"Retry @20 "max_retries":2,["total_hints":1,"actionable_hints":1, => "total_hints":12,"actionable_hints":12,] … @23 "hint_texts":[["The second paragraph is cut off"] => "The second paragraph is cut off","Fix \\"the quoted words\\" now","Who pays for it?"]]
+~ PIPELINE {"phase":"argumentation","topic":"topic","repairHints":["The @4 "repairHints":[["The second paragraph is cut off"] => "The second paragraph is cut off","Fix \\"the quoted words\\" now","Who pays for it?","It is weak","[DRAFT] weak","QUALITY: weak","STRUCTURAL weak","Too much hedge","The node is weak","Unclear: The Agency said this and that; more","Short 'four' quote","The judge failed to parse"]]
+~ CALL assembleResult @38 "attempt":1,["raw_response":"raw draft 1"} => "raw_response":"the quoted words"}]
+~ CONSOLE-LOG [orchestration] @2 orchestration][ Hint effectiveness: 1 fixed, =>  Hint effectiveness: 0 fixed,] … @4  0 ignored,[ 0 worse out of 1 hints =>  11 worse out of 12 hints]
+~ RECORD {"type":"turn.orchestration.retry_decision","component":"orchestration","level":"info","message":"Retry @5 "message":"Retry decision: ACCEPT (attempt=1,[ score=0.800, =>  score=0.100,] … @10 "attempt":1,["process_reward":0.8,"best_score":0.8, => "process_reward":0.1,"best_score":0.4,]
++ CONSOLE-LOG [orchestration] Using best attempt (score 0.40) instead of last attempt (score 0.10)
+~ RESULT statement @0 [RESULT statement "statement of draft 1" => RESULT statement "statement of draft 0"]
+~ RESULT taxonomyRefs @2 {["node_id":"draft 1"} => "node_id":"draft 0"}]
+~ RESULT meta @1 RESULT meta {["from":"draft 1"} => "from":"draft 0"}]
+~ RESULT validation @1 RESULT validation {["outcome":"pass","process_reward":0.8, => "outcome":"retry","process_reward":0.4,] … @4 "repairHints":[[] => "The second paragraph is cut off","Fix \\"the quoted words\\" now","Who pays for it?","It is weak","[DRAFT] weak","QUALITY: weak","STRUCTURAL weak","Too much hedge","The node is weak","Unclear: The Agency said this and that; more","Short 'four' quote","The judge failed to parse"]]
+~ RESULT attempt-0 @10 "repairHints":[["The second paragraph is cut off"] => "The second paragraph is cut off","Fix \\"the quoted words\\" now","Who pays for it?","It is weak","[DRAFT] weak","QUALITY: weak","STRUCTURAL weak","Too much hedge","The node is weak","Unclear: The Agency said this and that; more","Short 'four' quote","The judge failed to parse"]]
+~ RESULT attempt-1 @4 "prompt_delta":"",["raw_response":"raw draft 1", => "raw_response":"the quoted words",] … @8 "outcome":"pass",["process_reward":0.8, => "process_reward":0.1,] … @62 "attempt":1,["raw_response":"raw draft 1"} => "raw_response":"the quoted words"}] … @79 "specificity":"concrete",["resolution":"fixed", => "resolution":"made_worse",] … @83 "pre_score":0.4,["post_score":0.8,"score_delta":0.4} => "post_score":0.1,"score_delta":-0.3},{"hint_text":"Fix \\"the quoted words\\" now","category":"QUALITY","source":"judge_weakness","specificity":"concrete","resolution":"made_worse","cited_fragment":"the quoted words","fragment_persists":true,"pre_score":0.4,"post_score":0.1,"score_delta":-0.3},{"hint_text":"Who pays for it?","category":"QUALITY","source":"judge_weakness","specificity":"structural","resolution":"made_worse","cited_fragment":"(undefined)","fragment_persists":"(undefined)","pre_score":0.4,"post_score":0.1,"score_delta":-0.3},{"hint_text":"It is weak","category":"QUALITY","source":"judge_weakness","specificity":"evaluative","resolution":"made_worse","cited_fragment":"(undefined)","fragment_persists":"(undefined)","pre_score":0.4,"post_score":0.1,"score_delta":-0.3},{"hint_text":"[DRAFT] weak","category":"DRAFT","source":"judge_weakness","specificity":"evaluative","resolution":"made_worse","cited_fragment":"(undefined)","fragment_persists":"(undefined)","pre_score":0.4,"post_score":0.1,"score_delta":-0.3},{"hint_text":"QUALITY: weak","category":"QUALITY","source":"judge_weakness","specificity":"evaluative","resolution":"made_worse","cited_fragment":"(undefined)","fragment_persists":"(undefined)","pre_score":0.4,"post_score":0.1,"score_delta":-0.3},{"hint_text":"STRUCTURAL weak","category":"STRUCTURAL","source":"judge_weakness","specificity":"evaluative","resolution":"made_worse","cited_fragment":"(undefined)","fragment_persists":"(undefined)","pre_score":0.4,"post_score":0.1,"score_delta":-0.3},{"hint_text":"Too much hedge","category":"DRAFT","source":"judge_weakness","specificity":"evaluative","resolution":"made_worse","cited_fragment":"(undefined)","fragment_persists":"(undefined)","pre_score":0.4,"post_score":0.1,"score_delta":-0.3},{"hint_text":"The node is weak","category":"STRUCTURAL","source":"judge_weakness","specificity":"evaluative","resolution":"made_worse","cited_fragment":"(undefined)","fragment_persists":"(undefined)","pre_score":0.4,"post_score":0.1,"score_delta":-0.3},{"hint_text":"Unclear: The Agency said this and that; more","category":"QUALITY","source":"judge_weakness","specificity":"evaluative","resolution":"partially_fixed","cited_fragment":"The Agency said this and that","fragment_persists":false,"pre_score":0.4,"post_score":0.1,"score_delta":-0.3},{"hint_text":"Short 'four' quote","category":"QUALITY","source":"judge_weakness","specificity":"evaluative","resolution":"made_worse","cited_fragment":"(undefined)","fragment_persists":"(undefined)","pre_score":0.4,"post_score":0.1,"score_delta":-0.3},{"hint_text":"The judge failed to parse","category":"QUALITY","source":"judge_weakness","specificity":"evaluative","resolution":"made_worse","cited_fragment":"(undefined)","fragment_persists":"(undefined)","pre_score":0.4,"post_score":0.1,"score_delta":-0.3}] … @88 "input_repair_hints":[["The second paragraph is cut off"] => "The second paragraph is cut off","Fix \\"the quoted words\\" now","Who pays for it?","It is weak","[DRAFT] weak","QUALITY: weak","STRUCTURAL weak","Too much hedge","The node is weak","Unclear: The Agency said this and that; more","Short 'four' quote","The judge failed to parse"]]
+~ RESULT pipelineResult @1 RESULT pipelineResult {["brief":"brief 1","plan":"plan 1","draft":"draft 1","evidenceBlock":"evidence 1","total_time_ms":101, => "brief":"brief 0","plan":"plan 0","draft":"draft 0","evidenceBlock":"evidence 0","total_time_ms":100,] … @20 {["stage":"micro-fix","attempt":0},{"stage":"brief","attempt":1},{"stage":"plan","attempt":1},{"stage":"evidence","attempt":1},{ => ] … @37 "stage":"draft",["attempt":1,"raw_response":"raw draft 1"} => "attempt":0,"raw_response":"raw draft 0"}] … @42 "stage":"micro-fix",["attempt":1} => "attempt":0}] … @46 "stage":"cite",["attempt":1} => "attempt":0}]"
+`;
+
+exports[`executeTurnWithRetry characterization (t/3656) > hints: every class, score up 1`] = `
+"~ RECORD {"type":"turn.orchestration.retry_decision","component":"orchestration","level":"info","message":"Retry @20 "max_retries":2,["total_hints":1,"actionable_hints":1, => "total_hints":12,"actionable_hints":12,] … @23 "hint_texts":[["The second paragraph is cut off"] => "The second paragraph is cut off","Fix \\"the quoted words\\" now","Who pays for it?"]]
+~ PIPELINE {"phase":"argumentation","topic":"topic","repairHints":["The @4 "repairHints":[["The second paragraph is cut off"] => "The second paragraph is cut off","Fix \\"the quoted words\\" now","Who pays for it?","It is weak","[DRAFT] weak","QUALITY: weak","STRUCTURAL weak","Too much hedge","The node is weak","Unclear: The Agency said this and that; more","Short 'four' quote","The judge failed to parse"]]
+~ CALL assembleResult @38 "attempt":1,["raw_response":"raw draft 1"} => "raw_response":"nothing in common"}]
+~ CONSOLE-LOG [orchestration] @2 orchestration][ Hint effectiveness: 1 fixed, =>  Hint effectiveness: 12 fixed,] … @4  0 ignored,[ 0 worse out of 1 hints =>  0 worse out of 12 hints]
+~ RESULT attempt-0 @10 "repairHints":[["The second paragraph is cut off"] => "The second paragraph is cut off","Fix \\"the quoted words\\" now","Who pays for it?","It is weak","[DRAFT] weak","QUALITY: weak","STRUCTURAL weak","Too much hedge","The node is weak","Unclear: The Agency said this and that; more","Short 'four' quote","The judge failed to parse"]]
+~ RESULT attempt-1 @4 "prompt_delta":"",["raw_response":"raw draft 1", => "raw_response":"nothing in common",] … @62 "attempt":1,["raw_response":"raw draft 1"} => "raw_response":"nothing in common"}] … @85 "score_delta":0.4}[ => ,{"hint_text":"Fix \\"the quoted words\\" now","category":"QUALITY","source":"judge_weakness","specificity":"concrete","resolution":"fixed","cited_fragment":"the quoted words","fragment_persists":false,"pre_score":0.4,"post_score":0.8,"score_delta":0.4},{"hint_text":"Who pays for it?","category":"QUALITY","source":"judge_weakness","specificity":"structural","resolution":"fixed","cited_fragment":"(undefined)","fragment_persists":"(undefined)","pre_score":0.4,"post_score":0.8,"score_delta":0.4},{"hint_text":"It is weak","category":"QUALITY","source":"judge_weakness","specificity":"evaluative","resolution":"fixed","cited_fragment":"(undefined)","fragment_persists":"(undefined)","pre_score":0.4,"post_score":0.8,"score_delta":0.4},{"hint_text":"[DRAFT] weak","category":"DRAFT","source":"judge_weakness","specificity":"evaluative","resolution":"fixed","cited_fragment":"(undefined)","fragment_persists":"(undefined)","pre_score":0.4,"post_score":0.8,"score_delta":0.4},{"hint_text":"QUALITY: weak","category":"QUALITY","source":"judge_weakness","specificity":"evaluative","resolution":"fixed","cited_fragment":"(undefined)","fragment_persists":"(undefined)","pre_score":0.4,"post_score":0.8,"score_delta":0.4},{"hint_text":"STRUCTURAL weak","category":"STRUCTURAL","source":"judge_weakness","specificity":"evaluative","resolution":"fixed","cited_fragment":"(undefined)","fragment_persists":"(undefined)","pre_score":0.4,"post_score":0.8,"score_delta":0.4},{"hint_text":"Too much hedge","category":"DRAFT","source":"judge_weakness","specificity":"evaluative","resolution":"fixed","cited_fragment":"(undefined)","fragment_persists":"(undefined)","pre_score":0.4,"post_score":0.8,"score_delta":0.4},{"hint_text":"The node is weak","category":"STRUCTURAL","source":"judge_weakness","specificity":"evaluative","resolution":"fixed","cited_fragment":"(undefined)","fragment_persists":"(undefined)","pre_score":0.4,"post_score":0.8,"score_delta":0.4},{"hint_text":"Unclear: The Agency said this and that; more","category":"QUALITY","source":"judge_weakness","specificity":"evaluative","resolution":"fixed","cited_fragment":"The Agency said this and that","fragment_persists":false,"pre_score":0.4,"post_score":0.8,"score_delta":0.4},{"hint_text":"Short 'four' quote","category":"QUALITY","source":"judge_weakness","specificity":"evaluative","resolution":"fixed","cited_fragment":"(undefined)","fragment_persists":"(undefined)","pre_score":0.4,"post_score":0.8,"score_delta":0.4},{"hint_text":"The judge failed to parse","category":"QUALITY","source":"judge_weakness","specificity":"evaluative","resolution":"fixed","cited_fragment":"(undefined)","fragment_persists":"(undefined)","pre_score":0.4,"post_score":0.8,"score_delta":0.4}] … @88 "input_repair_hints":[["The second paragraph is cut off"] => "The second paragraph is cut off","Fix \\"the quoted words\\" now","Who pays for it?","It is weak","[DRAFT] weak","QUALITY: weak","STRUCTURAL weak","Too much hedge","The node is weak","Unclear: The Agency said this and that; more","Short 'four' quote","The judge failed to parse"]]
+~ RESULT pipelineResult @38 "attempt":1,["raw_response":"raw draft 1"} => "raw_response":"nothing in common"}]"
+`;
+
+exports[`executeTurnWithRetry characterization (t/3656) > hints: every class, score up, quoted text still there 1`] = `
+"~ RECORD {"type":"turn.orchestration.retry_decision","component":"orchestration","level":"info","message":"Retry @20 "max_retries":2,["total_hints":1,"actionable_hints":1, => "total_hints":12,"actionable_hints":12,] … @23 "hint_texts":[["The second paragraph is cut off"] => "The second paragraph is cut off","Fix \\"the quoted words\\" now","Who pays for it?"]]
+~ PIPELINE {"phase":"argumentation","topic":"topic","repairHints":["The @4 "repairHints":[["The second paragraph is cut off"] => "The second paragraph is cut off","Fix \\"the quoted words\\" now","Who pays for it?","It is weak","[DRAFT] weak","QUALITY: weak","STRUCTURAL weak","Too much hedge","The node is weak","Unclear: The Agency said this and that; more","Short 'four' quote","The judge failed to parse"]]
+~ CALL assembleResult @38 "attempt":1,["raw_response":"raw draft 1"} => "raw_response":"has THE QUOTED WORDS and the agency said this and that"}]
+~ CONSOLE-LOG [orchestration] @2 orchestration][ Hint effectiveness: 1 fixed, 0 ignored, 0 worse out of 1 hints =>  Hint effectiveness: 10 fixed, 2 ignored, 0 worse out of 12 hints]
+~ RESULT attempt-0 @10 "repairHints":[["The second paragraph is cut off"] => "The second paragraph is cut off","Fix \\"the quoted words\\" now","Who pays for it?","It is weak","[DRAFT] weak","QUALITY: weak","STRUCTURAL weak","Too much hedge","The node is weak","Unclear: The Agency said this and that; more","Short 'four' quote","The judge failed to parse"]]
+~ RESULT attempt-1 @4 "prompt_delta":"",["raw_response":"raw draft 1", => "raw_response":"has THE QUOTED WORDS and the agency said this and that",] … @62 "attempt":1,["raw_response":"raw draft 1"} => "raw_response":"has THE QUOTED WORDS and the agency said this and that"}] … @85 "score_delta":0.4}[ => ,{"hint_text":"Fix \\"the quoted words\\" now","category":"QUALITY","source":"judge_weakness","specificity":"concrete","resolution":"ignored","cited_fragment":"the quoted words","fragment_persists":true,"pre_score":0.4,"post_score":0.8,"score_delta":0.4},{"hint_text":"Who pays for it?","category":"QUALITY","source":"judge_weakness","specificity":"structural","resolution":"fixed","cited_fragment":"(undefined)","fragment_persists":"(undefined)","pre_score":0.4,"post_score":0.8,"score_delta":0.4},{"hint_text":"It is weak","category":"QUALITY","source":"judge_weakness","specificity":"evaluative","resolution":"fixed","cited_fragment":"(undefined)","fragment_persists":"(undefined)","pre_score":0.4,"post_score":0.8,"score_delta":0.4},{"hint_text":"[DRAFT] weak","category":"DRAFT","source":"judge_weakness","specificity":"evaluative","resolution":"fixed","cited_fragment":"(undefined)","fragment_persists":"(undefined)","pre_score":0.4,"post_score":0.8,"score_delta":0.4},{"hint_text":"QUALITY: weak","category":"QUALITY","source":"judge_weakness","specificity":"evaluative","resolution":"fixed","cited_fragment":"(undefined)","fragment_persists":"(undefined)","pre_score":0.4,"post_score":0.8,"score_delta":0.4},{"hint_text":"STRUCTURAL weak","category":"STRUCTURAL","source":"judge_weakness","specificity":"evaluative","resolution":"fixed","cited_fragment":"(undefined)","fragment_persists":"(undefined)","pre_score":0.4,"post_score":0.8,"score_delta":0.4},{"hint_text":"Too much hedge","category":"DRAFT","source":"judge_weakness","specificity":"evaluative","resolution":"fixed","cited_fragment":"(undefined)","fragment_persists":"(undefined)","pre_score":0.4,"post_score":0.8,"score_delta":0.4},{"hint_text":"The node is weak","category":"STRUCTURAL","source":"judge_weakness","specificity":"evaluative","resolution":"fixed","cited_fragment":"(undefined)","fragment_persists":"(undefined)","pre_score":0.4,"post_score":0.8,"score_delta":0.4},{"hint_text":"Unclear: The Agency said this and that; more","category":"QUALITY","source":"judge_weakness","specificity":"evaluative","resolution":"ignored","cited_fragment":"The Agency said this and that","fragment_persists":true,"pre_score":0.4,"post_score":0.8,"score_delta":0.4},{"hint_text":"Short 'four' quote","category":"QUALITY","source":"judge_weakness","specificity":"evaluative","resolution":"fixed","cited_fragment":"(undefined)","fragment_persists":"(undefined)","pre_score":0.4,"post_score":0.8,"score_delta":0.4},{"hint_text":"The judge failed to parse","category":"QUALITY","source":"judge_weakness","specificity":"evaluative","resolution":"fixed","cited_fragment":"(undefined)","fragment_persists":"(undefined)","pre_score":0.4,"post_score":0.8,"score_delta":0.4}] … @88 "input_repair_hints":[["The second paragraph is cut off"] => "The second paragraph is cut off","Fix \\"the quoted words\\" now","Who pays for it?","It is weak","[DRAFT] weak","QUALITY: weak","STRUCTURAL weak","Too much hedge","The node is weak","Unclear: The Agency said this and that; more","Short 'four' quote","The judge failed to parse"]]
+~ RESULT pipelineResult @38 "attempt":1,["raw_response":"raw draft 1"} => "raw_response":"has THE QUOTED WORDS and the agency said this and that"}]"
+`;
+
+exports[`executeTurnWithRetry characterization (t/3656) > hints: named as errors 1`] = `
+"~ RECORD {"type":"turn.orchestration.retry_decision","component":"orchestration","level":"info","message":"Retry @20 "max_retries":2,["total_hints":1,"actionable_hints":1, => "total_hints":12,"actionable_hints":12,] … @23 "hint_texts":[["The second paragraph is cut off"] => "The second paragraph is cut off","Fix \\"the quoted words\\" now","Who pays for it?"]]
+~ PIPELINE {"phase":"argumentation","topic":"topic","repairHints":["The @4 "repairHints":[["The second paragraph is cut off"] => "The second paragraph is cut off","Fix \\"the quoted words\\" now","Who pays for it?","It is weak","[DRAFT] weak","QUALITY: weak","STRUCTURAL weak","Too much hedge","The node is weak","Unclear: The Agency said this and that; more","Short 'four' quote","The judge failed to parse"]]
+~ CALL assembleResult @38 "attempt":1,["raw_response":"raw draft 1"} => "raw_response":""}]
+~ CONSOLE-LOG [orchestration] @2 orchestration][ Hint effectiveness: 1 fixed, =>  Hint effectiveness: 2 fixed,] … @4  0 ignored,[ 0 worse out of 1 hints =>  0 worse out of 12 hints]
+~ RECORD {"type":"turn.orchestration.retry_decision","component":"orchestration","level":"info","message":"Retry @5 "message":"Retry decision: ACCEPT (attempt=1,[ score=0.800, =>  score=0.400,] … @10 "attempt":1,["process_reward":0.8,"best_score":0.8, => "process_reward":0.4,"best_score":0.4,]
+~ RESULT validation @2 "outcome":"pass",["process_reward":0.8, => "process_reward":0.4,]
+~ RESULT attempt-0 @10 "repairHints":[["The second paragraph is cut off"] => "The second paragraph is cut off","Fix \\"the quoted words\\" now","Who pays for it?","It is weak","[DRAFT] weak","QUALITY: weak","STRUCTURAL weak","Too much hedge","The node is weak","Unclear: The Agency said this and that; more","Short 'four' quote","The judge failed to parse"]] … @20 "issues":[[] => "The second paragraph is cut off"]] … @25 "issues":[[] => "It is weak"]]
+~ RESULT attempt-1 @4 "prompt_delta":"",["raw_response":"raw draft 1", => "raw_response":"",] … @8 "outcome":"pass",["process_reward":0.8, => "process_reward":0.4,] … @62 "attempt":1,["raw_response":"raw draft 1"} => "raw_response":""}] … @77 "category":"DRAFT",[ => "source":"validation_error","specificity":"concrete","resolution":"partially_fixed","cited_fragment":"(undefined)","fragment_persists":"(undefined)","pre_score":0.4,"post_score":0.4,"score_delta":0},{"hint_text":"Fix \\"the quoted words\\" now","category":"QUALITY",] … @80 "resolution":"fixed",[ => "cited_fragment":"the quoted words","fragment_persists":false,"pre_score":0.4,"post_score":0.4,"score_delta":0},{"hint_text":"Who pays for it?","category":"QUALITY","source":"judge_weakness","specificity":"structural","resolution":"partially_fixed",] … @83 "pre_score":0.4,["post_score":0.8,"score_delta":0.4} => "post_score":0.4,"score_delta":0},{"hint_text":"It is weak","category":"QUALITY","source":"validation_error","specificity":"evaluative","resolution":"partially_fixed","cited_fragment":"(undefined)","fragment_persists":"(undefined)","pre_score":0.4,"post_score":0.4,"score_delta":0},{"hint_text":"[DRAFT] weak","category":"DRAFT","source":"judge_weakness","specificity":"evaluative","resolution":"partially_fixed","cited_fragment":"(undefined)","fragment_persists":"(undefined)","pre_score":0.4,"post_score":0.4,"score_delta":0},{"hint_text":"QUALITY: weak","category":"QUALITY","source":"judge_weakness","specificity":"evaluative","resolution":"partially_fixed","cited_fragment":"(undefined)","fragment_persists":"(undefined)","pre_score":0.4,"post_score":0.4,"score_delta":0},{"hint_text":"STRUCTURAL weak","category":"STRUCTURAL","source":"judge_weakness","specificity":"evaluative","resolution":"partially_fixed","cited_fragment":"(undefined)","fragment_persists":"(undefined)","pre_score":0.4,"post_score":0.4,"score_delta":0},{"hint_text":"Too much hedge","category":"DRAFT","source":"judge_weakness","specificity":"evaluative","resolution":"partially_fixed","cited_fragment":"(undefined)","fragment_persists":"(undefined)","pre_score":0.4,"post_score":0.4,"score_delta":0},{"hint_text":"The node is weak","category":"STRUCTURAL","source":"judge_weakness","specificity":"evaluative","resolution":"partially_fixed","cited_fragment":"(undefined)","fragment_persists":"(undefined)","pre_score":0.4,"post_score":0.4,"score_delta":0},{"hint_text":"Unclear: The Agency said this and that; more","category":"QUALITY","source":"judge_weakness","specificity":"evaluative","resolution":"fixed","cited_fragment":"The Agency said this and that","fragment_persists":false,"pre_score":0.4,"post_score":0.4,"score_delta":0},{"hint_text":"Short 'four' quote","category":"QUALITY","source":"judge_weakness","specificity":"evaluative","resolution":"partially_fixed","cited_fragment":"(undefined)","fragment_persists":"(undefined)","pre_score":0.4,"post_score":0.4,"score_delta":0},{"hint_text":"The judge failed to parse","category":"QUALITY","source":"judge_weakness","specificity":"evaluative","resolution":"partially_fixed","cited_fragment":"(undefined)","fragment_persists":"(undefined)","pre_score":0.4,"post_score":0.4,"score_delta":0}] … @88 "input_repair_hints":[["The second paragraph is cut off"] => "The second paragraph is cut off","Fix \\"the quoted words\\" now","Who pays for it?","It is weak","[DRAFT] weak","QUALITY: weak","STRUCTURAL weak","Too much hedge","The node is weak","Unclear: The Agency said this and that; more","Short 'four' quote","The judge failed to parse"]]
+~ RESULT pipelineResult @38 "attempt":1,["raw_response":"raw draft 1"} => "raw_response":""}]"
+`;
+
+exports[`executeTurnWithRetry characterization (t/3656) > hints: other wordings 1`] = `
+"- PIPELINE {"phase":"argumentation","topic":"topic","repairHints":["The 
+~ RECORD {"type":"turn.orchestration.retry_decision","component":"orchestration","level":"info","message":"Retry @20 "max_retries":2,["total_hints":1,"actionable_hints":1, => "total_hints":13,"actionable_hints":13,] … @23 "hint_texts":[["The second paragraph is cut off"] => "It is truncated","It is malformed","It is empty"]]
++ PIPELINE {"phase":"argumentation","topic":"topic","repairHints":["It is truncated","It is malformed","It is empty","It is missing","say how much","say where to","say what for","It is undefined","It is unspecified","It lacks depth","A duplication","Bad taxonomy","Bad grounding"],"frozenBrief":"brief 0","frozenPlan":"plan 0","frozenDraft":"(undefined)","frozenEvidenceBlock":"evidence 0"}
+~ CALL assembleResult @38 "attempt":1,["raw_response":"raw draft 1"} => "raw_response":"nothing in common"}]
+~ CONSOLE-LOG [orchestration] @2 orchestration][ Hint effectiveness: 1 fixed, =>  Hint effectiveness: 0 fixed,] … @4  0 ignored,[ 0 worse out of 1 hints =>  0 worse out of 13 hints]
+~ RECORD {"type":"turn.orchestration.retry_decision","component":"orchestration","level":"info","message":"Retry @5 "message":"Retry decision: ACCEPT (attempt=1,[ score=0.800, =>  score=0.450,] … @10 "attempt":1,["process_reward":0.8,"best_score":0.8, => "process_reward":0.45,"best_score":0.45,]
+~ RESULT validation @2 "outcome":"pass",["process_reward":0.8, => "process_reward":0.45,]
+~ RESULT attempt-0 @10 "repairHints":[["The second paragraph is cut off"] => "It is truncated","It is malformed","It is empty","It is missing","say how much","say where to","say what for","It is undefined","It is unspecified","It lacks depth","A duplication","Bad taxonomy","Bad grounding"]]
+~ RESULT attempt-1 @4 "prompt_delta":"",["raw_response":"raw draft 1", => "raw_response":"nothing in common",] … @8 "outcome":"pass",["process_reward":0.8, => "process_reward":0.45,] … @62 "attempt":1,["raw_response":"raw draft 1"} => "raw_response":"nothing in common"}] … @75 {["hint_text":"The second paragraph is cut off","category":"DRAFT", => "hint_text":"It is truncated","category":"QUALITY",] … @79 "specificity":"concrete",["resolution":"fixed", => "resolution":"partially_fixed",] … @83 "pre_score":0.4,["post_score":0.8,"score_delta":0.4} => "post_score":0.45,"score_delta":0.05},{"hint_text":"It is malformed","category":"QUALITY","source":"judge_weakness","specificity":"concrete","resolution":"partially_fixed","cited_fragment":"(undefined)","fragment_persists":"(undefined)","pre_score":0.4,"post_score":0.45,"score_delta":0.05},{"hint_text":"It is empty","category":"QUALITY","source":"judge_weakness","specificity":"concrete","resolution":"partially_fixed","cited_fragment":"(undefined)","fragment_persists":"(undefined)","pre_score":0.4,"post_score":0.45,"score_delta":0.05},{"hint_text":"It is missing","category":"QUALITY","source":"judge_weakness","specificity":"concrete","resolution":"partially_fixed","cited_fragment":"(undefined)","fragment_persists":"(undefined)","pre_score":0.4,"post_score":0.45,"score_delta":0.05},{"hint_text":"say how much","category":"QUALITY","source":"judge_weakness","specificity":"structural","resolution":"partially_fixed","cited_fragment":"(undefined)","fragment_persists":"(undefined)","pre_score":0.4,"post_score":0.45,"score_delta":0.05},{"hint_text":"say where to","category":"QUALITY","source":"judge_weakness","specificity":"structural","resolution":"partially_fixed","cited_fragment":"(undefined)","fragment_persists":"(undefined)","pre_score":0.4,"post_score":0.45,"score_delta":0.05},{"hint_text":"say what for","category":"QUALITY","source":"judge_weakness","specificity":"structural","resolution":"partially_fixed","cited_fragment":"(undefined)","fragment_persists":"(undefined)","pre_score":0.4,"post_score":0.45,"score_delta":0.05},{"hint_text":"It is undefined","category":"QUALITY","source":"judge_weakness","specificity":"structural","resolution":"partially_fixed","cited_fragment":"(undefined)","fragment_persists":"(undefined)","pre_score":0.4,"post_score":0.45,"score_delta":0.05},{"hint_text":"It is unspecified","category":"QUALITY","source":"judge_weakness","specificity":"structural","resolution":"partially_fixed","cited_fragment":"(undefined)","fragment_persists":"(undefined)","pre_score":0.4,"post_score":0.45,"score_delta":0.05},{"hint_text":"It lacks depth","category":"QUALITY","source":"judge_weakness","specificity":"structural","resolution":"partially_fixed","cited_fragment":"(undefined)","fragment_persists":"(undefined)","pre_score":0.4,"post_score":0.45,"score_delta":0.05},{"hint_text":"A duplication","category":"DRAFT","source":"judge_weakness","specificity":"evaluative","resolution":"partially_fixed","cited_fragment":"(undefined)","fragment_persists":"(undefined)","pre_score":0.4,"post_score":0.45,"score_delta":0.05},{"hint_text":"Bad taxonomy","category":"STRUCTURAL","source":"judge_weakness","specificity":"evaluative","resolution":"partially_fixed","cited_fragment":"(undefined)","fragment_persists":"(undefined)","pre_score":0.4,"post_score":0.45,"score_delta":0.05},{"hint_text":"Bad grounding","category":"STRUCTURAL","source":"judge_weakness","specificity":"evaluative","resolution":"partially_fixed","cited_fragment":"(undefined)","fragment_persists":"(undefined)","pre_score":0.4,"post_score":0.45,"score_delta":0.05}] … @88 "input_repair_hints":[["The second paragraph is cut off"] => "It is truncated","It is malformed","It is empty","It is missing","say how much","say where to","say what for","It is undefined","It is unspecified","It lacks depth","A duplication","Bad taxonomy","Bad grounding"]]
+~ RESULT pipelineResult @38 "attempt":1,["raw_response":"raw draft 1"} => "raw_response":"nothing in common"}]"
+`;
+
+exports[`executeTurnWithRetry characterization (t/3656) > judge context: citations checked 1`] = `
+"~ CALL assembleResult @22 "attempt":0,["raw_response":"raw draft 0"} => "raw_response":"raw draft 0","citation_resolution":{"bank_size":3,"warnings":[]}}]
+~ CALL validateTurn @38 ,["citationBankValidated":false, => "citationBankValidated":true,]
+~ CALL assembleResult @38 "attempt":1,["raw_response":"raw draft 1"} => "raw_response":"raw draft 1","citation_resolution":{"bank_size":1}}]
+~ CALL validateTurn @38 ,["citationBankValidated":false, => "citationBankValidated":true,]
+~ RESULT attempt-0 @46 "attempt":0,["raw_response":"raw draft 0"} => "raw_response":"raw draft 0","citation_resolution":{"bank_size":3,"warnings":[]}}]
+~ RESULT attempt-1 @62 "attempt":1,["raw_response":"raw draft 1"} => "raw_response":"raw draft 1","citation_resolution":{"bank_size":1}}]
+~ RESULT pipelineResult @38 "attempt":1,["raw_response":"raw draft 1"} => "raw_response":"raw draft 1","citation_resolution":{"bank_size":1}}]"
+`;
+
+exports[`executeTurnWithRetry characterization (t/3656) > judge context: citations with warnings, empty bank 1`] = `
+"~ CALL assembleResult @22 "attempt":0,["raw_response":"raw draft 0"} => "raw_response":"raw draft 0","citation_resolution":{"bank_size":3,"warnings":["w"]}}]
+~ CALL assembleResult @38 "attempt":1,["raw_response":"raw draft 1"} => "raw_response":"raw draft 1","citation_resolution":{"bank_size":0}}]
+~ RESULT attempt-0 @46 "attempt":0,["raw_response":"raw draft 0"} => "raw_response":"raw draft 0","citation_resolution":{"bank_size":3,"warnings":["w"]}}]
+~ RESULT attempt-1 @62 "attempt":1,["raw_response":"raw draft 1"} => "raw_response":"raw draft 1","citation_resolution":{"bank_size":0}}]
+~ RESULT pipelineResult @38 "attempt":1,["raw_response":"raw draft 1"} => "raw_response":"raw draft 1","citation_resolution":{"bank_size":0}}]"
+`;
+
+exports[`executeTurnWithRetry characterization (t/3656) > judge context: evidence 1`] = `
+"~ CALL assembleResult @17 "stage":"evidence",["attempt":0} => "attempt":0,"work_product":{"facts":[{"claim":"ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","doc_id":"d1"}] … @20 {[ => }],"keyPoints":[{"point":"kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk","doc_id":"d2"},{}]}},{]
+~ CALL validateTurn @39 "citationBankValidated":false,["evidenceContext":"(undefined)"} => "evidenceContext":"- Fact: \\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\\" (d1)\\n- Fact: \\"undefined\\" (undefined)\\n- Key point: \\"kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk\\" (d2)\\n- Key point: \\"undefined\\" (undefined)"}]
+~ CALL assembleResult @17 "stage":"evidence",["attempt":0} => "attempt":0,"work_product":{"facts":[{"claim":"ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","doc_id":"d1"}] … @20 {[ => }],"keyPoints":[{"point":"kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk","doc_id":"d2"},{}]}},{] … @33 "stage":"evidence",["attempt":1} => "attempt":1,"work_product":{"keyPoints":[{"point":"only","doc_id":"d3"}]}}]
+~ CALL validateTurn @39 "citationBankValidated":false,["evidenceContext":"(undefined)"} => "evidenceContext":"- Fact: \\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\\" (d1)\\n- Fact: \\"undefined\\" (undefined)\\n- Key point: \\"kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk\\" (d2)\\n- Key point: \\"undefined\\" (undefined)"}]
+~ RESULT attempt-0 @41 "stage":"evidence",["attempt":0} => "attempt":0,"work_product":{"facts":[{"claim":"ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","doc_id":"d1"}] … @44 {[ => }],"keyPoints":[{"point":"kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk","doc_id":"d2"},{}]}},{]
+~ RESULT attempt-1 @41 "stage":"evidence",["attempt":0} => "attempt":0,"work_product":{"facts":[{"claim":"ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","doc_id":"d1"}] … @44 {[ => }],"keyPoints":[{"point":"kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk","doc_id":"d2"},{}]}},{] … @57 "stage":"evidence",["attempt":1} => "attempt":1,"work_product":{"keyPoints":[{"point":"only","doc_id":"d3"}]}}]
+~ RESULT pipelineResult @17 "stage":"evidence",["attempt":0} => "attempt":0,"work_product":{"facts":[{"claim":"ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","doc_id":"d1"}] … @20 {[ => }],"keyPoints":[{"point":"kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk","doc_id":"d2"},{}]}},{] … @33 "stage":"evidence",["attempt":1} => "attempt":1,"work_product":{"keyPoints":[{"point":"only","doc_id":"d3"}]}}]"
+`;
+
+exports[`executeTurnWithRetry characterization (t/3656) > judge context: evidence is not a list 1`] = `
+"~ CALL assembleResult @17 "stage":"evidence",["attempt":0} => "attempt":0,"work_product":{"facts":{}] … @19 ,[ => "keyPoints":7}},]
+~ CALL assembleResult @17 "stage":"evidence",["attempt":0} => "attempt":0,"work_product":{"facts":{}] … @19 ,[ => "keyPoints":7}},]
+~ RESULT attempt-0 @41 "stage":"evidence",["attempt":0} => "attempt":0,"work_product":{"facts":{}] … @43 ,[ => "keyPoints":7}},]
+~ RESULT attempt-1 @41 "stage":"evidence",["attempt":0} => "attempt":0,"work_product":{"facts":{}] … @43 ,[ => "keyPoints":7}},]
+~ RESULT pipelineResult @17 "stage":"evidence",["attempt":0} => "attempt":0,"work_product":{"facts":{}] … @19 ,[ => "keyPoints":7}},]"
+`;
+
+exports[`executeTurnWithRetry characterization (t/3656) > judge context: evidence stage found nothing 1`] = `
+"~ CALL assembleResult @17 "stage":"evidence",["attempt":0} => "attempt":0,"work_product":{}}]
+~ CALL assembleResult @17 "stage":"evidence",["attempt":0} => "attempt":0,"work_product":{}}]
+~ RESULT attempt-0 @41 "stage":"evidence",["attempt":0} => "attempt":0,"work_product":{}}]
+~ RESULT attempt-1 @41 "stage":"evidence",["attempt":0} => "attempt":0,"work_product":{}}]
+~ RESULT pipelineResult @17 "stage":"evidence",["attempt":0} => "attempt":0,"work_product":{}}]"
+`;
+
+exports[`executeTurnWithRetry characterization (t/3656) > judge context: no bank size 1`] = `
+"~ CALL assembleResult @22 "attempt":0,["raw_response":"raw draft 0"} => "raw_response":"raw draft 0","citation_resolution":{}}]
+~ RESULT attempt-0 @46 "attempt":0,["raw_response":"raw draft 0"} => "raw_response":"raw draft 0","citation_resolution":{}}]"
+`;
+
+exports[`executeTurnWithRetry characterization (t/3656) > no stage diagnostics 1`] = `
+"~ CALL assembleResult @7 "stage_diagnostics":[[{"stage":"brief","attempt":0},{"stage":"plan","attempt":0},{"stage":"evidence","attempt":0},{"stage":"draft","attempt":0,"raw_response":"raw draft 0"},{"stage":"micro-fix","attempt":0},{"stage":"cite","attempt":0} => ]
+~ CALL assembleResult @7 "stage_diagnostics":[[{"stage":"brief","attempt":0},{"stage":"plan","attempt":0},{"stage":"evidence","attempt":0},{"stage":"micro-fix","attempt":0},{"stage":"brief","attempt":1},{"stage":"plan","attempt":1},{"stage":"evidence","attempt":1},{"stage":"draft","attempt":1,"raw_response":"raw draft 1"},{"stage":"micro-fix","attempt":1},{"stage":"cite","attempt":1} => ]
+~ RESULT attempt-0 @4 "prompt_delta":"",["raw_response":"raw draft 0", => "raw_response":"",] … @31 "stage_diagnostics":[[{"stage":"brief","attempt":0},{"stage":"plan","attempt":0},{"stage":"evidence","attempt":0},{"stage":"draft","attempt":0,"raw_response":"raw draft 0"},{"stage":"micro-fix","attempt":0},{"stage":"cite","attempt":0} => ]
+~ RESULT attempt-1 @4 "prompt_delta":"",["raw_response":"raw draft 1", => "raw_response":"",] … @31 "stage_diagnostics":[[{"stage":"brief","attempt":0},{"stage":"plan","attempt":0},{"stage":"evidence","attempt":0},{"stage":"micro-fix","attempt":0},{"stage":"brief","attempt":1},{"stage":"plan","attempt":1},{"stage":"evidence","attempt":1},{"stage":"draft","attempt":1,"raw_response":"raw draft 1"},{"stage":"micro-fix","attempt":1},{"stage":"cite","attempt":1} => ]
+~ RESULT pipelineResult @7 "stage_diagnostics":[[{"stage":"brief","attempt":0},{"stage":"plan","attempt":0},{"stage":"evidence","attempt":0},{"stage":"micro-fix","attempt":0},{"stage":"brief","attempt":1},{"stage":"plan","attempt":1},{"stage":"evidence","attempt":1},{"stage":"draft","attempt":1,"raw_response":"raw draft 1"},{"stage":"micro-fix","attempt":1},{"stage":"cite","attempt":1} => ]"
+`;
+
+exports[`executeTurnWithRetry characterization (t/3656) > pipeline: another limit 1`] = `
+"! the shared lines come in another order
++ RECORD {"type":"system.error","component":"orchestration","level":"warn","message":"Pipeline attempt 1 failed","error":{"name":"Error","message":"limit","stack":"string"}}
++ CONSOLE [orchestration] Pipeline attempt 1 failed: limit. Retrying...
++ PIPELINE {"phase":"argumentation","topic":"topic","repairHints":["given"]}"
+`;
+
+exports[`executeTurnWithRetry characterization (t/3656) > pipeline: daily limit 1`] = `
+"- CALL aborted 
+- CALL assembleResult {"brief":"brief 0","plan":"plan 0","draft":"draft 
+- CALL validateTurn {"statement":"statement of draft 0","taxonomyRefs":[
+- RECORD {"type":"turn.orchestration.retry_decision","component":"orches
+- PIPELINE {"phase":"argumentation","topic":"topic","repairHints":["The 
+- CALL aborted 
+- CALL assembleResult {"brief":"brief 1","plan":"plan 1","draft":"draft 
+- CALL validateTurn {"statement":"statement of draft 1","taxonomyRefs":[
+- CONSOLE-LOG [orchestration] Hint effectiveness: 1 fixed, 0 ignored, 0 
+- RECORD {"type":"turn.orchestration.retry_decision","component":"orches
+- RESULT statement "statement of draft 1"
+- RESULT taxonomyRefs [{"node_id":"draft 1"}]
+- RESULT meta {"from":"draft 1"}
+- RESULT validation {"outcome":"pass","process_reward":0.8,"repairHints"
+- RESULT attempt-0 {"attempt":0,"model":"a-model","prompt_delta":"","raw
+- RESULT attempt-1 {"attempt":1,"model":"a-model","prompt_delta":"","raw
+- RESULT pipelineResult {"brief":"brief 1","plan":"plan 1","draft":"draf
+- RESULT aborted false
++ RECORD {"type":"system.error","component":"orchestration","level":"warn","message":"Pipeline attempt 1 failed","error":{"name":"Error","message":"limit","stack":"string"}}
++ THROW Error: limit"
+`;
+
+exports[`executeTurnWithRetry characterization (t/3656) > pipeline: fails every time 1`] = `
+"! the shared lines come in another order
+- CALL aborted 
+- CALL assembleResult {"brief":"brief 0","plan":"plan 0","draft":"draft 
+- CALL validateTurn {"statement":"statement of draft 0","taxonomyRefs":[
+- RECORD {"type":"turn.orchestration.retry_decision","component":"orches
+- PIPELINE {"phase":"argumentation","topic":"topic","repairHints":["The 
+- CALL aborted 
+- CALL assembleResult {"brief":"brief 1","plan":"plan 1","draft":"draft 
+- CALL validateTurn {"statement":"statement of draft 1","taxonomyRefs":[
+- CONSOLE-LOG [orchestration] Hint effectiveness: 1 fixed, 0 ignored, 0 
+- RECORD {"type":"turn.orchestration.retry_decision","component":"orches
+- RESULT statement "statement of draft 1"
+- RESULT taxonomyRefs [{"node_id":"draft 1"}]
+- RESULT meta {"from":"draft 1"}
+- RESULT validation {"outcome":"pass","process_reward":0.8,"repairHints"
+- RESULT attempt-0 {"attempt":0,"model":"a-model","prompt_delta":"","raw
+- RESULT attempt-1 {"attempt":1,"model":"a-model","prompt_delta":"","raw
+- RESULT pipelineResult {"brief":"brief 1","plan":"plan 1","draft":"draf
+- RESULT aborted false
++ RECORD {"type":"system.error","component":"orchestration","level":"warn","message":"Pipeline attempt 1 failed","error":{"name":"RangeError","message":"bad json","stack":"string"}}
++ CONSOLE [orchestration] Pipeline attempt 1 failed: bad json. Retrying...
++ PIPELINE {"phase":"argumentation","topic":"topic","repairHints":["given"]}
++ RECORD {"type":"system.error","component":"orchestration","level":"warn","message":"Pipeline attempt 2 failed","error":{"name":"RangeError","message":"bad json","stack":"string"}}
++ CONSOLE [orchestration] Pipeline attempt 2 failed: bad json. Retrying...
++ PIPELINE {"phase":"argumentation","topic":"topic","repairHints":["given"]}
++ RECORD {"type":"system.error","component":"orchestration","level":"warn","message":"Pipeline attempt 3 failed","error":{"name":"RangeError","message":"bad json","stack":"string"}}
++ THROW RangeError: bad json"
+`;
+
+exports[`executeTurnWithRetry characterization (t/3656) > pipeline: fails once 1`] = `
+"! the shared lines come in another order
++ RECORD {"type":"system.error","component":"orchestration","level":"warn","message":"Pipeline attempt 1 failed","error":{"name":"RangeError","message":"bad json","stack":"string"}}
++ CONSOLE [orchestration] Pipeline attempt 1 failed: bad json. Retrying...
++ PIPELINE {"phase":"argumentation","topic":"topic","repairHints":["given"]}"
+`;
+
+exports[`executeTurnWithRetry characterization (t/3656) > pipeline: fails once without an Error, long text 1`] = `
+"! the shared lines come in another order
++ RECORD {"type":"system.error","component":"orchestration","level":"warn","message":"Pipeline attempt 1 failed","error":{"name":"Error","message":"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz","stack":"string"}}
++ CONSOLE [orchestration] Pipeline attempt 1 failed: zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz. Retrying...
++ PIPELINE {"phase":"argumentation","topic":"topic","repairHints":["given"]}"
+`;
+
+exports[`executeTurnWithRetry characterization (t/3656) > pipeline: fails with null 1`] = `
+"! the shared lines come in another order
+- CALL aborted 
+- CALL assembleResult {"brief":"brief 0","plan":"plan 0","draft":"draft 
+- CALL validateTurn {"statement":"statement of draft 0","taxonomyRefs":[
+- RECORD {"type":"turn.orchestration.retry_decision","component":"orches
+- PIPELINE {"phase":"argumentation","topic":"topic","repairHints":["The 
+- CALL aborted 
+- CALL assembleResult {"brief":"brief 1","plan":"plan 1","draft":"draft 
+- CALL validateTurn {"statement":"statement of draft 1","taxonomyRefs":[
+- CONSOLE-LOG [orchestration] Hint effectiveness: 1 fixed, 0 ignored, 0 
+- RECORD {"type":"turn.orchestration.retry_decision","component":"orches
+- RESULT statement "statement of draft 1"
+- RESULT taxonomyRefs [{"node_id":"draft 1"}]
+- RESULT meta {"from":"draft 1"}
+- RESULT validation {"outcome":"pass","process_reward":0.8,"repairHints"
+- RESULT attempt-0 {"attempt":0,"model":"a-model","prompt_delta":"","raw
+- RESULT attempt-1 {"attempt":1,"model":"a-model","prompt_delta":"","raw
+- RESULT pipelineResult {"brief":"brief 1","plan":"plan 1","draft":"draf
+- RESULT aborted false
++ RECORD {"type":"system.error","component":"orchestration","level":"warn","message":"Pipeline attempt 1 failed","error":{"name":"Error","message":"null","stack":"string"}}
++ CONSOLE [orchestration] Pipeline attempt 1 failed: null. Retrying...
++ PIPELINE {"phase":"argumentation","topic":"topic","repairHints":["given"]}
++ RECORD {"type":"system.error","component":"orchestration","level":"warn","message":"Pipeline attempt 2 failed","error":{"name":"Error","message":"null","stack":"string"}}
++ CONSOLE [orchestration] Pipeline attempt 2 failed: null. Retrying...
++ PIPELINE {"phase":"argumentation","topic":"topic","repairHints":["given"]}
++ RECORD {"type":"system.error","component":"orchestration","level":"warn","message":"Pipeline attempt 3 failed","error":{"name":"Error","message":"null","stack":"string"}}
++ THROW Error: null"
+`;
+
+exports[`executeTurnWithRetry characterization (t/3656) > pipeline: gives nothing 1`] = `
+"- CALL aborted 
+- CALL assembleResult {"brief":"brief 0","plan":"plan 0","draft":"draft 
+- CALL validateTurn {"statement":"statement of draft 0","taxonomyRefs":[
+- RECORD {"type":"turn.orchestration.retry_decision","component":"orches
+- PIPELINE {"phase":"argumentation","topic":"topic","repairHints":["The 
+- CALL aborted 
+- CALL assembleResult {"brief":"brief 1","plan":"plan 1","draft":"draft 
+- CALL validateTurn {"statement":"statement of draft 1","taxonomyRefs":[
+- CONSOLE-LOG [orchestration] Hint effectiveness: 1 fixed, 0 ignored, 0 
+- RECORD {"type":"turn.orchestration.retry_decision","component":"orches
+- RESULT statement "statement of draft 1"
+- RESULT taxonomyRefs [{"node_id":"draft 1"}]
+- RESULT meta {"from":"draft 1"}
+- RESULT validation {"outcome":"pass","process_reward":0.8,"repairHints"
+- RESULT attempt-0 {"attempt":0,"model":"a-model","prompt_delta":"","raw
+- RESULT attempt-1 {"attempt":1,"model":"a-model","prompt_delta":"","raw
+- RESULT pipelineResult {"brief":"brief 1","plan":"plan 1","draft":"draf
+- RESULT aborted false
++ THROW Error: Pipeline failed after retries"
+`;
+
+exports[`executeTurnWithRetry characterization (t/3656) > pipeline: no attempts allowed 1`] = `
+"- PIPELINE {"phase":"argumentation","topic":"topic","repairHints":["give
+- CALL aborted 
+- CALL assembleResult {"brief":"brief 0","plan":"plan 0","draft":"draft 
+- CALL validateTurn {"statement":"statement of draft 0","taxonomyRefs":[
+- RECORD {"type":"turn.orchestration.retry_decision","component":"orches
+- PIPELINE {"phase":"argumentation","topic":"topic","repairHints":["The 
+- CALL aborted 
+- CALL assembleResult {"brief":"brief 1","plan":"plan 1","draft":"draft 
+- CALL validateTurn {"statement":"statement of draft 1","taxonomyRefs":[
+- CONSOLE-LOG [orchestration] Hint effectiveness: 1 fixed, 0 ignored, 0 
+- RECORD {"type":"turn.orchestration.retry_decision","component":"orches
+- RESULT statement "statement of draft 1"
+- RESULT taxonomyRefs [{"node_id":"draft 1"}]
+- RESULT meta {"from":"draft 1"}
+- RESULT validation {"outcome":"pass","process_reward":0.8,"repairHints"
+- RESULT attempt-0 {"attempt":0,"model":"a-model","prompt_delta":"","raw
+- RESULT attempt-1 {"attempt":1,"model":"a-model","prompt_delta":"","raw
+- RESULT pipelineResult {"brief":"brief 1","plan":"plan 1","draft":"draf
+- RESULT aborted false
++ THROW Error: Pipeline failed after retries"
+`;
+
+exports[`executeTurnWithRetry characterization (t/3656) > pipeline: no retries allowed 1`] = `
+"! the shared lines come in another order
+- PIPELINE {"phase":"argumentation","topic":"topic","repairHints":["The 
+- CALL aborted 
+- CALL assembleResult {"brief":"brief 1","plan":"plan 1","draft":"draft 
+- CALL validateTurn {"statement":"statement of draft 1","taxonomyRefs":[
+- CONSOLE-LOG [orchestration] Hint effectiveness: 1 fixed, 0 ignored, 0 
+- RECORD {"type":"turn.orchestration.retry_decision","component":"orches
+- RESULT attempt-1 {"attempt":1,"model":"a-model","prompt_delta":"","raw
+~ CALL validateTurn @31 "config":{["maxRetries":2} => "maxRetries":0}]
+~ RECORD {"type":"turn.orchestration.retry_decision","component":"orchestration","level":"info","message":"Retry @19 "should_retry":true,["max_retries":2, => "max_retries":0,]
+~ RESULT statement @0 [RESULT statement "statement of draft 1" => RESULT statement "statement of draft 0"]
+~ RESULT taxonomyRefs @2 {["node_id":"draft 1"} => "node_id":"draft 0"}]
+~ RESULT meta @1 RESULT meta {["from":"draft 1"} => "from":"draft 0"}]
+~ RESULT validation @1 RESULT validation {["outcome":"pass","process_reward":0.8, => "outcome":"retry","process_reward":0.4,] … @4 "repairHints":[[] => "The second paragraph is cut off"]]
+~ RESULT pipelineResult @1 RESULT pipelineResult {["brief":"brief 1","plan":"plan 1","draft":"draft 1","evidenceBlock":"evidence 1","total_time_ms":101, => "brief":"brief 0","plan":"plan 0","draft":"draft 0","evidenceBlock":"evidence 0","total_time_ms":100,] … @20 {["stage":"micro-fix","attempt":0},{"stage":"brief","attempt":1},{"stage":"plan","attempt":1},{"stage":"evidence","attempt":1},{ => ] … @37 "stage":"draft",["attempt":1,"raw_response":"raw draft 1"} => "attempt":0,"raw_response":"raw draft 0"}] … @42 "stage":"micro-fix",["attempt":1} => "attempt":0}] … @46 "stage":"cite",["attempt":1} => "attempt":0}]"
+`;
+
+exports[`executeTurnWithRetry characterization (t/3656) > retry: a micro-fix that failed 1`] = `
+"~ CALL assembleResult @26 "stage":"micro-fix",["attempt":0} => "attempt":0,"work_product":{"success":false}}]
+~ RECORD {"type":"turn.orchestration.retry_decision","component":"orchestration","level":"info","message":"Retry @23 "hint_texts":[["The second paragraph is cut off"] => "The judge failed to parse"]]
+~ PIPELINE {"phase":"argumentation","topic":"topic","repairHints":["The @4 "repairHints":[["The second paragraph is cut off"] => "The judge failed to parse"]]
+~ CALL assembleResult @21 "stage":"micro-fix",["attempt":0} => "attempt":0,"work_product":{"success":false}}]
+~ RESULT attempt-0 @10 "repairHints":[["The second paragraph is cut off"] => "The judge failed to parse"]] … @50 "stage":"micro-fix",["attempt":0} => "attempt":0,"work_product":{"success":false}}]
+~ RESULT attempt-1 @45 "stage":"micro-fix",["attempt":0} => "attempt":0,"work_product":{"success":false}}] … @75 {["hint_text":"The second paragraph is cut off","category":"DRAFT", => "hint_text":"The judge failed to parse","category":"QUALITY",] … @78 "source":"judge_weakness",["specificity":"concrete", => "specificity":"evaluative",] … @88 "input_repair_hints":[["The second paragraph is cut off"] => "The judge failed to parse"]]
+~ RESULT pipelineResult @21 "stage":"micro-fix",["attempt":0} => "attempt":0,"work_product":{"success":false}}]"
+`;
+
+exports[`executeTurnWithRetry characterization (t/3656) > retry: a micro-fixed draft with a draft hint is redone 1`] = `
+"~ CALL assembleResult @26 "stage":"micro-fix",["attempt":0} => "attempt":0,"work_product":{"success":true}}]
+~ CALL assembleResult @21 "stage":"micro-fix",["attempt":0} => "attempt":0,"work_product":{"success":true}}]
+~ RESULT attempt-0 @50 "stage":"micro-fix",["attempt":0} => "attempt":0,"work_product":{"success":true}}]
+~ RESULT attempt-1 @45 "stage":"micro-fix",["attempt":0} => "attempt":0,"work_product":{"success":true}}]
+~ RESULT pipelineResult @21 "stage":"micro-fix",["attempt":0} => "attempt":0,"work_product":{"success":true}}]"
+`;
+
+exports[`executeTurnWithRetry characterization (t/3656) > retry: a micro-fixed draft with only a judge hint is kept 1`] = `
+"- PIPELINE {"phase":"argumentation","topic":"topic","repairHints":["The 
+~ CALL assembleResult @26 "stage":"micro-fix",["attempt":0} => "attempt":0,"work_product":{"success":true}}]
+~ RECORD {"type":"turn.orchestration.retry_decision","component":"orchestration","level":"info","message":"Retry @20 "max_retries":2,["total_hints":1,"actionable_hints":1, => "total_hints":2,"actionable_hints":2,] … @23 "hint_texts":[["The second paragraph is cut off"] => "The judge failed to parse","The process_reward is odd"]]
++ RECORD {"type":"turn.micro-fix-preserved","component":"orchestration","level":"info","message":"Preserving micro-fixed draft across outer retry — retry trigger is not draft-structural","data":{"attempt":1,"hint_targets":["judge","judge"]}}
++ PIPELINE {"phase":"argumentation","topic":"topic","repairHints":[],"frozenBrief":"brief 0","frozenPlan":"plan 0","frozenDraft":"draft 0","frozenEvidenceBlock":"evidence 0"}
+~ CALL assembleResult @20 {[ => "stage":"draft","attempt":0,"raw_response":"raw draft 0"},{] … @21 "stage":"micro-fix",["attempt":0} => "attempt":0,"work_product":{"success":true}}]
+~ CONSOLE-LOG [orchestration] @2 orchestration][ Hint effectiveness: 1 fixed, =>  Hint effectiveness: 2 fixed,] … @4  0 ignored,[ 0 worse out of 1 hints =>  0 worse out of 2 hints]
+~ RESULT attempt-0 @10 "repairHints":[["The second paragraph is cut off"] => "The judge failed to parse","The process_reward is odd"]] … @50 "stage":"micro-fix",["attempt":0} => "attempt":0,"work_product":{"success":true}}]
+~ RESULT attempt-1 @4 "prompt_delta":"",["raw_response":"raw draft 1", => "raw_response":"raw draft 0",] … @44 {[ => "stage":"draft","attempt":0,"raw_response":"raw draft 0"},{] … @45 "stage":"micro-fix",["attempt":0} => "attempt":0,"work_product":{"success":true}}] … @75 {["hint_text":"The second paragraph is cut off","category":"DRAFT", => "hint_text":"The judge failed to parse","category":"QUALITY",] … @78 "source":"judge_weakness",["specificity":"concrete", => "specificity":"evaluative",] … @85 "score_delta":0.4}[ => ,{"hint_text":"The process_reward is odd","category":"QUALITY","source":"judge_weakness","specificity":"evaluative","resolution":"fixed","cited_fragment":"(undefined)","fragment_persists":"(undefined)","pre_score":0.4,"post_score":0.8,"score_delta":0.4}] … @88 "input_repair_hints":[["The second paragraph is cut off"] => "The judge failed to parse","The process_reward is odd"]]
+~ RESULT pipelineResult @20 {[ => "stage":"draft","attempt":0,"raw_response":"raw draft 0"},{] … @21 "stage":"micro-fix",["attempt":0} => "attempt":0,"work_product":{"success":true}}]"
+`;
+
+exports[`executeTurnWithRetry characterization (t/3656) > retry: hints but the outcome is a pass 1`] = `
+"! the shared lines come in another order
+- PIPELINE {"phase":"argumentation","topic":"topic","repairHints":["The 
+- CALL aborted 
+- CALL assembleResult {"brief":"brief 1","plan":"plan 1","draft":"draft 
+- CALL validateTurn {"statement":"statement of draft 1","taxonomyRefs":[
+- CONSOLE-LOG [orchestration] Hint effectiveness: 1 fixed, 0 ignored, 0 
+- RECORD {"type":"turn.orchestration.retry_decision","component":"orches
+- RESULT attempt-1 {"attempt":1,"model":"a-model","prompt_delta":"","raw
+~ RECORD {"type":"turn.orchestration.retry_decision","component":"orchestration","level":"info","message":"Retry @4 "level":"info",["message":"Retry decision: RETRY (attempt=0, => "message":"Retry decision: ACCEPT (attempt=0,] … @17 "retry_trigger":"score",["outcome":"retry","should_retry":true, => "outcome":"pass","should_retry":false,]
+~ RESULT statement @0 [RESULT statement "statement of draft 1" => RESULT statement "statement of draft 0"]
+~ RESULT taxonomyRefs @2 {["node_id":"draft 1"} => "node_id":"draft 0"}]
+~ RESULT meta @1 RESULT meta {["from":"draft 1"} => "from":"draft 0"}]
+~ RESULT validation @2 "outcome":"pass",["process_reward":0.8, => "process_reward":0.4,] … @4 "repairHints":[[] => "The second paragraph is cut off"]]
+~ RESULT attempt-0 @7 "validation":{["outcome":"retry", => "outcome":"pass",]
+~ RESULT pipelineResult @1 RESULT pipelineResult {["brief":"brief 1","plan":"plan 1","draft":"draft 1","evidenceBlock":"evidence 1","total_time_ms":101, => "brief":"brief 0","plan":"plan 0","draft":"draft 0","evidenceBlock":"evidence 0","total_time_ms":100,] … @20 {["stage":"micro-fix","attempt":0},{"stage":"brief","attempt":1},{"stage":"plan","attempt":1},{"stage":"evidence","attempt":1},{ => ] … @37 "stage":"draft",["attempt":1,"raw_response":"raw draft 1"} => "attempt":0,"raw_response":"raw draft 0"}] … @42 "stage":"micro-fix",["attempt":1} => "attempt":0}] … @46 "stage":"cite",["attempt":1} => "attempt":0}]"
+`;
+
+exports[`executeTurnWithRetry characterization (t/3656) > retry: more than three hints, some dropped 1`] = `
+"- PIPELINE {"phase":"argumentation","topic":"topic","repairHints":["The 
+~ RECORD {"type":"turn.orchestration.retry_decision","component":"orchestration","level":"info","message":"Retry @20 "max_retries":2,["total_hints":1,"actionable_hints":1, => "total_hints":5,"actionable_hints":4,] … @23 "hint_texts":[["The second paragraph is cut off"] => "One is weak","Two is weak","Three is weak"]]
++ PIPELINE {"phase":"argumentation","topic":"topic","repairHints":["One is weak","Two is weak","Three is weak","Four is weak"],"frozenBrief":"brief 0","frozenPlan":"plan 0","frozenDraft":"(undefined)","frozenEvidenceBlock":"evidence 0"}
+~ CONSOLE-LOG [orchestration] @2 orchestration][ Hint effectiveness: 1 fixed, =>  Hint effectiveness: 5 fixed,] … @4  0 ignored,[ 0 worse out of 1 hints =>  0 worse out of 5 hints]
+~ RESULT attempt-0 @10 "repairHints":[["The second paragraph is cut off"] => "One is weak","No new taxonomy_refs in this turn","Two is weak","Three is weak","Four is weak"]]
+~ RESULT attempt-1 @75 {["hint_text":"The second paragraph is cut off","category":"DRAFT", => "hint_text":"One is weak","category":"QUALITY",] … @78 "source":"judge_weakness",["specificity":"concrete", => "specificity":"evaluative",] … @85 "score_delta":0.4}[ => ,{"hint_text":"No new taxonomy_refs in this turn","category":"STRUCTURAL","source":"judge_weakness","specificity":"evaluative","resolution":"fixed","cited_fragment":"(undefined)","fragment_persists":"(undefined)","pre_score":0.4,"post_score":0.8,"score_delta":0.4},{"hint_text":"Two is weak","category":"QUALITY","source":"judge_weakness","specificity":"evaluative","resolution":"fixed","cited_fragment":"(undefined)","fragment_persists":"(undefined)","pre_score":0.4,"post_score":0.8,"score_delta":0.4},{"hint_text":"Three is weak","category":"QUALITY","source":"judge_weakness","specificity":"evaluative","resolution":"fixed","cited_fragment":"(undefined)","fragment_persists":"(undefined)","pre_score":0.4,"post_score":0.8,"score_delta":0.4},{"hint_text":"Four is weak","category":"QUALITY","source":"judge_weakness","specificity":"evaluative","resolution":"fixed","cited_fragment":"(undefined)","fragment_persists":"(undefined)","pre_score":0.4,"post_score":0.8,"score_delta":0.4}] … @88 "input_repair_hints":[["The second paragraph is cut off"] => "One is weak","Two is weak","Three is weak","Four is weak"]]"
+`;
+
+exports[`executeTurnWithRetry characterization (t/3656) > retry: neither scores 1`] = `
+"~ RECORD {"type":"turn.orchestration.retry_decision","component":"orchestration","level":"info","message":"Retry @5 "message":"Retry decision: RETRY (attempt=0,[ score=0.400, =>  score=0.000,] … @10 "attempt":0,["process_reward":0.4,"best_score":0.4, => "process_reward":0,"best_score":0,]
+~ CONSOLE-LOG [orchestration] @2 orchestration][ Hint effectiveness: 1 fixed, =>  Hint effectiveness: 0 fixed,]
+~ RECORD {"type":"turn.orchestration.retry_decision","component":"orchestration","level":"info","message":"Retry @5 "message":"Retry decision: ACCEPT (attempt=1,[ score=0.800, =>  score=0.000,] … @10 "attempt":1,["process_reward":0.8,"best_score":0.8, => "process_reward":0,"best_score":0,]
+~ RESULT validation @2 "outcome":"pass",["process_reward":0.8, => ]
+~ RESULT attempt-0 @8 "outcome":"retry",["process_reward":0.4, => ]
+~ RESULT attempt-1 @8 "outcome":"pass",["process_reward":0.8, => ] … @79 "specificity":"concrete",["resolution":"fixed", => "resolution":"partially_fixed",] … @82 "fragment_persists":"(undefined)",["pre_score":0.4,"post_score":0.8,"score_delta":0.4} => "pre_score":0,"post_score":0,"score_delta":0}]"
+`;
+
+exports[`executeTurnWithRetry characterization (t/3656) > retry: no hint list or judge score 1`] = `
+"! the shared lines come in another order
+- PIPELINE {"phase":"argumentation","topic":"topic","repairHints":["The 
+- CALL aborted 
+- CALL assembleResult {"brief":"brief 1","plan":"plan 1","draft":"draft 
+- CALL validateTurn {"statement":"statement of draft 1","taxonomyRefs":[
+- CONSOLE-LOG [orchestration] Hint effectiveness: 1 fixed, 0 ignored, 0 
+- RECORD {"type":"turn.orchestration.retry_decision","component":"orches
+- RESULT attempt-1 {"attempt":1,"model":"a-model","prompt_delta":"","raw
+~ RECORD {"type":"turn.orchestration.retry_decision","component":"orchestration","level":"info","message":"Retry @4 "level":"info",["message":"Retry decision: RETRY (attempt=0, => "message":"Retry decision: ACCEPT (attempt=0,] … @6  score=0.400,[ judge=0.46, =>  judge=n/a,] … @13 "stageA_score":0.1,["judge_quality_score":0.456, => "judge_quality_score":"(undefined)",] … @18 "outcome":"retry",["should_retry":true, => "should_retry":false,] … @20 "max_retries":2,["total_hints":1,"actionable_hints":1, => "total_hints":0,"actionable_hints":0,] … @23 "hint_texts":[["The second paragraph is cut off"] => ]]
+~ RESULT statement @0 [RESULT statement "statement of draft 1" => RESULT statement "statement of draft 0"]
+~ RESULT taxonomyRefs @2 {["node_id":"draft 1"} => "node_id":"draft 0"}]
+~ RESULT meta @1 RESULT meta {["from":"draft 1"} => "from":"draft 0"}]
+~ RESULT validation @1 RESULT validation {["outcome":"pass","process_reward":0.8,"repairHints":[], => "outcome":"retry","process_reward":0.4,] … @7 "stageA_score":0.1,["judge_quality_score":0.456, => ]
+~ RESULT attempt-0 @9 "process_reward":0.4,["repairHints":["The second paragraph is cut off"], => ] … @13 "stageA_score":0.1,["judge_quality_score":0.456, => ]
+~ RESULT pipelineResult @1 RESULT pipelineResult {["brief":"brief 1","plan":"plan 1","draft":"draft 1","evidenceBlock":"evidence 1","total_time_ms":101, => "brief":"brief 0","plan":"plan 0","draft":"draft 0","evidenceBlock":"evidence 0","total_time_ms":100,] … @20 {["stage":"micro-fix","attempt":0},{"stage":"brief","attempt":1},{"stage":"plan","attempt":1},{"stage":"evidence","attempt":1},{ => ] … @37 "stage":"draft",["attempt":1,"raw_response":"raw draft 1"} => "attempt":0,"raw_response":"raw draft 0"}] … @42 "stage":"micro-fix",["attempt":1} => "attempt":0}] … @46 "stage":"cite",["attempt":1} => "attempt":0}]"
+`;
+
+exports[`executeTurnWithRetry characterization (t/3656) > retry: no hints 1`] = `
+"! the shared lines come in another order
+- PIPELINE {"phase":"argumentation","topic":"topic","repairHints":["The 
+- CALL aborted 
+- CALL assembleResult {"brief":"brief 1","plan":"plan 1","draft":"draft 
+- CALL validateTurn {"statement":"statement of draft 1","taxonomyRefs":[
+- CONSOLE-LOG [orchestration] Hint effectiveness: 1 fixed, 0 ignored, 0 
+- RECORD {"type":"turn.orchestration.retry_decision","component":"orches
+- RESULT attempt-1 {"attempt":1,"model":"a-model","prompt_delta":"","raw
+~ RECORD {"type":"turn.orchestration.retry_decision","component":"orchestration","level":"info","message":"Retry @4 "level":"info",["message":"Retry decision: RETRY (attempt=0, => "message":"Retry decision: ACCEPT (attempt=0,] … @18 "outcome":"retry",["should_retry":true, => "should_retry":false,] … @20 "max_retries":2,["total_hints":1,"actionable_hints":1, => "total_hints":0,"actionable_hints":0,] … @23 "hint_texts":[["The second paragraph is cut off"] => ]]
+~ RESULT statement @0 [RESULT statement "statement of draft 1" => RESULT statement "statement of draft 0"]
+~ RESULT taxonomyRefs @2 {["node_id":"draft 1"} => "node_id":"draft 0"}]
+~ RESULT meta @1 RESULT meta {["from":"draft 1"} => "from":"draft 0"}]
+~ RESULT validation @1 RESULT validation {["outcome":"pass","process_reward":0.8, => "outcome":"retry","process_reward":0.4,]
+~ RESULT attempt-0 @10 "repairHints":[["The second paragraph is cut off"] => ]]
+~ RESULT pipelineResult @1 RESULT pipelineResult {["brief":"brief 1","plan":"plan 1","draft":"draft 1","evidenceBlock":"evidence 1","total_time_ms":101, => "brief":"brief 0","plan":"plan 0","draft":"draft 0","evidenceBlock":"evidence 0","total_time_ms":100,] … @20 {["stage":"micro-fix","attempt":0},{"stage":"brief","attempt":1},{"stage":"plan","attempt":1},{"stage":"evidence","attempt":1},{ => ] … @37 "stage":"draft",["attempt":1,"raw_response":"raw draft 1"} => "attempt":0,"raw_response":"raw draft 0"}] … @42 "stage":"micro-fix",["attempt":1} => "attempt":0}] … @46 "stage":"cite",["attempt":1} => "attempt":0}]"
+`;
+
+exports[`executeTurnWithRetry characterization (t/3656) > retry: only hints nobody can act on 1`] = `
+"! the shared lines come in another order
+- PIPELINE {"phase":"argumentation","topic":"topic","repairHints":["The 
+- CALL aborted 
+- CALL assembleResult {"brief":"brief 1","plan":"plan 1","draft":"draft 
+- CALL validateTurn {"statement":"statement of draft 1","taxonomyRefs":[
+- CONSOLE-LOG [orchestration] Hint effectiveness: 1 fixed, 0 ignored, 0 
+- RECORD {"type":"turn.orchestration.retry_decision","component":"orches
+- RESULT attempt-1 {"attempt":1,"model":"a-model","prompt_delta":"","raw
+~ RECORD {"type":"turn.orchestration.retry_decision","component":"orchestration","level":"info","message":"Retry @4 "level":"info",["message":"Retry decision: RETRY (attempt=0, => "message":"Retry decision: ACCEPT (attempt=0,] … @18 "outcome":"retry",["should_retry":true, => "should_retry":false,] … @20 "max_retries":2,["total_hints":1,"actionable_hints":1, => "total_hints":20,"actionable_hints":0,] … @23 "hint_texts":[["The second paragraph is cut off"] => ]]
+~ RESULT statement @0 [RESULT statement "statement of draft 1" => RESULT statement "statement of draft 0"]
+~ RESULT taxonomyRefs @2 {["node_id":"draft 1"} => "node_id":"draft 0"}]
+~ RESULT meta @1 RESULT meta {["from":"draft 1"} => "from":"draft 0"}]
+~ RESULT validation @1 RESULT validation {["outcome":"pass","process_reward":0.8, => "outcome":"retry","process_reward":0.4,] … @4 "repairHints":[[] => "No new taxonomy_refs in this turn","It lacks empirical evidence","no data on this","no analysis of whether it was achieved","false-positive rates","cost-benefit analysis","scale economics","technically vague without degrading","unclear how to do it without degrading","precedent validity unsubstantiated","not found in the verified sources","ArXiv ID not in citation bank","URL not in citation bank","likely fabricated","unverifiable reference","missing citation","taxonomy_refs are filler","Unknown taxonomy node x","Unknown policy_refs y","grounding_confidence low"]]
+~ RESULT attempt-0 @10 "repairHints":[["The second paragraph is cut off"] => "No new taxonomy_refs in this turn","It lacks empirical evidence","no data on this","no analysis of whether it was achieved","false-positive rates","cost-benefit analysis","scale economics","technically vague without degrading","unclear how to do it without degrading","precedent validity unsubstantiated","not found in the verified sources","ArXiv ID not in citation bank","URL not in citation bank","likely fabricated","unverifiable reference","missing citation","taxonomy_refs are filler","Unknown taxonomy node x","Unknown policy_refs y","grounding_confidence low"]]
+~ RESULT pipelineResult @1 RESULT pipelineResult {["brief":"brief 1","plan":"plan 1","draft":"draft 1","evidenceBlock":"evidence 1","total_time_ms":101, => "brief":"brief 0","plan":"plan 0","draft":"draft 0","evidenceBlock":"evidence 0","total_time_ms":100,] … @20 {["stage":"micro-fix","attempt":0},{"stage":"brief","attempt":1},{"stage":"plan","attempt":1},{"stage":"evidence","attempt":1},{ => ] … @37 "stage":"draft",["attempt":1,"raw_response":"raw draft 1"} => "attempt":0,"raw_response":"raw draft 0"}] … @42 "stage":"micro-fix",["attempt":1} => "attempt":0}] … @46 "stage":"cite",["attempt":1} => "attempt":0}]"
+`;
+
+exports[`executeTurnWithRetry characterization (t/3656) > retry: the retry comes back with nothing 1`] = `
+"! the shared lines come in another order
+- CALL aborted 
+- CALL assembleResult {"brief":"brief 1","plan":"plan 1","draft":"draft 
+- CALL validateTurn {"statement":"statement of draft 1","taxonomyRefs":[
+- CONSOLE-LOG [orchestration] Hint effectiveness: 1 fixed, 0 ignored, 0 
+- RECORD {"type":"turn.orchestration.retry_decision","component":"orches
+- RESULT attempt-1 {"attempt":1,"model":"a-model","prompt_delta":"","raw
++ RECORD {"type":"system.error","component":"orchestration","level":"warn","message":"Pipeline retry 1 failed","error":{"name":"TypeError","message":"TypeError: Cannot read properties of undefined (reading 'stage_diagnostics')","stack":"string"}}
++ CONSOLE [orchestration] Pipeline retry 1 failed: Cannot read properties of undefined (reading 'stage_diagnostics')
+~ RESULT statement @0 [RESULT statement "statement of draft 1" => RESULT statement "statement of draft 0"]
+~ RESULT taxonomyRefs @2 {["node_id":"draft 1"} => "node_id":"draft 0"}]
+~ RESULT meta @1 RESULT meta {["from":"draft 1"} => "from":"draft 0"}]
+~ RESULT validation @1 RESULT validation {["outcome":"pass","process_reward":0.8, => "outcome":"retry","process_reward":0.4,] … @4 "repairHints":[[] => "The second paragraph is cut off"]]
+~ RESULT pipelineResult @0 [RESULT pipelineResult {"brief":"brief 1","plan":"plan 1","draft":"draft 1","evidenceBlock":"evidence 1","total_time_ms":101,"stage_diagnostics":[{"stage":"brief","attempt":0},{"stage":"plan","attempt":0},{"stage":"evidence","attempt":0},{"stage":"micro-fix","attempt":0},{"stage":"brief","attempt":1},{"stage":"plan","attempt":1},{"stage":"evidence","attempt":1},{"stage":"draft","attempt":1,"raw_response":"raw draft 1"},{"stage":"micro-fix","attempt":1},{"stage":"cite","attempt":1}]} => RESULT pipelineResult "(undefined)"]"
+`;
+
+exports[`executeTurnWithRetry characterization (t/3656) > retry: the retry comes back without diagnostics 1`] = `
+"! the shared lines come in another order
+- CALL aborted 
+- CALL assembleResult {"brief":"brief 1","plan":"plan 1","draft":"draft 
+- CALL validateTurn {"statement":"statement of draft 1","taxonomyRefs":[
+- CONSOLE-LOG [orchestration] Hint effectiveness: 1 fixed, 0 ignored, 0 
+- RECORD {"type":"turn.orchestration.retry_decision","component":"orches
+- RESULT attempt-1 {"attempt":1,"model":"a-model","prompt_delta":"","raw
++ RECORD {"type":"system.error","component":"orchestration","level":"warn","message":"Pipeline retry 1 failed","error":{"name":"TypeError","message":"TypeError: pipelineResult.stage_diagnostics is not iterable","stack":"string"}}
++ CONSOLE [orchestration] Pipeline retry 1 failed: pipelineResult.stage_diagnostics is not iterable
+~ RESULT statement @0 [RESULT statement "statement of draft 1" => RESULT statement "statement of draft 0"]
+~ RESULT taxonomyRefs @2 {["node_id":"draft 1"} => "node_id":"draft 0"}]
+~ RESULT meta @1 RESULT meta {["from":"draft 1"} => "from":"draft 0"}]
+~ RESULT validation @1 RESULT validation {["outcome":"pass","process_reward":0.8, => "outcome":"retry","process_reward":0.4,] … @4 "repairHints":[[] => "The second paragraph is cut off"]]
+~ RESULT pipelineResult @5 "evidenceBlock":"evidence 1",["total_time_ms":101,"stage_diagnostics":[{"stage":"brief","attempt":0},{"stage":"plan","attempt":0},{"stage":"evidence","attempt":0},{"stage":"micro-fix","attempt":0},{"stage":"brief","attempt":1},{"stage":"plan","attempt":1},{"stage":"evidence","attempt":1},{"stage":"draft","attempt":1,"raw_response":"raw draft 1"},{"stage":"micro-fix","attempt":1},{"stage":"cite","attempt":1}]} => "total_time_ms":101}]"
+`;
+
+exports[`executeTurnWithRetry characterization (t/3656) > retry: the retry fails 1`] = `
+"! the shared lines come in another order
+- CALL aborted 
+- CALL assembleResult {"brief":"brief 1","plan":"plan 1","draft":"draft 
+- CALL validateTurn {"statement":"statement of draft 1","taxonomyRefs":[
+- CONSOLE-LOG [orchestration] Hint effectiveness: 1 fixed, 0 ignored, 0 
+- RECORD {"type":"turn.orchestration.retry_decision","component":"orches
+- RESULT attempt-1 {"attempt":1,"model":"a-model","prompt_delta":"","raw
++ RECORD {"type":"system.error","component":"orchestration","level":"warn","message":"Pipeline retry 1 failed","error":{"name":"RangeError","message":"RangeError: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","stack":"string"}}
++ CONSOLE [orchestration] Pipeline retry 1 failed: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+~ RESULT statement @0 [RESULT statement "statement of draft 1" => RESULT statement "statement of draft 0"]
+~ RESULT taxonomyRefs @2 {["node_id":"draft 1"} => "node_id":"draft 0"}]
+~ RESULT meta @1 RESULT meta {["from":"draft 1"} => "from":"draft 0"}]
+~ RESULT validation @1 RESULT validation {["outcome":"pass","process_reward":0.8, => "outcome":"retry","process_reward":0.4,] … @4 "repairHints":[[] => "The second paragraph is cut off"]]
+~ RESULT pipelineResult @1 RESULT pipelineResult {["brief":"brief 1","plan":"plan 1","draft":"draft 1","evidenceBlock":"evidence 1","total_time_ms":101, => "brief":"brief 0","plan":"plan 0","draft":"draft 0","evidenceBlock":"evidence 0","total_time_ms":100,] … @20 {["stage":"micro-fix","attempt":0},{"stage":"brief","attempt":1},{"stage":"plan","attempt":1},{"stage":"evidence","attempt":1},{ => ] … @37 "stage":"draft",["attempt":1,"raw_response":"raw draft 1"} => "attempt":0,"raw_response":"raw draft 0"}] … @42 "stage":"micro-fix",["attempt":1} => "attempt":0}] … @46 "stage":"cite",["attempt":1} => "attempt":0}]"
+`;
+
+exports[`executeTurnWithRetry characterization (t/3656) > retry: the retry fails without an Error 1`] = `
+"! the shared lines come in another order
+- CALL aborted 
+- CALL assembleResult {"brief":"brief 1","plan":"plan 1","draft":"draft 
+- CALL validateTurn {"statement":"statement of draft 1","taxonomyRefs":[
+- CONSOLE-LOG [orchestration] Hint effectiveness: 1 fixed, 0 ignored, 0 
+- RECORD {"type":"turn.orchestration.retry_decision","component":"orches
+- RESULT attempt-1 {"attempt":1,"model":"a-model","prompt_delta":"","raw
++ RECORD {"type":"system.error","component":"orchestration","level":"warn","message":"Pipeline retry 1 failed","error":{"name":"Error","message":"plain text","stack":"undefined"}}
++ CONSOLE [orchestration] Pipeline retry 1 failed: plain text
+~ RESULT statement @0 [RESULT statement "statement of draft 1" => RESULT statement "statement of draft 0"]
+~ RESULT taxonomyRefs @2 {["node_id":"draft 1"} => "node_id":"draft 0"}]
+~ RESULT meta @1 RESULT meta {["from":"draft 1"} => "from":"draft 0"}]
+~ RESULT validation @1 RESULT validation {["outcome":"pass","process_reward":0.8, => "outcome":"retry","process_reward":0.4,] … @4 "repairHints":[[] => "The second paragraph is cut off"]]
+~ RESULT pipelineResult @1 RESULT pipelineResult {["brief":"brief 1","plan":"plan 1","draft":"draft 1","evidenceBlock":"evidence 1","total_time_ms":101, => "brief":"brief 0","plan":"plan 0","draft":"draft 0","evidenceBlock":"evidence 0","total_time_ms":100,] … @20 {["stage":"micro-fix","attempt":0},{"stage":"brief","attempt":1},{"stage":"plan","attempt":1},{"stage":"evidence","attempt":1},{ => ] … @37 "stage":"draft",["attempt":1,"raw_response":"raw draft 1"} => "attempt":0,"raw_response":"raw draft 0"}] … @42 "stage":"micro-fix",["attempt":1} => "attempt":0}] … @46 "stage":"cite",["attempt":1} => "attempt":0}]"
+`;
+
+exports[`executeTurnWithRetry characterization (t/3656) > retry: the second scores nothing 1`] = `
+"~ CONSOLE-LOG [orchestration] @2 orchestration][ Hint effectiveness: 1 fixed, =>  Hint effectiveness: 0 fixed,] … @4  0 ignored,[ 0 worse out of 1 hints =>  1 worse out of 1 hints]
+~ RECORD {"type":"turn.orchestration.retry_decision","component":"orchestration","level":"info","message":"Retry @5 "message":"Retry decision: ACCEPT (attempt=1,[ score=0.800, =>  score=0.000,] … @10 "attempt":1,["process_reward":0.8,"best_score":0.8, => "process_reward":0,"best_score":0.4,]
++ CONSOLE-LOG [orchestration] Using best attempt (score 0.40) instead of last attempt (score 0.00)
+~ RESULT statement @0 [RESULT statement "statement of draft 1" => RESULT statement "statement of draft 0"]
+~ RESULT taxonomyRefs @2 {["node_id":"draft 1"} => "node_id":"draft 0"}]
+~ RESULT meta @1 RESULT meta {["from":"draft 1"} => "from":"draft 0"}]
+~ RESULT validation @1 RESULT validation {["outcome":"pass","process_reward":0.8, => "outcome":"retry","process_reward":0.4,] … @4 "repairHints":[[] => "The second paragraph is cut off"]]
+~ RESULT attempt-1 @8 "outcome":"pass",["process_reward":0.8, => ] … @79 "specificity":"concrete",["resolution":"fixed", => "resolution":"made_worse",] … @83 "pre_score":0.4,["post_score":0.8,"score_delta":0.4} => "post_score":0,"score_delta":-0.4}]
+~ RESULT pipelineResult @1 RESULT pipelineResult {["brief":"brief 1","plan":"plan 1","draft":"draft 1","evidenceBlock":"evidence 1","total_time_ms":101, => "brief":"brief 0","plan":"plan 0","draft":"draft 0","evidenceBlock":"evidence 0","total_time_ms":100,] … @20 {["stage":"micro-fix","attempt":0},{"stage":"brief","attempt":1},{"stage":"plan","attempt":1},{"stage":"evidence","attempt":1},{ => ] … @37 "stage":"draft",["attempt":1,"raw_response":"raw draft 1"} => "attempt":0,"raw_response":"raw draft 0"}] … @42 "stage":"micro-fix",["attempt":1} => "attempt":0}] … @46 "stage":"cite",["attempt":1} => "attempt":0}]"
+`;
+
+exports[`executeTurnWithRetry characterization (t/3656) > retry: the second scores the same 1`] = `
+"~ CONSOLE-LOG [orchestration] @2 orchestration][ Hint effectiveness: 1 fixed, =>  Hint effectiveness: 0 fixed,]
+~ RECORD {"type":"turn.orchestration.retry_decision","component":"orchestration","level":"info","message":"Retry @5 "message":"Retry decision: ACCEPT (attempt=1,[ score=0.800, =>  score=0.400,] … @10 "attempt":1,["process_reward":0.8,"best_score":0.8, => "process_reward":0.4,"best_score":0.4,]
+~ RESULT validation @2 "outcome":"pass",["process_reward":0.8, => "process_reward":0.4,]
+~ RESULT attempt-1 @8 "outcome":"pass",["process_reward":0.8, => "process_reward":0.4,] … @79 "specificity":"concrete",["resolution":"fixed", => "resolution":"partially_fixed",] … @83 "pre_score":0.4,["post_score":0.8,"score_delta":0.4} => "post_score":0.4,"score_delta":0}]"
+`;
+
+exports[`executeTurnWithRetry characterization (t/3656) > retry: until the limit, the best is the first 1`] = `
+"! the shared lines come in another order
+~ RECORD {"type":"turn.orchestration.retry_decision","component":"orchestration","level":"info","message":"Retry @5 "message":"Retry decision: RETRY (attempt=0,[ score=0.400, =>  score=0.500,] … @10 "attempt":0,["process_reward":0.4,"best_score":0.4, => "process_reward":0.5,"best_score":0.5,]
++ CONSOLE-LOG [orchestration] Hint effectiveness: 0 fixed, 0 ignored, 1 worse out of 1 hints
+~ RECORD {"type":"turn.orchestration.retry_decision","component":"orchestration","level":"info","message":"Retry @4 "level":"info",["message":"Retry decision: ACCEPT (attempt=1, score=0.800, => "message":"Retry decision: RETRY (attempt=1, score=0.300,] … @10 "attempt":1,["process_reward":0.8,"best_score":0.8, => "process_reward":0.3,"best_score":0.5,] … @17 "retry_trigger":"score",["outcome":"pass","should_retry":false, => "outcome":"retry","should_retry":true,] … @20 "max_retries":2,["total_hints":0,"actionable_hints":0, => "total_hints":1,"actionable_hints":1,] … @23 "hint_texts":[[] => "The second paragraph is cut off"]]
++ PIPELINE {"phase":"argumentation","topic":"topic","repairHints":["The second paragraph is cut off"],"frozenBrief":"brief 1","frozenPlan":"plan 1","frozenDraft":"(undefined)","frozenEvidenceBlock":"evidence 1"}
++ CALL aborted 
++ CALL assembleResult {"brief":"brief 2","plan":"plan 2","draft":"draft 2","evidenceBlock":"evidence 2","total_time_ms":102,"stage_diagnostics":[{"stage":"brief","attempt":0},{"stage":"plan","attempt":0},{"stage":"evidence","attempt":0},{"stage":"micro-fix","attempt":0},{"stage":"brief","attempt":1},{"stage":"plan","attempt":1},{"stage":"evidence","attempt":1},{"stage":"micro-fix","attempt":1},{"stage":"brief","attempt":2},{"stage":"plan","attempt":2},{"stage":"evidence","attempt":2},{"stage":"draft","attempt":2,"raw_response":"raw draft 2"},{"stage":"micro-fix","attempt":2},{"stage":"cite","attempt":2}]}
++ CALL validateTurn {"statement":"statement of draft 2","taxonomyRefs":[{"node_id":"draft 2"}],"meta":{"from":"draft 2"},"phase":"argumentation","speaker":"safetyist","round":4,"priorTurns":["prior"],"recentTurns":["recent"],"knownNodeIds":{"set":["n"]},"policyIds":{"set":["p"]},"audience":"policymakers","config":{"maxRetries":2},"callJudge":"(function)","callJudgeFallback":"(function)","pendingIntervention":{"move":"PIN"},"citationBankValidated":false,"evidenceContext":"(undefined)"}
++ RECORD {"type":"turn.orchestration.retry_decision","component":"orchestration","level":"info","message":"Retry decision: RETRY (attempt=2, score=0.400, judge=0.46, trigger=score)","data":{"attempt":2,"process_reward":0.4,"best_score":0.5,"stageA_score":0.1,"judge_quality_score":0.456,"judge_recommend":"revise","score_threshold":0.6,"retry_trigger":"score","outcome":"retry","should_retry":true,"max_retries":2,"total_hints":1,"actionable_hints":1,"hint_texts":["The second paragraph is cut off"]}}
++ CONSOLE-LOG [orchestration] Using best attempt (score 0.50) instead of last attempt (score 0.40)
+~ RESULT statement @0 [RESULT statement "statement of draft 1" => RESULT statement "statement of draft 0"]
+~ RESULT taxonomyRefs @2 {["node_id":"draft 1"} => "node_id":"draft 0"}]
+~ RESULT meta @1 RESULT meta {["from":"draft 1"} => "from":"draft 0"}]
+~ RESULT validation @1 RESULT validation {["outcome":"pass","process_reward":0.8, => "outcome":"retry","process_reward":0.5,] … @4 "repairHints":[[] => "The second paragraph is cut off"]]
+~ RESULT attempt-0 @8 "outcome":"retry",["process_reward":0.4, => "process_reward":0.5,]
+~ RESULT attempt-1 @7 "validation":{["outcome":"pass","process_reward":0.8, => "outcome":"retry","process_reward":0.3,] … @10 "repairHints":[[] => "The second paragraph is cut off"]] … @79 "specificity":"concrete",["resolution":"fixed", => "resolution":"made_worse",] … @82 "fragment_persists":"(undefined)",["pre_score":0.4,"post_score":0.8,"score_delta":0.4} => "pre_score":0.5,"post_score":0.3,"score_delta":-0.2}]
++ RESULT attempt-2 {"attempt":2,"model":"a-model","prompt_delta":"","raw_response":"raw draft 2","response_time_ms":102,"validation":{"outcome":"retry","process_reward":0.4,"repairHints":["The second paragraph is cut off"],"stageA_score":0.1,"judge_quality_score":0.456,"judge_recommend":"revise","score_threshold":0.6,"retry_trigger":"score","dimensions":{"schema":{"issues":[]},"grounding":{"issues":[]}}},"stage_diagnostics":[{"stage":"brief","attempt":0},{"stage":"plan","attempt":0},{"stage":"evidence","attempt":0},{"stage":"micro-fix","attempt":0},{"stage":"brief","attempt":1},{"stage":"plan","attempt":1},{"stage":"evidence","attempt":1},{"stage":"micro-fix","attempt":1},{"stage":"brief","attempt":2},{"stage":"plan","attempt":2},{"stage":"evidence","attempt":2},{"stage":"draft","attempt":2,"raw_response":"raw draft 2"},{"stage":"micro-fix","attempt":2},{"stage":"cite","attempt":2}],"hint_effectiveness":[{"hint_text":"The second paragraph is cut off","category":"DRAFT","source":"judge_weakness","specificity":"concrete","resolution":"fixed","cited_fragment":"(undefined)","fragment_persists":"(undefined)","pre_score":0.3,"post_score":0.4,"score_delta":0.1}],"input_repair_hints":["The second paragraph is cut off"]}
+~ RESULT pipelineResult @1 RESULT pipelineResult {["brief":"brief 1","plan":"plan 1","draft":"draft 1","evidenceBlock":"evidence 1","total_time_ms":101, => "brief":"brief 0","plan":"plan 0","draft":"draft 0","evidenceBlock":"evidence 0","total_time_ms":100,] … @20 {["stage":"micro-fix","attempt":0},{"stage":"brief","attempt":1},{"stage":"plan","attempt":1},{"stage":"evidence","attempt":1},{ => ] … @37 "stage":"draft",["attempt":1,"raw_response":"raw draft 1"} => "attempt":0,"raw_response":"raw draft 0"}] … @42 "stage":"micro-fix",["attempt":1} => "attempt":0}] … @46 "stage":"cite",["attempt":1} => "attempt":0}]"
+`;
+
+exports[`executeTurnWithRetry characterization (t/3656) > sent back once, then accepted 1`] = `
+"CONSOLE-LOG [orchestration] *** executeTurnWithRetry ENTERED for safetyist round 4 ***
+CALL resolveTurnValidationConfig {"given":1}
+PIPELINE {"phase":"argumentation","topic":"topic","repairHints":["given"]}
+CALL aborted 
+CALL assembleResult {"brief":"brief 0","plan":"plan 0","draft":"draft 0","evidenceBlock":"evidence 0","total_time_ms":100,"stage_diagnostics":[{"stage":"brief","attempt":0},{"stage":"plan","attempt":0},{"stage":"evidence","attempt":0},{"stage":"draft","attempt":0,"raw_response":"raw draft 0"},{"stage":"micro-fix","attempt":0},{"stage":"cite","attempt":0}]}
+CALL validateTurn {"statement":"statement of draft 0","taxonomyRefs":[{"node_id":"draft 0"}],"meta":{"from":"draft 0"},"phase":"argumentation","speaker":"safetyist","round":4,"priorTurns":["prior"],"recentTurns":["recent"],"knownNodeIds":{"set":["n"]},"policyIds":{"set":["p"]},"audience":"policymakers","config":{"maxRetries":2},"callJudge":"(function)","callJudgeFallback":"(function)","pendingIntervention":{"move":"PIN"},"citationBankValidated":false,"evidenceContext":"(undefined)"}
+RECORD {"type":"turn.orchestration.retry_decision","component":"orchestration","level":"info","message":"Retry decision: RETRY (attempt=0, score=0.400, judge=0.46, trigger=score)","data":{"attempt":0,"process_reward":0.4,"best_score":0.4,"stageA_score":0.1,"judge_quality_score":0.456,"judge_recommend":"revise","score_threshold":0.6,"retry_trigger":"score","outcome":"retry","should_retry":true,"max_retries":2,"total_hints":1,"actionable_hints":1,"hint_texts":["The second paragraph is cut off"]}}
+PIPELINE {"phase":"argumentation","topic":"topic","repairHints":["The second paragraph is cut off"],"frozenBrief":"brief 0","frozenPlan":"plan 0","frozenDraft":"(undefined)","frozenEvidenceBlock":"evidence 0"}
+CALL aborted 
+CALL assembleResult {"brief":"brief 1","plan":"plan 1","draft":"draft 1","evidenceBlock":"evidence 1","total_time_ms":101,"stage_diagnostics":[{"stage":"brief","attempt":0},{"stage":"plan","attempt":0},{"stage":"evidence","attempt":0},{"stage":"micro-fix","attempt":0},{"stage":"brief","attempt":1},{"stage":"plan","attempt":1},{"stage":"evidence","attempt":1},{"stage":"draft","attempt":1,"raw_response":"raw draft 1"},{"stage":"micro-fix","attempt":1},{"stage":"cite","attempt":1}]}
+CALL validateTurn {"statement":"statement of draft 1","taxonomyRefs":[{"node_id":"draft 1"}],"meta":{"from":"draft 1"},"phase":"argumentation","speaker":"safetyist","round":4,"priorTurns":["prior"],"recentTurns":["recent"],"knownNodeIds":{"set":["n"]},"policyIds":{"set":["p"]},"audience":"policymakers","config":{"maxRetries":2},"callJudge":"(function)","callJudgeFallback":"(function)","pendingIntervention":{"move":"PIN"},"citationBankValidated":false,"evidenceContext":"(undefined)"}
+CONSOLE-LOG [orchestration] Hint effectiveness: 1 fixed, 0 ignored, 0 worse out of 1 hints
+RECORD {"type":"turn.orchestration.retry_decision","component":"orchestration","level":"info","message":"Retry decision: ACCEPT (attempt=1, score=0.800, judge=0.46, trigger=score)","data":{"attempt":1,"process_reward":0.8,"best_score":0.8,"stageA_score":0.1,"judge_quality_score":0.456,"judge_recommend":"revise","score_threshold":0.6,"retry_trigger":"score","outcome":"pass","should_retry":false,"max_retries":2,"total_hints":0,"actionable_hints":0,"hint_texts":[]}}
+RESULT statement "statement of draft 1"
+RESULT taxonomyRefs [{"node_id":"draft 1"}]
+RESULT meta {"from":"draft 1"}
+RESULT validation {"outcome":"pass","process_reward":0.8,"repairHints":[],"stageA_score":0.1,"judge_quality_score":0.456,"judge_recommend":"revise","score_threshold":0.6,"retry_trigger":"score","dimensions":{"schema":{"issues":[]},"grounding":{"issues":[]}}}
+RESULT attempt-0 {"attempt":0,"model":"a-model","prompt_delta":"","raw_response":"raw draft 0","response_time_ms":100,"validation":{"outcome":"retry","process_reward":0.4,"repairHints":["The second paragraph is cut off"],"stageA_score":0.1,"judge_quality_score":0.456,"judge_recommend":"revise","score_threshold":0.6,"retry_trigger":"score","dimensions":{"schema":{"issues":[]},"grounding":{"issues":[]}}},"stage_diagnostics":[{"stage":"brief","attempt":0},{"stage":"plan","attempt":0},{"stage":"evidence","attempt":0},{"stage":"draft","attempt":0,"raw_response":"raw draft 0"},{"stage":"micro-fix","attempt":0},{"stage":"cite","attempt":0}],"hint_effectiveness":"(undefined)","input_repair_hints":"(undefined)"}
+RESULT attempt-1 {"attempt":1,"model":"a-model","prompt_delta":"","raw_response":"raw draft 1","response_time_ms":101,"validation":{"outcome":"pass","process_reward":0.8,"repairHints":[],"stageA_score":0.1,"judge_quality_score":0.456,"judge_recommend":"revise","score_threshold":0.6,"retry_trigger":"score","dimensions":{"schema":{"issues":[]},"grounding":{"issues":[]}}},"stage_diagnostics":[{"stage":"brief","attempt":0},{"stage":"plan","attempt":0},{"stage":"evidence","attempt":0},{"stage":"micro-fix","attempt":0},{"stage":"brief","attempt":1},{"stage":"plan","attempt":1},{"stage":"evidence","attempt":1},{"stage":"draft","attempt":1,"raw_response":"raw draft 1"},{"stage":"micro-fix","attempt":1},{"stage":"cite","attempt":1}],"hint_effectiveness":[{"hint_text":"The second paragraph is cut off","category":"DRAFT","source":"judge_weakness","specificity":"concrete","resolution":"fixed","cited_fragment":"(undefined)","fragment_persists":"(undefined)","pre_score":0.4,"post_score":0.8,"score_delta":0.4}],"input_repair_hints":["The second paragraph is cut off"]}
+RESULT pipelineResult {"brief":"brief 1","plan":"plan 1","draft":"draft 1","evidenceBlock":"evidence 1","total_time_ms":101,"stage_diagnostics":[{"stage":"brief","attempt":0},{"stage":"plan","attempt":0},{"stage":"evidence","attempt":0},{"stage":"micro-fix","attempt":0},{"stage":"brief","attempt":1},{"stage":"plan","attempt":1},{"stage":"evidence","attempt":1},{"stage":"draft","attempt":1,"raw_response":"raw draft 1"},{"stage":"micro-fix","attempt":1},{"stage":"cite","attempt":1}]}
+RESULT aborted false"
+`;
+
+exports[`executeTurnWithRetry characterization (t/3656) > stopped by the user: after the first run 1`] = `
+"! the shared lines come in another order
+- CALL validateTurn {"statement":"statement of draft 0","taxonomyRefs":[
+- RECORD {"type":"turn.orchestration.retry_decision","component":"orches
+- PIPELINE {"phase":"argumentation","topic":"topic","repairHints":["The 
+- CALL aborted 
+- CALL assembleResult {"brief":"brief 1","plan":"plan 1","draft":"draft 
+- CALL validateTurn {"statement":"statement of draft 1","taxonomyRefs":[
+- CONSOLE-LOG [orchestration] Hint effectiveness: 1 fixed, 0 ignored, 0 
+- RECORD {"type":"turn.orchestration.retry_decision","component":"orches
+- RESULT attempt-0 {"attempt":0,"model":"a-model","prompt_delta":"","raw
+- RESULT attempt-1 {"attempt":1,"model":"a-model","prompt_delta":"","raw
+~ RESULT statement @0 [RESULT statement "statement of draft 1" => RESULT statement "statement of draft 0"]
+~ RESULT taxonomyRefs @2 {["node_id":"draft 1"} => "node_id":"draft 0"}]
+~ RESULT meta @1 RESULT meta {["from":"draft 1"} => "from":"draft 0"}]
+~ RESULT validation @1 RESULT validation {["outcome":"pass","process_reward":0.8,"repairHints":[],"stageA_score":0.1,"judge_quality_score":0.456,"judge_recommend":"revise","score_threshold":0.6,"retry_trigger":"score", => "outcome":"skipped","process_reward":1,] … @13 "schema":{[ => "pass":true,] … @18 "grounding":{[ => "pass":true,] … @21 }[ => ,"advancement":{"pass":true,"signals":[]] … @22 }[ => ,"clarifies":{"pass":true,"signals":[]] … @23 }[ => },"repairHints":[],"clarifies_taxonomy":[],"judge_used":false}]
+~ RESULT pipelineResult @1 RESULT pipelineResult {["brief":"brief 1","plan":"plan 1","draft":"draft 1","evidenceBlock":"evidence 1","total_time_ms":101, => "brief":"brief 0","plan":"plan 0","draft":"draft 0","evidenceBlock":"evidence 0","total_time_ms":100,] … @20 {["stage":"micro-fix","attempt":0},{"stage":"brief","attempt":1},{"stage":"plan","attempt":1},{"stage":"evidence","attempt":1},{ => ] … @37 "stage":"draft",["attempt":1,"raw_response":"raw draft 1"} => "attempt":0,"raw_response":"raw draft 0"}] … @42 "stage":"micro-fix",["attempt":1} => "attempt":0}] … @46 "stage":"cite",["attempt":1} => "attempt":0}]
+~ RESULT aborted @0 [RESULT aborted false => RESULT aborted true]"
+`;
+
+exports[`executeTurnWithRetry characterization (t/3656) > stopped by the user: after the retry 1`] = `
+"- CALL assembleResult {"brief":"brief 1","plan":"plan 1","draft":"draft 
+- CALL validateTurn {"statement":"statement of draft 1","taxonomyRefs":[
+- CONSOLE-LOG [orchestration] Hint effectiveness: 1 fixed, 0 ignored, 0 
+- RECORD {"type":"turn.orchestration.retry_decision","component":"orches
+- RESULT attempt-1 {"attempt":1,"model":"a-model","prompt_delta":"","raw
++ RECORD {"type":"debate.lifecycle","component":"orchestration","level":"info","message":"Turn retry loop aborted after attempt 1"}
+~ RESULT statement @0 [RESULT statement "statement of draft 1" => RESULT statement "statement of draft 0"]
+~ RESULT taxonomyRefs @2 {["node_id":"draft 1"} => "node_id":"draft 0"}]
+~ RESULT meta @1 RESULT meta {["from":"draft 1"} => "from":"draft 0"}]
+~ RESULT validation @1 RESULT validation {["outcome":"pass","process_reward":0.8, => "outcome":"retry","process_reward":0.4,] … @4 "repairHints":[[] => "The second paragraph is cut off"]]
+~ RESULT aborted @0 [RESULT aborted false => RESULT aborted true]"
+`;
+
+exports[`executeTurnWithRetry characterization (t/3656) > stopping is not offered 1`] = `
+"- CALL aborted 
+- CALL aborted "
+`;
