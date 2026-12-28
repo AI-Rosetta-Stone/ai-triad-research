@@ -200,15 +200,37 @@ while IFS="$(printf '	')" read -r path ref locked; do
   fi
   # Printed BEFORE the removal, so a run that is killed mid-removal names the worktree it was in.
   echo "sweep-landed-worktrees: removing $path ($branch)"
-  if git worktree remove "$path" 2>/dev/null; then
+  # t/3544: links under node_modules go first, the links only (worktree-links.mjs). git cannot delete a Linux link and leaves junctions behind.
+  if ! links=$(node "$HERE/worktree-links.mjs" "$path" 2>&1) || ! printf '%s\n' "$links" | tail -n 1 | grep -q '^links-cleared '; then
+    echo "sweep-landed-worktrees: WARN could not remove $path: its links could not be cleared, so git was not asked to remove it: $(printf '%s' "$links" | tr '\n' ' ' | cut -c1-300)" >&2
+    continue
+  fi
+  if err=$(git worktree remove "$path" 2>&1); then
     echo "sweep-landed-worktrees: removed $path ($branch, $merged)"
-    # t/2986: git can report success and leave a folder behind (empty directories). Say so; nothing more is deleted.
-    [ -e "$path" ] && echo "sweep-landed-worktrees: removed, folder left: $path"
+    # t/2986: git can report success and leave a folder behind. Say so; nothing more is deleted.
+    [ -e "$path" ] && echo "sweep-landed-worktrees: WARN removed, folder left: $path" >&2
     git branch -D "$branch" >/dev/null 2>&1 && echo "sweep-landed-worktrees: deleted local branch $branch"
   else
-    echo "sweep-landed-worktrees: WARN could not remove $path; left in place" >&2
+    # t/3544: git can fail AFTER deleting files and dropping its record, so say what is true now, with git's own words.
+    if [ ! -e "$path" ]; then state="the folder is gone"
+    elif [ ! -e "$path/.git" ]; then state="PARTLY DELETED: it has no .git, so git run inside it acts on the repository above it, and the sweep will not visit it again"
+    elif git worktree list --porcelain | grep -qxF "worktree $path" && [ -z "$(git -C "$path" status --porcelain --untracked-files=no 2>&1)" ]; then state="still a worktree, tracked files intact (node_modules links are cleared)"
+    else state="PARTLY DELETED: check it by hand"
+    fi
+    echo "sweep-landed-worktrees: WARN could not remove $path; $state. git: $(printf '%s' "$err" | tr '\n' ' ' | cut -c1-300)" >&2
   fi
 done
+# t/3544: a folder under .worktrees/ that is no longer a git worktree is never visited above. One line names them all; nothing is deleted.
+orphans=""
+for d in "$MAIN_ROOT"/.worktrees/*/; do
+  d=${d%/}
+  [ -d "$d" ] || continue
+  [ -d "$d/.git" ] && continue   # a repository of its own
+  gitdir=$(sed -n 's/^gitdir: //p' "$d/.git" 2>/dev/null)
+  case "$gitdir" in ''|/*|[A-Za-z]:*) ;; *) gitdir="$d/$gitdir" ;; esac
+  [ -n "$gitdir" ] && [ -d "$gitdir" ] || orphans="$orphans ${d##*/}"
+done
+[ -n "$orphans" ] && echo "sweep-landed-worktrees: WARN folder(s) under .worktrees/ that are not git worktrees (a person checks them; nothing is deleted):$orphans" >&2
 # t/727 (SO t/727#3): the one line every completed walk prints. run-worktree-sweep.mjs requires it, so a
 # run that exited 0 without walking the worktrees (no gh, not a repo, a shell that did nothing) is not
 # reported as a clean sweep. The early exits above deliberately do not print it.

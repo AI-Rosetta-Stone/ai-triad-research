@@ -519,6 +519,50 @@ test('t/2986: a removal that leaves its folder behind is logged "removed, folder
   assert.equal(existsSync(path.join(w.path, 'lib')), true);
 });
 
+// t/3544: links under node_modules, git's own error, and folders git no longer lists.
+function linkedWorktree(name, target) {
+  const s = setup();
+  ignore(s, 'node_modules/');
+  const w = s.wt(name, { commit: true, push: true });
+  s.pr(name, 'MERGED', w.head);
+  const nm = path.join(w.path, 'node_modules');
+  mkdirSync(path.join(nm, '.pnpm', 'pkg'), { recursive: true });
+  writeFileSync(path.join(nm, '.pnpm', 'pkg', 'a.js'), '1');
+  symlinkSync(target ?? path.join(nm, '.pnpm', 'pkg'), path.join(nm, 'pkg'), 'junction');
+  return { s, w };
+}
+
+test('t/3544: links inside node_modules are cleared first, so the whole folder goes', opts, () => {
+  const { s, w } = linkedWorktree('linkin');
+  const r = s.run();
+  assert.match(r.out, /removed .*linkin \(linkin/);
+  assert.doesNotMatch(r.out, /folder left/);
+  assert.equal(existsSync(w.path), false, r.out);
+});
+
+test('t/3544: a failed removal prints git\'s own words and what is true of the folder', opts, () => {
+  const s = setup();
+  const w = s.wt('refused', { commit: true });
+  s.pr('refused', 'MERGED', w.head);
+  const shim = path.join(s.repo, '..', 'fail-remove.sh');
+  writeFileSync(shim, 'git() { if [ "$1 $2" = "worktree remove" ]; then echo "error: failed to delete: Function not implemented" >&2; return 255; fi; command git "$@"; }\n');
+  const intact = s.run({ env: { BASH_ENV: posix(shim) } });
+  assert.match(intact.out, /WARN could not remove .*refused; still a worktree, tracked files intact.*git: error: failed to delete: Function not implemented/);
+  writeFileSync(shim, 'git() { if [ "$1 $2" = "worktree remove" ]; then rm -f "$3/.git"; echo "error: boom" >&2; return 255; fi; command git "$@"; }\n');
+  const torn = s.run({ env: { BASH_ENV: posix(shim) } });
+  assert.match(torn.out, /WARN could not remove .*refused; PARTLY DELETED: it has no \.git.*git: error: boom/);
+  assert.equal(s.branchExists('refused'), true);
+});
+
+test('t/3544: a folder under .worktrees/ that git does not list is named once and left alone', opts, () => {
+  const s = setup();
+  sh(s.repo, 'git worktree add -q -b live .worktrees/live main');
+  mkdirSync(path.join(s.repo, '.worktrees', 'leftover', 'lib'), { recursive: true });
+  const r = s.run();
+  assert.match(r.out, /WARN folder\(s\) under \.worktrees\/ that are not git worktrees[^\n]*: leftover$/m);
+  assert.equal(existsSync(path.join(s.repo, '.worktrees', 'leftover', 'lib')), true);
+});
+
 test('t/2986: an ordinary removal logs no folder left', opts, () => {
   const s = setup();
   const w = s.wt('done10', { commit: true });

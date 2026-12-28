@@ -104,7 +104,7 @@ Describe 'a stalled removal in the real chain is killed, and the alert names the
             Invoke-TestGit clone -q $origin $repo
             foreach ($kv in @(@('user.email', 't@t'), @('user.name', 't'), @('core.autocrlf', 'false'))) { Invoke-TestGit -C $repo config $kv[0] $kv[1] }
             New-Item -ItemType Directory -Path (Join-Path $repo 'operations/devops') -Force | Out-Null
-            foreach ($f in 'run-worktree-sweep.mjs', 'running-copy-current.mjs', 'remote-branch-report.mjs', 'sweep-landed-worktrees.sh', 'worktree-keep.mjs', 'worktree-keep.json', 'sweep-idle-worktrees.mjs', 'worktree-owner-core.mjs') {
+            foreach ($f in 'run-worktree-sweep.mjs', 'running-copy-current.mjs', 'remote-branch-report.mjs', 'sweep-landed-worktrees.sh', 'worktree-keep.mjs', 'worktree-keep.json', 'worktree-links.mjs', 'sweep-idle-worktrees.mjs', 'worktree-owner-core.mjs') {
                 [IO.File]::WriteAllText((Join-Path $repo "operations/devops/$f"), ((Get-Content -Raw (Join-Path $src $f)) -replace "`r`n", "`n"))
             }
             Invoke-TestGit -C $repo add -A
