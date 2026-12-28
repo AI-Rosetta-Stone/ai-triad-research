@@ -207,6 +207,8 @@ export function reflectionPrompt(
   domainPhrase?: string,
   /** Which wording to use (`ReflectionInstructions`). */
   instructions: ReflectionInstructions = 'classic',
+  /** `formatAmbiguousWordsRule` of the topic's dictionary (t/3644); empty adds nothing. */
+  wordingRule = '',
 ): string {
   const text = reflectionSections(instructions, camps);
   const hasTags = seatTag !== undefined; // undefined means POV has no tags at all
@@ -368,7 +370,7 @@ DESCRIPTION FORMAT — all proposed descriptions MUST follow this exact 3-line s
   Do NOT add "Qualified by:", "Note:", "However:", or any other sections.
   Caveats and conditions belong in the assumes field or as separate nodes, NOT in the description.
 
-${descriptionExampleBlock(camps)}REFLECTION LANGUAGE (applies to reflection_summary and rationale — proposed_description MUST stay in genus-differentia format):
+${wordingRule ? `${wordingRule}\n` : ''}${descriptionExampleBlock(camps)}REFLECTION LANGUAGE (applies to reflection_summary and rationale — proposed_description MUST stay in genus-differentia format):
 Write reflection_summary for a general reader at a 10th-grade reading level.
 Short, direct sentences — no nested clauses or academic hedging.
 Active voice. Replace jargon with plain equivalents.

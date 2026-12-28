@@ -1,12 +1,13 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-// t/3563: the past-edit review prompt. The wording is Comp-Linguist's (research/comp-linguist/analyses/t3557/review-prompt.md, draft v3; v4 defines damage, t/3556#26-27).
+// t/3563: the past-edit review prompt. The wording is Comp-Linguist's (research/comp-linguist/analyses/t3557/review-prompt.md, draft v3; v4 defines damage, t/3556#26-27; v5 adds the wording rule, t/3644).
 
-export const REFLECTION_REVIEW_PROMPT_VERSION = 'reflection-review-v4';
+export const REFLECTION_REVIEW_PROMPT_VERSION = 'reflection-review-v5';
 
-/** @param itemBlock The idea's saved wordings, oldest first, as `reviewItemBlock` renders them. */
-export function reflectionReviewPrompt(itemBlock: string): string {
+/** @param itemBlock The idea's saved wordings, oldest first, as `reviewItemBlock` renders them.
+ *  @param wordingRule `formatAmbiguousWordsRule` of the dictionary (t/3644); empty adds nothing. */
+export function reflectionReviewPrompt(itemBlock: string, wordingRule = ''): string {
   return `You are reviewing how one item in a taxonomy of positions on AI policy has changed over time. You will not debate the position. Your job is to judge its edits and, if needed, propose a better text.
 
 WHAT AN ITEM IS
@@ -56,7 +57,7 @@ Rules for a proposed text:
   Use the category the item has now.
 - If a rewrite's content is a real position about one subject, do not throw it away: list it under "new_items" as a separate item that applies this one. Give it the same three-line form.
 
-STEP 3. EXPLAIN
+${wordingRule ? `${wordingRule}\n` : ''}STEP 3. EXPLAIN
 For each problem you named in step 1, say in one or two plain sentences how your proposal deals with it. Write for a general reader. Short sentences. No jargon.
 
 Then write "summary": one to three plain sentences. Say what happened to the item and why your proposal helps. For "no_change", say why the current text is fine, even if a step had a problem. A person reads this first, before anything else, so it must make sense on its own. Do not use wording numbers or the labels above. Say nothing your steps and proposal do not show. It is required.

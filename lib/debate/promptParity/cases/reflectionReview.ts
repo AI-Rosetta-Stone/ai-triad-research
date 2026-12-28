@@ -7,5 +7,6 @@ import { reflectionReviewPrompt } from '../../prompts/reflectionReview.js';
 
 export const cases: CaseMap = {
   'reflectionReview.reflectionReviewPrompt@plain': () => reflectionReviewPrompt('ITEM x-desires-001\n\nWORDINGS, oldest first:\n\n[1] 2026-05-25, source: initial'),
+  'reflectionReview.reflectionReviewPrompt@wording-rule': () => reflectionReviewPrompt('ITEM x-desires-001', 'WORDS WITH MORE THAN ONE SENSE:\n  risk: existential | systemic\n'),
 };
 export const excluded: Record<string, string> = {};

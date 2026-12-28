@@ -44,7 +44,7 @@ import { generateId, nowISO, stripCodeFences, parseAIJson, parseAtMention, forma
 import { getMoveName, SUPPORT_MOVES } from '@lib/debate/helpers';
 import { formatTaxonomyContext } from '../../../utils/taxonomyContext';
 import { formatArgumentNetworkContext, formatCommitments, formatEstablishedPoints, updateUnansweredLedger, formatConcessionCandidatesHint, computeClaimTaxonomyAttribution } from '../../../prompts/argumentNetwork';
-import { formatVocabularyContext } from '@lib/debate/vocabularyContext';
+import { formatAmbiguousWordsRule, formatVocabularyContext } from '@lib/debate/vocabularyContext';
 import {
   debateResponsePrompt,
   crossRespondPrompt,
@@ -995,6 +995,15 @@ function recordReflectionsRequested(debateId: string, options: { caller?: string
   });
 }
 
+/** The dictionary's ambiguous-word rule for this run (t/3644). A reflection still runs without it, with a warning. */
+async function loadWordingRule(get: ReflectionGet): Promise<string> {
+  await get().ensureVocabulary();
+  const vocabulary = get().vocabularyTerms;
+  const rule = vocabulary ? formatAmbiguousWordsRule(vocabulary.standardized, vocabulary.colloquial) : '';
+  if (!rule) console.warn('[reflection] WARN: no ambiguous-word list from the dictionary; the prompt has no wording rule');
+  return rule;
+}
+
 /** The AI seats that reflect: every active pover but the user. */
 function activeAiPovers(activeDebate: DebateSession): Exclude<SpeakerId, 'user'>[] {
   return (activeDebate.active_povers ?? []).filter(p => p !== 'user') as Exclude<SpeakerId, 'user'>[];
@@ -1007,6 +1016,8 @@ interface ReflectionRun {
   fullTranscript: string;
   fullTaxonomySweep: boolean;
   instructions: ReflectionInstructions;
+  /** t/3644: which sense of an ambiguous word to write; empty when the dictionary is unavailable. */
+  wordingRule: string;
   historyOf: (n: PovNode) => ReflectionNodeHistory;
   isStillValid: () => boolean;
 }
@@ -1057,6 +1068,7 @@ function buildCampReflectionPrompt(
     povTagLabels,
     undefined, // domainPhrase: the default
     run.instructions,
+    run.wordingRule,
   );
   return { prompt, povKey, engagementById };
 }
@@ -1240,12 +1252,14 @@ export const createDebateReflectionSlice: StateCreator<DebateStore, [], [], Deba
     if (!activeDebate) return;
     recordReflectionsRequested(activeDebate.id, options);
     const instructions = options?.instructions ?? get().reflectionInstructions;
+    const wordingRule = await loadWordingRule(get);
     const run: ReflectionRun = {
       activeDebate,
       model: getConfiguredModel(),
       fullTranscript: formatRecentTranscript(activeDebate.transcript, storeTopic(), 50),
       fullTaxonomySweep: options?.fullTaxonomySweep ?? false,
       instructions,
+      wordingRule,
       historyOf: nodeHistoryFor(instructions, get().sessions ?? []),
       isStillValid: createDebateGuard(get),
     };

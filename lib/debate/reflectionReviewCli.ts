@@ -18,7 +18,9 @@ import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';
 import { createCLIAdapter } from './aiAdapter.js';
 import { ActionableError } from './errors.js';
 import { isBatchToolEntry, requireBuiltinAiTopic, type BatchTool } from './batchToolTopic.js';
-import { resolveDataRoot } from './taxonomyLoader.js';
+import { loadVocabularyDir, resolveDataRoot } from './taxonomyLoader.js';
+import { formatAmbiguousWordsRule } from './vocabularyContext.js';
+import type { ColloquialTerm, StandardizedTerm } from '../dictionary/types.js';
 import { MAX_OUTPUT_TOKENS, runReview, type Refusal, type ReviewCamp, type ReviewDeps, type ReviewRequest, type TokenCount } from './reflectionReview/run.js';
 
 const USAGE = 'npx tsx lib/debate/reflectionReviewCli.ts --model <id> --cost-cap <usd> [--ids a,b] [--run-id <id>] [--redo <id>] [--dry-run]';
@@ -77,6 +79,13 @@ function readCamps(dataRoot: string): ReviewCamp[] {
 }
 
 /** The saved debate's title, or null when the debate is not saved or cannot be read. */
+function readWordingRule(dataRoot: string): string {
+  const { standardized, colloquial } = loadVocabularyDir(path.join(dataRoot, 'dictionary'));
+  const rule = formatAmbiguousWordsRule(standardized as StandardizedTerm[], colloquial as ColloquialTerm[]);
+  if (!rule) process.stderr.write(`[reflection-review] WARN: no ambiguous words in ${path.join(dataRoot, 'dictionary')}; the prompt has no wording rule\n`);
+  return rule;
+}
+
 function debateTitles(dataRoot: string): ReviewRequest['debateTitle'] {
   const found = new Map<string, string | null>();
   return id => {
@@ -134,7 +143,7 @@ if (isBatchToolEntry('reflectionReviewCli')) {
   const repoRoot = path.resolve(import.meta.dirname ?? '.', '..', '..');
   const args = parseReviewArgs(process.argv.slice(2), new Date());
   const dataRoot = resolveDataRoot(repoRoot);
-  const result = await runReview({ ...args, dataRoot, camps: readCamps(dataRoot), debateTitle: debateTitles(dataRoot) }, cliDeps(repoRoot));
+  const result = await runReview({ ...args, dataRoot, camps: readCamps(dataRoot), debateTitle: debateTitles(dataRoot), wordingRule: readWordingRule(dataRoot) }, cliDeps(repoRoot));
   console.log(`Run ${args.runId}: ${result.done.length} done, ${result.failed.length} failed, ${result.notRun.length} not run; ${result.calls} calls, $${result.costUsd.toFixed(3)}`);
   if (!args.dryRun) console.log(`Review file: ${result.file}`);
 }

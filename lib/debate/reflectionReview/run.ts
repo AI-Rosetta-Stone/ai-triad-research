@@ -66,6 +66,8 @@ export interface ReviewRequest {
   ids: readonly string[] | null;
   redo: readonly string[];
   dryRun: boolean;
+  /** `formatAmbiguousWordsRule` of the dictionary (t/3644). */
+  wordingRule?: string;
 }
 
 export interface ReviewResult {
@@ -154,7 +156,7 @@ async function estimate(todo: readonly Target[], request: ReviewRequest, deps: R
   const none: EmbedTexts = async texts => texts.map(() => [0]);
   let total = 0;
   for (const { node, pov } of todo) {
-    const prompt = reflectionReviewPrompt(reviewItemBlock(node, pov, await reviewSteps(node, request.debateTitle, none)));
+    const prompt = reflectionReviewPrompt(reviewItemBlock(node, pov, await reviewSteps(node, request.debateTitle, none)), request.wordingRule);
     const cost = priced(deps, request.model, { inputTokens: promptTokens(prompt), outputTokens: EXPECTED_OUTPUT_TOKENS });
     total += cost;
     deps.log(`  ${node.id}: about $${cost.toFixed(3)}`);
@@ -224,7 +226,7 @@ async function reviewOne(target: Target, run: ReviewRunFile, request: ReviewRequ
   const { node, pov } = target;
   const base = { node_id: node.id, pov, category: node.category as string, current_hash: reviewTextHash(node.label, node.description) };
   const steps = await reviewSteps(node, request.debateTitle, deps.embed);
-  const answer = await answerFor(reflectionReviewPrompt(reviewItemBlock(node, pov, steps)), node.id, run, deps, persist);
+  const answer = await answerFor(reflectionReviewPrompt(reviewItemBlock(node, pov, steps), request.wordingRule), node.id, run, deps, persist);
   if (typeof answer === 'string') return { ...base, status: 'failed', error: answer };
   const { judgements: _judgements, ...fields } = answer;
   const existing = (request.camps.find(c => c.pov === pov)?.nodes ?? []).filter(n => n.id !== node.id).map(n => ({ id: n.id, text: `${n.label}\n${n.description}` }));
