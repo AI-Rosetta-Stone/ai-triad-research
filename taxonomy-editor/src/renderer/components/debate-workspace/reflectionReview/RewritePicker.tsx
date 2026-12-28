@@ -103,7 +103,7 @@ function SavedText({ current, state, edited, onEdit, disabled }: Pick<Props, 'cu
         ? (
           <p className="rewrite-meta">
             {state.split.pickable ? 'You edited the text. Reset to pick changes again. ' : ''}
-            <button type="button" className="btn rp-btn-sm" disabled={disabled} onClick={() => { onEdit(null); setEditing(false); }}>Reset to ticked changes</button>
+            <button type="button" className="btn rp-btn-sm" disabled={disabled} onClick={() => { onEdit(null); setEditing(false); }}>{state.split.pickable ? 'Reset to ticked changes' : 'Reset to current text'}</button>
           </p>
         )
         : <button type="button" className="btn rp-btn-sm" disabled={disabled} onClick={() => setEditing(true)}>Edit text</button>}

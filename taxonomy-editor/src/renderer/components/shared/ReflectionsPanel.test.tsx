@@ -642,6 +642,45 @@ describe('ReflectionsPanel — bulk adding takes new items only (t/3600)', () =>
   });
 });
 
+describe('ReflectionsPanel — a rewrite of an existing item (t/3600)', () => {
+  it('says so when a tick no longer applies because the idea changed, until the next tick', () => {
+    const now = { id: 'acc-beliefs-010', label: 'Open weights', description: 'Releasing weights widens access.\nEncompasses: audits; local use.' };
+    taxStore.accelerationist = { nodes: [now] };
+    addReviseReflection(true);
+    Object.assign(debateStore.reflections[0].edits[0], {
+      node_id: now.id, proposed_label: now.label,
+      proposed_description: 'Releasing weights widens access.\nEncompasses: audits; local use; cheaper replication; red-teaming.',
+    });
+    const view = renderWithTopic(<ReflectionsPanel onClose={vi.fn()} />);
+    fireEvent.click(screen.getByRole('checkbox', { name: /Add “cheaper replication”/ }));
+    // Someone else adds that very entry.
+    taxStore.accelerationist = { nodes: [{ ...now, description: 'Releasing weights widens access.\nEncompasses: audits; local use; cheaper replication.' }] };
+    view.rerender(<ReflectionsPanel onClose={vi.fn()} />);
+    expect(screen.getByText(/1 of your ticks no longer applies/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('checkbox', { name: /Add “red-teaming”/ }));
+    expect(screen.queryByText(/no longer applies/)).toBeNull();
+    delete taxStore.accelerationist;
+  });
+
+  it('applies only the ticked change and passes on what was left out', async () => {
+    const now = { id: 'acc-beliefs-010', label: 'Open weights', description: 'Releasing weights widens access.\nEncompasses: audits; local use.' };
+    taxStore.accelerationist = { nodes: [now] };
+    addReviseReflection(true);
+    Object.assign(debateStore.reflections[0].edits[0], {
+      node_id: now.id, proposed_label: now.label,
+      proposed_description: 'Releasing weights widens access.\nEncompasses: audits; cheaper replication.',
+    });
+    debateStore.applyReflectionEdit.mockResolvedValue({ ok: true });
+    renderWithTopic(<ReflectionsPanel onClose={vi.fn()} />);
+    fireEvent.click(screen.getByRole('checkbox', { name: /Add “cheaper replication”/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Apply 1 change' }));
+    await waitFor(() => expect(debateStore.applyReflectionEdit).toHaveBeenCalledWith('accelerationist', 0,
+      { label: now.label, description: 'Releasing weights widens access.\nEncompasses: audits; local use; cheaper replication.' },
+      { regeneratePhrases: true, leftOut: ['− Remove “local use”'] }));
+    delete taxStore.accelerationist;
+  });
+});
+
 // t/3588: nothing starts a `scoped` run now, but a saved debate that ran one still shows it.
 describe('ReflectionsPanel — a saved scoped-trial result (t/3588)', () => {
   it('shows the trial note, the change kind and strength, and the scope entries', () => {

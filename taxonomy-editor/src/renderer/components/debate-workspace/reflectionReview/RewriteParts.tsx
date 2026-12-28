@@ -8,6 +8,7 @@ import type { IdeaText } from '@lib/debate/ideaChanges';
 import type { PovNode } from '@lib/debate/taxonomyTypes';
 import type { ReflectionEdit } from '../../../hooks/useDebateStore/types';
 import { useTaxonomyStore } from '../../../hooks/useTaxonomyStore';
+import { allNodesById } from '../../../hooks/useTaxonomyStore/superseded';
 import type { TabId } from '../../../types/taxonomy';
 import { useCampKeyOfNodeId } from '../../shared/campOptions';
 import { RewritePicker } from './RewritePicker';
@@ -23,8 +24,10 @@ export interface Rewrite {
   tick: (id: string) => void;
   edited: IdeaText | null;
   setEdited: (text: IdeaText | null) => void;
+  /** Ticked changes the idea no longer offers, because it changed since they were ticked. */
+  stale: number;
   /** What the card's apply button needs; undefined on any other card. */
-  actions: { save: SaveState; onApplied: () => void } | undefined;
+  actions: { save: SaveState; onApplied: () => void; options: { leftOut?: string[] } } | undefined;
   checked: (plain: string) => string;
 }
 
@@ -35,15 +38,20 @@ export function useRewrite(edit: ReflectionEdit, node: PovNode | null): Rewrite 
   const [applied, setApplied] = useState<SaveState | null>(null);
   const current = node ? { label: node.label, description: node.description } : null;
   const save = isRewrite(edit) && current ? saveState(current, proposedText(edit), ticked, edited) : null;
+  const offered = new Set(save?.split.changes.map(c => c.id));
+  const stale = save ? [...ticked].filter(id => !offered.has(id)).length : 0;
+  // A new tick drops the ones that no longer apply, which ends the notice.
   const tick = (id: string) => setTicked(before => {
-    const next = new Set(before);
+    const next = new Set([...before].filter(t => offered.has(t)));
     if (!next.delete(id)) next.add(id);
     return next;
   });
   /** The description the compliance check reads: the one that would be saved. */
   const checked = (plain: string): string => (save ? save.text.description : plain);
-  const actions = save ? { save, onApplied: () => setApplied(save) } : undefined;
-  return { save, current, applied, ticked, tick, edited, setEdited, actions, checked };
+  // History records each change not taken, in the words of its checkbox.
+  const options = save && save.leftOut.length > 0 ? { leftOut: save.leftOut.map(changeWords) } : {};
+  const actions = save ? { save, onApplied: () => setApplied(save), options } : undefined;
+  return { save, current, applied, ticked, tick, edited, setEdited, stale, actions, checked };
 }
 
 /** A rewrite shows the idea's current title and how it has fared in debates; any other card shows `children`. */
@@ -52,7 +60,7 @@ export function CardHeading({ rewrite, node, children }: { rewrite: Rewrite; nod
   return (
     <>
       <div className="rp-proposal-label">{node.label}</div>
-      <p className="rp-text-sm-muted">{factsLine(node, new Date())}</p>
+      <p className="rewrite-meta">{factsLine(node, new Date())}</p>
     </>
   );
 }
@@ -60,10 +68,10 @@ export function CardHeading({ rewrite, node, children }: { rewrite: Rewrite; nod
 /** What an applied rewrite took, and what it left. */
 function AppliedChanges({ applied }: { applied: SaveState | null }) {
   if (!applied) return null;
-  if (applied.taken.length === 0) return <p className="rp-text-sm-muted" role="status">Applied your edited text.</p>;
+  if (applied.taken.length === 0) return <p className="rewrite-meta" role="status">Applied your edited text.</p>;
   const total = applied.taken.length + applied.leftOut.length;
   return (
-    <div className="rp-text-sm-muted" role="status">
+    <div className="rewrite-meta" role="status">
       <p>Applied {applied.taken.length} of {total} changes.</p>
       {applied.leftOut.length > 0 && <>Left out:<ul>{applied.leftOut.map(c => <li key={c.id}>{changeWords(c)}</li>)}</ul></>}
     </div>
@@ -75,6 +83,11 @@ export function RewriteBlock({ edit, rewrite, disabled }: { edit: ReflectionEdit
   const { save, current } = rewrite;
   return (
     <>
+      {edit.status === 'pending' && rewrite.stale > 0 && (
+        <p className="rewrite-warning" role="status">
+          This idea was changed elsewhere, so {rewrite.stale} of your ticks no longer {rewrite.stale === 1 ? 'applies' : 'apply'}. Check your ticks.
+        </p>
+      )}
       {save && current && edit.status === 'pending' && (
         <RewritePicker edit={edit} current={current} state={save} ticked={rewrite.ticked} onTick={rewrite.tick}
           edited={rewrite.edited} onEdit={rewrite.setEdited} disabled={disabled} />
@@ -88,6 +101,7 @@ export function RewriteBlock({ edit, rewrite, disabled }: { edit: ReflectionEdit
 export const useNearCopy = (key: string): string | null => useContext(NearCopiesContext)[key]?.near ?? null;
 
 function NearCopyNote({ id }: { id: string | null }) {
+  const title = useTaxonomyStore(s => (id ? allNodesById(s).get(id)?.label : undefined));
   const campKeyOf = useCampKeyOfNodeId();
   const navigateToNode = useTaxonomyStore(s => s.navigateToNode);
   if (!id) return null;
@@ -95,7 +109,7 @@ function NearCopyNote({ id }: { id: string | null }) {
   return (
     <p className="rp-change-mismatch" role="note">
       Very close to an existing item:{' '}
-      <button type="button" className="btn rp-btn-sm" onClick={go}>{id}</button>
+      <button type="button" className="btn rp-btn-sm" onClick={go}>{title ? `${title} (${id})` : id}</button>
     </p>
   );
 }
@@ -114,7 +128,7 @@ export function AddNewItemsButton({ count, running, onClick }: { count: number; 
 export function CardNotes({ editType, nearCopy }: { editType: string; nearCopy: string | null }) {
   return (
     <>
-      {editType === 'deprecate' && <p className="rp-text-sm-muted">The whole item is retired.</p>}
+      {editType === 'deprecate' && <p className="rewrite-meta">The whole item is retired.</p>}
       <NearCopyNote id={nearCopy} />
     </>
   );

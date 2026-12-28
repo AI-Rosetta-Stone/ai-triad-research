@@ -79,7 +79,7 @@ describe('factsLine', () => {
 
   it('dates the last rewrite', () => {
     const node = { id: 'acc-beliefs-010', description: 'd', description_history: [{ date: '2026-12-11', previous: 'x' }, { date: '2026-12-20' }] };
-    expect(factsLine(node as never, new Date('2026-12-27T00:00:00Z'))).toBe('last rewritten Dec 11, 2026');
+    expect(factsLine(node as never, new Date('2026-12-27T00:00:00Z'))).toBe('Last rewritten Dec 11, 2026');
   });
 });
 

@@ -690,7 +690,7 @@ function EditCardActions({ resolved, editing, isModified, isNoOpEdit, applying, 
               setApplyError(null);
               try {
                 const overrides = rewrite ? rewrite.save.text : editing && isModified ? { label: editedLabel, description: editedDescription } : undefined;
-                const result = await applyReflectionEdit(pover, editIndex, overrides, applyOptions(regeneratePhrases, armed));
+                const result = await applyReflectionEdit(pover, editIndex, overrides, { ...applyOptions(regeneratePhrases, armed), ...rewrite?.options });
                 const toArm = overrideToArm(result, unsupportedEvidence, armed);
                 if (toArm) {
                   setArmed(a => ({ ...a, [toArm]: true }));
@@ -735,7 +735,7 @@ function EditCardActions({ resolved, editing, isModified, isNoOpEdit, applying, 
           >
             Dismiss
           </button>
-          {button.off && <span className="rp-text-sm-muted" id={button.offId}>{button.off}</span>}
+          {button.off && <span className="rewrite-meta" id={button.offId}>{button.off}</span>}
         </div>
   );
 }

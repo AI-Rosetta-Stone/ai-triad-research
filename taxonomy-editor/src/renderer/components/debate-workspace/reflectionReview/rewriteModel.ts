@@ -86,9 +86,10 @@ export function factsLine(node: PovNode, now: Date): string {
   const rewrites = (node.description_history ?? []).filter(h => h.previous !== undefined && h.date).map(h => h.date).sort();
   const last = rewrites.at(-1);
   const used = figures ? figures.used_unchallenged + figures.challenged + figures.weakened : undefined;
-  return [
+  const line = [
     used === undefined ? '' : `Used in ${used} debate${used === 1 ? '' : 's'}`,
     figures ? `challenged in ${figures.challenged + figures.weakened}` : '',
     last ? `last rewritten ${day(last)}` : '',
   ].filter(Boolean).join(' · ');
+  return line.charAt(0).toUpperCase() + line.slice(1);
 }
