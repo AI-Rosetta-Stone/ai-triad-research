@@ -34,6 +34,8 @@ This is the single source of truth for the deployment's identity facts. The DevO
 
 The infra apply (`Invoke-TaxEditorInfraApply`, which dispatches `deploy-infra.yml`) applies `deploy/azure/infra-monitoring.bicep` only: the alert rules and their action group. `deploy/azure/main.bicep`, including the budget, goes live only with a production deploy (`deploy-azure.yml`), or when `deploy/azure/deploy.ps1` is run by hand, which also applies it.
 
+The `deploy-infra.yml` what-if always shows `alert-data-root-boot-warn` as Modify (`criteria.allOf[0].query`): what-if cannot resolve the `reference()` calls that put the two apps' identity IDs into the query. It is not drift by itself (checked 2026-12-28, t/3664), but it would also hide a real change to that query, so compare the query text if you changed it.
+
 ## Easy Auth limitations
 
 - **No client-directed GitHub sign-in.** `POST /.auth/login/github` with `{"access_token": …}` returns **500** (sub-status 74) for any token. The ACA Easy Auth middleware (v1.14.4.0) throws `System.NotImplementedException` in `GitHubProvider.HandleClientDirectedLoginAsync`. That's independent of the token store: it reproduced with a blob-backed store on staging (t/4134#25, 2026-10-20). Interactive sign-in (`GET /.auth/login/github` → 302) is unaffected.
