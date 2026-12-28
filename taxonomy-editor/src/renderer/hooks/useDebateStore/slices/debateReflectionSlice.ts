@@ -1069,7 +1069,7 @@ function buildCampReflectionPrompt(
  */
 function parseCampReflection(
   text: string, run: ReflectionRun, povKey: Pov, pover: string, engagementById: Map<string, NodeEngagement>,
-): { reflection_summary: string; edits: ReflectionEdit[]; newItemProposals: NewPovItemProposal[] } {
+): { reflection_summary: string; edits: ReflectionEdit[]; newItemProposals: NewPovItemProposal[]; counts: Pick<ReflectionResult, 'suggested_count' | 'matched_current_count'> } {
   const { activeDebate } = run;
   const parsed = parseAIJson<{
     reflection_summary?: string;
@@ -1092,7 +1092,11 @@ function parseCampReflection(
   // materialize. Edges are validated against real node ids; a proposal with no valid
   // edge is dropped (anti-orphan, t/1725). Accept/apply + UI land in the follow-on.
   const newItemProposals = generateNewItemProposals(rawEdits, povKey, activeDebate.id);
-  return { reflection_summary: parsed?.reflection_summary || '', edits, newItemProposals };
+  // t/3634: counted only when the reply held a list, so an unreadable reply never reads as "suggested none".
+  const counts = Array.isArray(parsed?.edits)
+    ? { suggested_count: rawEdits.length, matched_current_count: rawEdits.length - filteredRawEdits.length }
+    : {};
+  return { reflection_summary: parsed?.reflection_summary || '', edits, newItemProposals, counts };
 }
 
 /**
@@ -1110,12 +1114,12 @@ async function reflectOnCamp(
   try {
     const { text } = await generateTextWithProgress(prompt, model, `${info.label} is reflecting...`, set, 120_000);
     if (!isStillValid()) return false;
-    const { reflection_summary, edits, newItemProposals } = parseCampReflection(text, run, povKey, pover, engagementById);
+    const { reflection_summary, edits, newItemProposals, counts } = parseCampReflection(text, run, povKey, pover, engagementById);
 
     // DOLCE compliance retry (up to 3 times), then the t/4214 R-2 tag check on the final text
     if (await runReflectionPostChecks(edits, povKey, model, info, activeDebate, set, isStillValid)) return false;
 
-    results.push({ pover: povKey, label: info.label, reflection_summary, edits, new_item_proposals: newItemProposals, instructions: run.instructions });
+    results.push({ pover: povKey, label: info.label, reflection_summary, edits, new_item_proposals: newItemProposals, instructions: run.instructions, model, ...counts });
     set({ reflections: [...results] });
   } catch (err) {
     // User cancel / model switch (t/2508) — stop the reflection loop quietly, don't push
