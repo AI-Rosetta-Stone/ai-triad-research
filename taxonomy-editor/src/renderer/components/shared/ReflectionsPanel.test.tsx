@@ -44,9 +44,13 @@ vi.mock('../../hooks/useTaxonomyStore', () => ({
 
 vi.mock('zustand/react/shallow', () => ({ useShallow: (fn: any) => fn }));
 
-// t/3554: these tests are about the other gates; what an edit removes and adds is tested with reflectionReview/.
-vi.mock('../debate-workspace/reflectionReview/useEditWeighings', async original => ({
-  ...(await original<Record<string, unknown>>()), useEditWeighings: () => ({}), inBulk: () => true,
+// t/3600: these tests are about other things; the near-copy check is tested with reflectionReview/.
+vi.mock('../debate-workspace/reflectionReview/useNearCopies', async original => ({
+  ...(await original<Record<string, unknown>>()),
+  useNearCopies: (reflections: { pover: string; edits: unknown[]; new_item_proposals?: unknown[] }[]) => Object.fromEntries(reflections.flatMap(r => [
+    ...r.edits.map((_, i) => [`${r.pover}#edit${i}`, { near: null }]),
+    ...(r.new_item_proposals ?? []).map((_, i) => [`${r.pover}#new${i}`, { near: null }]),
+  ])),
 }));
 vi.mock('../../types/debate', () => ({
   POVER_INFO: {
@@ -426,10 +430,10 @@ describe('ReflectionsPanel — unsupported-evidence edits (t/3512)', () => {
     ));
   });
 
-  it('Approve All skips flagged edits', async () => {
+  it('bulk adding offers no flagged new item', () => {
+    Object.assign(debateStore.reflections[0].edits[0], { edit_type: 'add', node_id: '' });
     renderWithTopic(<ReflectionsPanel onClose={vi.fn()} />);
-    fireEvent.click(screen.getByRole('button', { name: /Approve recommended/ }));
-    await waitFor(() => expect(debateStore.applyReflectionEdit).not.toHaveBeenCalled());
+    expect(screen.queryByRole('button', { name: /Add new items/ })).toBeNull();
   });
 });
 
@@ -457,17 +461,17 @@ function addTaggedEdit(tagCheck: Record<string, unknown>, extra: Record<string, 
   }];
 }
 
-describe('Approve All while it runs (t/3022)', () => {
+describe('Add new items while it runs (t/3022)', () => {
   it('disables both bulk buttons, so a second click applies nothing again', async () => {
-    addTaggedEdit({ relation: 'match', target_tags: [] });
+    addTaggedEdit({ relation: 'match', target_tags: [] }, { edit_type: 'add', node_id: '' });
     let finish: (v: { ok: boolean }) => void = () => {};
     debateStore.applyReflectionEdit.mockReturnValue(new Promise(resolve => { finish = resolve; }));
     renderWithTopic(<ReflectionsPanel onClose={vi.fn()} />);
-    const approve = screen.getByRole('button', { name: /Approve recommended/ });
+    const approve = screen.getByRole('button', { name: /Add new items/ });
     fireEvent.click(approve);
     fireEvent.click(approve);
     expect(approve).toBeDisabled();
-    expect(approve).toHaveTextContent('Approving…');
+    expect(approve).toHaveTextContent('Adding…');
     expect(screen.getByRole('button', { name: 'Dismiss All' })).toBeDisabled();
     expect(debateStore.applyReflectionEdit).toHaveBeenCalledTimes(1);
     finish({ ok: true });
@@ -546,10 +550,10 @@ describe('tag check on edit cards (t/4214 R-6)', () => {
     ));
   });
 
-  it('Approve recommended takes no tag-flagged edit, and is off when nothing is left to take', () => {
-    addTaggedEdit({ relation: 'foreign', target_tags: ['institutional'] });
+  it('bulk adding takes no tag-flagged item, and the button is gone when nothing is left to take', () => {
+    addTaggedEdit({ relation: 'foreign', target_tags: ['institutional'] }, { edit_type: 'add', node_id: '' });
     renderWithTopic(<ReflectionsPanel onClose={vi.fn()} />);
-    expect(screen.getByRole('button', { name: 'Approve recommended (0)' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: /Add new items/ })).toBeNull();
     expect(debateStore.applyReflectionEdit).not.toHaveBeenCalled();
   });
 
@@ -559,12 +563,12 @@ describe('tag check on edit cards (t/4214 R-6)', () => {
     expect(screen.getByRole('note', { name: 'Tag check' })).toHaveTextContent("Another tag's node (not the seat's)");
   });
 
-  it('Approve All still applies an own-wing edit', async () => {
-    addTaggedEdit({ relation: 'own', target_tags: ['critical'] });
+  it('bulk adding still takes an own-wing item', async () => {
+    addTaggedEdit({ relation: 'own', target_tags: ['critical'] }, { edit_type: 'add', node_id: '' });
     debateStore.applyReflectionEdit.mockResolvedValue({ ok: true });
     renderWithTopic(<ReflectionsPanel onClose={vi.fn()} />);
-    fireEvent.click(screen.getByRole('button', { name: /Approve recommended/ }));
-    await waitFor(() => expect(debateStore.applyReflectionEdit).toHaveBeenCalledWith('skeptic', 0, undefined, { regeneratePhrases: true }));
+    fireEvent.click(screen.getByRole('button', { name: /Add new items/ }));
+    await waitFor(() => expect(debateStore.applyReflectionEdit).toHaveBeenCalledWith('skeptic', 0, undefined, { regeneratePhrases: false }));
     expect(await screen.findByRole('status')).toHaveTextContent('Applied 1.');
   });
 });
@@ -622,23 +626,19 @@ describe('ReflectionsPanel — regenerate phrases is on by default (t/3014)', ()
   });
 });
 
-describe('ReflectionsPanel — Approve All follows each card checkbox (t/3014)', () => {
-  const approveAll = () => fireEvent.click(screen.getByRole('button', { name: /Approve recommended/ }));
-  const sent = async () => { await waitFor(() => expect(debateStore.applyReflectionEdit).toHaveBeenCalled()); return debateStore.applyReflectionEdit.mock.calls[0][3]; };
-  beforeEach(() => debateStore.applyReflectionEdit.mockResolvedValue({ ok: true }));
-
-  it.each([[false, true], [true, false]])('a revise card unchecked=%s applies with regeneration %s', async (uncheck, expected) => {
+describe('ReflectionsPanel — bulk adding takes new items only (t/3600)', () => {
+  it('offers no bulk button for a change to an existing item, and says they are picked on their cards', () => {
     addReviseReflection(true);
     renderWithTopic(<ReflectionsPanel onClose={vi.fn()} />);
-    if (uncheck) fireEvent.click(screen.getByRole('checkbox', { name: /Regenerate phrases/ }));
-    approveAll();
-    expect(await sent()).toEqual({ regeneratePhrases: expected });
+    expect(screen.queryByRole('button', { name: /Add new items/ })).toBeNull();
+    expect(screen.getByText('Changes to existing ideas are picked one by one on their cards.')).toBeInTheDocument();
   });
 
-  it('an edit type with no checkbox never regenerates', async () => {
+  it('a new item never regenerates phrases', async () => {
+    debateStore.applyReflectionEdit.mockResolvedValue({ ok: true });
     renderWithTopic(<ReflectionsPanel onClose={vi.fn()} />); // the default 'add' edit
-    approveAll();
-    expect(await sent()).toEqual({ regeneratePhrases: false });
+    fireEvent.click(screen.getByRole('button', { name: 'Add new items (1)' }));
+    await waitFor(() => expect(debateStore.applyReflectionEdit).toHaveBeenCalledWith('accelerationist', 0, undefined, { regeneratePhrases: false }));
   });
 });
 

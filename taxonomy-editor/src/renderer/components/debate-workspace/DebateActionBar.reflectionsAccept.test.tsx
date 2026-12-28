@@ -17,9 +17,13 @@ vi.mock('@lib/flight-recorder/index', () => ({
   getGlobalRecorder: () => ({ record: mockRecord, setEventContext: vi.fn() }),
 }));
 
-// t/3554: these tests are about the other gates; what an edit removes and adds is tested with reflectionReview/.
-vi.mock('./reflectionReview/useEditWeighings', async original => ({
-  ...(await original<Record<string, unknown>>()), useEditWeighings: () => ({}), inBulk: () => true,
+// t/3600: these tests are about other things; the near-copy check is tested with reflectionReview/.
+vi.mock('./reflectionReview/useNearCopies', async original => ({
+  ...(await original<Record<string, unknown>>()),
+  useNearCopies: (reflections: { pover: string; edits: unknown[]; new_item_proposals?: unknown[] }[]) => Object.fromEntries(reflections.flatMap(r => [
+    ...r.edits.map((_, i) => [`${r.pover}#edit${i}`, { near: null }]),
+    ...(r.new_item_proposals ?? []).map((_, i) => [`${r.pover}#new${i}`, { near: null }]),
+  ])),
 }));
 vi.mock('../../hooks/useTierInfo', () => ({ useTierInfo: () => ({ usage: null, tier: 'free' }) }));
 vi.mock('../../hooks/useAuthStatus', () => ({ useAuthStatus: () => ({ user: 'u', anonymous: false, idp: 'github' }) }));
@@ -86,7 +90,9 @@ describe('Accepting a reflection with the panel open (t/1374, real DebateActions
     expect(spy).toHaveBeenCalledTimes(1); // the menu click, the one legitimate call
     expect(document.querySelector('.reflections-panel')).not.toBeNull();
 
-    const acceptButtons = await screen.findAllByRole('button', { name: /^(Accept|Approve)/i });
+    // t/3600: these two rewrites aren't in the three-line form, so each is taken as edited text.
+    for (const use of await screen.findAllByRole('button', { name: 'Use proposed text' })) fireEvent.click(use);
+    const acceptButtons = await screen.findAllByRole('button', { name: 'Apply edited text' });
     await act(async () => { fireEvent.click(acceptButtons[0]); });
     await waitFor(() => expect(useDebateStore.getState().reflections[0].edits[0].status).toBe('approved'));
     await act(async () => { await new Promise(r => setTimeout(r, 50)); }); // let any follow-on effect fire
