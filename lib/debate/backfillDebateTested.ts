@@ -5,6 +5,8 @@
  * Usage:
  *   npx tsx lib/debate/backfillDebateTested.ts                # dry-run (report only)
  *   npx tsx lib/debate/backfillDebateTested.ts --write --data-root <clean data checkout> --debates-from <saved debates>   # write
+ *   ... --entries new|corrections|both   # t/3657: which entries to add (default new: debates no record names yet; corrections: entries
+ *                                          missing for debates already named). Each needs the PI's yes: BACKFILL-DEBATE-RECORDS.md
  *     (t/3559: a write names both places, and the debates folder may not be inside the data root written; AI topic only, t/3606)
  *   npx tsx lib/debate/backfillDebateTested.ts --list-unrecorded --data-root <clean data checkout> --debates-from <saved debates>  # t/3657: read only
  *   npx tsx lib/debate/backfillDebateTested.ts --figures-only  # t/3551: recompute every idea's testing_figures; adds no debate to any record (--write also needs --data-root)
@@ -47,7 +49,10 @@ import { ActionableError } from './errors.js';
 import { BUILTIN_AI_CONTEXT, type TopicContext } from '../topic/browser.js';
 import type { CampSlice } from './campSlice.js';
 import { checkSessionTopic } from './sessionTopic.js';
-import { findUnrecordedDebates, formatUnrecorded, type ListableSession, type UnrecordedDebate } from './unrecordedDebates.js';
+import {
+  BACKFILL_PARTS, findUnrecordedDebates, formatUnrecorded, listedDebateIds, missingEntries,
+  type BackfillPart, type ListableSession, type UnrecordedDebate,
+} from './unrecordedDebates.js';
 import { runPackGit } from '../topic/packGit.js';
 import { listPackDirSync, readPackFileSync, writePackFileSync } from '../topic/packFiles.js';
 
@@ -414,12 +419,43 @@ export function listUnrecorded(repoRoot: string, topic: CampSlice | TopicContext
   return findUnrecordedDebates(nodeMap, sessions, topic);
 }
 
+/** Whether a debate's entries belong to the part this run was not asked for; says so when that leaves entries out. */
+function inOtherPart(
+  file: string, debateId: string, refs: readonly string[], part: BackfillPart,
+  listed: ReadonlySet<string>, nodeMap: ReadonlyMap<string, PovNode>, left: { debates: number; entries: number },
+): boolean {
+  if (part === 'both' || listed.has(debateId) === (part === 'corrections')) return false;
+  const missing = missingEntries(nodeMap, debateId, refs);
+  if (missing > 0) {
+    console.log(`  LEFT OUT ${file}: ${missing} entries, ${listed.has(debateId) ? 'a debate already in a record' : 'a new debate'}`);
+    left.debates++;
+    left.entries += missing;
+  }
+  return true;
+}
+
+function reportPart(part: BackfillPart, left: { debates: number; entries: number }): void {
+  console.log(`Entries added: ${part === 'both' ? 'new debates and corrections' : part} (--entries)`);
+  console.log(`Left out: ${left.entries} entries of ${left.debates} debates`);
+}
+
+/** The `--entries` choice of a command line; a run that names none adds new debates only. */
+export function backfillPart(argv: readonly string[]): BackfillPart {
+  const at = argv.indexOf('--entries');
+  if (at < 0) return 'new';
+  const value = argv[at + 1];
+  const part = BACKFILL_PARTS.find(p => p === value);
+  if (part) return part;
+  throw placesError(`--entries takes ${BACKFILL_PARTS.join(', ')}, not '${value ?? ''}'`);
+}
+
 /**
  * @param topic The topic to backfill: the built-in AI one, or a pack's full context (t/3326).
  * @param figuresOnly Add nothing to any record; only recompute the testing figures (t/3551).
  * @param debatesFrom Read the saved debates from this folder instead of the data root's (t/3559; the AI topic only).
+ * @param part Which entries to add (t/3657); the default leaves debates already in a record as they are.
  */
-export async function runBackfill(repoRoot: string, writeMode: boolean, topic: CampSlice | TopicContext, figuresOnly?: boolean, debatesFrom?: string): Promise<BackfillStats> {
+export async function runBackfill(repoRoot: string, writeMode: boolean, topic: CampSlice | TopicContext, figuresOnly?: boolean, debatesFrom?: string, part: BackfillPart = 'new'): Promise<BackfillStats> {
   const { taxonomyDir, campFiles, debatesDir, files } = layoutOf(topic, repoRoot, debatesFrom);
   const isCampRef = campRefFilter(topic);
   const counted = new Map<string, Wording>();
@@ -436,6 +472,10 @@ export async function runBackfill(repoRoot: string, writeMode: boolean, topic: C
     const tier = node.graph_attributes?.debate_tested?.tier ?? 'untested';
     tiersBefore[tier] = (tiersBefore[tier] ?? 0) + 1;
   }
+
+  // Taken before anything is added: which debates the records already name.
+  const listed = listedDebateIds(nodeMap);
+  const left = { debates: 0, entries: 0 };
 
   // Find debate session files
   const sessionFiles = debatesToHarvest(debatesDir, files, figuresOnly);
@@ -481,6 +521,7 @@ export async function runBackfill(repoRoot: string, writeMode: boolean, topic: C
     // All POV refs this session touches — union of AN + transcript, deduped.
     // The shared helper ensures backfill and auditDebateTestedLag agree on coverage (t/3331).
     const allRefs = collectSessionTaxonomyRefs(session, topic);
+    if (inOtherPart(file, debateId, allRefs, part, listed, nodeMap, left)) continue;
 
     if (hasAN) {
       stats.sessionsWithAN++;
@@ -598,6 +639,7 @@ export async function runBackfill(repoRoot: string, writeMode: boolean, topic: C
   console.log(`  Skipped: ${stats.sessionsSkipped}`);
   console.log(`Entries created: ${stats.entriesCreated}`);
   console.log(`Entries deduplicated: ${stats.entriesDeduplicated}`);
+  reportPart(part, left);
   console.log(`Nodes updated: ${stats.nodesUpdated.size}`);
   console.log(`\nVerdict distribution:`);
   for (const [verdict, count] of Object.entries(stats.verdictCounts).sort()) {
@@ -695,6 +737,6 @@ if (isBatchToolEntry('backfillDebateTested')) {
     console.log(formatUnrecorded(listUnrecorded(repoRoot, topic, places.debatesFrom)));
   } else {
     console.log(`Mode: ${writeMode ? 'WRITE' : 'DRY RUN'}\n`);
-    await runBackfill(repoRoot, writeMode, topic, process.argv.includes('--figures-only'), places.debatesFrom);
+    await runBackfill(repoRoot, writeMode, topic, process.argv.includes('--figures-only'), places.debatesFrom, backfillPart(process.argv.slice(2)));
   }
 }

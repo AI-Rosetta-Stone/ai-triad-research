@@ -3,7 +3,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { backfillPlaces, listUnrecorded, runBackfill } from './backfillDebateTested.js';
+import { backfillPart, backfillPlaces, listUnrecorded, runBackfill } from './backfillDebateTested.js';
 import { formatUnrecorded } from './unrecordedDebates.js';
 import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';
 
@@ -60,6 +60,28 @@ describe('listUnrecorded', () => {
 
     save('a', '2026-09-05', { transcript: [{ type: 'opening', taxonomy_refs: ['acc-beliefs-001', 'acc-beliefs-002'] }] });
     expect(listUnrecorded(root, BUILTIN_AI_CONTEXT).map(d => [d.missing, d.ideas, d.listed])).toEqual([[1, 2, true]]);
+  });
+
+  it('adds new debates and corrections separately, and new debates only unless asked', async () => {
+    const cites = (...ids: string[]) => ({ transcript: [{ type: 'opening', taxonomy_refs: ids }] });
+    save('old', '2026-09-05', cites('acc-beliefs-001'));
+    await runBackfill(root, true, BUILTIN_AI_CONTEXT);
+    save('old', '2026-09-05', cites('acc-beliefs-001', 'acc-beliefs-002'));   // now in a record, with an entry missing
+    save('new', '2026-09-09', cites('acc-beliefs-001'));
+    const before = fs.readFileSync(taxFile(), 'utf-8');
+    const run = (part?: 'corrections' | 'both') => runBackfill(root, false, BUILTIN_AI_CONTEXT, false, undefined, part);
+    const added = async (part?: 'corrections' | 'both') => (await run(part)).entriesCreated;
+
+    expect(await added()).toBe(1);                 // the new debate only
+    expect(await added('corrections')).toBe(1);    // the older debate's missing entry only
+    expect(await added('both')).toBe(2);
+    expect(fs.readFileSync(taxFile(), 'utf-8')).toBe(before);
+  });
+
+  it('reads --entries, defaulting to new debates, and refuses another value', () => {
+    expect(backfillPart([])).toBe('new');
+    expect(backfillPart(['--entries', 'corrections'])).toBe('corrections');
+    expect(() => backfillPart(['--entries', '--write'])).toThrow(/--entries takes/);
   });
 
   it('refuses --write with --list-unrecorded', () => {
