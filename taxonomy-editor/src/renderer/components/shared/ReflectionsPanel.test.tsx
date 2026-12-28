@@ -47,10 +47,10 @@ vi.mock('zustand/react/shallow', () => ({ useShallow: (fn: any) => fn }));
 // t/3600: these tests are about other things; the near-copy check is tested with reflectionReview/.
 vi.mock('../debate-workspace/reflectionReview/useNearCopies', async original => ({
   ...(await original<Record<string, unknown>>()),
-  useNearCopies: (reflections: { pover: string; edits: unknown[]; new_item_proposals?: unknown[] }[]) => Object.fromEntries(reflections.flatMap(r => [
+  useNearCopies: (reflections: { pover: string; edits: unknown[]; new_item_proposals?: unknown[] }[]) => ({ failed: false, copies: Object.fromEntries(reflections.flatMap(r => [
     ...r.edits.map((_, i) => [`${r.pover}#edit${i}`, { near: null }]),
     ...(r.new_item_proposals ?? []).map((_, i) => [`${r.pover}#new${i}`, { near: null }]),
-  ])),
+  ])) }),
 }));
 vi.mock('../../types/debate', () => ({
   POVER_INFO: {
@@ -659,6 +659,28 @@ describe('ReflectionsPanel — a rewrite of an existing item (t/3600)', () => {
     expect(screen.getByText(/1 of your ticks no longer applies/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('checkbox', { name: /Add “red-teaming”/ }));
     expect(screen.queryByText(/no longer applies/)).toBeNull();
+    delete taxStore.accelerationist;
+  });
+
+  it('does not call its own write a change made elsewhere, even when the save fails', async () => {
+    const now = { id: 'acc-beliefs-010', label: 'Open weights', description: 'Releasing weights widens access.\nEncompasses: audits; local use.' };
+    taxStore.accelerationist = { nodes: [now] };
+    addReviseReflection(true);
+    Object.assign(debateStore.reflections[0].edits[0], {
+      node_id: now.id, proposed_label: now.label, current_description: now.description,
+      proposed_description: 'Releasing weights widens access.\nEncompasses: audits; local use; cheaper replication.',
+    });
+    // The store writes the idea, then the save fails: the edit stays pending.
+    debateStore.applyReflectionEdit.mockImplementation(async (_pov: string, _i: number, text: { description: string }) => {
+      taxStore.accelerationist = { nodes: [{ ...now, description: text.description }] };
+      return { ok: false, error: 'disk full' };
+    });
+    renderWithTopic(<ReflectionsPanel onClose={vi.fn()} />);
+    fireEvent.click(screen.getByRole('checkbox', { name: /Add “cheaper replication”/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Apply 1 change' }));
+    expect(await screen.findByText('disk full')).toBeInTheDocument();
+    expect(screen.queryByText(/changed elsewhere|changed after the debate/)).toBeNull();
+    expect(screen.getByRole('checkbox', { name: /Add “cheaper replication”/ })).toBeChecked();
     delete taxStore.accelerationist;
   });
 

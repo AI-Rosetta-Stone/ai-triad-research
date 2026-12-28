@@ -58,7 +58,8 @@ async function check(items: Item[]): Promise<NearCopies> {
   return result;
 }
 
-export function useNearCopies(reflections: readonly ReflectionResult[]): NearCopies {
+export function useNearCopies(reflections: readonly ReflectionResult[]): { copies: NearCopies; failed: boolean } {
+  const [failedFor, setFailedFor] = useState('');
   const [checked, setChecked] = useState<{ signature: string; copies: NearCopies }>({ signature: '', copies: {} });
   const items = newItems(reflections);
   const signature = JSON.stringify(items);
@@ -67,11 +68,12 @@ export function useNearCopies(reflections: readonly ReflectionResult[]): NearCop
     if (items.length > 0) {
       check(items).then(copies => { if (live) setChecked({ signature, copies }); }).catch((err: unknown) => {
         const error = err instanceof Error ? err : new Error(String(err));
+        if (live) setFailedFor(signature);
         getGlobalRecorder()?.record({ type: 'system.error', component: 'near-copy', level: 'warn', message: 'WARN: the near-copy check failed; new items are left out of bulk adding', error: { name: error.name, message: error.message, stack: error.stack } });
       });
     }
     return () => { live = false; };
     // `signature` is the items' content; `items` is rebuilt every render.
   }, [signature]);
-  return checked.signature === signature ? checked.copies : {};
+  return { copies: checked.signature === signature ? checked.copies : {}, failed: items.length > 0 && failedFor === signature };
 }

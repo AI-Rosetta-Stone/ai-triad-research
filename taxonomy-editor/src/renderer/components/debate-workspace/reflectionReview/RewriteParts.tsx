@@ -27,7 +27,7 @@ export interface Rewrite {
   /** Ticked changes the idea no longer offers, because it changed since they were ticked. */
   stale: number;
   /** What the card's apply button needs; undefined on any other card. */
-  actions: { save: SaveState; onApplied: () => void; options: { leftOut?: string[] } } | undefined;
+  actions: { save: SaveState; onSend: () => void; onApplied: () => void; options: { leftOut?: string[] } } | undefined;
   checked: (plain: string) => string;
 }
 
@@ -36,8 +36,13 @@ export function useRewrite(edit: ReflectionEdit, node: PovNode | null): Rewrite 
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
   const [edited, setEdited] = useState<IdeaText | null>(null);
   const [applied, setApplied] = useState<SaveState | null>(null);
-  const current = node ? { label: node.label, description: node.description } : null;
-  const save = isRewrite(edit) && current ? saveState(current, proposedText(edit), ticked, edited) : null;
+  const [sent, setSent] = useState<{ save: SaveState; current: IdeaText } | null>(null);
+  const live = node ? { label: node.label, description: node.description } : null;
+  // t/3618: our own write changes the idea while the edit is still pending (and leaves it so if the save then fails). The card
+  // keeps showing what was sent, rather than reading that write as a change made elsewhere.
+  const ours = sent && live && live.label === sent.save.text.label && live.description === sent.save.text.description ? sent : null;
+  const current = ours ? ours.current : live;
+  const save = ours ? ours.save : isRewrite(edit) && current ? saveState(current, proposedText(edit), ticked, edited) : null;
   const offered = new Set(save?.split.changes.map(c => c.id));
   const stale = save ? [...ticked].filter(id => !offered.has(id)).length : 0;
   // A new tick drops the ones that no longer apply, which ends the notice.
@@ -50,7 +55,8 @@ export function useRewrite(edit: ReflectionEdit, node: PovNode | null): Rewrite 
   const checked = (plain: string): string => (save ? save.text.description : plain);
   // History records each change not taken, in the words of its checkbox.
   const options = save && save.leftOut.length > 0 ? { leftOut: save.leftOut.map(changeWords) } : {};
-  const actions = save ? { save, onApplied: () => setApplied(save), options } : undefined;
+  const onSend = () => { if (save && current) setSent({ save, current }); };
+  const actions = save ? { save, onSend, onApplied: () => setApplied(save), options } : undefined;
   return { save, current, applied, ticked, tick, edited, setEdited, stale, actions, checked };
 }
 
@@ -122,6 +128,12 @@ export function AddNewItemsButton({ count, running, onClick }: { count: number; 
       {running ? 'Adding…' : `Add new items (${count})`}
     </button>
   );
+}
+
+/** Says why bulk adding is missing when the near-copy check could not run. */
+export function CopyCheckNote({ failed }: { failed: boolean }) {
+  if (!failed) return null;
+  return <p className="rp-order-note" role="status">The new items couldn&apos;t be checked against existing ones, so add them one by one on their cards.</p>;
 }
 
 /** A retirement says so, and a near-copy names the item it repeats. */
