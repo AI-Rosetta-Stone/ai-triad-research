@@ -1628,7 +1628,6 @@ Describe 'Deploy-TaxEditorRelease flows' -Tag 'unit' {
                             New-RelApi -Status 404 -Body @{ message = 'Not Found' }
                         } })
                 $global:RelFiles = @{
-                    'taxonomy-editor/src/main/fileIO.ts'            = @('export function loadSyntheticEmbeddings(): number {')
                     'taxonomy-editor/src/server/storage/fileIO.ts'  = @('export async function loadSyntheticEmbeddings(): Promise<number> {')
                     'taxonomy-editor/src/server/httpKit.ts'         = @('export async function jsonStringifyChunked(v: unknown): Promise<Buffer> {', 'async function stringifyArrayChunked(v: unknown[]): Promise<Buffer> {', 'async function stringifyObjectChunked(v: object): Promise<Buffer> {', 'export async function concatChunked(c: Buffer[]): Promise<Buffer> {')
                     'taxonomy-editor/src/server/routes/taxonomy.ts' = @('async function getSyntheticEmbeddingsBuffer(): Promise<Buffer> {')
@@ -1644,7 +1643,7 @@ Describe 'Deploy-TaxEditorRelease flows' -Tag 'unit' {
                 }
             }
             It 'a file hit with every guarded function byte-identical records N/A with a WARN and needs no switch' {
-                $global:RelCompare.files = @('taxonomy-editor/src/main/fileIO.ts', 'taxonomy-editor/src/server/storage/fileIO.ts')
+                $global:RelCompare.files = @('taxonomy-editor/src/server/storage/fileIO.ts')
                 & $script:setSrc $global:RelOld ''
                 & $script:setSrc $global:RelSha 'export const changedElsewhere = 2;'
                 $r = & $script:run
@@ -1689,7 +1688,7 @@ Describe 'Deploy-TaxEditorRelease flows' -Tag 'unit' {
                 $global:RelCompare = @{ files = $global:RelCapped; ahead = 40 }
             }
             It 'the complete list (438 files) comes from git diff --name-only, so FilesIncomplete is false and a hidden serialize-path file is seen' {
-                $global:RelFake.LocalDiffFiles = @($global:RelCapped) + @(1..137 | ForEach-Object { "docs/more$_.md" }) + @('taxonomy-editor/src/main/fileIO.ts')
+                $global:RelFake.LocalDiffFiles = @($global:RelCapped) + @(1..137 | ForEach-Object { "docs/more$_.md" }) + @('taxonomy-editor/src/server/storage/fileIO.ts')
                 InModuleScope AITriad {
                     $c = Get-ReleaseCompare -Ctx $script:TestCtx -Base $global:RelOld -Head $global:RelSha
                     $c.FilesIncomplete | Should -BeFalse
@@ -1697,13 +1696,13 @@ Describe 'Deploy-TaxEditorRelease flows' -Tag 'unit' {
                     $c.FilesSource | Should -Be 'git'
                     @($c.Files).Count | Should -Be 438
                     $c.FileCount | Should -Be 438
-                    @($c.Files) | Should -Contain 'taxonomy-editor/src/main/fileIO.ts'
+                    @($c.Files) | Should -Contain 'taxonomy-editor/src/server/storage/fileIO.ts'
                 }
                 ($global:RelFake.Calls | Where-Object { $_.Name -eq 'git' -and $_.Args -match ' diff --name-only --no-renames ' }).Count | Should -Be 1
                 ($global:RelFake.Calls | Where-Object { $_.Name -eq 'git' -and $_.Args -match ' fetch origin [0-9a-f]{40} [0-9a-f]{40} ' }).Count | Should -Be 1
             }
             It 'a guarded-function-unchanged release over the cap gets serialize-canary N/A, not both attestations' {
-                $global:RelFake.LocalDiffFiles = @($global:RelCapped) + @('taxonomy-editor/src/main/fileIO.ts')
+                $global:RelFake.LocalDiffFiles = @($global:RelCapped) + @('taxonomy-editor/src/server/storage/fileIO.ts')
                 & $script:setSrc $global:RelOld ''
                 & $script:setSrc $global:RelSha ''
                 $r = & $script:run
@@ -1713,7 +1712,7 @@ Describe 'Deploy-TaxEditorRelease flows' -Tag 'unit' {
                 (@($r.Warnings) -join "`n") | Should -Not -Match 'incomplete set of files'
             }
             It 'a changed guarded body over the cap still requires the canary (the git list does not weaken the check)' {
-                $global:RelFake.LocalDiffFiles = @($global:RelCapped) + @('taxonomy-editor/src/main/fileIO.ts')
+                $global:RelFake.LocalDiffFiles = @($global:RelCapped) + @('taxonomy-editor/src/server/storage/fileIO.ts')
                 & $script:setSrc $global:RelOld ''
                 & $script:setSrc $global:RelSha '' "  return 2;`n"
                 $no = & $script:run
