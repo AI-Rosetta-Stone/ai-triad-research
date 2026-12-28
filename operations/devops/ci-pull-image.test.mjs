@@ -73,6 +73,7 @@ test('ALL sources failing is ONE ActionableError listing every source and its er
   assert.ok(err && err.actionable);
   assert.match(err.message, /^Goal: Pull buildkit \(sha256:a+\) from any source\nProblem: all 2 source\(s\) failed:/);
   assert.match(err.message, /1\. mirror\.gcr\.io\/moby\/buildkit \(2 attempt\(s\)\): manifest unknown/); assert.match(err.message, /2\. docker\.io\/moby\/buildkit \(2 attempt\(s\)\): no error text/);
+  assert.match(err.message, /reopens t\/3212/); // t/3212#3: a total failure is one of the two things that reopen our own copy
   assert.match(err.message, /Location: operations\/devops\/ci-pull-image\.mjs\nNext Steps:/);
   assert.ok(!h.calls.some((c) => c.startsWith('docker tag')), 'nothing was retagged');
 });
