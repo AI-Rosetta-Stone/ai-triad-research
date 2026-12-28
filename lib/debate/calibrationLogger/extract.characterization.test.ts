@@ -186,7 +186,7 @@ const zeroSettings: Config = {
 };
 
 /** The output as text: keys in the order they were made, and a key set to undefined shown as such. */
-const show = (value: unknown): string => JSON.stringify(value, (_k, v) => (v === undefined ? '(undefined)' : v)) ?? '(undefined)';
+const show = (value: unknown): string => JSON.stringify(value, (_k, v) => (v === undefined ? '(undefined)' : typeof v === 'number' && !Number.isFinite(v) ? `(${v})` : v)) ?? '(undefined)';
 
 function run(session: Json, config?: Config): Record<string, string> {
   const before = structuredClone(session);
