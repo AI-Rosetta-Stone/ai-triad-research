@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { selectRerunRuns, selectSweepRuns, selectStaleHoldRuns } from './consult-hold-rerun.mjs';
+import { selectRerunRuns, selectSweepRuns, selectStaleHoldRuns, selectHeldGreenRuns } from './consult-hold-rerun.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '..', '..');
@@ -29,7 +29,7 @@ function block(text, indent, name = 'select-reruns') {
 }
 function stepScript(n = 0) {
   const all = [...wf.matchAll(/script: \|\n((?: {12}.*\n|\n)+)/g)];
-  assert.equal(all.length, 3, 'three github-script steps');
+  assert.equal(all.length, 4, 'four github-script steps');
   const m = all[n];
   return m[1].split('\n').map((l) => l.slice(12)).join('\n');
 }
@@ -572,4 +572,71 @@ test('t/3067: the exhausted-head warning wording is pinned (SO t/2921#37)', asyn
   assert.deepEqual(r.calls.rerun, []);
   assert.equal(r.warnings.length, 1);
   assert.equal(r.warnings[0], `t/2921: head ${SHA} has only exhausted guard runs (run_attempt > 2); a failed guard run on an unheld head can be a legitimate red (a T2 PR awaiting Second Opinion clearance fails closed), so this is informational — a human should look`);
+});
+
+// ---- t/2632: a passed guard run on a HELD pull request is re-run, so an automatically added hold turns the guard red ----
+const green = (o) => run({ conclusion: 'success', ...o });
+const held = (o = {}) => openPr({ labels: [{ name: 'consult-hold' }], ...o });
+const GUARD_RUN = { id: 50, name: 'consult-hold-guard', path: '.github/workflows/consult-hold-guard.yml', event: 'pull_request', status: 'completed', conclusion: 'success', head_sha: SHA, pull_requests: [{ number: 7 }], run_attempt: 1 };
+async function runHeld({ payload = RELAY, eventName = 'workflow_run', prs = [held()], runs = [green()], pr = held(), rerunThrows = false, listThrows = false }) {
+  const calls = { prs: 0, got: [], listed: [], rerun: [] };
+  const infos = []; const warnings = [];
+  const github = { rest: {
+    pulls: { list: async (a) => { calls.prs += 1; if (listThrows) throw new Error('boom'); return { data: prs.slice((a.page - 1) * 100, a.page * 100) }; }, get: async (a) => { calls.got.push(a.pull_number); return { data: pr }; } },
+    actions: {
+      listWorkflowRuns: async (a) => { calls.listed.push(a); return { data: { workflow_runs: runs } }; },
+      reRunWorkflow: async (a) => { if (rerunThrows) throw new Error('nope'); calls.rerun.push(a.run_id); },
+    },
+  } };
+  const context = { repo: { owner: 'o', repo: 'r' }, eventName, payload: eventName === 'schedule' ? {} : { workflow_run: payload } };
+  const core = { info: (m) => infos.push(m), warning: (m) => warnings.push(m) };
+  const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor;
+  await new AsyncFunction('github', 'context', 'core', stepScript(3))(github, context, core);
+  return { calls, infos, warnings };
+}
+
+test('t/2632: the copy of selectHeldGreenRuns inside the workflow is identical to the tested module', () => {
+  assert.equal(block(wf, 12, 'select-held-green'), block(mjs, 0, 'select-held-green'));
+});
+
+test('t/2632: only completed successful guard runs of this head, within the attempt bound', () => {
+  const runs = [green({ id: 1 }), green({ id: 2, event: 'pull_request' }), run({ id: 3 }), green({ id: 4, head_sha: OTHER }), green({ id: 5, status: 'in_progress' }), green({ id: 6, event: 'push' }), green({ id: 7, run_attempt: 6 })];
+  assert.deepEqual(selectHeldGreenRuns(runs, SHA), [1, 2]);
+});
+
+test('t/2632: after a tier-check run, and nightly, a held PR with a passed guard has it re-run; an unheld PR is left alone', async () => {
+  for (const eventName of ['workflow_run', 'schedule']) {
+    const r = await runHeld({ eventName, prs: [held(), openPr({ number: 8, head: { sha: OTHER } })] });
+    assert.deepEqual(r.calls.rerun, [1]);
+    assert.equal(r.calls.listed.length, 1);
+    assert.equal(r.calls.listed[0].status, 'success');
+  }
+  assert.deepEqual((await runHeld({ prs: [openPr()] })).calls.rerun, []);
+  assert.deepEqual((await runHeld({ prs: [held({ base: { ref: 'epic/x' } })] })).calls.rerun, []);
+  assert.deepEqual((await runHeld({ runs: [run()] })).calls.rerun, [], 'a failed guard on a held PR is already red');
+});
+
+test('t/2632: a guard run that passes after the label was added is re-run by itself', async () => {
+  const r = await runHeld({ payload: GUARD_RUN });
+  assert.deepEqual(r.calls.rerun, [50]);
+  assert.deepEqual(r.calls.got, [7]);
+  assert.equal(r.calls.prs, 0, 'no walk of the open PRs');
+});
+
+test('t/2632: the guard trigger does nothing for an unheld PR, a moved head, a failed run, no linked PR, or another path', async () => {
+  for (const o of [{ pr: openPr() }, { pr: held({ head: { sha: OTHER } }) }, { payload: { ...GUARD_RUN, conclusion: 'failure' } }, { payload: { ...GUARD_RUN, pull_requests: [] } }, { payload: { ...GUARD_RUN, path: '.github/workflows/other.yml' } }]) {
+    assert.deepEqual((await runHeld({ payload: GUARD_RUN, ...o })).calls.rerun, [], JSON.stringify(o));
+  }
+});
+
+test('t/2632: another trigger workflow makes no API call, and a failed read or re-run is a warning, never a throw', async () => {
+  const other = await runHeld({ payload: { ...RELAY, name: 'something-else' } });
+  assert.deepEqual([other.calls.prs, other.calls.got.length, other.calls.rerun.length], [0, 0, 0]);
+  assert.match((await runHeld({ rerunThrows: true })).warnings.join('\n'), /could not re-run run 1/);
+  assert.match((await runHeld({ listThrows: true })).warnings.join('\n'), /may stay green/);
+});
+
+test('t/2632: the job runs on tier-check completions, passed guard runs and the nightly schedule, and cannot fail', () => {
+  assert.match(wf, /\n {2}red-held-guard:\n {4}if: >-\n {6}github\.event_name == 'schedule' \|\| \(github\.event_name == 'workflow_run' &&\n {6}\(github\.event\.workflow_run\.name == 'tier-check' \|\| \(github\.event\.workflow_run\.name == 'consult-hold-guard' && github\.event\.workflow_run\.conclusion == 'success'\)\)\)\n {4}runs-on: ubuntu-latest\n {4}timeout-minutes: 5\n/);
+  assert.match(wf.slice(wf.indexOf('(t/2632)')), /continue-on-error: true\n {8}uses: actions\/github-script@[0-9a-f]{40}/);
 });

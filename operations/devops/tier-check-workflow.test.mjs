@@ -463,23 +463,22 @@ test('t/2629: replay #7929 real reviewer-App reviews through the tier-check mapp
   assert.deepEqual(action, { action: 'remove', reason: 'a reviewer-App Tech Lead approval is at the head' });
 });
 
-test('t/2629: the workflow no longer invokes GitHub addLabels for the temporary containment add case', async () => {
+test('t/2632: the shipped handler adds consult-hold for an add, and removes it for a remove', async () => {
   const match = /^ {14}async function applyConsultHoldLabelAction\(labelAction\) \{[\s\S]*?^ {14}\}/m.exec(workflow);
   assert.ok(match, 'the shipped label action handler is present');
-  const warnings = []; const calls = [];
+  const calls = [];
   const fn = new Function('inputAction', 'retry', 'github', 'owner', 'repo', 'prNumber', 'core', match[0] + '\nreturn applyConsultHoldLabelAction(inputAction);');
   const github = { rest: { issues: {
     addLabels: async (input) => calls.push(['add', input]),
     removeLabel: async (input) => calls.push(['remove', input]),
   } } };
   const retry = async (_label, action) => action();
-  const core = { warning: (text) => warnings.push(text), info: () => {} };
-  await fn({ action: 'add', reason: 'no TL review' }, retry, github, 'owner', 'repo', 7929, core);
-  assert.deepEqual(calls, []);
-  assert.match(warnings[0], /add suppressed under INCIDENT t\/2629/);
+  const core = { warning: () => {}, info: () => {} };
+  assert.equal(await fn({ action: 'add', reason: 'no TL review' }, retry, github, 'owner', 'repo', 7929, core), 'added');
+  assert.deepEqual(calls, [['add', { owner: 'owner', repo: 'repo', issue_number: 7929, labels: ['consult-hold'] }]]);
   await fn({ action: 'remove', reason: 'TL approval is at head' }, retry, github, 'owner', 'repo', 7929, core);
-  assert.equal(calls.length, 1);
-  assert.equal(calls[0][0], 'remove');
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1][0], 'remove');
 });
 
 // ── t/2647: safe consult-hold label-decision diagnostics ────────────────────
@@ -498,7 +497,7 @@ test('t/2647: the diagnostics guard logs JSON with a modern predicate, WARNs wit
   // A base-tip predicate with the export: exactly one info line, valid JSON; the record carries the
   // predicate diagnostics plus the workflow's bounded effective outcome (t/2647#3 (1)).
   const diag = { tier: 'T2', isT2: true, labelPresent: false, tlApprovedAtHead: false, decision: 'add', decisionReason: 'r', reviewCounts: { total: 0, fromReviewerApp: 0, otherLogins: 0, appApprovedAtHead: 0, appApprovedAtOldHead: 0, appChangesRequested: 0, appOtherState: 0 } };
-  for (const outcome of ['suppressed', 'removed', 'unchanged', 'action-failed']) {
+  for (const outcome of ['added', 'removed', 'unchanged', 'action-failed']) {
     const good = runGuard({ consultHoldLabelDiagnostics: () => diag }, { tier: 'T2' }, outcome);
     assert.equal(good.infos.length, 1);
     assert.equal(good.warnings.length, 0);
@@ -541,20 +540,25 @@ function extractLabelOutcomeWiring() {
 
 test('t/2647#3 (1): the shipped wiring reports the bounded effective outcome for all four states, including failure', async () => {
   const wiring = extractLabelOutcomeWiring();
-  const runWiring = async (action, removeLabelImpl) => {
+  const runWiring = async (action, labelImpl) => {
     const warnings = []; const infos = []; const calls = [];
-    const github = { rest: { issues: { removeLabel: async (input) => { calls.push(input); return removeLabelImpl(input); } } } };
+    const call = async (input) => { calls.push(input); return labelImpl(input); };
+    const github = { rest: { issues: { addLabels: call, removeLabel: call } } };
     const retry = async (_label, f) => f();
     const core = { warning: (t) => warnings.push(t), info: (t) => infos.push(t) };
     const fn = new AsyncFunction('consultHoldLabelAction', 'labelInput', 'github', 'retry', 'core', 'owner', 'repo', 'prNumber', wiring + '\nreturn labelOutcome;');
     const outcome = await fn(() => action, {}, github, retry, core, 'owner', 'repo', 7929);
     return { outcome, warnings, infos, calls };
   };
-  // add -> suppressed by INCIDENT t/2629; no GitHub call; the existing warning stays.
-  const sup = await runWiring({ action: 'add', reason: 'no TL review' }, async () => {});
-  assert.equal(sup.outcome, 'suppressed');
-  assert.deepEqual(sup.calls, []);
-  assert.match(sup.warnings[0], /add suppressed under INCIDENT t\/2629/);
+  // add succeeds -> added; exactly one call.
+  const add = await runWiring({ action: 'add', reason: 'no TL review' }, async () => {});
+  assert.equal(add.outcome, 'added');
+  assert.equal(add.calls.length, 1);
+  assert.match(add.infos.join('\n'), /added the consult-hold label/);
+  // add fails -> action-failed, with the warning.
+  const addFailed = await runWiring({ action: 'add', reason: 'x' }, async () => { throw new Error('403'); });
+  assert.equal(addFailed.outcome, 'action-failed');
+  assert.match(addFailed.warnings[0], /consult-hold label action failed \(t\/2578, non-blocking\)/);
   // remove succeeds -> removed; exactly one removeLabel call.
   const rem = await runWiring({ action: 'remove', reason: 'TL approval is at head' }, async () => {});
   assert.equal(rem.outcome, 'removed');
@@ -613,7 +617,7 @@ test('t/2647#3 (2): the shipped version-check wiring routes base/head combinatio
 // ── t/2647#5: the combined real-predicate -> shipped-handler -> logged-diagnostics route ─────
 // The wiring tests above stub the predicate exports; this test runs the SHIPPED route with both
 // real exports (consultHoldLabelAction + consultHoldLabelDiagnostics), mocking only external
-// GitHub/log I/O: actual TL-head approval/removal, add suppression, no-op, failed removal, and
+// GitHub/log I/O: actual TL-head approval/removal, add, no-op, failed removal, and
 // the old-base missing-export behavior. No deployed behavior is established by this test.
 
 const COMBINED_HEAD = 'c81d7dd8ec596f458dbd199b7e0a697df77ec3dd';
@@ -629,7 +633,7 @@ test('t/2647#5: the combined route runs real predicate exports through the shipp
   const region = m[0];
   const runRoute = async (opts) => {
     const infos = []; const warnings = []; const calls = [];
-    const github = { rest: { issues: { removeLabel: async (input) => { calls.push(input); if (opts.removeLabelThrows) throw new Error('404 Not Found'); } } } };
+    const github = { rest: { issues: { addLabels: async (input) => { calls.push(input); }, removeLabel: async (input) => { calls.push(input); if (opts.removeLabelThrows) throw new Error('404 Not Found'); } } } };
     const retry = async (_label, f) => f();
     const core = { info: (t) => infos.push(t), warning: (t) => warnings.push(t) };
     // staleBase models an old base tip whose predicate predates the t/2647 export.
@@ -653,14 +657,16 @@ test('t/2647#5: the combined route runs real predicate exports through the shipp
   assert.equal(rem.record.tlApprovedAtHead, true);
   assert.equal(rem.record.labelPresent, true);
   assert.deepEqual(rem.record.reviewCounts, { total: 1, fromReviewerApp: 1, otherLogins: 0, appApprovedAtHead: 1, appApprovedAtOldHead: 0, appChangesRequested: 0, appOtherState: 0 });
-  // (2) Add suppression: no TL approval at head -> the real predicate requests 'add'; INCIDENT
-  // t/2629 suppresses it; no GitHub call.
-  const sup = await runRoute({ result: t2, pr: { labels: [] }, reviews: [] });
-  assert.equal(sup.outcome, 'suppressed');
-  assert.deepEqual(sup.calls, []);
-  assert.match(sup.warnings.join('\n'), /add suppressed under INCIDENT t\/2629/);
-  assert.equal(sup.record.decision, 'add');
-  assert.equal(sup.record.effectiveOutcome, 'suppressed');
+  // (2) Add: no TL approval at head -> the real predicate requests 'add' and the handler carries it out.
+  const add = await runRoute({ result: t2, pr: { labels: [] }, reviews: [] });
+  assert.equal(add.outcome, 'added');
+  assert.deepEqual(add.calls, [{ owner: 'owner', repo: 'repo', issue_number: 7929, labels: ['consult-hold'] }]);
+  assert.equal(add.record.decision, 'add');
+  assert.equal(add.record.effectiveOutcome, 'added');
+  // (2b) A T2 PR the Tech Lead already approved at the head gets no new hold.
+  const approved = await runRoute({ result: t2, pr: { labels: [] }, reviews: [COMBINED_TL_REVIEW] });
+  assert.deepEqual(approved.calls, []);
+  assert.equal(approved.record.decision, 'none');
   // (3) No-op: a non-T2 PR is never touched, even with a TL approval at head.
   const noop = await runRoute({ result: t1, pr: labelled, reviews: [COMBINED_TL_REVIEW] });
   assert.equal(noop.outcome, 'unchanged');
