@@ -27,7 +27,7 @@ propose_new
 === editRationale ===
 "In turn S13, undefined showed X and I couldn't counter it. That told me..."
 === editEvidence ===
-["S13", "S15"]
+["AN-6", "AN-15"]
 === editKindFields ===
       "disposition": "edit_existing",
       "edit_type": "revise",

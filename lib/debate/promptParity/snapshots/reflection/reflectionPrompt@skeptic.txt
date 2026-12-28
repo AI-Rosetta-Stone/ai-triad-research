@@ -169,7 +169,7 @@ Return ONLY JSON (no markdown, no code fences):
       "proposed_description": "Complete revised description in genus-differentia format. Encompasses: [...]. Excludes: [...].",
       "rationale": "In turn S13, Safetyist showed X and I couldn't counter it. That told me...",
       "confidence": "high",
-      "evidence_entries": ["S13", "S15"]
+      "evidence_entries": ["AN-6", "AN-15"]
     },
     {
       "disposition": "propose_new",
