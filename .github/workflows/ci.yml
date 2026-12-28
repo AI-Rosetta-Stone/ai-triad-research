@@ -1692,7 +1692,8 @@ jobs:
         # the summary step warns rather than hiding the gap. One leg only (shard 1): the vitest
         # suite is not sharded here, so 8 legs would 8x the same work for one count.
         if: matrix.shard == 1
-        timeout-minutes: 25
+        # t/3660: the suite passed 25 m on the 2026-12-28 nightly (15-24 m the days before). The job cap is 60.
+        timeout-minutes: 40
         shell: bash
         run: |
           cd taxonomy-editor
