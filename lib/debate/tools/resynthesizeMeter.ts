@@ -5,8 +5,8 @@
  * t/2430 (TL p/32#922, CL p/183#311): METERED spend for `resynthesizeSaved.ts`. Per model call it records the tokens the provider reported and prices them from the
  * registry (`ai-models.json` pricing), so the run record says what was spent, not only the worst case.
  *
- *  - Tokens: the provider result's `usage` (prompt, completion, cached) and, for Gemini, `diagnostics.thoughtsTokenCount` (thinking). Thinking tokens are billed as
- *    OUTPUT, so the metered cost prices completion + thinking at the output rate; a provider that reports no thinking count prices completion alone and says `null`.
+ *  - Tokens: the provider result's `usage` (prompt, completion, cached) and, for Gemini, `diagnostics.thoughtsTokenCount` (thinking). The completion count is the whole
+ *    billed output, thinking included (t/3615), so the metered cost prices it alone at the output rate. The thinking share is recorded beside it, `null` when not reported.
  *  - A call whose provider reported no usable usage (or whose model has no pricing entry) is counted at its WORST case, with a WARN, and marked `worst-case`: it is
  *    never counted as free. The run's total is the sum of both kinds.
  */
@@ -26,8 +26,9 @@ export interface CallUsage {
   phase: number | null;
   label: string;
   promptTokens: number | null;
+  /** All billed output, thinking included. */
   completionTokens: number | null;
-  /** Gemini's thinking tokens; null when the provider did not report them. */
+  /** The part of `completionTokens` that was Gemini's thinking; null when the provider did not report them. */
   thinkingTokens: number | null;
   cachedTokens: number | null;
   costUsd: number;
@@ -49,7 +50,7 @@ export function meterCall(registry: ModelRegistry, model: string, label: string,
   const cachedTokens = count(res.usage?.cachedTokens);
   const base = { phase: phaseOf(label), label, promptTokens, completionTokens, thinkingTokens, cachedTokens };
   const metered = promptTokens !== null && completionTokens !== null
-    ? estimateCost(registry, model, { promptTokens, completionTokens: completionTokens + (thinkingTokens ?? 0), ...(cachedTokens !== null ? { cachedTokens } : {}) })
+    ? estimateCost(registry, model, { promptTokens, completionTokens, ...(cachedTokens !== null ? { cachedTokens } : {}) })
     : undefined;
   if (metered === undefined) {
     warn(`${label}: the provider reported no usable usage or the model has no pricing entry; this call is counted at its worst case ($${worstCaseUsd.toFixed(5)})`);
@@ -94,5 +95,5 @@ export const wouldPassCap = (spentUsd: number, worstCaseUsd: number, capUsd: num
 export function priceSource(registry: ModelRegistry, model: string): string {
   const key = resolvePricingKey(registry, model);
   const p = key ? registry.pricing?.[key] : undefined;
-  return key && p ? `ai-models.json pricing["${key}"]: $${p.inputPer1M}/1M input, $${p.outputPer1M}/1M output (thinking tokens priced as output)` : 'none: the model has no pricing entry, so every call is counted at its worst case';
+  return key && p ? `ai-models.json pricing["${key}"]: $${p.inputPer1M}/1M input, $${p.outputPer1M}/1M output (output includes thinking tokens)` : 'none: the model has no pricing entry, so every call is counted at its worst case';
 }
