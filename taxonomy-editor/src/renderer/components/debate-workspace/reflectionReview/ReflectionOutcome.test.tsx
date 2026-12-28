@@ -28,6 +28,12 @@ describe('NoEditsNote', () => {
     expect(note({ suggested_count: 3, matched_current_count: 3 })).toBe('3 suggested edits were left out because they matched the current text.');
   });
 
+  it('beside new-item cards, speaks only of existing ideas', () => {
+    const cards = { new_item_proposals: [{} as NonNullable<ReflectionResult['new_item_proposals']>[number]] };
+    expect(note({ ...cards, suggested_count: 1, matched_current_count: 0 })).toBe('The model suggested no changes to existing ideas.');
+    expect(note(cards)).toBe('');
+  });
+
   it('claims neither when nothing was counted', () => {
     expect(note({})).toBe('No taxonomy edits proposed.');
     expect(note({ suggested_count: 1, matched_current_count: 0 })).toBe('No taxonomy edits proposed.');

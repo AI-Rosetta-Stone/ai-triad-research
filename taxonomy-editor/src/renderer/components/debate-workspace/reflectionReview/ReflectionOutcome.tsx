@@ -16,8 +16,10 @@ export function ReflectionModelNote({ reflections }: { reflections: readonly Ref
 }
 
 /** The counts are absent when the reply couldn't be read or the call failed, so neither reason is claimed then. */
-function reason({ suggested_count: suggested, matched_current_count: matched }: ReflectionResult): string | null {
+function reason({ suggested_count: suggested, matched_current_count: matched, new_item_proposals: proposals }: ReflectionResult): string | null {
   if (matched) return `${matched} suggested edit${matched === 1 ? ' was' : 's were'} left out because ${matched === 1 ? 'it' : 'they'} matched the current text.`;
+  // Beside new-item cards, "no edits" would contradict them.
+  if (proposals?.length) return suggested === undefined ? null : 'The model suggested no changes to existing ideas.';
   return suggested === 0 ? 'The model suggested no edits.' : null;
 }
 
