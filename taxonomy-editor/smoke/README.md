@@ -20,8 +20,8 @@ real server, so lazy CSS code-splitting behaves exactly as in prod.
   needing real data to mount a real element — it catches the whole failure class, not one instance.
 - **Both-arms** (required, Gate Verification): a correct build **passes**; deliberately re-misfiling
   the `.ga-*` block into `GroundingPanel.css` (a lazy diagnostics chunk) makes it **fail**. See below.
-- **Warn-first**: DevOps wires the CI job non-blocking for ≥1 green real-env cycle before promoting
-  to blocking (a flaky blocking smoke is the next incident). DevOps owns the CI flip.
+- **Blocking**: both CI steps (styled surfaces, t/3026; topic pages, t/2733) fail `render-smoke` and
+  so `ci-gate`. They started warn-only; DevOps owns that switch. If a step flakes, demote it first, then fix.
 
 ## Covered surfaces (reachability — validated live t/3026 + t/3059)
 
@@ -97,7 +97,7 @@ the prod web build: clean = **5 passed**; all-three-neutered = **3 failed / 2 pa
 reverted after. Rebuilding (not DOM-hiding) is required — it exercises the Vite chunk-graph, which
 is the actual failure class.
 
-## STATUS — harness validated; live CI gate wired (non-blocking)
+## STATUS — harness validated; live CI gate wired (blocking)
 
 Validated against a live prod-build server: Chromium launches, the app boots to the POV tablist,
 probe-injection reads the main-chunk CSS, and every arm behaves correctly.
@@ -106,14 +106,14 @@ probe-injection reads the main-chunk CSS, and every arm behaves correctly.
 stream-destruction regression, Node ≥24.16); **v1.60.0 vendored the fix** and DevOps pinned it in
 the CI job (#1599). The runner now runs clean on Node 22 (CI) and Node 24.15.0 (this dev box).
 
-**CI status:** DevOps wired the non-blocking render-smoke job on **Node 22**, pinned
-`@playwright/test@1.60.0`, `build:container` → `smoke:styled`, cached `~/.cache/ms-playwright`
-(#1599). It runs on every electron PR + main push. Promotion warn→block is a separate TL-signed
-draft PR gated on DevOps's real-env both-arms — unchanged, DevOps-owned (t/3026#10 cond 4).
+**CI status:** the `render-smoke` job (DevOps, #1599) builds the prod web artifact and runs
+`smoke:styled` and then the topic-pages spec, with `@playwright/test@1.60.0` and a cached
+`~/.cache/ms-playwright`; `.github/workflows/ci.yml` holds its Node version and triggers. Both steps
+block through `ci-gate` (t/3026, t/2733).
 
 **Why `package.json` hard-pins `@playwright/test` (no `^`, t/3541):** deliberate, not an oversight —
 an unpinned bump can silently redownload the Chromium browser binary and shift rendering behavior
-under what is a blocking-gate candidate (DevOps, t/3026#4 item 3). Bump this version deliberately
+under a blocking gate (DevOps, t/3026#4 item 3). Bump this version deliberately
 (review the change, re-run both-arms) rather than via caret-range drift.
 
 **Coverage (honest, per "no silent caps"):** this harness now covers **5 active + both-arms-proven**
