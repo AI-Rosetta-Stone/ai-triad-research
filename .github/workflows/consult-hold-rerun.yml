@@ -62,6 +62,9 @@
 #     clearance fails closed on purpose (SO t/2921#32). The scan re-runs it until run_attempt > 2; the exhausted report
 #     is then informational, not an error.
 #
+# FOURTH TRIGGER (t/2632): tier-check also ADDS the label with that token, so a guard that had passed stays green. The
+# red-held-guard and red-held-walk jobs re-run passed guard runs on held PRs; their comment has the design.
+#
 # WHY A SEPARATE WORKFLOW: consult-hold-guard.yml is a required check and keeps `pull-requests: read` only. This one holds
 # `actions: write` and `pull-requests: read`. SECURITY (pinned by consult-hold-rerun.test.mjs): pull_request_target so the
 # file comes from the BASE branch; NO checkout, no secret reference, no PR code executed; nothing is interpolated into a
@@ -92,7 +95,7 @@ permissions:
 
 jobs:
   rerun:
-    if: github.event_name != 'schedule'  # t/2921#19: the nightly run only drives the repair job
+    if: github.event_name != 'schedule'  # t/2921#19: the nightly run drives only repair-stale-hold and red-held-walk
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -214,7 +217,7 @@ jobs:
       # such a head with run_attempt <= 2 is stale and is re-run. Bounded: run_attempt <= 2; every failed re-run is a WARN; not
       # a required context; the scan is bounded by PR_PAGES, an 80-request call budget, a 3.5-minute wall-clock deadline and a
       # 15-second per-request timeout (TL t/2921#28), and unprocessed heads are an explicit WARN (t/2921#19); the guard's
-      # fail-closed semantics, the pinned conditions are untouched (re-running a PASSED guard on a held PR is the red-held-guard job, t/2632). It lives in its own
+      # fail-closed semantics are untouched (re-running a PASSED guard on a held PR is the red-held-walk job's work, t/2632). It lives in its own
       # job so the job-level concurrency group serializes only these scans (t/2921#16): the t/1206 steps above are never
       # cancelled or queued by it.
   repair-stale-hold:
@@ -459,80 +462,116 @@ jobs:
             core.info(`t/2921: event=${context.eventName} trigger=${(context.payload.workflow_run || {}).id} openPRs=${openPRs.length} qualifying=${rotated.length} truncated=${truncated} stopped=${stoppedAt} spend=${spend} rerun=${rerun.join(',') || 'none'} unknown=${unknown} exhausted=${[...exhausted].sort().join(',') || 'none'}`);
 
   # t/2632: tier-check ADDS the hold with the workflow GITHUB_TOKEN, so no guard run starts and an earlier green stays green.
-  # Two triggers cover both orders. A successful guard run whose PR carries the label by the time it completes is re-run here
-  # (the guard was still running when the label was added). A tier-check completion (or the nightly run) walks the open held
-  # PRs and re-runs their successful guard runs (the guard had already finished). A successful run on a held head is stale by
+  # Two jobs cover both orders. red-held-guard: a guard run that succeeds while its PR carries the label (the guard was still
+  # running when the label was added) is re-run. red-held-walk: after a tier-check run, or nightly, the open held PRs'
+  # successful guard runs are re-run (the guard had already finished). A successful run on a held head is stale by
   # construction, and its re-run fails, so this cannot loop. Full re-run: rerun-failed-jobs does nothing for a passed run.
   red-held-guard:
-    if: >-
-      github.event_name == 'schedule' || (github.event_name == 'workflow_run' &&
-      (github.event.workflow_run.name == 'tier-check' || (github.event.workflow_run.name == 'consult-hold-guard' && github.event.workflow_run.conclusion == 'success')))
+    if: github.event_name == 'workflow_run' && github.event.workflow_run.name == 'consult-hold-guard' && github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Re-run passed guard runs of a held pull request (t/2632)
+      - name: Re-run a guard run that passed on a held pull request (t/2632)
+        continue-on-error: true
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3  # v9
+        with:
+          script: |
+            const MAX_ATTEMPT = 5;
+            const { owner, repo } = context.repo;
+            const wr = context.payload.workflow_run || {};
+            const request = { signal: AbortSignal.timeout(15 * 1000) };
+            const number = ((wr.pull_requests || [])[0] || {}).number;
+            const pathOk = wr.path === undefined || wr.path === null || wr.path === '.github/workflows/consult-hold-guard.yml';
+            const eventOk = wr.event === 'pull_request' || wr.event === 'pull_request_review';
+            if (wr.name !== 'consult-hold-guard' || !pathOk || !eventOk || wr.conclusion !== 'success' || !number) { core.info('t/2632: not a passed guard run of a linked PR; nothing re-run'); return; }
+            try {
+              const pr = (await github.rest.pulls.get({ owner, repo, pull_number: number, request })).data;
+              const held = ((pr.base || {}).ref) === 'main' && (pr.labels || []).some((l) => (l || {}).name === 'consult-hold');
+              if (!held || (pr.head || {}).sha !== wr.head_sha) { core.info(`t/2632: pr=${number} is not held at this head; nothing re-run`); return; }
+              if ((wr.run_attempt || 1) > MAX_ATTEMPT) { core.warning(`t/2632: pr=${number} is held but guard run ${wr.id} passed and is past ${MAX_ATTEMPT} attempts; NOT re-run, so the check stays green. Re-run it by hand.`); return; }
+              await github.rest.actions.reRunWorkflow({ owner, repo, run_id: wr.id, request });
+              core.info(`t/2632: pr=${number} sha=${wr.head_sha} held, rerun=${wr.id}`);
+            } catch (e) {
+              core.warning(`t/2632: pr=${number} could not read the PR or re-run guard run ${wr.id} (${String(e && e.message).slice(0, 200)}); a passed guard may stay green on a held PR until the next walk`);
+            }
+
+  # One walk at a time: two could re-run the same run and use up its attempts. A newer pending walk replaces an older one,
+  # which is safe because every walk covers every held PR.
+  red-held-walk:
+    if: >-
+      github.event_name == 'schedule' || (github.event_name == 'workflow_run' && github.event.workflow_run.name == 'tier-check' &&
+      (github.event.workflow_run.path == null || github.event.workflow_run.path == '.github/workflows/tier-check.yml'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency:
+      group: consult-hold-held-walk
+      cancel-in-progress: false
+    steps:
+      - name: Re-run passed guard runs of held pull requests (t/2632)
         continue-on-error: true
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3  # v9
         with:
           script: |
             // BEGIN select-held-green
             function selectHeldGreenRuns(runs, headSha, maxAttempt = 5) {
-              const out = [];
+              const rerun = [];
+              const exhausted = [];
               for (const r of (Array.isArray(runs) ? runs : []).slice(0, 30)) {
                 if (!r || (r.event !== 'pull_request_review' && r.event !== 'pull_request')) continue;
                 if (r.head_sha !== headSha) continue;
                 if (r.status !== 'completed' || r.conclusion !== 'success') continue;
-                if ((r.run_attempt || 1) > maxAttempt) continue;
-                out.push(r.id);
+                ((r.run_attempt || 1) > maxAttempt ? exhausted : rerun).push(r.id);
               }
-              return out;
+              return { rerun, exhausted };
             }
             // END select-held-green
-            const { owner, repo } = context.repo;
-            const MAX_HELD = 20;       // held PRs checked in one walk; more is a WARN
+            // Same limits as the t/2921 repair (TL t/2921#28): one rate probe, an 80-request budget, 15 s per request. The
+            // GITHUB_TOKEN is shared with the required guards, so this walk must never be what empties it.
+            const BUDGET = 80;
             const MAX_PER_HEAD = 5;
-            const wr = context.payload.workflow_run || {};
-            const isHeld = (pr) => ((pr.base || {}).ref) === 'main' && (pr.labels || []).some((l) => (l || {}).name === 'consult-hold');
-            // Trigger identity, as the other steps (t/2921#16): name AND path; an absent path is accepted.
-            const pathIs = (file) => wr.path === undefined || wr.path === null || wr.path === `.github/workflows/${file}`;
-            const rerunAll = async (ids, prNumber, sha) => {
-              const done = [];
-              for (const id of ids) {
-                try {
-                  await github.rest.actions.reRunWorkflow({ owner, repo, run_id: id });
-                  done.push(id);
-                } catch (e) {
-                  core.warning(`t/2632: pr=${prNumber} could not re-run run ${id} (${String(e && e.message).slice(0, 200)})`);
-                }
-              }
-              core.info(`t/2632: pr=${prNumber} sha=${sha} held, rerun=${done.length ? done.join(',') : 'none'}`);
-            };
+            const deadline = Date.now() + 3.5 * 60 * 1000;
+            const options = () => ({ signal: AbortSignal.timeout(15 * 1000) });
+            const { owner, repo } = context.repo;
+            const skipped = 'a passed guard may stay green on a held PR until the next walk';
+            let spend = 0;
+            const spent = () => spend >= BUDGET || Date.now() >= deadline;
             try {
-              if (context.eventName !== 'schedule' && wr.name === 'consult-hold-guard') {
-                const number = ((wr.pull_requests || [])[0] || {}).number;
-                if (!pathIs('consult-hold-guard.yml') || wr.conclusion !== 'success' || !number) { core.info('t/2632: not a passed guard run of a linked PR; nothing re-run'); return; }
-                const pr = (await github.rest.pulls.get({ owner, repo, pull_number: number })).data;
-                if (!isHeld(pr) || (pr.head || {}).sha !== wr.head_sha) { core.info(`t/2632: pr=${number} is not held at this head; nothing re-run`); return; }
-                await rerunAll(selectHeldGreenRuns([wr], wr.head_sha), number, wr.head_sha);
-                return;
-              }
-              if (context.eventName !== 'schedule' && (wr.name !== 'tier-check' || !pathIs('tier-check.yml'))) { core.info('t/2632: trigger is not tier-check; nothing re-run'); return; }
+              const core_ = (((await github.rest.rateLimit.get({ request: options() })).data || {}).resources || {}).core || {};
+              if (typeof core_.remaining !== 'number' || typeof core_.limit !== 'number' || core_.limit <= 0) { core.warning(`t/2632: unknown rate-limit response; walk skipped, ${skipped}`); return; }
+              const floor = Math.max(100, Math.floor(core_.limit * 0.2));
+              if (core_.remaining < floor + BUDGET) { core.warning(`t/2632: core remaining=${core_.remaining} of ${core_.limit} is under the ${floor} floor + ${BUDGET}-request budget; walk skipped, ${skipped}`); return; }
               let open = [];
-              for (let page = 1; page <= 10; page += 1) {
-                const batch = (await github.rest.pulls.list({ owner, repo, state: 'open', per_page: 100, page })).data || [];
+              for (let page = 1; page <= 10 && !spent(); page += 1) {
+                spend += 1;
+                const batch = (await github.rest.pulls.list({ owner, repo, state: 'open', per_page: 100, page, request: options() })).data || [];
                 open = open.concat(batch);
                 if (batch.length < 100) break;
               }
-              const held = open.filter(isHeld);
-              if (held.length > MAX_HELD) core.warning(`t/2632: ${held.length} held PRs; only the first ${MAX_HELD} are checked`);
-              for (const pr of held.slice(0, MAX_HELD)) {
+              const held = open.filter((pr) => ((pr.base || {}).ref) === 'main' && (pr.labels || []).some((l) => (l || {}).name === 'consult-hold'));
+              for (let k = 0; k < held.length; k += 1) {
+                const pr = held[k];
                 const sha = (pr.head || {}).sha || '';
                 if (!/^[0-9a-f]{40}$/.test(sha)) continue;
-                const res = await github.rest.actions.listWorkflowRuns({ owner, repo, workflow_id: 'consult-hold-guard.yml', head_sha: sha, status: 'success', per_page: 30 });
-                const ids = selectHeldGreenRuns(res.data.workflow_runs, sha).slice(0, MAX_PER_HEAD);
-                if (ids.length > 0) await rerunAll(ids, pr.number, sha);
+                if (spent()) { core.warning(`t/2632: budget or deadline reached; held PRs not checked: ${held.slice(k).map((p) => p.number).join(',')}`); break; }
+                spend += 1;
+                const res = await github.rest.actions.listWorkflowRuns({ owner, repo, workflow_id: 'consult-hold-guard.yml', head_sha: sha, status: 'success', per_page: 30, request: options() });
+                const found = selectHeldGreenRuns(res.data.workflow_runs, sha);
+                if (found.exhausted.length > 0) core.warning(`t/2632: pr=${pr.number} is held but passed guard run(s) ${found.exhausted.join(',')} are past the attempt limit; NOT re-run. Re-run by hand.`);
+                if (found.rerun.length > MAX_PER_HEAD) core.warning(`t/2632: pr=${pr.number} passed guard run(s) ${found.rerun.slice(MAX_PER_HEAD).join(',')} left for the next walk (${MAX_PER_HEAD} per head)`);
+                const done = [];
+                for (const id of found.rerun.slice(0, MAX_PER_HEAD)) {
+                  if (spent()) { core.warning(`t/2632: pr=${pr.number} budget or deadline reached; guard run ${id} not re-run`); continue; }
+                  spend += 1;
+                  try {
+                    await github.rest.actions.reRunWorkflow({ owner, repo, run_id: id, request: options() });
+                    done.push(id);
+                  } catch (e) {
+                    core.warning(`t/2632: pr=${pr.number} could not re-run run ${id} (${String(e && e.message).slice(0, 200)})`);
+                  }
+                }
+                if (done.length > 0) core.info(`t/2632: pr=${pr.number} sha=${sha} held, rerun=${done.join(',')}`);
               }
-              core.info(`t/2632: checked ${Math.min(held.length, MAX_HELD)} held PR(s)`);
+              core.info(`t/2632: walk done, held PRs=${held.length}, requests=${spend}`);
             } catch (e) {
-              core.warning(`t/2632: could not read PRs or runs (${String(e && e.message).slice(0, 200)}); a passed guard may stay green on a held PR until the next run`);
+              core.warning(`t/2632: walk failed (${String(e && e.message).slice(0, 200)}); ${skipped}`);
             }

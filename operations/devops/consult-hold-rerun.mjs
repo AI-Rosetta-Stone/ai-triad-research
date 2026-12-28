@@ -92,15 +92,15 @@ function selectStaleHoldRuns(failedRuns, openPRs, maxAttempt, maxRerunsPerHead =
 // stale by construction (with the label on, the guard fails), and is re-run in full. It cannot loop: the re-run fails.
 // BEGIN select-held-green
 function selectHeldGreenRuns(runs, headSha, maxAttempt = 5) {
-  const out = [];
+  const rerun = [];
+  const exhausted = [];
   for (const r of (Array.isArray(runs) ? runs : []).slice(0, 30)) {
     if (!r || (r.event !== 'pull_request_review' && r.event !== 'pull_request')) continue;
     if (r.head_sha !== headSha) continue;
     if (r.status !== 'completed' || r.conclusion !== 'success') continue;
-    if ((r.run_attempt || 1) > maxAttempt) continue;
-    out.push(r.id);
+    ((r.run_attempt || 1) > maxAttempt ? exhausted : rerun).push(r.id);
   }
-  return out;
+  return { rerun, exhausted };
 }
 // END select-held-green
 
