@@ -94,8 +94,8 @@ describe('runReview', () => {
   });
 
   it('stops before a call that could pass the cap, and resumes where it stopped', async () => {
-    // The worst case of a call is about $0.17 here: one call fits under 0.18, a second does not.
-    const first = await runReview(request({ costCapUsd: 0.18 }), deps());
+    // The worst case of a call is about $0.18 here: one call fits under 0.19, a second does not.
+    const first = await runReview(request({ costCapUsd: 0.19 }), deps());
     expect(first).toMatchObject({ done: ['i-1'], notRun: ['i-2'] });
     const second = await runReview(request(), deps());
     expect(second).toMatchObject({ planned: ['i-2'], done: ['i-2'] });
