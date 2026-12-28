@@ -14,8 +14,9 @@
       - Always exits 0; git failures are best-effort skips.
       - SILENT on a clean + current tree (Alarm=$false, no output beyond the object).
       - Returns a PSCustomObject for the calling agent to interpret and ping on.
-      - Cadence: 60 min (hourly backstop via Orca reminder; proportionate given the
-        dev-start hook in check-drift.cjs already covers the acute at-dev-time case).
+      - No schedule runs this script: the hourly Orca reminder that did stopped on 2026-11-21 (where this file says
+        'the reminder', none runs now). The shared folder is watched by scheduled/shared-checkout-drift.ps1, which runs
+        check-shared-checkout-drift.mjs and then shared-folder-alerts.ps1 (t/3531).
       - AUTO-REMEDIATES 0-byte JunkPaths with triple guard (t/2476): files that pass
         all three checks are deleted and logged in AutoRemoved. SuspiciousPaths, real
         WIP, and behind-count remain WARN-ONLY (agent ping required).

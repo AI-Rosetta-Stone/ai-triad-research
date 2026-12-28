@@ -9,8 +9,8 @@
     open issue (#2551) and reached no one: GitHub notifications for an idempotent update to a
     long-open issue are wallpaper. The workflow now latches ONE escalation per episode by labelling
     the issue `alert-escalated`. This predicate is the other half: it decides, from already-fetched
-    state, what the hourly Orca reminder must surface to the DevOps agent — the only consumer that
-    reliably acts.
+    state, which alerts to surface. Its caller today is scheduled/ci-alert-notify.ps1, the task
+    'AITriad CI alert notify' (t/3313); the Orca reminder it was written for stopped on 2026-11-21.
 
     Two inputs, two failure shapes:
       - Escalated issues not yet acknowledged (no `owner-acked` label) -> act on each, once.
