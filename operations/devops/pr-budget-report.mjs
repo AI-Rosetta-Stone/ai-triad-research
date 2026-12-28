@@ -26,6 +26,8 @@
 
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { addDays, fetchPrsCreated, isDependabotAuthor, readPrFacts, utcDay } from './pr-budget.mjs';
@@ -223,6 +225,7 @@ export function formatSummary(r, { outPath = null } = {}) {
     `Trend: ${trend(r.week.share, r.prevWeek.share)} against the ${WINDOW_DAYS} days before (${share(r.prevWeek)})${partial ? ', on incomplete figures' : ''}.`,
     ...(gaps.length ? [`Incomplete, PRs left out: ${gaps.join('; ')}.`] : []),
     ...(r.stallLine ? [r.stallLine] : []),
+    ...(r.imageLine ? [r.imageLine] : []),
     ...(outPath ? [`Per-PR and per-close lists: ${outPath}`] : []),
   ].join('\n');
 }
@@ -309,6 +312,13 @@ export async function run(o, deps = {}) {
     return { stalled: { ok: false, reason }, owed: { ok: false, reason } };
   });
   r.stallLine = stallLine(stallSources, now);
+  // t/3213: the image-fallback line, from its own bounded child. Its failure says so in the message and never stops the report.
+  if (deps.readImages) {
+    r.imageLine = await deps.readImages().catch((e) => {
+      warn(`WARN: pr-budget-report: the image-fallback count failed (${whyImages(e)}); the message says it is missing.`);
+      return `image fallbacks: count missing (${whyImages(e)})`;
+    });
+  }
   const report = { ...r, githubCalls: { search: calls, bodyReads } };
   if (o.json) log(JSON.stringify({ ...report, mergedTodayList: r.mergedTodayList.map(slim), }, null, 2));
   else log(formatText(r));
@@ -349,12 +359,27 @@ async function defaultReadStall(o, deps) {
   return readStallSources({ appRun: deps.appRun ?? makeAppRun(o.daemon) });
 }
 
+const IMAGE_LIMIT_MS = 240000; // inside the wrapper's node cap, with the report's own work
+
+const whyImages = (e) => (e?.killed ? `no answer in ${IMAGE_LIMIT_MS / 1000} s` : String(e?.message ?? e).split('\n')[0].slice(0, 160));
+
+/** t/3213: runs ci-image-fallback-report.mjs as a child that is killed at the time limit; its WARN lines are passed on. Its ticket parent is t/2381. */
+export async function readImageLine(o, { exec = promisify(execFile), warn = console.warn } = {}) {
+  const script = fileURLToPath(new URL('./ci-image-fallback-report.mjs', import.meta.url));
+  const args = [script, '--repo', o.repo, '--daemon', o.daemon, '--seconds', String(IMAGE_LIMIT_MS / 1000), '--send', '--sender', o.sender, '--assignee', o.sender, '--parent', 't/2381'];
+  const { stdout, stderr } = await exec(process.execPath, args, { timeout: IMAGE_LIMIT_MS, maxBuffer: 8 * 1024 * 1024, windowsHide: true });
+  for (const l of String(stderr).split('\n').filter((x) => x.trim())) warn(l.trimEnd());
+  const line = JSON.parse(String(stdout).trim().split('\n').at(-1)).line;
+  if (typeof line !== 'string' || !line) throw new Error('the image count printed no line');
+  return line;
+}
+
 const slim = (x) => ({ number: x.pr.number, title: x.pr.title, vehicle: x.vehicle, tickets: x.tickets });
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   let o;
   try { o = parseArgs(process.argv.slice(2)); } catch (e) { console.error(`pr-budget-report: ${e.message}`); process.exit(2); }
-  run(o).then((r) => { if (r.failed.length) process.exitCode = 1; }, (e) => {
+  run(o, o.send ? { readImages: () => readImageLine(o) } : {}).then((r) => { if (r.failed.length) process.exitCode = 1; }, (e) => {
     console.error(`pr-budget-report: refusing to report (read_failed).\n  Goal:       report how well changes are batched (t/656).\n  Problem:    ${e.message}\n` +
       '  Location:   operations/devops/pr-budget-report.mjs.\n  Next steps: check `gh auth status` and the API rate limit, then rerun.');
     process.exit(1);
