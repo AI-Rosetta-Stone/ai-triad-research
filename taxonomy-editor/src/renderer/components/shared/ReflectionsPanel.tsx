@@ -23,6 +23,7 @@ import { ReflectionChangeDetails, useReflectionMismatches } from './ReflectionCh
 import { useCampKeyOfNodeId } from './campOptions';
 import type { TabId } from '../../types/taxonomy';
 import { AddInsteadButton, AddNewItemsButton, Unless, CopyCheckNote, CardHeading, CardNotes, RewriteBlock, useNearCopy, useRewrite, type Rewrite } from '../debate-workspace/reflectionReview/RewriteParts';
+import { NoEditsNote, ReflectionModelNote } from '../debate-workspace/reflectionReview/ReflectionOutcome';
 import { useBulkNewItems } from '../debate-workspace/reflectionReview/useBulkNewItems';
 import { editItemKey, NearCopiesContext, proposalItemKey } from '../debate-workspace/reflectionReview/useNearCopies';
 import './ReflectionsPanel.css';
@@ -1111,11 +1112,7 @@ function PoverReflection({ result }: { result: ReflectionResult }) {
         </div>
       )}
 
-      {result.edits.length === 0 && proposals.length === 0 && (
-        <div className="rp-no-edits">
-          No taxonomy edits proposed.
-        </div>
-      )}
+      <NoEditsNote result={result} />
 
       {result.edits.map((edit, i) => (
         <EditCard key={i} edit={edit} pover={result.pover} editIndex={i} scoped={scoped} mismatches={mismatches[i]} />
@@ -1426,6 +1423,7 @@ export function ReflectionsPanel({ onClose }: { onClose: () => void }) {
           >&times;</button>
         </div>
 
+        <ReflectionModelNote reflections={reflections} />
         <CopyCheckNote failed={checkFailed} />
         {rewritePending && <p className="rp-order-note">Changes to existing ideas are picked one by one on their cards.</p>}
 
