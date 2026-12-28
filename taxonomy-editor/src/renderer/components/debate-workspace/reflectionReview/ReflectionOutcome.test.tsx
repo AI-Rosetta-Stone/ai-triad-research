@@ -60,3 +60,12 @@ describe('the fallback line (t/3634 part 2)', () => {
     expect(line([result({ model: 'sonnet' })])).toBeUndefined();
   });
 });
+
+describe('a cut-off answer (t/3659)', () => {
+  it('says so, with or without edits read from it', () => {
+    expect(note({ cut_off: true })).toBe("The model's answer was cut off before it finished, so no suggested edits could be read.");
+    const some = "The model's answer was cut off before it finished, so some suggestions may be missing.";
+    expect(note({ cut_off: true, edits: [{} as ReflectionResult['edits'][number]] })).toBe(some);
+    expect(note({ cut_off: true, new_item_proposals: [{} as NonNullable<ReflectionResult['new_item_proposals']>[number]] })).toBe(some);
+  });
+});
