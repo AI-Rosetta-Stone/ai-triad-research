@@ -17,11 +17,12 @@ export interface IdeaText { label: string; description: string }
 export interface IdeaChange {
   /** From the kind, the list and both texts, so a change to different text has a different id. */
   id: string;
-  kind: 'label' | 'first_sentence' | 'entry_added' | 'entry_removed' | 'entry_reworded';
+  /** `list_replaced`: the entries can't be told apart safely, so the whole list is one change (t/3603). */
+  kind: 'label' | 'first_sentence' | 'entry_added' | 'entry_removed' | 'entry_reworded' | 'list_replaced';
   list?: IdeaList;
   old: string | null;
   new: string | null;
-  /** Label and first sentence: runs of old words the new text no longer has. */
+  /** Label, first sentence and replaced list: runs of old words the new text no longer has. */
   dropped?: string[];
   /** Ids of a separate addition or removal that may be the same point. */
   may_be_same_as?: string[];
@@ -58,6 +59,35 @@ function isThreeLine(description: string): boolean {
   if (!enc || entrySpans(description, 'Encompasses').length === 0 || !firstSentence(description).trim()) return false;
   if (exc && (exc.label < enc.label || description.slice(enc.end, exc.label).trim())) return false;
   return !description.slice((exc ?? enc).end).trim();
+}
+
+// ── Entries ─────────────────────────────────────────────────────────────────
+
+/** A piece that opens like this continues the entry before it: its comma was not a separator (t/3601#7). */
+const CONTINUES = /^(?:and\s+does|which|who|where|that|unlike|such\s+as|does\s+not)\b/i;
+
+/** The entries as they can be ticked: `entrySpans`, with each continuing piece joined to the one before. */
+function ideaEntries(description: string, list: IdeaList): EntrySpan[] {
+  const joined: EntrySpan[] = [];
+  for (const span of entrySpans(description, list)) {
+    const last = joined.at(-1);
+    if (last && CONTINUES.test(description.slice(last.end, span.end).replace(/^[\s,;.]+/, ''))) {
+      joined[joined.length - 1] = { start: last.start, end: span.end, text: description.slice(last.start, span.end) };
+    } else joined.push(span);
+  }
+  return joined;
+}
+
+/** An 'and' or 'or' before a piece that is not the last shows a series inside an entry, so the pieces are not entries. */
+function hasInnerSeries(description: string, list: IdeaList): boolean {
+  const spans = ideaEntries(description, list);
+  return spans.slice(1, -1).some((span, i) => /(?:^|,\s*)(?:and|or)\s/i.test(description.slice(spans[i].end, span.end).replace(/^[\s;.]+/, '')));
+}
+
+/** What follows a list's label, without the surrounding space; null when there is no such list. */
+function listText(description: string, list: IdeaList): string | null {
+  const range = entryListRange(description, list);
+  return range ? description.slice(range.start, range.end).trim() : null;
 }
 
 // ── Splitting ───────────────────────────────────────────────────────────────
@@ -127,9 +157,17 @@ function rewordedPairs(removed: string[], added: string[]): [string, string][] {
   return pairs;
 }
 
+function wholeList(current: string, proposed: string, list: IdeaList): IdeaChange[] {
+  const before = listText(current, list);
+  const after = listText(proposed, list);
+  if (sameEntryText(before ?? '') === sameEntryText(after ?? '')) return [];
+  return [{ ...change('list_replaced', before, after, list), dropped: droppedRuns(before ?? '', after ?? '') }];
+}
+
 function listChanges(current: string, proposed: string, list: IdeaList): IdeaChange[] {
-  const before = entrySpans(current, list);
-  const after = entrySpans(proposed, list);
+  if (hasInnerSeries(current, list) || hasInnerSeries(proposed, list)) return wholeList(current, proposed, list);
+  const before = ideaEntries(current, list);
+  const after = ideaEntries(proposed, list);
   const removed = missing(before, after);
   const added = missing(after, before);
   const pairs = rewordedPairs(removed, added);
@@ -144,7 +182,8 @@ function listChanges(current: string, proposed: string, list: IdeaList): IdeaCha
 /** Marks a separate removal and addition, in either list, that may be the same point. */
 function markMaybeSame(changes: IdeaChange[]): void {
   const added = changes.filter(c => c.kind === 'entry_added');
-  for (const r of changes.filter(c => c.kind === 'entry_removed')) {
+  // A reworded pair too: part of its old wording may have moved to a separate addition (t/3601#7).
+  for (const r of changes.filter(c => c.kind === 'entry_removed' || c.kind === 'entry_reworded')) {
     for (const a of added.filter(a => overlap(r.old!, a.new!) >= MAYBE_SAME_OVERLAP)) {
       r.may_be_same_as = [...(r.may_be_same_as ?? []), a.id];
       a.may_be_same_as = [...(a.may_be_same_as ?? []), r.id];
@@ -176,32 +215,46 @@ const splice = (text: string, from: number, to: number, with_: string): string =
 const find = (spans: EntrySpan[], entry: string): number => spans.findIndex(e => sameEntryText(e.text) === sameEntryText(entry));
 
 function reword(description: string, { list, old, new: next }: IdeaChange): string {
-  const spans = entrySpans(description, list!);
+  const spans = ideaEntries(description, list!);
   const span = spans[find(spans, old!)];
   return splice(description, span.start, span.end, next!);
 }
 
 function add(description: string, { list, new: entry }: IdeaChange): string {
-  const spans = entrySpans(description, list!);
+  const spans = ideaEntries(description, list!);
   const last = spans.at(-1);
-  if (!last) {
-    const gap = description.includes('\n') ? '\n' : ' ';
-    return `${description.trimEnd()}${gap}${list}: ${entry}.`;
-  }
+  if (!last) return addList(description, list!, `${entry}.`);
   const range = entryListRange(description, list!)!;
   const separator = description.slice(range.start, range.end).includes(';') ? '; ' : ', ';
   return splice(description, last.end, last.end, `${separator}${entry}`);
 }
 
+/** Removes a list with its label; what followed on the same line stays apart from what preceded (t/3602). */
+function removeList(description: string, list: IdeaList): string {
+  const range = entryListRange(description, list)!;
+  const head = description.slice(0, range.label).replace(/\s+$/, '');
+  const rest = description.slice(range.end);
+  return rest && !/^\s/.test(rest) ? `${head} ${rest}` : head + rest;
+}
+
+function addList(description: string, list: IdeaList, text: string): string {
+  const gap = description.includes('\n') ? '\n' : ' ';
+  return `${description.trimEnd()}${gap}${list}: ${text}`;
+}
+
+function replaceList(description: string, { list, new: next }: IdeaChange): string {
+  if (next === null) return removeList(description, list!);
+  const range = entryListRange(description, list!);
+  if (!range) return addList(description, list!, next);
+  const segment = description.slice(range.start, range.end);
+  return splice(description, range.start + segment.length - segment.trimStart().length, range.start + segment.trimEnd().length, next);
+}
+
 /** Cuts an entry with the separator before it, or after it for the first; a list left empty goes with its label. */
 function remove(description: string, { list, old }: IdeaChange): string {
-  const spans = entrySpans(description, list!);
+  const spans = ideaEntries(description, list!);
   const at = find(spans, old!);
-  if (spans.length === 1) {
-    const range = entryListRange(description, list!)!;
-    const head = description.slice(0, range.label).replace(/\s+$/, '');
-    return head + description.slice(range.end);
-  }
+  if (spans.length === 1) return removeList(description, list!);
   const [from, to] = at > 0 ? [spans[at - 1].end, spans[at].end] : [spans[0].start, spans[1].start];
   return splice(description, from, to, '');
 }
@@ -212,6 +265,7 @@ function newDescription(current: string, ticked: IdeaChange[]): string {
   let description = of('entry_reworded').reduce(reword, current);
   description = of('entry_added').reduce(add, description);
   description = of('entry_removed').reduce(remove, description);
+  description = of('list_replaced').reduce(replaceList, description);
   const [sentence] = of('first_sentence');
   return sentence ? sentence.new! + description.slice(firstSentence(description).length) : description;
 }
