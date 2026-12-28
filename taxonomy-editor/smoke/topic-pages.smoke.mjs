@@ -4,9 +4,9 @@
 // and (2) put the prefix on every same-origin address it renders: `a[href]`, `form[action]`, `img[src]`, `link[href]` (an address held in a variable and then put
 // into a link is invisible to any text pattern, so the rendered document is checked, not the source).
 //
-// WARN-FIRST (TL ruling on t/2177, p/10#1380): this spec is NOT in the blocking render-smoke step. playwright.config.mjs ignores it unless SMOKE_TOPIC_PAGES is set
-// (`testIgnore`), and DevOps & Release's separate continue-on-error step sets SMOKE_TOPIC_PAGES=1 and runs only this file (p/26#15). After 10 consecutive green runs on main with no
-// flakes, a small T2 PR drops the `testIgnore` line and it becomes blocking.
+// BLOCKING since t/2733, in its own step: this spec is NOT in the styled-surfaces step. playwright.config.mjs ignores it unless SMOKE_TOPIC_PAGES is set
+// (`testIgnore`), and DevOps & Release's separate step sets SMOKE_TOPIC_PAGES=1 and runs only this file (p/26#15). A failure fails render-smoke and so ci-gate.
+// If it flakes, demote it first (continue-on-error on that step), then fix.
 //
 // Topic under test: SMOKE_TOPIC, default `ai-policy`: the DEFAULT topic addressed by its own id (`/t/ai-policy/...`). It parses as a topic prefix and is ready through the
 // data-root singleton, so it needs no second topic.
@@ -120,7 +120,7 @@ test('an unknown topic is a 404 with the fixed body, never the default topic', a
 // Why: #8097 made every `/t/<id>/` page build its context from `GET /api/topic`, and the call was made with the prefix applied twice, so the request was never sent and the page showed
 // "The topic could not be loaded"; the address checks above passed because they only look at the addresses the page DOES use. And `/t/ai-policy/taxonomy/acc` booted as Home (t/2714).
 // Each decision site below is a check function that a "gate" test below proves can FAIL on the real app path (a request blocked, a request doubled, an error answer, a Home page where a camp
-// should be): a check that cannot fail proves nothing (gate-signal-integrity). WARN-FIRST like the rest of this file: 10 clean runs on main before this is promoted (TL t/2726#6).
+// should be): a check that cannot fail proves nothing (gate-signal-integrity). BLOCKING like the rest of this file (t/2733).
 //
 // Needs the TWO-topic server (serve-topics.mjs: playwright.config.mjs picks it when SMOKE_TOPIC_PAGES is set): the default `ai-policy` and `orchard-trade`
 // (lib/topic/__fixtures__/two-pack/pack-b: camps Grower/grw, Broker/brk, Critic/crt, none of the AI ones).

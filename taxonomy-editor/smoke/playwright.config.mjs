@@ -7,7 +7,7 @@ const BASE = `http://127.0.0.1:${PORT}`;
 export default defineConfig({
   testDir: '.',
   testMatch: '**/*.smoke.mjs',
-  // t/2177 S3-4, WARN-FIRST (TL p/10#1380, DevOps & Release p/26#15): the topic-pages spec runs only in its own non-blocking step, which sets SMOKE_TOPIC_PAGES=1.
+  // t/2177 S3-4: the topic-pages spec runs only in its own step (blocking since t/2733), which sets SMOKE_TOPIC_PAGES=1.
   testIgnore: process.env.SMOKE_TOPIC_PAGES ? [] : ['**/topic-pages.smoke.mjs'],
   timeout: 60_000,
   fullyParallel: false,
