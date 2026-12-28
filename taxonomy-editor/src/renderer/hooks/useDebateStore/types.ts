@@ -102,6 +102,13 @@ export interface ReflectionResult {
   /** Saved decisions on `new_item_proposals`, keyed by proposal index (t/4214 R-5). Kept here rather than on
    *  the lib-owned proposal type. Read by CL's M2 measurement (t/4211 §6). */
   proposal_decisions?: Record<number, ReflectionDecision>;
+  /** The model that wrote the reflection (t/3634). Absent when the call failed, and on older results. */
+  model?: string;
+  /** How many edits the model suggested, new items included (t/3634). Absent when the reply held no readable
+   *  `edits` list, so that "suggested none" is only ever said when the model did. */
+  suggested_count?: number;
+  /** How many of those were left out because they matched the current text (t/3634). Absent with `suggested_count`. */
+  matched_current_count?: number;
 }
 
 // t/3257: source of truth relocated to lib/debate/relevanceSelection.ts (the pure relevance-

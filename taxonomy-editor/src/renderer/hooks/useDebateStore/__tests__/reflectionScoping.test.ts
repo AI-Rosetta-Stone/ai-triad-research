@@ -153,3 +153,40 @@ describe('reflection edits — evidence validation (t/3512)', () => {
     expect(mockTaxonomyState.updatePovNode).toHaveBeenCalled();
   });
 });
+
+describe('reflection results — model and suggestion counts (t/3634)', () => {
+  const run = async () => {
+    seedTaxonomy();
+    seedDebate();
+    await useDebateStore.getState().requestReflections();
+    return useDebateStore.getState().reflections[0];
+  };
+
+  it('names the model and counts what was left out for matching the current text', async () => {
+    respondWithEdit({ edit_type: 'revise', node_id: 'acc-beliefs-010', current_description: 'same', proposed_description: 'same' });
+    const result = await run();
+    expect(result).toMatchObject({ suggested_count: 1, matched_current_count: 1 });
+    expect(result.edits).toHaveLength(0);
+    expect(result.model).toBeTruthy();
+  });
+
+  it('counts zero when the model suggested none', async () => {
+    mockApi.generateText.mockResolvedValue({ text: '{"reflection_summary":"s","edits":[]}' });
+    expect(await run()).toMatchObject({ suggested_count: 0, matched_current_count: 0 });
+  });
+
+  it('leaves the counts unset when the reply cannot be parsed', async () => {
+    mockApi.generateText.mockResolvedValue({ text: 'not json' });
+    const result = await run();
+    expect(result.model).toBeTruthy();
+    expect(result).not.toHaveProperty('suggested_count');
+    expect(result).not.toHaveProperty('matched_current_count');
+  });
+
+  it('leaves the counts unset when the call fails', async () => {
+    mockApi.generateText.mockRejectedValue(new Error('boom'));
+    const result = await run();
+    expect(result).not.toHaveProperty('suggested_count');
+    expect(result).not.toHaveProperty('model');
+  });
+});
