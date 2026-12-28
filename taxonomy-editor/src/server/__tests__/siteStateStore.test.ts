@@ -3,10 +3,10 @@
 
 /** t/2426: the site-state module. Phase read/write order, adjacent phases together, repair, the no-fallback flag, the operator-written rule, conflicts. In-memory port; no Azure. */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { RestError } from '@azure/storage-blob';
 import {
-  SiteState, SiteStateStore, parsePhases, SITE_STATE_STORES, STATE_UNREADABLE, STATE_PHASE_INVALID, STATE_OPERATOR_WRITTEN, STATE_BLOB_WRITE_FAILED,
+  SiteState, SiteStateStore, parsePhases, SITE_STATE_STORES, STATE_UNREADABLE, STATE_PHASE_INVALID, STATE_OPERATOR_WRITTEN, STATE_BLOB_WRITE_FAILED, SHADOW_COMPARE_LIMIT_MS,
   type FileSide, type Phase, type StoreSpec,
 } from '../storage/siteStateStore.js';
 import { azureStatePort, MAX_STATE_BYTES, StateConflictError, type StateBlobPort } from '../storage/siteStatePort.js';
@@ -384,5 +384,62 @@ describe('blob names and the Azure port', () => {
     await expect(azureStatePort(fakeContainer({ downloadErr: 503 }) as never).read('n')).rejects.toBeInstanceOf(RestError);
     expect(await azureStatePort(fakeContainer({}) as never).read('n')).toEqual({ text: 'hello', etag: '"e"' });
     expect(await azureStatePort(fakeContainer({}) as never).write('n', 't', null)).toEqual({ etag: '"new"' });
+  });
+});
+
+describe('phase 2: a slow blob does not hold up a read (t/3633)', () => {
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  /** A port whose blob reads wait until the test releases them. */
+  function slowPort(): { port: FakePort; release: () => Promise<void> } {
+    const port = new FakePort();
+    const real = port.read.bind(port);
+    const waiting: (() => void)[] = [];
+    port.read = async (name: string) => { await new Promise<void>((r) => waiting.push(r)); return real(name); };
+    return { port, release: async () => { port.read = real; waiting.splice(0).forEach((r) => r()); await vi.advanceTimersByTimeAsync(0); } };
+  }
+  const answeredBy = async <T>(p: Promise<T>, ms: number): Promise<T | 'still waiting'> => {
+    let got: T | 'still waiting' = 'still waiting';
+    void p.then((v) => { got = v; });
+    await vi.advanceTimersByTimeAsync(ms);
+    return got;
+  };
+
+  it('a blob read that never answers: the file comes back at the limit, and the delay is counted', async () => {
+    const { port } = slowPort(); const s = mk(SERVER, 2, port);
+    const read = s.read(new FakeFile('list'));
+    expect(await answeredBy(read, SHADOW_COMPARE_LIMIT_MS - 1)).toBe('still waiting');
+    expect(await answeredBy(read, 1)).toMatchObject({ text: 'list', source: 'file' });
+    expect(s.counters).toMatchObject({ blobErrors: 1, compares: 0, mismatches: 0 });
+  });
+
+  it('an answer that arrives late is dropped: no compare, no repair over a newer copy', async () => {
+    const { port, release } = slowPort(); const s = mk(SERVER, 2, port);
+    port.blobs.set(NAME(SERVER), { text: 'newer', etag: 'z' });
+    const read = s.read(new FakeFile('older'));
+    await vi.advanceTimersByTimeAsync(SHADOW_COMPARE_LIMIT_MS);
+    await read; await release();
+    expect(port.blobs.get(NAME(SERVER))!.text).toBe('newer');
+    expect(s.counters).toMatchObject({ blobErrors: 1, compares: 0, mismatches: 0, repairs: 0 });
+  });
+
+  it('a repair still in flight at the limit is not retried when another write has gone in', async () => {
+    const port = new FakePort(); const s = mk(SERVER, 2, port);
+    port.blobs.set(NAME(SERVER), { text: 'stale', etag: 'z' });
+    const real = port.write.bind(port);
+    let release!: () => void;
+    let writes = 0;
+    port.write = async (name: string, text: string, expected: string | null) => {
+      if (++writes === 1) { await new Promise<void>((r) => { release = r; }); port.blobs.set(name, { text: 'newer', etag: 'n' }); }
+      return real(name, text, expected);
+    };
+    const read = s.read(new FakeFile('older'));
+    await vi.advanceTimersByTimeAsync(SHADOW_COMPARE_LIMIT_MS);
+    expect((await read).text).toBe('older');
+    release(); await vi.advanceTimersByTimeAsync(0);
+    expect(writes).toBe(1);
+    expect(port.blobs.get(NAME(SERVER))!.text).toBe('newer');
+    expect(s.counters).toMatchObject({ mismatches: 1, conflicts: 1, repairs: 0 });
   });
 });
