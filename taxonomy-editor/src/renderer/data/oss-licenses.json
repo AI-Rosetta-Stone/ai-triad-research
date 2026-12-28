@@ -987,7 +987,7 @@
     },
     {
       "name": "lucide-react",
-      "version": "1.94.0",
+      "version": "1.96.0",
       "license": "ISC"
     },
     {
@@ -1667,7 +1667,7 @@
     },
     {
       "name": "ws",
-      "version": "8.23.3",
+      "version": "8.23.4",
       "license": "MIT"
     },
     {
@@ -1707,7 +1707,7 @@
     },
     {
       "name": "zustand",
-      "version": "5.1.0",
+      "version": "5.1.1",
       "license": "MIT"
     },
     {
@@ -3269,7 +3269,7 @@
       "packages": [
         {
           "name": "lucide-react",
-          "version": "1.94.0"
+          "version": "1.96.0"
         }
       ],
       "licenseType": "ISC",
@@ -3825,7 +3825,7 @@
       "packages": [
         {
           "name": "ws",
-          "version": "8.23.3"
+          "version": "8.23.4"
         }
       ],
       "licenseType": "MIT",
@@ -3875,7 +3875,7 @@
       "packages": [
         {
           "name": "zustand",
-          "version": "5.1.0"
+          "version": "5.1.1"
         }
       ],
       "licenseType": "MIT",
