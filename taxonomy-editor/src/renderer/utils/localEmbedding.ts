@@ -58,8 +58,8 @@ async function doInit(): Promise<boolean> {
   try {
     const { pipeline, env } = await import('@huggingface/transformers');
 
-    // Disable remote model downloads — use cached models only after first load
-    env.allowLocalModels = true;
+    // Neither build ships model files, so don't look for them beside the page (t/3597).
+    env.allowLocalModels = false;
     env.allowRemoteModels = true; // Allow download on first use
 
     // Try WebNN first (NPU acceleration)

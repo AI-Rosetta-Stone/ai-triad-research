@@ -27,11 +27,11 @@ export function factCheckModelCandidates(selected: string): string[] {
   return usage && usage !== selected ? [usage, selected] : [selected];
 }
 
-/** A refusal for a missing key: the server's `missing_api_key` (web) or the desktop's equivalent both say "No API key configured for <backend>". */
+/** A refusal for a missing key: the server says "No API key configured for <backend>"; the desktop says "No <backend> API key configured" (t/3609). */
 export function isMissingKeyError(err: unknown): boolean {
   const e = err as { problem?: unknown; message?: unknown } | null;
   const text = `${typeof e?.problem === 'string' ? e.problem : ''} ${typeof e?.message === 'string' ? e.message : ''}`;
-  return /No API key configured/i.test(text);
+  return /No (?:\w+ )?API key configured/i.test(text);
 }
 
 const BACKEND_NAMES: Record<string, string> = { gemini: 'Gemini', claude: 'Claude', groq: 'Groq', openai: 'OpenAI', ollama: 'Ollama' };

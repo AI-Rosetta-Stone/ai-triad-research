@@ -166,6 +166,8 @@ const DISABLED_STATUS: SyncStatus = {
 };
 
 export async function getSyncStatus(): Promise<SyncStatus> {
+  // t/3597: the desktop app has no server to ask. Checked here, not via @bridge, which many tests replace.
+  if (typeof window !== 'undefined' && 'electronAPI' in window) return DISABLED_STATUS;
   try {
     return await getJson<SyncStatus>('/api/sync/status');
   } catch (err) {

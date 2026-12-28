@@ -46,6 +46,8 @@ import { runPostExtractionAnalytics } from './postExtractionAnalytics';
 import { patchAnNode } from './anNodePatch';
 import { sameDebateOnly } from './sameDebate';
 import { recordUnsearched } from './factCheckUnsearched';
+import { ActionableError } from '@lib/debate/errors';
+import { factCheckModelCandidates, isMissingKeyError, runFactCheckWithKeyFallback } from './factCheckModel';
 import { factCheckSearchPrompt } from '@lib/debate/factCheckSearchPrompt';
 
 // ── updateExtractionSummary helpers ──────────────────────────────────────────
@@ -890,6 +892,7 @@ async function searchInlineFactCheckEvidence(
     webCitations = searchResult.citations || [];
     webGrounding = searchResult.grounding;
   } catch (searchErr) {
+    if (isMissingKeyError(searchErr)) throw searchErr; // t/3609: the caller then tries its other model
     getGlobalRecorder()?.record({ type: 'system.error', debate_id: debate.id, component: 'debate-store', level: 'warn', message: `Inline verify web search failed for ${pNode.id}`, error: { name: (searchErr as Error).name ?? 'Error', message: String(searchErr), stack: (searchErr as Error).stack } });
     console.warn(`[Verify] Web search failed for ${pNode.id}, proceeding without:`, searchErr);
     pushWarning(get, set, 'Web verification unavailable for some claims');
@@ -905,8 +908,22 @@ ${webContext}` : '',
     get().activeDebate?.audience, !!webContext && webContext !== '(Web search unavailable)');
 }
 
+// t/3609: the debate's model can only search if it is Gemini (or there is a Tavily key), so this runs on the fact check's own
+// model first, as the right-click check does, and falls back to the debate's model when that one has no key.
 async function verifyInlineFactCheckNode(pNode: NewAnNode, get: () => any, set: (partial: any) => void, entryId: string, debate: DebateSession): Promise<boolean> {
-  const fcModel = getConfiguredModel();
+  const selected = getConfiguredModel();
+  try {
+    return await runFactCheckWithKeyFallback(selected, (model) => verifyInlineWith(model, pNode, get, set, entryId, debate));
+  } catch (err) {
+    // No model had a key for the search: say the claim is not checked rather than skip it.
+    const models = factCheckModelCandidates(selected);
+    if (!(err instanceof ActionableError) || err.location !== 'factCheckModel.runFactCheckWithKeyFallback') throw err;
+    getGlobalRecorder()?.record({ type: 'system.error', debate_id: debate.id, component: 'debate-store', level: 'warn', message: `Inline fact check: no key for ${models.join(' or ')}`, error: { name: err.name, message: err.message, stack: err.stack } });
+    return recordUnsearched(pNode, '', selected, debate.id, get, set);
+  }
+}
+
+async function verifyInlineWith(fcModel: string, pNode: NewAnNode, get: () => any, set: (partial: any) => void, entryId: string, debate: DebateSession): Promise<boolean> {
   const { webContext, webQueries, webCitations, webGrounding } = await searchInlineFactCheckEvidence(pNode, debate, get, set, fcModel);
   if (!get().activeDebate) return false; // t/3420: left during the search; no verdict call
   if (webCitations.length === 0 && webQueries.length === 0) { // t/3418: a failed search too
