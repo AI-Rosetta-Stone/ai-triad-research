@@ -15,6 +15,7 @@
 import fs from 'fs';
 import path from 'path';
 import { execFileSync } from 'child_process';
+import { chooseFactCheckModel } from './factCheckModel.js';
 import { tavilySearch, buildSearchAugmentedPrompt } from '../search/tavily.js';
 import { ActionableError } from './errors.js';
 import { stageJsonMode } from './stageJsonMode.js';
@@ -106,6 +107,8 @@ export interface ExtendedAIAdapter extends AIAdapter {
   generate?(request: GenerateRequest): Promise<GenerateResponse>;
   /** `searchQuery` is what a separate search engine (Tavily) is asked, when the prompt is longer than what it should search for (t/3511). */
   generateTextWithSearch?(prompt: string, model?: string, searchQuery?: string): Promise<{ text: string; searchQueries?: string[]; citations?: GroundingCitation[] }>;
+  /** The model this run's fact check searches and judges with (t/3610). Absent: the debate's model. */
+  factCheckModel?(debateModel: string): string;
   nliClassify?(pairs: { text_a: string; text_b: string }[]): Promise<{ results: { nli_label: string; nli_entailment: number }[] }>;
   computeQueryEmbedding?(text: string): Promise<{ vector: number[] }>;
   /** t/3340: what every request this adapter sent used, per model. */
@@ -599,6 +602,8 @@ export function createCLIAdapter(repoRoot: string, explicitApiKey?: string): Ext
     usageTotals: () => ledger.totals(),
     generate: process.env.DEBATE_ENVELOPE !== '0' ? doGenerate : undefined,
     get lastProviderModel() { return _lastProviderModel; },
+
+    factCheckModel: (debateModel: string): string => chooseFactCheckModel({ repoRoot, registry, debateModel, explicitApiKey, resolveKey: backend => resolveApiKey(backend) }),
 
     async generateTextWithSearch(prompt: string, model?: string, searchQuery?: string): Promise<{ text: string; searchQueries?: string[]; citations?: GroundingCitation[] }> {
       const resolved = model || DEFAULT_MODEL;

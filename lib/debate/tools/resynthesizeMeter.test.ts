@@ -23,11 +23,11 @@ describe('phaseOf', () => {
 });
 
 describe('meterCall', () => {
-  it('prices the reported tokens at the registry rates, thinking tokens as output', () => {
+  it('prices the reported tokens at the registry rates, thinking counted once inside the completion', () => {
     const warn = vi.fn();
-    const u = meterCall(registry, 'm1', 'Synthesis Phase 1: Extract', { usage: { promptTokens: 1_000_000, completionTokens: 250_000 }, diagnostics: { thoughtsTokenCount: 250_000 } }, worst, warn);
-    expect(u).toMatchObject({ phase: 1, promptTokens: 1_000_000, completionTokens: 250_000, thinkingTokens: 250_000, source: 'metered' });
-    expect(u.costUsd).toBeCloseTo(1 + (500_000 / 1_000_000) * 4, 6); // 1M in at $1, 250k + 250k out at $4/1M
+    const u = meterCall(registry, 'm1', 'Synthesis Phase 1: Extract', { usage: { promptTokens: 1_000_000, completionTokens: 500_000 }, diagnostics: { thoughtsTokenCount: 250_000 } }, worst, warn);
+    expect(u).toMatchObject({ phase: 1, promptTokens: 1_000_000, completionTokens: 500_000, thinkingTokens: 250_000, source: 'metered' });
+    expect(u.costUsd).toBeCloseTo(1 + (500_000 / 1_000_000) * 4, 6); // 1M in at $1, 500k out (250k of it thinking) at $4/1M
     expect(warn).not.toHaveBeenCalled();
   });
   it('without a thinking count it prices the completion alone and says null', () => {

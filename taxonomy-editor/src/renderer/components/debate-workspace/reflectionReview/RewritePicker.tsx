@@ -137,7 +137,7 @@ export function RewritePicker(props: Props) {
   return (
     <div className="rewrite">
       {dropsMost(current, split) && (
-        <p className="rewrite-warning" role="note"><b>⚠ The new text drops most of what this idea covers. It stays unless you tick the removal.</b></p>
+        <p className="rewrite-warning" role="note"><b>⚠ The new text drops most of what this idea covers. It stays unless you tick the removal.</b> If this is really a different point, add it as a new item instead.</p>
       )}
       {edit.current_description != null && edit.current_description !== current.description && (
         <p className="rewrite-warning" role="note">This idea changed after the debate. The changes below compare the new text with the idea as it is now.</p>

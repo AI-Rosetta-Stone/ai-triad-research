@@ -59,6 +59,28 @@ describe('createAIClient — cost calculation', () => {
   });
 });
 
+describe('createAIClient — thinking tokens (t/3615)', () => {
+  it('reports them to onUsage as output, and prices them', async () => {
+    const deps = mockDeps('Hello');
+    deps.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      text: () => Promise.resolve(JSON.stringify({
+        candidates: [{ content: { parts: [{ text: 'Hello' }] } }],
+        usageMetadata: { promptTokenCount: 1000, candidatesTokenCount: 500, thoughtsTokenCount: 4000, totalTokenCount: 5500 },
+      })),
+    });
+    const client = createAIClient(deps, TEST_REGISTRY, FAST_RETRY);
+
+    const result = await client.generateText('test', 'gemini-2.5-flash');
+
+    expect(deps.onUsage).toHaveBeenCalledWith('gemini', 'gemini-2.5-flash', expect.any(Number), expect.objectContaining({ promptTokens: 1000, completionTokens: 4500 }));
+    // (1000/1M)*0.3 + (4500/1M)*2.5 = 0.0003 + 0.01125 = 0.01155
+    expect(result.estimatedCostUsd).toBeCloseTo(0.01155, 6);
+    expect(client.getCostSummary().accumulatedCostUsd).toBeCloseTo(0.01155, 6);
+  });
+});
+
 describe('createAIClient — budget caps', () => {
   it('throws when accumulated cost exceeds maxCostUsd', async () => {
     const deps = mockDeps('Hello', { promptTokens: 100_000, completionTokens: 50_000 });

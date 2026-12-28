@@ -2,7 +2,7 @@
 
 **Last updated:** 2026-12-27  **Author:** Design
 
-Decisions D-296 (a) and D-305 (d). Mock-up: `mocks/reflection-review/index.html` (all items made up; add `?theme=light|dark|harvard|bkc`). Splitting and applying rules: t/3600#2 (Tech Lead). The changes come from `splitIdeaEdit` and `applyIdeaChanges` (`lib/debate/ideaChanges.ts`, t/3601#2). The past-edit review (t/3556) is a separate screen.
+Decisions D-296 (a) and D-305 (d). Mock-up: `mocks/reflection-review/index.html` (all items made up; add `?theme=light|dark|harvard|bkc`). The new-item action follows the Tech Lead's ruling at t/3554#20 and is not in the mock-up. Splitting and applying rules: t/3600#2 (Tech Lead). The changes come from `splitIdeaEdit` and `applyIdeaChanges` (`lib/debate/ideaChanges.ts`, t/3601#2). The past-edit review (t/3556) is a separate screen.
 
 ## What D-305 changed
 
@@ -102,6 +102,59 @@ A reflection with no change shows the debater's summary only.
 ## Warnings
 
 - Most entries would go: `⚠ The new text drops most of what this idea covers. It stays unless you tick the removal.`
+
+## Add as a new item instead (t/3554, last step)
+
+When a rewrite would replace most of an idea, picking changes helps little. The person can keep the idea as it is and save the new text as its own item.
+
+### When it shows
+
+Only on a pending rewrite that shows the "drops most" warning above (the same test: more than half of the `Encompasses` entries removed). The warning gains a second sentence: `If this is really a different point, add it as a new item instead.`
+
+### Where
+
+In the actions row, after the primary button and before `Dismiss`:
+
+`Apply N changes` · `Add as a new item instead` · `Dismiss`
+
+It is a secondary button, on whether or not anything is ticked. It saves nothing by itself.
+
+### The form
+
+It replaces "Pick the changes", "Text that will be saved" and the actions row. The title, facts line and reason stay.
+
+- Heading `New item`, then `“<current label>” stays as it is.` and where the new item goes: `The new item is filed under it, as a narrower version.`, or, when the current item already has a parent, `The new item is filed beside it, under “<parent label>”.` (t/3623)
+- `Title for the new item`: a text field. `Text`: the same text box as `Edit text`.
+- Both start with the **person's edited text** if they edited it, otherwise the **proposed title and text**. Ticks are not used.
+- Buttons: `Add new item` (primary) · `Back to changes` · `Dismiss`.
+- `Back to changes` restores the card as it was, ticks and edits included. What was typed in the form is kept and is there if the form is opened again.
+- Focus moves to the title field on opening, and back to `Add as a new item instead` on `Back to changes`.
+
+### When `Add new item` is blocked
+
+The reason shows beside the button, as above.
+
+| Case | Reason |
+|---|---|
+| Title empty, or the same as the current label (ignore case and outer spaces) | `Give the new item a title of its own.` |
+| Text loses the three-line form, or a list is empty (only when the proposed text passes that test) | `The text needs its three lines: the idea, Encompasses, Excludes.` |
+
+The card's evidence and tag checks apply to the new item too. After a refusal the reason shows under the actions, and the button reads `Add anyway (no evidence)` or `Add anyway (different tag)`.
+
+### Near-copy warning
+
+The same check and words as for other new items (`Very close to an existing item:` and a link), against all of the camp's items, the current one included. It runs when the form opens and again when the person leaves a changed field. While it warns, `Add new item` stays on but is not the primary button. If the check can't run: `The new item couldn't be checked against existing ones.`
+
+### What is saved
+
+- The new item is in the camp of the current one. The hierarchy is two levels (t/3623): if the current item has no parent, the new one is its child (`parent_id`, relationship `specializes`); if it has one, the new one is a child of **that parent**, with the current item's `parent_relationship`. Its category is the one its first sentence names, else the current item's.
+- The current item's title, text, category and history don't change.
+- It is never part of `Add new items (N)`.
+- On failure, the usual error block shows and the form keeps the text. Trying again must not make a second item.
+
+### Afterwards
+
+The card is closed and reads: `Added as a new item: <id and title, as a link>. “<current label>” is unchanged.`
 
 ## Accessibility
 

@@ -174,6 +174,12 @@ describe('updatePovNode state update (t/1035)', () => {
     expect(s.accelerationist.nodes[1].description_history[0]).not.toHaveProperty('left_out');
   });
 
+  it('a new item made from another names it in its first history entry (t/3623)', () => {
+    const { s } = makeSlice(base());
+    s.updatePovNode('accelerationist', 'acc-beliefs-002', { description: 'D' }, { source: 'debate_reflection', fromNodeId: 'acc-beliefs-001' });
+    expect(s.accelerationist.nodes[1].description_history[0].from_node_id).toBe('acc-beliefs-001');
+  });
+
   it('an update without label or description changes only those fields and adds no history', () => {
     const { s } = makeSlice(base());
     s.updatePovNode('accelerationist', 'acc-beliefs-001', { parent_id: 'acc-beliefs-002' });

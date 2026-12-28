@@ -22,7 +22,7 @@ import { ReflectionTagCheckBanner, tagCheckFlagged } from './ReflectionTagCheck'
 import { ReflectionChangeDetails, useReflectionMismatches } from './ReflectionChangeDetails';
 import { useCampKeyOfNodeId } from './campOptions';
 import type { TabId } from '../../types/taxonomy';
-import { AddNewItemsButton, CopyCheckNote, CardHeading, CardNotes, RewriteBlock, useNearCopy, useRewrite, type Rewrite } from '../debate-workspace/reflectionReview/RewriteParts';
+import { AddInsteadButton, AddNewItemsButton, Unless, CopyCheckNote, CardHeading, CardNotes, RewriteBlock, useNearCopy, useRewrite, type Rewrite } from '../debate-workspace/reflectionReview/RewriteParts';
 import { useBulkNewItems } from '../debate-workspace/reflectionReview/useBulkNewItems';
 import { editItemKey, NearCopiesContext, proposalItemKey } from '../debate-workspace/reflectionReview/useNearCopies';
 import './ReflectionsPanel.css';
@@ -634,7 +634,7 @@ function textToSend(rewrite: Rewrite['actions'], edited: { label: string; descri
   return rewrite.save.text;
 }
 
-function EditCardActions({ resolved, editing, isModified, isNoOpEdit, applying, editType, setApplying, setApplyError, setTrackedEnrichNodeId, applyReflectionEdit, editedLabel, editedDescription, regeneratePhrases, pover, editIndex, handleReset, handleCancel, dismissReflectionEdit, unsupportedEvidence, rewrite, plain }: {
+function EditCardActions({ resolved, editing, isModified, isNoOpEdit, applying, editType, setApplying, setApplyError, setTrackedEnrichNodeId, applyReflectionEdit, editedLabel, editedDescription, regeneratePhrases, pover, editIndex, handleReset, handleCancel, dismissReflectionEdit, unsupportedEvidence, rewrite, plain, extra }: {
   resolved: boolean;
   editing: boolean;
   isModified: boolean;
@@ -660,6 +660,8 @@ function EditCardActions({ resolved, editing, isModified, isNoOpEdit, applying, 
   rewrite?: Rewrite['actions'];
   /** A new item close to an existing one has no primary button. */
   plain?: boolean;
+  /** Shown after the apply button. */
+  extra?: React.ReactNode;
 }) {
   // Each apply-time gate (evidence t/3512, tag t/4214 R-6) refuses first; the refusal is shown and arms that gate's
   // explicit override, so the human, not the model, confirms applying a flagged edit. Armed overrides accumulate.
@@ -720,6 +722,7 @@ function EditCardActions({ resolved, editing, isModified, isNoOpEdit, applying, 
           >
             {applying ? 'Saving…' : button.label}
           </button>
+          {extra}
           {editing && isModified && (
             <button
               className="btn rp-btn-sm"
@@ -1012,12 +1015,13 @@ function EditCard({ edit, pover, editIndex, scoped, mismatches }: {
 
       <EditCardEvidenceCheck edit={edit} />
 
-      <RewriteBlock edit={edit} rewrite={rewrite} disabled={applying} />
+      <RewriteBlock edit={edit} rewrite={rewrite} disabled={applying} pover={pover} editIndex={editIndex} />
 
       <EditCardCompliance complianceViolations={complianceViolations} complianceErrors={complianceErrors} complianceWarnings={complianceWarnings} />
 
       <ReflectionTagCheckBanner check={edit.tag_check} />
 
+      <Unless when={rewrite.newItem.open}>
       <EditCardRegenerateToggle showRegenerateToggle={showRegenerateToggle} regeneratePhrases={regeneratePhrases} setRegeneratePhrases={setRegeneratePhrases} />
 
       <EditCardActions
@@ -1042,7 +1046,9 @@ function EditCard({ edit, pover, editIndex, scoped, mismatches }: {
         unsupportedEvidence={edit.evidence_supported === false}
         rewrite={rewrite.actions}
         plain={!!nearCopy}
+        extra={<AddInsteadButton newItem={rewrite.newItem} />}
       />
+      </Unless>
 
       <EditCardEnrichmentStatus
         enrichStatus={enrichStatus}

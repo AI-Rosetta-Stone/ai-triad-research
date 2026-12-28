@@ -112,11 +112,17 @@ export function geminiOutputDiagnostics(
   return out;
 }
 
-/** Maps Gemini's usageMetadata to the ProviderResult usage shape (t/494: shared by the streaming path). */
+/**
+ * Maps Gemini's usageMetadata to the ProviderResult usage shape (t/494: shared by the streaming path).
+ * `completionTokens` is what is billed as output, thinking included, as for every other backend (t/3615): Gemini's
+ * candidatesTokenCount leaves thinking out. The thinking share alone is in `diagnostics.thoughtsTokenCount`.
+ */
 function toUsage(um: GeminiUsageMetadata | undefined): ProviderResult['usage'] {
   return um ? {
     promptTokens: um.promptTokenCount,
-    completionTokens: um.candidatesTokenCount,
+    completionTokens: um.candidatesTokenCount === undefined && um.thoughtsTokenCount === undefined
+      ? undefined
+      : (um.candidatesTokenCount ?? 0) + (um.thoughtsTokenCount ?? 0),
     cachedTokens: um.cachedContentTokenCount,
     totalTokens: um.totalTokenCount,
   } : undefined;
