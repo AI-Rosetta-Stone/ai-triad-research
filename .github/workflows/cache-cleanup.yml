@@ -1,9 +1,10 @@
 # ─── Cache Cleanup ───
 # What:  Deletes stale GitHub Actions caches to stay under the 10 GB free-tier limit.
-#        Targets: CodeQL TRAP (per-commit, never reused after 7d), Trivy DB
-#        (date-keyed, only latest matters), npm (stale lock-file hashes).
+#        Targets: Trivy DB (date-keyed, only latest matters), npm (stale lock-file
+#        hashes). Superseded copies on main are actions-cache-prune.yml's job.
 # Before: Runs weekly on Sunday at 03:00 UTC or manually. No prerequisites.
-# After:  Stale caches are deleted. Active caches are preserved.
+# After:  Stale caches are deleted. Active caches are preserved. A list or delete
+#         that fails turns the run red (t/3527).
 
 name: Cache Cleanup
 
@@ -27,52 +28,58 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: |
+          set -euo pipefail
+          inventory() { gh cache list -R "$REPO" --sort size_in_bytes --order desc --limit 30; }
+
           echo "=== Cache inventory before cleanup ==="
-          gh cache list -R "$REPO" --sort size --order desc --limit 100 | head -30
-          echo ""
+          inventory
+
+          # A list that cannot be read stops here, with nothing deleted.
+          CACHES=$(gh cache list -R "$REPO" --limit 200 --json id,key,sizeInBytes,lastAccessedAt)
+
+          # Read into a variable: a jq failure inside `< <(...)` would be lost and the run would end green (t/3527).
+          ROWS=$(jq -r '.[] | "\(.id)\t\(.key)\t\(.sizeInBytes)\t\(.lastAccessedAt)"' <<<"$CACHES")
 
           DELETED=0
+          FAILED=0
           FREED_KB=0
           NOW=$(date -u +%s)
 
-          # Fetch all caches (paginated)
-          CACHES=$(gh cache list -R "$REPO" --limit 200 --json id,key,sizeInBytes,lastAccessedAt 2>/dev/null || echo "[]")
-
-          echo "$CACHES" | jq -r '.[] | "\(.id)\t\(.key)\t\(.sizeInBytes)\t\(.lastAccessedAt)"' | while IFS=$'\t' read -r ID KEY SIZE ACCESSED; do
-            DELETE=false
+          while IFS=$'\t' read -r ID KEY SIZE ACCESSED; do
+            [ -n "$ID" ] || continue
             REASON=""
-            ACCESSED_TS=$(date -u -d "$ACCESSED" +%s 2>/dev/null || echo "0")
-            AGE_DAYS=$(( (NOW - ACCESSED_TS) / 86400 ))
-
-            # CodeQL TRAP caches: per-commit, never reused — delete after 7 days
-            if echo "$KEY" | grep -qi "codeql\|trap" && [ "$AGE_DAYS" -gt 7 ]; then
-              DELETE=true
-              REASON="CodeQL TRAP cache older than 7 days ($AGE_DAYS days)"
+            if ! ACCESSED_TS=$(date -u -d "$ACCESSED" +%s); then
+              echo "::warning::cache-cleanup: unreadable last-accessed time '$ACCESSED' for $KEY; keeping it."
+              continue
             fi
+            AGE_DAYS=$(( (NOW - ACCESSED_TS) / 86400 ))
 
             # Trivy DB caches: date-keyed, only latest matters — delete after 2 days
             if echo "$KEY" | grep -qi "trivy" && [ "$AGE_DAYS" -gt 2 ]; then
-              DELETE=true
               REASON="Trivy DB cache older than 2 days ($AGE_DAYS days)"
             fi
 
             # npm caches: stale lock-file hashes — delete after 3 days of no access
             if echo "$KEY" | grep -qi "node.*cache\|npm" && [ "$AGE_DAYS" -gt 3 ]; then
-              DELETE=true
               REASON="npm cache not accessed in 3+ days ($AGE_DAYS days)"
             fi
 
-            if [ "$DELETE" = "true" ]; then
-              SIZE_MB=$(( SIZE / 1048576 ))
-              echo "Deleting: $KEY (${SIZE_MB} MB) — $REASON"
-              gh cache delete "$ID" -R "$REPO" 2>/dev/null || echo "  Failed to delete $ID"
+            [ -n "$REASON" ] || continue
+            echo "Deleting: $KEY ($(( SIZE / 1048576 )) MB) — $REASON"
+            if gh cache delete "$ID" -R "$REPO"; then
               DELETED=$((DELETED + 1))
               FREED_KB=$((FREED_KB + SIZE / 1024))
+            else
+              echo "::error::cache-cleanup: could not delete $KEY (id $ID)."
+              FAILED=$((FAILED + 1))
             fi
-          done
+          done <<<"$ROWS"
 
           echo ""
+          echo "Deleted $DELETED entries, about $((FREED_KB / 1024)) MB."
           echo "=== Cache inventory after cleanup ==="
-          gh cache list -R "$REPO" --sort size --order desc --limit 100 | head -30
-          echo ""
-          echo "Done."
+          inventory
+          if [ "$FAILED" -gt 0 ]; then
+            echo "::error::cache-cleanup: $FAILED delete(s) failed. Check the errors above and the token's actions: write permission, then run it again."
+            exit 1
+          fi

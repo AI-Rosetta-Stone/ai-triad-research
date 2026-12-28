@@ -3,7 +3,7 @@
 
 // #5281 review (Quality + TL p/9#510, t/539): runs the REAL github-script block of
 // .github/workflows/actions-cache-prune.yml against a mock GitHub, so the two workflow-side rules are
-// pinned: a schedule run never deletes, and a delete that fails with anything but 404 fails the job.
+// pinned: which runs delete, and a delete that fails with anything but 404 fails the job.
 //
 // Run: node --test operations/devops/actions-cache-prune-workflow.test.mjs
 
@@ -84,13 +84,14 @@ async function runPrune({ deleteMode, deleteError = () => null }) {
   return { deleted, log };
 }
 
-test('PRUNE_DELETE is true ONLY for a workflow_dispatch with mode=delete (a schedule run is always a dry run)', () => {
+test('PRUNE_DELETE is true for a schedule run and for a dispatch with mode=delete; a dispatch defaults to dry run', () => {
   const yml = readFileSync(WORKFLOW, 'utf8');
-  assert.match(yml, /PRUNE_DELETE: \$\{\{ github\.event_name == 'workflow_dispatch' && inputs\.mode == 'delete' && 'true' \|\| 'false' \}\}/);
+  assert.match(yml, /PRUNE_DELETE: \$\{\{ \(github\.event_name == 'schedule' \|\| inputs\.mode == 'delete'\) && 'true' \|\| 'false' \}\}/);
+  assert.match(yml, /cron: '17 1,7,13,19 \* \* \*'/);
   assert.match(yml, /default: dry-run/);
 });
 
-test('dry run (schedule, or dispatch default): plan in the job summary, nothing deleted, job green', async () => {
+test('dry run (the dispatch default): plan in the job summary, nothing deleted, job green', async () => {
   const { deleted, log } = await runPrune({ deleteMode: false });
   assert.deepEqual(deleted, []);
   assert.deepEqual(log.failed, []);
