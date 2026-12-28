@@ -165,6 +165,17 @@ describe('applyReflectionEdit: node writes', () => {
     expect(tax.updatePovNode.mock.calls[0][3]).toMatchObject({ source: 'debate_reflection', leftOut: ['drops X'] });
   });
 
+  it.each([
+    ['the first sentence was left as it was', 'A Belief that x. More.', 0],
+    ['the new opening names another category', 'A Desire that x. More.', 1],
+  ])('when %s, the idea moves %#: (t/3620)', async (_case, saved, moves) => {
+    tax.accelerationist = { nodes: [{ id: 'acc-beliefs-001', category: 'Beliefs', description: 'A Belief that x.' }] };
+    tax.movePovNodeCategory = vi.fn().mockReturnValue('acc-desires-001');
+    seedReflections([edit({ category: 'Desires', proposed_description: saved })]); // the edit itself proposed a new category
+    await useDebateStore.getState().applyReflectionEdit('accelerationist', 0);
+    expect(tax.movePovNodeCategory).toHaveBeenCalledTimes(moves);
+  });
+
   it('an edit with no node id writes nothing and enriches nothing', async () => {
     seedReflections([edit({ node_id: null })]);
     const r = await useDebateStore.getState().applyReflectionEdit('accelerationist', 0);
