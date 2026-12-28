@@ -87,4 +87,21 @@ function selectStaleHoldRuns(failedRuns, openPRs, maxAttempt, maxRerunsPerHead =
 }
 // END select-stale-hold
 
-export { selectRerunRuns, selectSweepRuns, selectStaleHoldRuns };
+// t/2632: the opposite repair. tier-check ADDS the hold with the workflow GITHUB_TOKEN, which starts no guard run, so a
+// guard that passed before the add stays green. A successful guard run on a head whose PR carries the label is therefore
+// stale by construction (with the label on, the guard fails), and is re-run in full. It cannot loop: the re-run fails.
+// BEGIN select-held-green
+function selectHeldGreenRuns(runs, headSha, maxAttempt = 5) {
+  const rerun = [];
+  const exhausted = [];
+  for (const r of (Array.isArray(runs) ? runs : []).slice(0, 30)) {
+    if (!r || (r.event !== 'pull_request_review' && r.event !== 'pull_request')) continue;
+    if (r.head_sha !== headSha) continue;
+    if (r.status !== 'completed' || r.conclusion !== 'success') continue;
+    ((r.run_attempt || 1) > maxAttempt ? exhausted : rerun).push(r.id);
+  }
+  return { rerun, exhausted };
+}
+// END select-held-green
+
+export { selectRerunRuns, selectSweepRuns, selectStaleHoldRuns, selectHeldGreenRuns };
