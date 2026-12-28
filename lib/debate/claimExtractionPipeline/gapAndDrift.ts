@@ -586,11 +586,12 @@ function recordedAsUnsearched(
   ctx: ClaimExtractionContext,
   node: ArgumentNetworkNode,
   result: { text: string; searchQueries?: string[]; citations?: GroundingCitation[] },
+  model: string,
 ): boolean {
   if (result.citations?.length || result.searchQueries?.length) return false;
   node.verification_status = 'unverifiable';
   node.verification_evidence = NOT_SEARCHED;
-  getGlobalRecorder()?.record({ type: 'ai.fallback', component: 'debate-engine', level: 'warn', debate_id: ctx.session?.id, message: `Fact check ran no web search; recorded unverifiable. claim=${node.id} model=${ctx.config.model}` });
+  getGlobalRecorder()?.record({ type: 'ai.fallback', component: 'debate-engine', level: 'warn', debate_id: ctx.session?.id, message: `Fact check ran no web search; recorded unverifiable. claim=${node.id} model=${model}` });
   ctx.session.transcript.push({
     id: generateId(),
     timestamp: nowISO(),
@@ -649,9 +650,10 @@ export async function verifyPreciseClaims(
       }
 
       // ── Fallback: search, then a verdict on what was found (t/3397)
-      const result = await adapter.generateTextWithSearch(factCheckSearchPrompt(node.text, ctx.config.domainPhrase), ctx.config.model, node.text); // t/3511: Tavily searches the claim
-      if (recordedAsUnsearched(ctx, node, result)) continue;
-      const reply = await adapter.generateText(factCheckVerdictPrompt(node.text, result.text), ctx.config.model);
+      const model = adapter.factCheckModel?.(ctx.config.model) ?? ctx.config.model; // t/3610
+      const result = await adapter.generateTextWithSearch(factCheckSearchPrompt(node.text, ctx.config.domainPhrase), model, node.text); // t/3511: Tavily searches the claim
+      if (recordedAsUnsearched(ctx, node, result, model)) continue;
+      const reply = await adapter.generateText(factCheckVerdictPrompt(node.text, result.text), model);
       const parsed = parseJsonRobust(reply) as { verdict?: string; evidence?: string; confidence?: number };
 
       if (parsed.verdict) {

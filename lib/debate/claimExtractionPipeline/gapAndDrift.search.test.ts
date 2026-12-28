@@ -19,13 +19,13 @@ const FOUND = 'While the $15 figure was the original proposal, the implemented t
 const VERDICT = JSON.stringify({ verdict: 'disputed', evidence: 'The implemented peak toll is $9 daily, not $15.', confidence: 'high' });
 const SOURCES = { searchQueries: ['NYC congestion pricing 15 dollars downtown Manhattan'], citations: [{ uri: 'https://mta.info', title: 'mta.info' }] };
 
-async function check(search: { searchQueries?: string[]; citations?: { uri: string; title: string }[] } | Error) {
+async function check(search: { searchQueries?: string[]; citations?: { uri: string; title: string }[] } | Error, factCheckModel?: (debateModel: string) => string) {
   const node = claim();
   const transcript: { content: string; metadata?: Record<string, unknown> }[] = [];
   const generateText = vi.fn(async () => VERDICT);
   const generateTextWithSearch = vi.fn(async () => { if (search instanceof Error) throw search; return { text: FOUND, ...search }; });
   const ctx = {
-    adapter: { generateText, generateTextWithSearch },
+    adapter: { generateText, generateTextWithSearch, factCheckModel },
     config: { model: 'm' }, camps: {}, session: { id: 'd1', transcript }, warn: () => {},
   } as unknown as ClaimExtractionContext;
   await verifyPreciseClaims(ctx, [node]);
@@ -57,6 +57,13 @@ describe('verifyPreciseClaims: search, then verdict (t/3397)', () => {
     const { node, entry } = await check({ searchQueries: ['toll'] });
     expect(node.verification_status).toBe('disputed');
     expect(entry.metadata).toMatchObject({ web_search_used: true, web_search_query_count: 1 });
+  });
+
+  it('searches and judges with the adapter\'s fact-check model, not the debate\'s (t/3610)', async () => {
+    const { node, generateText, generateTextWithSearch } = await check(SOURCES, () => 'searcher');
+    expect(generateTextWithSearch).toHaveBeenCalledWith(expect.any(String), 'searcher', expect.any(String));
+    expect(generateText).toHaveBeenCalledWith(expect.any(String), 'searcher');
+    expect(node.verification_status).toBe('disputed');
   });
 
   it('a failed search leaves the claim pending and its strength unchanged', async () => {
