@@ -32,7 +32,7 @@ This is the single source of truth for the deployment's identity facts. The DevO
 
 ## Which route applies which template
 
-The infra apply (`Invoke-TaxEditorInfraApply`, which dispatches `deploy-infra.yml`) applies `deploy/azure/infra-monitoring.bicep` only: the alert rules and their action group. `deploy/azure/main.bicep`, including the budget, goes live only with a production deploy (`deploy-azure.yml`).
+The infra apply (`Invoke-TaxEditorInfraApply`, which dispatches `deploy-infra.yml`) applies `deploy/azure/infra-monitoring.bicep` only: the alert rules and their action group. `deploy/azure/main.bicep`, including the budget, goes live only with a production deploy (`deploy-azure.yml`), or when `deploy/azure/deploy.ps1` is run by hand, which also applies it.
 
 ## Easy Auth limitations
 
