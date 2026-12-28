@@ -30,18 +30,28 @@ import { sweepExpiredAnonOpedSets, resetAnonOpedSweepCursorForTests, getAnonOpEd
 const warned = (text: string) => h.warn.mock.calls.filter((c) => String(c[1]).includes(text));
 const START = new Date('2026-12-23T12:00:00Z').getTime();
 
+/** The store starts a sweep of its own when it is built (t/1025). A test that then seeds the directory waits for that sweep first, or it can date the
+ *  seeded session itself and report it after the test has looked (t/3585). */
+async function storeAfterBootSweep(opts: ConstructorParameters<typeof AnonymousSessionStore>[0]): Promise<AnonymousSessionStore> {
+  const sweep = vi.spyOn(AnonymousSessionStore.prototype, 'cleanup');
+  const store = new AnonymousSessionStore(opts);
+  await sweep.mock.results[0]!.value;
+  sweep.mockRestore();
+  return store;
+}
+
 describe('anonymous sessions with no usable date (t/3026)', () => {
   const TTL = 10_000;
   let baseDir: string;
   let store: AnonymousSessionStore;
   const dir = (name: string) => path.join(baseDir, name);
   const add = (name: string) => { fs.mkdirSync(dir(name)); fs.writeFileSync(path.join(dir(name), '.last-access'), 'garbage'); };
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(START);
     h.warn.mockClear();
     baseDir = fs.mkdtempSync(path.join(os.tmpdir(), 'anon-age-'));
-    store = new AnonymousSessionStore({ baseDir, maxSessions: 10, sessionTtlMs: TTL, maxSessionSizeBytes: 1024, cleanupIntervalMs: 3_600_000 });
+    store = await storeAfterBootSweep({ baseDir, maxSessions: 10, sessionTtlMs: TTL, maxSessionSizeBytes: 1024, cleanupIntervalMs: 3_600_000 });
   });
   afterEach(() => { vi.useRealTimers(); fs.rmSync(baseDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); });
 
@@ -76,10 +86,10 @@ describe('an old first-seen time cannot expire an active session or set (t/3026)
   let baseDir: string;
   let store: AnonymousSessionStore;
   const at = (file: string) => path.join(baseDir, 's3', file);
-  beforeEach(() => {
+  beforeEach(async () => {
     h.files.clear();
     baseDir = fs.mkdtempSync(path.join(os.tmpdir(), 'anon-stale-'));
-    store = new AnonymousSessionStore({ baseDir, maxSessions: 10, sessionTtlMs: TTL, maxSessionSizeBytes: 1024, cleanupIntervalMs: 3_600_000 });
+    store = await storeAfterBootSweep({ baseDir, maxSessions: 10, sessionTtlMs: TTL, maxSessionSizeBytes: 1024, cleanupIntervalMs: 3_600_000 });
     fs.mkdirSync(path.join(baseDir, 's3'));
     fs.writeFileSync(at('.first-seen'), String(Date.now() - TTL * 5));
   });
