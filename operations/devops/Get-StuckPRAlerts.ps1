@@ -4,14 +4,14 @@
 <#
 .SYNOPSIS
     Local escalation bridge (t/4115): surface stuck-PR SLA breaches and sweep-signature
-    escalations to the DevOps agent via its scheduled Orca reminder.
+    escalations. Its caller is stuck-pr-ping.mjs, run by the task 'AITriad stuck-PR ping' (t/523).
 .DESCRIPTION
     Impure runner, same shape as Get-CiAlertEscalations.ps1 (t/3912): `pr-triage.yml`
     (operations/devops/stuck-pr-classifier.mjs) is the pure classifier + the impure
     fact-fetch/labelling step, both running IN GitHub Actions, which cannot call Orca MCP
     tools (resolve_owner, send_ping). This script closes that gap: it reads what the
-    workflow already labelled, and returns a verdict object. The CALLER (the reminder
-    prompt, run by an agent) acts when ShouldAct is true -- it is this script's job to
+    workflow already labelled, and returns a verdict object. The CALLER (stuck-pr-ping.mjs)
+    acts when ShouldAct is true -- it is this script's job to
     surface the facts, never to call send_ping itself (this file has no MCP access either;
     it just runs as a plain script under gh).
 

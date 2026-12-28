@@ -4,13 +4,13 @@
 <#
 .SYNOPSIS
     Local escalation bridge (t/3912): surface persisting main-ci-monitor alerts and a dead monitor
-    to the DevOps agent via its hourly Orca reminder.
+    for scheduled/ci-alert-notify.ps1, the task 'AITriad CI alert notify'.
 .DESCRIPTION
     Impure runner for CiAlertEscalationVerdict.ps1. Reads, from GitHub:
       - open issues labelled `alert-escalated` (latched once per episode by main-ci-monitor.yml);
       - the open `main-ci-monitor-heartbeat` issue body (its timestamp is the monitor's liveness).
-    Returns the verdict object. The caller (the reminder prompt) acts when ShouldAct is true, then
-    labels each handled issue `owner-acked` so the same episode is not re-surfaced next hour.
+    Returns the verdict object. ci-alert-notify.ps1 (t/3313) tells each owner which alerts are open; it never
+    adds `owner-acked`, which the owner sets once the alert is handled.
 
     A gh failure is NOT read as "nothing to report": it returns ShouldAct=$true with QueryError set,
     because an unreadable alarm state is itself something the owner must see (t/3671 cond 1).

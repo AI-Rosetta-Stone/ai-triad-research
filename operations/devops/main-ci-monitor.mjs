@@ -181,8 +181,8 @@ export function classifyMainCI({ runs, mergeGroupRuns, healthWorkflow = HEALTH_W
 // issue notifies nobody (same shape as t/3671). So a PERSISTING alert now produces ONE distinguishable
 // event per episode: label ESCALATED_LABEL + assign the owner + an @mention comment. The label is the
 // once-per-episode latch; an episode ends when the issue auto-closes, and a recurrence opens a NEW
-// issue (a new episode). The local Orca bridge (Get-CiAlertEscalations.ps1, hourly reminder) reads
-// that label to reach the DevOps agent — GitHub notifications alone demonstrably reached no one.
+// issue (a new episode). The local task 'AITriad CI alert notify' (scheduled/ci-alert-notify.ps1, through
+// Get-CiAlertEscalations.ps1) reads that label to reach the alert's owner — GitHub notifications alone demonstrably reached no one.
 //
 // Episode = consecutive occurrences: the infra alert closes on ANY successful evaluation (not only a
 // green main), so a transient single CANNOT EVALUATE followed by a clean read never escalates.
