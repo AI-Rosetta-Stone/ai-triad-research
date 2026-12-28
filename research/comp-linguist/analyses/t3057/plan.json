@@ -1,0 +1,39 @@
+{
+  "name": "t3057",
+  "approval_ref": "t/3057#4",
+  "output_dir": "research/comp-linguist/analyses/t3057/out",
+  "base_config": {
+    "model": "gemini-3.5-flash-lite",
+    "protocolId": "structured",
+    "pacing": "moderate",
+    "audience": "policymakers",
+    "activePovers": ["accelerationist", "safetyist", "skeptic"],
+    "useAdaptiveStaging": true
+  },
+  "expected_pins": {
+    "debate_model": "gemini-3.5-flash-lite",
+    "protocol_id": "structured",
+    "audience": "policymakers",
+    "active_povers": ["accelerationist", "safetyist", "skeptic"]
+  },
+  "debates": [
+    { "slug": "t3057a01", "config": { "topic": "Should developers of frontier AI models be strictly liable for harms their models cause?" } },
+    { "slug": "t3057a02", "config": { "topic": "Should governments restrict the public release of open model weights?" } },
+    { "slug": "t3057a03", "config": { "topic": "Should schools ban generative AI tools in graded coursework?" } },
+    { "slug": "t3057a04", "config": { "topic": "Should employers be required to consult workers before automating their tasks with AI?" } },
+    { "slug": "t3057a05", "config": { "topic": "Should training AI on copyrighted works without permission count as fair use?" } },
+    { "slug": "t3057a06", "config": { "topic": "Should police be allowed to use real-time facial recognition in public places?" } },
+    { "slug": "t3057a07", "config": { "topic": "Should AI systems be permitted to make final decisions on insurance claims?" } },
+    { "slug": "t3057a08", "config": { "topic": "Should export controls on advanced AI chips be tightened?" } },
+    { "slug": "t3057a09", "config": { "topic": "Should data centres for AI pay a surcharge for the grid capacity they need?" } },
+    { "slug": "t3057a10", "config": { "topic": "Should AI-generated political advertising be banned during election campaigns?" } },
+    { "slug": "t3057a11", "config": { "topic": "Should companion chatbots be barred from serving minors?" } },
+    { "slug": "t3057a12", "config": { "topic": "Should there be an international agreement prohibiting autonomous weapons that select human targets?" } },
+    { "slug": "t3057a13", "config": { "topic": "Should AI companies be required to give independent auditors access to their models?" } },
+    { "slug": "t3057a14", "config": { "topic": "Should hospitals be allowed to deploy diagnostic AI without a clinician reviewing each result?" } },
+    { "slug": "t3057a15", "config": { "topic": "Should the gains from AI-driven productivity fund a universal basic income?" } },
+    { "slug": "t3057a16", "config": { "topic": "Should whistleblower protections be extended to AI lab employees who report safety concerns?" } },
+    { "slug": "t3057a17", "config": { "topic": "Should a national licence be required to train models above a set compute threshold?" } },
+    { "slug": "t3057a18", "config": { "topic": "Should people have a legal right to a human decision instead of an automated one?" } }
+  ]
+}

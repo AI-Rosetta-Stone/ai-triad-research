@@ -225,6 +225,8 @@ The last row shows a limit. This item's 15 held challenges were all against earl
 - A claim counts as lost only if it ends weak *and* has no connection to any other claim. An attack is a connection, so a claim that was attacked can never count as lost.
 - The route by which a concession should weaken an item never matches, because it compares an item id with a speaker's name.
 - So "held" means "an attack reached a claim in a turn that cited this item". It records that the item was used and challenged, not that it survived.
+- The debate records stop in October (t/3559), so nothing later is in these counts.
+- A second route from a concession to an item exists, through `concession_history` (found by Quality). No item has it.
 
 Recomputed from the saved debates, 4,190 of 5,487 "held" entries include an attacked claim that ended below 0.3. I read 20 "held" entries by hand: 7 clearly lost, 3 were dented, 10 held. And in only 7 of the 20 were the attacked claims about the item's own subject, because every claim in a turn carries the same list of items.
 

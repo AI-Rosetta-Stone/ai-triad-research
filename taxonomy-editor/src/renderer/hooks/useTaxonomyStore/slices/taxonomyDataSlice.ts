@@ -30,7 +30,7 @@ import { EMPTY_HELD, allNodesById, allPovNodeIds, povOfNode, refuseSupersededEdi
 import { cascadeRename } from './renameCascade';
 import { normalizeLoadedPovFile } from './loadNormalize'; // t/4439
 import { runReloadKeepingEdits, type ReloadReport } from './reloadKeepingEdits'; // t/4439
-import { campFile, campKeysOf, campPatch, requireCampFields, situationCampLines, storeCamps } from '../campFiles'; // t/1970 S2a: the camp accessors
+import { campFile, campKeysOf, campPatch, requireCampFields, storeCamps } from '../campFiles'; // t/1970 S2a: the camp accessors
 import { documentTopic } from '../../../topic/documentTopic'; // t/1970 S2a: the document's topic, read at call time inside the action
 import { assessValidationFailure, branchEventData, errorKeyNodeId, integrityFailureMessage, markFilesAsBaseline, readBranchContext, schemaFailureMessage, type StaleBranchHint } from './staleBranchHint'; // t/4325
 import { buildPolicyIdBaseline, affectedPolicyIds, runPolicyRecount, mergePolicyCounts, type PolicyRecountNotice } from '../../../utils/policyRecount';
@@ -541,7 +541,6 @@ function buildEmbeddingBatch(
   dirtyKeys: Set<string>,
   state: SaveState,
 ): { id: string; text: string; pov: string; exclusionText?: string }[] {
-  const stripExcludes = (text: string | undefined) => (text ?? '').replace(/\s*Excludes:.*/s, '').trim();
   const extractExcludesText = (text: string | undefined): string | undefined => {
     const match = (text ?? '').match(/\bExcludes:\s*([\s\S]*?)\.?\s*$/);
     return match?.[1]?.trim() || undefined;
@@ -561,7 +560,7 @@ function buildEmbeddingBatch(
         for (const node of file.nodes) {
           nodesToEmbed.push({
             id: node.id,
-            text: `[situations]\nID: ${node.id}\nLabel: ${node.label}\nDescription: ${stripExcludes(node.description)}\n${situationCampLines(node.interpretations)}`,
+            text: node.description, // as the published vectors are built (t/3599)
             pov: 'situations',
             exclusionText: extractExcludesText(node.description),
           });

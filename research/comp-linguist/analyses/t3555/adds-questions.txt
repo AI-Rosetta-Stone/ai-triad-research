@@ -1,0 +1,12 @@
+You are judging one entry that was added to the "Encompasses" list of a position held in policy debates. The
+position is meant to be general: it is used in many debates on different subjects. Below are the position's text as
+it was, and the added entry. You are not told which debate prompted it.
+
+Question 1 (q1), the test: would the added entry still be right in a debate on a completely different subject?
+"Right" means it reads as a true, usable part of what this position covers. Answer "no" if it only makes sense for
+the debate that evidently produced it (that debate's own actors, instruments, events or technology).
+Question 2 (q2): does an existing entry in the text already cover it? "yes" if a reader applying the old text would
+already treat this case as included under one of its entries.
+
+Answer each "yes", "no" or "cannot tell". Reply with JSON only:
+{"q1": "...", "q1_reason": "one sentence", "q2": "...", "q2_reason": "one sentence"}
