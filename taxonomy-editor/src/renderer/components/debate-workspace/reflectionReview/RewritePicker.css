@@ -2,6 +2,7 @@
 .rewrite h4 { margin: 10px 0 4px; }
 .rewrite fieldset { border: 1px solid var(--border-color); border-radius: 4px; margin: 6px 0; padding: 4px 8px; }
 .rewrite-row label { display: flex; gap: 6px; align-items: flex-start; padding: 2px 4px; }
+.rewrite-all { border-bottom: 1px solid var(--border-color); margin-bottom: 4px; padding-bottom: 2px; }
 /* These are also used on the card outside .rewrite, so each sets its own size. */
 .rewrite-meta { color: var(--text-secondary); font-size: var(--text-xs); }
 .rewrite-sides .rewrite-meta { display: block; }
