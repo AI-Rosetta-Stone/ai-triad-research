@@ -20,6 +20,8 @@ interface Props {
   state: SaveState;
   ticked: ReadonlySet<string>;
   onTick: (id: string) => void;
+  /** t/3662: ticks or clears several rows at once. */
+  onTickAll: (ids: string[], on: boolean) => void;
   edited: IdeaText | null;
   onEdit: (text: IdeaText | null) => void;
   disabled: boolean;
@@ -68,7 +70,22 @@ function ordered(changes: IdeaChange[]): { change: IdeaChange; maybeSame: boolea
   });
 }
 
-function Picks({ changes, ticked, onTick, disabled }: { changes: IdeaChange[] } & Pick<Props, 'ticked' | 'onTick' | 'disabled'>) {
+/** t/3662: one box for every row of one list, showing none, some or all. */
+function TickAll({ list, ids, ticked, onTickAll, disabled }: { list: IdeaList; ids: string[] } & Pick<Props, 'ticked' | 'onTickAll' | 'disabled'>) {
+  const n = ids.filter(id => ticked.has(id)).length;
+  const all = n === ids.length;
+  return (
+    <div className="rewrite-row rewrite-all">
+      <label>
+        <input type="checkbox" checked={all} ref={el => { if (el) el.indeterminate = n > 0 && !all; }} disabled={disabled}
+          aria-label={`Tick all ${list} changes`} onChange={() => onTickAll(ids, !all)} />
+        Tick all
+      </label>
+    </div>
+  );
+}
+
+function Picks({ changes, ticked, onTick, onTickAll, disabled }: { changes: IdeaChange[] } & Pick<Props, 'ticked' | 'onTick' | 'onTickAll' | 'disabled'>) {
   const rows = (list: IdeaChange[]) => ordered(list).map(({ change, maybeSame }) => (
     <div key={change.id}>
       <Row change={change} ticked={ticked.has(change.id)} onTick={() => onTick(change.id)} disabled={disabled} />
@@ -77,7 +94,13 @@ function Picks({ changes, ticked, onTick, disabled }: { changes: IdeaChange[] } 
   ));
   const group = (list: IdeaList) => {
     const inList = changes.filter(c => c.list === list);
-    return inList.length > 0 && <fieldset key={list}><legend>{list}</legend>{rows(inList)}</fieldset>;
+    return inList.length > 0 && (
+      <fieldset key={list}>
+        <legend>{list}</legend>
+        {inList.length > 1 && <TickAll list={list} ids={inList.map(c => c.id)} ticked={ticked} onTickAll={onTickAll} disabled={disabled} />}
+        {rows(inList)}
+      </fieldset>
+    );
   };
   return <>{rows(changes.filter(c => !c.list))}{group('Encompasses')}{group('Excludes')}</>;
 }
@@ -146,7 +169,7 @@ export function RewritePicker(props: Props) {
         <section aria-label="Pick the changes">
           <h4>Pick the changes</h4>
           <p className="rewrite-meta">Nothing changes unless you tick it. <span role="status">{state.taken.length} of {split.changes.length} ticked</span></p>
-          <Picks changes={split.changes} ticked={ticked} onTick={props.onTick} disabled={disabled || edited !== null} />
+          <Picks changes={split.changes} ticked={ticked} onTick={props.onTick} onTickAll={props.onTickAll} disabled={disabled || edited !== null} />
         </section>
       ) : <Whole {...props} />}
       <SavedText current={current} state={state} edited={edited} onEdit={props.onEdit} disabled={disabled} />
