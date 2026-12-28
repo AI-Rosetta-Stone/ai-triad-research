@@ -140,10 +140,15 @@ interface BlockProps { edit: ReflectionEdit; rewrite: Rewrite; disabled: boolean
 function NewItemBlock({ edit, rewrite, pover, editIndex }: Omit<BlockProps, 'disabled'>) {
   const addAsNewItem = useDebateStore(s => s.applyReflectionEditAsNewItem);
   const dismiss = useDebateStore(s => s.dismissReflectionEdit);
+  const parentLabel = useTaxonomyStore(s => {
+    const nodes = allNodesById(s);
+    const parent = nodes.get(edit.node_id ?? '')?.parent_id;
+    return parent ? nodes.get(parent)?.label : undefined;
+  });
   const { current, newItem } = rewrite;
   if (!current) return null;
   return (
-    <NewItemForm currentLabel={current.label} proposed={proposedText(edit)} text={newItem.text} onText={newItem.setText}
+    <NewItemForm currentLabel={current.label} parentLabel={parentLabel} proposed={proposedText(edit)} text={newItem.text} onText={newItem.setText}
       prefix={(edit.node_id ?? '').split('-', 1)[0]} onAdd={(text, overrides) => addAsNewItem(pover, editIndex, text, overrides)}
       onAdded={(id, label) => { newItem.setAdded({ id, label }); newItem.setOpen(false); }}
       onBack={() => newItem.setOpen(false)} onDismiss={() => dismiss(pover, editIndex)} renderCopy={id => <ItemLink id={id} />} />
