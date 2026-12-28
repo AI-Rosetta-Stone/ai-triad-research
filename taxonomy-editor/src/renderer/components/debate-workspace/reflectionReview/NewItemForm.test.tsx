@@ -18,9 +18,9 @@ import { NewItemForm, type AddResult } from './NewItemForm';
 
 const proposed = { label: 'Open weights', description: 'Narrower point.\nEncompasses: school audits.\nExcludes: closed APIs.' };
 
-function Harness({ onAdd, onAdded = () => {} }: { onAdd: () => Promise<AddResult>; onAdded?: (id: string) => void }) {
+function Harness({ onAdd, onAdded = () => {}, parentLabel }: { onAdd: () => Promise<AddResult>; onAdded?: (id: string) => void; parentLabel?: string }) {
   const [text, setText] = useState(proposed);
-  return <NewItemForm currentLabel="Open weights" proposed={proposed} text={text} onText={setText} prefix="acc" onAdd={onAdd} onAdded={onAdded}
+  return <NewItemForm parentLabel={parentLabel} currentLabel="Open weights" proposed={proposed} text={text} onText={setText} prefix="acc" onAdd={onAdd} onAdded={onAdded}
     onBack={() => {}} onDismiss={() => {}} renderCopy={id => <span>{id}</span>} />;
 }
 
@@ -40,6 +40,14 @@ describe('NewItemForm', () => {
     fireEvent.change(screen.getByLabelText('Text'), { target: { value: 'one line' } });
     expect(add()).toBeDisabled();
     expect(screen.getByText('The text needs its three lines: the idea, Encompasses, Excludes.')).toBeInTheDocument();
+  });
+
+  it('says where the new item will be filed', () => {
+    render(<Harness onAdd={vi.fn()} />);
+    expect(screen.getByText(/filed under it, as a narrower version/)).toBeInTheDocument();
+    cleanup();
+    render(<Harness onAdd={vi.fn()} parentLabel="Access" />);
+    expect(screen.getByText(/filed beside it, under “Access”/)).toBeInTheDocument();
   });
 
   it('warns about a near-copy after a changed field is left, and can still add', async () => {
