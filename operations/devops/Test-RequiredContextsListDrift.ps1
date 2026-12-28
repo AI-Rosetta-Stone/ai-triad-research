@@ -37,6 +37,28 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Continue'
 
+# t/3666: whatever a check did not foresee ends the run as "could not verify". Without this, a read of a missing
+# property only prints an error, the script carries on, and the run can still end IN SYNC.
+trap {
+    Write-Host "::error::required-contexts drift-guard: unexpected error ($($_.Exception.Message)) — cannot verify (exit 2, NOT in-sync)."
+    exit 2
+}
+function Exit-Unverified([string]$Why) {
+    Write-Host "::error::required-contexts drift-guard: $Why — cannot verify (exit 2, NOT in-sync)."
+    exit 2
+}
+function Get-Field($Object, [string]$Name) {
+    # The comma keeps an empty list an empty list, so it is not reported as a missing field.
+    if ($null -ne $Object -and $Object.PSObject.Properties[$Name] -and $null -ne $Object.$Name) { return , $Object.$Name }
+    return $null
+}
+# What GitHub no longer sends is "could not verify", never "not there" (drift) and never "not checked" (in sync).
+function Get-RequiredField($Object, [string]$Name, [string]$Where) {
+    $value = Get-Field $Object $Name
+    if ($null -eq $value) { Exit-Unverified "$Where has no '$Name' field" }
+    return , $value
+}
+
 . "$PSScriptRoot/RequiredContextsDriftVerdict.ps1"
 . "$PSScriptRoot/RulesetAlertGatingVerdict.ps1"
 
@@ -85,15 +107,6 @@ $ssotEnforceAdmins = [bool]$ssotJson.enforce_admins
 if ($PublicRead) {
     # t/3666: the public block. Every field the comparison needs must be there; GitHub decides what it
     # publishes, so a field that disappears is "could not verify", never in sync.
-    function Exit-Unverified([string]$Why) {
-        Write-Host "::error::required-contexts drift-guard: $Why — cannot verify (exit 2, NOT in-sync)."
-        exit 2
-    }
-    function Get-Field($Object, [string]$Name) {
-        # The comma keeps an empty list an empty list, so it is not reported as a missing field.
-        if ($null -ne $Object -and $Object.PSObject.Properties[$Name] -and $null -ne $Object.$Name) { return , $Object.$Name }
-        return $null
-    }
     $branchRaw = & gh api "repos/$Repo/branches/main" 2>&1
     if ($LASTEXITCODE -ne 0) {
         $txt = ($branchRaw | ForEach-Object { "$_" }) -join ' '
@@ -233,18 +246,23 @@ if ($rulesetExpected -and $ssotJson.merge_queue_ruleset.PSObject.Properties['nam
         Write-Host "::error::required-contexts drift-guard: rulesets list payload unparseable ($($_.Exception.Message)) — cannot verify (exit 2)."
         exit 2
     }
-    $rsSummary = @($rulesets | Where-Object { $_.name -eq $rsName }) | Select-Object -First 1
+    # A list entry without a name could be the declared ruleset, so absence cannot be concluded from such a list.
+    $entries = @($rulesets | Where-Object { $null -ne $_ })
+    foreach ($entry in $entries) { $null = Get-RequiredField $entry 'name' 'a ruleset list entry' }
+    $rsSummary = @($entries | Where-Object { $_.name -eq $rsName }) | Select-Object -First 1
     if (-not $rsSummary) {
         # A declared ruleset that no longer EXISTS is drift, not a verification failure —
         # treat it the same as "disabled" so it reports as DRIFT (exit 1), not exit 2.
         $rsActualActive = $false
     } else {
-        $rsActualActive = ($rsSummary.enforcement -eq 'active')
-        $rsDetailRaw = & gh api "repos/$Repo/rulesets/$($rsSummary.id)" 2>&1
+        $rsEnforcement = Get-RequiredField $rsSummary 'enforcement' "the ruleset list entry '$rsName'"
+        $rsId = Get-RequiredField $rsSummary 'id' "the ruleset list entry '$rsName'"
+        $rsActualActive = ($rsEnforcement -eq 'active')
+        $rsDetailRaw = & gh api "repos/$Repo/rulesets/$rsId" 2>&1
         $rsDetailExit = $LASTEXITCODE
         if ($rsDetailExit -ne 0) {
             $txt = ($rsDetailRaw | ForEach-Object { "$_" }) -join ' '
-            Write-Host "::error::required-contexts drift-guard: could not read ruleset '$rsName' (id $($rsSummary.id)) — gh error: $($txt.Substring(0,[Math]::Min(160,$txt.Length))) (exit 2, NOT in-sync)."
+            Write-Host "::error::required-contexts drift-guard: could not read ruleset '$rsName' (id $rsId) — gh error: $($txt.Substring(0,[Math]::Min(160,$txt.Length))) (exit 2, NOT in-sync)."
             exit 2
         }
         try {
@@ -253,22 +271,28 @@ if ($rulesetExpected -and $ssotJson.merge_queue_ruleset.PSObject.Properties['nam
             Write-Host "::error::required-contexts drift-guard: ruleset detail payload unparseable ($($_.Exception.Message)) — cannot verify (exit 2)."
             exit 2
         }
+        $rsRules = Get-RequiredField $rsDetail 'rules' "ruleset '$rsName'"
+        foreach ($rule in $rsRules) { $null = Get-RequiredField $rule 'type' "a rule of ruleset '$rsName'" }
         # t/728: the ruleset's required_status_checks (context + integration_id), for the App-pin comparison.
-        if (-not $rsDetail.PSObject.Properties['rules'] -or $null -eq $rsDetail.rules) {
-            Write-Host "::error::required-contexts drift-guard: ruleset '$rsName' has no 'rules' field — cannot verify (exit 2, NOT in-sync)."
-            exit 2
-        }
         $rulesetPinChecked = $true
-        $rsRscRule = @($rsDetail.rules | Where-Object { $_.type -eq 'required_status_checks' }) | Select-Object -First 1
-        if ($rsRscRule -and $rsRscRule.PSObject.Properties['parameters'] -and $rsRscRule.parameters.PSObject.Properties['required_status_checks']) {
-            $rulesetPinEntries = @($rsRscRule.parameters.required_status_checks | ForEach-Object {
-                    [PSCustomObject]@{ context = $_.context; integration_id = $(if ($_.PSObject.Properties['integration_id']) { $_.integration_id } else { $null }) }
+        $rsRscRule = @($rsRules | Where-Object { $_.type -eq 'required_status_checks' }) | Select-Object -First 1
+        if ($rsRscRule) {
+            $rscParameters = Get-RequiredField $rsRscRule 'parameters' 'the required_status_checks rule'
+            $rscList = Get-RequiredField $rscParameters 'required_status_checks' 'the required_status_checks rule'
+            # A missing integration_id is real: GitHub leaves it out when any App may post the check (pin drift).
+            $rulesetPinEntries = @($rscList | ForEach-Object {
+                    [PSCustomObject]@{ context = (Get-RequiredField $_ 'context' 'a ruleset required check'); integration_id = (Get-Field $_ 'integration_id') }
                 })
         }
-        $csRule = @($rsDetail.rules | Where-Object { $_.type -eq 'code_scanning' }) | Select-Object -First 1
+        $csRule = @($rsRules | Where-Object { $_.type -eq 'code_scanning' }) | Select-Object -First 1
         if ($csRule) {
-            $csParams = @($csRule.parameters.code_scanning_tools | Where-Object { $_.tool -eq $rsExpectedTool }) | Select-Object -First 1
-            if (-not $csParams) { $csParams = @($csRule.parameters.code_scanning_tools) | Select-Object -First 1 }
+            $csRuleParameters = Get-RequiredField $csRule 'parameters' 'the code_scanning rule'
+            $csTools = Get-RequiredField $csRuleParameters 'code_scanning_tools' 'the code_scanning rule'
+            foreach ($entry in $csTools) {
+                foreach ($field in 'tool', 'security_alerts_threshold', 'alerts_threshold') { $null = Get-RequiredField $entry $field 'a code_scanning_tools entry' }
+            }
+            $csParams = @($csTools | Where-Object { $_.tool -eq $rsExpectedTool }) | Select-Object -First 1
+            if (-not $csParams) { $csParams = @($csTools) | Select-Object -First 1 }
             if ($csParams) {
                 $rsActualTool = $csParams.tool
                 $rsActualSecurityAlertsThreshold = $csParams.security_alerts_threshold

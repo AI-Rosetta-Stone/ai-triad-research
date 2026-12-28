@@ -235,7 +235,7 @@ Describe 'Test-RequiredContextsListDrift.ps1 run with a stand-in gh (t/3666)' -T
         }
         # Runs the script in a child pwsh whose `gh` is a function answering from $Live. A path it does not hold fails like a 404.
         function script:Invoke-Drift {
-            param($Live, [switch]$AdminRead)
+            param($Live, [switch]$AdminRead, [string]$SsotFile = $ssot)
             $dir = Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
             $null = New-Item -ItemType Directory -Path $dir
             $Live | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath (Join-Path $dir 'live.json')
@@ -259,7 +259,7 @@ exit $LASTEXITCODE
 '@
             $runnerPath = Join-Path $dir 'run.ps1'
             Set-Content -LiteralPath $runnerPath -Value $runner
-            $pwshArgs = @('-NoProfile', '-File', $runnerPath, $dir, $subject, $ssot)
+            $pwshArgs = @('-NoProfile', '-File', $runnerPath, $dir, $subject, $SsotFile)
             if (-not $AdminRead) { $pwshArgs += '-PublicRead' }
             $out = (& pwsh @pwshArgs 2>&1 | ForEach-Object { "$_" }) -join "`n"
             [PSCustomObject]@{ Code = $LASTEXITCODE; Output = $out; Calls = @(Get-Content -LiteralPath (Join-Path $dir 'calls.txt') -ErrorAction SilentlyContinue) }
@@ -285,6 +285,8 @@ exit $LASTEXITCODE
         @{ name = 'the ruleset is off'; change = { param($l) $l.rulesets[0].enforcement = 'disabled' } }
         @{ name = 'the code-scanning threshold changed'; change = { param($l) $l.ruleset.rules[1].parameters.code_scanning_tools[0].security_alerts_threshold = 'none' } }
         @{ name = 'the code-scanning rule is gone'; change = { param($l) $l.ruleset.rules = @($l.ruleset.rules[0]) } }
+        @{ name = 'the ruleset is gone'; change = { param($l) $l.rulesets = @() } }
+        @{ name = 'a ruleset check has no integration_id'; change = { param($l) $l.ruleset.rules[0].parameters.required_status_checks[0].Remove('integration_id') } }
     ) {
         $live = New-Live
         & $change $live
@@ -302,12 +304,43 @@ exit $LASTEXITCODE
         @{ name = 'no enforcement_level'; field = 'enforcement_level'; change = { param($l) $l.branch.protection.required_status_checks.Remove('enforcement_level') } }
         @{ name = 'an unknown enforcement_level'; field = 'enforcement_level'; change = { param($l) $l.branch.protection.required_status_checks.enforcement_level = 'Everyone' } }
         @{ name = 'a ruleset with no rules'; field = "no 'rules'"; change = { param($l) $l.ruleset.Remove('rules') } }
+        @{ name = 'no enforcement in the ruleset list'; field = "no 'enforcement'"; change = { param($l) $l.rulesets[0].Remove('enforcement') } }
+        @{ name = 'no id in the ruleset list'; field = "no 'id'"; change = { param($l) $l.rulesets[0].Remove('id') } }
+        @{ name = 'no name in the ruleset list'; field = "no 'name'"; change = { param($l) $l.rulesets[0].Remove('name') } }
+        @{ name = 'no type on a rule'; field = "no 'type'"; change = { param($l) $l.ruleset.rules[1].Remove('type') } }
+        @{ name = 'no parameters on the required checks rule'; field = "no 'parameters'"; change = { param($l) $l.ruleset.rules[0].Remove('parameters') } }
+        @{ name = 'no required_status_checks in that rule'; field = "no 'required_status_checks'"; change = { param($l) $l.ruleset.rules[0].parameters.Remove('required_status_checks') } }
+        @{ name = 'no context on a ruleset check'; field = "no 'context'"; change = { param($l) $l.ruleset.rules[0].parameters.required_status_checks[0].Remove('context') } }
+        @{ name = 'no parameters on the code_scanning rule'; field = "no 'parameters'"; change = { param($l) $l.ruleset.rules[1].Remove('parameters') } }
+        @{ name = 'no code_scanning_tools'; field = "no 'code_scanning_tools'"; change = { param($l) $l.ruleset.rules[1].parameters.Remove('code_scanning_tools') } }
+        @{ name = 'no tool'; field = "no 'tool'"; change = { param($l) $l.ruleset.rules[1].parameters.code_scanning_tools[0].Remove('tool') } }
+        @{ name = 'no security_alerts_threshold'; field = "no 'security_alerts_threshold'"; change = { param($l) $l.ruleset.rules[1].parameters.code_scanning_tools[0].Remove('security_alerts_threshold') } }
+        @{ name = 'no alerts_threshold'; field = "no 'alerts_threshold'"; change = { param($l) $l.ruleset.rules[1].parameters.code_scanning_tools[0].Remove('alerts_threshold') } }
     ) {
         $live = New-Live
         & $change $live
         $r = Invoke-Drift $live
         $r.Code | Should -Be 2 -Because $r.Output
         $r.Output | Should -Match $field
+        $r.Output | Should -Not -Match 'IN SYNC'
+    }
+
+    It 'without -PublicRead a missing ruleset field is also could-not-verify' {
+        $live = New-Live
+        $live.rulesets[0].Remove('enforcement')
+        $r = Invoke-Drift $live -AdminRead
+        $r.Code | Should -Be 2 -Because $r.Output
+        $r.Output | Should -Not -Match 'IN SYNC'
+    }
+
+    It 'an error no check foresaw ends as could-not-verify, never in sync' {
+        $broken = Join-Path $TestDrive 'ssot-no-active.json'
+        $json = Get-Content -LiteralPath $ssot -Raw | ConvertFrom-Json
+        $json.merge_queue_ruleset.PSObject.Properties.Remove('active')
+        $json | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $broken
+        $r = Invoke-Drift (New-Live) -SsotFile $broken
+        $r.Code | Should -Be 2 -Because $r.Output
+        $r.Output | Should -Match 'unexpected error'
         $r.Output | Should -Not -Match 'IN SYNC'
     }
 
