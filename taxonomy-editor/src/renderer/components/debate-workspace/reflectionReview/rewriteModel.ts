@@ -67,6 +67,7 @@ export function changeWords(change: IdeaChange): string {
     case 'entry_added': return `+ Add “${change.new}”`;
     case 'entry_removed': return `− Remove “${change.old}”`;
     case 'entry_reworded': return `~ Change “${change.old}” to “${change.new}”`;
+    case 'list_replaced': return `Replace the ${change.list} list`;
   }
 }
 

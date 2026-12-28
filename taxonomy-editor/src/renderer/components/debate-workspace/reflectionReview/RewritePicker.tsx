@@ -25,7 +25,10 @@ interface Props {
   disabled: boolean;
 }
 
-/** The title and the first sentence: old and new side by side, and what the new one loses. */
+/** These kinds are read as two texts, not as a few words on a checkbox. */
+const PAIRED: ReadonlySet<IdeaChange['kind']> = new Set(['label', 'first_sentence', 'list_replaced']);
+
+/** The title, the first sentence or a whole list: old and new side by side, and what the new one loses. */
 function SideBySide({ change }: { change: IdeaChange }) {
   const marked = wordDiff(change.old ?? '', change.new ?? '');
   return (
@@ -47,7 +50,8 @@ function Row({ change, ticked, onTick, disabled }: { change: IdeaChange; ticked:
         <input type="checkbox" checked={ticked} onChange={onTick} disabled={disabled} />
         {changeWords(change)}
       </label>
-      {(change.kind === 'label' || change.kind === 'first_sentence') && <SideBySide change={change} />}
+      {PAIRED.has(change.kind) && <SideBySide change={change} />}
+      {change.kind === 'list_replaced' && <p className="rewrite-meta rewrite-same">These entries can&apos;t be told apart safely, so the list changes as a whole.</p>}
     </div>
   );
 }

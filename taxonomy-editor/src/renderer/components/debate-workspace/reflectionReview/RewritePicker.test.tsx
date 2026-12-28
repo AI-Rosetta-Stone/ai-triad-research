@@ -54,6 +54,16 @@ describe('picking changes', () => {
     expect(state.leftOut.map(c => c.old)).toContain('fine-tuning');
   });
 
+  it('offers a list whose entries cannot be told apart as one change', () => {
+    const from = { label: 'L', description: 'Sentence.\nEncompasses: audits of code, data, and weights, red-teaming.\nExcludes: closed APIs.' };
+    const to = { label: 'L', description: 'Sentence.\nEncompasses: audits of weights only, red-teaming.\nExcludes: closed APIs.' };
+    let state!: SaveState;
+    render(<Harness onState={s => { state = s; }} from={from} to={to} />);
+    expect(screen.getByText(/can't be told apart safely/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Replace the Encompasses list' }));
+    expect(state.text).toEqual(to);
+  });
+
   it('will not save an emptied list', () => {
     const emptied = { ...current, description: 'Releasing weights widens access.\nEncompasses: audits by outsiders.' };
     expect(blockReason(current, emptied)).toBe('This would leave Excludes empty. Keep at least one entry.');
