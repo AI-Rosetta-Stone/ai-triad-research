@@ -22,8 +22,9 @@ import { ReflectionTagCheckBanner, tagCheckFlagged } from './ReflectionTagCheck'
 import { ReflectionChangeDetails, useReflectionMismatches } from './ReflectionChangeDetails';
 import { useCampKeyOfNodeId } from './campOptions';
 import type { TabId } from '../../types/taxonomy';
-import { BulkNote, EditScopeFindings } from '../debate-workspace/reflectionReview/EditScopeFindings';
-import { editKey, EditWeighingsContext, inBulk, useEditWeighings } from '../debate-workspace/reflectionReview/useEditWeighings';
+import { AddNewItemsButton, CardHeading, CardNotes, RewriteBlock, useNearCopy, useRewrite, type Rewrite } from '../debate-workspace/reflectionReview/RewriteParts';
+import { useBulkNewItems } from '../debate-workspace/reflectionReview/useBulkNewItems';
+import { editItemKey, NearCopiesContext, proposalItemKey } from '../debate-workspace/reflectionReview/useNearCopies';
 import './ReflectionsPanel.css';
 
 /** Scroll the debate transcript to the referenced evidence entry (e.g. "S13" or "Moderator Round 4"). */
@@ -285,7 +286,8 @@ function hasProposedDescDiff(edit: ReflectionEdit): edit is ReflectionEdit & { c
 }
 
 /** Edits whose PROPOSED box renders a generated plain preview: new ('add') proposals and revise/qualify diffs. */
-function wantsPlainPreview(edit: ReflectionEdit): boolean {
+function wantsPlainPreview(edit: ReflectionEdit, picked: boolean): boolean {
+  if (picked) return false; // a picked rewrite shows both texts itself
   return edit.edit_type === 'add' || hasProposedDescDiff(edit);
 }
 
@@ -602,7 +604,8 @@ function applyButtonLabel(armed: ArmedOverrides): string {
 /** Approve All applies only edits no gate flagged (t/3512, t/4214 R-6): overriding a check is a per-edit,
  *  deliberate act, never a side effect of a bulk approve. A stale stamp is still refused by the store. */
 function bulkApplicable(e: ReflectionEdit): boolean {
-  if (e.status !== 'pending' || e.evidence_supported === false) return false;
+  // t/3600 (D-305): never a change to an existing idea, and never a retirement.
+  if (e.edit_type !== 'add' || e.status !== 'pending' || e.evidence_supported === false) return false;
   return !(e.tag_check && tagCheckFlagged(e.tag_check));
 }
 
@@ -613,7 +616,18 @@ function bulkSummaryText(applied: number, skipped: number): string {
     : `Applied ${applied}.`;
 }
 
-function EditCardActions({ resolved, editing, isModified, isNoOpEdit, applying, editType, setApplying, setApplyError, setTrackedEnrichNodeId, applyReflectionEdit, editedLabel, editedDescription, regeneratePhrases, pover, editIndex, handleReset, handleCancel, dismissReflectionEdit, unsupportedEvidence }: {
+/** How the apply button looks and what it saves. A rewrite's own words give way to an armed override's. */
+function applyButton(rewrite: Rewrite['actions'], plain: boolean | undefined, armed: ArmedOverrides, offId: string) {
+  const off = rewrite?.save.offReason ?? null;
+  return {
+    off,
+    offId: off ? offId : undefined,
+    className: plain || off ? 'btn rp-btn-approve' : 'btn btn-primary rp-btn-approve',
+    label: rewrite && !armed.evidence && !armed.crossTag ? rewrite.save.label : applyButtonLabel(armed),
+  };
+}
+
+function EditCardActions({ resolved, editing, isModified, isNoOpEdit, applying, editType, setApplying, setApplyError, setTrackedEnrichNodeId, applyReflectionEdit, editedLabel, editedDescription, regeneratePhrases, pover, editIndex, handleReset, handleCancel, dismissReflectionEdit, unsupportedEvidence, rewrite, plain }: {
   resolved: boolean;
   editing: boolean;
   isModified: boolean;
@@ -635,6 +649,10 @@ function EditCardActions({ resolved, editing, isModified, isNoOpEdit, applying, 
   dismissReflectionEdit: DebateStoreState['dismissReflectionEdit'];
   /** The evidence check flagged this edit (t/3512) — apply requires an explicit override. */
   unsupportedEvidence: boolean;
+  /** t/3600: a rewrite saves the text built from the ticks, with its own button words. */
+  rewrite?: Rewrite['actions'];
+  /** A new item close to an existing one has no primary button. */
+  plain?: boolean;
 }) {
   // Each apply-time gate (evidence t/3512, tag t/4214 R-6) refuses first; the refusal is shown and arms that gate's
   // explicit override, so the human, not the model, confirms applying a flagged edit. Armed overrides accumulate.
@@ -647,7 +665,7 @@ function EditCardActions({ resolved, editing, isModified, isNoOpEdit, applying, 
   // invisibility that let 32 of these accumulate unnoticed (t/3813). Editing is still
   // reachable via the pencil icon in the proposed-description box, so a genuine edit
   // isn't blocked — only the no-op default path is.
-  if (!editing && isNoOpEdit) {
+  if (!editing && !rewrite && isNoOpEdit) {
     return (
       <div className="rp-actions-row">
         <span className="rp-no-op-notice">No change proposed — the suggestion matches the current description.</span>
@@ -660,17 +678,19 @@ function EditCardActions({ resolved, editing, isModified, isNoOpEdit, applying, 
       </div>
     );
   }
+  const button = applyButton(rewrite, plain, armed, `rp-off-${pover}-${editIndex}`);
   return (
         <div className="rp-actions-row">
           <button
-            className="btn btn-primary rp-btn-approve"
-            disabled={isEmpty || applying}
+            className={button.className}
+            disabled={isEmpty || applying || !!button.off}
+            aria-describedby={button.offId}
             onClick={async () => {
               setApplying(true);
               setApplyError(null);
               try {
-                const overrides = editing && isModified ? { label: editedLabel, description: editedDescription } : undefined;
-                const result = await applyReflectionEdit(pover, editIndex, overrides, applyOptions(regeneratePhrases, armed));
+                const overrides = rewrite ? rewrite.save.text : editing && isModified ? { label: editedLabel, description: editedDescription } : undefined;
+                const result = await applyReflectionEdit(pover, editIndex, overrides, { ...applyOptions(regeneratePhrases, armed), ...rewrite?.options });
                 const toArm = overrideToArm(result, unsupportedEvidence, armed);
                 if (toArm) {
                   setArmed(a => ({ ...a, [toArm]: true }));
@@ -679,8 +699,9 @@ function EditCardActions({ resolved, editing, isModified, isNoOpEdit, applying, 
                 }
                 if (!result.ok) {
                   setApplyError(result.error ?? 'Save failed — check SaveBar for details');
-                } else if (result.enrichNodeId) {
-                  setTrackedEnrichNodeId(result.enrichNodeId);
+                } else {
+                  rewrite?.onApplied();
+                  if (result.enrichNodeId) setTrackedEnrichNodeId(result.enrichNodeId);
                 }
               } catch (err) {
                 getGlobalRecorder()?.record({ type: 'system.error', component: 'reflections-panel', level: 'error', message: 'reflection edit apply failed', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
@@ -690,7 +711,7 @@ function EditCardActions({ resolved, editing, isModified, isNoOpEdit, applying, 
               }
             }}
           >
-            {applying ? 'Saving…' : applyButtonLabel(armed)}
+            {applying ? 'Saving…' : button.label}
           </button>
           {editing && isModified && (
             <button
@@ -714,6 +735,7 @@ function EditCardActions({ resolved, editing, isModified, isNoOpEdit, applying, 
           >
             Dismiss
           </button>
+          {button.off && <span className="rewrite-meta" id={button.offId}>{button.off}</span>}
         </div>
   );
 }
@@ -893,12 +915,15 @@ function EditCard({ edit, pover, editIndex, scoped, mismatches }: {
     }
   }, [plainSource]);
 
+  const rewrite = useRewrite(edit, currentNode);
+  const nearCopy = useNearCopy(editItemKey(pover, editIndex));
+
   // AC1 (t/1563): trigger generation when a proposal is *displayed* in plain
   // mode — not only on an explicit toggle click. Skips if already generated, in
   // flight, or previously failed (Retry clears plainError to re-arm this).
   // t/3873: also revise/qualify edits with a real description diff — the same
   // predicate EditCardProposedBox uses to pick its diff branch.
-  const needsPlainPreview = wantsPlainPreview(edit);
+  const needsPlainPreview = wantsPlainPreview(edit, !!rewrite.save);
   useEffect(() => {
     if (needsPlainPreview && descMode === 'plain' && !resolved
         && !plainPreview && !plainLoading && !plainError) {
@@ -921,9 +946,10 @@ function EditCard({ edit, pover, editIndex, scoped, mismatches }: {
     && normalizeForNoOpCompare(edit.current_description) === normalizeForNoOpCompare(edit.proposed_description)
     && (edit.current_label == null || normalizeForNoOpCompare(edit.current_label) === normalizeForNoOpCompare(edit.proposed_label));
 
+  const checkedText = rewrite.checked(plainSource);
   const complianceViolations = useMemo(
-    () => checkDolceCompliance(editing ? editedDescription : edit.proposed_description, edit.node_id || ''),
-    [editing, editedDescription, edit.proposed_description, edit.node_id],
+    () => checkDolceCompliance(checkedText, edit.node_id || ''),
+    [checkedText, edit.node_id],
   );
   const complianceErrors = complianceViolations.filter(v => v.severity === 'error');
   const complianceWarnings = complianceViolations.filter(v => v.severity === 'warning');
@@ -947,27 +973,26 @@ function EditCard({ edit, pover, editIndex, scoped, mismatches }: {
     >
       <EditCardHeader edit={edit} typeInfo={typeInfo} trackedEnrichNodeId={trackedEnrichNodeId} navigateToNode={navigateToNode} />
 
-      <EditCardLabelRow editing={editing} edit={edit} editedLabel={editedLabel} setEditedLabel={setEditedLabel} resolved={resolved} setEditing={setEditing} />
-
-      <EditCardDescription
-        edit={edit}
-        currentNode={currentNode}
-        descMode={descMode}
-        setDescMode={setDescMode}
-        editing={editing}
-        setEditing={setEditing}
-        editedDescription={editedDescription}
-        setEditedDescription={setEditedDescription}
-        isModified={isModified}
-        resolved={resolved}
-        plainLoading={plainLoading}
-        plainError={plainError}
-        plainPreview={plainPreview}
-        runPlainPreview={runPlainPreview}
-      />
-      <EditScopeFindings edit={edit} pover={pover} index={editIndex} />
-
-      <EditCardCompliance complianceViolations={complianceViolations} complianceErrors={complianceErrors} complianceWarnings={complianceWarnings} />
+      <CardHeading rewrite={rewrite} node={currentNode}>
+          <EditCardLabelRow editing={editing} edit={edit} editedLabel={editedLabel} setEditedLabel={setEditedLabel} resolved={resolved} setEditing={setEditing} />
+          <CardNotes editType={edit.edit_type} nearCopy={nearCopy} />
+          <EditCardDescription
+            edit={edit}
+            currentNode={currentNode}
+            descMode={descMode}
+            setDescMode={setDescMode}
+            editing={editing}
+            setEditing={setEditing}
+            editedDescription={editedDescription}
+            setEditedDescription={setEditedDescription}
+            isModified={isModified}
+            resolved={resolved}
+            plainLoading={plainLoading}
+            plainError={plainError}
+            plainPreview={plainPreview}
+            runPlainPreview={runPlainPreview}
+          />
+      </CardHeading>
 
       <ReflectionChangeDetails change={edit} scoped={scoped} mismatches={mismatches} />
 
@@ -979,6 +1004,10 @@ function EditCard({ edit, pover, editIndex, scoped, mismatches }: {
       <EditCardEvidence edit={edit} expandedEvidence={expandedEvidence} setExpandedEvidence={setExpandedEvidence} anNodes={anNodes} />
 
       <EditCardEvidenceCheck edit={edit} />
+
+      <RewriteBlock edit={edit} rewrite={rewrite} disabled={applying} />
+
+      <EditCardCompliance complianceViolations={complianceViolations} complianceErrors={complianceErrors} complianceWarnings={complianceWarnings} />
 
       <ReflectionTagCheckBanner check={edit.tag_check} />
 
@@ -1004,6 +1033,8 @@ function EditCard({ edit, pover, editIndex, scoped, mismatches }: {
         handleCancel={handleCancel}
         dismissReflectionEdit={dismissReflectionEdit}
         unsupportedEvidence={edit.evidence_supported === false}
+        rewrite={rewrite.actions}
+        plain={!!nearCopy}
       />
 
       <EditCardEnrichmentStatus
@@ -1104,6 +1135,10 @@ function useProposalTags(pover: string, pov: string) {
   return { tagOptions, povTags, setPovTags, applyArgs };
 }
 
+/** A near-copy has no primary button. */
+const approveButtonClass = (nearCopy: string | null): string => (nearCopy ? 'btn rp-btn-approve' : 'btn btn-primary rp-btn-approve');
+const shownNearCopy = (resolved: boolean, nearCopy: string | null): string | null => (resolved ? null : nearCopy);
+
 function ProposalCard({ proposal, pover, proposalIndex, scoped, mismatches }: {
   proposal: NewPovItemProposal;
   pover: string;
@@ -1123,6 +1158,8 @@ function ProposalCard({ proposal, pover, proposalIndex, scoped, mismatches }: {
   const [applying, setApplying] = useState(false);
   const [applyError, setApplyError] = useState<string | null>(null);
   const [createdNodeId, setCreatedNodeId] = useState<string | null>(null);
+  const nearCopy = useNearCopy(proposalItemKey(pover, proposalIndex));
+  const approveClass = approveButtonClass(nearCopy);
   const resolved = status === 'approved' || status === 'dismissed';
   const info = useTopicSeats().find(seat => seat.key === proposal.pov);
   const { tagOptions, povTags, setPovTags, applyArgs } = useProposalTags(pover, proposal.pov);
@@ -1162,6 +1199,8 @@ function ProposalCard({ proposal, pover, proposalIndex, scoped, mismatches }: {
 
       {/* Label */}
       <div className="rp-proposal-label">{proposal.label}</div>
+
+      <CardNotes editType="add" nearCopy={shownNearCopy(resolved, nearCopy)} />
 
       {/* Description */}
       <div className="rp-proposal-desc-box">{proposal.description}</div>
@@ -1207,7 +1246,7 @@ function ProposalCard({ proposal, pover, proposalIndex, scoped, mismatches }: {
         <ProposalTagEditor options={tagOptions} value={povTags} onChange={setPovTags} disabled={applying} />
         <div className="rp-actions-row">
           <button
-            className="btn btn-primary rp-btn-approve"
+            className={approveClass}
             disabled={applying}
             onClick={async () => {
               setApplying(true);
@@ -1254,11 +1293,7 @@ export function ReflectionsPanel({ onClose }: { onClose: () => void }) {
     sum + r.edits.filter(e => e.status === 'approved').length
         + (r.new_item_proposals ?? []).filter((_, i) => newItemProposalStatus[`${r.pover}#${i}`] === 'approved').length, 0);
 
-  // t/3554: what each edit removes and adds decides what bulk approval takes.
-  const weighings = useEditWeighings(reflections);
-  const bulkCount = reflections.reduce((sum, r) =>
-    sum + r.edits.filter((e, i) => bulkApplicable(e) && inBulk(e, weighings[editKey(r.pover, i)])).length
-        + (r.new_item_proposals ?? []).filter((_, i) => proposalIsPending(r.pover, i)).length, 0);
+  const { nearCopies, editInBulk, proposalInBulk, bulkCount, rewritePending } = useBulkNewItems(reflections, bulkApplicable, proposalIsPending);
 
   const [bulkSummary, setBulkSummary] = useState<string | null>(null);
   const unchecked = useRef(new Set<string>()).current;
@@ -1268,13 +1303,14 @@ export function ReflectionsPanel({ onClose }: { onClose: () => void }) {
     for (const r of reflections) {
       for (let i = 0; i < r.edits.length; i++) {
         if (r.edits[i].status !== 'pending') continue;
-        if (!bulkApplicable(r.edits[i]) || !inBulk(r.edits[i], weighings[editKey(r.pover, i)])) { skipped++; continue; }
+        if (!editInBulk(r.pover, r.edits[i], i)) { skipped++; continue; }
         const regeneratePhrases = regenerates(unchecked, r.pover, i, r.edits[i].edit_type);
         if ((await applyReflectionEdit(r.pover, i, undefined, { regeneratePhrases })).ok) applied++;
       }
       const proposals = r.new_item_proposals ?? [];
       for (let i = 0; i < proposals.length; i++) {
-        if (proposalIsPending(r.pover, i) && (await applyReflectionProposal(r.pover, i)).ok) applied++;
+        if (proposalInBulk(r.pover, i)) { if ((await applyReflectionProposal(r.pover, i)).ok) applied++; }
+        else if (proposalIsPending(r.pover, i)) skipped++;
       }
     }
     setBulkSummary(bulkSummaryText(applied, skipped));
@@ -1339,7 +1375,7 @@ export function ReflectionsPanel({ onClose }: { onClose: () => void }) {
 
   return (
     <UncheckedRegenerate.Provider value={unchecked}>
-    <EditWeighingsContext.Provider value={weighings}>
+    <NearCopiesContext.Provider value={nearCopies}>
     <div className="reflections-panel rp-overlay">
       <div
         className="rp-modal-box"
@@ -1361,9 +1397,7 @@ export function ReflectionsPanel({ onClose }: { onClose: () => void }) {
           />
           {reflections.length > 0 && totalPending > 0 && (
             <>
-              <button className="btn btn-primary rp-btn-sm" onClick={runApproveAll} disabled={bulkRunning || bulkCount === 0}>
-                {bulkRunning ? 'Approving…' : `Approve recommended (${bulkCount})`}
-              </button>
+              <AddNewItemsButton count={bulkCount} running={bulkRunning} onClick={runApproveAll} />
               <button className="btn rp-btn-sm" onClick={dismissAll} disabled={bulkRunning}>
                 Dismiss All
               </button>
@@ -1379,7 +1413,7 @@ export function ReflectionsPanel({ onClose }: { onClose: () => void }) {
           >&times;</button>
         </div>
 
-        <BulkNote edits={reflections.flatMap(r => r.edits)} />
+        {rewritePending && <p className="rp-order-note">Changes to existing ideas are picked one by one on their cards.</p>}
 
         {/* Content */}
         <div className="rp-content-area">
@@ -1414,7 +1448,7 @@ export function ReflectionsPanel({ onClose }: { onClose: () => void }) {
         </div>
       </div>
     </div>
-    </EditWeighingsContext.Provider>
+    </NearCopiesContext.Provider>
     </UncheckedRegenerate.Provider>
   );
 }

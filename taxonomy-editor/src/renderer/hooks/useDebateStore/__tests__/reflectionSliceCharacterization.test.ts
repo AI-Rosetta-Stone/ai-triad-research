@@ -159,6 +159,12 @@ describe('applyReflectionEdit: node writes', () => {
     expect(tax.updatePovNode.mock.calls[0][3]).toEqual({ source: 'debate_reflection', debateId: 'debate-1', reason: undefined });
   });
 
+  it('passes the left-out changes to the node update (t/3604)', async () => {
+    seedReflections([edit({})]);
+    await useDebateStore.getState().applyReflectionEdit('accelerationist', 0, undefined, { leftOut: ['drops X'] });
+    expect(tax.updatePovNode.mock.calls[0][3]).toMatchObject({ source: 'debate_reflection', leftOut: ['drops X'] });
+  });
+
   it('an edit with no node id writes nothing and enriches nothing', async () => {
     seedReflections([edit({ node_id: null })]);
     const r = await useDebateStore.getState().applyReflectionEdit('accelerationist', 0);
