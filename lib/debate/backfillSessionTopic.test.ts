@@ -89,6 +89,10 @@ describe('a backfill run\'s two places (t/3559)', () => {
     expect(backfillPlaces(['--write', '--data-root', root, '--debates-from', outside])).toMatchObject({ debatesFrom: fs.realpathSync(outside) });
     expect(backfillPlaces(['--write', '--figures-only', '--data-root', root])).toMatchObject({ dataRoot: fs.realpathSync(root) });
     expect(backfillPlaces([])).toEqual({ dataRoot: undefined, debatesFrom: undefined });
+    // t/3606: another topic's run has its own folder: it names neither, and naming one is refused.
+    expect(backfillPlaces(['--write'], 'cars')).toEqual({});
+    expect(() => backfillPlaces(['--write', '--data-root', root], 'cars')).toThrow(/do not apply/);
+    expect(() => backfillPlaces(['--debates-from', outside], 'cars')).toThrow(/do not apply/);
     fs.rmSync(outside, { recursive: true, force: true });
   });
 });

@@ -34,11 +34,11 @@ export interface ReviewText {
 
 // ── The review file ───────────────────────────────────────────────────────
 
-/** One saved wording, oldest first. */
 /** What the model says a rewrite did. Kept beside the measured `direction`, which is the one shown and used (t/3578#2). */
 export const REVIEW_STEP_DID = ['more_specific', 'more_general', 'replaced', 'reworded'] as const;
 export type ReviewStepDid = (typeof REVIEW_STEP_DID)[number];
 
+/** One saved wording, oldest first. */
 export interface ReviewStep extends ReviewText {
   /** 1-based, as the model saw it. 1 is the first wording, which has nothing to compare with. */
   wording: number;

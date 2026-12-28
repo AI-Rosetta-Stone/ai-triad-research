@@ -5,7 +5,7 @@
  * Usage:
  *   npx tsx lib/debate/backfillDebateTested.ts                # dry-run (report only)
  *   npx tsx lib/debate/backfillDebateTested.ts --write --data-root <clean data checkout> --debates-from <saved debates>   # write
- *     (t/3559: a write names both places, and the debates folder may not be inside the data root written)
+ *     (t/3559: a write names both places, and the debates folder may not be inside the data root written; AI topic only, t/3606)
  *   npx tsx lib/debate/backfillDebateTested.ts --figures-only  # t/3551: recompute every idea's testing_figures; adds no debate to any record (--write also needs --data-root)
  *
  * --topic-pack <dir> (else AI_TRIAD_TOPIC_PACK) names the topic; without it the run is the built-in AI topic. Another topic's camp files and
@@ -632,9 +632,14 @@ const isInside = (folder: string, of: string): boolean => !path.relative(of, fol
 
 /**
  * The two places of a run (t/3559#7). A run that writes must name the data root it writes and, when it adds debates, the folder it reads
- * them from, which may not be inside that data root: so no write lands in the folder the debates came from.
+ * them from, which may not be inside that data root: so no write lands in the folder the debates came from. Both are the built-in AI
+ * topic's; another topic is read and written in its own folder, so naming either one there is refused (t/3606).
  */
-export function backfillPlaces(argv: readonly string[]): { dataRoot?: string; debatesFrom?: string } {
+export function backfillPlaces(argv: readonly string[], topicId: string = BUILTIN_AI_CONTEXT.id): { dataRoot?: string; debatesFrom?: string } {
+  if (topicId !== BUILTIN_AI_CONTEXT.id) {
+    if (!argv.includes('--data-root') && !argv.includes('--debates-from')) return {};
+    throw placesError(`topic '${topicId}' is read and written in its own folder, so --data-root and --debates-from do not apply`);
+  }
   const dataRoot = folderAfter(argv, '--data-root');
   const debatesFrom = folderAfter(argv, '--debates-from');
   if (!argv.includes('--write')) return { dataRoot, debatesFrom };
@@ -652,7 +657,7 @@ if (isBatchToolEntry('backfillDebateTested')) {
   const { ctx: topic } = await selectTopic(topicPackOf(process.argv.slice(2), process.env, TOOL), process.cwd());
   const writeMode = process.argv.includes('--write');
   const repoRoot = path.resolve(import.meta.dirname ?? '.', '..', '..');
-  const places = backfillPlaces(process.argv.slice(2));
+  const places = backfillPlaces(process.argv.slice(2), topic.id);
   if (places.dataRoot) process.env.AI_TRIAD_DATA_ROOT = places.dataRoot;
   console.log(`Repo root: ${repoRoot}`);
   if (places.debatesFrom) console.log(`Debates read from: ${places.debatesFrom}`);
