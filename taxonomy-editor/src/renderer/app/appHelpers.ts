@@ -97,7 +97,7 @@ export function pullSucceeded(result: string): boolean {
 export function pullResultTitle(result: string): string {
   if (pullSucceeded(result)) return 'Data updated to the latest version. The taxonomy is being reloaded with the new data.';
   // A refusal is not a network problem: it says what to do itself (t/3595, Design).
-  if (result.includes('Nothing in your data folder was changed')) return result;
+  if (result.includes('Nothing in your data folder was changed') || result.includes('The update was not applied: git ')) return result;
   return `The update failed. A network problem is a common cause. No sign-in is needed: the data repository is public.\n\nFull error: ${result}`;
 }
 
