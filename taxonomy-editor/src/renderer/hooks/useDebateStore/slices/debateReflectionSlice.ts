@@ -15,6 +15,7 @@ import {
   recordProposalSaveFailure, ensureEdgesFileLoaded, liveProposalEdges, buildProposalEdges, stageProposalEdges,
 } from './reflectionApplyRecords';
 import { withReflectionDecision, appliedDecision, dismissedDecision } from './reflectionDecisions';
+import { applyEditAsNewItem, type AsNewItemResult } from './reflectionAsNewItem';
 import { validatePovTags } from '@lib/schema/povTags';
 import { annotateTagChecks, evaluateTagGate, TAG_GATE_ENFORCED, tagsFingerprint, CUSTODIAN_CHECK_BACKEND } from './reflectionTagGate';
 import type {
@@ -129,6 +130,8 @@ export interface DebateReflectionSlice {
    *  off, a flagged edit applies and `note` carries the would-block reason. */
   applyReflectionEdit: (pover: string, editIndex: number, overrides?: { label?: string; description?: string }, options?: { regeneratePhrases?: boolean; allowUnsupportedEvidence?: boolean; allowCrossTag?: boolean; leftOut?: string[] }) => Promise<{ ok: boolean; error?: string; enrichNodeId?: string; note?: string; refusedBy?: ApplyRefusal }>;
   retryReflectionEditAfterFix: (pover: string, editIndex: number) => Promise<{ ok: boolean; error?: string }>;
+  /** Keep the item and save this text as a narrower one under it, instead of rewriting it (t/3622). */
+  applyReflectionEditAsNewItem: (pover: string, editIndex: number, text: { label: string; description: string }, options?: { allowUnsupportedEvidence?: boolean; allowCrossTag?: boolean }) => Promise<AsNewItemResult>;
   dismissReflectionEdit: (pover: string, editIndex: number) => void;
   /** Apply a `propose_new` proposal (t/1773): create the new POV node AND persist its
    *  proposed edges atomically (one save) — no orphaned node. Edge targets are
@@ -1311,6 +1314,25 @@ export const createDebateReflectionSlice: StateCreator<DebateStore, [], [], Deba
     await finishAppliedEdit(pover, editIndex, edit, { enrichNodeId, duration, crossTagOverridden: gates.crossTagOverridden }, set, get);
     return { ok: true, enrichNodeId: enrichNodeId ?? undefined, ...(gates.tagNote ? { note: gates.tagNote } : {}) };
   }),
+
+  applyReflectionEditAsNewItem: applyOnce('edit', (pover, i) => { const e = get().reflections.find(r => r.pover === pover)?.edits[i]; return !!e && e.status !== 'pending'; }, (pover: string, editIndex: number, text: { label: string; description: string }, options?: { allowUnsupportedEvidence?: boolean; allowCrossTag?: boolean }) =>
+    applyEditAsNewItem(pover, editIndex, text, {
+      edit: () => get().reflections.find(r => r.pover === pover)?.edits[editIndex],
+      gates: (edit) => runApplyGates(pover, editIndex, edit, text, options),
+      createNode: (povKey, category) => createPovNodeWithRetry(useTaxonomyStore.getState(), povKey, category),
+      categoryOf: parseProposedCategory,
+      tags: (povKey, nodeId) => proposalNodeTags(povKey, nodeId, pover, get),
+      debateId: () => get().activeDebateId ?? undefined,
+      enrich: (povKey, nodeId, label, description, category) => {
+        assignProvisionalWeight(povKey, nodeId, category);
+        return startReflectionNodeEnrichment({ povKey, nodeId, label, description, category, editType: 'add', regeneratePhrases: true }, set, get);
+      },
+      settle: async (_edit, decision) => {
+        trackDebateExtraction(get().activeDebateId ?? undefined, 'add', decision.newNodeId ?? '');
+        markReflectionEditApproved(pover, editIndex, set, get);
+        await persistReflectionDecision(pover, { kind: 'edit', index: editIndex }, decision, set, get);
+      },
+    })),
 
   // "Fix it" recovery: a prior applyReflectionEdit already mutated the node in memory but
   // its save was rejected by the taxonomy integrity check (e.g. dangling CONVERGES_WITH
