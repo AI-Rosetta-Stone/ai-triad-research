@@ -10,7 +10,7 @@
  *
  *   phase 0 file        W file                  R file
  *   phase 1 seed        W file                  R file                       (an operator copy: `seed`)
- *   phase 2 dual write  W file, then blob       R file, blob read in shadow: a mismatch is COUNTED and the blob repaired from the file
+ *   phase 2 dual write  W file, then blob       R file, blob read in shadow: a mismatch is COUNTED and the blob repaired from the file. The answer waits at most SHADOW_COMPARE_LIMIT_MS
  *   phase 3 blob first  W blob, then file       R blob; the file only as a READ fallback, with a WARN and a count (never for a no-fallback store); a failed blob write FAILS the write
  *   phase 4 authoritative W blob, then file     R blob; a failure is an error, never a fallback
  *   phase 5 file retired  W blob                R blob
@@ -40,6 +40,9 @@ export const STATE_UNREADABLE = 'STATE_UNREADABLE';
 export const STATE_PHASE_INVALID = 'STATE_PHASE_INVALID';
 export const STATE_BLOB_WRITE_FAILED = 'STATE_BLOB_WRITE_FAILED';
 export const STATE_OPERATOR_WRITTEN = 'STATE_OPERATOR_WRITTEN';
+
+/** t/3633: the longest a phase 2 read waits for its shadow compare. The file's answer does not depend on the blob, so slow storage must not hold up a sign-in or a request. */
+export const SHADOW_COMPARE_LIMIT_MS = 1_000;
 
 /**
  * `server`: the running server writes the store (the file is the source through phase 2, so a mismatch is repaired from it). `operator`: an operator's script is the ONLY writer
@@ -149,7 +152,7 @@ export class SiteStateStore {
     if (this.phase <= 1) return { text: await file.read(), source: 'file', tag: undefined };
     if (this.phase === 2) {
       const text = await file.read();
-      await this.shadow(name, text);
+      await this.shadowWithin(name, text);
       return { text, source: 'file', tag: undefined };
     }
     return this.readBlobPhase(name, file);
@@ -165,15 +168,27 @@ export class SiteStateStore {
     return this.read(file, key);
   }
 
-  private async shadow(name: string, fileText: string | null): Promise<void> {
+  /** t/3633: runs the shadow compare, but gives up waiting after the limit (counted as a blob error). What arrives late is dropped: the file may have been written since it
+   *  was read, so a late compare would be wrong and a late repair would put the old text back. A write already sent is conditional, so it is refused if the blob moved. */
+  private async shadowWithin(name: string, fileText: string | null): Promise<void> {
+    let expired = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const limit = new Promise<void>((resolve) => {
+      timer = setTimeout(() => { expired = true; this.event('blobErrors', `the shadow compare took over ${SHADOW_COMPARE_LIMIT_MS} ms; the file was served without it`); resolve(); }, SHADOW_COMPARE_LIMIT_MS);
+    });
+    try { await Promise.race([this.shadow(name, fileText, () => expired), limit]); } finally { clearTimeout(timer); }
+  }
+
+  private async shadow(name: string, fileText: string | null, expired: () => boolean): Promise<void> {
     let blob: { text: string; etag: string } | null;
-    try { blob = await this.port!.read(name); } catch (err) { /* telemetry — silent by design: counted and WARNed by this.event (ADR-003) */ this.event('blobErrors', 'the shadow read of the blob failed', err); return; }
+    try { blob = await this.port!.read(name); } catch (err) { /* telemetry — silent by design: counted and WARNed by this.event (ADR-003); a late failure was already counted by the limit */ if (!expired()) this.event('blobErrors', 'the shadow read of the blob failed', err); return; }
+    if (expired()) return;
     this.tally('compares');
     if ((blob?.text ?? null) === fileText) { this.noteCompareEqual(); return; }
     this.event('mismatches', 'the blob does not equal the file');
     if (this.spec.writer === 'operator') return; // an operator-written store is only reported: the blob may be the stricter copy (revocation order), never overwritten
     if (fileText === null) return; // a file that does not exist is never copied over a blob
-    if (await this.repair(name, fileText, blob?.etag ?? null)) this.event('repairs', 'a read found the blob out of step and rewrote it from the file');
+    if (await this.repair(name, fileText, blob?.etag ?? null, expired)) this.event('repairs', 'a read found the blob out of step and rewrote it from the file');
   }
 
   /** t/2429#50: zero mismatches proves nothing unless something compared. One INFO line naming the store, on the first equal compare of this process and then once per UTC day
@@ -186,8 +201,9 @@ export class SiteStateStore {
   }
 
   /** Makes the blob equal `text` against the version just read; one retry from a fresh read when another writer got there first. True when the blob ends up equal to `text` (written, or already equal), false when it could not be (counted). */
-  private async repair(name: string, text: string, expected: string | null): Promise<boolean> {
+  private async repair(name: string, text: string, expected: string | null, expired: () => boolean = () => false): Promise<boolean> {
     for (let attempt = 0; attempt < 2; attempt++) {
+      if (expired()) return false; // t/3633: nothing new is sent for a read that has already answered
       try { await this.port!.write(name, text, expected); return true; } catch (err) { /* telemetry — silent by design: counted and WARNed by this.event (ADR-003) */
         if (!(err instanceof StateConflictError)) { this.event('blobErrors', 'the blob write of a sync failed', err); return false; }
         this.event('conflicts', 'the sync write was refused (another writer)');
