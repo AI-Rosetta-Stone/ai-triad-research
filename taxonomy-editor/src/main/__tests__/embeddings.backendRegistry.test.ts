@@ -169,6 +169,62 @@ describe('generateTextWithSearch: no search without a key (t/3609)', () => {
   });
 });
 
+describe('generateTextWithSearch: the steps down from Gemini search (t/3614)', () => {
+  const GEMINI_MODEL = 'claude-lookalike-t4141'; // model-lint:allow-nonselect synthetic registry entry, registered as gemini (t/4141)
+  const keys = (stored: Record<string, string>) => mockLoadApiKey.mockImplementation((backend?: string) => stored[backend ?? ''] ?? '');
+  const refused = (status: number) => mockNetFetch.mockResolvedValue({ ok: false, status, text: async () => 'RESOURCE_EXHAUSTED', headers: new Headers() });
+  let warn: ReturnType<typeof vi.spyOn>;
+  const warned = (words: string) => warn.mock.calls.some((c: unknown[]) => String(c[0]).includes(words));
+
+  beforeEach(() => {
+    vi.stubEnv('TAVILY_API_KEY', '');
+    warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    mockNetFetch.mockReset();
+    mockTavilySearch.mockResolvedValue({ results: [] });
+  });
+  afterEach(() => { warn.mockRestore(); vi.unstubAllEnvs(); mockLoadApiKey.mockImplementation(() => 'fake-api-key'); });
+
+  it('searches with Tavily and judges with the same model when the search quota is spent', async () => {
+    keys({ gemini: 'fake-gemini-key', tavily: 'fake-tavily-key' });
+    refused(429);
+    expect(await generateTextWithSearch('prompt', GEMINI_MODEL, 'the claim')).toMatchObject({ text: 'ok' });
+    expect(mockTavilySearch.mock.calls.at(-1)![0]).toBe('the claim');
+    expect(mockCallProvider.mock.calls.at(-1)?.[1]).toBe('gemini');
+    expect(warned('searching with Tavily')).toBe(true);
+  });
+
+  it('fails as before when the quota is spent and there is no Tavily key', async () => {
+    keys({ gemini: 'fake-gemini-key' });
+    refused(429);
+    await expect(generateTextWithSearch('prompt', GEMINI_MODEL)).rejects.toThrow('429');
+    expect(mockTavilySearch).not.toHaveBeenCalled();
+    expect(warned('there is no Tavily key')).toBe(true);
+  });
+
+  it('does not take another error for a spent quota', async () => {
+    keys({ gemini: 'fake-gemini-key', tavily: 'fake-tavily-key' });
+    refused(500);
+    await expect(generateTextWithSearch('prompt', GEMINI_MODEL)).rejects.toThrow('500');
+    expect(mockTavilySearch).not.toHaveBeenCalled();
+  });
+
+  it('refuses a Gemini model with no Gemini key, with the words the caller retries on, and warns', async () => {
+    keys({ tavily: 'fake-tavily-key' });
+    await expect(generateTextWithSearch('prompt', GEMINI_MODEL)).rejects.toThrow(/No Gemini API key configured/);
+    expect(mockTavilySearch).not.toHaveBeenCalled();
+    expect(warned('no Gemini API key')).toBe(true);
+  });
+
+  it('reports a failed Tavily search without the key in it', async () => {
+    keys({ gemini: 'fake-gemini-key', tavily: 'fake-tavily-key' });
+    refused(429);
+    mockTavilySearch.mockRejectedValue(new Error('Tavily API error 401: bad key fake-tavily-key'));
+    const error = await generateTextWithSearch('prompt', GEMINI_MODEL).catch((e: Error) => e);
+    expect((error as Error).message).toContain('Tavily API error 401: bad key ***');
+    expect((error as Error).message).not.toContain('fake-tavily-key');
+  });
+});
+
 describe('generateTextWithSearch: backend is the registry value, not a prefix guess (t/4141)', () => {
   it("an id prefixed 'claude' but registered as 'gemini' takes the Gemini grounded-search branch, never Tavily", async () => {
     mockNetFetch.mockResolvedValue({

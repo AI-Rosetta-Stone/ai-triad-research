@@ -13,7 +13,7 @@ export function useBulkNewItems(
   editAllowed: (edit: ReflectionEdit) => boolean,
   proposalPending: (pover: string, index: number) => boolean,
 ) {
-  const nearCopies = useNearCopies(reflections);
+  const { copies: nearCopies, failed: checkFailed } = useNearCopies(reflections);
   const clear = (key: string): boolean => nearCopies[key]?.near === null;
   const editInBulk = (pover: string, edit: ReflectionEdit, i: number): boolean => editAllowed(edit) && clear(editItemKey(pover, i));
   const proposalInBulk = (pover: string, i: number): boolean => proposalPending(pover, i) && clear(proposalItemKey(pover, i));
@@ -21,5 +21,5 @@ export function useBulkNewItems(
     sum + r.edits.filter((e, i) => editInBulk(r.pover, e, i)).length
         + (r.new_item_proposals ?? []).filter((_, i) => proposalInBulk(r.pover, i)).length, 0);
   const rewritePending = reflections.some(r => r.edits.some(e => e.status === 'pending' && isRewrite(e)));
-  return { nearCopies, editInBulk, proposalInBulk, bulkCount, rewritePending };
+  return { nearCopies, editInBulk, proposalInBulk, bulkCount, rewritePending, checkFailed };
 }

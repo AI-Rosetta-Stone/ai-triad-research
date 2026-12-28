@@ -502,10 +502,12 @@ function applyReflectionEditToExistingNode(
     taxStore.updatePovNode(povKey, edit.node_id, { label, description: deprecatedDescription(edit, finalDescription) }, reflectionSource);
     return null;
   }
+  const node = campFile(useTaxonomyStore.getState(), povKey)?.nodes.find(n => n.id === edit.node_id); // as it was before this write
   taxStore.updatePovNode(povKey, edit.node_id, { label, description: finalDescription }, reflectionSource);
 
+  // t/3620: move only when the opening sentence now names another category. An unticked first sentence keeps the old one.
   const proposedCategory = parseProposedCategory(finalDescription);
-  if (proposedCategory && proposedCategory !== edit.category) {
+  if (proposedCategory && proposedCategory !== (node?.category ?? edit.category) && proposedCategory !== parseProposedCategory(node?.description ?? '')) {
     return taxStore.movePovNodeCategory(povKey, edit.node_id, proposedCategory);
   }
   return null;

@@ -20,10 +20,10 @@ vi.mock('@lib/flight-recorder/index', () => ({
 // t/3600: these tests are about other things; the near-copy check is tested with reflectionReview/.
 vi.mock('./reflectionReview/useNearCopies', async original => ({
   ...(await original<Record<string, unknown>>()),
-  useNearCopies: (reflections: { pover: string; edits: unknown[]; new_item_proposals?: unknown[] }[]) => Object.fromEntries(reflections.flatMap(r => [
+  useNearCopies: (reflections: { pover: string; edits: unknown[]; new_item_proposals?: unknown[] }[]) => ({ failed: false, copies: Object.fromEntries(reflections.flatMap(r => [
     ...r.edits.map((_, i) => [`${r.pover}#edit${i}`, { near: null }]),
     ...(r.new_item_proposals ?? []).map((_, i) => [`${r.pover}#new${i}`, { near: null }]),
-  ])),
+  ])) }),
 }));
 vi.mock('../../hooks/useTierInfo', () => ({ useTierInfo: () => ({ usage: null, tier: 'free' }) }));
 vi.mock('../../hooks/useAuthStatus', () => ({ useAuthStatus: () => ({ user: 'u', anonymous: false, idp: 'github' }) }));
