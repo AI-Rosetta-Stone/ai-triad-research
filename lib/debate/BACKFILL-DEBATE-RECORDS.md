@@ -21,8 +21,14 @@ Titles are for the decision below. They never go into a commit, PR or ticket.
 
 ## 2. Get the PI's yes
 
-Publishing a debate's id and date is the PI's decision, every time. The Tech Lead adds one Decisions item naming the new debates by title
-and date. D-304 and D-309 covered only the first 47.
+Both parts are the PI's decision, every time: the entries go into the ideas' own records. The Tech Lead adds one Decisions item with two
+parts the PI can answer separately (ruling on t/3657#3):
+
+1. **New debates** (`--entries new`, the default), named by title and date.
+2. **Corrections** (`--entries corrections`): entries missing for debates already in a record. Give the number of entries, ideas and
+   debates, how many ideas change standing, and whether any win or loss changes, all from the dry run.
+
+D-304 and D-309 covered only the first 47 debates. A no to one part does not block the other.
 
 ## 3. Choose what goes in
 
@@ -32,11 +38,16 @@ a saved debate at any time; the frozen hash records what was read.
 
 ## 4. Run
 
-Dry run first (leave out `--write`) and post the counts on the ticket. Then:
+Dry run first (leave out `--write`), once per part, and post both sets of counts on the ticket. What a run leaves out is printed as
+`LEFT OUT`, apart from what it adds. Then, for each part the PI agreed to:
 
 ```
-npx tsx lib/debate/backfillDebateTested.ts --write --data-root <clean checkout> --debates-from <chosen folder>
+npx tsx lib/debate/backfillDebateTested.ts --write --data-root <clean checkout> --debates-from <chosen folder> --entries new|corrections
 ```
+
+Without `--entries` only new debates are added. `--entries both` adds both when both were agreed. A second `--write` on the same checkout
+needs the first one committed. Which debates count as "already in a record" is read from the camp files as the run finds them, so run
+`corrections` before `new` when doing both separately; after `new`, the debates just added would count as already listed.
 
 It writes the three camp files and nothing else, never commits, and refuses a camp file with uncommitted edits. It also recalculates every
 idea's tier, last-tested date and testing figures, so some ideas with no new entry can change.

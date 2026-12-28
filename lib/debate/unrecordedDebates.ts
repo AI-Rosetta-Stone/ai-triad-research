@@ -34,8 +34,15 @@ export interface UnrecordedDebate {
   listed: boolean;
 }
 
+/**
+ * The two things a backfill can add, which the PI answers separately (t/3657): `new`, debates no record names yet; `corrections`,
+ * entries missing for debates already named.
+ */
+export const BACKFILL_PARTS = ['new', 'corrections', 'both'] as const;
+export type BackfillPart = typeof BACKFILL_PARTS[number];
+
 /** Every debate id that some idea's record already names. */
-function listedDebateIds(nodes: ReadonlyMap<string, PovNode>): Set<string> {
+export function listedDebateIds(nodes: ReadonlyMap<string, PovNode>): Set<string> {
   const ids = new Set<string>();
   for (const node of nodes.values()) {
     for (const entry of node.graph_attributes?.debate_tested?.record ?? []) ids.add(entry.debate_id);
@@ -47,6 +54,14 @@ function hasEntry(node: PovNode, debateId: string): boolean {
   return (node.graph_attributes?.debate_tested?.record ?? []).some(e => e.debate_id === debateId);
 }
 
+/** How many of the ideas a debate cites, that can hold a record, have no entry for it. */
+export function missingEntries(nodes: ReadonlyMap<string, PovNode>, debateId: string, citedIds: readonly string[]): number {
+  return citedIds.filter(id => {
+    const node = nodes.get(id);
+    return !!node && !!categoryToBdiImpact(node.category) && !hasEntry(node, debateId);
+  }).length;
+}
+
 /** The debates that cite an idea holding no entry for them, oldest first. */
 export function findUnrecordedDebates(
   nodes: ReadonlyMap<string, PovNode>,
@@ -56,10 +71,8 @@ export function findUnrecordedDebates(
   const listed = listedDebateIds(nodes);
   const found: UnrecordedDebate[] = [];
   for (const { file, session } of sessions) {
-    const cited = collectSessionTaxonomyRefs(session, camps)
-      .map(id => nodes.get(id))
-      .filter((node): node is PovNode => !!node && !!categoryToBdiImpact(node.category));
-    const missing = cited.filter(node => !hasEntry(node, session.id)).length;
+    const refs = collectSessionTaxonomyRefs(session, camps);
+    const missing = missingEntries(nodes, session.id, refs);
     if (missing === 0) continue;
     found.push({
       file,
@@ -68,7 +81,7 @@ export function findUnrecordedDebates(
       date: session.created_at?.slice(0, 10) ?? 'unknown',
       finished: (session.transcript ?? []).some(turn => turn.type === 'concluding'),
       phase: session.phase ?? 'unknown',
-      ideas: cited.length,
+      ideas: refs.filter(id => !!categoryToBdiImpact(nodes.get(id)?.category ?? '')).length,
       missing,
       listed: listed.has(session.id),
     });
