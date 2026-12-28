@@ -1,0 +1,902 @@
+### default
+VERBOSE|Pillar-node exclusion set: 1 nodes excluded from candidate scoring
+VERBOSE|Selected 14 / 16 nodes (floor=0.2, effective=0.2, topK=40, max=50)
+NODE|acc-beliefs-001|accelerationist|Beliefs|Acc B1|0.95
+NODE|sit-001|situations||Sit 1|0.85
+NODE|acc-intentions-001|accelerationist|Intentions|Acc I1|0.8
+NODE|saf-desires-001|safetyist|Desires|Saf D1|0.7
+NODE|zzz-001|unknown||Zzz 1|0.65
+NODE|skp-beliefs-002|skeptic|Beliefs|Skp B2|0.6333
+NODE|acc-beliefs-002|accelerationist|Beliefs|Acc B2|0.6
+NODE|saf-beliefs-001|safetyist|Beliefs|Saf B1|0.55
+NODE|skp-beliefs-001|skeptic|Beliefs|Skp B1|0.5
+NODE|skp-intentions-001|skeptic|Intentions|Skp I1|0.4
+NODE|skp-desires-001|skeptic|Desires|Skp D1|0.18
+NODE|acc-desires-001|accelerationist|Desires|Acc D1|0.15
+NODE|saf-intentions-001|safetyist|Intentions|Saf I1|0.05
+CALL|FRESH
+METRICS|{"stage":"rag_filtering","in_units":"nodes","in_count":16.0,"out_units":"nodes","out_count":14.0,"ratio":0.875,"flags":{"above_threshold":11,"beliefs_selected":6,"below_threshold_forced":3,"desires_selected":3,"effective_threshold":0.2,"intentions_selected":3,"query_windows":1,"rerank_applied":false,"rerank_top1_delta":0,"scoring_kernel":true,"synthetic_nodes_scored":1,"threshold_floor":0.2,"top_k":40,"window_scoring":"MaxSim","windows_skipped_backmatter":0}}
+### json
+VERBOSE|Pillar-node exclusion set: 1 nodes excluded from candidate scoring
+VERBOSE|Selected 9 / 16 nodes (floor=0.2, effective=0.2, topK=40, max=9)
+TEXT|[\n  {\n    "id": "acc-beliefs-001",\n    "pov": "accelerationist",\n    "category": "Beliefs",\n    "label": "Acc B1",\n    "description": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",\n    "score": 0.95\n  },\n  {\n    "id": "acc-intentions-001",\n    "pov": "accelerationist",\n    "category": "Intentions",\n    "label": "Acc I1",\n    "description": "",\n    "score": 0.8\n  },\n  {\n    "id": "saf-desires-001",\n    "pov": "safetyist",\n    "category": "Desires",\n    "label": "Saf D1",\n    "description": "Safety desire.",\n    "score": 0.7\n  },\n  {\n    "id": "skp-beliefs-002",\n    "pov": "skeptic",\n    "category": "Beliefs",\n    "label": "Skp B2",\n    "description": "Skeptic belief two.",\n    "score": 0.6333\n  },\n  {\n    "id": "skp-intentions-001",\n    "pov": "skeptic",\n    "category": "Intentions",\n    "label": "Skp I1",\n    "description": "Skeptic intention.",\n    "score": 0.4\n  },\n  {\n    "id": "skp-desires-001",\n    "pov": "skeptic",\n    "category": "Desires",\n    "label": "Skp D1",\n    "description": "Skeptic desire.",\n    "score": 0.18\n  },\n  {\n    "id": "acc-desires-001",\n    "pov": "accelerationist",\n    "category": "Desires",\n    "label": "Acc D1",\n    "description": "Not a thematic pillar at the start.",\n    "score": 0.15\n  },\n  {\n    "id": "saf-intentions-001",\n    "pov": "safetyist",\n    "category": "Intentions",\n    "label": "Saf I1",\n    "description": "Safety intention.",\n    "score": 0.05\n  }\n]
+CALL|FRESH
+METRICS|{"stage":"rag_filtering","in_units":"nodes","in_count":16.0,"out_units":"nodes","out_count":9.0,"ratio":0.5625,"flags":{"above_threshold":11,"beliefs_selected":3,"below_threshold_forced":3,"desires_selected":3,"effective_threshold":0.2,"intentions_selected":3,"query_windows":1,"rerank_applied":false,"rerank_top1_delta":0,"scoring_kernel":true,"synthetic_nodes_scored":1,"threshold_floor":0.2,"top_k":40,"window_scoring":"MaxSim","windows_skipped_backmatter":0}}
+### context
+VERBOSE|Pillar-node exclusion set: 1 nodes excluded from candidate scoring
+VERBOSE|Selected 14 / 16 nodes (floor=0.2, effective=0.2, topK=40, max=50)
+TEXT|=== RELEVANT TAXONOMY NODES (13 of 19 total, filtered by relevance) ===\n\n--- accelerationist ---\n  acc-beliefs-001 [Beliefs] Acc B1\n    xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx...\n  acc-intentions-001 [Intentions] Acc I1\n  acc-beliefs-002 [Beliefs] Acc B2\n    yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\n  acc-desires-001 [Desires] Acc D1\n    Not a thematic pillar at the start.\n\n--- safetyist ---\n  saf-desires-001 [Desires] Saf D1\n    Safety desire.\n  saf-beliefs-001 [Beliefs] Saf B1\n    Safety belief.\n  saf-intentions-001 [Intentions] Saf I1\n    Safety intention.\n\n--- situations ---\n  sit-001  Sit 1\n    A situation.\n\n--- skeptic ---\n  skp-beliefs-002 [Beliefs] Skp B2\n    Skeptic belief two.\n  skp-beliefs-001 [Beliefs] Skp B1\n    Skeptic belief.\n  skp-intentions-001 [Intentions] Skp I1\n    Skeptic intention.\n  skp-desires-001 [Desires] Skp D1\n    Skeptic desire.\n\n--- unknown ---\n  zzz-001  Zzz 1\n    No camp.\n\n
+CALL|FRESH
+METRICS|{"stage":"rag_filtering","in_units":"nodes","in_count":16.0,"out_units":"nodes","out_count":14.0,"ratio":0.875,"flags":{"above_threshold":11,"beliefs_selected":6,"below_threshold_forced":3,"desires_selected":3,"effective_threshold":0.2,"intentions_selected":3,"query_windows":1,"rerank_applied":false,"rerank_top1_delta":0,"scoring_kernel":true,"synthetic_nodes_scored":1,"threshold_floor":0.2,"top_k":40,"window_scoring":"MaxSim","windows_skipped_backmatter":0}}
+### context-one-pov
+VERBOSE|Pillar-node exclusion set: 1 nodes excluded from candidate scoring
+VERBOSE|Selected 4 / 4 nodes (floor=0.2, effective=0.2, topK=40, max=50)
+TEXT|=== RELEVANT TAXONOMY NODES (4 of 19 total, filtered by relevance) ===\n\n--- skeptic ---\n  skp-beliefs-002 [Beliefs] Skp B2\n    Skeptic belief two.\n  skp-beliefs-001 [Beliefs] Skp B1\n    Skeptic belief.\n  skp-intentions-001 [Intentions] Skp I1\n    Skeptic intention.\n  skp-desires-001 [Desires] Skp D1\n    Skeptic desire.\n\n
+CALL|FRESH
+METRICS|{"stage":"rag_filtering","in_units":"nodes","in_count":4.0,"out_units":"nodes","out_count":4.0,"ratio":1.0,"flags":{"above_threshold":3,"beliefs_selected":2,"below_threshold_forced":1,"desires_selected":1,"effective_threshold":0.2,"intentions_selected":1,"query_windows":1,"rerank_applied":false,"rerank_top1_delta":0,"scoring_kernel":true,"synthetic_nodes_scored":1,"threshold_floor":0.2,"top_k":40,"window_scoring":"MaxSim","windows_skipped_backmatter":0}}
+### pov-filter
+VERBOSE|Pillar-node exclusion set: 1 nodes excluded from candidate scoring
+VERBOSE|Selected 5 / 6 nodes (floor=0.2, effective=0.2, topK=40, max=50)
+NODE|acc-beliefs-001|accelerationist|Beliefs|Acc B1|0.95
+NODE|sit-001|situations||Sit 1|0.85
+NODE|acc-intentions-001|accelerationist|Intentions|Acc I1|0.8
+NODE|acc-beliefs-002|accelerationist|Beliefs|Acc B2|0.6
+NODE|acc-desires-001|accelerationist|Desires|Acc D1|0.15
+CALL|FRESH
+METRICS|{"stage":"rag_filtering","in_units":"nodes","in_count":6.0,"out_units":"nodes","out_count":5.0,"ratio":0.8333,"flags":{"above_threshold":4,"beliefs_selected":2,"below_threshold_forced":1,"desires_selected":1,"effective_threshold":0.2,"intentions_selected":1,"query_windows":1,"rerank_applied":false,"rerank_top1_delta":0,"scoring_kernel":true,"synthetic_nodes_scored":0,"threshold_floor":0.2,"top_k":40,"window_scoring":"MaxSim","windows_skipped_backmatter":0}}
+### no-situations
+VERBOSE|Pillar-node exclusion set: 1 nodes excluded from candidate scoring
+VERBOSE|Selected 13 / 14 nodes (floor=0.2, effective=0.2, topK=40, max=50)
+NODE|acc-beliefs-001|accelerationist|Beliefs|Acc B1|0.95
+NODE|acc-intentions-001|accelerationist|Intentions|Acc I1|0.8
+NODE|saf-desires-001|safetyist|Desires|Saf D1|0.7
+NODE|zzz-001|unknown||Zzz 1|0.65
+NODE|skp-beliefs-002|skeptic|Beliefs|Skp B2|0.6333
+NODE|acc-beliefs-002|accelerationist|Beliefs|Acc B2|0.6
+NODE|saf-beliefs-001|safetyist|Beliefs|Saf B1|0.55
+NODE|skp-beliefs-001|skeptic|Beliefs|Skp B1|0.5
+NODE|skp-intentions-001|skeptic|Intentions|Skp I1|0.4
+NODE|skp-desires-001|skeptic|Desires|Skp D1|0.18
+NODE|acc-desires-001|accelerationist|Desires|Acc D1|0.15
+NODE|saf-intentions-001|safetyist|Intentions|Saf I1|0.05
+CALL|FRESH
+METRICS|{"stage":"rag_filtering","in_units":"nodes","in_count":14.0,"out_units":"nodes","out_count":13.0,"ratio":0.9286,"flags":{"above_threshold":10,"beliefs_selected":6,"below_threshold_forced":3,"desires_selected":3,"effective_threshold":0.2,"intentions_selected":3,"query_windows":1,"rerank_applied":false,"rerank_top1_delta":0,"scoring_kernel":true,"synthetic_nodes_scored":1,"threshold_floor":0.2,"top_k":40,"window_scoring":"MaxSim","windows_skipped_backmatter":0}}
+### pov-empty-result
+VERBOSE|Pillar-node exclusion set: 1 nodes excluded from candidate scoring
+VERBOSE|Selected 0 / 0 nodes (floor=0.2, effective=0.2, topK=40, max=50)
+CALL|FRESH
+METRICS|{"stage":"rag_filtering","in_units":"nodes","in_count":0.0,"out_units":"nodes","out_count":0.0,"ratio":0,"flags":{"above_threshold":0,"beliefs_selected":0,"below_threshold_forced":0,"desires_selected":0,"effective_threshold":0.2,"intentions_selected":0,"query_windows":1,"rerank_applied":false,"rerank_top1_delta":0,"scoring_kernel":true,"synthetic_nodes_scored":0,"threshold_floor":0.2,"top_k":40,"window_scoring":"MaxSim","windows_skipped_backmatter":0}}
+### json-empty
+VERBOSE|Pillar-node exclusion set: 1 nodes excluded from candidate scoring
+VERBOSE|Selected 0 / 0 nodes (floor=0.2, effective=0.2, topK=40, max=50)
+CALL|FRESH
+METRICS|{"stage":"rag_filtering","in_units":"nodes","in_count":0.0,"out_units":"nodes","out_count":0.0,"ratio":0,"flags":{"above_threshold":0,"beliefs_selected":0,"below_threshold_forced":0,"desires_selected":0,"effective_threshold":0.2,"intentions_selected":0,"query_windows":1,"rerank_applied":false,"rerank_top1_delta":0,"scoring_kernel":true,"synthetic_nodes_scored":0,"threshold_floor":0.2,"top_k":40,"window_scoring":"MaxSim","windows_skipped_backmatter":0}}
+### context-empty
+VERBOSE|Pillar-node exclusion set: 1 nodes excluded from candidate scoring
+VERBOSE|Selected 0 / 0 nodes (floor=0.2, effective=0.2, topK=40, max=50)
+TEXT|=== RELEVANT TAXONOMY NODES (0 of 19 total, filtered by relevance) ===\n\n
+CALL|FRESH
+METRICS|{"stage":"rag_filtering","in_units":"nodes","in_count":0.0,"out_units":"nodes","out_count":0.0,"ratio":0,"flags":{"above_threshold":0,"beliefs_selected":0,"below_threshold_forced":0,"desires_selected":0,"effective_threshold":0.2,"intentions_selected":0,"query_windows":1,"rerank_applied":false,"rerank_top1_delta":0,"scoring_kernel":true,"synthetic_nodes_scored":0,"threshold_floor":0.2,"top_k":40,"window_scoring":"MaxSim","windows_skipped_backmatter":0}}
+### max-total
+VERBOSE|Pillar-node exclusion set: 1 nodes excluded from candidate scoring
+VERBOSE|Selected 11 / 16 nodes (floor=0.2, effective=0.2, topK=40, max=11)
+NODE|acc-beliefs-001|accelerationist|Beliefs|Acc B1|0.95
+NODE|sit-001|situations||Sit 1|0.85
+NODE|acc-intentions-001|accelerationist|Intentions|Acc I1|0.8
+NODE|saf-desires-001|safetyist|Desires|Saf D1|0.7
+NODE|zzz-001|unknown||Zzz 1|0.65
+NODE|skp-beliefs-002|skeptic|Beliefs|Skp B2|0.6333
+NODE|skp-intentions-001|skeptic|Intentions|Skp I1|0.4
+NODE|skp-desires-001|skeptic|Desires|Skp D1|0.18
+NODE|acc-desires-001|accelerationist|Desires|Acc D1|0.15
+NODE|saf-intentions-001|safetyist|Intentions|Saf I1|0.05
+CALL|FRESH
+METRICS|{"stage":"rag_filtering","in_units":"nodes","in_count":16.0,"out_units":"nodes","out_count":11.0,"ratio":0.6875,"flags":{"above_threshold":11,"beliefs_selected":3,"below_threshold_forced":3,"desires_selected":3,"effective_threshold":0.2,"intentions_selected":3,"query_windows":1,"rerank_applied":false,"rerank_top1_delta":0,"scoring_kernel":true,"synthetic_nodes_scored":1,"threshold_floor":0.2,"top_k":40,"window_scoring":"MaxSim","windows_skipped_backmatter":0}}
+### max-total-below-minimum
+VERBOSE|Pillar-node exclusion set: 1 nodes excluded from candidate scoring
+VERBOSE|Selected 9 / 16 nodes (floor=0.2, effective=0.2, topK=40, max=2)
+NODE|acc-beliefs-001|accelerationist|Beliefs|Acc B1|0.95
+NODE|acc-intentions-001|accelerationist|Intentions|Acc I1|0.8
+NODE|saf-desires-001|safetyist|Desires|Saf D1|0.7
+NODE|skp-beliefs-002|skeptic|Beliefs|Skp B2|0.6333
+NODE|skp-intentions-001|skeptic|Intentions|Skp I1|0.4
+NODE|skp-desires-001|skeptic|Desires|Skp D1|0.18
+NODE|acc-desires-001|accelerationist|Desires|Acc D1|0.15
+NODE|saf-intentions-001|safetyist|Intentions|Saf I1|0.05
+CALL|FRESH
+METRICS|{"stage":"rag_filtering","in_units":"nodes","in_count":16.0,"out_units":"nodes","out_count":9.0,"ratio":0.5625,"flags":{"above_threshold":11,"beliefs_selected":3,"below_threshold_forced":3,"desires_selected":3,"effective_threshold":0.2,"intentions_selected":3,"query_windows":1,"rerank_applied":false,"rerank_top1_delta":0,"scoring_kernel":true,"synthetic_nodes_scored":1,"threshold_floor":0.2,"top_k":40,"window_scoring":"MaxSim","windows_skipped_backmatter":0}}
+### top-k
+VERBOSE|Pillar-node exclusion set: 1 nodes excluded from candidate scoring
+VERBOSE|Selected 5 / 16 nodes (floor=0.2, effective=0.7, topK=5, max=50)
+NODE|acc-beliefs-001|accelerationist|Beliefs|Acc B1|0.95
+NODE|sit-001|situations||Sit 1|0.85
+NODE|acc-intentions-001|accelerationist|Intentions|Acc I1|0.8
+NODE|saf-desires-001|safetyist|Desires|Saf D1|0.7
+CALL|FRESH
+METRICS|{"stage":"rag_filtering","in_units":"nodes","in_count":16.0,"out_units":"nodes","out_count":5.0,"ratio":0.3125,"flags":{"above_threshold":5,"beliefs_selected":2,"below_threshold_forced":0,"desires_selected":1,"effective_threshold":0.7,"intentions_selected":1,"query_windows":1,"rerank_applied":false,"rerank_top1_delta":0,"scoring_kernel":true,"synthetic_nodes_scored":1,"threshold_floor":0.2,"top_k":5,"window_scoring":"MaxSim","windows_skipped_backmatter":0}}
+### top-k-equals-count
+VERBOSE|Pillar-node exclusion set: 1 nodes excluded from candidate scoring
+VERBOSE|Selected 16 / 16 nodes (floor=0, effective=0, topK=16, max=50)
+NODE|acc-beliefs-001|accelerationist|Beliefs|Acc B1|0.95
+NODE|sit-001|situations||Sit 1|0.85
+NODE|acc-intentions-001|accelerationist|Intentions|Acc I1|0.8
+NODE|saf-desires-001|safetyist|Desires|Saf D1|0.7
+NODE|zzz-001|unknown||Zzz 1|0.65
+NODE|skp-beliefs-002|skeptic|Beliefs|Skp B2|0.6333
+NODE|acc-beliefs-002|accelerationist|Beliefs|Acc B2|0.6
+NODE|saf-beliefs-001|safetyist|Beliefs|Saf B1|0.55
+NODE|skp-beliefs-001|skeptic|Beliefs|Skp B1|0.5
+NODE|skp-intentions-001|skeptic|Intentions|Skp I1|0.4
+NODE|skp-desires-001|skeptic|Desires|Skp D1|0.18
+NODE|acc-desires-001|accelerationist|Desires|Acc D1|0.15
+NODE|sit-002|situations||Sit 2|0.12
+NODE|saf-desires-002|safetyist|Desires|Saf D2|0.1
+NODE|saf-intentions-001|safetyist|Intentions|Saf I1|0.05
+CALL|FRESH
+METRICS|{"stage":"rag_filtering","in_units":"nodes","in_count":16.0,"out_units":"nodes","out_count":16.0,"ratio":1.0,"flags":{"above_threshold":16,"beliefs_selected":6,"below_threshold_forced":0,"desires_selected":4,"effective_threshold":0.0,"intentions_selected":3,"query_windows":1,"rerank_applied":false,"rerank_top1_delta":0,"scoring_kernel":true,"synthetic_nodes_scored":1,"threshold_floor":0.0,"top_k":16,"window_scoring":"MaxSim","windows_skipped_backmatter":0}}
+### top-k-zero
+VERBOSE|Pillar-node exclusion set: 1 nodes excluded from candidate scoring
+VERBOSE|Selected 11 / 16 nodes (floor=0.2, effective=0.2, topK=0, max=50)
+NODE|acc-beliefs-001|accelerationist|Beliefs|Acc B1|0.95
+NODE|sit-001|situations||Sit 1|0.85
+NODE|acc-intentions-001|accelerationist|Intentions|Acc I1|0.8
+NODE|saf-desires-001|safetyist|Desires|Saf D1|0.7
+NODE|zzz-001|unknown||Zzz 1|0.65
+NODE|skp-beliefs-002|skeptic|Beliefs|Skp B2|0.6333
+NODE|acc-beliefs-002|accelerationist|Beliefs|Acc B2|0.6
+NODE|saf-beliefs-001|safetyist|Beliefs|Saf B1|0.55
+NODE|skp-beliefs-001|skeptic|Beliefs|Skp B1|0.5
+NODE|skp-intentions-001|skeptic|Intentions|Skp I1|0.4
+CALL|FRESH
+METRICS|{"stage":"rag_filtering","in_units":"nodes","in_count":16.0,"out_units":"nodes","out_count":11.0,"ratio":0.6875,"flags":{"above_threshold":11,"beliefs_selected":6,"below_threshold_forced":0,"desires_selected":1,"effective_threshold":0.2,"intentions_selected":2,"query_windows":1,"rerank_applied":false,"rerank_top1_delta":0,"scoring_kernel":true,"synthetic_nodes_scored":1,"threshold_floor":0.2,"top_k":0,"window_scoring":"MaxSim","windows_skipped_backmatter":0}}
+### top-k-below-floor
+VERBOSE|Pillar-node exclusion set: 1 nodes excluded from candidate scoring
+VERBOSE|Selected 10 / 16 nodes (floor=0.5, effective=0.5, topK=14, max=50)
+NODE|acc-beliefs-001|accelerationist|Beliefs|Acc B1|0.95
+NODE|sit-001|situations||Sit 1|0.85
+NODE|acc-intentions-001|accelerationist|Intentions|Acc I1|0.8
+NODE|saf-desires-001|safetyist|Desires|Saf D1|0.7
+NODE|zzz-001|unknown||Zzz 1|0.65
+NODE|skp-beliefs-002|skeptic|Beliefs|Skp B2|0.6333
+NODE|acc-beliefs-002|accelerationist|Beliefs|Acc B2|0.6
+NODE|saf-beliefs-001|safetyist|Beliefs|Saf B1|0.55
+NODE|skp-beliefs-001|skeptic|Beliefs|Skp B1|0.5
+CALL|FRESH
+METRICS|{"stage":"rag_filtering","in_units":"nodes","in_count":16.0,"out_units":"nodes","out_count":10.0,"ratio":0.625,"flags":{"above_threshold":10,"beliefs_selected":6,"below_threshold_forced":0,"desires_selected":1,"effective_threshold":0.5,"intentions_selected":1,"query_windows":1,"rerank_applied":false,"rerank_top1_delta":0,"scoring_kernel":true,"synthetic_nodes_scored":1,"threshold_floor":0.5,"top_k":14,"window_scoring":"MaxSim","windows_skipped_backmatter":0}}
+### min-zero
+VERBOSE|Pillar-node exclusion set: 1 nodes excluded from candidate scoring
+VERBOSE|Selected 11 / 16 nodes (floor=0.2, effective=0.2, topK=40, max=50)
+NODE|acc-beliefs-001|accelerationist|Beliefs|Acc B1|0.95
+NODE|sit-001|situations||Sit 1|0.85
+NODE|acc-intentions-001|accelerationist|Intentions|Acc I1|0.8
+NODE|saf-desires-001|safetyist|Desires|Saf D1|0.7
+NODE|zzz-001|unknown||Zzz 1|0.65
+NODE|skp-beliefs-002|skeptic|Beliefs|Skp B2|0.6333
+NODE|acc-beliefs-002|accelerationist|Beliefs|Acc B2|0.6
+NODE|saf-beliefs-001|safetyist|Beliefs|Saf B1|0.55
+NODE|skp-beliefs-001|skeptic|Beliefs|Skp B1|0.5
+NODE|skp-intentions-001|skeptic|Intentions|Skp I1|0.4
+CALL|FRESH
+METRICS|{"stage":"rag_filtering","in_units":"nodes","in_count":16.0,"out_units":"nodes","out_count":11.0,"ratio":0.6875,"flags":{"above_threshold":11,"beliefs_selected":6,"below_threshold_forced":0,"desires_selected":1,"effective_threshold":0.2,"intentions_selected":2,"query_windows":1,"rerank_applied":false,"rerank_top1_delta":0,"scoring_kernel":true,"synthetic_nodes_scored":1,"threshold_floor":0.2,"top_k":40,"window_scoring":"MaxSim","windows_skipped_backmatter":0}}
+### min-one
+VERBOSE|Pillar-node exclusion set: 1 nodes excluded from candidate scoring
+VERBOSE|Selected 3 / 16 nodes (floor=0.9, effective=0.9, topK=40, max=50)
+NODE|acc-beliefs-001|accelerationist|Beliefs|Acc B1|0.95
+NODE|acc-intentions-001|accelerationist|Intentions|Acc I1|0.8
+NODE|saf-desires-001|safetyist|Desires|Saf D1|0.7
+CALL|FRESH
+METRICS|{"stage":"rag_filtering","in_units":"nodes","in_count":16.0,"out_units":"nodes","out_count":3.0,"ratio":0.1875,"flags":{"above_threshold":1,"beliefs_selected":1,"below_threshold_forced":2,"desires_selected":1,"effective_threshold":0.9,"intentions_selected":1,"query_windows":1,"rerank_applied":false,"rerank_top1_delta":0,"scoring_kernel":true,"synthetic_nodes_scored":1,"threshold_floor":0.9,"top_k":40,"window_scoring":"MaxSim","windows_skipped_backmatter":0}}
+### threshold-edge
+VERBOSE|Pillar-node exclusion set: 1 nodes excluded from candidate scoring
+VERBOSE|Selected 9 / 16 nodes (floor=0.55, effective=0.55, topK=40, max=50)
+NODE|acc-beliefs-001|accelerationist|Beliefs|Acc B1|0.95
+NODE|sit-001|situations||Sit 1|0.85
+NODE|acc-intentions-001|accelerationist|Intentions|Acc I1|0.8
+NODE|saf-desires-001|safetyist|Desires|Saf D1|0.7
+NODE|zzz-001|unknown||Zzz 1|0.65
+NODE|skp-beliefs-002|skeptic|Beliefs|Skp B2|0.6333
+NODE|acc-beliefs-002|accelerationist|Beliefs|Acc B2|0.6
+NODE|saf-beliefs-001|safetyist|Beliefs|Saf B1|0.55
+CALL|FRESH
+METRICS|{"stage":"rag_filtering","in_units":"nodes","in_count":16.0,"out_units":"nodes","out_count":9.0,"ratio":0.5625,"flags":{"above_threshold":9,"beliefs_selected":5,"below_threshold_forced":0,"desires_selected":1,"effective_threshold":0.55,"intentions_selected":1,"query_windows":1,"rerank_applied":false,"rerank_top1_delta":0,"scoring_kernel":true,"synthetic_nodes_scored":1,"threshold_floor":0.55,"top_k":40,"window_scoring":"MaxSim","windows_skipped_backmatter":0}}
+### synthetic-top-1
+VERBOSE|Pillar-node exclusion set: 1 nodes excluded from candidate scoring
+VERBOSE|Selected 4 / 4 nodes (floor=0.2, effective=0.2, topK=40, max=50)
+NODE|skp-beliefs-002|skeptic|Beliefs|Skp B2|0.9
+NODE|skp-beliefs-001|skeptic|Beliefs|Skp B1|0.5
+NODE|skp-intentions-001|skeptic|Intentions|Skp I1|0.4
+NODE|skp-desires-001|skeptic|Desires|Skp D1|0.18
+CALL|FRESH
+METRICS|{"stage":"rag_filtering","in_units":"nodes","in_count":4.0,"out_units":"nodes","out_count":4.0,"ratio":1.0,"flags":{"above_threshold":3,"beliefs_selected":2,"below_threshold_forced":1,"desires_selected":1,"effective_threshold":0.2,"intentions_selected":1,"query_windows":1,"rerank_applied":false,"rerank_top1_delta":0,"scoring_kernel":true,"synthetic_nodes_scored":1,"threshold_floor":0.2,"top_k":40,"window_scoring":"MaxSim","windows_skipped_backmatter":0}}
+### windows-maxsim
+VERBOSE|Pillar-node exclusion set: 1 nodes excluded from candidate scoring
+VERBOSE|Selected 7 / 16 nodes (floor=0.2, effective=0.993, topK=6, max=50)
+NODE|acc-beliefs-002|accelerationist|Beliefs|Acc B2|1
+NODE|saf-intentions-001|safetyist|Intentions|Saf I1|0.9987
+NODE|saf-beliefs-001|safetyist|Beliefs|Saf B1|0.9981
+NODE|zzz-001|unknown||Zzz 1|0.9979
+NODE|saf-desires-002|safetyist|Desires|Saf D2|0.995
+NODE|sit-002|situations||Sit 2|0.9928
+NODE|skp-beliefs-001|skeptic|Beliefs|Skp B1|0.9928
+CALL|FRESH
+METRICS|{"stage":"rag_filtering","in_units":"nodes","in_count":16.0,"out_units":"nodes","out_count":7.0,"ratio":0.4375,"flags":{"above_threshold":7,"beliefs_selected":3,"below_threshold_forced":0,"desires_selected":1,"effective_threshold":0.9928,"intentions_selected":1,"query_windows":3,"rerank_applied":false,"rerank_top1_delta":0,"scoring_kernel":true,"synthetic_nodes_scored":1,"threshold_floor":0.2,"top_k":6,"window_scoring":"MaxSim","windows_skipped_backmatter":0}}
+### windows-fusion
+VERBOSE|Pillar-node exclusion set: 1 nodes excluded from candidate scoring
+VERBOSE|Selected 16 / 16 nodes (floor=0.2, effective=0.2, topK=40, max=50)
+NODE|acc-beliefs-002|accelerationist|Beliefs|Acc B2|1
+NODE|saf-beliefs-001|safetyist|Beliefs|Saf B1|0.9981
+NODE|zzz-001|unknown||Zzz 1|0.9979
+NODE|skp-beliefs-002|skeptic|Beliefs|Skp B2|0.9721
+NODE|saf-desires-001|safetyist|Desires|Saf D1|0.9913
+NODE|skp-beliefs-001|skeptic|Beliefs|Skp B1|0.9928
+NODE|skp-intentions-001|skeptic|Intentions|Skp I1|0.9732
+NODE|acc-intentions-001|accelerationist|Intentions|Acc I1|0.96
+NODE|sit-001|situations||Sit 1|0.9314
+NODE|skp-desires-001|skeptic|Desires|Skp D1|0.9837
+NODE|acc-desires-001|accelerationist|Desires|Acc D1|0.9887
+NODE|sit-002|situations||Sit 2|0.9928
+NODE|saf-desires-002|safetyist|Desires|Saf D2|0.995
+NODE|saf-intentions-001|safetyist|Intentions|Saf I1|0.9987
+NODE|acc-beliefs-001|accelerationist|Beliefs|Acc B1|0.95
+CALL|FRESH
+METRICS|{"stage":"rag_filtering","in_units":"nodes","in_count":16.0,"out_units":"nodes","out_count":16.0,"ratio":1.0,"flags":{"above_threshold":16,"beliefs_selected":6,"below_threshold_forced":0,"desires_selected":4,"effective_threshold":0.2,"intentions_selected":3,"query_windows":3,"rerank_applied":false,"rerank_top1_delta":0,"scoring_kernel":true,"synthetic_nodes_scored":1,"threshold_floor":0.2,"top_k":40,"window_scoring":"RankFusion","windows_skipped_backmatter":0}}
+### windows-fusion-top-k
+VERBOSE|Pillar-node exclusion set: 1 nodes excluded from candidate scoring
+VERBOSE|Selected 6 / 16 nodes (floor=0.2, effective=0.2, topK=4, max=50)
+NODE|acc-beliefs-002|accelerationist|Beliefs|Acc B2|1
+NODE|saf-beliefs-001|safetyist|Beliefs|Saf B1|0.9981
+NODE|zzz-001|unknown||Zzz 1|0.9979
+NODE|skp-beliefs-002|skeptic|Beliefs|Skp B2|0.9721
+NODE|saf-desires-001|safetyist|Desires|Saf D1|0.9913
+NODE|skp-intentions-001|skeptic|Intentions|Skp I1|0.9732
+CALL|FRESH
+METRICS|{"stage":"rag_filtering","in_units":"nodes","in_count":16.0,"out_units":"nodes","out_count":6.0,"ratio":0.375,"flags":{"above_threshold":4,"beliefs_selected":3,"below_threshold_forced":0,"desires_selected":1,"effective_threshold":0.2,"intentions_selected":1,"query_windows":3,"rerank_applied":false,"rerank_top1_delta":0,"scoring_kernel":true,"synthetic_nodes_scored":1,"threshold_floor":0.2,"top_k":4,"window_scoring":"RankFusion","windows_skipped_backmatter":0}}
+### windows-fusion-top-k-zero
+VERBOSE|Pillar-node exclusion set: 1 nodes excluded from candidate scoring
+VERBOSE|Selected 16 / 16 nodes (floor=0.2, effective=0.2, topK=0, max=50)
+NODE|acc-beliefs-002|accelerationist|Beliefs|Acc B2|1
+NODE|saf-beliefs-001|safetyist|Beliefs|Saf B1|0.9981
+NODE|zzz-001|unknown||Zzz 1|0.9979
+NODE|skp-beliefs-002|skeptic|Beliefs|Skp B2|0.9721
+NODE|saf-desires-001|safetyist|Desires|Saf D1|0.9913
+NODE|skp-beliefs-001|skeptic|Beliefs|Skp B1|0.9928
+NODE|skp-intentions-001|skeptic|Intentions|Skp I1|0.9732
+NODE|acc-intentions-001|accelerationist|Intentions|Acc I1|0.96
+NODE|sit-001|situations||Sit 1|0.9314
+NODE|skp-desires-001|skeptic|Desires|Skp D1|0.9837
+NODE|acc-desires-001|accelerationist|Desires|Acc D1|0.9887
+NODE|sit-002|situations||Sit 2|0.9928
+NODE|saf-desires-002|safetyist|Desires|Saf D2|0.995
+NODE|saf-intentions-001|safetyist|Intentions|Saf I1|0.9987
+NODE|acc-beliefs-001|accelerationist|Beliefs|Acc B1|0.95
+CALL|FRESH
+METRICS|{"stage":"rag_filtering","in_units":"nodes","in_count":16.0,"out_units":"nodes","out_count":16.0,"ratio":1.0,"flags":{"above_threshold":16,"beliefs_selected":6,"below_threshold_forced":0,"desires_selected":4,"effective_threshold":0.2,"intentions_selected":3,"query_windows":3,"rerank_applied":false,"rerank_top1_delta":0,"scoring_kernel":true,"synthetic_nodes_scored":1,"threshold_floor":0.2,"top_k":0,"window_scoring":"RankFusion","windows_skipped_backmatter":0}}
+### windows-fusion-threshold
+VERBOSE|Pillar-node exclusion set: 1 nodes excluded from candidate scoring
+VERBOSE|Selected 8 / 16 nodes (floor=0.99, effective=0.99, topK=40, max=50)
+NODE|acc-beliefs-002|accelerationist|Beliefs|Acc B2|1
+NODE|saf-beliefs-001|safetyist|Beliefs|Saf B1|0.9981
+NODE|zzz-001|unknown||Zzz 1|0.9979
+NODE|saf-desires-001|safetyist|Desires|Saf D1|0.9913
+NODE|skp-beliefs-001|skeptic|Beliefs|Skp B1|0.9928
+NODE|sit-002|situations||Sit 2|0.9928
+NODE|saf-desires-002|safetyist|Desires|Saf D2|0.995
+NODE|saf-intentions-001|safetyist|Intentions|Saf I1|0.9987
+CALL|FRESH
+METRICS|{"stage":"rag_filtering","in_units":"nodes","in_count":16.0,"out_units":"nodes","out_count":8.0,"ratio":0.5,"flags":{"above_threshold":8,"beliefs_selected":3,"below_threshold_forced":0,"desires_selected":2,"effective_threshold":0.99,"intentions_selected":1,"query_windows":3,"rerank_applied":false,"rerank_top1_delta":0,"scoring_kernel":true,"synthetic_nodes_scored":1,"threshold_floor":0.99,"top_k":40,"window_scoring":"RankFusion","windows_skipped_backmatter":0}}
+### windows-with-blanks
+VERBOSE|Pillar-node exclusion set: 1 nodes excluded from candidate scoring
+VERBOSE|Selected 16 / 16 nodes (floor=0.2, effective=0.2, topK=40, max=50)
+NODE|skp-beliefs-002|skeptic|Beliefs|Skp B2|0.9501
+NODE|saf-intentions-001|safetyist|Intentions|Saf I1|0.9987
+NODE|acc-beliefs-001|accelerationist|Beliefs|Acc B1|0.95
+NODE|saf-desires-002|safetyist|Desires|Saf D2|0.995
+NODE|sit-001|situations||Sit 1|0.85
+NODE|sit-002|situations||Sit 2|0.9928
+NODE|acc-intentions-001|accelerationist|Intentions|Acc I1|0.8
+NODE|acc-desires-001|accelerationist|Desires|Acc D1|0.9887
+NODE|skp-desires-001|skeptic|Desires|Skp D1|0.9837
+NODE|saf-desires-001|safetyist|Desires|Saf D1|0.7141
+NODE|zzz-001|unknown||Zzz 1|0.7599
+NODE|skp-intentions-001|skeptic|Intentions|Skp I1|0.9165
+NODE|skp-beliefs-001|skeptic|Beliefs|Skp B1|0.866
+NODE|acc-beliefs-002|accelerationist|Beliefs|Acc B2|0.8
+NODE|saf-beliefs-001|safetyist|Beliefs|Saf B1|0.8352
+CALL|FRESH
+METRICS|{"stage":"rag_filtering","in_units":"nodes","in_count":16.0,"out_units":"nodes","out_count":16.0,"ratio":1.0,"flags":{"above_threshold":16,"beliefs_selected":6,"below_threshold_forced":0,"desires_selected":4,"effective_threshold":0.2,"intentions_selected":3,"query_windows":2,"rerank_applied":false,"rerank_top1_delta":0,"scoring_kernel":true,"synthetic_nodes_scored":1,"threshold_floor":0.2,"top_k":40,"window_scoring":"RankFusion","windows_skipped_backmatter":0}}
+### windows-one-unrolled
+VERBOSE|Pillar-node exclusion set: 1 nodes excluded from candidate scoring
+VERBOSE|Selected 16 / 16 nodes (floor=0.2, effective=0.2, topK=40, max=50)
+NODE|saf-intentions-001|safetyist|Intentions|Saf I1|0.9987
+NODE|saf-desires-002|safetyist|Desires|Saf D2|0.995
+NODE|sit-002|situations||Sit 2|0.9928
+NODE|acc-desires-001|accelerationist|Desires|Acc D1|0.9887
+NODE|skp-desires-001|skeptic|Desires|Skp D1|0.9837
+NODE|skp-beliefs-002|skeptic|Beliefs|Skp B2|0.9501
+NODE|skp-intentions-001|skeptic|Intentions|Skp I1|0.9165
+NODE|skp-beliefs-001|skeptic|Beliefs|Skp B1|0.866
+NODE|saf-beliefs-001|safetyist|Beliefs|Saf B1|0.8352
+NODE|acc-beliefs-002|accelerationist|Beliefs|Acc B2|0.8
+NODE|zzz-001|unknown||Zzz 1|0.7599
+NODE|saf-desires-001|safetyist|Desires|Saf D1|0.7141
+NODE|acc-intentions-001|accelerationist|Intentions|Acc I1|0.6
+NODE|sit-001|situations||Sit 1|0.5268
+NODE|acc-beliefs-001|accelerationist|Beliefs|Acc B1|0.3122
+CALL|FRESH
+METRICS|{"stage":"rag_filtering","in_units":"nodes","in_count":16.0,"out_units":"nodes","out_count":16.0,"ratio":1.0,"flags":{"above_threshold":16,"beliefs_selected":6,"below_threshold_forced":0,"desires_selected":4,"effective_threshold":0.2,"intentions_selected":3,"query_windows":1,"rerank_applied":false,"rerank_top1_delta":0,"scoring_kernel":true,"synthetic_nodes_scored":1,"threshold_floor":0.2,"top_k":40,"window_scoring":"MaxSim","windows_skipped_backmatter":0}}
+### windows-over-vector
+VERBOSE|Pillar-node exclusion set: 1 nodes excluded from candidate scoring
+VERBOSE|Selected 16 / 16 nodes (floor=0.2, effective=0.2, topK=40, max=50)
+NODE|saf-intentions-001|safetyist|Intentions|Saf I1|0.9987
+NODE|saf-desires-002|safetyist|Desires|Saf D2|0.995
+NODE|sit-002|situations||Sit 2|0.9928
+NODE|acc-desires-001|accelerationist|Desires|Acc D1|0.9887
+NODE|skp-desires-001|skeptic|Desires|Skp D1|0.9837
+NODE|skp-beliefs-002|skeptic|Beliefs|Skp B2|0.9501
+NODE|skp-intentions-001|skeptic|Intentions|Skp I1|0.9165
+NODE|skp-beliefs-001|skeptic|Beliefs|Skp B1|0.866
+NODE|saf-beliefs-001|safetyist|Beliefs|Saf B1|0.8352
+NODE|acc-beliefs-002|accelerationist|Beliefs|Acc B2|0.8
+NODE|zzz-001|unknown||Zzz 1|0.7599
+NODE|saf-desires-001|safetyist|Desires|Saf D1|0.7141
+NODE|acc-intentions-001|accelerationist|Intentions|Acc I1|0.6
+NODE|sit-001|situations||Sit 1|0.5268
+NODE|acc-beliefs-001|accelerationist|Beliefs|Acc B1|0.3122
+CALL|FRESH
+METRICS|{"stage":"rag_filtering","in_units":"nodes","in_count":16.0,"out_units":"nodes","out_count":16.0,"ratio":1.0,"flags":{"above_threshold":16,"beliefs_selected":6,"below_threshold_forced":0,"desires_selected":4,"effective_threshold":0.2,"intentions_selected":3,"query_windows":1,"rerank_applied":false,"rerank_top1_delta":0,"scoring_kernel":true,"synthetic_nodes_scored":1,"threshold_floor":0.2,"top_k":40,"window_scoring":"MaxSim","windows_skipped_backmatter":0}}
+### windows-capped
+VERBOSE|Pillar-node exclusion set: 1 nodes excluded from candidate scoring
+WARN|Get-RelevantTaxonomyNodes: the query has 7 windows; scored 3, sampled evenly across it (cap, t/4468).
+VERBOSE|Selected 16 / 16 nodes (floor=0.2, effective=0.2, topK=40, max=50)
+NODE|saf-desires-001|safetyist|Desires|Saf D1|1
+NODE|zzz-001|unknown||Zzz 1|0.9977
+NODE|skp-beliefs-002|skeptic|Beliefs|Skp B2|0.9963
+NODE|skp-intentions-001|skeptic|Intentions|Skp I1|0.9943
+NODE|skp-desires-001|skeptic|Desires|Skp D1|0.9924
+NODE|acc-beliefs-002|accelerationist|Beliefs|Acc B2|0.9913
+NODE|acc-intentions-001|accelerationist|Intentions|Acc I1|0.9885
+NODE|acc-desires-001|accelerationist|Desires|Acc D1|0.9881
+NODE|sit-002|situations||Sit 2|0.983
+NODE|saf-beliefs-001|safetyist|Beliefs|Saf B1|0.9814
+NODE|saf-desires-002|safetyist|Desires|Saf D2|0.9792
+NODE|skp-beliefs-001|skeptic|Beliefs|Skp B1|0.9761
+NODE|sit-001|situations||Sit 1|0.9712
+NODE|saf-intentions-001|safetyist|Intentions|Saf I1|0.9677
+NODE|acc-beliefs-001|accelerationist|Beliefs|Acc B1|0.95
+CALL|FRESH
+METRICS|{"stage":"rag_filtering","in_units":"nodes","in_count":16.0,"out_units":"nodes","out_count":16.0,"ratio":1.0,"flags":{"above_threshold":16,"beliefs_selected":6,"below_threshold_forced":0,"desires_selected":4,"effective_threshold":0.2,"intentions_selected":3,"query_windows":3,"rerank_applied":false,"rerank_top1_delta":0,"scoring_kernel":true,"synthetic_nodes_scored":1,"threshold_floor":0.2,"top_k":40,"window_scoring":"MaxSim","windows_skipped_backmatter":0}}
+### windows-at-cap
+VERBOSE|Pillar-node exclusion set: 1 nodes excluded from candidate scoring
+VERBOSE|Selected 16 / 16 nodes (floor=0.2, effective=0.2, topK=40, max=50)
+NODE|acc-beliefs-002|accelerationist|Beliefs|Acc B2|1
+NODE|saf-beliefs-001|safetyist|Beliefs|Saf B1|0.9981
+NODE|zzz-001|unknown||Zzz 1|0.9979
+NODE|skp-beliefs-002|skeptic|Beliefs|Skp B2|0.9721
+NODE|saf-desires-001|safetyist|Desires|Saf D1|0.9913
+NODE|skp-beliefs-001|skeptic|Beliefs|Skp B1|0.9928
+NODE|skp-intentions-001|skeptic|Intentions|Skp I1|0.9732
+NODE|acc-intentions-001|accelerationist|Intentions|Acc I1|0.96
+NODE|sit-001|situations||Sit 1|0.9314
+NODE|skp-desires-001|skeptic|Desires|Skp D1|0.9837
+NODE|acc-desires-001|accelerationist|Desires|Acc D1|0.9887
+NODE|sit-002|situations||Sit 2|0.9928
+NODE|saf-desires-002|safetyist|Desires|Saf D2|0.995
+NODE|saf-intentions-001|safetyist|Intentions|Saf I1|0.9987
+NODE|acc-beliefs-001|accelerationist|Beliefs|Acc B1|0.95
+CALL|FRESH
+METRICS|{"stage":"rag_filtering","in_units":"nodes","in_count":16.0,"out_units":"nodes","out_count":16.0,"ratio":1.0,"flags":{"above_threshold":16,"beliefs_selected":6,"below_threshold_forced":0,"desires_selected":4,"effective_threshold":0.2,"intentions_selected":3,"query_windows":3,"rerank_applied":false,"rerank_top1_delta":0,"scoring_kernel":true,"synthetic_nodes_scored":1,"threshold_floor":0.2,"top_k":40,"window_scoring":"RankFusion","windows_skipped_backmatter":0}}
+### kernel-off
+VERBOSE|Pillar-node exclusion set: 1 nodes excluded from candidate scoring
+VERBOSE|Selected 11 / 16 nodes (floor=0.2, effective=0.2, topK=40, max=50)
+NODE|acc-beliefs-001|accelerationist|Beliefs|Acc B1|0.95
+NODE|sit-001|situations||Sit 1|0.85
+NODE|acc-intentions-001|accelerationist|Intentions|Acc I1|0.8
+NODE|saf-desires-001|safetyist|Desires|Saf D1|0.7
+NODE|zzz-001|unknown||Zzz 1|0.65
+NODE|skp-beliefs-002|skeptic|Beliefs|Skp B2|0.6333
+NODE|acc-beliefs-002|accelerationist|Beliefs|Acc B2|0.6
+NODE|saf-beliefs-001|safetyist|Beliefs|Saf B1|0.55
+NODE|skp-beliefs-001|skeptic|Beliefs|Skp B1|0.5
+NODE|skp-intentions-001|skeptic|Intentions|Skp I1|0.4
+CALL|FRESH
+METRICS|{"stage":"rag_filtering","in_units":"nodes","in_count":16.0,"out_units":"nodes","out_count":11.0,"ratio":0.6875,"flags":{"above_threshold":11,"beliefs_selected":6,"below_threshold_forced":0,"desires_selected":1,"effective_threshold":0.2,"intentions_selected":2,"query_windows":1,"rerank_applied":false,"rerank_top1_delta":0,"scoring_kernel":false,"synthetic_nodes_scored":1,"threshold_floor":0.2,"top_k":40,"window_scoring":"MaxSim","windows_skipped_backmatter":0}}
+### kernel-off-windows
+VERBOSE|Pillar-node exclusion set: 1 nodes excluded from candidate scoring
+VERBOSE|Selected 11 / 16 nodes (floor=0.2, effective=0.2, topK=40, max=50)
+NODE|acc-beliefs-001|accelerationist|Beliefs|Acc B1|0.95
+NODE|sit-001|situations||Sit 1|0.85
+NODE|acc-intentions-001|accelerationist|Intentions|Acc I1|0.8
+NODE|saf-desires-001|safetyist|Desires|Saf D1|0.7
+NODE|zzz-001|unknown||Zzz 1|0.65
+NODE|skp-beliefs-002|skeptic|Beliefs|Skp B2|0.6333
+NODE|acc-beliefs-002|accelerationist|Beliefs|Acc B2|0.6
+NODE|saf-beliefs-001|safetyist|Beliefs|Saf B1|0.55
+NODE|skp-beliefs-001|skeptic|Beliefs|Skp B1|0.5
+NODE|skp-intentions-001|skeptic|Intentions|Skp I1|0.4
+CALL|FRESH
+METRICS|{"stage":"rag_filtering","in_units":"nodes","in_count":16.0,"out_units":"nodes","out_count":11.0,"ratio":0.6875,"flags":{"above_threshold":11,"beliefs_selected":6,"below_threshold_forced":0,"desires_selected":1,"effective_threshold":0.2,"intentions_selected":2,"query_windows":3,"rerank_applied":false,"rerank_top1_delta":0,"scoring_kernel":false,"synthetic_nodes_scored":1,"threshold_floor":0.2,"top_k":40,"window_scoring":"MaxSim","windows_skipped_backmatter":0}}
+### long-query
+VERBOSE|Pillar-node exclusion set: 1 nodes excluded from candidate scoring
+VERBOSE|Selected 16 / 16 nodes (floor=0.2, effective=0.2, topK=40, max=50)
+NODE|saf-intentions-001|safetyist|Intentions|Saf I1|0.9987
+NODE|saf-desires-002|safetyist|Desires|Saf D2|0.995
+NODE|sit-002|situations||Sit 2|0.9928
+NODE|acc-desires-001|accelerationist|Desires|Acc D1|0.9887
+NODE|saf-beliefs-001|safetyist|Beliefs|Saf B1|0.9981
+NODE|skp-beliefs-001|skeptic|Beliefs|Skp B1|0.9928
+NODE|skp-beliefs-002|skeptic|Beliefs|Skp B2|0.9721
+NODE|acc-beliefs-002|accelerationist|Beliefs|Acc B2|1
+NODE|skp-desires-001|skeptic|Desires|Skp D1|0.9837
+NODE|skp-intentions-001|skeptic|Intentions|Skp I1|0.9732
+NODE|zzz-001|unknown||Zzz 1|0.9979
+NODE|saf-desires-001|safetyist|Desires|Saf D1|0.9913
+NODE|acc-intentions-001|accelerationist|Intentions|Acc I1|0.96
+NODE|sit-001|situations||Sit 1|0.9314
+NODE|acc-beliefs-001|accelerationist|Beliefs|Acc B1|0.8198
+CALL|FRESH
+CALL|BATCH|3 texts|899,899,704
+METRICS|{"stage":"rag_filtering","in_units":"nodes","in_count":16.0,"out_units":"nodes","out_count":16.0,"ratio":1.0,"flags":{"above_threshold":16,"beliefs_selected":6,"below_threshold_forced":0,"desires_selected":4,"effective_threshold":0.2,"intentions_selected":3,"query_windows":3,"rerank_applied":false,"rerank_top1_delta":0,"scoring_kernel":true,"synthetic_nodes_scored":1,"threshold_floor":0.2,"top_k":40,"window_scoring":"RankFusion","windows_skipped_backmatter":0}}
+### long-query-partial
+VERBOSE|Pillar-node exclusion set: 1 nodes excluded from candidate scoring
+VERBOSE|Selected 16 / 16 nodes (floor=0.2, effective=0.2, topK=40, max=50)
+NODE|saf-intentions-001|safetyist|Intentions|Saf I1|0.9987
+NODE|saf-desires-002|safetyist|Desires|Saf D2|0.995
+NODE|sit-002|situations||Sit 2|0.9928
+NODE|acc-desires-001|accelerationist|Desires|Acc D1|0.9887
+NODE|skp-desires-001|skeptic|Desires|Skp D1|0.9837
+NODE|skp-beliefs-002|skeptic|Beliefs|Skp B2|0.9501
+NODE|skp-intentions-001|skeptic|Intentions|Skp I1|0.9165
+NODE|skp-beliefs-001|skeptic|Beliefs|Skp B1|0.866
+NODE|saf-beliefs-001|safetyist|Beliefs|Saf B1|0.8352
+NODE|acc-beliefs-002|accelerationist|Beliefs|Acc B2|0.8
+NODE|zzz-001|unknown||Zzz 1|0.7599
+NODE|saf-desires-001|safetyist|Desires|Saf D1|0.7141
+NODE|acc-intentions-001|accelerationist|Intentions|Acc I1|0.6
+NODE|sit-001|situations||Sit 1|0.5268
+NODE|acc-beliefs-001|accelerationist|Beliefs|Acc B1|0.3122
+CALL|FRESH
+METRICS|{"stage":"rag_filtering","in_units":"nodes","in_count":16.0,"out_units":"nodes","out_count":16.0,"ratio":1.0,"flags":{"above_threshold":16,"beliefs_selected":6,"below_threshold_forced":0,"desires_selected":4,"effective_threshold":0.2,"intentions_selected":3,"query_windows":2,"rerank_applied":false,"rerank_top1_delta":0,"scoring_kernel":true,"synthetic_nodes_scored":1,"threshold_floor":0.2,"top_k":40,"window_scoring":"RankFusion","windows_skipped_backmatter":0}}
+### long-query-none
+VERBOSE|Pillar-node exclusion set: 1 nodes excluded from candidate scoring
+WARN|Get-RelevantTaxonomyNodes: windowed query embedding was unavailable; falling back to one encode of the query's first 2000 of 2504 chars, so candidates reflect only its opening (t/4468).
+VERBOSE|Selected 11 / 16 nodes (floor=0.2, effective=0.2, topK=40, max=50)
+NODE|acc-beliefs-001|accelerationist|Beliefs|Acc B1|0.95
+NODE|sit-001|situations||Sit 1|0.85
+NODE|acc-intentions-001|accelerationist|Intentions|Acc I1|0.8
+NODE|saf-desires-001|safetyist|Desires|Saf D1|0.7
+NODE|zzz-001|unknown||Zzz 1|0.65
+NODE|skp-beliefs-002|skeptic|Beliefs|Skp B2|0.6333
+NODE|acc-beliefs-002|accelerationist|Beliefs|Acc B2|0.6
+NODE|saf-beliefs-001|safetyist|Beliefs|Saf B1|0.55
+NODE|skp-beliefs-001|skeptic|Beliefs|Skp B1|0.5
+NODE|skp-intentions-001|skeptic|Intentions|Skp I1|0.4
+CALL|FRESH
+CALL|PYTHON|<REPO>/scripts/embed_taxonomy.py encode -|chars=2000
+CALL|TIMING|embed.subprocess (RAG query)|measured=True
+METRICS|{"stage":"rag_filtering","in_units":"nodes","in_count":16.0,"out_units":"nodes","out_count":11.0,"ratio":0.6875,"flags":{"above_threshold":11,"beliefs_selected":6,"below_threshold_forced":0,"desires_selected":1,"effective_threshold":0.2,"intentions_selected":2,"query_windows":1,"rerank_applied":false,"rerank_top1_delta":0,"scoring_kernel":true,"synthetic_nodes_scored":1,"threshold_floor":0.2,"top_k":40,"window_scoring":"MaxSim","windows_skipped_backmatter":0}}
+### long-query-blank
+VERBOSE|Pillar-node exclusion set: 1 nodes excluded from candidate scoring
+WARN|Get-RelevantTaxonomyNodes: windowed query embedding was unavailable; falling back to one encode of the query's first 2000 of 1000 chars, so candidates reflect only its opening (t/4468).
+VERBOSE|Selected 11 / 16 nodes (floor=0.2, effective=0.2, topK=40, max=50)
+NODE|acc-beliefs-001|accelerationist|Beliefs|Acc B1|0.95
+NODE|sit-001|situations||Sit 1|0.85
+NODE|acc-intentions-001|accelerationist|Intentions|Acc I1|0.8
+NODE|saf-desires-001|safetyist|Desires|Saf D1|0.7
+NODE|zzz-001|unknown||Zzz 1|0.65
+NODE|skp-beliefs-002|skeptic|Beliefs|Skp B2|0.6333
+NODE|acc-beliefs-002|accelerationist|Beliefs|Acc B2|0.6
+NODE|saf-beliefs-001|safetyist|Beliefs|Saf B1|0.55
+NODE|skp-beliefs-001|skeptic|Beliefs|Skp B1|0.5
+NODE|skp-intentions-001|skeptic|Intentions|Skp I1|0.4
+CALL|FRESH
+CALL|PYTHON|<REPO>/scripts/embed_taxonomy.py encode -|chars=1000
+CALL|TIMING|embed.subprocess (RAG query)|measured=True
+METRICS|{"stage":"rag_filtering","in_units":"nodes","in_count":16.0,"out_units":"nodes","out_count":11.0,"ratio":0.6875,"flags":{"above_threshold":11,"beliefs_selected":6,"below_threshold_forced":0,"desires_selected":1,"effective_threshold":0.2,"intentions_selected":2,"query_windows":1,"rerank_applied":false,"rerank_top1_delta":0,"scoring_kernel":true,"synthetic_nodes_scored":1,"threshold_floor":0.2,"top_k":40,"window_scoring":"MaxSim","windows_skipped_backmatter":0}}
+### long-query-back-matter
+VERBOSE|Pillar-node exclusion set: 1 nodes excluded from candidate scoring
+VERBOSE|Get-RelevantTaxonomyNodes: skipped 1 back-matter section(s) (references/bibliography/acknowledgements)
+VERBOSE|Selected 16 / 16 nodes (floor=0.2, effective=0.2, topK=40, max=50)
+NODE|skp-beliefs-002|skeptic|Beliefs|Skp B2|0.9501
+NODE|saf-intentions-001|safetyist|Intentions|Saf I1|0.9987
+NODE|acc-beliefs-001|accelerationist|Beliefs|Acc B1|0.95
+NODE|saf-desires-002|safetyist|Desires|Saf D2|0.995
+NODE|sit-001|situations||Sit 1|0.85
+NODE|sit-002|situations||Sit 2|0.9928
+NODE|acc-intentions-001|accelerationist|Intentions|Acc I1|0.8
+NODE|acc-desires-001|accelerationist|Desires|Acc D1|0.9887
+NODE|skp-desires-001|skeptic|Desires|Skp D1|0.9837
+NODE|saf-desires-001|safetyist|Desires|Saf D1|0.7141
+NODE|zzz-001|unknown||Zzz 1|0.7599
+NODE|skp-intentions-001|skeptic|Intentions|Skp I1|0.9165
+NODE|skp-beliefs-001|skeptic|Beliefs|Skp B1|0.866
+NODE|acc-beliefs-002|accelerationist|Beliefs|Acc B2|0.8
+NODE|saf-beliefs-001|safetyist|Beliefs|Saf B1|0.8352
+CALL|FRESH
+CALL|BATCH|2 texts|900,185
+METRICS|{"stage":"rag_filtering","in_units":"nodes","in_count":16.0,"out_units":"nodes","out_count":16.0,"ratio":1.0,"flags":{"above_threshold":16,"beliefs_selected":6,"below_threshold_forced":0,"desires_selected":4,"effective_threshold":0.2,"intentions_selected":3,"query_windows":2,"rerank_applied":false,"rerank_top1_delta":0,"scoring_kernel":true,"synthetic_nodes_scored":1,"threshold_floor":0.2,"top_k":40,"window_scoring":"RankFusion","windows_skipped_backmatter":1}}
+### query-900
+VERBOSE|Pillar-node exclusion set: 1 nodes excluded from candidate scoring
+VERBOSE|Selected 11 / 16 nodes (floor=0.2, effective=0.2, topK=40, max=50)
+NODE|acc-beliefs-001|accelerationist|Beliefs|Acc B1|0.95
+NODE|sit-001|situations||Sit 1|0.85
+NODE|acc-intentions-001|accelerationist|Intentions|Acc I1|0.8
+NODE|saf-desires-001|safetyist|Desires|Saf D1|0.7
+NODE|zzz-001|unknown||Zzz 1|0.65
+NODE|skp-beliefs-002|skeptic|Beliefs|Skp B2|0.6333
+NODE|acc-beliefs-002|accelerationist|Beliefs|Acc B2|0.6
+NODE|saf-beliefs-001|safetyist|Beliefs|Saf B1|0.55
+NODE|skp-beliefs-001|skeptic|Beliefs|Skp B1|0.5
+NODE|skp-intentions-001|skeptic|Intentions|Skp I1|0.4
+CALL|FRESH
+CALL|PYTHON|<REPO>/scripts/embed_taxonomy.py encode -|chars=900
+CALL|TIMING|embed.subprocess (RAG query)|measured=True
+METRICS|{"stage":"rag_filtering","in_units":"nodes","in_count":16.0,"out_units":"nodes","out_count":11.0,"ratio":0.6875,"flags":{"above_threshold":11,"beliefs_selected":6,"below_threshold_forced":0,"desires_selected":1,"effective_threshold":0.2,"intentions_selected":2,"query_windows":1,"rerank_applied":false,"rerank_top1_delta":0,"scoring_kernel":true,"synthetic_nodes_scored":1,"threshold_floor":0.2,"top_k":40,"window_scoring":"MaxSim","windows_skipped_backmatter":0}}
+### query-901
+VERBOSE|Pillar-node exclusion set: 1 nodes excluded from candidate scoring
+VERBOSE|Selected 16 / 16 nodes (floor=0.2, effective=0.2, topK=40, max=50)
+NODE|skp-beliefs-002|skeptic|Beliefs|Skp B2|0.9501
+NODE|saf-intentions-001|safetyist|Intentions|Saf I1|0.9987
+NODE|acc-beliefs-001|accelerationist|Beliefs|Acc B1|0.95
+NODE|saf-desires-002|safetyist|Desires|Saf D2|0.995
+NODE|sit-001|situations||Sit 1|0.85
+NODE|sit-002|situations||Sit 2|0.9928
+NODE|acc-intentions-001|accelerationist|Intentions|Acc I1|0.8
+NODE|acc-desires-001|accelerationist|Desires|Acc D1|0.9887
+NODE|skp-desires-001|skeptic|Desires|Skp D1|0.9837
+NODE|saf-desires-001|safetyist|Desires|Saf D1|0.7141
+NODE|zzz-001|unknown||Zzz 1|0.7599
+NODE|skp-intentions-001|skeptic|Intentions|Skp I1|0.9165
+NODE|skp-beliefs-001|skeptic|Beliefs|Skp B1|0.866
+NODE|acc-beliefs-002|accelerationist|Beliefs|Acc B2|0.8
+NODE|saf-beliefs-001|safetyist|Beliefs|Saf B1|0.8352
+CALL|FRESH
+CALL|BATCH|2 texts|900,1
+METRICS|{"stage":"rag_filtering","in_units":"nodes","in_count":16.0,"out_units":"nodes","out_count":16.0,"ratio":1.0,"flags":{"above_threshold":16,"beliefs_selected":6,"below_threshold_forced":0,"desires_selected":4,"effective_threshold":0.2,"intentions_selected":3,"query_windows":2,"rerank_applied":false,"rerank_top1_delta":0,"scoring_kernel":true,"synthetic_nodes_scored":1,"threshold_floor":0.2,"top_k":40,"window_scoring":"RankFusion","windows_skipped_backmatter":0}}
+### encode
+VERBOSE|Pillar-node exclusion set: 1 nodes excluded from candidate scoring
+VERBOSE|Selected 16 / 16 nodes (floor=0.2, effective=0.2, topK=40, max=50)
+NODE|saf-intentions-001|safetyist|Intentions|Saf I1|0.9987
+NODE|saf-desires-002|safetyist|Desires|Saf D2|0.995
+NODE|sit-002|situations||Sit 2|0.9928
+NODE|acc-desires-001|accelerationist|Desires|Acc D1|0.9887
+NODE|skp-desires-001|skeptic|Desires|Skp D1|0.9837
+NODE|skp-beliefs-002|skeptic|Beliefs|Skp B2|0.9501
+NODE|skp-intentions-001|skeptic|Intentions|Skp I1|0.9165
+NODE|skp-beliefs-001|skeptic|Beliefs|Skp B1|0.866
+NODE|saf-beliefs-001|safetyist|Beliefs|Saf B1|0.8352
+NODE|acc-beliefs-002|accelerationist|Beliefs|Acc B2|0.8
+NODE|zzz-001|unknown||Zzz 1|0.7599
+NODE|saf-desires-001|safetyist|Desires|Saf D1|0.7141
+NODE|acc-intentions-001|accelerationist|Intentions|Acc I1|0.6
+NODE|sit-001|situations||Sit 1|0.5268
+NODE|acc-beliefs-001|accelerationist|Beliefs|Acc B1|0.3122
+CALL|FRESH
+CALL|PYTHON|<REPO>/scripts/embed_taxonomy.py encode -|chars=5
+CALL|TIMING|embed.subprocess (RAG query)|measured=True
+METRICS|{"stage":"rag_filtering","in_units":"nodes","in_count":16.0,"out_units":"nodes","out_count":16.0,"ratio":1.0,"flags":{"above_threshold":16,"beliefs_selected":6,"below_threshold_forced":0,"desires_selected":4,"effective_threshold":0.2,"intentions_selected":3,"query_windows":1,"rerank_applied":false,"rerank_top1_delta":0,"scoring_kernel":true,"synthetic_nodes_scored":1,"threshold_floor":0.2,"top_k":40,"window_scoring":"MaxSim","windows_skipped_backmatter":0}}
+### encode-2000
+VERBOSE|Pillar-node exclusion set: 1 nodes excluded from candidate scoring
+WARN|Get-RelevantTaxonomyNodes: windowed query embedding was unavailable; falling back to one encode of the query's first 2000 of 2000 chars, so candidates reflect only its opening (t/4468).
+VERBOSE|Selected 11 / 16 nodes (floor=0.2, effective=0.2, topK=40, max=50)
+NODE|acc-beliefs-001|accelerationist|Beliefs|Acc B1|0.95
+NODE|sit-001|situations||Sit 1|0.85
+NODE|acc-intentions-001|accelerationist|Intentions|Acc I1|0.8
+NODE|saf-desires-001|safetyist|Desires|Saf D1|0.7
+NODE|zzz-001|unknown||Zzz 1|0.65
+NODE|skp-beliefs-002|skeptic|Beliefs|Skp B2|0.6333
+NODE|acc-beliefs-002|accelerationist|Beliefs|Acc B2|0.6
+NODE|saf-beliefs-001|safetyist|Beliefs|Saf B1|0.55
+NODE|skp-beliefs-001|skeptic|Beliefs|Skp B1|0.5
+NODE|skp-intentions-001|skeptic|Intentions|Skp I1|0.4
+CALL|FRESH
+CALL|PYTHON|<REPO>/scripts/embed_taxonomy.py encode -|chars=2000
+CALL|TIMING|embed.subprocess (RAG query)|measured=True
+METRICS|{"stage":"rag_filtering","in_units":"nodes","in_count":16.0,"out_units":"nodes","out_count":11.0,"ratio":0.6875,"flags":{"above_threshold":11,"beliefs_selected":6,"below_threshold_forced":0,"desires_selected":1,"effective_threshold":0.2,"intentions_selected":2,"query_windows":1,"rerank_applied":false,"rerank_top1_delta":0,"scoring_kernel":true,"synthetic_nodes_scored":1,"threshold_floor":0.2,"top_k":40,"window_scoring":"MaxSim","windows_skipped_backmatter":0}}
+### encode-python3
+VERBOSE|Pillar-node exclusion set: 1 nodes excluded from candidate scoring
+VERBOSE|Selected 11 / 16 nodes (floor=0.2, effective=0.2, topK=40, max=50)
+NODE|acc-beliefs-001|accelerationist|Beliefs|Acc B1|0.95
+NODE|sit-001|situations||Sit 1|0.85
+NODE|acc-intentions-001|accelerationist|Intentions|Acc I1|0.8
+NODE|saf-desires-001|safetyist|Desires|Saf D1|0.7
+NODE|zzz-001|unknown||Zzz 1|0.65
+NODE|skp-beliefs-002|skeptic|Beliefs|Skp B2|0.6333
+NODE|acc-beliefs-002|accelerationist|Beliefs|Acc B2|0.6
+NODE|saf-beliefs-001|safetyist|Beliefs|Saf B1|0.55
+NODE|skp-beliefs-001|skeptic|Beliefs|Skp B1|0.5
+NODE|skp-intentions-001|skeptic|Intentions|Skp I1|0.4
+CALL|FRESH
+CALL|PYTHON3|<REPO>/scripts/embed_taxonomy.py encode -|chars=5
+CALL|TIMING|embed.subprocess (RAG query)|measured=True
+METRICS|{"stage":"rag_filtering","in_units":"nodes","in_count":16.0,"out_units":"nodes","out_count":11.0,"ratio":0.6875,"flags":{"above_threshold":11,"beliefs_selected":6,"below_threshold_forced":0,"desires_selected":1,"effective_threshold":0.2,"intentions_selected":2,"query_windows":1,"rerank_applied":false,"rerank_top1_delta":0,"scoring_kernel":true,"synthetic_nodes_scored":1,"threshold_floor":0.2,"top_k":40,"window_scoring":"MaxSim","windows_skipped_backmatter":0}}
+### encode-exit-code
+VERBOSE|Pillar-node exclusion set: 1 nodes excluded from candidate scoring
+THROW|\n  Goal:     compute query embedding\n  Error:    Local embedding failed: \n  Goal:     compute query embedding\n  Error:    embed_taxonomy.py encode failed (exit code 3)\n  Location: Get-RelevantTaxonomyNodes\n  Resolve:\n   1. Check Python is installed\n   2. Run: pip install sentence-transformers\n  Location: Get-RelevantTaxonomyNodes\n  Resolve:\n   1. Check Python is installed\n   2. Run: pip install sentence-transformers
+CALL|FRESH
+CALL|PYTHON|<REPO>/scripts/embed_taxonomy.py encode -|chars=5
+CALL|TIMING|embed.subprocess (RAG query)|measured=True
+### encode-no-output
+VERBOSE|Pillar-node exclusion set: 1 nodes excluded from candidate scoring
+THROW|\n  Goal:     compute query embedding\n  Error:    Local embedding failed: \n  Goal:     compute query embedding\n  Error:    embed_taxonomy.py produced no output\n  Location: Get-RelevantTaxonomyNodes\n  Resolve:\n   1. Check Python is installed\n   2. Run: pip install sentence-transformers\n  Location: Get-RelevantTaxonomyNodes\n  Resolve:\n   1. Check Python is installed\n   2. Run: pip install sentence-transformers
+CALL|FRESH
+CALL|PYTHON|<REPO>/scripts/embed_taxonomy.py encode -|chars=5
+CALL|TIMING|embed.subprocess (RAG query)|measured=True
+### encode-blank-output
+VERBOSE|Pillar-node exclusion set: 1 nodes excluded from candidate scoring
+THROW|\n  Goal:     compute query embedding\n  Error:    Local embedding failed: \n  Goal:     compute query embedding\n  Error:    embed_taxonomy.py produced no output\n  Location: Get-RelevantTaxonomyNodes\n  Resolve:\n   1. Check Python is installed\n   2. Run: pip install sentence-transformers\n  Location: Get-RelevantTaxonomyNodes\n  Resolve:\n   1. Check Python is installed\n   2. Run: pip install sentence-transformers
+CALL|FRESH
+CALL|PYTHON|<REPO>/scripts/embed_taxonomy.py encode -|chars=5
+CALL|TIMING|embed.subprocess (RAG query)|measured=True
+### encode-bad-json
+VERBOSE|Pillar-node exclusion set: 1 nodes excluded from candidate scoring
+THROW|\n  Goal:     compute query embedding\n  Error:    Local embedding failed: Cannot convert value "x" to type "System.Double". Error: "The input string 'x' was not in a correct format."\n  Location: Get-RelevantTaxonomyNodes\n  Resolve:\n   1. Check Python is installed\n   2. Run: pip install sentence-transformers
+CALL|FRESH
+CALL|PYTHON|<REPO>/scripts/embed_taxonomy.py encode -|chars=5
+CALL|TIMING|embed.subprocess (RAG query)|measured=True
+### load-from-disk
+VERBOSE|Loading embeddings.json (first call or after refresh)...
+VERBOSE|Cached 3 embedding vectors
+VERBOSE|Pillar-node exclusion set: 1 nodes excluded from candidate scoring
+VERBOSE|Loading synthetic_embeddings.json (first call or after refresh)...
+VERBOSE|Cached synthetic vectors for 1 nodes
+VERBOSE|Selected 3 / 3 nodes (floor=0.2, effective=0.2, topK=40, max=50)
+NODE|acc-beliefs-001|accelerationist|Beliefs|Acc B1|1
+NODE|saf-desires-001|safetyist|Desires|Saf D1|0.6
+NODE|skp-beliefs-002|skeptic|Beliefs|Skp B2|0.3
+CALL|FRESH
+METRICS|{"stage":"rag_filtering","in_units":"nodes","in_count":3.0,"out_units":"nodes","out_count":3.0,"ratio":1.0,"flags":{"above_threshold":3,"beliefs_selected":2,"below_threshold_forced":0,"desires_selected":1,"effective_threshold":0.2,"intentions_selected":0,"query_windows":1,"rerank_applied":false,"rerank_top1_delta":0,"scoring_kernel":true,"synthetic_nodes_scored":1,"threshold_floor":0.2,"top_k":40,"window_scoring":"MaxSim","windows_skipped_backmatter":0}}
+STATE|embeddings=3|stamp=True|synthetic=2|stamp=True
+### load-no-synthetic
+VERBOSE|Loading embeddings.json (first call or after refresh)...
+VERBOSE|Cached 3 embedding vectors
+VERBOSE|Pillar-node exclusion set: 1 nodes excluded from candidate scoring
+VERBOSE|Selected 3 / 3 nodes (floor=0.2, effective=0.2, topK=40, max=50)
+NODE|acc-beliefs-001|accelerationist|Beliefs|Acc B1|1
+NODE|skp-beliefs-002|skeptic|Beliefs|Skp B2|0.8
+NODE|saf-desires-001|safetyist|Desires|Saf D1|0.6
+CALL|FRESH
+METRICS|{"stage":"rag_filtering","in_units":"nodes","in_count":3.0,"out_units":"nodes","out_count":3.0,"ratio":1.0,"flags":{"above_threshold":3,"beliefs_selected":2,"below_threshold_forced":0,"desires_selected":1,"effective_threshold":0.2,"intentions_selected":0,"query_windows":1,"rerank_applied":false,"rerank_top1_delta":0,"scoring_kernel":true,"synthetic_nodes_scored":0,"threshold_floor":0.2,"top_k":40,"window_scoring":"MaxSim","windows_skipped_backmatter":0}}
+STATE|embeddings=3|stamp=True|synthetic=|stamp=False
+### load-missing
+THROW|\n  Goal:     load taxonomy embeddings\n  Error:    embeddings.json not found at <DRIVE>/embeddings.json\n  Location: Get-RelevantTaxonomyNodes\n  Resolve:\n   1. Run Update-TaxEmbeddings to generate embeddings
+CALL|FRESH
+### script-missing
+VERBOSE|Pillar-node exclusion set: 1 nodes excluded from candidate scoring
+THROW|\n  Goal:     compute query embedding\n  Error:    embed_taxonomy.py not found at <DRIVE>/none/embed_taxonomy.py\n  Location: Get-RelevantTaxonomyNodes\n  Resolve:\n   1. Verify scripts/embed_taxonomy.py exists in the repo
+CALL|FRESH
+### script-in-module
+VERBOSE|Pillar-node exclusion set: 1 nodes excluded from candidate scoring
+VERBOSE|Selected 11 / 16 nodes (floor=0.2, effective=0.2, topK=40, max=50)
+NODE|acc-beliefs-001|accelerationist|Beliefs|Acc B1|0.95
+NODE|sit-001|situations||Sit 1|0.85
+NODE|acc-intentions-001|accelerationist|Intentions|Acc I1|0.8
+NODE|saf-desires-001|safetyist|Desires|Saf D1|0.7
+NODE|zzz-001|unknown||Zzz 1|0.65
+NODE|skp-beliefs-002|skeptic|Beliefs|Skp B2|0.6333
+NODE|acc-beliefs-002|accelerationist|Beliefs|Acc B2|0.6
+NODE|saf-beliefs-001|safetyist|Beliefs|Saf B1|0.55
+NODE|skp-beliefs-001|skeptic|Beliefs|Skp B1|0.5
+NODE|skp-intentions-001|skeptic|Intentions|Skp I1|0.4
+CALL|FRESH
+CALL|PYTHON|<DRIVE>/embed_taxonomy.py encode -|chars=5
+CALL|TIMING|embed.subprocess (RAG query)|measured=True
+METRICS|{"stage":"rag_filtering","in_units":"nodes","in_count":16.0,"out_units":"nodes","out_count":11.0,"ratio":0.6875,"flags":{"above_threshold":11,"beliefs_selected":6,"below_threshold_forced":0,"desires_selected":1,"effective_threshold":0.2,"intentions_selected":2,"query_windows":1,"rerank_applied":false,"rerank_top1_delta":0,"scoring_kernel":true,"synthetic_nodes_scored":1,"threshold_floor":0.2,"top_k":40,"window_scoring":"MaxSim","windows_skipped_backmatter":0}}
+### pillars-cached
+VERBOSE|Selected 11 / 16 nodes (floor=0.2, effective=0.2, topK=40, max=50)
+NODE|acc-beliefs-900|accelerationist|Beliefs|Acc pillar|0.99
+NODE|acc-beliefs-001|accelerationist|Beliefs|Acc B1|0.95
+NODE|acc-intentions-001|accelerationist|Intentions|Acc I1|0.8
+NODE|saf-desires-001|safetyist|Desires|Saf D1|0.7
+NODE|zzz-001|unknown||Zzz 1|0.65
+NODE|skp-beliefs-002|skeptic|Beliefs|Skp B2|0.6333
+NODE|acc-beliefs-002|accelerationist|Beliefs|Acc B2|0.6
+NODE|saf-beliefs-001|safetyist|Beliefs|Saf B1|0.55
+NODE|skp-beliefs-001|skeptic|Beliefs|Skp B1|0.5
+NODE|skp-intentions-001|skeptic|Intentions|Skp I1|0.4
+CALL|FRESH
+METRICS|{"stage":"rag_filtering","in_units":"nodes","in_count":16.0,"out_units":"nodes","out_count":11.0,"ratio":0.6875,"flags":{"above_threshold":11,"beliefs_selected":7,"below_threshold_forced":0,"desires_selected":1,"effective_threshold":0.2,"intentions_selected":2,"query_windows":1,"rerank_applied":false,"rerank_top1_delta":0,"scoring_kernel":true,"synthetic_nodes_scored":1,"threshold_floor":0.2,"top_k":40,"window_scoring":"MaxSim","windows_skipped_backmatter":0}}
+### pillars-no-nodes-entry
+VERBOSE|Pillar-node exclusion set: 1 nodes excluded from candidate scoring
+VERBOSE|Selected 10 / 15 nodes (floor=0.2, effective=0.2, topK=40, max=50)
+NODE|acc-beliefs-001|accelerationist|Beliefs|Acc B1|0.95
+NODE|sit-001|situations||Sit 1|0.85
+NODE|acc-intentions-001|accelerationist|Intentions|Acc I1|0.8
+NODE|saf-desires-001|safetyist|Desires|Saf D1|0.7
+NODE|zzz-001|unknown||Zzz 1|0.65
+NODE|skp-beliefs-002|skeptic|Beliefs|Skp B2|0.6333
+NODE|acc-beliefs-002|accelerationist|Beliefs|Acc B2|0.6
+NODE|saf-beliefs-001|safetyist|Beliefs|Saf B1|0.55
+NODE|skp-beliefs-001|skeptic|Beliefs|Skp B1|0.5
+NODE|skp-intentions-001|skeptic|Intentions|Skp I1|0.4
+CALL|FRESH
+METRICS|{"stage":"rag_filtering","in_units":"nodes","in_count":15.0,"out_units":"nodes","out_count":10.0,"ratio":0.6667,"flags":{"above_threshold":10,"beliefs_selected":5,"below_threshold_forced":0,"desires_selected":1,"effective_threshold":0.2,"intentions_selected":2,"query_windows":1,"rerank_applied":false,"rerank_top1_delta":0,"scoring_kernel":true,"synthetic_nodes_scored":1,"threshold_floor":0.2,"top_k":40,"window_scoring":"MaxSim","windows_skipped_backmatter":0}}
+### no-supersession
+VERBOSE|Pillar-node exclusion set: 1 nodes excluded from candidate scoring
+VERBOSE|Selected 12 / 17 nodes (floor=0.2, effective=0.2, topK=40, max=50)
+NODE|saf-beliefs-800|safetyist|Beliefs|Saf old|0.98
+NODE|acc-beliefs-001|accelerationist|Beliefs|Acc B1|0.95
+NODE|sit-001|situations||Sit 1|0.85
+NODE|acc-intentions-001|accelerationist|Intentions|Acc I1|0.8
+NODE|saf-desires-001|safetyist|Desires|Saf D1|0.7
+NODE|zzz-001|unknown||Zzz 1|0.65
+NODE|skp-beliefs-002|skeptic|Beliefs|Skp B2|0.6333
+NODE|acc-beliefs-002|accelerationist|Beliefs|Acc B2|0.6
+NODE|saf-beliefs-001|safetyist|Beliefs|Saf B1|0.55
+NODE|skp-beliefs-001|skeptic|Beliefs|Skp B1|0.5
+NODE|skp-intentions-001|skeptic|Intentions|Skp I1|0.4
+CALL|FRESH
+METRICS|{"stage":"rag_filtering","in_units":"nodes","in_count":17.0,"out_units":"nodes","out_count":12.0,"ratio":0.7059,"flags":{"above_threshold":12,"beliefs_selected":7,"below_threshold_forced":0,"desires_selected":1,"effective_threshold":0.2,"intentions_selected":2,"query_windows":1,"rerank_applied":false,"rerank_top1_delta":0,"scoring_kernel":true,"synthetic_nodes_scored":1,"threshold_floor":0.2,"top_k":40,"window_scoring":"MaxSim","windows_skipped_backmatter":0}}
+### rerank
+VERBOSE|Pillar-node exclusion set: 1 nodes excluded from candidate scoring
+VERBOSE|Selected 14 / 16 nodes (floor=0.2, effective=0.2, topK=40, max=50)
+NODE|skp-intentions-001|skeptic|Intentions|Skp I1|0.712346
+NODE|skp-beliefs-001|skeptic|Beliefs|Skp B1|0.641111
+NODE|saf-beliefs-001|safetyist|Beliefs|Saf B1|0.569877
+NODE|acc-beliefs-002|accelerationist|Beliefs|Acc B2|0.498642
+NODE|skp-beliefs-002|skeptic|Beliefs|Skp B2|0.427407
+NODE|zzz-001|unknown||Zzz 1|0.356173
+NODE|saf-desires-001|safetyist|Desires|Saf D1|0.284938
+NODE|acc-intentions-001|accelerationist|Intentions|Acc I1|0.213704
+NODE|sit-001|situations||Sit 1|0.142469
+NODE|acc-beliefs-001|accelerationist|Beliefs|Acc B1|0.071235
+NODE|skp-desires-001|skeptic|Desires|Skp D1|0.18
+NODE|acc-desires-001|accelerationist|Desires|Acc D1|0.15
+NODE|saf-intentions-001|safetyist|Intentions|Saf I1|0.05
+CALL|FRESH
+CALL|RERANK|model-x|query=1|acc-beliefs-001=Acc B1. xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx ; sit-001=Sit 1. A situation. ; acc-intentions-001=Acc I1 ; saf-desires-001=Saf D1. Safety desire. ; zzz-001=Zzz 1. No camp. ; skp-beliefs-002=Skp B2. Skeptic belief two. ; acc-beliefs-002=Acc B2. yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy ; saf-beliefs-001=Saf B1. Safety belief. ; skp-beliefs-001=Skp B1. Skeptic belief. ; skp-intentions-001=Skp I1. Skeptic intention.
+METRICS|{"stage":"rag_filtering","in_units":"nodes","in_count":16.0,"out_units":"nodes","out_count":14.0,"ratio":0.875,"flags":{"above_threshold":11,"beliefs_selected":6,"below_threshold_forced":3,"desires_selected":3,"effective_threshold":0.2,"intentions_selected":3,"query_windows":1,"rerank_applied":true,"rerank_top1_delta":9,"scoring_kernel":true,"synthetic_nodes_scored":1,"threshold_floor":0.2,"top_k":40,"window_scoring":"MaxSim","windows_skipped_backmatter":0}}
+### rerank-top-n
+VERBOSE|Pillar-node exclusion set: 1 nodes excluded from candidate scoring
+VERBOSE|Selected 14 / 16 nodes (floor=0.2, effective=0.2, topK=40, max=50)
+NODE|acc-intentions-001|accelerationist|Intentions|Acc I1|0.213704
+NODE|sit-001|situations||Sit 1|0.142469
+NODE|acc-beliefs-001|accelerationist|Beliefs|Acc B1|0.071235
+NODE|saf-desires-001|safetyist|Desires|Saf D1|0.7
+NODE|zzz-001|unknown||Zzz 1|0.65
+NODE|skp-beliefs-002|skeptic|Beliefs|Skp B2|0.6333
+NODE|acc-beliefs-002|accelerationist|Beliefs|Acc B2|0.6
+NODE|saf-beliefs-001|safetyist|Beliefs|Saf B1|0.55
+NODE|skp-beliefs-001|skeptic|Beliefs|Skp B1|0.5
+NODE|skp-intentions-001|skeptic|Intentions|Skp I1|0.4
+NODE|skp-desires-001|skeptic|Desires|Skp D1|0.18
+NODE|acc-desires-001|accelerationist|Desires|Acc D1|0.15
+NODE|saf-intentions-001|safetyist|Intentions|Saf I1|0.05
+CALL|FRESH
+CALL|RERANK|cross-encoder/ms-marco-MiniLM-L6-v2|query=1|acc-beliefs-001=Acc B1. xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx ; sit-001=Sit 1. A situation. ; acc-intentions-001=Acc I1
+METRICS|{"stage":"rag_filtering","in_units":"nodes","in_count":16.0,"out_units":"nodes","out_count":14.0,"ratio":0.875,"flags":{"above_threshold":11,"beliefs_selected":6,"below_threshold_forced":3,"desires_selected":3,"effective_threshold":0.2,"intentions_selected":3,"query_windows":1,"rerank_applied":true,"rerank_top1_delta":2,"scoring_kernel":true,"synthetic_nodes_scored":1,"threshold_floor":0.2,"top_k":40,"window_scoring":"MaxSim","windows_skipped_backmatter":0}}
+### rerank-partial
+VERBOSE|Pillar-node exclusion set: 1 nodes excluded from candidate scoring
+VERBOSE|Selected 14 / 16 nodes (floor=0.2, effective=0.2, topK=40, max=50)
+NODE|acc-intentions-001|accelerationist|Intentions|Acc I1|0.9
+NODE|acc-beliefs-001|accelerationist|Beliefs|Acc B1|0.95
+NODE|sit-001|situations||Sit 1|0.85
+NODE|saf-desires-001|safetyist|Desires|Saf D1|0.7
+NODE|zzz-001|unknown||Zzz 1|0.65
+NODE|skp-beliefs-002|skeptic|Beliefs|Skp B2|0.6333
+NODE|acc-beliefs-002|accelerationist|Beliefs|Acc B2|0.6
+NODE|saf-beliefs-001|safetyist|Beliefs|Saf B1|0.55
+NODE|skp-beliefs-001|skeptic|Beliefs|Skp B1|0.5
+NODE|skp-intentions-001|skeptic|Intentions|Skp I1|0.4
+NODE|skp-desires-001|skeptic|Desires|Skp D1|0.18
+NODE|acc-desires-001|accelerationist|Desires|Acc D1|0.15
+NODE|saf-intentions-001|safetyist|Intentions|Saf I1|0.05
+CALL|FRESH
+METRICS|{"stage":"rag_filtering","in_units":"nodes","in_count":16.0,"out_units":"nodes","out_count":14.0,"ratio":0.875,"flags":{"above_threshold":11,"beliefs_selected":6,"below_threshold_forced":3,"desires_selected":3,"effective_threshold":0.2,"intentions_selected":3,"query_windows":1,"rerank_applied":true,"rerank_top1_delta":2,"scoring_kernel":true,"synthetic_nodes_scored":1,"threshold_floor":0.2,"top_k":40,"window_scoring":"MaxSim","windows_skipped_backmatter":0}}
+### rerank-unknown-id
+VERBOSE|Pillar-node exclusion set: 1 nodes excluded from candidate scoring
+VERBOSE|Selected 14 / 16 nodes (floor=0.2, effective=0.2, topK=40, max=50)
+NODE|sit-001|situations||Sit 1|0.5
+NODE|acc-beliefs-001|accelerationist|Beliefs|Acc B1|0.95
+NODE|acc-intentions-001|accelerationist|Intentions|Acc I1|0.8
+NODE|saf-desires-001|safetyist|Desires|Saf D1|0.7
+NODE|zzz-001|unknown||Zzz 1|0.65
+NODE|skp-beliefs-002|skeptic|Beliefs|Skp B2|0.6333
+NODE|acc-beliefs-002|accelerationist|Beliefs|Acc B2|0.6
+NODE|saf-beliefs-001|safetyist|Beliefs|Saf B1|0.55
+NODE|skp-beliefs-001|skeptic|Beliefs|Skp B1|0.5
+NODE|skp-intentions-001|skeptic|Intentions|Skp I1|0.4
+NODE|skp-desires-001|skeptic|Desires|Skp D1|0.18
+NODE|acc-desires-001|accelerationist|Desires|Acc D1|0.15
+NODE|saf-intentions-001|safetyist|Intentions|Saf I1|0.05
+CALL|FRESH
+METRICS|{"stage":"rag_filtering","in_units":"nodes","in_count":16.0,"out_units":"nodes","out_count":14.0,"ratio":0.875,"flags":{"above_threshold":11,"beliefs_selected":6,"below_threshold_forced":3,"desires_selected":3,"effective_threshold":0.2,"intentions_selected":3,"query_windows":1,"rerank_applied":true,"rerank_top1_delta":1,"scoring_kernel":true,"synthetic_nodes_scored":1,"threshold_floor":0.2,"top_k":40,"window_scoring":"MaxSim","windows_skipped_backmatter":0}}
+### rerank-null
+VERBOSE|Pillar-node exclusion set: 1 nodes excluded from candidate scoring
+VERBOSE|Selected 14 / 16 nodes (floor=0.2, effective=0.2, topK=40, max=50)
+WARN|Cross-encoder rerank unavailable — keeping bi-encoder ranking.
+NODE|acc-beliefs-001|accelerationist|Beliefs|Acc B1|0.95
+NODE|sit-001|situations||Sit 1|0.85
+NODE|acc-intentions-001|accelerationist|Intentions|Acc I1|0.8
+NODE|saf-desires-001|safetyist|Desires|Saf D1|0.7
+NODE|zzz-001|unknown||Zzz 1|0.65
+NODE|skp-beliefs-002|skeptic|Beliefs|Skp B2|0.6333
+NODE|acc-beliefs-002|accelerationist|Beliefs|Acc B2|0.6
+NODE|saf-beliefs-001|safetyist|Beliefs|Saf B1|0.55
+NODE|skp-beliefs-001|skeptic|Beliefs|Skp B1|0.5
+NODE|skp-intentions-001|skeptic|Intentions|Skp I1|0.4
+NODE|skp-desires-001|skeptic|Desires|Skp D1|0.18
+NODE|acc-desires-001|accelerationist|Desires|Acc D1|0.15
+NODE|saf-intentions-001|safetyist|Intentions|Saf I1|0.05
+CALL|FRESH
+METRICS|{"stage":"rag_filtering","in_units":"nodes","in_count":16.0,"out_units":"nodes","out_count":14.0,"ratio":0.875,"flags":{"above_threshold":11,"beliefs_selected":6,"below_threshold_forced":3,"desires_selected":3,"effective_threshold":0.2,"intentions_selected":3,"query_windows":1,"rerank_applied":false,"rerank_top1_delta":0,"scoring_kernel":true,"synthetic_nodes_scored":1,"threshold_floor":0.2,"top_k":40,"window_scoring":"MaxSim","windows_skipped_backmatter":0}}
+### rerank-empty
+VERBOSE|Pillar-node exclusion set: 1 nodes excluded from candidate scoring
+VERBOSE|Selected 14 / 16 nodes (floor=0.2, effective=0.2, topK=40, max=50)
+WARN|Cross-encoder rerank unavailable — keeping bi-encoder ranking.
+NODE|acc-beliefs-001|accelerationist|Beliefs|Acc B1|0.95
+NODE|sit-001|situations||Sit 1|0.85
+NODE|acc-intentions-001|accelerationist|Intentions|Acc I1|0.8
+NODE|saf-desires-001|safetyist|Desires|Saf D1|0.7
+NODE|zzz-001|unknown||Zzz 1|0.65
+NODE|skp-beliefs-002|skeptic|Beliefs|Skp B2|0.6333
+NODE|acc-beliefs-002|accelerationist|Beliefs|Acc B2|0.6
+NODE|saf-beliefs-001|safetyist|Beliefs|Saf B1|0.55
+NODE|skp-beliefs-001|skeptic|Beliefs|Skp B1|0.5
+NODE|skp-intentions-001|skeptic|Intentions|Skp I1|0.4
+NODE|skp-desires-001|skeptic|Desires|Skp D1|0.18
+NODE|acc-desires-001|accelerationist|Desires|Acc D1|0.15
+NODE|saf-intentions-001|safetyist|Intentions|Saf I1|0.05
+CALL|FRESH
+METRICS|{"stage":"rag_filtering","in_units":"nodes","in_count":16.0,"out_units":"nodes","out_count":14.0,"ratio":0.875,"flags":{"above_threshold":11,"beliefs_selected":6,"below_threshold_forced":3,"desires_selected":3,"effective_threshold":0.2,"intentions_selected":3,"query_windows":1,"rerank_applied":false,"rerank_top1_delta":0,"scoring_kernel":true,"synthetic_nodes_scored":1,"threshold_floor":0.2,"top_k":40,"window_scoring":"MaxSim","windows_skipped_backmatter":0}}
+### rerank-throws
+VERBOSE|Pillar-node exclusion set: 1 nodes excluded from candidate scoring
+VERBOSE|Selected 14 / 16 nodes (floor=0.2, effective=0.2, topK=40, max=50)
+WARN|Cross-encoder rerank error: boom. Keeping bi-encoder ranking.
+NODE|acc-beliefs-001|accelerationist|Beliefs|Acc B1|0.95
+NODE|sit-001|situations||Sit 1|0.85
+NODE|acc-intentions-001|accelerationist|Intentions|Acc I1|0.8
+NODE|saf-desires-001|safetyist|Desires|Saf D1|0.7
+NODE|zzz-001|unknown||Zzz 1|0.65
+NODE|skp-beliefs-002|skeptic|Beliefs|Skp B2|0.6333
+NODE|acc-beliefs-002|accelerationist|Beliefs|Acc B2|0.6
+NODE|saf-beliefs-001|safetyist|Beliefs|Saf B1|0.55
+NODE|skp-beliefs-001|skeptic|Beliefs|Skp B1|0.5
+NODE|skp-intentions-001|skeptic|Intentions|Skp I1|0.4
+NODE|skp-desires-001|skeptic|Desires|Skp D1|0.18
+NODE|acc-desires-001|accelerationist|Desires|Acc D1|0.15
+NODE|saf-intentions-001|safetyist|Intentions|Saf I1|0.05
+CALL|FRESH
+METRICS|{"stage":"rag_filtering","in_units":"nodes","in_count":16.0,"out_units":"nodes","out_count":14.0,"ratio":0.875,"flags":{"above_threshold":11,"beliefs_selected":6,"below_threshold_forced":3,"desires_selected":3,"effective_threshold":0.2,"intentions_selected":3,"query_windows":1,"rerank_applied":false,"rerank_top1_delta":0,"scoring_kernel":true,"synthetic_nodes_scored":1,"threshold_floor":0.2,"top_k":40,"window_scoring":"MaxSim","windows_skipped_backmatter":0}}
+### rerank-long-query
+VERBOSE|Pillar-node exclusion set: 1 nodes excluded from candidate scoring
+VERBOSE|Selected 14 / 16 nodes (floor=0.2, effective=0.2, topK=40, max=50)
+WARN|Get-RelevantTaxonomyNodes: the cross-encoder rerank scores against the query's first 2000 of 2001 chars; the candidate set itself covers the whole query (t/4468).
+NODE|sit-001|situations||Sit 1|0.142469
+NODE|acc-beliefs-001|accelerationist|Beliefs|Acc B1|0.071235
+NODE|acc-intentions-001|accelerationist|Intentions|Acc I1|0.8
+NODE|saf-desires-001|safetyist|Desires|Saf D1|0.7
+NODE|zzz-001|unknown||Zzz 1|0.65
+NODE|skp-beliefs-002|skeptic|Beliefs|Skp B2|0.6333
+NODE|acc-beliefs-002|accelerationist|Beliefs|Acc B2|0.6
+NODE|saf-beliefs-001|safetyist|Beliefs|Saf B1|0.55
+NODE|skp-beliefs-001|skeptic|Beliefs|Skp B1|0.5
+NODE|skp-intentions-001|skeptic|Intentions|Skp I1|0.4
+NODE|skp-desires-001|skeptic|Desires|Skp D1|0.18
+NODE|acc-desires-001|accelerationist|Desires|Acc D1|0.15
+NODE|saf-intentions-001|safetyist|Intentions|Saf I1|0.05
+CALL|FRESH
+CALL|RERANK|cross-encoder/ms-marco-MiniLM-L6-v2|query=2000|acc-beliefs-001=Acc B1. xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx ; sit-001=Sit 1. A situation.
+METRICS|{"stage":"rag_filtering","in_units":"nodes","in_count":16.0,"out_units":"nodes","out_count":14.0,"ratio":0.875,"flags":{"above_threshold":11,"beliefs_selected":6,"below_threshold_forced":3,"desires_selected":3,"effective_threshold":0.2,"intentions_selected":3,"query_windows":1,"rerank_applied":true,"rerank_top1_delta":1,"scoring_kernel":true,"synthetic_nodes_scored":1,"threshold_floor":0.2,"top_k":40,"window_scoring":"MaxSim","windows_skipped_backmatter":0}}
+### rerank-nothing
+VERBOSE|Pillar-node exclusion set: 1 nodes excluded from candidate scoring
+VERBOSE|Selected 0 / 0 nodes (floor=0.2, effective=0.2, topK=40, max=50)
+CALL|FRESH
+METRICS|{"stage":"rag_filtering","in_units":"nodes","in_count":0.0,"out_units":"nodes","out_count":0.0,"ratio":0,"flags":{"above_threshold":0,"beliefs_selected":0,"below_threshold_forced":0,"desires_selected":0,"effective_threshold":0.2,"intentions_selected":0,"query_windows":1,"rerank_applied":false,"rerank_top1_delta":0,"scoring_kernel":true,"synthetic_nodes_scored":0,"threshold_floor":0.2,"top_k":40,"window_scoring":"MaxSim","windows_skipped_backmatter":0}}
+### rerank-off
+VERBOSE|Pillar-node exclusion set: 1 nodes excluded from candidate scoring
+VERBOSE|Selected 14 / 16 nodes (floor=0.2, effective=0.2, topK=40, max=50)
+NODE|acc-beliefs-001|accelerationist|Beliefs|Acc B1|0.95
+NODE|sit-001|situations||Sit 1|0.85
+NODE|acc-intentions-001|accelerationist|Intentions|Acc I1|0.8
+NODE|saf-desires-001|safetyist|Desires|Saf D1|0.7
+NODE|zzz-001|unknown||Zzz 1|0.65
+NODE|skp-beliefs-002|skeptic|Beliefs|Skp B2|0.6333
+NODE|acc-beliefs-002|accelerationist|Beliefs|Acc B2|0.6
+NODE|saf-beliefs-001|safetyist|Beliefs|Saf B1|0.55
+NODE|skp-beliefs-001|skeptic|Beliefs|Skp B1|0.5
+NODE|skp-intentions-001|skeptic|Intentions|Skp I1|0.4
+NODE|skp-desires-001|skeptic|Desires|Skp D1|0.18
+NODE|acc-desires-001|accelerationist|Desires|Acc D1|0.15
+NODE|saf-intentions-001|safetyist|Intentions|Saf I1|0.05
+CALL|FRESH
+METRICS|{"stage":"rag_filtering","in_units":"nodes","in_count":16.0,"out_units":"nodes","out_count":14.0,"ratio":0.875,"flags":{"above_threshold":11,"beliefs_selected":6,"below_threshold_forced":3,"desires_selected":3,"effective_threshold":0.2,"intentions_selected":3,"query_windows":1,"rerank_applied":false,"rerank_top1_delta":0,"scoring_kernel":true,"synthetic_nodes_scored":1,"threshold_floor":0.2,"top_k":40,"window_scoring":"MaxSim","windows_skipped_backmatter":0}}

@@ -40,7 +40,8 @@ Describe 'Get-ReleasePolicyRequired' -Tag 'unit' {
         It 'reads serializePathGlobs' {
             $v = Get-PolicyViaModule -Name serializePathGlobs
             $v | Should -Contain 'taxonomy-editor/src/server/httpKit.ts'
-            @($v).Count | Should -Be 4
+            $v | Should -Not -Contain 'taxonomy-editor/src/main/fileIO.ts'   # t/3648: the website never runs it
+            @($v).Count | Should -Be 3
         }
         It 'the two keys are gone from release-step-durations.json policy (one source)' {
             $d = Get-Content -Raw (Join-Path $script:Data 'release-step-durations.json') | ConvertFrom-Json -AsHashtable

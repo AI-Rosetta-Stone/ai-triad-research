@@ -97,6 +97,8 @@ jobs:
           # queries (security-extended) + the test/archive paths-ignore live in the
           # config file so the scan scope is in one place (t/2025).
           config-file: ./.github/codeql/codeql-config.yml
+          # t/3527: each push to main saved a new ~100 MB TRAP cache (41 of them, 4.15 GB of the 10 GB budget).
+          trap-caching: false
 
       - name: Autobuild
         uses: github/codeql-action/autobuild@819595899d1cfe1cc8699600736abce75d59edb3  # v4
