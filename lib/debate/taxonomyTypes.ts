@@ -205,6 +205,8 @@ export interface TextHistoryEntry {
   model?: string;
   run_id?: string;
   edited_by_person?: boolean;
+  /** A rewrite taken in part (t/3604): the changes a person left out. */
+  left_out?: string[];
   /** On a new idea from a review: the idea it was split from. */
   from_node_id?: string;
 }
