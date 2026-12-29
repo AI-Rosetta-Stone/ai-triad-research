@@ -26,6 +26,17 @@ import type { TopicContext } from '../../../../lib/topic/index.js';
 import { trustedHandle } from './trustedHandle.js';
 import { submitWithSession } from './communitySession.js';
 
+/** The server's codes for a refused repeat share (duplicateSubmission.ts, communityReshare.ts). */
+const ALREADY_SHARED_CODES = new Set(['already-submitted', 'already-community-item', 'already_published']);
+
+/** What a failed submission says to the renderer. IPC carries only the message, so a repeat share keeps the server's
+ *  code in it (the renderer picks its own 'already shared' line by that code, as on the web) and drops the server's
+ *  Goal/Error block (t/3674). */
+function submitFailureMessage(body: { error?: string; code?: unknown }, status: number): string {
+  if (typeof body.code === 'string' && ALREADY_SHARED_CODES.has(body.code)) return `Already shared to the community. (${body.code})`;
+  return body.error || `HTTP ${status}`;
+}
+
 export function registerCommunityHandlers(ctx: TopicContext): void {
   const { Payload } = createInquirySchemas(ctx); // t/3117: the registered topic's camps
   // Submit a debate/chat to the remote Community Library.
@@ -50,7 +61,7 @@ export function registerCommunityHandlers(ctx: TopicContext): void {
         const res = await submitWithSession(base, JSON.stringify(submitPayload)); // t/3673
         if (!res.ok) {
           const body = await res.json().catch(() => ({ error: res.statusText }));
-          throw new Error(body.error || `HTTP ${res.status}`);
+          throw new Error(submitFailureMessage(body, res.status));
         }
         return (await res.json()) as { submissionId: string; diagnostics_status?: 'published' | 'not_published' | 'over_cap' };
       } catch (err) {
