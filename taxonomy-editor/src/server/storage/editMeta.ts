@@ -138,8 +138,9 @@ export function changedFields(oldNode: NodeWithMeta, newNode: NodeWithMeta): str
 
 function restoreUnchangedStamps(node: NodeWithMeta, old: NodeWithMeta | undefined): NodeWithMeta {
   const restored: NodeWithMeta = { ...node };
-  if (restored._edit_meta === undefined && old?._edit_meta !== undefined) restored._edit_meta = old._edit_meta;
-  if (restored._edit_history === undefined && old?._edit_history !== undefined) restored._edit_history = old._edit_history;
+  // t/3711: the stored stamps win. The page never edits them, so its copy can only be the same or older (it does not have what the last save added).
+  if (old?._edit_meta !== undefined) restored._edit_meta = old._edit_meta;
+  if (old?._edit_history !== undefined) restored._edit_history = old._edit_history;
   // t/910: an unchanged node still goes through the label filter, so a payload that carries an email in its stamps
   // (or an old record that has one) is rewritten before it is written.
   if (restored._edit_meta !== undefined) restored._edit_meta = safeMeta(restored._edit_meta);
@@ -225,19 +226,18 @@ export function stampNodeAuthorship(
   const changedIds = new Set([...added, ...modified]);
 
   return newNodes.map(node => {
-    // Unchanged node: carry forward prior authorship metadata. If the incoming
-    // payload dropped _edit_meta/_edit_history (the client didn't round-trip the
-    // stamps), restore them from disk so a re-save can't strip history a prior
-    // save recorded (t/828 root cause; the web PUT /api/taxonomy/:pov path had
-    // the same latent bug). Metadata is excluded from the content diff, so the
-    // node is genuinely unchanged — this only restores stamps, never content.
+    // Unchanged node: carry forward the stored authorship metadata, whether the
+    // incoming payload dropped it (t/828) or holds an older copy (t/3711).
+    // Metadata is excluded from the content diff, so the node is genuinely
+    // unchanged — this only restores stamps, never content.
     if (!changedIds.has(node.id)) return keepStoredTestingFigures(restoreUnchangedStamps(node, oldMap[node.id]), oldMap[node.id]);
 
-    const existing = safeMeta(oldMap[node.id]?._edit_meta);
+    // t/3711: for an item already on disk the stored stamps win; the payload's are used only for one that is not there under this id (new, or moved).
+    const existing = safeMeta(oldMap[node.id]?._edit_meta ?? node._edit_meta);
     const isNew = added.includes(node.id);
     const meta = buildEditMeta(isNew, user, existing, now);
     const historyEntry = buildHistoryEntry(isNew, node, oldMap, user, now);
-    const prevHistory = safeHistory((node._edit_history as EditHistoryEntry[] | undefined) ?? (oldMap[node.id]?._edit_history as EditHistoryEntry[] | undefined));
+    const prevHistory = safeHistory((oldMap[node.id]?._edit_history as EditHistoryEntry[] | undefined) ?? (node._edit_history as EditHistoryEntry[] | undefined));
     const newHistory = [...prevHistory, historyEntry].slice(-MAX_HISTORY_ENTRIES);
 
     return { ...withCurrentTestingFigures(node, savedAt), _edit_meta: meta, _edit_history: newHistory };

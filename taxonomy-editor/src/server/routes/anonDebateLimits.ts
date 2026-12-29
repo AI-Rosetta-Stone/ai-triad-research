@@ -23,6 +23,7 @@ import { log } from '../logger.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { admitAnonDebateCall, admitAnonIpDebate } from '../storage/anonDebateCounter.js';
 import { getConfig } from '../runtimeConfig.js';
+import { resolveBackend } from '../ai/aiBackends.js';
 import { applyDebateDelta } from '../../../../lib/debate/applyDebateDelta.js';
 import type { DebateDelta, DebateSession } from '../../../../lib/debate/types/session.js';
 import type { TopicContext } from '../../../../lib/topic/context.js';
@@ -94,6 +95,15 @@ const MESSAGES: Record<AnonDebateLimitCode, string> = {
   anon_debate_daily: 'You have started the most debates available today without signing in. Try again tomorrow, or sign in.',
 };
 
+/** t/3697: the same limits for a signed-in user on the free keys (Design, t/3698#5 and #8). */
+const SIGNED_IN_MESSAGES: Partial<Record<AnonDebateLimitCode, string>> = {
+  anon_debate_kind: 'Add your own key to run Deep dive and Socratic debates.',
+  anon_debate_turns: 'This debate has reached the length limit for free debates. Add your own Gemini key to continue it.',
+  anon_debate_unsaved: 'This debate is not available to continue. Start a new Quick take, or add your own Gemini key.',
+  anon_debate_budget: 'This debate has used all the AI calls a free debate allows. Add your own Gemini key to continue it.',
+  anon_debate_daily: 'No free debates left for today. Add your own key, or try again tomorrow.',
+};
+
 function kind(detail: string): AnonDebateViolation { return { code: 'anon_debate_kind', detail }; }
 
 function roundsViolation(session: Record<string, unknown>): AnonDebateViolation | null {
@@ -156,7 +166,7 @@ export function anonDebateShapeViolation(session: unknown, topic: TopicContext):
 
 /** Writes the one refusal shape for an anonymous limit (t/724 rev 2 code table). The log line carries the code and a
  *  fixed route pattern, never the raw path (it holds a debate id). */
-export function refuseAnonLimit(res: ServerResponse, routePattern: string, v: AnonDebateViolation): true {
+export function refuseAnonLimit(res: ServerResponse, routePattern: string, v: AnonDebateViolation, signedIn = false): true {
   log.api.warn({ component: 'anon-limits', route: routePattern, code: v.code, detail: v.detail, limit: v.limit ?? null, measured: v.measured ?? null }, 'Anonymous request refused: over the anonymous limits (t/723)');
   getGlobalRecorder()?.record({
     type: 'system.error', component: 'anon-limits', level: 'warn',
@@ -164,7 +174,7 @@ export function refuseAnonLimit(res: ServerResponse, routePattern: string, v: An
   });
   res.writeHead(403, { 'Content-Type': 'application/json', 'X-Auth-Reason': 'anon_limit' });
   res.end(JSON.stringify({
-    error: MESSAGES[v.code], reason: 'anon_limit', code: v.code, signInRequired: true, retryable: false,
+    error: (signedIn ? SIGNED_IN_MESSAGES[v.code] : undefined) ?? MESSAGES[v.code], reason: 'anon_limit', code: v.code, signInRequired: !signedIn, retryable: false,
     ...(v.limit !== undefined ? { limit: v.limit } : {}),
   }));
   return true;
@@ -334,12 +344,12 @@ async function callShapeVerdict(debateId: string, loadOwn: LoadOwnDebate, now: n
 
 /** Check C (t/802): a server-owned per-visitor per-day counter, ONE atomic CAS per admitted call. True when the response was
  *  written. Fails closed: a counter failure is a 503 retryable:true, never an admission. */
-async function refuseOverCounter(res: ServerResponse, route: string, debateId: string, ipKey?: string): Promise<boolean> {
+async function refuseOverCounter(res: ServerResponse, route: string, debateId: string, ipKey?: string, signedIn = false): Promise<boolean> {
   const limits = anonDebateLimitsConfig();
   try {
     const admission = await admitAnonDebateCall(getStorageUserId(), debateId, { perDebateCalls: limits.perDebateCalls, debatesPerDay: limits.debatesPerDay });
     if (!admission.admitted) {
-      return refuseAnonLimit(res, route, { code: admission.reason === 'budget' ? 'anon_debate_budget' : 'anon_debate_daily', detail: admission.reason, limit: admission.limit });
+      return refuseAnonLimit(res, route, { code: admission.reason === 'budget' ? 'anon_debate_budget' : 'anon_debate_daily', detail: admission.reason, limit: admission.limit }, signedIn);
     }
     // t/1496: the per-ADDRESS daily count runs SECOND, so a visitor already over their own limit never spends one of the
     // address's slots (Security p/93#320: six refused ids from one visitor must not lock a shared address). It runs on every
@@ -348,7 +358,7 @@ async function refuseOverCounter(res: ServerResponse, route: string, debateId: s
     if (ipKey === undefined) return false;
     const ip = await admitAnonIpDebate(ipKey, debateId, limits.debatesPerIpPerDay);
     if (ip.admitted) return false;
-    return refuseAnonLimit(res, route, { code: 'anon_debate_daily', detail: 'ip_daily', limit: ip.limit });
+    return refuseAnonLimit(res, route, { code: 'anon_debate_daily', detail: 'ip_daily', limit: ip.limit }, signedIn);
   } catch (err) {
     log.api.warn({ component: 'anon-limits', route, code: (err as { code?: string }).code, err: String(err) }, 'Anonymous debate call refused: the per-visitor counter could not be read or written (fail closed, t/811)');
     getGlobalRecorder()?.record({
@@ -371,4 +381,36 @@ export async function refuseAnonDebateCall(res: ServerResponse, debateId: string
   if (verdict) return refuseAnonLimit(res, route, verdict);
   // The counter runs AFTER the flag, B1, ownership and shape checks, so a call refused earlier creates no record.
   return refuseOverCounter(res, route, debateId, ipKey);
+}
+
+/** The saved debate's own model is a Gemini one. False when the debate can't be read. */
+async function savedDebateRunsOnGemini(debateId: string, loadOwn: LoadOwnDebate, route: string): Promise<boolean> {
+  try {
+    const model = (await loadOwnWithRecheck(debateId, loadOwn, route) as { debate_model?: unknown } | null)?.debate_model;
+    return typeof model === 'string' && resolveBackend(model, null) === 'gemini';
+  } catch (err) {
+    log.api.warn({ component: 'anon-limits', route, err: String(err) }, 'Saved debate unreadable for a user with another key: not counted as a free debate (t/3697)');
+    getGlobalRecorder()?.record({
+      type: 'system.error', component: 'anon-limits', level: 'warn', message: 'Saved debate unreadable; the call is not counted as a free debate',
+      error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
+    });
+    return false;
+  }
+}
+
+/**
+ * t/3697: checks B and C on a debate AI call by a signed-in user on the free keys. True when the response was written.
+ * With no key at all, every debate call is a free debate, so an unreadable debate is refused (fail closed). With another
+ * provider's key, it is one only when the saved debate's own model is Gemini; helper steps of their other debates pass.
+ */
+export async function refuseFreeKeyDebateCall(
+  res: ServerResponse, debateId: string | undefined, loadOwn: LoadOwnDebate, topic: () => Promise<TopicContext>,
+  user: { hasOtherKey: boolean }, ipKey: string, now: number = Date.now(),
+): Promise<boolean> {
+  if (!debateId) return false;
+  const route = 'POST /api/ai/generate';
+  if (user.hasOtherKey && !await savedDebateRunsOnGemini(debateId, loadOwn, route)) return false;
+  const verdict = await callShapeVerdict(debateId, loadOwn, now, route, await topic());
+  if (verdict) return refuseAnonLimit(res, route, verdict, true);
+  return refuseOverCounter(res, route, debateId, ipKey, true);
 }

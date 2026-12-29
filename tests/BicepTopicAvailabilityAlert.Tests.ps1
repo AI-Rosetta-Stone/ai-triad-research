@@ -4,7 +4,7 @@
 # t/2419 (D-161, t/2178 criterion 5): ONE scheduled-query rule for every non-default topic, in infra-monitoring.bicep, on the
 # existing action group. It reads the lines topicReadinessReporter.ts writes (#7856). A renamed field there would blind the
 # rule without failing anything, so this test pins the rule's side of the contract against the reporter's own source, and
-# pins the rule's shape (two conditions, per app and per topic, 10-minute evaluation, no `detail`, a running-app guard for B).
+# pins the rule's shape (two conditions, per app and per topic, 15-minute evaluation, no `detail`, a running-app guard for B).
 # Static parse of the bicep text, same pattern as ProdOnlyLogAlerts.Tests.ps1. It does NOT run the KQL: the first-fire test
 # on staging (A and B) is the proof the query works.
 
@@ -25,10 +25,10 @@ Describe 'alert-topic-availability (t/2419, D-161)' {
         ([regex]::Matches($script:Bicep, "name: 'alert-topic-availability'")).Count | Should -Be 1
     }
 
-    It 'is enabled, on the Log Analytics workspace and the existing restart action group, evaluated every 10 minutes' {
+    It 'is enabled, on the Log Analytics workspace and the existing restart action group, evaluated every 15 minutes' {
         $script:Rule | Should -Match "enabled: true"
         $script:Rule | Should -Match 'scopes: \[ logAnalyticsWorkspaceId \]'
-        $script:Rule | Should -Match "evaluationFrequency: 'PT10M'"
+        $script:Rule | Should -Match "evaluationFrequency: 'PT15M'"
         $script:Rule | Should -Match 'actionGroups: \[ restartAlertActionGroup\.id \]'
     }
 
