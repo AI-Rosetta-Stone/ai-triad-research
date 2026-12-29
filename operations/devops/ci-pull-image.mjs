@@ -76,7 +76,7 @@ export async function pullImage(entry, { exec = realExec, sleep = (ms) => new Pr
     throw actionableError({
       goal: `Pull ${entry.id} (${entry.digest}) from any source`,
       problem: `all ${failures.length} source(s) failed:\n${tried}`,
-      nextSteps: ['If every error is a rate limit or a network failure, the registries are degraded: re-run the job later', 'If every error is "manifest unknown", the digest is wrong or was pruned: check .github/ci/image-sources.json against the registry', 'A planned source is skipped on purpose until the GHCR copy exists (t/2381 P4)'],
+      nextSteps: ['If every error is a rate limit or a network failure, the registries are degraded: re-run the job later', 'If every error is "manifest unknown", the digest is wrong or was pruned: check .github/ci/image-sources.json against the registry', 'A planned source is skipped on purpose: our own GHCR copy is on hold', 'Every source has failed, which is what reopens t/3212 (our own copy of this image): reopen it'],
     });
   }
   const fallback = failures.length > 0;

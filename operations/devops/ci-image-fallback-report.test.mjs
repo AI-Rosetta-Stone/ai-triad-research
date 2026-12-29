@@ -5,7 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { probe } from './ci-image-probe.mjs';
-import { dayStates, daysToRead, openTickets, parseWarning, readDay, reportLine, run, trailing } from './ci-image-fallback-report.mjs';
+import { dayStates, daysToRead, openTickets, parseWarning, readDay, reportLine, run, ticketText, trailing } from './ci-image-fallback-report.mjs';
 import { readImageLine, run as batching } from './pr-budget-report.mjs';
 
 const NOW = Date.parse('2026-12-30T12:00:00Z');
@@ -125,4 +125,22 @@ test('change 5: a run counts dockerfile-frontend although image-sources.json lac
   const { line, state } = await run({ ...O, send: false, day: '2026-12-29' }, { images: ['buildkit'], api, now: NOW, warn: () => {}, load: () => ({}), save: () => {}, budget: async () => ({ ok: true }) });
   assert.equal(state.days['2026-12-29'].images['dockerfile-frontend'].state, 'clean');
   assert.match(line, /WARN: unknown image name\(s\): newimage/);
+});
+
+test('t/3667: a day is started only if it can finish: 80 s days give two of the three, 100 s days one', async () => {
+  const api = async (p) => (p.includes('/workflows/') ? { total_count: 0, workflow_runs: [] } : { total_count: 0, jobs: [] });
+  for (const [seconds, read] of [[80, 2], [100, 1], [20, 3]]) {
+    let t = 0;
+    const warned = [];
+    const { state } = await run({ ...O, send: false }, { images: ['buildkit'], api, now: NOW, clock: () => t, warn: (m) => warned.push(m), load: () => ({}), save: () => {}, budget: async () => { t += seconds * 1000; return { ok: true }; } });
+    assert.equal(Object.keys(state.days).length, read, `${seconds} s days`);
+    assert.equal(warned.some((m) => /out of time/.test(m)), read < 3);
+  }
+});
+
+test('t/3212: the repeated-failure ticket for an image we would copy names t/3212, and no other image does', () => {
+  const stored = stateOf('fallback', 'fallback', 'fallback').days;
+  assert.match(ticketText('buildkit', Object.keys(stored), stored), /reopen t\/3212/);
+  const other = Object.fromEntries(Object.entries(stored).map(([d, v]) => [d, { ...v, images: { 'dockerfile-frontend': v.images.buildkit } }]));
+  assert.doesNotMatch(ticketText('dockerfile-frontend', Object.keys(other), other), /t\/3212/);
 });

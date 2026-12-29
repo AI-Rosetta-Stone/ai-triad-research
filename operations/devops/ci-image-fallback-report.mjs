@@ -134,7 +134,9 @@ export function ticketText(image, days, stored) {
     const s = stored[d].images[image];
     return `- ${d}: ${s.used} job(s) pulled from another source, ${s.unhealthy} found the preferred one unhealthy, of ${s.jobs} that ran the step. ${s.source}: ${s.reason}. ${s.links.join(' ')}`;
   });
-  return `**In plain words:** our builds have had to fetch the \`${image}\` image from a backup source on ${days.length} days running. Done when builds get it from the first source again, or the source order is changed on purpose.\n\n${rows.join('\n')}\n\nSources are listed in \`.github/ci/image-sources.json\` (t/2381). Opened by \`ci-image-fallback-report.mjs\` (t/3213).`;
+  // t/3212#3: our own copy is on hold; a repeated fallback of one of these two images is what reopens it.
+  const reopen = ['buildkit', 'binfmt'].includes(image) ? ' We are down to one source: reopen t/3212 (our own copy of this image).' : '';
+  return `**In plain words:** our builds have had to fetch the \`${image}\` image from a backup source on ${days.length} days running. Done when builds get it from the first source again, or the source order is changed on purpose.\n\n${rows.join('\n')}\n\nSources are listed in \`.github/ci/image-sources.json\` (t/2381).${reopen} Opened by \`ci-image-fallback-report.mjs\` (t/3213).`;
 }
 
 /** Opens one ticket per image on a STREAK, unless the one recorded for it is still open. Returns the line's notes; a failure is a WARN note, never silence. */
@@ -177,10 +179,14 @@ export async function run(o, deps) {
   const known = [...deps.images, ...EXTRA_IMAGES];
   const state = { days: {}, tickets: {}, ...deps.load() };
   const days = o.day ? [o.day] : daysToRead(state.days, now);
-  const stopAt = now + o.seconds * 1000 * 0.7;
+  const clock = deps.clock ?? Date.now;
+  const stopAt = clock() + o.seconds * 1000 * 0.9;
+  let longest = 0;
   for (const day of days) {
     // Newest first, saved as each is read: what the time or the rate limit leaves out is read by a later run.
-    if (day !== days[0] && (deps.clock ?? Date.now)() > stopAt) { warn(`WARN: ci-image-fallback-report: out of time; ${day} and earlier are left for the next run.`); break; }
+    // t/3667: a day is started only if one as long as the longest so far, and a fifth more, still fits: a killed run opens no ticket.
+    const started = clock();
+    if (day !== days[0] && started + longest * 1.2 > stopAt) { warn(`WARN: ci-image-fallback-report: out of time; ${day} and earlier are left for the next run.`); break; }
     const budget = await deps.budget();
     if (!budget.ok) { warn(`WARN: ci-image-fallback-report: GitHub budget too low (${budget.reason ?? 'refused'}); ${day} and earlier are left for the next run.`); break; }
     const { jobs, complete } = await readDay({ api: deps.api, repo: o.repo, day, warn });
@@ -189,6 +195,7 @@ export async function run(o, deps) {
     for (const [image, was] of Object.entries(state.days[day]?.images ?? {})) if (was.state === 'fallback' && images[image]?.state !== 'fallback') images[image] = was;
     state.days[day] = { complete: complete && jobs.every((j) => j.warnings !== null), images };
     if (o.send) deps.save(state);
+    longest = Math.max(longest, clock() - started);
   }
   const latest = days[0] ?? Object.keys(state.days).sort().at(-1);
   if (!state.days[latest]) return { line: `image fallbacks ${latest} (UTC): count missing (not read)`, state };

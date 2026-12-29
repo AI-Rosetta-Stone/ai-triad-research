@@ -61,7 +61,17 @@ jobs:
           trap 'echo "::error::deploy-drift inputs failed at line ${LINENO} (exit $?) — drift CANNOT BE EVALUATED this run (t/3905)"' ERR
 
           # --- running build SHA from prod /health (non-admin branch exposes buildSha) ---
-          HEALTH_JSON=$(curl -fsS --max-time 30 "${PROD_URL}/health" 2>/dev/null || echo '')
+          # t/3669: prod sleeps at 0 replicas and a wake has taken over 30 s. The first request wakes it, so try
+          # three times (45 s each, 10 s apart) before calling it unreachable.
+          HEALTH_JSON=''
+          for attempt in 1 2 3; do
+            if HEALTH_JSON=$(curl -fsS --max-time 45 "${PROD_URL}/health" 2>/dev/null) && [ -n "$HEALTH_JSON" ]; then
+              break
+            fi
+            HEALTH_JSON=''
+            echo "::warning::/health attempt ${attempt} of 3 failed or timed out."
+            if [ "$attempt" -lt 3 ]; then sleep 10; fi
+          done
           if [ -z "$HEALTH_JSON" ]; then
             echo "::warning::/health probe failed or timed out — treating as unreachable (NOT drift)."
             RUNNING_SHA=''
