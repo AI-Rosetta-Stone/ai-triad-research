@@ -255,10 +255,10 @@ describe('applyReflectionEdit: node writes', () => {
     expect(status()).toBe('pending');
   });
 
-  it('a successful apply reloads the taxonomy quietly and records applyReflectionEdit.result ok with the enriched node', async () => {
+  it('a successful apply re-reads nothing and records applyReflectionEdit.result ok with the enriched node', async () => {
     seedReflections([edit()]);
     await useDebateStore.getState().applyReflectionEdit('accelerationist', 0, undefined, { regeneratePhrases: true });
-    expect(tax.loadAll).toHaveBeenCalledWith(true, { quiet: true });
+    expect(tax.loadAll).not.toHaveBeenCalled();
     expect(recorded('applyReflectionEdit.result').at(-1)).toMatchObject({ level: 'info', data: { ok: true, pover: 'accelerationist', editIndex: 0, edit_type: 'revise', node_id: 'acc-beliefs-001', enrichNodeId: 'acc-beliefs-001' } });
   });
 

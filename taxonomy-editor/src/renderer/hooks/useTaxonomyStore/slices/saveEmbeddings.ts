@@ -55,7 +55,7 @@ export function embeddingBatchAfterSave(dirtyKeys: Set<string>, state: Parameter
   }
 }
 
-type SliceSet = (patch: { embeddingsStale: boolean; staleEmbeddingNodeIds: string[] }) => void;
+type SliceSet = (patch: { embeddingsStale?: boolean; staleEmbeddingNodeIds?: string[]; embeddingCache?: Map<string, number[]> }) => void;
 type SliceGet = () => { embeddingsStale: boolean };
 
 export function refreshEmbeddingsAfterSave(set: SliceSet, get: SliceGet, nodesToEmbed: EmbeddingItem[]): void {
@@ -75,6 +75,7 @@ export function refreshEmbeddingsAfterSave(set: SliceSet, get: SliceGet, nodesTo
       api.updateNodeEmbeddings(nodesToEmbed)
         .then((result) => {
           const stale = result?.staleNodeIds ?? [];
+          set({ embeddingCache: new Map() }); // t/3708: the next comparison reads the new vectors
           if (stale.length > 0) {
             getGlobalRecorder()?.record({ type: 'state.change', component: 'taxonomy-store', level: 'warn', message: 'save.embedding-refresh-stale', data: { stale_count: stale.length, node_count: nodesToEmbed.length } });
             set({ embeddingsStale: true, staleEmbeddingNodeIds: stale });

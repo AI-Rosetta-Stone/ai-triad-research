@@ -61,6 +61,7 @@ async function askForDetails(job: DetailsJob): Promise<object> {
 async function embed(items: Parameters<DetailsDeps['embed']>[0]): Promise<readonly string[]> {
   const result = await api.updateNodeEmbeddings(items.map(({ job, node }) => embeddingItem(node, job.pov)));
   const stale = result?.staleNodeIds ?? [];
+  useTaxonomyStore.setState({ embeddingCache: new Map() }); // the next comparison reads the new vectors
   if (stale.length > 0) useTaxonomyStore.setState({ embeddingsStale: true, staleEmbeddingNodeIds: stale });
   return stale;
 }

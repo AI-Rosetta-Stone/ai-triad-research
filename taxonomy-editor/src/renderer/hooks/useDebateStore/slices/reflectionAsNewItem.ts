@@ -97,7 +97,6 @@ export async function applyEditAsNewItem(
     removeChild(povKey, place.parent, newId);
     return fail(formatSaveError(saveError, validationErrors), pover, editIndex);
   }
-  await useTaxonomyStore.getState().loadAll(true, { quiet: true });
   deps.enrich(povKey, newId);
 
   const overrides: ('evidence' | 'cross_tag')[] = [

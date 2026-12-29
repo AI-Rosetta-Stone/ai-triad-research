@@ -1204,10 +1204,6 @@ export const createDebateReflectionSlice: StateCreator<DebateStore, [], [], Deba
     const duration = Math.round(performance.now() - startTime);
     if (saveError) { if (enrichNodeId) releaseDetailsHold(enrichNodeId); return recordEditSaveFailure(saveError, validationErrors, pover, editIndex, duration); }
 
-    // t/1567: force-reload taxonomy from disk so the accepting window's store
-    // is fully consistent (embeddings, situations, etc.) for subsequent debates.
-    await useTaxonomyStore.getState().loadAll(true, { quiet: true });
-
     if (enrichNodeId) queueDetails(povKey, enrichNodeId, set, get);
 
     await finishAppliedEdit(pover, editIndex, edit, { enrichNodeId, duration, crossTagOverridden: gates.crossTagOverridden }, set, get);
@@ -1314,9 +1310,6 @@ export const createDebateReflectionSlice: StateCreator<DebateStore, [], [], Deba
     const { saveError, validationErrors } = useTaxonomyStore.getState();
     const duration = Math.round(performance.now() - startTime);
     if (saveError) { releaseDetailsHold(newId); return recordProposalSaveFailure(saveError, validationErrors, pover, proposalIndex, duration); }
-
-    // t/1567: force-reload so the accepting window is fully consistent for subsequent debates.
-    await useTaxonomyStore.getState().loadAll(true, { quiet: true });
 
     queueDetails(povKey, newId, set, get);
 
