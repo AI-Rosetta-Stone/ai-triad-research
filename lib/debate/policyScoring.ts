@@ -16,12 +16,24 @@ import { BUILTIN_AI_CONTEXT, type TopicContext } from '../topic/browser.js';
 
 // ── Types ────────────────────────────────────────────────
 
+/** Where a referenced law stands. `enacted` and `in force` both occur in the data: rows not yet re-checked keep the older word. */
+export type LegislationStatus =
+  | 'enacted' | 'proposed' | 'expired' | 'withdrawn'
+  | 'in force' | 'revoked' | 'replaced' | 'non-binding' | 'not checked';
+
 /** Real-world legislation reference for a policy item. */
 export interface LegislationRef {
   jurisdiction: string;      // e.g., "EU", "US-Federal", "California"
   instrument: string;        // e.g., "AI Act Art. 57-58", "EO-14110 §4.2"
-  status: 'enacted' | 'proposed' | 'expired' | 'withdrawn';
+  status: LegislationStatus;
   url?: string;
+  /** The day the law took its status (YYYY-MM-DD). This and the fields below are absent on rows that were not checked (t/3249). */
+  status_date?: string;
+  /** The day the row was checked against its source (YYYY-MM-DD). */
+  checked_at?: string;
+  /** Set when the law covers only part of what the policy asks. */
+  match?: 'partly';
+  note?: string;
 }
 
 /** Extended policy entry with scoring and legislation fields. */
