@@ -4,7 +4,7 @@
 // AI backend, model types, and dynamic model catalog — mirrors taxonomy-editor pattern.
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 
-export type AIBackend = 'gemini' | 'claude' | 'groq' | 'openai' | 'ollama';
+export type AIBackend = 'gemini' | 'claude' | 'groq' | 'openai' | 'ollama' | 'moonshot' | 'xai' | 'zai';
 export type AIModel = string;
 
 export interface AIModelEntry { value: AIModel; label: string }
@@ -15,6 +15,10 @@ export const AI_BACKENDS: { value: AIBackend; label: string }[] = [
   { value: 'groq', label: 'Groq' },
   { value: 'openai', label: 'OpenAI' },
   { value: 'ollama', label: 'Ollama' },
+  // t/3704: the registry's own backends; the catalog rebuild replaces these labels at runtime.
+  { value: 'moonshot', label: 'Moonshot (Kimi)' },
+  { value: 'xai', label: 'xAI (Grok)' },
+  { value: 'zai', label: 'Z.AI (GLM)' },
 ];
 
 export const MODELS_BY_BACKEND: Record<AIBackend, AIModelEntry[]> = {
@@ -39,6 +43,16 @@ export const MODELS_BY_BACKEND: Record<AIBackend, AIModelEntry[]> = {
   ollama: [
     { value: 'ollama-gemma4-e4b-it-q4-k-m', label: 'gemma4:e4b-it-q4_K_M (8.0B) Q4_K_M' },
   ],
+  // t/3704: seeded from the registry's defaults; the catalog rebuild replaces these at runtime.
+  moonshot: [
+    { value: 'moonshot-kimi-k3.1-pro', label: 'Kimi K3.1 Pro' },
+  ],
+  xai: [
+    { value: 'xai-grok-4-7', label: 'Grok 4.7' },
+  ],
+  zai: [
+    { value: 'zai-glm-5-3', label: 'GLM 5.3' },
+  ],
 };
 
 export const DEFAULT_MODELS: Record<AIBackend, AIModel> = {
@@ -47,6 +61,10 @@ export const DEFAULT_MODELS: Record<AIBackend, AIModel> = {
   groq: 'groq-openai-gpt-oss-120b',
   openai: 'openai-gpt-5.5',
   ollama: 'ollama-gemma4-e4b-it-q4-k-m',
+  // t/3704: the registry's defaults for the three new backends.
+  moonshot: 'moonshot-kimi-k3.1-pro',
+  xai: 'xai-grok-4-7',
+  zai: 'zai-glm-5-3',
 };
 
 const STORAGE_KEY_BACKEND = 'summaryviewer-ai-backend';
@@ -55,7 +73,7 @@ const STORAGE_KEY_MODEL = 'summaryviewer-ai-model';
 export function getStoredBackend(): AIBackend {
   try {
     const stored = localStorage.getItem(STORAGE_KEY_BACKEND);
-    if (stored === 'gemini' || stored === 'claude' || stored === 'groq' || stored === 'openai' || stored === 'ollama') return stored;
+    if (stored === 'gemini' || stored === 'claude' || stored === 'groq' || stored === 'openai' || stored === 'ollama' || stored === 'moonshot' || stored === 'xai' || stored === 'zai') return stored;
   } catch { /* telemetry — silent by design */ }
   return 'gemini';
 }

@@ -207,6 +207,18 @@ export async function runQuietRefresh<S extends ReloadState>(get: () => S, set: 
   }
 }
 
+/**
+ * t/3707: a file typed into while it was still loading in the background. `dirty` was reset when the load began, so a
+ * dirty key here means an edit made since: merge it over what was read, so the load doesn't replace it.
+ */
+export function keepEditsMadeWhileLoading<F extends { nodes: { id: string }[] }>(
+  state: ReloadState & { readonly dirty: ReadonlySet<string> }, key: string, fresh: F,
+): F {
+  if (!state.dirty.has(key)) return fresh;
+  const local = key === 'situations' ? state.situations?.nodes ?? [] : allPovNodes(state, key);
+  return local.length > 0 ? { ...fresh, nodes: mergeNodes(local as readonly { id: string }[], fresh.nodes).nodes } : fresh;
+}
+
 function nodeLabel(state: ReloadState, id: string): string {
   const nodes = [...state.campKeys.flatMap(key => allPovNodes(state, key)), ...(state.situations?.nodes ?? [])] as { id: string; label?: string }[];
   return nodes.find(n => n.id === id)?.label ?? id;

@@ -9,6 +9,7 @@ import { AI_BACKENDS, initAIModels } from '../store/aiModels';
 import { useOllamaModels } from '../store/ollamaModels';
 import OllamaServerSection from './OllamaServerSection';
 import RefreshRefusalPanel, { counted } from './RefreshRefusalPanel';
+import { listingFailed, plainReason } from '../utils/refreshLines';
 import SettingsModelRow from './SettingsModelRow';
 import type { Theme } from '../types/types';
 import type { RefreshResult } from '@lib/electron-shared/modelDiscovery';
@@ -96,6 +97,10 @@ export default function SettingsDialog({ onClose }: SettingsDialogProps) {
     groq: 'gsk_...',
     openai: 'sk-...',
     ollama: '',
+    // t/3704: Design (p/426#39) - no made-up prefix for Z.AI.
+    moonshot: 'sk-...',
+    xai: 'xai-...',
+    zai: 'Z.AI API key',
   };
 
   return (
@@ -128,13 +133,13 @@ export default function SettingsDialog({ onClose }: SettingsDialogProps) {
 
         {refreshResult && (
           <div className="settings-refresh-result">
-            {(['gemini', 'claude', 'groq', 'openai'] as const).map((b) => {
+            {(['gemini', 'claude', 'groq', 'openai', 'moonshot', 'xai', 'zai'] as const).map((b) => {
               const r = refreshResult[b];
               return (
-                <div key={b} className={`settings-refresh-line ${r.ok ? '' : 'settings-refresh-warn'}`}>
+                <div key={b} className={`settings-refresh-line ${listingFailed(b, r) ? 'settings-refresh-warn' : ''}`}>
                   {/* t/3023: the provider's display name (AI_BACKENDS), not the raw key under CSS capitalize. */}
                   <span className="settings-refresh-backend">{AI_BACKENDS.find((x) => x.value === b)?.label ?? b}</span>
-                  <span>{r.ok ? counted(r.count) : r.error || 'failed'}</span>
+                  <span>{r.ok ? counted(r.count) : plainReason(r.error || 'failed')}</span>
                 </div>
               );
             })}
