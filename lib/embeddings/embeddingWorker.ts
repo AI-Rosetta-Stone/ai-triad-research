@@ -11,17 +11,19 @@
  * Protocol (mirrored by the manager):
  *   in :  { id, texts }
  *   out:  { type:'heartbeat', id, chunk }                              — forward-progress ping
- *         { type:'result', id, ok:true, buffer, count, dim }          — packed vectors, buffer TRANSFERRED
+ *         { type:'result', id, ok:true, buffer, count, dim, provider } — packed vectors, buffer TRANSFERRED
  *         { type:'result', id, ok:false, error }                      — compute failed (manager load-sheds)
  *
  * Design invariants (t/2977#6):
  *   - SINGLE worker-owned session (this module is the only place ONNX is created post-migration —
  *     the manager never warms/computes in-thread, so the ~250MB model is resident once, not twice).
- *   - ONNX intra/interOp pinned to 1 (C2) so onnxruntime can't oversubscribe the host's 1–2 vCPUs.
+ *   - ONNX intra/interOp pinned to 1 (C2) so onnxruntime can't oversubscribe the host's 1–2 vCPUs,
+ *     unless the factory's workerData says otherwise (t/3714).
  */
 
-import { parentPort } from 'node:worker_threads';
-import { computeEmbeddings, setSessionThreadOptions, EMBEDDING_DIM } from './onnxEmbedding.js';
+import { parentPort, workerData } from 'node:worker_threads';
+import { computeEmbeddings, setSessionThreadOptions, getExecutionProvider, EMBEDDING_DIM } from './onnxEmbedding.js';
+import type { EmbeddingWorkerData } from './offThreadEmbedding.js';
 
 interface EmbedRequest {
   id: number;
@@ -37,7 +39,11 @@ const port = parentPort;
 // worker's inference can't spin up a thread per core and contend with the main event loop. The
 // in-thread path deliberately keeps its default threading (byte-identical baseline) — this pin
 // lives here, not module-wide.
-setSessionThreadOptions({ intraOpNumThreads: 1, interOpNumThreads: 1 });
+// A factory may opt out with workerData `{ onnxThreads: 'default' }` (the desktop, t/3714): its CPU-only
+// PCs are about 4x slower pinned, and it has no 1-2 vCPU server to protect.
+if ((workerData as EmbeddingWorkerData | null)?.onnxThreads !== 'default') {
+  setSessionThreadOptions({ intraOpNumThreads: 1, interOpNumThreads: 1 });
+}
 
 async function handleRequest(msg: EmbedRequest): Promise<void> {
   const { id, texts } = msg;
@@ -55,7 +61,7 @@ async function handleRequest(msg: EmbedRequest): Promise<void> {
     const packed = new Float32Array(vectors.length * dim);
     for (let i = 0; i < vectors.length; i++) packed.set(vectors[i], i * dim);
     port.postMessage(
-      { type: 'result', id, ok: true, buffer: packed.buffer, count: vectors.length, dim },
+      { type: 'result', id, ok: true, buffer: packed.buffer, count: vectors.length, dim, provider: getExecutionProvider() },
       [packed.buffer],
     );
   } catch (err) {

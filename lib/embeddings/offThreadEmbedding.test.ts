@@ -39,6 +39,7 @@ import {
   __queueDepthForTests,
   __poolSizeForTests,
   poolStats,
+  getWorkerExecutionProvider,
   isWorkerPoolShedError,
   WORKER_POOL_SHED_CODE,
   type EmbeddingWorkerLike,
@@ -652,5 +653,61 @@ describe('offThreadEmbedding — real-ONNX same-EP bit-exact equivalence (condit
       // lib/embeddings/onnx-equivalence-check.mjs in the embedding-onnx-equivalence job).
       expect(Array.from(offThread[i])).toEqual(Array.from(new Float32Array(inThread[i]))); // fp32, bit-exact
     }
+  });
+});
+
+describe('offThreadEmbedding — t/3714: opt-in first-result window and worker provider', () => {
+  const fake = () => {
+    const workers: FakeWorker[] = [];
+    __setEmbeddingWorkerFactory(() => { const w = new FakeWorker(); workers.push(w); return w; });
+    return workers;
+  };
+  const reply = (w: FakeWorker, extra: Record<string, unknown> = {}) => w.emit('message', { ...resultFor(w.lastId(), [[1, 2]]), ...extra });
+  const state = (p: Promise<unknown>) => { const s = { failed: '' }; p.catch(e => { s.failed = String(e); }); return s; };
+
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('by default (the server) a silent first request is killed after 8 s', async () => {
+    vi.useFakeTimers();
+    configureEmbeddingWorkerPool(1);
+    const workers = fake();
+    const s = state(computeEmbeddingsOffThread(['a']));
+    await vi.advanceTimersByTimeAsync(8000);
+    expect(workers[0].terminated).toBe(true);
+    expect(s.failed).toContain('no heartbeat within 8000ms');
+  });
+
+  it('gives each new worker the longer window until its first result, then 8 s', async () => {
+    vi.useFakeTimers();
+    configureEmbeddingWorkerPool(1, { firstResultTimeoutMs: 60_000 });
+    const workers = fake();
+    const first = computeEmbeddingsOffThread(['a']);
+    await vi.advanceTimersByTimeAsync(59_000);
+    expect(workers[0].terminated).toBe(false);
+    reply(workers[0]);
+    await first;
+
+    const second = state(computeEmbeddingsOffThread(['b']));
+    await vi.advanceTimersByTimeAsync(8000);
+    expect(workers[0].terminated).toBe(true);
+    expect(second.failed).toContain('no heartbeat within 8000ms');
+
+    await vi.advanceTimersByTimeAsync(5000); // respawn backoff
+    const third = state(computeEmbeddingsOffThread(['c']));
+    await vi.advanceTimersByTimeAsync(59_000);
+    expect(workers[1].terminated).toBe(false);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(third.failed).toContain('no heartbeat within 60000ms');
+  });
+
+  it('reports the provider from the worker: null before a result and after shutdown', async () => {
+    const workers = fake();
+    const done = computeEmbeddingsOffThread(['a']);
+    expect(getWorkerExecutionProvider()).toBeNull();
+    reply(workers[0], { provider: 'dml' });
+    await done;
+    expect(getWorkerExecutionProvider()).toBe('dml');
+    shutdownEmbeddingWorker();
+    expect(getWorkerExecutionProvider()).toBeNull();
   });
 });
