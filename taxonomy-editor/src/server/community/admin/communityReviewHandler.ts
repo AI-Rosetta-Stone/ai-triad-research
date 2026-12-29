@@ -10,6 +10,7 @@
  * one ReviewItem == one submission. Item ids are the raw submission ids.
  */
 
+import { log } from '../../logger.js';
 import { listSubmissions, approveSubmission, rejectSubmission } from '../community.js';
 import { defaultCommunityTopicId } from '../communityTopicStore.js';
 import { SENSITIVE_KEYS } from '../../../../../lib/sanitize/stripSensitiveKeys.js';
@@ -193,13 +194,19 @@ export const communityReviewHandler: ReviewDomainHandler = {
   async executeAction(action: ReviewAction, topic: TopicContext): Promise<void> {
     for (const raw of action.itemIds) {
       const id = submissionId(raw);
-      if (action.action === 'promote') {
-        // Edit-on-promote: edits keyed by the item id (raw or prefixed) — title /
-        // description overrides merged onto the published copy (t/650 AC#4).
-        const edits = action.edits?.[raw] ?? action.edits?.[id];
-        await approveSubmission(id, edits && typeof edits === 'object' ? edits as Record<string, unknown> : undefined, topic);
-      } else {
-        await rejectSubmission(id, action.reason, topic.id); // reason persisted (t/650 AC#6)
+      try {
+        if (action.action === 'promote') {
+          // Edit-on-promote: edits keyed by the item id (raw or prefixed) — title /
+          // description overrides merged onto the published copy (t/650 AC#4).
+          const edits = action.edits?.[raw] ?? action.edits?.[id];
+          await approveSubmission(id, edits && typeof edits === 'object' ? edits as Record<string, unknown> : undefined, topic);
+        } else {
+          await rejectSubmission(id, action.reason, topic.id); // reason persisted (t/650 AC#6)
+        }
+      } catch (err) {
+        // t/3686: the route's own warning does not say which submission, or why.
+        log.server.warn({ submissionId: id, action: action.action, reason: (err as Error).message, statusCode: (err as { statusCode?: number }).statusCode }, 'Community review action failed');
+        throw err;
       }
     }
   },
