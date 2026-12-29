@@ -11,7 +11,7 @@ export const MODEL_ID_LOG_MAX = 120;
 export const PIN_WARN_INTERVAL_MS = 3_600_000;
 const PIN_WARN_MAX_KEYS = 200;
 
-export type SubstitutionReason = 'free-tier-pinned-model' | 'served-model-differs';
+export type SubstitutionReason = 'free-tier-pinned-model' | 'keyless-free-key-pinned-model' | 'served-model-differs';
 
 const lastPinWarn = new Map<string, number>();
 
@@ -34,7 +34,7 @@ export function warnModelSubstitution(requested: unknown, served: unknown, reaso
   const req = loggable(requested);
   const srv = loggable(served);
   if (!req || !srv || req === srv) return false;
-  if (reason === 'free-tier-pinned-model' && !pinWarnDue(`${req}|${srv}`, now)) return false;
+  if (reason !== 'served-model-differs' && !pinWarnDue(`${req}|${srv}`, now)) return false;
   log.api.warn({ component: 'ai-generate', event: 'model-substituted', requested_model: req, served_model: srv, reason, tier_level: tierLevel },
     `model substituted: requested ${req}, served ${srv} (${reason})`);
   return true;
