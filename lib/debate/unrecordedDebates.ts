@@ -89,7 +89,7 @@ export function findUnrecordedDebates(
   return found.sort((a, b) => a.date.localeCompare(b.date) || a.file.localeCompare(b.file));
 }
 
-/** The listing as printed. Debates not yet named in any record come first: they are the ones that need the PI's yes. */
+/** The listing as printed, debates not yet named in any record first. Both groups need the PI's yes, asked separately (t/3657#3). */
 export function formatUnrecorded(debates: readonly UnrecordedDebate[]): string {
   const line = (d: UnrecordedDebate): string => {
     const state = d.finished ? 'finished' : `NOT FINISHED (${d.phase})`;
