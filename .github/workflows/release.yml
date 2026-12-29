@@ -119,6 +119,8 @@ jobs:
         with:
           name: AITriad-Module
           path: build/AITriad/
+          # t/3677: upload-artifact skips dot files by default, and the installed module reads its .aitriad.json to find the data folders.
+          include-hidden-files: true
 
       - name: Publish to PSGallery
         if: env.PSGALLERY_API_KEY != ''
@@ -258,8 +260,10 @@ jobs:
 
   # ── Create GitHub Release ─────────────────────────────────
   create-release:
-    needs: [build-ps-module, build-electron-mac, build-electron-win, build-electron-linux]
+    needs: [resolve-version, build-ps-module, build-electron-mac, build-electron-win, build-electron-linux]
     runs-on: ubuntu-latest
+    env:
+      RELEASE_VERSION: ${{ needs.resolve-version.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
 
@@ -268,12 +272,24 @@ jobs:
         with:
           path: artifacts/
 
+      # t/3677: the module goes up as one zip. Attached file by file, two copies of topic.schema.json share one asset name, which
+      # action-gh-release refuses from 3.1.0, after the module is already on PSGallery.
+      - name: Pack the PowerShell module
+        run: |
+          set -euo pipefail
+          cd artifacts
+          mv AITriad-Module AITriad
+          zip -qr "AITriad-Module-${RELEASE_VERSION}.zip" AITriad
+
+      - name: Check that every asset name is unique
+        run: node operations/devops/release-assets.mjs .github/workflows/release.yml
+
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60  # v3
+        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5  # v3
         with:
           generate_release_notes: true
           files: |
-            artifacts/AITriad-Module/**
+            artifacts/AITriad-Module-*.zip
             artifacts/AITriad-macOS/**
             artifacts/AITriad-Windows/**
             artifacts/AITriad-Linux/**
