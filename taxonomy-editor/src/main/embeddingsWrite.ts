@@ -1,0 +1,65 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// t/3709: the read, merge and write of embeddings.json (about 69 MB). Runs in embeddingsWriteWorker.ts, so it may
+// not import Electron. The main process hands it the vectors; it hands back the entries it wrote.
+
+import { createDataFiles } from './packDataFiles.js';
+import { mergeFreshVectors, serializeEmbeddingsFile } from './embeddingsFormat.js';
+import { renameSyncWithRetry } from '../../../lib/debate/persistence.js';
+import { recordLockHolder } from '../../../lib/debate/lockHolder.js';
+import { fileStamp, type EmbeddingNode, type EmbeddingsFile } from '../../../lib/electron-shared/embeddingIO.js';
+
+/** fileIO.ts's budget for a rename while the file is held. */
+const RENAME_RETRY_MS = 700;
+
+export interface EmbeddingsWriteJob {
+  /** The data root and whether it is a topic pack: what the safe path checks the file against (t/3217). */
+  root: string;
+  isPack: boolean;
+  filePath: string;
+  nodes: { id: string; pov: string }[];
+  vectors: Record<string, number[]>;
+  exclVectors: Record<string, number[]>;
+}
+
+export interface EmbeddingsWriteResult {
+  /** Requested nodes whose stored vector is now current. */
+  written: string[];
+  changed: number;
+  nodeCount: number;
+  /** The entries now stored for the written nodes, for the main process's cache. */
+  entries: Record<string, EmbeddingNode>;
+  /** The file's stamp before the read and after the write. */
+  before: string | null;
+  after: string | null;
+}
+
+export function writeEmbeddings(job: EmbeddingsWriteJob): EmbeddingsWriteResult {
+  const files = createDataFiles({ root: () => job.root, isPack: () => job.isPack });
+  const before = fileStamp(job.filePath);
+  let data: EmbeddingsFile;
+  const stored = files.exists(job.filePath) ? files.read(job.filePath).toString('utf-8') : null; // a refused link throws here
+  try {
+    data = JSON.parse(stored ?? '') as EmbeddingsFile;
+  } catch {
+    /* telemetry — silent by design */
+    data = { model: 'all-MiniLM-L6-v2', dimension: 384, node_count: 0, nodes: {} };
+  }
+
+  const { written, changed } = mergeFreshVectors(data, job.nodes, job.vectors, job.exclVectors);
+
+  // Only persist when a vector actually changed: a total embed failure must not rewrite the file, and a prior
+  // read-miss default structure would CLOBBER the existing embeddings.json with an empty one (t/2060).
+  if (changed > 0) {
+    data.node_count = Object.keys(data.nodes).length;
+    // The canonical writer's bytes (json.dumps indent=2 + newline, floats as Python prints them), t/1686.
+    // Temp file then rename: quitting mid-write leaves the old file or the new one.
+    files.write(job.filePath, serializeEmbeddingsFile(data),
+      (from, to) => renameSyncWithRetry(from, to, undefined, RENAME_RETRY_MS, recordLockHolder));
+  }
+
+  const entries: Record<string, EmbeddingNode> = {};
+  for (const id of written) entries[id] = data.nodes[id];
+  return { written: [...written], changed, nodeCount: data.node_count, entries, before, after: fileStamp(job.filePath) };
+}

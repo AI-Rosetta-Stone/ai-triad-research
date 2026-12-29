@@ -9,10 +9,14 @@ import { fileURLToPath } from 'node:url';
 import { Worker as NodeWorker } from 'node:worker_threads';
 import { loadApiKey, hasApiKey } from './apiKeyStore.js';
 import { app, net } from 'electron';
-import { PROJECT_ROOT, resolveDataPath, dataFiles, writeStringAtomic } from './fileIO.js';
+import { PROJECT_ROOT, resolveDataPath } from './fileIO.js';
+import { assertTopicServed, servedTopic } from './servedTopic.js';
+import { isPackPathRefusal } from './packDataFiles.js';
+import { mergedUpdate } from './embeddingsQueue.js';
+import { runEmbeddingsWrite } from './embeddingsWriteRunner.js';
+import { createHash } from 'node:crypto';
 import { ActionableError } from '../../../lib/debate/errors.js';
-import { mergeFreshVectors, serializeEmbeddingsFile } from './embeddingsFormat.js';
-import { createEmbeddingIO, type EmbeddingsFile } from '../../../lib/electron-shared/embeddingIO.js';
+import { createEmbeddingIO, fileStamp } from '../../../lib/electron-shared/embeddingIO.js';
 import {
   tryWarmup as onnxTryWarmup,
   computeEmbedding as onnxComputeEmbedding,
@@ -307,100 +311,109 @@ export async function embedItems(items: { id: string; text: string }[]): Promise
   });
 }
 
-/**
- * Re-embed a set of nodes and update embeddings.json.
- *
- * Returns `{ staleNodeIds }` — the requested nodes whose embedding could NOT be refreshed this
- * call (empty = full success). The renderer surfaces a non-blocking "embeddings stale" warning
- * on any non-empty result so a failed embedding update can never masquerade as a clean save
- * (t/2060, the false-success blocker; contract TL-approved t/2060#4). A DirectML GPU OOM in the
- * embed pass no longer throws away the whole update — the affected nodes surface in staleNodeIds
- * instead, and successfully-embedded nodes are still persisted (partial success).
- */
-export async function updateNodeEmbeddings(nodes: NodeEmbeddingInput[]): Promise<{ staleNodeIds: string[] }> {
-  if (nodes.length === 0) return { staleNodeIds: [] };
+/** What a node's vectors are computed from. */
+const sourceHash = (n: NodeEmbeddingInput): string =>
+  createHash('sha256').update(JSON.stringify([n.pov, n.text, n.exclusionText ?? ''])).digest('hex');
 
-  const filePath = io.getEmbeddingsPath();
-  const items = nodes.map(n => ({ id: n.id, text: n.text }));
-  console.log(`[embeddings] Updating ${nodes.length} node embeddings...`);
+// t/3709: what each stored vector was made from, kept for this session only (the file records no source text).
+// Trusted only while the file is the one the last update left: anything else that writes it empties the map.
+const madeFrom = new Map<string, string>();
+let madeFromFile: string | null = null;
+const versionOf = (filePath: string, stamp: string | null): string => `${filePath}|${stamp}`;
 
-  // Primary embeddings. A failure here (e.g. a DirectML GPU OOM, t/2060) must NOT throw away the
-  // whole update, or the renderer can't tell which nodes went stale — leave the failed ids out of
-  // `vectors` so they surface in staleNodeIds below, and record the failure (ADR-003).
-  let vectors: Record<string, number[]> = {};
+/** Embeds one pass; a failure (e.g. a DirectML GPU OOM, t/2060) gives no vectors and is recorded, never thrown. */
+async function embedOrNone(items: { id: string; text: string }[], message: string): Promise<Record<string, number[]>> {
   try {
-    vectors = await embedItems(items);
+    return await embedItems(items);
   } catch (err) {
     getGlobalRecorder()?.record({
-      type: 'system.error', component: 'embeddings', level: 'error',
-      message: 'updateNodeEmbeddings: embedding pass failed — affected nodes left stale',
-      data: { requested: nodes.length },
+      type: 'system.error', component: 'embeddings', level: 'warn', message,
+      data: { requested: items.length },
       error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
     });
+    return {};
   }
+}
 
-  // Exclusion vectors are a SECONDARY signal — a failure here doesn't make a node's primary
-  // embedding stale, so it never contributes to staleNodeIds; skip + log (warn) and continue.
-  const exclItems = nodes
-    .filter(n => n.exclusionText)
-    .map(n => ({ id: n.id, text: n.exclusionText! }));
-  let exclVectors: Record<string, number[]> = {};
-  if (exclItems.length > 0) {
-    console.log(`[embeddings] Generating ${exclItems.length} exclusion vectors...`);
-    try {
-      exclVectors = await embedItems(exclItems);
-    } catch (err) {
-      getGlobalRecorder()?.record({
-        type: 'system.error', component: 'embeddings', level: 'warn',
-        message: 'updateNodeEmbeddings: exclusion embedding pass failed — exclusion vectors skipped (primary embeddings unaffected)',
-        error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
-      });
-    }
-  }
-
-  // Read existing embeddings.json (fresh, not from cache)
-  let data: EmbeddingsFile;
-  const stored = dataFiles.exists(filePath) ? dataFiles.read(filePath).toString('utf-8') : null; // a refused link throws here
+/** The write itself, in a worker thread (embeddingsWrite.ts). A refused link is thrown as it is (t/3217). */
+async function writeOffThread(filePath: string, nodes: NodeEmbeddingInput[], vectors: Record<string, number[]>, exclVectors: Record<string, number[]>) {
+  assertTopicServed(); // t/3407: the topic's own reason, not 'failed to write'
   try {
-    data = JSON.parse(stored ?? '') as EmbeddingsFile;
-  } catch {
-    /* telemetry — silent by design */
-    // Create new file structure
-    data = {
-      model: 'all-MiniLM-L6-v2',
-      dimension: 384,
-      node_count: 0,
-      nodes: {},
-    };
+    return await runEmbeddingsWrite({
+      root: resolveDataPath('.'), isPack: servedTopic().kind !== 'ai', filePath,
+      nodes: nodes.map(n => ({ id: n.id, pov: n.pov })), vectors, exclVectors,
+    });
+  } catch (err) {
+    getGlobalRecorder()?.record({
+      type: 'system.error', component: 'embeddings', level: 'error', message: 'updateNodeEmbeddings: the write failed',
+      error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
+    });
+    if (isPackPathRefusal(err)) throw err; // say what was refused, not that the disk may be full
+    throw new ActionableError({
+      goal: 'Save taxonomy data',
+      problem: `Failed to write ${path.basename(filePath)}`,
+      location: 'main/embeddings.ts → updateNodeEmbeddings',
+      nextSteps: [
+        'Check that the target directory exists and is writable',
+        'Verify there is enough free disk space',
+        `Inspect the file at ${filePath} to confirm it is not locked by another process`,
+      ],
+      innerError: err,
+    });
+  }
+}
+
+/** One queued update: embeds what changed, writes it, and returns the ids left stale. */
+async function updateBatch(nodes: NodeEmbeddingInput[]): Promise<Set<string>> {
+  const filePath = io.getEmbeddingsPath();
+  if (madeFromFile !== versionOf(filePath, fileStamp(filePath))) madeFrom.clear();
+  const todo = nodes.filter(n => madeFrom.get(n.id) !== sourceHash(n));
+  if (todo.length === 0) return new Set();
+  console.log(`[embeddings] Updating ${todo.length} node embeddings (${nodes.length - todo.length} unchanged)...`);
+
+  // Primary embeddings. A failure leaves the ids out of `vectors`, so they surface as stale below.
+  const vectors = await embedOrNone(todo.map(n => ({ id: n.id, text: n.text })),
+    'updateNodeEmbeddings: embedding pass failed — affected nodes left stale');
+  // Exclusion vectors are a SECONDARY signal: a failure here never makes a node stale.
+  const exclItems = todo.filter(n => n.exclusionText).map(n => ({ id: n.id, text: n.exclusionText! }));
+  const exclVectors = exclItems.length === 0 ? {} : await embedOrNone(exclItems,
+    'updateNodeEmbeddings: exclusion embedding pass failed — exclusion vectors skipped (primary embeddings unaffected)');
+
+  const result = await writeOffThread(filePath, todo, vectors, exclVectors);
+  if (result.changed > 0) {
+    console.log(`[embeddings] Updated embeddings.json (${result.changed} entries changed, ${result.nodeCount} total nodes)`);
+    io.applyEntries(filePath, result.entries, result.before, result.after);
   }
 
-  // Merge new vectors (with dimension validation); track which requested nodes actually got a
-  // fresh vector persisted this call.
-  const { written, changed } = mergeFreshVectors(data, nodes, vectors, exclVectors);
-
-  // Only persist when we actually refreshed ≥1 vector — a total embed failure (all stale) must
-  // NOT rewrite the file (and a prior read-miss default-structure write would CLOBBER existing
-  // embeddings.json with an empty one, t/2060 data-loss guard).
-  if (changed > 0) {
-    data.node_count = Object.keys(data.nodes).length;
-    // The canonical writer's bytes (json.dumps indent=2 + newline, floats as Python prints them), t/1686.
-    writeStringAtomic(filePath, serializeEmbeddingsFile(data), 'updateNodeEmbeddings');
-    console.log(`[embeddings] Updated embeddings.json (${changed} entries changed, ${data.node_count} total nodes)`);
-    io.invalidateCache();
+  if (madeFromFile !== versionOf(filePath, result.before)) madeFrom.clear();
+  madeFromFile = versionOf(filePath, result.after);
+  const written = new Set(result.written);
+  for (const n of todo) {
+    // A node whose exclusion pass failed is not remembered, so the next save tries it again.
+    if (written.has(n.id) && (!n.exclusionText || exclVectors[n.id])) madeFrom.set(n.id, sourceHash(n));
+    else madeFrom.delete(n.id);
   }
 
-  // Any requested node without a freshly-persisted vector is STALE (its text changed but its
-  // stored vector wasn't refreshed) — the contract the renderer surfaces (t/2060).
-  const staleNodeIds = nodes.filter(n => !written.has(n.id)).map(n => n.id);
-  if (staleNodeIds.length > 0) {
+  const stale = new Set(todo.filter(n => !written.has(n.id)).map(n => n.id));
+  if (stale.size > 0) {
     getGlobalRecorder()?.record({
       type: 'system.error', component: 'embeddings', level: 'warn',
       message: 'updateNodeEmbeddings: some nodes left with stale embeddings',
-      data: { stale: staleNodeIds.length, requested: nodes.length },
+      data: { stale: stale.size, requested: todo.length },
     });
   }
-  return { staleNodeIds };
+  return stale;
 }
+
+/**
+ * Re-embed a set of nodes and update embeddings.json.
+ *
+ * Returns `{ staleNodeIds }`: the requested nodes whose embedding could NOT be refreshed (empty = full success).
+ * The renderer warns on any non-empty result, so a failed embedding update can never look like a clean save
+ * (t/2060, contract TL-approved t/2060#4). One update runs at a time and calls made meanwhile share the next
+ * one; a node whose text has not changed since its vector was written is skipped (t/3709).
+ */
+export const updateNodeEmbeddings: (nodes: NodeEmbeddingInput[]) => Promise<{ staleNodeIds: string[] }> = mergedUpdate(updateBatch);
 
 // ---------- NLI cross-encoder classification ----------
 

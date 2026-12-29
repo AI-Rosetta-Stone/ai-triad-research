@@ -13,18 +13,24 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 
-const h = vi.hoisted(() => ({ dir: '', embed: (_items: { id: string; text: string }[]) => ({}) as Record<string, number[]> }));
+const h = vi.hoisted(() => ({ dir: '', writes: 0, failRename: false, embed: (_items: { id: string; text: string }[]) => ({}) as Record<string, number[]> }));
 
 vi.mock('electron', () => ({ net: { fetch: vi.fn() }, app: { getPath: vi.fn(() => h.dir), getAppPath: () => process.cwd(), isPackaged: false } }));
 vi.mock('../fileIO.js', async () => {
   const fs = await import('fs'); // the safe path itself is tested in packDataFiles.test.ts
-  const { guardedFs } = await import('../../../../lib/electron-shared/__tests__/tempRootGuard.js');
   return {
     PROJECT_ROOT: '/fake/root',
     resolveDataPath: (sub: string) => path.join(h.dir, sub),
-    dataFiles: { exists: (file: string) => fs.existsSync(file), read: (file: string) => fs.readFileSync(file) },
-    writeStringAtomic: (file: string, text: string) => guardedFs(h.dir).writeFileSync(file, text, 'utf-8'),
   };
+});
+vi.mock('../servedTopic.js', () => ({ assertTopicServed: () => {}, servedTopic: () => ({ kind: 'ai' }) }));
+vi.mock('../embeddingsWriteRunner.js', async () => {
+  const { writeEmbeddings } = await import('../embeddingsWrite.js');
+  return { runEmbeddingsWrite: async (job: Parameters<typeof writeEmbeddings>[0]) => { h.writes++; return writeEmbeddings(job); } };
+});
+vi.mock('../../../../lib/debate/persistence.js', async (orig) => {
+  const real = await orig<typeof import('../../../../lib/debate/persistence.js')>();
+  return { ...real, renameSyncWithRetry: (from: string, to: string) => { if (h.failRename) throw new Error('killed before the rename'); real.renameSyncWithRetry(from, to); } };
 });
 vi.mock('../apiKeyStore.js', () => ({ loadApiKey: vi.fn(() => 'unused'), hasApiKey: vi.fn(() => false) }));
 vi.mock('../../../../lib/embeddings/onnxEmbedding.js', () => ({ tryWarmup: vi.fn(), computeEmbedding: vi.fn(), computeEmbeddings: vi.fn(), getExecutionProvider: vi.fn(), dispose: vi.fn() }));
@@ -38,11 +44,12 @@ vi.mock('child_process', async (orig) => {
     ...real,
     execFile: (_cmd: string, _args: string[], _opts: unknown, cb: (err: Error | null, stdout: string, stderr: string) => void) => {
       let input = '';
-      return { stdin: { write: (chunk: string) => { input += chunk; }, end: () => { cb(null, JSON.stringify(h.embed(JSON.parse(input))), ''); } } };
+      return { stdin: { write: (chunk: string) => { input += chunk; }, end: () => { try { cb(null, JSON.stringify(h.embed(JSON.parse(input))), ''); } catch (err) { cb(err as Error, '', 'boom'); } } } };
     },
   };
 });
 
+import { guardedFs } from '../../../../lib/electron-shared/__tests__/tempRootGuard.js';
 import { serializeEmbeddingsFile } from '../embeddingsFormat.js';
 import { updateNodeEmbeddings } from '../embeddings.js';
 import type { EmbeddingsFile } from '../../../../lib/electron-shared/embeddingIO.js';
@@ -59,6 +66,7 @@ const OLD = new Date('2020-01-01T00:00:00Z');
 
 beforeEach(() => {
   h.dir = fs.mkdtempSync(path.join(os.tmpdir(), 'upd-emb-'));
+  h.writes = 0; h.failRename = false;
   fs.mkdirSync(path.dirname(file()), { recursive: true });
   fs.writeFileSync(file(), serializeEmbeddingsFile(stored), 'utf-8');
   fs.utimesSync(file(), OLD, OLD);
@@ -115,5 +123,64 @@ describe('updateNodeEmbeddings writes only what changed, in the canonical bytes 
     h.embed = () => ({ 'acc-goals-001': [0.5, 0.25, -0.1, 0.0], 'saf-goals-001': [0.1] });
     const r = await updateNodeEmbeddings([input('acc-goals-001', 'accelerationist'), input('saf-goals-001', 'safetyist')]);
     expect(r.staleNodeIds).toEqual(['saf-goals-001']);
+  });
+});
+
+describe('updates are merged, and only changed text is embedded (t/3709)', () => {
+  const VEC: Record<string, number[]> = { 'acc-goals-001': [0.9, 0, 0, 0], 'saf-goals-001': [0, 0.9, 0, 0], 'skp-goals-001': [0, 0, 0.9, 0] };
+  let asked: string[][];
+  const embedAll = (items: { id: string }[]) => { asked.push(items.map(i => i.id)); return Object.fromEntries(items.map(i => [i.id, VEC[i.id]])); };
+  const nodes = () => (JSON.parse(fs.readFileSync(file(), 'utf-8')) as EmbeddingsFile).nodes;
+  beforeEach(() => { asked = []; h.embed = embedAll; });
+
+  it('calls made while one runs share the next write, and all of them end up on disk', async () => {
+    const first = updateNodeEmbeddings([input('acc-goals-001', 'accelerationist')]);
+    await Promise.resolve(); await Promise.resolve(); // the first run has started
+    const rest = [updateNodeEmbeddings([input('saf-goals-001', 'safetyist')]), updateNodeEmbeddings([input('skp-goals-001', 'skeptic')])];
+    expect(await Promise.all([first, ...rest])).toEqual([{ staleNodeIds: [] }, { staleNodeIds: [] }, { staleNodeIds: [] }]);
+    expect(asked).toEqual([['acc-goals-001'], ['saf-goals-001', 'skp-goals-001']]);
+    expect(h.writes).toBe(2);
+    expect(nodes()['saf-goals-001'].vector).toEqual(VEC['saf-goals-001']);
+    expect(nodes()['skp-goals-001'].vector).toEqual(VEC['skp-goals-001']);
+  });
+
+  it('an unchanged idea is not embedded again; a new text is', async () => {
+    const node = input('acc-goals-001', 'accelerationist');
+    await updateNodeEmbeddings([node]);
+    expect(await updateNodeEmbeddings([node])).toEqual({ staleNodeIds: [] });
+    expect(asked).toHaveLength(1);
+    await updateNodeEmbeddings([{ ...node, text: 'edited' }]);
+    expect(asked).toHaveLength(2);
+  });
+
+  it('once something else writes the file, the same text is embedded again', async () => {
+    const node = input('acc-goals-001', 'accelerationist');
+    await updateNodeEmbeddings([node]);
+    guardedFs(h.dir).writeFileSync(file(), serializeEmbeddingsFile(stored), 'utf-8'); // e.g. a data update
+    fs.utimesSync(file(), OLD, OLD);
+    await updateNodeEmbeddings([node]);
+    expect(asked).toHaveLength(2);
+    expect(nodes()['acc-goals-001'].vector).toEqual(VEC['acc-goals-001']);
+  });
+
+  it('a failed embedding run leaves the file alone, reports every id of that run, and the next one works', async () => {
+    const before = fs.readFileSync(file(), 'utf-8');
+    h.embed = () => { throw new Error('GPU out of memory'); };
+    const calls = [updateNodeEmbeddings([input('acc-goals-001', 'accelerationist')]), updateNodeEmbeddings([input('saf-goals-001', 'safetyist')])];
+    expect(await Promise.all(calls)).toEqual([{ staleNodeIds: ['acc-goals-001'] }, { staleNodeIds: ['saf-goals-001'] }]);
+    expect(fs.readFileSync(file(), 'utf-8')).toBe(before);
+    h.embed = embedAll;
+    expect(await updateNodeEmbeddings([input('acc-goals-001', 'accelerationist')])).toEqual({ staleNodeIds: [] });
+  });
+
+  it('a write that dies before the rename rejects, leaves the old file and no temporary, and is not remembered', async () => {
+    const before = fs.readFileSync(file(), 'utf-8');
+    h.failRename = true;
+    await expect(updateNodeEmbeddings([input('acc-goals-001', 'accelerationist')])).rejects.toThrow('Failed to write embeddings.json');
+    expect(fs.readFileSync(file(), 'utf-8')).toBe(before);
+    expect(fs.readdirSync(path.dirname(file()))).toEqual(['embeddings.json']);
+    h.failRename = false;
+    await updateNodeEmbeddings([input('acc-goals-001', 'accelerationist')]);
+    expect(nodes()['acc-goals-001'].vector).toEqual(VEC['acc-goals-001']);
   });
 });
