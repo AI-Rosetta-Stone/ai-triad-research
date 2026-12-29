@@ -37,6 +37,13 @@ async function loadModule(saved: { backend?: string; model?: string }, registry:
 
 const warned = (id: string) => warnSpy.mock.calls.some((args: unknown[]) => String(args[0]).includes('WARN') && String(args[0]).includes(id));
 
+it('keeps a saved moonshot, xai or zai backend across reloads (t/3704)', async () => {
+  for (const backend of ['moonshot', 'xai', 'zai'] as const) {
+    const mod = await loadModule({ backend });
+    expect(mod.getStoredBackend()).toBe(backend);
+  }
+});
+
 beforeEach(() => { warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {}); });
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
@@ -102,6 +109,6 @@ describe('t/785 saved model validated against ai-models.json', () => {
   it('resolveStoredModel falls to the global default when the backend default is unknown', async () => {
     const mod = await loadModule({});
     const ids = new Set(['g']);
-    expect(mod.resolveStoredModel('x', 'claude', { gemini: 'g', claude: 'c', groq: 'q', openai: 'o', ollama: 'l' }, ids, 'g')).toBe('g');
+    expect(mod.resolveStoredModel('x', 'claude', { gemini: 'g', claude: 'c', groq: 'q', openai: 'o', ollama: 'l', moonshot: 'm', xai: 'x', zai: 'z' }, ids, 'g')).toBe('g');
   });
 });
