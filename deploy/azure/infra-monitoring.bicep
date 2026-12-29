@@ -156,7 +156,10 @@ resource imagePullFailureAlert 'Microsoft.Insights/scheduledQueryRules@2023-03-1
 //   - stuckRevisionQuery fired on 11 episodes in 8 days, each one a real stuck revision (0 requests);
 //     0 firings since #4995 (~04Z 11-11); quiet in a normal deploy hour.
 //   - replicaHoursQuery: 48.1 / 40.2 / 38.4 on 11-07 / 11-09 / 11-10 (fire), 19.9 on 11-04, 4.3 in 8h
-//     after #4995 (quiet). One revision awake all day is 24, so > 30 means more than one.
+//     after #4995 (quiet).
+// t/3703: threshold 30 -> 16. With max 1 replica, 30 needs overlapping revisions, so December's day-and-night
+// running never fired it. Rolling 24h maximum replayed 12-21..12-29: 24.7 and 20.1 on 12-21/22 (fire), at most 15.4
+// on the release days 12-28/29 and under 10 on 12-23..27 (quiet).
 var stuckRevisionQuery = replace('''
   ContainerAppConsoleLogs_CL
   | where ContainerAppName_s == "__APP_NAME__"
@@ -171,7 +174,7 @@ var replicaHoursQuery = replace('''
   | where isnotempty(Replica)
   | summarize Replicas = dcount(Replica) by bin(TimeGenerated, 5m)
   | summarize ReplicaHours = sum(Replicas) * 5.0 / 60.0
-  | where ReplicaHours > 30
+  | where ReplicaHours > 16
 ''', '__APP_NAME__', prodContainerAppName)
 
 resource stuckRevisionAlert 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview' = {
@@ -210,8 +213,8 @@ resource replicaHoursAlert 'Microsoft.Insights/scheduledQueryRules@2023-03-15-pr
   location: location
   tags: tags
   properties: {
-    displayName: 'taxonomy-editor PROD — over 30 replica-hours in 24h'
-    description: 'Prod ran more than 30 replica-hours (about 45 billed vCPU-h at 1.5 vCPU) in the last 24h, summed across revisions from the heartbeat. One revision awake all day is 24, so this means more than one replica was up for a long time. Budget is 48 vCPU-h/day (t/260). Catches a stalled serving revision the stuck-revision alert can miss (t/264#3).'
+    displayName: 'taxonomy-editor PROD — over 16 replica-hours in 24h'
+    description: 'Prod ran more than 16 replica-hours (about 24 billed vCPU-h at 1.5 vCPU) in the last 24h, summed across revisions from the heartbeat. The site sleeps when unused, so this means something kept it awake most of a day: check who is calling it. It costs money at this rate (t/3703). Also catches a stalled serving revision the stuck-revision alert can miss (t/264#3).'
     severity: 2
     enabled: true
     scopes: [ logAnalyticsWorkspaceId ]
@@ -239,62 +242,55 @@ resource replicaHoursAlert 'Microsoft.Insights/scheduledQueryRules@2023-03-15-pr
 // Alert rules for the GitHub API-first data layer.
 // All use the same action group and Log Analytics workspace as the restart alert.
 
-resource rateLimitWarning 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview' = {
-  name: 'alert-github-rate-limit-warning'
+// t/3703 cost: one rule for the four GitHub log alerts (rate limit warning, rate limit critical, API error spike,
+// 403 refusal). Each keeps its own filter and threshold; the Fault column in the result says which one fired. No
+// dimension on purpose: a log alert is billed per time series. Severity is the highest of the four.
+// MATCH-TOKENS ARE CONTRACTS: github.api.rate_limit, github.api.error and github-api-refused-403 (t/4202: the
+// Pino message of logGithubRefusal(), not the FlightRecorder event type, which never reaches console output).
+resource githubApiAlert 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview' = {
+  name: 'alert-github-api'
   location: location
   tags: tags
   properties: {
-    displayName: 'GitHub API Rate Limit Warning'
-    description: 'Rate limit remaining below 1,000 within a 15-minute window. At 145 calls/hr typical, this indicates unusual consumption.'
-    severity: 2
-    enabled: true
-    scopes: [ logAnalyticsWorkspaceId ]
-    // t/4248 cost: PT5M -> PT15M eval (log-alert price is per-rule by frequency).
-    evaluationFrequency: 'PT15M'
-    windowSize: 'PT15M'
-    criteria: {
-      allOf: [
-        {
-          query: '''
-            ContainerAppConsoleLogs_CL
-            | where Log_s contains "github.api.rate_limit"
-            | where Log_s contains "remaining"
-            | extend remaining = toint(extract("remaining.:(\\d+)", 1, Log_s))
-            | where remaining < 1000
-          '''
-          timeAggregation: 'Count'
-          operator: 'GreaterThan'
-          threshold: 0
-        }
-      ]
-    }
-    actions: {
-      actionGroups: [ restartAlertActionGroup.id ]
-    }
-  }
-}
-
-resource rateLimitCritical 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview' = {
-  name: 'alert-github-rate-limit-critical'
-  location: location
-  tags: tags
-  properties: {
-    displayName: 'GitHub API Rate Limit Critical'
-    description: 'Rate limit below 500 or 429 response received. Polling disabled, serving from cache only.'
+    displayName: 'GitHub API trouble (rate limit, errors or 403 refusal)'
+    description: 'GitHub API trouble in the last 15 minutes. The Fault column of the result says which: rate limit low (remaining below 1,000), rate limit critical (429 or degraded), more than 15 API errors, or a 403 refusal (secondary rate limit / abuse detection). Runbooks: runbooks/rate-limit-exhaustion.md, runbooks/github-api-refusal-and-circuit-open.md.'
     severity: 1
     enabled: true
     scopes: [ logAnalyticsWorkspaceId ]
-    // t/4248 cost: PT1M -> PT5M eval (log-alert price is per-rule by frequency).
-    // t/1981 cost: PT5M -> PT15M (log-alert price is per rule by frequency; about 0.87 a month saved per rule). Detection delay is up to 15 minutes instead of 5.
+    // Stateless (Second Opinion on #9135): one rule now covers several faults, so a fired early warning must not
+    // silence the later, worse one while it stays active.
+    autoMitigate: false
     evaluationFrequency: 'PT15M'
     windowSize: 'PT15M'
     criteria: {
       allOf: [
         {
           query: '''
-            ContainerAppConsoleLogs_CL
-            | where Log_s contains "github.api.error" and Log_s contains "429"
-              or (Log_s contains "github.api.rate_limit" and Log_s contains "degraded")
+            let critical = ContainerAppConsoleLogs_CL
+              | where Log_s contains "github.api.error" and Log_s contains "429"
+                or (Log_s contains "github.api.rate_limit" and Log_s contains "degraded")
+              | summarize Lines = count()
+              | where Lines > 0
+              | extend Fault = "rate limit critical (429 or degraded)";
+            let low = ContainerAppConsoleLogs_CL
+              | where Log_s contains "github.api.rate_limit"
+              | where Log_s contains "remaining"
+              | extend remaining = toint(extract("remaining.:(\\d+)", 1, Log_s))
+              | where remaining < 1000
+              | summarize Lines = count()
+              | where Lines > 0
+              | extend Fault = "rate limit low (remaining below 1,000)";
+            let spike = ContainerAppConsoleLogs_CL
+              | where Log_s contains "github.api.error"
+              | summarize Lines = count()
+              | where Lines > 15
+              | extend Fault = "API error spike (more than 15)";
+            let refused = ContainerAppConsoleLogs_CL
+              | where Log_s contains "github-api-refused-403"
+              | summarize Lines = count()
+              | where Lines > 0
+              | extend Fault = "403 refusal (secondary rate limit or abuse detection)";
+            union critical, low, spike, refused
           '''
           timeAggregation: 'Count'
           operator: 'GreaterThan'
@@ -314,12 +310,12 @@ resource aadstsConfigErrorAlert 'Microsoft.Insights/scheduledQueryRules@2023-03-
   tags: tags
   properties: {
     displayName: 'AADSTS Config Error (sev-1)'
-    description: 'A config-class AADSTS error (bad/expired client secret, app not found, app disabled, reply-URL mismatch) in the Easy Auth sidecar logs within 10 minutes — e.g. the 2026-10-19 invalid-client-secret incident (t/4288). These codes are ops-caused, never user-caused, so this is sev-1. Split by ContainerAppName_s (t/4288 SO review, e/318 A1) so prod and staging page independently — a staging-only config error should not look like a prod sev-1, or vice versa.'
+    description: 'A config-class AADSTS error (bad/expired client secret, app not found, app disabled, reply-URL mismatch) in the Easy Auth sidecar logs within 15 minutes — e.g. the 2026-10-19 invalid-client-secret incident (t/4288). These codes are ops-caused, never user-caused, so this is sev-1. Split by ContainerAppName_s (t/4288 SO review, e/318 A1) so prod and staging page independently — a staging-only config error should not look like a prod sev-1, or vice versa.'
     severity: 1
     enabled: true
     scopes: [ logAnalyticsWorkspaceId ]
-    evaluationFrequency: 'PT10M'
-    windowSize: 'PT10M'
+    evaluationFrequency: 'PT15M'
+    windowSize: 'PT15M'
     criteria: {
       allOf: [
         {
@@ -358,12 +354,12 @@ resource aadstsAnyErrorAlert 'Microsoft.Insights/scheduledQueryRules@2023-03-15-
   tags: tags
   properties: {
     displayName: 'AADSTS Any Error (sev-3)'
-    description: 'Any AADSTS error at all in the Easy Auth sidecar logs within 10 minutes, including user-caused codes (e.g. 50020 account issue, 65001 consent required, 50126 bad credentials). Sev-3 (not sev-1): these are routine and often user-side, not an operator page — kept as a broader backstop/trend signal. Split by ContainerAppName_s, same rationale as alert-aadsts-config-error.'
+    description: 'Any AADSTS error at all in the Easy Auth sidecar logs within 15 minutes, including user-caused codes (e.g. 50020 account issue, 65001 consent required, 50126 bad credentials). Sev-3 (not sev-1): these are routine and often user-side, not an operator page — kept as a broader backstop/trend signal. Split by ContainerAppName_s, same rationale as alert-aadsts-config-error.'
     severity: 3
     enabled: true
     scopes: [ logAnalyticsWorkspaceId ]
-    evaluationFrequency: 'PT10M'
-    windowSize: 'PT10M'
+    evaluationFrequency: 'PT15M'
+    windowSize: 'PT15M'
     criteria: {
       allOf: [
         {
@@ -383,40 +379,6 @@ resource aadstsAnyErrorAlert 'Microsoft.Insights/scheduledQueryRules@2023-03-15-
               values: [ '*' ]
             }
           ]
-        }
-      ]
-    }
-    actions: {
-      actionGroups: [ restartAlertActionGroup.id ]
-    }
-  }
-}
-
-resource apiErrorSpike 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview' = {
-  name: 'alert-github-api-error-spike'
-  location: location
-  tags: tags
-  properties: {
-    displayName: 'GitHub API Error Spike'
-    description: 'More than 15 GitHub API errors in 15 minutes (same rate as the former 5 in 5 min). May indicate GitHub outage or auth failure.'
-    severity: 1
-    enabled: true
-    scopes: [ logAnalyticsWorkspaceId ]
-    // t/4248 cost: PT5M -> PT15M eval (log-alert price is per-rule by frequency).
-    evaluationFrequency: 'PT15M'
-    windowSize: 'PT15M'
-    criteria: {
-      allOf: [
-        {
-          query: '''
-            ContainerAppConsoleLogs_CL
-            | where Log_s contains "github.api.error"
-            | summarize ErrorCount = count()
-            | where ErrorCount > 15
-          '''
-          timeAggregation: 'Count'
-          operator: 'GreaterThan'
-          threshold: 0
         }
       ]
     }
@@ -510,8 +472,8 @@ resource fallbackActive 'Microsoft.Insights/scheduledQueryRules@2023-03-15-previ
 //     dead reporter; it is blind to a topic that never reported (the reporter logs once at boot for every topic).
 //     A topic REMOVED from the list keeps firing B for up to 24 h; that is expected and the runbook says so.
 // It never reads /readyz and a down topic never fails a deploy (t/2178 criterion 5). Cost: D-161 priced one rule at
-// $0.40/month (15-min evaluation) to $1.30 (5-min); 10 minutes is in between, and the billed amount is read back after
-// a week. With no non-default topic the query returns nothing.
+// $0.40/month (15-min evaluation) to $1.30 (5-min). t/3703: 10 -> 15 minutes for cost; the 10-minute look-backs in the
+// query are unchanged. With no non-default topic the query returns nothing.
 resource topicAvailability 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview' = {
   name: 'alert-topic-availability'
   location: location
@@ -522,7 +484,7 @@ resource topicAvailability 'Microsoft.Insights/scheduledQueryRules@2023-03-15-pr
     severity: 2
     enabled: true
     scopes: [ logAnalyticsWorkspaceId ]
-    evaluationFrequency: 'PT10M'
+    evaluationFrequency: 'PT15M'
     windowSize: 'P1D'
     criteria: {
       allOf: [
@@ -565,82 +527,42 @@ resource topicAvailability 'Microsoft.Insights/scheduledQueryRules@2023-03-15-pr
   }
 }
 
-// ── Arm-2 Worker-Queue Saturation Alert (t/3372; trigger for the K=2/Dedicated migration, t/3211) ──
-// Fires on SUSTAINED novel-embed load-shed: the K-slot embedding pool rejected enqueues past its
-// dynamic MAX_QUEUE_DEPTH×liveSlotCount cap (16 at K=1). Sustained sheds = organic demand crossed the
-// ~20 texts/s bar the single worker can serve → the "add a worker / do the Dedicated-profile migration
-// → K=2" trigger (t/3211; ServerAPI then verifies ≈2× throughput + flat main-loop delay). Consumption-
-// compatible — a monitoring resource, no SKU/cost change.
-//
-// MATCH-TOKEN IS A CONTRACT: "embeddings worker-pool shed" is the clean STDOUT token (component:'api',
-// subsystem:'ai-backends'; t/3373) emitted on a genuine worker-pool queue-shed (the 503; carries
-// queueDepth/cap/liveSlots). Do NOT match the pool's flight-recorder-only "queue full" WARN — it never
-// reaches stdout/Log_s, so a KQL match silently NEVER fires (the t/3110/t/3308 sink trap). This is the
-// "already shedding" signal; the PRE-shed early-warning (the ticket's REAL trigger — fire before users
-// feel the shed) is the sibling alert-worker-queue-nearcap below. >5 sheds / 15 min = sustained, not a burst.
-resource workerQueueSaturation 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview' = {
-  name: 'alert-worker-queue-saturation'
+// ── Embedding worker-queue alert (t/3372; trigger for the K=2/Dedicated migration, t/3211) ──
+// t/3703 cost: one rule for the former saturation and near-cap rules; the Fault column says which. Consumption-
+// compatible (a monitoring resource, no SKU change). On either, evaluate the Dedicated-profile migration to K=2.
+// MATCH-TOKENS ARE CONTRACTS (t/3373), both clean stdout lines: "embeddings worker-pool shed" (the 503 queue-shed)
+// and "embeddings worker-pool queue depth high" (sustained >= 75% of the cap, before users feel a 503). Do NOT match
+// the pool's flight-recorder-only "queue full" WARN: it never reaches Log_s (the t/3110/t/3308 sink trap).
+resource workerQueueAlert 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview' = {
+  name: 'alert-worker-queue'
   location: location
   tags: tags
   properties: {
-    displayName: 'Embedding Worker Queue Saturation (K=2 migration trigger)'
-    description: 'The K-slot embedding worker pool load-shed (503) past its queue cap repeatedly over 15 minutes — sustained novel-embed demand exceeding single-worker capacity. Trigger to evaluate the Dedicated-profile migration to K=2 (t/3211/t/3372). Paired with alert-worker-queue-nearcap (the pre-shed early-warning).'
+    displayName: 'Embedding Worker Queue full or near full (K=2 migration trigger)'
+    description: 'The embedding worker pool queue in the last 15 minutes. The Fault column of the result says which: full (more than 5 requests shed with a 503) or near full (at or above 75% of the cap more than twice, the early warning). Trigger to evaluate the Dedicated-profile migration to K=2 (t/3211/t/3372).'
     severity: 2
     enabled: true
     scopes: [ logAnalyticsWorkspaceId ]
-    // t/4248 cost: PT5M -> PT15M eval (log-alert price is per-rule by frequency).
+    // Stateless (Second Opinion on #9135): one rule now covers several faults, so a fired early warning must not
+    // silence the later, worse one while it stays active.
+    autoMitigate: false
     evaluationFrequency: 'PT15M'
     windowSize: 'PT15M'
     criteria: {
       allOf: [
         {
           query: '''
-            ContainerAppConsoleLogs_CL
-            | where Log_s contains "embeddings worker-pool shed"
-            | summarize Sheds = count()
-            | where Sheds > 5
-          '''
-          timeAggregation: 'Count'
-          operator: 'GreaterThan'
-          threshold: 0
-        }
-      ]
-    }
-    actions: {
-      actionGroups: [ restartAlertActionGroup.id ]
-    }
-  }
-}
-
-// ── Arm-2 Worker-Queue NEAR-CAP early-warning (t/3372/t/3373; the REAL t/3211 K=2 trigger) ──
-// Fires BEFORE users feel the 503 (the ticket's real intent). ServerAPI's pool emits the stdout token
-// when queue depth is SUSTAINED ≥75% of the dynamic MAX_QUEUE_DEPTH×liveSlotCount cap (t/3373); a paired
-// "…recovered" INFO clears. Consumption-compatible (a monitoring resource, no SKU/cost change).
-//
-// MATCH-TOKEN IS A CONTRACT: "embeddings worker-pool queue depth high" (component:'api',
-// subsystem:'embed-queue'; t/3373) — the near-cap gauge. Lower/sooner than the shed alert; on fire,
-// evaluate the Dedicated-profile migration → K=2 while there's still headroom. >2 hits / 15 min.
-resource workerQueueNearCap 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview' = {
-  name: 'alert-worker-queue-nearcap'
-  location: location
-  tags: tags
-  properties: {
-    displayName: 'Embedding Worker Queue Near Cap (pre-shed K=2 early-warning)'
-    description: 'The K-slot embedding worker pool queue was sustained near its dynamic cap (>=75%) repeatedly over 15 minutes — pre-shed early warning that novel-embed demand is approaching single-worker capacity. Fires BEFORE the 503 load-shed; the real trigger to evaluate the Dedicated-profile migration to K=2 (t/3211/t/3372/t/3373).'
-    severity: 2
-    enabled: true
-    scopes: [ logAnalyticsWorkspaceId ]
-    // t/4248 cost: PT5M -> PT15M eval (log-alert price is per-rule by frequency).
-    evaluationFrequency: 'PT15M'
-    windowSize: 'PT15M'
-    criteria: {
-      allOf: [
-        {
-          query: '''
-            ContainerAppConsoleLogs_CL
-            | where Log_s contains "embeddings worker-pool queue depth high"
-            | summarize NearCap = count()
-            | where NearCap > 2
+            let full = ContainerAppConsoleLogs_CL
+              | where Log_s contains "embeddings worker-pool shed"
+              | summarize Lines = count()
+              | where Lines > 5
+              | extend Fault = "queue full (requests shed with 503)";
+            let near = ContainerAppConsoleLogs_CL
+              | where Log_s contains "embeddings worker-pool queue depth high"
+              | summarize Lines = count()
+              | where Lines > 2
+              | extend Fault = "queue near full (early warning)";
+            union full, near
           '''
           timeAggregation: 'Count'
           operator: 'GreaterThan'
@@ -929,8 +851,9 @@ resource anonSensitiveRoute 'Microsoft.Insights/scheduledQueryRules@2023-03-15-p
     severity: 2
     enabled: true
     scopes: [ logAnalyticsWorkspaceId ]
-    evaluationFrequency: 'PT5M'
-    windowSize: 'PT15M'
+    // t/3703 (Security ruling, t/3703#4): 10-minute runs over a 30-minute window, so a late log line is not missed.
+    evaluationFrequency: 'PT10M'
+    windowSize: 'PT30M'
     criteria: {
       allOf: [
         {
@@ -978,49 +901,6 @@ resource branchDivergence 'Microsoft.Insights/scheduledQueryRules@2023-03-15-pre
             | where Log_s contains "behind_by"
             | extend behind = toint(extract("behind_by.:(\\d+)", 1, Log_s))
             | where behind > 10
-          '''
-          timeAggregation: 'Count'
-          operator: 'GreaterThan'
-          threshold: 0
-        }
-      ]
-    }
-    actions: {
-      actionGroups: [ restartAlertActionGroup.id ]
-    }
-  }
-}
-
-// ── Staging ContainerBackOff Alert (t/2659) ──
-// Fires within ~5 min (PT5M eval since t/4248) on any ContainerBackOff or ContainerCrashing event on
-// taxonomy-editor-staging. Staging-specific so it can be distinguished from
-// the generic restartLoopAlert (all apps, 5+ threshold, 5-min eval).
-// Historical proof: staging-151d3e7 incident produced ContainerBackOff rows
-// in LA at 2026-08-15T00:13-00:23; query returned matching rows on a P7D
-// look-back (verified 2026-08-15). ContainerBackOff is the correct Reason_s —
-// ACA never emits the raw Kubernetes string "ImagePullBackOff" (see imagePullFailureAlert).
-
-resource stagingBackoffAlert 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview' = {
-  name: 'alert-staging-container-backoff'
-  location: location
-  tags: tags
-  properties: {
-    displayName: 'taxonomy-editor-staging — ContainerBackOff'
-    description: 'Staging container entered a restart loop. No direct user impact; investigate before next isolation deploy. (t/2659)'
-    severity: 1
-    enabled: true
-    scopes: [ logAnalyticsWorkspaceId ]
-    // t/4248 cost: PT1M -> PT5M eval (log-alert price is per-rule by frequency).
-    // t/1981 cost: PT5M -> PT15M (log-alert price is per rule by frequency; about 0.87 a month saved per rule). Detection delay is up to 15 minutes instead of 5.
-    evaluationFrequency: 'PT15M'
-    windowSize: 'PT15M'
-    criteria: {
-      allOf: [
-        {
-          query: '''
-            ContainerAppSystemLogs_CL
-            | where ContainerAppName_s == "taxonomy-editor-staging"
-            | where Reason_s in ("ContainerBackOff", "ContainerCrashing")
           '''
           timeAggregation: 'Count'
           operator: 'GreaterThan'
@@ -1175,43 +1055,7 @@ Primary detector is eventLoopLagAlert. (t/3167)'''
 // change, its headers (Retry-After, x-ratelimit-*) were never captured at all — the
 // request just fell through to the generic failure path. Logged as 'github.api.refused'
 // so this alert can target that specific refusal class without conflating it with
-// ordinary 429s (already covered by rateLimitWarning/rateLimitCritical above).
-
-resource githubRefusalAlert 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview' = {
-  name: 'alert-github-api-refused'
-  location: location
-  tags: tags
-  properties: {
-    displayName: 'GitHub API Refused (403 secondary rate limit / abuse detection)'
-    description: 'GitHub returned 403 (not 429) — secondary rate limit or abuse detection, a distinct refusal class from the primary rate limit. (t/4202)'
-    severity: 2
-    enabled: true
-    scopes: [ logAnalyticsWorkspaceId ]
-    // SO C4 (optional cost margin, applied): PT5M -> PT15M. windowSize matches so the
-    // 15-min eval gap has no blind spot between checks.
-    evaluationFrequency: 'PT15M'
-    windowSize: 'PT15M'
-    criteria: {
-      allOf: [
-        {
-          // Matches logGithubRefusal()'s Pino message (githubRestClient.ts, t/4202) —
-          // NOT the FlightRecorder event type string, which never reaches console
-          // output (FlightRecorder.record() only writes an in-memory ring buffer).
-          query: '''
-            ContainerAppConsoleLogs_CL
-            | where Log_s contains "github-api-refused-403"
-          '''
-          timeAggregation: 'Count'
-          operator: 'GreaterThan'
-          threshold: 0
-        }
-      ]
-    }
-    actions: {
-      actionGroups: [ restartAlertActionGroup.id ]
-    }
-  }
-}
+// ordinary 429s (both now in githubApiAlert above).
 
 // Circuit breaker opening means every GitHub call is being short-circuited (serving
 // from cache only, t/4179). Matches "circuit-breaker-open" — the cause string
@@ -1232,10 +1076,10 @@ resource circuitOpenAlert 'Microsoft.Insights/scheduledQueryRules@2023-03-15-pre
     severity: 1
     enabled: true
     scopes: [ logAnalyticsWorkspaceId ]
-    // Kept at PT5M by t/4248 SO C1 (e/306#3): since #3266 an open circuit fails hosted saves
-    // closed (503), so this is a user-facing outage signal. Do not slow it for cost (~$1/mo).
-    evaluationFrequency: 'PT5M'
-    windowSize: 'PT5M'
+    // t/4248 SO C1 (e/306#3) kept this at PT5M: since #3266 an open circuit fails hosted saves closed (503).
+    // t/3703 (Tech Lead, t/3703#3): PT5M -> PT15M to meet the budget; an open circuit is noticed up to 10 min later.
+    evaluationFrequency: 'PT15M'
+    windowSize: 'PT15M'
     criteria: {
       allOf: [
         {

@@ -99,11 +99,8 @@ Describe 'Prod-only log alerts filter to the prod app (t/4426)' {
         "prodContainerAppName: 'taxonomy-editor'" | Should -Not -Match '(?m)^\s*prodContainerAppName:\s*containerApp\.name\s*$' -Because 'the fire arm: a literal would fail this check'
     }
 
-    It 'alert-prod-container-backoff and alert-staging-container-backoff are UNCHANGED (inline literals, out of this ticket''s scope)' {
+    It 'alert-prod-container-backoff is UNCHANGED (inline literal); the test-site rule is gone (t/3703)' {
         (Get-AlertQueryText 'alert-prod-container-backoff') | Should -Match 'ContainerAppName_s\s*==\s*"taxonomy-editor"'
-        $stagingQ = $null
-        $pattern = "(?s)resource \w+ 'Microsoft\.Insights/scheduledQueryRules@[^']+' = \{\s*name:\s*'alert-staging-container-backoff'.*?query:\s*'''(.*?)'''"
-        $script:Bicep -match $pattern | Should -Be $true
-        $Matches[1] | Should -Match 'ContainerAppName_s\s*==\s*"taxonomy-editor-staging"'
+        $script:Bicep | Should -Not -Match "name: 'alert-staging-container-backoff'"
     }
 }

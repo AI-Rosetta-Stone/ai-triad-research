@@ -4,9 +4,9 @@ Covers the two alerts added in t/4202 — observability for the 10-13 outage, wh
 rate-limit alerts (`rate-limit-exhaustion.md`) didn't distinguish a 403 refusal (secondary rate
 limit / abuse detection) or the circuit breaker opening from an ordinary 429.
 
-## `alert-github-api-refused`
+## `alert-github-api`, 403 refusal
 
-**Trigger:** `alert-github-api-refused` fires (a 403 response from the GitHub API — distinct from
+**Trigger:** `alert-github-api` fires with `Fault` "403 refusal" (a 403 response from the GitHub API — distinct from
 the 429s covered by `rate-limit-exhaustion.md`)
 
 ### Symptoms
@@ -73,7 +73,6 @@ hits during the outage window vs. 0 in a clean window)
 - `handleGithubRefusal()` (`githubRestClient.ts`) centralizes 403 handling so both the Pino log
   line and the retry decision stay in one place — any future refusal-handling change should land
   there, not as a second ad-hoc branch.
-- Both alerts' `evaluationFrequency`/`windowSize` are tuned for the $30/month Azure budget
-  (PT15M refusal, PT5M circuit-open) — don't tighten them without checking the cost margin.
-  Circuit-open stays at PT5M even under cost pressure: since #3266 an open circuit returns
-  503 on hosted saves, so it is a user-facing outage signal (t/4248, SO C1).
+- Both alerts run every 15 minutes to stay inside the monthly Azure budget (t/3703) — don't
+  tighten them without checking the cost. An open circuit returns 503 on hosted saves (#3266),
+  so it can be noticed up to 15 minutes after users see it.
