@@ -92,6 +92,9 @@ export function familyOf(model: PolicyModel): Family | null {
     }
     case 'groq':
     case 'deepseek':
+    case 'openai':
+    case 'moonshot':
+    case 'xai':
       return genericFamily(model.apiModelId);
     default:
       return null; // ollama (local installs) and every manually curated backend

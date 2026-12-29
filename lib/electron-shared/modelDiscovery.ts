@@ -14,6 +14,7 @@ import {
   type CodeReferencedAbsence, type ModelChanges, type AlreadyRegistered, type ProposedModels, type PartialCatalog, type PinnedCandidate, type Proposal,
 } from './refreshPolicy.js';
 import { placeInPicker, hiddenModelsNote } from './pickerPlacement.js';
+import { discoverListedModels } from './vendorListDiscovery.js';
 import { ignoredMatcher, withoutIgnored, type IgnoredModel } from './ignoredModels.js';
 
 // ── Types ──────────────────────────────────────────────────────────────────────
@@ -61,6 +62,10 @@ export interface RefreshResult {
   groq:     BackendResult;
   openai:   BackendResult;
   deepseek: BackendResult;
+  moonshot: BackendResult;
+  xai:      BackendResult;
+  /** Never discovered: Z.AI offers no model list. Carries that in words. */
+  zai:      BackendResult;
   ollama:   BackendResult;
   /** Size of the whole registry after the refresh. NOT the number of new models: see `modelChanges` (t/3005). */
   totalModels: number;
@@ -481,14 +486,8 @@ export async function discoverClaudeCatalog(apiKey: string, allowProbe = true, r
 // can't linger in a user-facing menu. (Removed getKnownClaudeModels(); t/3657 had refreshed its stale
 // entries, but a resolution-checked duplicate is still a duplicate — the registry is the single source.)
 
-// ── OpenAI: MANUALLY CURATED (t/3552 decision b) ───────────────────────────────
-// OpenAI is NOT auto-discovered. GET /v1/models returns the whole catalog (~93 ids: dated snapshots,
-// undated aliases, legacy non-chat) — and unlike gemini, OpenAI has no clean tier/version scheme to
-// curate latest-per-family without a fragile heuristic that drifts every release (t/3551 decision 3).
-// So openai joins the hand-picked set (zai/azure/moonshot/xai): its ai-models.json entries are
-// maintained by hand and survive every refresh untouched — it is absent from ALL_BACKENDS, so it is
-// never probed and is preserved as a non-probed backend by mergeDiscoveredModels. (The former
-// `discoverOpenAIModels`, which dumped the whole catalog, was removed with this ticket.)
+// OpenAI, Kimi and xAI are listed by vendorListDiscovery.ts (t/3682). Z.AI offers no model list and azure's names are
+// each customer's own deployments, so their ai-models.json entries are kept by hand.
 
 // ── DeepSeek: OpenAI-compatible GET /models ────────────────────────────────────
 
@@ -709,7 +708,11 @@ async function discoverBackend(
   }
 
   const listed = new Set<string>();
+  const fromList = async (id: 'openai' | 'moonshot' | 'xai', k: string) => ({ models: await discoverListedModels(id, k, existing(), listed), source: 'catalog' as const });
   const discoverers: Record<string, (key: string) => Promise<{ models: ModelEntry[]; source: 'catalog' | 'probe' }>> = {
+    openai: (k) => fromList('openai', k),
+    moonshot: (k) => fromList('moonshot', k),
+    xai: (k) => fromList('xai', k),
     gemini: async (k) => ({ models: await discoverGeminiModels(k, listed), source: 'catalog' }),
     claude: (k) => discoverClaudeCatalog(k, !catalogOnly, listed),
     groq: async (k) => ({ models: await discoverGroqModels(k, listed), source: 'catalog' }),
@@ -737,10 +740,12 @@ async function discoverBackend(
   }
 }
 
-// The DISCOVERABLE backends. openai is deliberately NOT here — it is manually curated (t/3552 decision
-// b), like zai/azure/moonshot/xai; a backend absent from this set is never probed and its config entries
-// survive untouched (preserved as non-probed by mergeDiscoveredModels).
-const ALL_BACKENDS = ['gemini', 'claude', 'groq', 'deepseek', 'ollama'] as const;
+/**
+ * The vendor backends a refresh lists, each needing its own key: hosts load exactly these (t/3684). A backend absent
+ * from this set and from ollama is never probed, and its entries survive untouched (mergeDiscoveredModels).
+ */
+export const KEYED_DISCOVERY_BACKENDS = ['gemini', 'claude', 'groq', 'openai', 'deepseek', 'moonshot', 'xai'] as const;
+const ALL_BACKENDS = [...KEYED_DISCOVERY_BACKENDS, 'ollama'] as const;
 
 /**
  * Merge a refresh's discovered models into the registry. TWO modes with DIFFERENT de-listing policy —
@@ -832,8 +837,7 @@ export interface RefreshOptions {
   /** Additive-only: add newly-discovered ids, drop nothing (t/3551 decision 2). */
   additive?: boolean;
   /** Backends to NOT probe this run — a transient skip; their existing models are preserved untouched.
-   *  Distinct from the always-manually-curated set. (openai is no longer an example here: it moved to
-   *  the permanently-manual set — absent from ALL_BACKENDS — per t/3552 decision b.) */
+   *  Distinct from zai and azure, which are never listed. */
   skipBackends?: readonly string[];
   /** Compute and report the outcome (proposal, pinned candidates, refusals) but never write (t/3553). */
   dryRun?: boolean;
@@ -967,6 +971,9 @@ export async function refreshAIModels(deps: ModelDiscoveryDeps, opts: RefreshOpt
     groq:     { ok: false, count: 0 },
     openai:   { ok: false, count: 0 },
     deepseek: { ok: false, count: 0 },
+    moonshot: { ok: false, count: 0 },
+    xai:      { ok: false, count: 0 },
+    zai:      { ok: false, count: 0 },
     ollama:   { ok: false, count: 0 },
     totalModels: 0,
     written: false,
@@ -986,13 +993,12 @@ export async function refreshAIModels(deps: ModelDiscoveryDeps, opts: RefreshOpt
   });
   result.catalogSources = Object.fromEntries(discovered.map(d => [d.backend, d.source]));
 
-  // openai is manually curated (t/3552 decision b) — absent from ALL_BACKENDS, so the loop never touches
-  // it. Report it as such for the Settings panel and count its preserved hand-maintained entries (mirrors
-  // how a skipped backend is reported: ok:false + a status note).
-  result.openai = {
+  // Z.AI is never listed (t/3682): say so, and count the hand-kept entries. "manually curated" keeps the Settings
+  // panel from showing it as a failure.
+  result.zai = {
     ok: false,
-    count: config.models.filter(m => m.backend === 'openai').length,
-    error: 'manually curated — excluded from auto-discovery (t/3552)',
+    count: config.models.filter(m => m.backend === 'zai').length,
+    error: 'Z.AI offers no model list: its entries are manually curated and stay as they are',
   };
 
   if (opts.additive) {

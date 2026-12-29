@@ -72,7 +72,7 @@ afterEach(() => { vi.unstubAllGlobals(); fs.rmSync(repoRoot, { recursive: true, 
 describe('models:drift exit-code contract (TL t/4159#10)', () => {
   it('no keys at all: every backend skipped with a WARN, exit 2, no network call', async () => {
     expect(await run({})).toBe(2);
-    expect(warns.map(w => /models:drift: (\w+) not checked/.exec(w)?.[1]).filter(Boolean).sort()).toEqual(['claude', 'deepseek', 'gemini', 'groq']);
+    expect(warns.map(w => /models:drift: (\w+) not checked/.exec(w)?.[1]).filter(Boolean).sort()).toEqual(['claude', 'deepseek', 'gemini', 'groq', 'moonshot', 'openai', 'xai']);
     expect(warns.some(w => w.includes('no backend could be checked'))).toBe(true);
     expect(calls).toEqual([]);
   });
@@ -165,7 +165,7 @@ describe('key resolution matches the app', () => {
 
 describe('assessDrift', () => {
   const ok = { ok: true, count: 1 };
-  const base = { gemini: ok, claude: ok, groq: ok, openai: { ok: false, count: 0 }, deepseek: ok, ollama: { ok: false, count: 0 }, totalModels: 1, written: false } as RefreshResult;
+  const base = { gemini: ok, claude: ok, groq: ok, openai: ok, deepseek: ok, moonshot: ok, xai: ok, ollama: { ok: false, count: 0 }, totalModels: 1, written: false } as RefreshResult;
   it('clean: no drift, nothing skipped', () => {
     expect(assessDrift({ ...base, proposal: { catalogFingerprint: 'f', hash: 'h', changes: [] }, removedModels: [] })).toEqual({ skipped: [], allSkipped: false, drift: [], info: [] });
   });
