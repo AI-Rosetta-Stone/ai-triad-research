@@ -119,14 +119,14 @@ Describe 'Test-OvershootBoundGate (t/467, t/468)' {
     }
 }
 
-Describe 'the real main.bicep with the gate defaults (t/510)' {
-    It 'passes: staging resolves to 2 (ordinary mode), prod to 1, and the staging span carries a valid attestation' {
+Describe 'the real main.bicep with the gate defaults (t/510, t/3703)' {
+    It 'passes: staging resolves to 1 (ordinary mode) and so does prod' {
         $real = Join-Path $PSScriptRoot '..' 'deploy' 'azure' 'main.bicep'
         { & "$PSScriptRoot/../operations/devops/Test-OvershootBoundGate.ps1" -BicepPath $real } | Should -Not -Throw
     }
-    It 'fails if staging stops matching the expected 2 (an ordinary-mode value of 1 is refused by the default)' {
+    It 'fails if staging stops matching the expected 1 (an ordinary-mode value of 2 is refused by the default)' {
         $text = Get-Content (Join-Path $PSScriptRoot '..' 'deploy' 'azure' 'main.bicep') -Raw
-        $mut = $text -replace 'maxReplicas:\s*stagingLoadTestSize\s*\?\s*3\s*:\s*2', 'maxReplicas: stagingLoadTestSize ? 3 : 1'
+        $mut = $text -replace 'maxReplicas:\s*stagingLoadTestSize\s*\?\s*3\s*:\s*1', 'maxReplicas: stagingLoadTestSize ? 3 : 2'
         $mut | Should -Not -Be $text
         $f = Join-Path ([IO.Path]::GetTempPath()) "mut-$([guid]::NewGuid()).bicep"
         Set-Content -LiteralPath $f -Value $mut

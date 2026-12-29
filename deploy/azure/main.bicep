@@ -84,7 +84,7 @@ param trafficPinRevisionNameStaging string = ''
 // the deploy re-applies this template's declared (small) values. Defaulting this to false means
 // every normal deploy-staging run (which never sets it) keeps staging small automatically — the
 // resize can never be "left large" by someone forgetting to revert it (t/4203 AC4).
-@description('Temporarily size staging like prod (2 vCPU/4Gi, maxReplicas 3, concurrentRequests scale rule) for a load test (t/4203). Revert to false for the next ordinary deploy.')
+@description('Temporarily size staging like prod (2 vCPU/4Gi, maxReplicas 3, concurrentRequests scale rule) for a load test (t/4203). Also set MAX_REPLICAS=3 on staging for the run and back to 1 after it (t/3703). Revert to false for the next ordinary deploy.')
 param stagingLoadTestSize bool = false
 
 // ── Staging free-pool daily calls cap override (t/4728) ──
@@ -1595,9 +1595,10 @@ var stagingEnvOverrides = [
   // t/1715: 640 MB of stagingMemory (1Gi = 1024 MB): staging peaks at about 857 MiB working set, so 768 + ~300 MiB native could be container-killed before a clean heap OOM; 640 fails cleanly first. Prod's baseEnv value (2048) is sized for prodMemory (3Gi) and would
   // let the heap outgrow staging's 1Gi container into an OOM kill.
   { name: 'NODE_OPTIONS',        value: '--max-old-space-size=640' }
-  // t/510: staging may run 2 replicas (maxReplicas above); the server splits per-replica AI RPM and rate limits by this
-  // (t/4177, t/4178), so it MUST equal staging's maxReplicas in ordinary mode. Prod keeps '1' in baseEnv.
-  { name: 'MAX_REPLICAS',          value: '2' }
+  // t/3703: staging runs at most 1 replica (maxReplicas below); the server splits per-replica AI RPM and rate limits by
+  // this (t/972, t/4177, t/4178), so it MUST equal staging's maxReplicas. A load test (maxReplicas 3) also sets it to 3 on
+  // staging for its own run and puts it back.
+  { name: 'MAX_REPLICAS',          value: '1' }
   // t/2429 ruling (c), t/2425: EVERY site-state store's phase, ONE comma-separated list, one entry per store, ALL listed (a store left out is phase 0 and the module does not refuse it).
   // A flip changes exactly one entry by one step, here, in the template (state-store-phase-flip.md); tests/BicepSiteStatePhases.Tests.ps1 pins this exact text, so changing it is a deliberate edit of that test in the same PR.
   // A direct update that changes it is undone by the next release unless this line says the same. STAGING.
@@ -1992,21 +1993,21 @@ resource containerAppStaging 'Microsoft.App/containerApps@2025-01-01' = {
         minReplicas: 0
         // t/4203: max 3 only while stagingLoadTestSize=true, so the t/4180 load test can observe real
         // multi-replica behavior (job-poll 404s, limiter totals, GitHub calls per startup).
-        // t/510 (PI-approved, t/510#10): staging's ordinary maximum is 2, so ServerStorage's t/504 proof can see two
-        // replicas (poll lease, shared overlay state). Prod stays capped at 1 (the 'maxReplicas capped at' block above).
+        // t/3703 (Tech Lead, t/3703#3): staging's ordinary maximum is 1, like prod, for cost: several copies per revision
+        // were most of staging's bill. The two-replica proof that needed 2 (t/510, for t/504) was cancelled 2026-12-09.
+        // A run that needs more raises it for that run and puts it back.
         // MUST equal MAX_REPLICAS in stagingEnvOverrides (t/4176, t/4177).
-        // @OVERSHOOT_BOUND_REVIEWED: t/510  (reviewed by Second Opinion on t/510: staging bound at 2 replicas is replicas x ANON_PROCESS_RUN_CAP 2 x the largest run cost; not a money bound here: staging has no paid key and the daily counters are shared in blob storage, so only in-flight overshoot doubles. Staging has no paid key; re-review if one is added)
-        maxReplicas: stagingLoadTestSize ? 3 : 2
+        // @OVERSHOOT_BOUND_REVIEWED: t/510  (reviewed by Second Opinion on t/510 for 2 replicas: replicas x ANON_PROCESS_RUN_CAP 2 x the largest run cost; not a money bound here: staging has no paid key and the daily counters are shared in blob storage, so only in-flight overshoot grows. Re-review if a paid key is added)
+        maxReplicas: stagingLoadTestSize ? 3 : 1
         // t/4249: match prod's 120s scale-to-zero cooldown (ACA default 300s).
         cooldownPeriod: 120
         pollingInterval: 30
-        // t/510: an HTTP scale rule is always present on staging now (it was [] outside load-test mode, so a maximum of 2
-        // could never scale past 1). Ordinary mode scales to the second replica when more than 3 requests are in flight at
-        // once per replica; the load test keeps its 10. Without traffic it stays at 0 to 1 (minReplicas 0, 120 s cooldown).
+        // t/3703: the same scale rule as prod (10 requests in flight per replica). Without traffic it scales to 0
+        // (minReplicas 0, 120 s cooldown).
         rules: [
           {
             name: 'http-scaler'
-            http: { metadata: { concurrentRequests: stagingLoadTestSize ? '10' : '3' } }
+            http: { metadata: { concurrentRequests: '10' } }
           }
         ]
       }
