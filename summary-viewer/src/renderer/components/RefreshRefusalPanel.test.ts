@@ -27,6 +27,7 @@ const proposalRequired: RefreshRefusal = {
 const refused = (modelChanges?: ModelChanges, refusal: RefreshRefusal = proposalRequired): RefreshResult => ({
   gemini: { ok: true, count: 1 }, claude: { ok: true, count: 1 }, groq: { ok: true, count: 1 },
   openai: { ok: true, count: 1 }, deepseek: { ok: true, count: 1 }, ollama: { ok: true, count: 1 },
+  moonshot: { ok: true, count: 1 }, xai: { ok: true, count: 1 }, zai: { ok: false, count: 0 },
   totalModels: 6, written: false,
   configWarning: 'Refused to write ai-models.json — this refresh would change 14 selection slot(s). The existing file is unchanged.',
   ...(modelChanges ? { modelChanges } : {}),
