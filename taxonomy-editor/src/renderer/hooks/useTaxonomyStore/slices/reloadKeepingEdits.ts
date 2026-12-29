@@ -26,7 +26,7 @@ import { buildSituationBaseline } from '../../../utils/situationBdiGate';
 import { buildPolicyIdBaseline } from '../../../utils/policyRecount';
 import { allPovNodes, splitForState, type HeldByPov } from '../superseded';
 import { normalizeLoadedPovFile } from './loadNormalize';
-import { confirmFilesInUse, reloadConflicts, reloadEdges, type SideState } from './diskReload'; // t/3558
+import { confirmFilesInUse, reloadConflicts, reloadEdges, useDiskReloadStore, type SideState } from './diskReload'; // t/3558
 import type { PovTaxonomyFile, CrossCuttingFile as SituationsFile } from '../../../types/taxonomy';
 
 export type ConflictKind = 'edited-also-changed-upstream' | 'edited-deleted-upstream' | 'deleted-also-changed-upstream';
@@ -183,6 +183,28 @@ export async function runReloadKeepingEdits<S extends ReloadState>(
   const report = await reloadNodeFiles(get, set);
   const error = [report.error, ...sides.map(s => s.error)].filter(Boolean).join(' ');
   return { ...report, ok: report.ok && !error, ...(error ? { error } : {}), names: [...report.names, ...sides.flatMap(s => s.names)] };
+}
+
+/**
+ * t/3706: the reload after an accepted reflection card (t/1567). Camps, situations and edges are re-read and merged, so
+ * unsaved edits stay; conflicts aren't touched by an accept. A failure or a change on both sides goes to the save bar.
+ */
+export async function runQuietRefresh<S extends ReloadState>(get: () => S, set: (patch: Partial<S>) => void): Promise<void> {
+  const setSide = set as unknown as Parameters<typeof reloadEdges>[1];
+  try {
+    const report = await reloadNodeFiles(get, set);
+    const edges = await reloadEdges(get, setSide, id => nodeLabel(get(), id));
+    set({ embeddingCache: new Map(), loadError: null } as unknown as Partial<S>);
+    const error = [report.error, edges.error].filter(Boolean).join(' ');
+    const names = [...report.names, ...edges.names];
+    if (error || names.length > 0) useDiskReloadStore.setState({ notice: { error: error || null, names } });
+  } catch (err) {
+    getGlobalRecorder()?.record({
+      type: 'system.error', component: 'taxonomy-store', level: 'error', message: 'quiet reload failed; kept what was loaded',
+      error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
+    });
+    useDiskReloadStore.setState({ notice: { error: mapErrorToUserMessage(err), names: [] } });
+  }
 }
 
 function nodeLabel(state: ReloadState, id: string): string {
