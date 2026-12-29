@@ -11,6 +11,7 @@ import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { getConfig } from '../runtimeConfig.js';
 import { assertNotDuplicateSubmission, assertNotCommunityReshare, sourceIdOf } from './duplicateSubmission.js'; // t/2469: the re-share check is re-exported from there
 import { loadPublishedTaxonomyIds } from './publishedTaxonomyIds.js';
+import { clearReviewCache } from './admin/reviewCache.js';
 import type { TopicContext } from '../../../../lib/topic/context.js';
 import { warnDegradedApproval } from './debatePublicAdditions.js';
 import { loadInquiryResult, listInquiryResults, saveInquiryResult, type InquiryResultSummary } from '../storage/inquiryResultStore.js';
@@ -185,7 +186,7 @@ async function readPendingSubmission(submissionId: string, topicId: string): Pro
   const raw = await queue.backend.readFile(subPath);
   if (!raw) throw Object.assign(new Error('Submission not found'), { statusCode: 404 });
   const submission = JSON.parse(raw) as Submission;
-  if (submission.status !== 'pending') throw Object.assign(new Error(`Submission already ${submission.status}`), { statusCode: 409 });
+  if (submission.status !== 'pending') throw alreadyDecided(submission.status);
   return { queue, subPath, submission };
 }
 
@@ -215,6 +216,11 @@ async function autoShareApprovedOped(communityId: string, submittedBy: string, t
       error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
     });
   }
+}
+
+/** t/3686: what an admin reads after acting on a submission someone (or an earlier click) already decided. */
+function alreadyDecided(status: string): Error {
+  return Object.assign(new Error(`This was already ${status}.`), { statusCode: 409 });
 }
 
 export async function approveSubmission(
@@ -251,6 +257,7 @@ export async function approveSubmission(
   // Update submission status
   submission.status = 'approved';
   await queue.backend.writeFile(subPath, JSON.stringify(submission, null, 2));
+  clearReviewCache(); // t/3686: also for the approve routes that do not go through the review framework
 
   log.server.info({ submissionId, communityId: sanitized.id, type: submission.type }, 'Community submission approved');
 
@@ -268,6 +275,7 @@ export async function rejectSubmission(submissionId: string, reason: string | un
   // Persist the admin's reason so it can surface in a "My Submissions" view (t/650 AC#6).
   if (reason) submission.rejectionReason = reason;
   await queue.backend.writeFile(subPath, JSON.stringify(submission, null, 2));
+  clearReviewCache(); // t/3686
 
   log.server.info({ submissionId, type: submission.type }, 'Community submission rejected');
 }

@@ -19,6 +19,7 @@ import { ActionableError } from '../../../../../lib/debate/errors.js';
 import { getGlobalRecorder } from '../../../../../lib/flight-recorder/index.js';
 import { isAdmin } from '../community.js';
 import { getStorageUserId } from '../../security/userContext.js';
+import { clearReviewCache, statsCache, queueCache, CACHE_TTL_MS } from './reviewCache.js';
 import type { ReviewAction, ReviewDomainHandler, ReviewItem, ReviewStats } from './types.js';
 import type { TopicContext } from '../../../../../lib/topic/context.js';
 
@@ -74,18 +75,9 @@ export function requireAdmin(res: http.ServerResponse): boolean {
 
 // ── Cache ──
 
-interface CacheEntry<T> { value: T; expiresAt: number }
-const CACHE_TTL_MS = 60_000;
-const statsCache = new Map<string, CacheEntry<ReviewStats>>();
-const queueCache = new Map<string, CacheEntry<ReviewItem[]>>();
-
 function cacheKey(userId?: string): string { return userId ?? '__none__'; }
 
-/** Clear cached review data — test isolation or after handler registration changes. */
-export function clearReviewCache(): void {
-  statsCache.clear();
-  queueCache.clear();
-}
+export { clearReviewCache };
 
 // ── Aggregation ──
 
@@ -219,5 +211,7 @@ export async function executeReviewAction(action: ReviewAction, topic: TopicCont
       error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
     });
     throw err;
+  } finally {
+    clearReviewCache(); // t/3686: decided, refused as already decided, or partly done: the next load must be read afresh
   }
 }
