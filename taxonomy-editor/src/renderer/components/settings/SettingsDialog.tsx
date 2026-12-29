@@ -670,9 +670,16 @@ function AlsoApplies({ chains }: { chains: PrunedChain[] | undefined }) {
 const isBackendResult = (e: [string, unknown]): e is [string, BackendResult] =>
   typeof e[1] === 'object' && e[1] !== null && 'ok' in e[1];
 
-/** t/3004: a provider whose listing failed keeps its models. A hand-curated one is never checked, so it is not a failure. */
+/** t/3683: a listing that failed. Z.AI has no model list to read, and a missing key is nothing to check: neither is a failure. */
+const listingFailed = (backend: string, r: BackendResult): boolean =>
+  !r.ok && backend !== 'zai' && r.error !== 'No API key configured';
+
+/** t/3683: an ActionableError arrives as a multi-line block; a row shows only what went wrong. */
+const plainReason = (error: string): string => /^\s*Error:\s+(.+)$/m.exec(error)?.[1] ?? error;
+
+/** t/3004: a provider whose listing failed keeps its models. */
 function UncheckedProviders({ outcome }: { outcome: RefreshOutcome }) {
-  const failed = Object.entries(outcome).filter(isBackendResult).filter(([, r]) => !r.ok && !/manually curated/i.test(r.error ?? ''));
+  const failed = Object.entries(outcome).filter(isBackendResult).filter(([b, r]) => listingFailed(b, r));
   return (
     <>
       {failed.map(([backend]) => (
@@ -709,9 +716,9 @@ function RefreshModelsResult({ result, error, onAccept, acceptAllowed }: {
             <div className="settings-refresh-repair">Repaired before saving: {repairNote}</div>
           )}
           {backendRows.map(([b, r]) => (
-            <div key={b} className={`settings-refresh-line ${r.ok ? '' : 'settings-refresh-warn'}`}>
+            <div key={b} className={`settings-refresh-line ${listingFailed(b, r) ? 'settings-refresh-warn' : ''}`}>
               <span className="settings-refresh-backend">{providerName(b)}</span>
-              <span>{r.ok ? `${r.count} models` : r.error || 'failed'}</span>
+              <span>{r.ok ? `${r.count} models` : plainReason(r.error || 'failed')}</span>
             </div>
           ))}
           <div className="settings-refresh-total">
