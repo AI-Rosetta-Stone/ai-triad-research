@@ -1014,9 +1014,14 @@ function New-AIClaudeRequestBody {
     if ($SystemInstruction) {
         $ClaudeBody['system'] = $SystemInstruction
     }
+    $OutputConfig = @{}
+    # t/3702: Haiku 5.5 thinks at 'medium' unless told otherwise, and thinking is counted against max_tokens, so summaries were cut off.
+    # ai-models.json has no effort field, so the model is named here.
+    if ($ApiModelId -ceq 'claude-haiku-5-5') { $OutputConfig['effort'] = 'low' }
     if ($ResponseSchema) {
-        $ClaudeBody['output_config'] = @{ format = @{ type = 'json_schema'; schema = (ConvertTo-ClaudeJsonSchema -Node $ResponseSchema) } }
+        $OutputConfig['format'] = @{ type = 'json_schema'; schema = (ConvertTo-ClaudeJsonSchema -Node $ResponseSchema) }
     }
+    if ($OutputConfig.Count -gt 0) { $ClaudeBody['output_config'] = $OutputConfig }
     return $ClaudeBody
 }
 
