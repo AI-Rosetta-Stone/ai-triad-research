@@ -37,6 +37,27 @@ Describe 'Claude: structured outputs (t/1771#7)' -Tag 'unit' {
         $b.Contains('tools') | Should -BeFalse
         $b.Contains('tool_choice') | Should -BeFalse
     }
+    It 'Haiku 5.5 asks for low effort, with and without a schema, and keeps the schema (t/3702)' {
+        $send = { param($s) $p = @{ Backend = 'claude'; ApiModelId = $script:ModelRegistry['claude-haiku-5-5'].ApiModelId; ResolvedKey = 'k'; Prompt = 'hi'; Temperature = 0; MaxTokens = 400 }
+            if ($s) { $p['ResponseSchema'] = $s }
+            (New-AIApiRequest @p).Body | ConvertFrom-Json }
+        $plain = script:InEnrich $send @($null)
+        $plain.output_config.effort | Should -BeExactly 'low'
+        $plain.output_config.PSObject.Properties['format'] | Should -BeNullOrEmpty
+        $b = script:InEnrich $send @($script:Schema)
+        $b.output_config.effort | Should -BeExactly 'low'
+        $b.output_config.format.type | Should -BeExactly 'json_schema'
+        $b.output_config.format.schema.properties.label.type | Should -BeExactly 'string'
+    }
+    It 'no other registered Claude model is given an effort (t/3702)' {
+        $efforts = script:InEnrich { param($s)
+            foreach ($m in @($script:ModelRegistry.Values | Where-Object { $_.Backend -eq 'claude' -and $_.ApiModelId -cne 'claude-haiku-5-5' })) {
+                $b = New-AIClaudeRequestBody -ApiModelId $m.ApiModelId -Prompt 'hi' -SystemInstruction '' -Temperature 0 -MaxTokens 400 -ResponseSchema $s
+                [pscustomobject]@{ Model = $m.ApiModelId; HasEffort = $b.output_config.Contains('effort') }
+            } } @($script:Schema)
+        @($efforts).Count | Should -BeGreaterThan 3
+        @($efforts | Where-Object HasEffort) | Should -BeNullOrEmpty
+    }
     It 'a schema whose root is not an object is refused before any call' {
         { script:InEnrich { New-AIClaudeRequestBody -ApiModelId 'claude-sonnet-5-5' -Prompt 'hi' -SystemInstruction '' -Temperature 0 -MaxTokens 400 -ResponseSchema @{ type = 'array'; items = @{ type = 'string' } } } } | Should -Throw '*must be an object*'
     }
