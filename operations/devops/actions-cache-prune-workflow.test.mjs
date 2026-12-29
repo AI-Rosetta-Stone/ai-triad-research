@@ -96,11 +96,14 @@ async function runPrune({ deleteMode, deleteError = () => null, caches = CACHES,
   return { deleted, log };
 }
 
-test('PRUNE_DELETE is true for a schedule run and for a dispatch with mode=delete; a dispatch defaults to dry run', () => {
+test('PRUNE_DELETE is true for a schedule or post-CI run and for a dispatch with mode=delete; a dispatch defaults to dry run', () => {
   const yml = readFileSync(WORKFLOW, 'utf8');
-  assert.match(yml, /PRUNE_DELETE: \$\{\{ \(github\.event_name == 'schedule' \|\| inputs\.mode == 'delete'\) && 'true' \|\| 'false' \}\}/);
+  assert.match(yml, /PRUNE_DELETE: \$\{\{ \(github\.event_name == 'schedule' \|\| github\.event_name == 'workflow_run' \|\| inputs\.mode == 'delete'\) && 'true' \|\| 'false' \}\}/);
   assert.match(yml, /cron: '17 1,7,13,19 \* \* \*'/);
   assert.match(yml, /default: dry-run/);
+  // t/3527: also after CI on main, which saves the new data copy; never for a pull request's CI run.
+  assert.match(yml, /workflow_run:\s+workflows: \[CI\]\s+types: \[completed\]\s+branches: \[main\]/);
+  assert.match(yml, /if: github\.event_name != 'workflow_run' \|\| github\.event\.workflow_run\.event != 'pull_request'/);
 });
 
 test('dry run (the dispatch default): plan in the job summary, nothing deleted, job green', async () => {
