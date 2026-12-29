@@ -96,11 +96,13 @@ async function runPrune({ deleteMode, deleteError = () => null, caches = CACHES,
   return { deleted, log };
 }
 
-test('PRUNE_DELETE is true for a schedule run and for a dispatch with mode=delete; a dispatch defaults to dry run', () => {
+test('PRUNE_DELETE is true for a schedule or post-CI run and for a dispatch with mode=delete; a dispatch defaults to dry run', () => {
   const yml = readFileSync(WORKFLOW, 'utf8');
-  assert.match(yml, /PRUNE_DELETE: \$\{\{ \(github\.event_name == 'schedule' \|\| inputs\.mode == 'delete'\) && 'true' \|\| 'false' \}\}/);
+  assert.match(yml, /PRUNE_DELETE: \$\{\{ \(github\.event_name == 'schedule' \|\| github\.event_name == 'workflow_run' \|\| inputs\.mode == 'delete'\) && 'true' \|\| 'false' \}\}/);
   assert.match(yml, /cron: '17 1,7,13,19 \* \* \*'/);
   assert.match(yml, /default: dry-run/);
+  // t/3527: also after CI on main, which saves the new data copy.
+  assert.match(yml, /workflow_run:\s+workflows: \[CI\]\s+types: \[completed\]\s+branches: \[main\]/);
 });
 
 test('dry run (the dispatch default): plan in the job summary, nothing deleted, job green', async () => {
@@ -161,4 +163,30 @@ test('t/3527: caches on a closed PR and a deleted queue branch go; open, unreada
   assert.deepEqual(deleted, [10, 13]);
   assert.deepEqual(log.failed, []);
   assert.equal(log.info.filter((m) => /^WARN .*caches are kept/.test(m)).length, 2);
+});
+
+// The job's `if:` uses only ==, !=, && and ||, which JavaScript reads the same way, so it is evaluated here.
+test('t/3527#28: after CI the job runs only for a successful run that is not a pull request', () => {
+  const expr = /^    if: (.+?)\r?$/m.exec(readFileSync(WORKFLOW, 'utf8'))[1];
+  const runs = (event_name, run) => new Function('github', `return (${expr});`)({ event_name, event: { workflow_run: run } });
+  assert.equal(runs('workflow_run', { conclusion: 'success', event: 'push' }), true);
+  assert.equal(runs('workflow_run', { conclusion: 'success', event: 'schedule' }), true);
+  for (const conclusion of ['failure', 'cancelled', 'timed_out', 'skipped']) {
+    assert.equal(runs('workflow_run', { conclusion, event: 'push' }), false, conclusion);
+  }
+  assert.equal(runs('workflow_run', { conclusion: 'success', event: 'pull_request' }), false);
+  assert.equal(runs('schedule'), true);
+  assert.equal(runs('workflow_dispatch'), true);
+});
+
+test('t/3527#28: the old data copy is deleted only when the new one is in the list', async () => {
+  const copy = (id, day, ref = MAIN) =>
+    ({ id, key: `ai-triad-data-v2-2026-12-${day}`, ref, created_at: `2026-12-${day}T00:02:00Z`, size_in_bytes: 2.5e9 });
+  const missing = await runPrune({ deleteMode: true, caches: [copy(20, 28)] });
+  assert.deepEqual(missing.deleted, [], 'new copy not saved: the old one stays');
+  // A newer copy on another ref is not a replacement for main's.
+  const elsewhere = await runPrune({ deleteMode: true, caches: [copy(20, 28), copy(21, 29, 'refs/pull/7/merge')], prState: { 7: 'open' } });
+  assert.deepEqual(elsewhere.deleted, []);
+  const saved = await runPrune({ deleteMode: true, caches: [copy(20, 28), copy(22, 29)] });
+  assert.deepEqual(saved.deleted, [20]);
 });
