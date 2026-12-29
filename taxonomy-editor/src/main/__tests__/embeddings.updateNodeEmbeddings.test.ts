@@ -183,4 +183,13 @@ describe('updates are merged, and only changed text is embedded (t/3709)', () =>
     await updateNodeEmbeddings([input('acc-goals-001', 'accelerationist')]);
     expect(nodes()['acc-goals-001'].vector).toEqual(VEC['acc-goals-001']);
   });
+  it('the next write removes a temporary file an earlier stopped write left, and no other file', async () => {
+    const dir = path.dirname(file());
+    const [stale, recent, other] = ['embeddings.json.0123456789ab.tmp', 'embeddings.json.ba9876543210.tmp', 'embeddings.json.keep.tmp'].map(n => path.join(dir, n));
+    for (const f of [stale, recent, other]) guardedFs(h.dir).writeFileSync(f, 'x', 'utf-8');
+    fs.utimesSync(stale, OLD, OLD);
+    fs.utimesSync(other, OLD, OLD);
+    await updateNodeEmbeddings([input('acc-goals-001', 'accelerationist')]);
+    expect(fs.readdirSync(dir).sort()).toEqual(['embeddings.json', path.basename(recent), path.basename(other)].sort());
+  });
 });

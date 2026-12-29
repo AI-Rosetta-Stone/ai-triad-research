@@ -4,7 +4,9 @@
 // t/3709: the read, merge and write of embeddings.json (about 69 MB). Runs in embeddingsWriteWorker.ts, so it may
 // not import Electron. The main process hands it the vectors; it hands back the entries it wrote.
 
-import { createDataFiles } from './packDataFiles.js';
+import fs from 'fs';
+import path from 'path';
+import { createDataFiles, type DataFiles } from './packDataFiles.js';
 import { mergeFreshVectors, serializeEmbeddingsFile } from './embeddingsFormat.js';
 import { renameSyncWithRetry } from '../../../lib/debate/persistence.js';
 import { recordLockHolder } from '../../../lib/debate/lockHolder.js';
@@ -35,6 +37,22 @@ export interface EmbeddingsWriteResult {
   after: string | null;
 }
 
+/** Older than any write in progress, ours or embed_taxonomy.py's. */
+const STALE_TEMPORARY_MS = 10 * 60 * 1000;
+
+/** A write stopped between the temporary file and the rename (a forced quit) leaves about 69 MB behind. */
+function removeStaleTemporaries(files: DataFiles, filePath: string): void {
+  const dir = path.dirname(filePath);
+  const prefix = `${path.basename(filePath)}.`;
+  for (const name of files.list(dir) ?? []) {
+    // packFiles.ts temporaryName: <file>.<12 hex>.tmp
+    if (!name.startsWith(prefix) || !/^[0-9a-f]{12}\.tmp$/.test(name.slice(prefix.length))) continue;
+    const temporary = path.join(dir, name);
+    const age = Date.now() - (fs.statSync(temporary, { throwIfNoEntry: false })?.mtimeMs ?? Date.now());
+    if (age > STALE_TEMPORARY_MS) files.remove(temporary);
+  }
+}
+
 export function writeEmbeddings(job: EmbeddingsWriteJob): EmbeddingsWriteResult {
   const files = createDataFiles({ root: () => job.root, isPack: () => job.isPack });
   const before = fileStamp(job.filePath);
@@ -52,6 +70,7 @@ export function writeEmbeddings(job: EmbeddingsWriteJob): EmbeddingsWriteResult 
   // Only persist when a vector actually changed: a total embed failure must not rewrite the file, and a prior
   // read-miss default structure would CLOBBER the existing embeddings.json with an empty one (t/2060).
   if (changed > 0) {
+    removeStaleTemporaries(files, job.filePath);
     data.node_count = Object.keys(data.nodes).length;
     // The canonical writer's bytes (json.dumps indent=2 + newline, floats as Python prints them), t/1686.
     // Temp file then rename: quitting mid-write leaves the old file or the new one.
