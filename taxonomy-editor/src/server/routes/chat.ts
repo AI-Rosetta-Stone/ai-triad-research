@@ -27,7 +27,7 @@ import { reserveDailyTokens, refuseDailyReserve, settleDailyTokens, assumedOutpu
 import type { TokenHold } from '../security/dailyTokenBudget.js';
 import * as ai from '../ai/aiBackends.js';
 import { resolveGenerationContext } from './generationContext.js';
-import { pinModelOnFreeKeys } from './freeKeyModelPin.js';
+import { limitFreeKeyUser } from './freeKeyUser.js';
 import { getApiKeys, hasApiKey, getStoredUserKeysBeforeFreePool, type AIBackend } from '../config.js';
 import { getFreePoolKeys } from '../ai/freePoolKeyAccess.js';
 import {
@@ -414,7 +414,7 @@ export function registerChatRoutes(r: Router, _ctx: ServerCtx): void {
     // t/746: the durable daily token hold; settled in `finally` (the provider's usage when reported, zeros otherwise).
     let dailyHold: TokenHold | null = null;
     try {
-      const { tier, isFree, limitKey, effectiveModel, backend } = await pinModelOnFreeKeys(resolveGenerationContext(req, model), clientKey); // t/3697
+      const { tier, isFree, limitKey, effectiveModel, backend } = await limitFreeKeyUser(resolveGenerationContext(req, model), clientKey); // t/3697
 
       // Enforce backend allowlist and rate limits (RPM + daily token budget).
       // t/922 (SO p/252#124): a byok caller with no key falls back to the shared pool here too (resolveExplicitAiKey

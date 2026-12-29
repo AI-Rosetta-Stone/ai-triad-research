@@ -13,7 +13,7 @@ vi.mock('../config.js', async (importOriginal) => ({
   getStoredUserKeysBeforeFreePool: (backend: string) => stored(backend),
 }));
 
-import { pinModelOnFreeKeys } from '../routes/freeKeyModelPin.js';
+import { limitFreeKeyUser as pinModelOnFreeKeys } from '../routes/freeKeyUser.js';
 import { resetModelSubstitutionForTest } from '../ai/modelSubstitution.js';
 import { getConfig } from '../runtimeConfig.js';
 import { log } from '../logger.js';
@@ -21,7 +21,7 @@ import type { TierLevel } from '../ai/proxyTiers.js';
 
 const OTHER = 'gemini-3.1-pro-preview';
 const generation = (level: TierLevel, backend: 'gemini' | 'claude' = 'gemini', effectiveModel: string | undefined = OTHER) =>
-  ({ tier: { level }, backend, effectiveModel });
+  ({ tier: { level, limits: { requestsPerMinute: 120, tokensPerDay: 2_000_000 } }, backend, effectiveModel });
 
 describe('pinModelOnFreeKeys (t/3697)', () => {
   const free = () => getConfig().tiers.free.pinnedModel;
@@ -77,6 +77,6 @@ describe('pinModelOnFreeKeys (t/3697)', () => {
 describe('every route that hands out the free keys to a signed-in caller pins the model (t/3697)', () => {
   it.each(['ai.ts', 'chat.ts', 'oped.ts'])('routes/%s', (file) => {
     const source = readFileSync(new URL(`../routes/${file}`, import.meta.url), 'utf8');
-    expect(source).toContain('await pinModelOnFreeKeys(resolveGenerationContext(req, ');
+    expect(source).toContain('await limitFreeKeyUser(resolveGenerationContext(req, ');
   });
 });
