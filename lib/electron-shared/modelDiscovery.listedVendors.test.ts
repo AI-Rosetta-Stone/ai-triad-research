@@ -156,3 +156,41 @@ describe('what changes nothing', () => {
     expect(removed(result)).not.toContain('glm-5.3');
   });
 });
+
+describe('where each key goes', () => {
+  const HOSTS = {
+    openai: 'https://api.openai.com/v1/models',
+    moonshot: 'https://api.moonshot.ai/v1/models',
+    xai: 'https://api.x.ai/v1/models',
+  } as const;
+  const only = (keys: Record<string, string>) => ({ ...deps, loadApiKey: (b: string): string | null => keys[b] ?? null });
+
+  afterEach(() => { vi.unstubAllEnvs(); });
+
+  it("sends each vendor its own key, at its own address, and nowhere else", async () => {
+    seed([openai('gpt-5.5'), kimi, grok]);
+    lists = { openai: ['gpt-5.5'], moonshot: ['kimi-k3.1-pro'], xai: ['grok-4.6'] };
+    await refreshAIModels(only({ openai: 'key-openai', moonshot: 'key-moonshot', xai: 'key-xai' }), { dryRun: true, skipBackends: ['ollama'] });
+    const sent = vi.mocked(fetch).mock.calls.map(([url, init]) => [String(url), (init?.headers as Record<string, string>).Authorization]);
+    expect(sent.sort()).toEqual(Object.entries(HOSTS).map(([b, url]) => [url, `Bearer key-${b}`]).sort());
+  });
+
+  it.each(Object.keys(HOSTS))("refuses to send another backend's key to %s", async (backend) => {
+    vi.stubEnv('GROQ_API_KEY', 'key-groq');
+    seed([]);
+    await expect(refreshAIModels(only({ [backend]: 'key-groq' }), { dryRun: true, skipBackends: ['ollama'] }))
+      .rejects.toMatchObject({ refusalKind: 'AIApiKeyForeignCredentialRefused' });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('writes a key as *** when the error holds it', async () => {
+    const key = 'sk-secret\npart';
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError(`Headers.append: "Bearer ${key}" is an invalid header value.`); }));
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    seed([openai('gpt-5.5')]);
+    const result = await refreshAIModels(only({ openai: `${key}\n` }), { dryRun: true, skipBackends: ['ollama'] });
+    expect(result.openai.error).toContain('Bearer ***');
+    expect(JSON.stringify([result, error.mock.calls])).not.toContain('sk-secret');
+    error.mockRestore();
+  });
+});

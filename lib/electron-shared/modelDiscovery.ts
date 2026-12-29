@@ -134,6 +134,21 @@ export function saveModelConfig(repoRoot: string, config: AIModelsConfig): void 
   fs.writeFileSync(configPath(repoRoot), JSON.stringify(config, null, 2) + '\n', 'utf-8');
 }
 
+/**
+ * `err` with the key written as `***`. fetch puts a whole header value in its error when the key has a line break
+ * inside it, so an error from a keyed call is cleaned before it is logged, recorded or returned (t/3682).
+ */
+function withoutKey(err: unknown, apiKey: string): Error {
+  const e = err as Error;
+  // fetch trims a header value, so the trimmed key is what its message can hold.
+  const key = apiKey.trim();
+  const clean = (text: string): string => (key ? text.split(key).join('***') : text);
+  const safe = new Error(clean(e?.message ?? String(err)));
+  safe.name = e?.name ?? 'Error';
+  safe.stack = clean(e?.stack ?? '');
+  return safe;
+}
+
 // ── Gemini: GET /v1beta/models ─────────────────────────────────────────────────
 
 interface GeminiModelInfo {
@@ -392,13 +407,14 @@ async function probeClaudeCandidates(apiKey: string): Promise<ModelEntry[]> {
       const bodySnippet = await resp.text().then(t => t.slice(0, 100));
       console.log(`[ModelDiscovery] Claude probe ${candidate.apiModelId}: ${resp.status} ${valid ? 'VALID' : 'NOT FOUND'} ${bodySnippet}`);
       return valid;
-    } catch (err) {
+    } catch (error) {
+      const err = withoutKey(error, apiKey);
       getGlobalRecorder()?.record({
         type: 'system.error',
         component: 'model-discovery',
         level: 'error',
         message: 'Claude model probe failed',
-        error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
+        error: { name: err.name, message: String(err), stack: err.stack },
       });
       console.warn(`[ModelDiscovery] Claude probe ${candidate.apiModelId} failed:`, err);
       return false;
@@ -456,13 +472,14 @@ export async function discoverClaudeCatalog(apiKey: string, allowProbe = true, r
       const body = await resp.text();
       console.warn(`[ModelDiscovery] Claude /v1/models HTTP ${resp.status}: ${body.slice(0, 100)}; falling back to probe`);
     }
-  } catch (err) {
+  } catch (error) {
+    const err = withoutKey(error, apiKey);
     getGlobalRecorder()?.record({
       type: 'system.error',
       component: 'model-discovery',
       level: 'error',
       message: 'Claude /v1/models catalog fetch failed',
-      error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
+      error: { name: err.name, message: String(err), stack: err.stack },
     });
     console.warn('[ModelDiscovery] Claude /v1/models failed; falling back to probe:', err);
   }
@@ -732,9 +749,10 @@ async function discoverBackend(
     }
     console.log(`[ModelDiscovery] ${backendId}: discovered ${models.length} models (${source})`);
     return { models, result: { ok: true, count: models.length }, source, ...(source === 'catalog' ? { listed } : {}) };
-  } catch (err) {
+  } catch (error) {
+    const err = withoutKey(error, apiKey);
     recordError(err);
-    const msg = err instanceof Error ? err.message : String(err);
+    const msg = err.message;
     console.error(`[ModelDiscovery] ${backendId} error:`, msg);
     return { models: existing(), result: { ok: false, count: 0, error: msg }, source: 'existing' };
   }
