@@ -39,7 +39,10 @@
     "[White]   Files written:",
     "[Green]     summaries/doc-1.json",
     "[Green]     sources/doc-1/metadata.json  (summary_status=current)",
-    "[Cyan] ════════════════════════════════════════════════════════════════════════\n"
+    "[Cyan] ════════════════════════════════════════════════════════════════════════\n",
+    "[Yellow] \n  SAVED WITHOUT KEY POINTS OR FACTUAL CLAIMS (1):",
+    "[Yellow]     ! Doc Title  [doc-1]",
+    "[DarkYellow]       No key points: none were returned."
   ],
   "warnings": [
     "Invoke-POVSummary: factual claim 'No label or hint fields.' is missing claim_label, potential_conflict_id; logging it as a conflict with each treated as null."

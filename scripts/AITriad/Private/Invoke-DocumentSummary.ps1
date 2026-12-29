@@ -1050,6 +1050,9 @@ function Finalize-Summary {
         ChunkCount    = $ChunkCount
     }
     if ($ZeroKpNote) { $Outcome['Warning'] = $ZeroKpNote }
+    # t/3710: a saved summary with no key points or no claims is listed in the run's report.
+    $Empty = Get-EmptySummaryNotice -Summary $FinalSummary -DocId $ThisDocId -MetaFile (Get-SummaryField $Doc 'MetaFile')
+    if ($Empty) { $Outcome['EmptyNotice'] = $Empty }
     if ($null -ne $Usage) { $Outcome['Usage'] = $Usage }
     if ($TotalApiCalls -gt 0) { $Outcome['total_api_calls'] = $TotalApiCalls }
     return $Outcome
