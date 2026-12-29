@@ -257,6 +257,9 @@ resource githubApiAlert 'Microsoft.Insights/scheduledQueryRules@2023-03-15-previ
     severity: 1
     enabled: true
     scopes: [ logAnalyticsWorkspaceId ]
+    // Stateless (Second Opinion on #9135): one rule now covers several faults, so a fired early warning must not
+    // silence the later, worse one while it stays active.
+    autoMitigate: false
     evaluationFrequency: 'PT15M'
     windowSize: 'PT15M'
     criteria: {
@@ -540,6 +543,9 @@ resource workerQueueAlert 'Microsoft.Insights/scheduledQueryRules@2023-03-15-pre
     severity: 2
     enabled: true
     scopes: [ logAnalyticsWorkspaceId ]
+    // Stateless (Second Opinion on #9135): one rule now covers several faults, so a fired early warning must not
+    // silence the later, worse one while it stays active.
+    autoMitigate: false
     evaluationFrequency: 'PT15M'
     windowSize: 'PT15M'
     criteria: {
