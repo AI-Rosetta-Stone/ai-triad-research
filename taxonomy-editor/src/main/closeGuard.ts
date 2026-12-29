@@ -20,7 +20,8 @@ const tellSlow = (windows: BrowserWindow[]) => (): void => {
 };
 
 /**
- * t/3709: after any question has been answered, hold a close or a quit until the running saves end, then do it.
+ * t/3709: hold a close or a quit until the running saves end, then do it again. The question about what would be lost
+ * comes after (Rosetta Stone, p/240#474): a save that worked has cleared the unsaved edits, a failed one still asks.
  * `key` is what is being held ('quit', or a window id): asking again while it is held changes nothing, and once the
  * wait is over it passes, so a write stuck past the limit cannot keep the app open.
  */
@@ -49,15 +50,15 @@ export function installCloseGuard(): void {
   app.on('before-quit', (event) => {
     const open = openWindows();
     const ids = open.map((w) => w.webContents.id);
-    if (open.length > 0 && !mayQuit(ids, ask(BrowserWindow.getFocusedWindow() ?? open[0]))) { event.preventDefault(); return; }
-    if (hold('quit', ids, true, open, () => app.quit())) event.preventDefault();
+    if (hold('quit', ids, true, open, () => app.quit())) { event.preventDefault(); return; }
+    if (open.length > 0 && !mayQuit(ids, ask(BrowserWindow.getFocusedWindow() ?? open[0]))) event.preventDefault();
   });
   app.on('browser-window-created', (_event, win) => {
     const id = win.webContents.id; // read now: a closed window has no webContents left to ask
     win.on('close', (event) => {
       const last = openWindows().every((w) => w === win);
-      if (!mayClose(id, last, ask(win))) { event.preventDefault(); return; }
-      if (hold(id, [id], last, [win], () => { if (!win.isDestroyed()) win.close(); })) event.preventDefault();
+      if (hold(id, [id], last, [win], () => { if (!win.isDestroyed()) win.close(); })) { event.preventDefault(); return; }
+      if (!mayClose(id, last, ask(win))) event.preventDefault();
     });
     // A page that is gone can no longer say its save ended.
     win.on('closed', () => setSaveRunning(id, false));

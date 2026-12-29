@@ -148,6 +148,19 @@ describe('closing waits for a running save (t/3709)', () => {
     expect(h.shown).toEqual([]);
   });
 
+  it.each([['worked', null, 0], ['failed', 'edits', 1]] as const)('asks only after the save: one that %s', async (_how, reasonAfter, questions) => {
+    const { window, closed, done } = await savingWindow();
+    const { setWindowReason } = await import('../runningWork.js');
+    setWindowReason(1, 'edits'); // still unsaved while the save runs
+    window.close();
+    expect(h.shown).toEqual([]);
+    setWindowReason(1, reasonAfter);
+    done();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(closed).toHaveBeenCalledTimes(1);
+    expect(h.shown).toHaveLength(questions);
+  });
+
   it('a save that never ends is given 30 s, then the window closes', async () => {
     const { window, closed } = await savingWindow();
     window.close();
