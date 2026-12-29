@@ -12,9 +12,10 @@ import http from 'http';
 import crypto from 'crypto';
 import type { AddressInfo } from 'net';
 
-const { handlers, stored, jar, partitions, fetchOptions, recorded } = vi.hoisted(() => ({
+const { handlers, refusal, stored, jar, partitions, fetchOptions, recorded } = vi.hoisted(() => ({
   handlers: new Map<string, (...a: unknown[]) => Promise<unknown>>(),
   stored: [] as { type: string; userId: string }[],
+  refusal: { next: null as Error | null },
   jar: new Map<string, { value: string; persistent: boolean }>(),
   partitions: [] as string[],
   fetchOptions: [] as RequestInit[],
@@ -49,12 +50,14 @@ vi.mock('../../server/logger.js', () => {
 });
 vi.mock('../../server/community/community.js', async () => {
   const { getStorageUserId } = await import('../../server/security/userContext.js');
-  return { submitToCommunity: async (type: string) => { stored.push({ type, userId: getStorageUserId() }); return { submissionId: `s${stored.length}` }; } };
+  return { submitToCommunity: async (type: string) => { if (refusal.next) throw refusal.next; stored.push({ type, userId: getStorageUserId() }); return { submissionId: `s${stored.length}` }; } };
 });
 
 import { registerCommunityHandlers } from '../ipc/communityHandlers.js';
 import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/builtinContext.js';
 import { registerCommunityRoutes } from '../../server/routes/community.js';
+import { duplicateSubmissionError } from '../../server/community/duplicateSubmission.js';
+import { isAlreadyCommunityError } from '../../renderer/lib/isCommunityDebate.js';
 import type { ServerCtx } from '../../server/routes/context.js';
 import { handleAnonAuthEndpoints } from '../../server/anonAuthEndpoints.js';
 import { enforceAuthGate, enforceAnonRouteGuard, type AuthGateCtx } from '../../server/authGates.js';
@@ -107,7 +110,7 @@ afterAll(async () => {
 });
 beforeEach(() => {
   setAnonSessionSecret(crypto.randomBytes(32));
-  jar.clear(); stored.length = 0; partitions.length = 0; fetchOptions.length = 0; recorded.length = 0; requests = [];
+  refusal.next = null; jar.clear(); stored.length = 0; partitions.length = 0; fetchOptions.length = 0; recorded.length = 0; requests = [];
 });
 
 const share = (type = 'debate', to = base) => handlers.get('community-submit')!(null, to, { type, data: { id: 'made-up' } });
@@ -148,6 +151,14 @@ describe('community-submit against the hosted session guard (t/3673)', () => {
     expect(failure?.message).toBe('Couldn\'t share. Anonymous sessions are temporarily unavailable. Sign in to continue, or try again later.');
     expect(requests).toEqual([SUBMIT, MINT]);
     expect(stored).toHaveLength(0);
+  });
+
+  // t/3674: the renderer's own predicate reads the message as IPC delivers it.
+  it.each(['already-submitted', 'already-community-item'] as const)('a repeat share refused as %s is a short line the app recognises', async (reason) => {
+    refusal.next = duplicateSubmissionError(reason, 'debate');
+    const failure = await share().then(() => null, (e: Error) => e);
+    expect(failure?.message).toBe(`Already shared to the community. (${reason})`);
+    expect(isAlreadyCommunityError(new Error(`Error invoking remote method 'community-submit': Error: ${failure!.message}`))).toBe(true);
   });
 
   it('records no cookie value', async () => {
