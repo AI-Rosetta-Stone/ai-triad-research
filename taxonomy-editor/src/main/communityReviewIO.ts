@@ -505,7 +505,7 @@ class CommunityReviewClient {
       if (!raw) throw new Error(`Submission not found: ${id}`);
 
       const submission = JSON.parse(raw) as Submission;
-      if (submission.status !== 'pending') throw new Error(`Submission already ${submission.status}`);
+      if (submission.status !== 'pending') throw new Error(`This was already ${submission.status}.`); // t/3691: the server's sentence; the review page reads it
 
       if (action.action === 'promote') {
         const edits = action.edits?.[rawId] ?? action.edits?.[id];
