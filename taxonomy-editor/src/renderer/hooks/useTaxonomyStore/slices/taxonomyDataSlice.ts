@@ -29,7 +29,7 @@ import { baselineAfterSave, savedPolicyNodes, allPolicyNodes } from './saveBasel
 import { EMPTY_HELD, allNodesById, allPovNodeIds, povOfNode, refuseSupersededEdit, splitForState, withSupersededForSave, type HeldByPov } from '../superseded'; // t/4355
 import { cascadeRename } from './renameCascade';
 import { normalizeLoadedPovFile } from './loadNormalize'; // t/4439
-import { runReloadKeepingEdits, runQuietRefresh, type ReloadReport } from './reloadKeepingEdits'; import { inTurn } from './fileTurns'; // t/4439, t/3706
+import { runReloadKeepingEdits, runQuietRefresh, keepEditsMadeWhileLoading, type ReloadReport } from './reloadKeepingEdits'; import { inTurn } from './fileTurns'; // t/4439, t/3706
 import { campFile, campKeysOf, campPatch, requireCampFields, storeCamps } from '../campFiles'; // t/1970 S2a: the camp accessors
 import { documentTopic } from '../../../topic/documentTopic'; // t/1970 S2a: the document's topic, read at call time inside the action
 import { assessValidationFailure, branchEventData, errorKeyNodeId, integrityFailureMessage, markFilesAsBaseline, readBranchContext, schemaFailureMessage, type StaleBranchHint } from './staleBranchHint'; // t/4325
@@ -1387,8 +1387,8 @@ function applyRemainingLoaded(set: SliceSet, get: SliceGet, rest: Array<{ key: s
   const restFiles = rest.map(r => { normalizeLoadedPovFile(r.file, r.file?.pov); return r.file; });
   const situationsFile = coerceSituationDivergence(cc) as SituationsFile; // t/3002: guard interpretation_divergence type at load
   set({
-    ...splitForState(get(), Object.assign({}, ...rest.map(r => campPatch(r.key, r.file)))),
-    situations: situationsFile,
+    ...splitForState(get(), Object.assign({}, ...rest.map(r => campPatch(r.key, keepEditsMadeWhileLoading(get(), r.key, r.file))))),
+    situations: keepEditsMadeWhileLoading(get(), 'situations', situationsFile), // t/3707
     situationsBaseline: buildSituationBaseline(situationsFile?.nodes ?? []),
     povTagsBaseline: remainingPovTags(get, restFiles), policyIdsBaseline: remainingPolicyIds(get, restFiles, situationsFile),
     policyRegistry: (polReg as { policies: PolicyRegistryEntry[] } | null)?.policies ?? null,

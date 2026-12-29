@@ -144,6 +144,19 @@ describe('save and reload take turns (t/3706)', () => {
     expect([...s.dirty]).toContain('skeptic');
   });
 
+  it('an edit typed into a camp still loading in the background survives, and the save writes it (t/3707)', async () => {
+    const s = await loaded();
+    disk.delay.load = 500;
+    const reloading = s.loadAll(true);
+    await vi.advanceTimersByTimeAsync(600); // the first camp has arrived; the others are still being read
+    edit(s, 'safetyist', 'saf-beliefs-001', 'typed while loading');
+    const saving = s.save();
+    await vi.advanceTimersByTimeAsync(2000);
+    await Promise.all([reloading, saving]);
+    expect(s.saveError).toBeNull();
+    expect(labelIn(onDisk('safetyist'), 'saf-beliefs-001')).toBe('typed while loading');
+  });
+
   it('a change another program made is still refused', async () => {
     const s = await loaded();
     writeByAnother('safetyist', { ...HEADER, pov: 'safetyist', nodes: [node('saf-beliefs-009')] });
