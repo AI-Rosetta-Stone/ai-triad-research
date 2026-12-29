@@ -27,6 +27,7 @@ import { reserveDailyTokens, refuseDailyReserve, settleDailyTokens, assumedOutpu
 import type { TokenHold } from '../security/dailyTokenBudget.js';
 import * as ai from '../ai/aiBackends.js';
 import { resolveGenerationContext } from './generationContext.js';
+import { pinModelOnFreeKeys } from './freeKeyModelPin.js';
 import { getApiKeys, hasApiKey, getStoredUserKeysBeforeFreePool, type AIBackend } from '../config.js';
 import { getFreePoolKeys } from '../ai/freePoolKeyAccess.js';
 import {
@@ -413,7 +414,7 @@ export function registerChatRoutes(r: Router, _ctx: ServerCtx): void {
     // t/746: the durable daily token hold; settled in `finally` (the provider's usage when reported, zeros otherwise).
     let dailyHold: TokenHold | null = null;
     try {
-      const { tier, isFree, limitKey, effectiveModel, backend } = resolveGenerationContext(req, model);
+      const { tier, isFree, limitKey, effectiveModel, backend } = await pinModelOnFreeKeys(resolveGenerationContext(req, model), clientKey); // t/3697
 
       // Enforce backend allowlist and rate limits (RPM + daily token budget).
       // t/922 (SO p/252#124): a byok caller with no key falls back to the shared pool here too (resolveExplicitAiKey
@@ -472,6 +473,7 @@ export function registerChatRoutes(r: Router, _ctx: ServerCtx): void {
           messages: messages as ChatMessage[],
           systemInstruction: systemInstruction as string,
           apiModelId: ai.getResolvedApiModelId(requestModel),
+          servedModel: requestModel, // t/3697: name the model that ran
           apiKey,
           temperature: effectiveTemperature,
           urlContext: urlContext as boolean,
@@ -546,12 +548,13 @@ async function streamGeminiChat(
     messages: ChatMessage[];
     systemInstruction: string;
     apiModelId: string;
+    servedModel: string;
     apiKey: string;
     temperature: number;
     urlContext: boolean;
   },
 ): Promise<TurnUsage | undefined> {
-  const { messages, systemInstruction, apiModelId, apiKey, temperature, urlContext } = opts;
+  const { messages, systemInstruction, apiModelId, servedModel, apiKey, temperature, urlContext } = opts;
   const geminiContents: GeminiContent[] = messages.map(m => ({ role: m.role, parts: [{ text: m.content }] }));
 
   // t/4848: reconstruct raw_prompt for the How panel
@@ -622,7 +625,7 @@ async function streamGeminiChat(
   }
   checkFinishedChatReply(fullText, { model: apiModelId, stopReason, jsonMode, path: 'gemini-stream' }); // t/618: observe only
   // t/4848: emit raw_prompt and raw_response for How panel
-  writeSse(res, { type: 'done', fullText, raw_prompt: rawPrompt, raw_response: fullText, stop_reason: stopReason });
+  writeSse(res, { type: 'done', fullText, raw_prompt: rawPrompt, raw_response: fullText, stop_reason: stopReason, servedModel });
   return usage;
 }
 

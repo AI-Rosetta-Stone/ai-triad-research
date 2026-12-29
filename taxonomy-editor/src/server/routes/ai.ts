@@ -38,6 +38,7 @@ import * as ai from '../ai/aiBackends.js';
 import { SEARCH_QUERY_MAX_CHARS } from '../ai/groundedSearch.js';
 import { callerHasKey } from '../ai/keyPresenceForCaller.js';
 import { resolveGenerationContext, enforceBackendAllowed, enforceAnonDebateGate } from './generationContext.js';
+import { pinModelOnFreeKeys } from './freeKeyModelPin.js';
 import { warnModelSubstitution } from '../ai/modelSubstitution.js';
 import { enforceFreePoolSearchBlock } from './freePoolSearchBlock.js';
 import { getFreePoolKeys } from '../ai/freePoolKeyAccess.js';
@@ -778,7 +779,7 @@ async function admitGenerateAccess(req: http.IncomingMessage, res: http.ServerRe
   const { model, clientKey, search, debateId } = input;
   // Free-tier cost is bounded by tokensPerDay + per-IP rate limits; the redundant
   // per-prompt char cap was removed in t/812 (broke long debate prompts).
-  const generation = resolveGenerationContext(req, model);
+  const generation = await pinModelOnFreeKeys(resolveGenerationContext(req, model), clientKey); // t/3697
   const { tier, isFree, limitKey, backend } = generation;
   // Enforce access controls: anon debates, backend allowlist, rate limits.
   // Each guard returns true if access was denied (response already written).
@@ -851,7 +852,7 @@ async function generateSearchResponse(res: http.ServerResponse, call: GenerateCa
   const searchResult = await generateWithSearch(prompt, effectiveModel, explicitKey, { isFree, backend, requestModel, t0, searchQuery });
   await run.freePoolBudget.commit((searchResult as { tokenUsage?: { inputTokens: number; outputTokens: number } }).tokenUsage);
   run.dailyUsage = (searchResult as { tokenUsage?: { inputTokens: number; outputTokens: number } }).tokenUsage ?? estimateUsage(promptBytes, (searchResult as { text?: string }).text);
-  json(res, searchResult);
+  json(res, { ...searchResult, servedModel: requestModel }); // t/3697: name the model that ran
 }
 
 /** POST /api/ai/generate without search: the chat-response call (with the paid fallback), the record, the pool commit and the answer. */

@@ -35,6 +35,7 @@ import { getStorageUserId, isAnonymousUser } from '../security/userContext.js';
 import { checkRate } from '../security/rateLimiter.js';
 import { publishOpedShare, unpublishOpedShare, refreshOpedShareIfShared } from '../storage/opedShareStore.js';
 import { resolveGenerationContext, enforceBackendAllowed } from './generationContext.js';
+import { pinModelOnFreeKeys } from './freeKeyModelPin.js';
 import { resolveBackend } from '../ai/aiBackends.js';
 import { DEFAULT_MODEL } from '../../../../lib/ai-client/index.js';
 import { getProjectRoot } from '../config.js';
@@ -344,7 +345,7 @@ export function registerOpedRoutes(r: Router, _ctx: ServerCtx): void {
     // entitlement path in routes/generationContext.ts, replacing the local resolveOpEdModel
     // mirror). Free tier's model is pinned; a free/restricted caller can't reach a premium
     // backend via params.model. Must precede any generation (JSON errors before the SSE headers).
-    const { tier, effectiveModel, backend, limitKey } = resolveGenerationContext(req, params.model);
+    const { tier, effectiveModel, backend, limitKey } = await pinModelOnFreeKeys(resolveGenerationContext(req, params.model)); // t/3697
     const model = effectiveModel || DEFAULT_MODEL;
     // t/2687: reject an UNREGISTERED model before committing the SSE stream — the shared helper
     // doesn't (resolveBackend only prefix-guesses unknown → 'gemini', so an unregistered id would

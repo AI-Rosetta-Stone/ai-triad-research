@@ -43,6 +43,7 @@ vi.mock('../ai/proxyTiers.js', () => ({
   isBackendAllowed: () => true,
   parseFreeTierKeys: () => [],
   freeTierKeyCount: () => 2,
+  freeTierEnabled: () => true, // t/3697
   byokGeminiFallbackApplies: () => S.fallbackApplies,
 }));
 S.byUsage = vi.fn(); S.searchByUsage = vi.fn();
@@ -92,6 +93,7 @@ vi.mock('../ai/modelSubstitution.js', () => { S.warnSub = vi.fn(); return { warn
 import { runWithUser, type UserContext } from '../security/userContext.js';
 import { createRouter } from '../httpKit.js';
 import { registerAiRoutes } from '../routes/ai.js';
+import { getConfig } from '../runtimeConfig.js';
 
 function mockReq(): http.IncomingMessage {
   return { headers: {}, socket: { remoteAddress: '127.0.0.1' }, on: () => {} } as unknown as http.IncomingMessage;
@@ -233,6 +235,25 @@ describe('t/1877 pins: the BYOK Gemini fallback key (resolveByokGeminiFallbackKe
     S.tier = PLATFORM; S.fallbackApplies = false;
     await call({ prompt: 'p', apiKey: 'mine' });
     expect(keyArg()).toBeUndefined();
+  });
+});
+
+describe('t/3697: a signed-in caller without a Gemini key runs on the free model on the free keys (generate)', () => {
+  beforeEach(() => { S.fallbackApplies = true; });
+  const asked = () => S.byUsage.mock.calls[0][2].model;
+  it('another model asked for, with no stored key: the pool call is made with the free model', async () => {
+    await call({ prompt: 'p', model: 'gemini-3.1-pro-preview' });
+    expect(asked()).toBe(getConfig().tiers.free.pinnedModel);
+  });
+  it('a web search is pinned too, and the answer names the model that ran', async () => {
+    const res = await call({ prompt: 'p', search: true, model: 'gemini-3.1-pro-preview' });
+    expect(S.searchByUsage.mock.calls[0][2]).toEqual({ model: getConfig().tiers.free.pinnedModel });
+    expect(JSON.parse(res.body).servedModel).toBe(getConfig().tiers.free.pinnedModel);
+  });
+  it('with a stored Gemini key the asked-for model is kept', async () => {
+    S.stored = ['s1'];
+    await call({ prompt: 'p', model: 'gemini-3.1-pro-preview' });
+    expect(asked()).toBe('gemini-3.1-pro-preview');
   });
 });
 
