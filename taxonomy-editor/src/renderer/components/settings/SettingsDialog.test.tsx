@@ -191,6 +191,27 @@ describe('SettingsDialog', () => {
     openai: { ok: true, count: 1 }, deepseek: { ok: true, count: 1 }, ollama: { ok: true, count: 0 },
   };
 
+  it('says what happened for every service in plain words (t/3683)', async () => {
+    const user = userEvent.setup();
+    mockApi.refreshAIModels.mockResolvedValueOnce({
+      ...cleanBackends, totalModels: 8, written: false, coerced: true,
+      openai: { ok: false, count: 0, error: '\n  Goal:     Discover available OpenAI models\n  Error:    OpenAI models API returned HTTP 401: bad key\n  Location: x\n  Resolve:\n  1. y' },
+      moonshot: { ok: false, count: 0, error: 'No API key configured' },
+      xai: { ok: true, count: 4 },
+      zai: { ok: false, count: 3, error: 'Z.AI offers no model list: its entries are manually curated and stay as they are' },
+    });
+    const { container } = render(<SettingsDialog onClose={onClose} />);
+    await user.click(await screen.findByRole('button', { name: /refresh models/i }));
+    expect(await screen.findByText('OpenAI models API returned HTTP 401: bad key')).toBeInTheDocument();
+    expect(screen.queryByText(/Goal:/)).not.toBeInTheDocument();
+    expect(screen.getByText('4 models')).toBeInTheDocument();
+    expect(screen.getByText('No API key configured')).toBeInTheDocument();
+    expect(screen.getByText(/Z\.AI offers no model list/)).toBeInTheDocument();
+    // Only the real failure is warned about.
+    expect(screen.getAllByText(/could not be checked/)).toHaveLength(1);
+    expect(container.ownerDocument.querySelectorAll('.settings-refresh-warn')).toHaveLength(1);
+  });
+
   it('surfaces a refused write as a warning, not a green save (t/2041)', async () => {
     const user = userEvent.setup();
     mockApi.refreshAIModels.mockResolvedValueOnce({
