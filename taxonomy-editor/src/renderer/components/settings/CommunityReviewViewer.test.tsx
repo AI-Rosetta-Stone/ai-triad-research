@@ -65,6 +65,18 @@ describe('CommunityReviewViewer', () => {
     expect(screen.queryByText(/^Error:/)).not.toBeInTheDocument();
   });
 
+  it('knows a desktop refusal by its sentence, which carries no HTTP status (t/3691)', async () => {
+    const user = userEvent.setup();
+    const onActionComplete = vi.fn();
+    vi.mocked(api.adminReviewAction).mockRejectedValueOnce(
+      new Error("Error invoking remote method 'admin-review-action': Error: This was already rejected."),
+    );
+    render(<CommunityReviewViewer groupId="group-1" onActionComplete={onActionComplete} />);
+    await user.click(await screen.findByRole('button', { name: 'Promote' }));
+    await waitFor(() => expect(screen.getByText('This was already rejected.')).toBeInTheDocument());
+    expect(onActionComplete).toHaveBeenCalledWith('This was already rejected.');
+  });
+
   it('shows generic error toast when promote returns a non-409 HTTP error', async () => {
     const user = userEvent.setup();
     vi.mocked(api.adminReviewAction).mockRejectedValueOnce(new Error('POST action failed: HTTP 500'));

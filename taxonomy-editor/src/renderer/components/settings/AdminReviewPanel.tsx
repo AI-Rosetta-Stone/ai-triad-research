@@ -623,7 +623,7 @@ function ReviewsPane({
 
         {loading && <div className="admin-review-loading">Loading…</div>}
         {error && <div className="admin-review-error">{error}</div>}
-        {notice && <div className="admin-review-notice" role="status">{notice}</div>}
+        <div role="status">{notice && <div className="admin-review-notice">{notice}</div>}</div>
 
         {!loading && !error && filtered.length === 0 && (
           <div className="admin-review-empty">

@@ -62,13 +62,14 @@ async function postAction(body: Record<string, unknown>): Promise<void> {
   await api.adminReviewAction(body as Parameters<typeof api.adminReviewAction>[0]);
 }
 
-/** t/3687: a 409 from the review action means someone (or an earlier click) already decided it. Returns the server's
- *  own line, or null for any other failure. The bridge throws "… failed with HTTP 409: {body}". */
+/** t/3687: someone (or an earlier click) already decided this item. The website answers 409 with the line in the body;
+ *  the desktop error has no status, only the sentence (t/3691). Returns the line to show, or null for any other failure. */
 function alreadyDecidedNotice(err: unknown): string | null {
   const message = (err as Error).message ?? '';
+  const sentence = /This was already (?:approved|rejected)\./.exec(message)?.[0];
+  if (sentence) return sentence;
   if (/HTTP (\d+)/.exec(message)?.[1] !== '409') return null;
-  const said = /"(?:error|message)"\s*:\s*"([^"]+)"/.exec(message)?.[1];
-  return said ?? 'This was already decided.';
+  return /"(?:error|message)"\s*:\s*"([^"]+)"/.exec(message)?.[1] ?? 'This was already decided.';
 }
 
 function formatDate(iso: string): string {
