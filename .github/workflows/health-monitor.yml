@@ -70,7 +70,7 @@ jobs:
       - name: Log in to Azure
         id: azlogin
         continue-on-error: true  # t/4340: a login failure must not take down the HTTP probe below
-        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906  # v3
+        uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e  # v3
         with:
           client-id: ${{ secrets.MONITOR_AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.MONITOR_AZURE_TENANT_ID }}
@@ -621,7 +621,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
 
       - name: Log in to Azure
-        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906  # v3
+        uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e  # v3
         with:
           client-id: ${{ secrets.MONITOR_AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.MONITOR_AZURE_TENANT_ID }}
@@ -741,7 +741,7 @@ jobs:
           fetch-depth: 0
 
       - name: Log in to Azure
-        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906  # v3
+        uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e  # v3
         with:
           client-id: ${{ secrets.MONITOR_AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.MONITOR_AZURE_TENANT_ID }}
@@ -887,7 +887,7 @@ jobs:
         run: node --test operations/devops/azure/staging-role-drift.test.mjs
 
       - name: Log in to Azure
-        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906  # v3
+        uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e  # v3
         with:
           client-id: ${{ secrets.MONITOR_AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.MONITOR_AZURE_TENANT_ID }}
