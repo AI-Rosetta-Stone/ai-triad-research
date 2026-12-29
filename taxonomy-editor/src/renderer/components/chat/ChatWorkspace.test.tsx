@@ -54,12 +54,13 @@ vi.mock('../../hooks/useAuthStatus', () => ({
 }));
 
 const mockExportChatToFile = vi.fn().mockResolvedValue({ cancelled: false, filePath: '/tmp/chat.md' });
+const mockSubmitToCommunity = vi.fn().mockResolvedValue(undefined);
 
 let mockIsElectron = false;
 vi.mock('@bridge', () => ({
   isElectronMode: () => mockIsElectron,
   api: {
-    submitToCommunity: vi.fn().mockResolvedValue(undefined),
+    submitToCommunity: (...args: unknown[]) => mockSubmitToCommunity(...args),
     exportChatToFile: (...args: unknown[]) => mockExportChatToFile(...args),
   },
 }));
@@ -138,6 +139,8 @@ describe('ChatWorkspace', () => {
     mockGenerateOpening.mockClear();
     mockChangeMode.mockClear();
     mockExportChatToFile.mockClear();
+    mockSubmitToCommunity.mockReset();
+    mockSubmitToCommunity.mockResolvedValue(undefined);
   });
 
   it('shows loading state when chatLoading is true', () => {
@@ -500,5 +503,26 @@ describe('phone export menu anchoring (t/2505)', () => {
     expect(phoneBlock![1]).toMatch(/left:\s*0/);
     expect(phoneBlock![1]).toMatch(/right:\s*auto/);
     expect(phoneBlock![1]).toMatch(/max-width:\s*calc\(100vw/);
+  });
+});
+
+// t/3678: a repeat share is the server's duplicate refusal; the workspace shows the line the desktop
+// already uses for it, and keeps printing the raw message for anything else.
+describe('chat share duplicate refusal (t/3678)', () => {
+  it('shows the already-shared line on a duplicate submission', async () => {
+    mockChatStoreState = { activeChat: makeChat() };
+    mockSubmitToCommunity.mockRejectedValue(Object.assign(new Error('Submit failed'), { httpStatus: 409, problem: '{"code":"already-submitted"}' }));
+    render(<ChatWorkspace />);
+    await userEvent.click(screen.getByRole('button', { name: 'Share' }));
+    expect(await screen.findByText('Already shared to the community.')).toBeInTheDocument();
+    expect(screen.queryByText(/Submit failed/)).toBeNull();
+  });
+
+  it('still shows Failed: <message> for an unrelated error', async () => {
+    mockChatStoreState = { activeChat: makeChat() };
+    mockSubmitToCommunity.mockRejectedValue(new Error('Submit failed'));
+    render(<ChatWorkspace />);
+    await userEvent.click(screen.getByRole('button', { name: 'Share' }));
+    expect(await screen.findByText('Failed: Submit failed')).toBeInTheDocument();
   });
 });
