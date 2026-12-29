@@ -8,14 +8,16 @@ import { useMemo } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useDebateStore } from '../../../hooks/useDebateStore';
 import { useTaxonomyStore } from '../../../hooks/useTaxonomyStore';
-import { campFile } from '../../../hooks/useTaxonomyStore/campFiles';
+import { campFile, campKeysOf } from '../../../hooks/useTaxonomyStore/campFiles';
 import { isHeldForDetails, useDetailsQueueStore, type DetailsJob } from '../../../utils/detailsQueue';
 import type { Pov } from '../../../types/taxonomy';
 import './DetailsLine.css';
 
 /** The marked ideas nothing is working on and nothing has reported failed. */
 function useLeftOver(failed: readonly DetailsJob[], waiting: number): DetailsJob[] {
-  const { campKeys, povFiles } = useTaxonomyStore(useShallow(s => ({ campKeys: s.campKeys, povFiles: s.campKeys.map(key => campFile(s, key)) })));
+  // Two selectors: each result's items are stable, so the shallow compare holds (a nested array would re-render forever).
+  const campKeys = useTaxonomyStore(useShallow(s => campKeysOf(s)));
+  const povFiles = useTaxonomyStore(useShallow(s => campKeysOf(s).map(key => campFile(s, key))));
   // `waiting` is a dependency on purpose: the held ids change with it.
   return useMemo(() => campKeys.flatMap((pov, i) => (povFiles[i]?.nodes ?? [])
     .filter(n => n.graph_attributes?._phrase_regen_pending && !isHeldForDetails(n.id) && !failed.some(f => f.nodeId === n.id))
