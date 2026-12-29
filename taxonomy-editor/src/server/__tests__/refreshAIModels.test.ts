@@ -20,7 +20,10 @@ const { libRefreshMock, getCurrentUserIdMock, recordMock } = vi.hoisted(() => ({
   recordMock: vi.fn(),
 }));
 
-vi.mock('../../../../lib/electron-shared/modelDiscovery.js', () => ({ refreshAIModels: libRefreshMock }));
+vi.mock('../../../../lib/electron-shared/modelDiscovery.js', async (importActual) => ({
+  ...(await importActual<typeof import('../../../../lib/electron-shared/modelDiscovery.js')>()),
+  refreshAIModels: libRefreshMock,
+}));
 vi.mock('../security/userContext.js', () => ({ getCurrentUserId: getCurrentUserIdMock }));
 vi.mock('../../../../lib/flight-recorder/index.js', () => ({ getGlobalRecorder: () => ({ record: recordMock }) }));
 vi.mock('../config.js', async (importActual) => ({
@@ -30,6 +33,7 @@ vi.mock('../config.js', async (importActual) => ({
 }));
 
 import { refreshAIModels, clearRefreshAIModelsCacheForTests } from '../ai/aiBackends.js';
+import { KEYED_DISCOVERY_BACKENDS } from '../../../../lib/electron-shared/modelDiscovery.js';
 
 const PROPOSAL = { catalogFingerprint: 'fp1', hash: 'h1', changes: [] };
 
@@ -81,6 +85,21 @@ describe('refreshAIModels — dry-run cache (t/4162 C5, t/4318)', () => {
     expect(second).toEqual(first);
   });
 
+  it("one user's result is never served to another", async () => {
+    try {
+      getCurrentUserIdMock.mockReturnValue('user-a');
+      await refreshAIModels({ dryRun: true });
+      getCurrentUserIdMock.mockReturnValue('user-b');
+      await refreshAIModels({ dryRun: true });
+      expect(libRefreshMock).toHaveBeenCalledTimes(2);
+      getCurrentUserIdMock.mockReturnValue('user-a');
+      await refreshAIModels({ dryRun: true }); // user-a's own entry is still there
+      expect(libRefreshMock).toHaveBeenCalledTimes(2);
+    } finally {
+      getCurrentUserIdMock.mockReturnValue('test-principal');
+    }
+  });
+
   it('a coerced call shares the same cache as an explicit dryRun:true call', async () => {
     await refreshAIModels({ dryRun: true });
     const coercedResult = await refreshAIModels({}); // no dryRun, no accept → coerced
@@ -118,5 +137,14 @@ describe('refreshAIModels — dry-run cache (t/4162 C5, t/4318)', () => {
     await refreshAIModels({ accept: { proposal: PROPOSAL, approvedBy: 'Alice', reason: 'r' } }); // call 2, invalidates
     await refreshAIModels({ dryRun: true }); // call 3 — must be live, not a stale cache hit
     expect(libRefreshMock).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe('refreshAIModels — services looked up (t/3684)', () => {
+  it('offers the lib a key for every service the desktop refresh asks', async () => {
+    await refreshAIModels({ dryRun: true });
+    const [deps] = libRefreshMock.mock.calls[0] as unknown as [{ loadApiKey: (backend: string) => string | null }];
+    expect(KEYED_DISCOVERY_BACKENDS).toEqual(expect.arrayContaining(['openai', 'moonshot', 'xai']));
+    for (const backend of KEYED_DISCOVERY_BACKENDS) expect(deps.loadApiKey(backend)).toBe('test-key');
   });
 });
