@@ -14,7 +14,7 @@ import { useFlag } from '../../hooks/useFeatureFlags';
 import { CommunityShareBanner } from '../shared/CommunityShareBanner';
 import { askDebateSubmit, hasDebateDiagnostics, diagnosticsNotice } from '../shared/debateSubmit';
 import { stripRestorePoint } from '@lib/debate/restorePoint';
-import { isCommunityDebate } from '../../lib/isCommunityDebate';
+import { isCommunityDebate, ALREADY_COMMUNITY_MESSAGE } from '../../lib/isCommunityDebate';
 
 type ShareState = 'idle' | 'sharing' | 'success' | 'error';
 
@@ -87,10 +87,12 @@ export function useShareToCommunity(debate: { id: string; topic: string; transcr
         type: 'system.error', component: 'debate-workspace', level: 'error', message: 'Failed to submit debate to community',
         error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
       });
-      if (isAlreadyPublishedError(err)) refreshAfterAlreadyPublished(debate.id);
+      // t/3678: a repeat share says so in a plain line, not in the refusal's own technical text.
+      const already = isAlreadyPublishedError(err);
+      if (already) refreshAfterAlreadyPublished(debate.id);
       const raw = (err as Error).message;
       const reason = raw.replace(/^(Error:\s*)+/i, '').replace(/^Error invoking remote method '[^']+': /i, '');
-      setError(reason || 'Unknown error');
+      setError(already ? ALREADY_COMMUNITY_MESSAGE : reason || 'Unknown error');
       setState('error');
     }
   };
@@ -131,7 +133,8 @@ export function ShareStatus({ controller }: { controller: ShareController }) {
       )}
       {controller.state === 'error' && controller.error && (
         <span className="debate-toolbar-status debate-share-error" title={controller.error}>
-          {'Failed: ' + controller.error}
+          {/* t/3678: already being there isn't a failure, so that line stands alone (Design). */}
+          {controller.error === ALREADY_COMMUNITY_MESSAGE ? controller.error : 'Failed: ' + controller.error}
           <button type="button" className="debate-share-error-dismiss" onClick={controller.dismiss} aria-label="Dismiss error">✕</button>
         </span>
       )}

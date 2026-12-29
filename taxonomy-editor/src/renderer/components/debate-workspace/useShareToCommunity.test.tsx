@@ -142,6 +142,20 @@ describe('shareItemFor (t/2468)', () => {
     expect(loadSessions).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    ['the desktop IPC text', new Error("Error invoking remote method 'community-submit': Error: Already shared to the community. (already-submitted)")],
+    ['the web 409', Object.assign(new Error('Submit failed: 409'), { httpStatus: 409, problem: '{"code":"already-community-item"}' })],
+  ])('t/3678: a repeat share shows the plain line, not %s', async (_name, err) => {
+    submitItem.mockRejectedValue(err);
+    const { result } = renderHook(() => useShareToCommunity(DEBATE));
+    await act(async () => { await result.current.share(); });
+    expect(result.current.error).toBe('This debate is already in the community.');
+    const { container, unmount } = render(<ShareStatus controller={result.current} />);
+    expect(container.querySelector('.debate-share-error')?.firstChild?.textContent).toBe('This debate is already in the community.');
+    expect(container.textContent).not.toContain('Failed:');
+    unmount();
+  });
+
   it('any other failure does not refresh the lists', async () => {
     submitItem.mockRejectedValue(new Error('Server said no'));
     const { result } = renderHook(() => useShareToCommunity(DEBATE));
