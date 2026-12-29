@@ -255,6 +255,52 @@ describe('editMeta', () => {
     });
   });
 
+  // t/3711: the page keeps the copy it loaded; it does not have the stamps the server or desktop added when it wrote.
+  describe.each([['desktop', '_local', '_local'], ['web', 'someone@example.com', 'web-editor']])('t/3711: two saves from one loaded copy (%s)', (_shape, userId, label) => {
+    const created = { last_edited_by: label, last_edited_at: '2026-01-01T00:00:00Z', created_by: label, created_at: '2026-01-01T00:00:00Z' };
+    const first = { user: label, timestamp: '2026-01-01T00:00:00Z', fields_changed: ['*'] };
+    const stored = () => ['a-1', 'a-2'].map(id => ({ ...makeNode(id, 'Alpha'), _edit_meta: { ...created }, _edit_history: [{ ...first }] }));
+
+    it('keeps both entries and the original author and date when the same item is changed twice', () => {
+      const page = stored();
+      const disk1 = stampNodeAuthorship(stored(), [{ ...page[0], label: 'One' }, page[1]], userId);
+      vi.setSystemTime(new Date('2026-06-16T13:00:00Z'));
+      const disk2 = stampNodeAuthorship(disk1, [{ ...page[0], label: 'Two' }, page[1]], userId);
+
+      expect(disk2[0]._edit_history!.map(h => h.timestamp)).toEqual(['2026-01-01T00:00:00Z', '2026-06-16T12:00:00.000Z', '2026-06-16T13:00:00.000Z']);
+      expect(disk2[0]._edit_meta).toMatchObject({ created_by: label, created_at: '2026-01-01T00:00:00Z', last_edited_at: '2026-06-16T13:00:00.000Z' });
+    });
+
+    it('keeps the entry of an item changed in the first save and untouched in the second', () => {
+      const page = stored();
+      const disk1 = stampNodeAuthorship(stored(), [{ ...page[0], label: 'One' }, page[1]], userId);
+      const disk2 = stampNodeAuthorship(disk1, [{ ...page[0], label: 'One' }, { ...page[1], label: 'Other' }], userId);
+
+      expect(disk2[0]._edit_history).toEqual(disk1[0]._edit_history);
+      expect(disk2[0]._edit_history).toHaveLength(2);
+      expect(disk2[0]._edit_meta).toEqual(disk1[0]._edit_meta);
+      expect(disk2[1]._edit_history).toHaveLength(2);
+    });
+
+    it('a new item with no stamps keeps both entries over two saves from a copy that never had them', () => {
+      const page = makeNode('a-3', 'New');
+      const disk1 = stampNodeAuthorship([], [page], userId);
+      vi.setSystemTime(new Date('2026-06-16T13:00:00Z'));
+      const disk2 = stampNodeAuthorship(disk1, [{ ...page, label: 'Newer' }], userId);
+
+      expect(disk2[0]._edit_history).toHaveLength(2);
+      expect(disk2[0]._edit_meta!.created_at).toBe('2026-06-16T12:00:00.000Z');
+    });
+
+    it('a moved item (new id) keeps the history the page holds', () => {
+      const moved = { ...stored()[0], id: 'b-1' };
+      const result = stampNodeAuthorship(stored(), [moved], userId);
+
+      expect(result[0]._edit_history!.map(h => h.fields_changed)).toEqual([['*'], ['*']]);
+      expect(result[0]._edit_history![0].timestamp).toBe('2026-01-01T00:00:00Z');
+    });
+  });
+
   describe('changedFields', () => {
     it('detects changed scalar fields', () => {
       const old = makeNode('a-1', 'Alpha');
