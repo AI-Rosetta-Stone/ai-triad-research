@@ -26,7 +26,7 @@
 # (ci.yml node-version + userland undici@8 + the app Dockerfile, landed atomically
 # per t/1990#6 — Node 26 bundles undici 8.x, which trips the undici major-version
 # invariant if the app runtime moves alone).
-FROM node:26.15.0-trixie-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818
+FROM node:26.15.1-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e
 
 LABEL org.opencontainers.image.source="https://github.com/AI-Rosetta-Stone/ai-triad-research"
 LABEL org.opencontainers.image.description="AI Triad Research — base image with Node 26 and baked ONNX embedding model"
