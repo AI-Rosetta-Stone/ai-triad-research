@@ -82,3 +82,16 @@ Describe 'stuck-replica alerts (t/266 a)' {
         & $stuck 8 0 | Should -BeFalse     # a normal deploy overlap
     }
 }
+
+Describe 'merged alert rules stay stateless (t/3703, #9135)' {
+    # One rule covers several faults. A stateful rule fires once until it resolves, so an early warning
+    # (quota low, queue near full) would silence the later, worse fault (429 or 403, 503 shed).
+    It '<Rule> has autoMitigate: false and no mute' -ForEach @(
+        @{ Rule = 'alert-github-api' }, @{ Rule = 'alert-worker-queue' }
+    ) {
+        $r = Get-Rule $Rule
+        $r | Should -Not -BeNullOrEmpty
+        $r | Should -Match '(?m)^\s+autoMitigate: false\s*$'
+        $r | Should -Not -Match 'muteActionsDuration'
+    }
+}
