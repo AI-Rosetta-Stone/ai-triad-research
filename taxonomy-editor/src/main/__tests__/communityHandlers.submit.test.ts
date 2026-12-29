@@ -10,6 +10,7 @@ const fetchMock = vi.fn();
 vi.mock('electron', () => ({
   ipcMain: { handle: vi.fn() },
   net: { fetch: (...args: unknown[]) => fetchMock(...args) },
+  session: { fromPartition: () => ({ fetch: (...args: unknown[]) => fetchMock(...args) }) }, // t/3673
 }));
 vi.mock('../communityReviewIO.js', () => ({
   isAzureReviewConfigured: vi.fn(() => false), adminReviewQueue: vi.fn(), adminReviewStats: vi.fn(), adminReviewDetail: vi.fn(),
