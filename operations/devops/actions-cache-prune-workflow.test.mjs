@@ -47,18 +47,30 @@ const CACHES = [
   { id: 5, key: `buildkit-blob-1-sha256:${HEX(3)}${HEX(4)}`, ref: MAIN, created_at: '2026-11-02T00:00:00Z', size_in_bytes: 5e7 },
 ];
 
-async function runPrune({ deleteMode, deleteError = () => null }) {
+async function runPrune({ deleteMode, deleteError = () => null, caches = CACHES, prState = {}, refError = {} }) {
   const deleted = [];
   const log = { info: [], error: [], failed: [], summary: '' };
   const github = {
     rest: {
       actions: {
         getActionsCacheUsage: async () => ({ data: {} }),
-        getActionsCacheList: async () => ({ data: { actions_caches: CACHES } }),
+        getActionsCacheList: async () => ({ data: { actions_caches: caches } }),
         deleteActionsCacheById: async ({ cache_id }) => {
           const err = deleteError(cache_id);
           if (err) throw err;
           deleted.push(cache_id);
+          return { data: {} };
+        },
+      },
+      pulls: {
+        get: async ({ pull_number }) => {
+          if (!prState[pull_number]) throw Object.assign(new Error('boom'), { status: 500 });
+          return { data: { state: prState[pull_number] } };
+        },
+      },
+      git: {
+        getRef: async ({ ref }) => {
+          if (refError[ref]) throw Object.assign(new Error('x'), { status: refError[ref] });
           return { data: {} };
         },
       },
@@ -125,4 +137,28 @@ test('a 404 on delete (already gone) is not a failure', async () => {
   });
   assert.deepEqual(log.failed, []);
   assert.ok(log.info.some((m) => /already gone \(404\)/.test(m)));
+});
+
+test('t/3527: caches on a closed PR and a deleted queue branch go; open, unreadable and existing ones stay', async () => {
+  const q = (n) => `gh-readonly-queue/main/pr-${n}-abc`;
+  const c = (id, ref, key = `buildkit-blob-1-sha256:${HEX(id)}`) =>
+    ({ id, key, ref, created_at: `2026-11-0${id - 9}T00:00:00Z`, size_in_bytes: 1e8 });
+  const caches = [
+    c(10, 'refs/pull/1/merge'), // closed
+    c(11, 'refs/pull/2/merge'), // open
+    c(12, 'refs/pull/3/merge'), // unreadable
+    c(13, `refs/heads/${q(4)}`), // gone (404)
+    c(14, `refs/heads/${q(5)}`), // still there
+    c(15, `refs/heads/${q(6)}`), // unreadable
+    c(16, 'refs/heads/some-branch'), // never a candidate
+    c(17, MAIN),
+  ];
+  const { deleted, log } = await runPrune({
+    deleteMode: true, caches,
+    prState: { 1: 'closed', 2: 'open' },
+    refError: { [`heads/${q(4)}`]: 404, [`heads/${q(6)}`]: 502 },
+  });
+  assert.deepEqual(deleted, [10, 13]);
+  assert.deepEqual(log.failed, []);
+  assert.equal(log.info.filter((m) => /^WARN .*caches are kept/.test(m)).length, 2);
 });
