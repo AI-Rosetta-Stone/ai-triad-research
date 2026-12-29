@@ -55,10 +55,10 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllGlobals(); warn.mockRestore(); });
 
 describe('model discovery with only AI_API_KEY set (t/4105 C1)', () => {
-  it('gemini is discovered; claude, groq and deepseek read not configured; nothing throws (openai is manually curated, never discovered)', async () => {
+  it('gemini is discovered; every other keyed backend reads not configured; nothing throws', async () => {
     const result = await refreshAIModels({ loadApiKey: summaryViewerLoadApiKey, repoRoot: '/fake', codeReferencedIds: [] }, { skipBackends: ['ollama'] });
     expect(result.gemini.ok).toBe(true);
-    for (const b of ['claude', 'groq', 'deepseek'] as const) {
+    for (const b of ['claude', 'groq', 'openai', 'deepseek', 'moonshot', 'xai'] as const) {
       expect(result[b].ok, b).toBe(false);
       expect(result[b].error, b).toContain(LISTING_WARN);
       expect(result[b].error, b).not.toContain('google-placeholder');

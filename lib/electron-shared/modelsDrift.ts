@@ -22,7 +22,7 @@ import { refreshAIModels, type RefreshResult } from './modelDiscovery.js';
 import { BACKEND_KEY_ENV_VARS, resolveGenericFallbackKey } from '../ai-client/apiKeyFallback.js';
 
 /** The vendor-catalog backends the refresh discovers. Ollama is local, not a vendor, and is always skipped. */
-export const DRIFT_BACKENDS = ['gemini', 'claude', 'groq', 'deepseek'] as const;
+export const DRIFT_BACKENDS = ['gemini', 'claude', 'groq', 'openai', 'deepseek', 'moonshot', 'xai'] as const;
 
 type Env = Readonly<Record<string, string | undefined>>;
 
