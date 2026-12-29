@@ -49,7 +49,7 @@ export async function refreshAIModels(opts: RefreshModelsRequestInput = {}): Pro
     });
   }
 
-  const cached = !isWrite ? getCachedDryRun() : null;
+  const cached = !isWrite ? getCachedDryRun(getCurrentUserId()) : null;
   if (cached) {
     return coerced ? { ...cached, coerced: true } : cached;
   }
@@ -65,7 +65,7 @@ export async function refreshAIModels(opts: RefreshModelsRequestInput = {}): Pro
     },
   );
 
-  if (isWrite) invalidateDryRunCache(); else setCachedDryRun(result);
+  if (isWrite) invalidateDryRunCache(); else setCachedDryRun(getCurrentUserId(), result);
 
   return coerced ? { ...result, coerced: true } : result;
 }

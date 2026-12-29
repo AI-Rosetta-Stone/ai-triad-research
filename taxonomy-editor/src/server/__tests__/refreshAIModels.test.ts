@@ -85,6 +85,21 @@ describe('refreshAIModels — dry-run cache (t/4162 C5, t/4318)', () => {
     expect(second).toEqual(first);
   });
 
+  it("one user's result is never served to another", async () => {
+    try {
+      getCurrentUserIdMock.mockReturnValue('user-a');
+      await refreshAIModels({ dryRun: true });
+      getCurrentUserIdMock.mockReturnValue('user-b');
+      await refreshAIModels({ dryRun: true });
+      expect(libRefreshMock).toHaveBeenCalledTimes(2);
+      getCurrentUserIdMock.mockReturnValue('user-a');
+      await refreshAIModels({ dryRun: true }); // user-a's own entry is still there
+      expect(libRefreshMock).toHaveBeenCalledTimes(2);
+    } finally {
+      getCurrentUserIdMock.mockReturnValue('test-principal');
+    }
+  });
+
   it('a coerced call shares the same cache as an explicit dryRun:true call', async () => {
     await refreshAIModels({ dryRun: true });
     const coercedResult = await refreshAIModels({}); // no dryRun, no accept → coerced
