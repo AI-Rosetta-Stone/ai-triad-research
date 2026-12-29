@@ -8,7 +8,9 @@ name: Actions cache prune
 # Policy (operations/devops/actions-cache-prune.mjs): only families on its SUPERSEDING_FAMILIES
 # allowlist, only on refs/heads/main: keep the most-recently-created entry per key prefix and
 # delete the rest. Content-addressed families (BuildKit layer blobs and indexes) and any family not
-# on the allowlist are never touched (#5281 review, t/539). Never touches a non-main ref.
+# on the allowlist are never touched there (#5281 review, t/539). On other refs it deletes only
+# when the ref is retired (closed PR, or deleted merge-queue branch), since nothing can read those
+# entries again (t/3527).
 #
 # MODES (TL p/9#510). Every run writes its plan to the job summary first.
 #   schedule                       -> deletes the plan (t/3527; the Lead read the daily dry-run
@@ -34,6 +36,7 @@ on:
 permissions:
   contents: read   # actions/checkout, to load operations/devops/actions-cache-prune.mjs
   actions: write   # list + delete Actions caches
+  pull-requests: read   # is the PR behind a refs/pull cache closed? (t/3527)
 
 concurrency:
   group: actions-cache-prune
@@ -49,7 +52,7 @@ jobs:
       - name: Self-health — unit suite
         run: node --test operations/devops/actions-cache-prune.test.mjs operations/devops/actions-cache-prune-workflow.test.mjs
 
-      - name: Plan, and on a schedule or dispatched delete remove, superseded caches on main
+      - name: Plan, and on a schedule or dispatched delete remove, superseded and retired-ref caches
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3  # v9
         env:
           # A schedule run deletes (t/3527). A manual dispatch deletes only with mode=delete.
@@ -71,10 +74,11 @@ jobs:
             }
 
             const dryRun = process.env.PRUNE_DELETE !== 'true';
-            const toDelete = prune.planPrune(caches);
+            const retired = await prune.findRetiredRefs(github, owner, repo, caches, (m) => core.warning(m));
+            const toDelete = [...prune.planPrune(caches), ...prune.planRetired(caches, retired)];
             await core.summary.addRaw(prune.formatPlanSummary(toDelete, { dryRun })).write();
             if (toDelete.length === 0) {
-              core.info('Nothing to prune: no allowlisted refs/heads/main key prefix has more than one entry.');
+              core.info('Nothing to prune: no superseded key on main and no cache on a retired ref.');
               return;
             }
             if (dryRun) {
