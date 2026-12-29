@@ -67,6 +67,8 @@ The project is licensed under MIT. All dependencies must be compatible with MIT 
 
 Response time starts when the vulnerability is reported (Dependabot alert, `npm audit`, `pip-audit`, or manual discovery). The clock runs on business days.
 
+> **Is the live site affected?** Read `taxonomy-editor/pnpm-lock.yaml` at the released commit, and the image scan. The image installs from that file, not from the root `pnpm-lock.yaml`.
+
 ### Process
 
 1. **Dependabot** creates PRs automatically for known vulnerabilities (npm, pip, GitHub Actions)
