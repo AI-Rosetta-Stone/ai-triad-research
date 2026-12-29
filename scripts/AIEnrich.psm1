@@ -99,6 +99,8 @@ if (Test-Path $_aiModelsPath) {
                 Backend    = $_m.backend
                 ApiModelId = if ($_m.PSObject.Properties['apiModelId']) { $_m.apiModelId } else { $_m.id }
             }
+            # t/3693: some providers accept only one temperature; keep the registry's value for the request builder.
+            if ($_m.PSObject.Properties['fixedTemperature']) { $script:ModelRegistry[$_m.id].FixedTemperature = [double]$_m.fixedTemperature }
         }
         if ($_aiConfig.PSObject.Properties['fallbackChains'] -and $_aiConfig.fallbackChains) {
             foreach ($_prop in $_aiConfig.fallbackChains.PSObject.Properties) {
@@ -1064,6 +1066,16 @@ function New-AIApiRequest {
         'claude'           { New-AIClaudeRequestBody @Common -Temperature $Temperature -ApiModelId $ApiModelId }
         'openai-responses' { New-AIOpenAIResponsesRequestBody @Common -ApiModelId $ApiModelId -JsonMode:$JsonMode }
         'chat'             { New-AIChatRequestBody @Common -Temperature $Temperature -ApiModelId $ApiModelId -JsonMode:$JsonMode -IncludeModel:([bool]$BackendProfile.ModelInBody) }
+    }
+    # t/3693 (mirrors lib/ai-client/providers/moonshot.ts): Kimi always reasons and defaults to the highest effort, which is
+    # slow and billed. Ask for 'low', send the registry's fixed temperature, and leave room for the reasoning, which is
+    # counted against max_tokens: a smaller caller cap can come back with no text at all.
+    if ($Backend -eq 'moonshot') {
+        $Fixed = @($script:ModelRegistry.Values | Where-Object { $_.Backend -eq 'moonshot' -and $_.ApiModelId -eq $ApiModelId -and $_.ContainsKey('FixedTemperature') })
+        if ($Fixed.Count -eq 0) { Write-Warning "ai-models.json gives no fixedTemperature for Moonshot model '$ApiModelId'; sending 1, the only value Kimi accepts." }
+        $BodyObject['temperature']      = if ($Fixed.Count -gt 0) { $Fixed[0].FixedTemperature } else { 1 }
+        $BodyObject['max_tokens']       = [Math]::Max($MaxTokens, 32000)
+        $BodyObject['reasoning_effort'] = 'low'
     }
     $Request.Body = $BodyObject | ConvertTo-Json -Depth 40   # body/output_config/format/schema nests a schema 3+ levels down; a shallower depth writes inner tables as 'System.Collections.Hashtable' (400 from the API)
     return $Request

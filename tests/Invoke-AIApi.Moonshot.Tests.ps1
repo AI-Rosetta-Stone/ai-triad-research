@@ -87,6 +87,46 @@ Describe 'Moonshot wiring — pure-PS shape checks (t/1936)' -Tag 'enrichment' {
     }
 }
 
+Describe 'Moonshot request body (t/3693)' -Tag 'enrichment' {
+
+    It 'every registered Kimi model asks for low effort, the fixed temperature and room to reason' {
+        InModuleScope AIEnrich {
+            $Models = @($script:ModelRegistry.Values | Where-Object { $_.Backend -eq 'moonshot' })
+            $Models.Count | Should -BeGreaterThan 0
+            foreach ($m in $Models) {
+                $Out = @(New-AIApiRequest -Backend moonshot -ApiModelId $m.ApiModelId -ResolvedKey 'k' -Prompt 'p' `
+                        -Temperature 0.1 -MaxTokens 1024 3>&1)
+                # A warning here means the registry's fixedTemperature never reached the request builder.
+                @($Out | Where-Object { $_ -is [System.Management.Automation.WarningRecord] }) | Should -BeNullOrEmpty
+                $Body = $Out[-1].Body | ConvertFrom-Json
+                $Body.reasoning_effort | Should -BeExactly 'low'
+                $Body.temperature      | Should -Be 1
+                $Body.max_tokens       | Should -Be 32000
+            }
+        }
+    }
+
+    It 'warns and sends 1 when the registry gives no fixed temperature' {
+        InModuleScope AIEnrich {
+            $Out = @(New-AIApiRequest -Backend moonshot -ApiModelId 'kimi-unregistered' -ResolvedKey 'k' -Prompt 'p' -Temperature 0.1 3>&1)
+            "$($Out[0])" | Should -Match 'fixedTemperature'
+            ($Out[-1].Body | ConvertFrom-Json).temperature | Should -Be 1
+        }
+    }
+
+    It 'keeps a larger caller cap, and leaves other services alone' {
+        InModuleScope AIEnrich {
+            $Kimi = @($script:ModelRegistry.Values | Where-Object { $_.Backend -eq 'moonshot' })[0]
+            $Big = (New-AIApiRequest -Backend moonshot -ApiModelId $Kimi.ApiModelId -ResolvedKey 'k' -Prompt 'p' -Temperature 0.1 -MaxTokens 65000).Body | ConvertFrom-Json
+            $Big.max_tokens | Should -Be 65000
+            $Groq = (New-AIApiRequest -Backend groq -ApiModelId 'x' -ResolvedKey 'k' -Prompt 'p' -Temperature 0.1 -MaxTokens 1024).Body | ConvertFrom-Json
+            $Groq.max_tokens  | Should -Be 1024
+            $Groq.temperature | Should -Be 0.1
+            $Groq.PSObject.Properties['reasoning_effort'] | Should -BeNullOrEmpty
+        }
+    }
+}
+
 Describe 'Moonshot live round-trip — requires MOONSHOT_API_KEY (t/1936 AC)' -Tag 'enrichment' {
 
     It 'Test-AIApiKey -Backend moonshot returns Functional=$true when the key authenticates' {
