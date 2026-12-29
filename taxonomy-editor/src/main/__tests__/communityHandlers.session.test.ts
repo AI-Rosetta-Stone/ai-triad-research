@@ -57,7 +57,6 @@ import { registerCommunityHandlers } from '../ipc/communityHandlers.js';
 import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/builtinContext.js';
 import { registerCommunityRoutes } from '../../server/routes/community.js';
 import { duplicateSubmissionError } from '../../server/community/duplicateSubmission.js';
-import { isAlreadyCommunityError } from '../../renderer/lib/isCommunityDebate.js';
 import type { ServerCtx } from '../../server/routes/context.js';
 import { handleAnonAuthEndpoints } from '../../server/anonAuthEndpoints.js';
 import { enforceAuthGate, enforceAnonRouteGuard, type AuthGateCtx } from '../../server/authGates.js';
@@ -153,12 +152,11 @@ describe('community-submit against the hosted session guard (t/3673)', () => {
     expect(stored).toHaveLength(0);
   });
 
-  // t/3674: the renderer's own predicate reads the message as IPC delivers it.
+  // t/3674: the code in brackets is what the renderer keys on (renderer/lib/isCommunityDebate.ts; main may not import it).
   it.each(['already-submitted', 'already-community-item'] as const)('a repeat share refused as %s is a short line the app recognises', async (reason) => {
     refusal.next = duplicateSubmissionError(reason, 'debate');
     const failure = await share().then(() => null, (e: Error) => e);
     expect(failure?.message).toBe(`Already shared to the community. (${reason})`);
-    expect(isAlreadyCommunityError(new Error(`Error invoking remote method 'community-submit': Error: ${failure!.message}`))).toBe(true);
   });
 
   it('records no cookie value', async () => {
