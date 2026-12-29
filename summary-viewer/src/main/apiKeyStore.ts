@@ -8,7 +8,7 @@ import { app } from 'electron';
 import { ActionableError } from '../../../lib/debate/errors';
 import { resolveGenericFallbackKey } from '../../../lib/ai-client/apiKeyFallback';
 
-type Backend = 'gemini' | 'claude' | 'groq' | 'openai';
+type Backend = 'gemini' | 'claude' | 'groq' | 'openai' | 'moonshot' | 'xai' | 'zai';
 
 function keyFilePath(backend?: Backend): string {
   const suffix = backend && backend !== 'gemini' ? `-${backend}` : '';
@@ -36,6 +36,10 @@ const ENV_VAR_MAP: Record<string, string> = {
   gemini: 'GEMINI_API_KEY',
   claude: 'ANTHROPIC_API_KEY',
   groq: 'GROQ_API_KEY',
+  // t/3718: names as the lib's BACKEND_ENV_KEYS (lib/debate/aiAdapter.ts) uses them.
+  moonshot: 'MOONSHOT_API_KEY',
+  xai: 'XAI_API_KEY',
+  zai: 'ZAI_API_KEY',
 };
 
 export function loadApiKey(backend?: Backend): string | null {
