@@ -40,6 +40,11 @@ test('the name check runs after the zip is made and before the release step', ()
   assert.ok(at('node operations/devops/release-assets.mjs') < at('- name: Create GitHub Release'));
 });
 
+test('the module artifact keeps its dot files (.aitriad.json), so the zip matches the PSGallery copy', () => {
+  const step = text.slice(text.indexOf('- name: Upload module artifact'), text.indexOf('- name: Publish to PSGallery'));
+  assert.match(step, /^\s+include-hidden-files: true$/m);
+});
+
 test('unique names pass, through the command line the workflow uses', (t) => {
   const root = artifacts(t, GOOD);
   const r = spawnSync(process.execPath, [path.join(HERE, 'release-assets.mjs'), RELEASE], { cwd: root, encoding: 'utf8' });

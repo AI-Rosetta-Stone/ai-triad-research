@@ -119,6 +119,8 @@ jobs:
         with:
           name: AITriad-Module
           path: build/AITriad/
+          # t/3677: upload-artifact skips dot files by default, and the installed module reads its .aitriad.json to find the data folders.
+          include-hidden-files: true
 
       - name: Publish to PSGallery
         if: env.PSGALLERY_API_KEY != ''
