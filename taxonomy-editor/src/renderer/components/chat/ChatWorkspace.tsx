@@ -36,6 +36,8 @@ import { UrlContextChip } from './UrlContextChip';
 import { MarkdownOl, MarkdownP, MarkdownHeading } from './markdownBlocks';
 import { HowPanel, type HowMethodsLink } from '../shared/HowPanel';
 import { BdiGroundingView } from '../debate-workspace/TaxonomyRefs';
+import { isAlreadyPublishedError } from '../debate-workspace/useShareToCommunity';
+import { submitErrorText } from '../shared/LibrarySubmitToCommunity';
 import './ChatWorkspace.css';
 
 // ── Helpers ──────────────────────────────────────────────
@@ -519,7 +521,7 @@ function ShareResult({ shareState, shareError, onDismiss }: {
       )}
       {shareState === 'error' && shareError && (
         <div className="chat-share-error">
-          {'Failed: ' + shareError}
+          {shareError}
           <button
             onClick={onDismiss}
             style={{ marginLeft: 4, background: 'none', border: 'none', cursor: 'pointer', color: 'inherit', padding: 0, fontSize: 'inherit' }}
@@ -671,7 +673,11 @@ export function ChatWorkspace() {
         message: 'Failed to share chat to community',
         error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
       });
-      const msg = err instanceof Error ? err.message : String(err);
+      // t/3678: a repeat share is the server's duplicate refusal, not a failure worth printing raw —
+      // show the line the desktop already uses (submitErrorText maps /already/i to it).
+      const msg = isAlreadyPublishedError(err)
+        ? submitErrorText(err)
+        : 'Failed: ' + (err instanceof Error ? err.message : String(err));
       setShareError(msg);
       setShareState('error');
     }
