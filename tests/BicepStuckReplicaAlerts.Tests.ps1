@@ -51,12 +51,12 @@ Describe 'stuck-replica alerts (t/266 a)' {
         $script:Stuck | Should -Match "muteActionsDuration: 'PT6H'"
     }
 
-    It 'replica-hours: > 30 estimated replica-hours over 24h, summed across replicas per 5-min bin, hourly' {
+    It 'replica-hours: > 16 estimated replica-hours over 24h, summed across replicas per 5-min bin, hourly' {
         $q = Get-QueryVar $script:Hours
         $q.Kql | Should -Match 'extract\(''"hostname":"\(\[\^"\]\+\)"'', 1, Log_s\)'
         $q.Kql | Should -Match 'dcount\(Replica\) by bin\(TimeGenerated, 5m\)'
         $q.Kql | Should -Match 'sum\(Replicas\) \* 5\.0 / 60\.0'
-        $q.Kql | Should -Match 'where ReplicaHours > 30'
+        $q.Kql | Should -Match 'where ReplicaHours > 16'
         $script:Hours | Should -Match "windowSize: 'P1D'"
         $script:Hours | Should -Match "evaluationFrequency: 'PT1H'"
     }

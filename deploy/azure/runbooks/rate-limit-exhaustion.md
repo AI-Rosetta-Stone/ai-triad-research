@@ -1,6 +1,6 @@
 # Runbook: Rate Limit Exhaustion
 
-**Trigger:** `alert-github-rate-limit-critical` fires (remaining <500 or 429 received)
+**Trigger:** `alert-github-api` fires with `Fault` "rate limit critical" (429 or degraded) or "rate limit low" (remaining below 1,000)
 
 ## Symptoms
 - `/health` returns `github.rateLimit.remaining` near 0
