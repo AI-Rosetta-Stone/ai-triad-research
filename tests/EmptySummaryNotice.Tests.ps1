@@ -92,7 +92,7 @@ Describe 'the batch report counts and lists them (t/3710)' -Tag 'summarization' 
         function script:Get-Report([object[]]$Succeeded) {
             InModuleScope AITriad -Parameters @{ S = $Succeeded } {
                 param($S)
-                (Write-BatchSummaryReport -Succeeded $S -ProcessCount $S.Count -SkipCount 0 -TaxonomyVersion 'v' -Model 'm' 6>&1 | ForEach-Object { "$_" }) -join "`n"
+                (Write-BatchSummaryReport -Succeeded $S -ProcessCount $S.Count -SkipCount 0 -TaxonomyVersion 'v' -Model 'gemini-3.5-flash-lite' 6>&1 | ForEach-Object { "$_" }) -join "`n"
             }
         }
         function script:New-Result([string]$Id, $Notice) {
@@ -192,7 +192,7 @@ Describe 'the other ways a summary is run (t/3710)' -Tag 'summarization' {
             $script:Lines = [System.Collections.Generic.List[string]]::new()
             Mock Write-Host { $script:Lines.Add("$Object") }
             Mock Invoke-BatchSummary {
-                Write-BatchSummaryReport -ProcessCount 1 -SkipCount 0 -TaxonomyVersion 'v' -Model 'm' -Succeeded @(@{ Success = $true; DocId = "$DocId"
+                Write-BatchSummaryReport -ProcessCount 1 -SkipCount 0 -TaxonomyVersion 'v' -Model 'gemini-3.5-flash-lite' -Succeeded @(@{ Success = $true; DocId = "$DocId"
                         TotalPoints = 0; FactualCount = 0; UnmappedCount = 0; ElapsedSecs = 1; ChunkCount = 0
                         EmptyNotice = [pscustomobject]@{ DocId = "$DocId"; Title = "T-$DocId"; NoKeyPoints = $true; NoClaims = $false; Reason = 'R' } })
             }
