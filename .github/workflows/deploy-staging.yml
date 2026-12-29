@@ -75,7 +75,7 @@ jobs:
 
       - name: Log in to Azure
         if: steps.built.outputs.pushed == 'true'  # skip the Azure round-trip entirely when push already failed it
-        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906  # v3
+        uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e  # v3
         with:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
@@ -327,7 +327,7 @@ jobs:
           & ./operations/devops/Resolve-ImageDigest.ps1 -Sha $env:BUILT_SHA -GitHubOutput
 
       - name: Log in to Azure
-        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906  # v3
+        uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e  # v3
         with:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
@@ -1003,7 +1003,7 @@ jobs:
 
       - name: Re-authenticate before rollback
         if: always() && failure() && steps.current_revision.outputs.revision != ''
-        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906  # v3
+        uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e  # v3
         with:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}

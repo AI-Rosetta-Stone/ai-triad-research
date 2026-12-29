@@ -245,7 +245,7 @@ test('t/799 step 3: the push job mints AFTER the validate step and RIGHT BEFORE 
   assert.ok(iValidate >= 0 && iMint > iValidate, 'the mint comes after validate');
   assert.equal(iPush, iMint + 1, 'the push step follows the mint immediately');
   const mint = code.slice(code.indexOf('- name: Mint the heal App token'), code.indexOf('- name: Commit and push heal'));
-  assert.match(mint, /uses: actions\/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc  # v3\.4\.0/, 'the SHA the repo already pins');
+  assert.match(mint, /uses: actions\/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e  # v3\.5\.0/, 'the SHA the repo already pins');
   assert.match(mint, /id: app\b/);
   assert.match(mint, /if: steps\.validate\.outputs\.ok == 'true' && env\.HEAL_APP_CONFIGURED == 'true'/);
   assert.match(mint, /client-id: \$\{\{ secrets\.HEAL_APP_CLIENT_ID \}\}/);
@@ -256,7 +256,7 @@ test('t/799 step 3: the push job mints AFTER the validate step and RIGHT BEFORE 
   // the pinned SHA is the one every other workflow uses
   const others = fs.readdirSync(WF_DIR).filter((x) => x.endsWith('.yml') && x !== 'dependabot-lockfile-heal.yml')
     .flatMap((x) => [...read(x).matchAll(/create-github-app-token@([0-9a-f]{40})/g)].map((m) => m[1]));
-  assert.ok(others.length > 0 && others.every((sha) => sha === 'f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc'), 'the repo pins one SHA');
+  assert.ok(others.length > 0 && others.every((sha) => sha === 'acaece7d8da19e4b5d04e168913c70a76932682e'), 'the repo pins one SHA');
 });
 
 test('t/799 step 3: the push step takes the minted token through env, and the token is used nowhere else', () => {
