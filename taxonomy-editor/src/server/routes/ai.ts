@@ -38,7 +38,7 @@ import * as ai from '../ai/aiBackends.js';
 import { SEARCH_QUERY_MAX_CHARS } from '../ai/groundedSearch.js';
 import { callerHasKey } from '../ai/keyPresenceForCaller.js';
 import { resolveGenerationContext, enforceBackendAllowed, enforceAnonDebateGate } from './generationContext.js';
-import { pinModelOnFreeKeys } from './freeKeyModelPin.js';
+import { limitFreeKeyUser, allowlistedPaidKey, freeKeyTierAnswer } from './freeKeyUser.js';
 import { warnModelSubstitution } from '../ai/modelSubstitution.js';
 import { enforceFreePoolSearchBlock } from './freePoolSearchBlock.js';
 import { getFreePoolKeys } from '../ai/freePoolKeyAccess.js';
@@ -49,7 +49,7 @@ import {
 
 import * as fileIO from '../storage/fileIO.js';
 import { createTopicEmbeddingsCorpora, resolveRequestCorpusOrRefuse } from './topicEmbeddingsCorpus.js';
-import { anonDebateLimitsApply, refuseAnonDebateCall } from './anonDebateLimits.js';
+import { anonDebateLimitsApply, refuseAnonDebateCall, refuseFreeKeyDebateCall } from './anonDebateLimits.js';
 import { beginEmbeddingCompute, endEmbeddingCompute, embeddingLoadSnapshot, evaluateEmbeddingLoadShed, isEmbeddingModelWarm, markEmbeddingModelWarm } from '../embeddingsLoad.js';
 
 // Pure mirror of the server.ts parseCookies helper (used by the logout /
@@ -94,13 +94,13 @@ type ResolvedTier = ReturnType<typeof proxyTiers.resolveTier>;
 
 /** Guard branch: enforce access controls and resolve the execution tier.
  *  Returns false if the handler should proceed; true if access was denied (response written). */
-function enforceGenerateAccess(res: http.ServerResponse, tier: ResolvedTier, backend: AIBackend, debateId: string | undefined, isFree: boolean, limitKey: string, search?: boolean): boolean {
+function enforceGenerateAccess(res: http.ServerResponse, tier: ResolvedTier, backend: AIBackend, debateId: string | undefined, isFree: boolean, limitKey: string, search?: boolean, keylessOnFreeKey = false): boolean {
   // t/3230: a single anonymous debate drains the shared free Gemini key pool (K=4) → 429 storm
   // → ~485s retry → user-facing 500. Block free-tier debate generation (reversible via the
   // `anon-debates` flag) BEFORE any key/provider call — covers debate rounds AND the fact-check
   // `search` calls (both carry debateId). Authenticated debates + non-debate free-tier untouched.
   if (enforceAnonDebateGate(res, isFree, debateId)) return true;
-  if (enforceFreePoolSearchBlock(res, isFree, debateId, search)) return true; // t/1496: no web search on the free pool
+  if (enforceFreePoolSearchBlock(res, isFree || keylessOnFreeKey, debateId, search)) return true; // t/1496 (t/3697): no web search on the free pool
   if (enforceBackendAllowed(res, tier, backend)) return true;
   if (enforceAiRateLimits(res, isFree, limitKey, tier, backend)) return true;
   return false;
@@ -231,6 +231,12 @@ async function resolveByokGeminiFallbackKey(req: http.IncomingMessage, res: http
   // t/204: the user's own stored Settings key comes before the free pool (and its geo gate).
   const stored = await getStoredUserKeysBeforeFreePool(backend);
   if (stored.length > 0) return { ok: true, key: stored.length === 1 ? stored[0] : stored, reservationId: null, debateReservationId: null };
+  // t/3697: an allowlisted user's paid key comes before the free pool; taking a pool key first meant it was never used.
+  const paid = await allowlistedPaidKey();
+  if (paid) {
+    log.server.info({ userId: getStorageUserId(), timestamp: new Date().toISOString() }, 'allowlist-key-used');
+    return { ok: true, key: paid, reservationId: null, debateReservationId: null };
+  }
   const poolResult = await getFreePoolKeys(req, res);
   if (!poolResult.ok) return { ok: false }; // 403 free_pool_region already written
   if (poolResult.keys.length > 0) {
@@ -779,13 +785,15 @@ async function admitGenerateAccess(req: http.IncomingMessage, res: http.ServerRe
   const { model, clientKey, search, debateId } = input;
   // Free-tier cost is bounded by tokensPerDay + per-IP rate limits; the redundant
   // per-prompt char cap was removed in t/812 (broke long debate prompts).
-  const generation = await pinModelOnFreeKeys(resolveGenerationContext(req, model), clientKey); // t/3697
+  const generation = await limitFreeKeyUser(resolveGenerationContext(req, model), clientKey, { allowlistUsesPaidKey: true }); // t/3697
   const { tier, isFree, limitKey, backend } = generation;
   // Enforce access controls: anon debates, backend allowlist, rate limits.
   // Each guard returns true if access was denied (response already written).
   const rateTier = await tierForRateLimit(tier, backend, clientKey);
   announceRpmLimit(res, rateTier); // t/972: the client paces from its first call
-  if (enforceGenerateAccess(res, rateTier, backend, debateId, isFree, limitKey, search)) return null;
+  const freeKey = generation.freeKey; // t/3697: a signed-in user on the free keys
+  if (enforceGenerateAccess(res, rateTier, backend, debateId, isFree, limitKey, search, freeKey?.hasOtherKey === false)) return null;
+  if (freeKey && await refuseFreeKeyDebateCall(res, typeof debateId === 'string' ? debateId : undefined, (id) => fileIO.loadDebateSession(id), deps.topic, freeKey, limiterKeyIp(req))) return null;
   // t/723: a hosted anonymous debate call must belong to the caller's own saved Quick Take (401 on the shared
   // '_local' arm, else 403 anon_limit), after the flag and rate limits and before any key, reserve or provider call.
   if (anonDebateLimitsApply() && await refuseAnonDebateCall(res, typeof debateId === 'string' ? debateId : undefined, (id) => fileIO.loadDebateSession(id), await deps.topic(), Date.now(), limiterKeyIp(req))) return null;
@@ -1095,7 +1103,7 @@ export function registerAiRoutes(r: Router, ctx: ServerCtx): void {
     // flag is off (today's default); 'unknown' — never a zeroed number — when enforcement is on
     // but the store can't be read. Also fires the once-a-day 80% WARN as a side effect.
     const freePoolHeadroom = await getFreePoolHeadroomSnapshot();
-    json(res, { ...tier, principalName: principalName || null, freePoolHeadroom });
+    json(res, { ...await freeKeyTierAnswer(_req, tier), principalName: principalName || null, freePoolHeadroom });
   });
 
   get('/api/proxy/usage', async (req, res) => {
