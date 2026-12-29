@@ -3,7 +3,7 @@
   "cases": {
     "json": {
       "body": {
-        "max_tokens": 777,
+        "max_tokens": 32000,
         "messages": [
           {
             "content": "Summarize: café — naïve 東京. Line two.",
@@ -11,10 +11,11 @@
           }
         ],
         "model": "{apiModelId}",
+        "reasoning_effort": "low",
         "response_format": {
           "type": "json_object"
         },
-        "temperature": 0.3
+        "temperature": 1.0
       },
       "bodyType": "System.Byte[]",
       "contentType": "application/json; charset=utf-8",
@@ -40,7 +41,7 @@
     },
     "json+schema": {
       "body": {
-        "max_tokens": 777,
+        "max_tokens": 32000,
         "messages": [
           {
             "content": "Summarize: café — naïve 東京. Line two.",
@@ -48,6 +49,7 @@
           }
         ],
         "model": "{apiModelId}",
+        "reasoning_effort": "low",
         "response_format": {
           "json_schema": {
             "name": "response",
@@ -94,7 +96,7 @@
           },
           "type": "json_schema"
         },
-        "temperature": 0.3
+        "temperature": 1.0
       },
       "bodyType": "System.Byte[]",
       "contentType": "application/json; charset=utf-8",
@@ -120,7 +122,7 @@
     },
     "json+schema+system": {
       "body": {
-        "max_tokens": 777,
+        "max_tokens": 32000,
         "messages": [
           {
             "content": "You are a careful policy analyst.",
@@ -132,6 +134,7 @@
           }
         ],
         "model": "{apiModelId}",
+        "reasoning_effort": "low",
         "response_format": {
           "json_schema": {
             "name": "response",
@@ -178,7 +181,7 @@
           },
           "type": "json_schema"
         },
-        "temperature": 0.3
+        "temperature": 1.0
       },
       "bodyType": "System.Byte[]",
       "contentType": "application/json; charset=utf-8",
@@ -204,7 +207,7 @@
     },
     "json+system": {
       "body": {
-        "max_tokens": 777,
+        "max_tokens": 32000,
         "messages": [
           {
             "content": "You are a careful policy analyst.",
@@ -216,10 +219,11 @@
           }
         ],
         "model": "{apiModelId}",
+        "reasoning_effort": "low",
         "response_format": {
           "type": "json_object"
         },
-        "temperature": 0.3
+        "temperature": 1.0
       },
       "bodyType": "System.Byte[]",
       "contentType": "application/json; charset=utf-8",
@@ -245,7 +249,7 @@
     },
     "plain": {
       "body": {
-        "max_tokens": 777,
+        "max_tokens": 32000,
         "messages": [
           {
             "content": "Summarize: café — naïve 東京. Line two.",
@@ -253,7 +257,8 @@
           }
         ],
         "model": "{apiModelId}",
-        "temperature": 0.3
+        "reasoning_effort": "low",
+        "temperature": 1.0
       },
       "bodyType": "System.Byte[]",
       "contentType": "application/json; charset=utf-8",
@@ -279,7 +284,7 @@
     },
     "plain+system": {
       "body": {
-        "max_tokens": 777,
+        "max_tokens": 32000,
         "messages": [
           {
             "content": "You are a careful policy analyst.",
@@ -291,7 +296,8 @@
           }
         ],
         "model": "{apiModelId}",
-        "temperature": 0.3
+        "reasoning_effort": "low",
+        "temperature": 1.0
       },
       "bodyType": "System.Byte[]",
       "contentType": "application/json; charset=utf-8",
