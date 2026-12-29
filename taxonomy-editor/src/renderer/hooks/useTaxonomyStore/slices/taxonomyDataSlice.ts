@@ -29,7 +29,7 @@ import { baselineAfterSave, savedPolicyNodes, allPolicyNodes } from './saveBasel
 import { EMPTY_HELD, allNodesById, allPovNodeIds, povOfNode, refuseSupersededEdit, splitForState, withSupersededForSave, type HeldByPov } from '../superseded'; // t/4355
 import { cascadeRename } from './renameCascade';
 import { normalizeLoadedPovFile } from './loadNormalize'; // t/4439
-import { runReloadKeepingEdits, type ReloadReport } from './reloadKeepingEdits'; // t/4439
+import { runReloadKeepingEdits, runQuietRefresh, type ReloadReport } from './reloadKeepingEdits'; import { inTurn } from './fileTurns'; // t/4439, t/3706
 import { campFile, campKeysOf, campPatch, requireCampFields, storeCamps } from '../campFiles'; // t/1970 S2a: the camp accessors
 import { documentTopic } from '../../../topic/documentTopic'; // t/1970 S2a: the document's topic, read at call time inside the action
 import { assessValidationFailure, branchEventData, errorKeyNodeId, integrityFailureMessage, markFilesAsBaseline, readBranchContext, schemaFailureMessage, type StaleBranchHint } from './staleBranchHint'; // t/4325
@@ -621,9 +621,8 @@ export const createTaxonomyDataSlice: StateCreator<TaxonomyStore, [], [], Taxono
   conflicts: [],
   aggregatedCruxes: null,
 
-  // t/4543: every launch opens on the Rosetta Stone tool — every user, including returning
-  // users (PI decision, t/4541#1). No "last used tab" persistence exists for this field, so
-  // this literal default IS the launch behavior; don't add restore-last-tab logic here.
+  // t/4543: every launch opens on the Rosetta Stone tool, returning users too (PI decision, t/4541#1). No "last used
+  // tab" persistence exists for this field, so this literal default IS the launch behavior; don't add restore logic here.
   activeTab: 'rosetta-stone',
   selectedNodeId: null,
   lastPovMoveReport: null,
@@ -678,15 +677,16 @@ export const createTaxonomyDataSlice: StateCreator<TaxonomyStore, [], [], Taxono
     const camps = requireCampFields(state, documentTopic()); // t/2674: the initialized store's camps, checked before any bridge call
     const first = camps[0], firstLoaded = campFile(state, first.key);
     if (!force && firstLoaded) return;
+    if (options?.quiet && firstLoaded) return inTurn(() => runQuietRefresh(get, set)); // t/3706: merges, so unsaved edits stay
+    await inTurn(async () => {
     const steps = [...camps.map(c => c.label), 'Situations', 'Policy Registry'];
-    set({ loading: !(options?.quiet && firstLoaded), backgroundLoading: false, loadError: null, loadingProgress: { completed: [], total: steps.length } });
+    set({ loading: true, backgroundLoading: false, loadError: null, loadingProgress: { completed: [], total: steps.length } });
 
     const track = makeLoadTracker(set);
 
     try {
-      // t/4187: an editor load — sets the bridge's version cell so save() can carry If-Match.
-      // The pre-save re-read in reattachStrippedLogicalForms below must stay on plain
-      // loadTaxonomyFile (never touch the cell) or the precondition would always pass.
+      // t/4187: an editor load sets the bridge's version cell so save() can carry If-Match. The pre-save re-read in
+      // reattachStrippedLogicalForms must stay on plain loadTaxonomyFile (never touch the cell) or it would always pass.
       const firstRaw = await track(steps[0], api.loadTaxonomyFileForEdit(first.key));
       const firstFile = normalizeLoadedPovFile(firstRaw as PovTaxonomyFile, first.key) as PovTaxonomyFile;
       applyFirstFileLoaded(set, get, first.key, firstFile); void confirmFilesInUse([first.key]); // t/3558
@@ -698,16 +698,17 @@ export const createTaxonomyDataSlice: StateCreator<TaxonomyStore, [], [], Taxono
         track(steps[camps.length + 1], api.loadPolicyRegistry()),
       ]);
       startDeferredLoads(set);
-      applyRemainingLoaded(set, get, rest.map((camp, i) => ({ key: camp.key, file: loaded[i] as PovTaxonomyFile })), loaded[rest.length], loaded[rest.length + 1]); void confirmFilesInUse([...rest.map(c => c.key), 'situations']); void reloadEdges(get, set); // t/3558
+      applyRemainingLoaded(set, get, rest.map((camp, i) => ({ key: camp.key, file: loaded[i] as PovTaxonomyFile })), loaded[rest.length], loaded[rest.length + 1]); void confirmFilesInUse([...rest.map(c => c.key), 'situations']); void inTurn(() => reloadEdges(get, set)); // t/3558, t/3706
     } catch (err) {
       getGlobalRecorder()?.record({ type: 'system.error', component: 'taxonomy-store', level: 'error', message: 'Failed to load taxonomy data', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
       const msg = mapErrorToUserMessage(err);
       set({ loading: false, backgroundLoading: false, saveError: msg, loadError: msg });
     }
+    });
   },
 
   dismissSaveError: () => set({ saveError: null, staleBranchHint: null, integrityIssues: [] }),
-  reloadKeepingEdits: () => runReloadKeepingEdits(get, set),
+  reloadKeepingEdits: () => inTurn(() => runReloadKeepingEdits(get, set)),
   dismissEmbeddingsStale: () => set({ embeddingsStale: false, staleEmbeddingNodeIds: [] }),
   dismissOrphanedTagNotice: () => set({ orphanedTagNodeIds: [] }),
   dismissPolicyRecountNotice: () => set({ policyRecountNotice: null }),
@@ -743,7 +744,7 @@ export const createTaxonomyDataSlice: StateCreator<TaxonomyStore, [], [], Taxono
     }
   },
 
-  save: async () => {
+  save: () => inTurn(async () => { // t/3706
     const comparing = compareEditedScopes(get(), set as unknown as FiguresSet); if (comparing) await comparing; /* t/3573: before the snapshot */ const state = withSupersededForSave(get()) as TaxonomyDataSlice; // t/4355: validate and write each POV file whole, superseded nodes in place
     const dirtyKeys = state.dirty;
     const saveStart = performance.now();
@@ -769,7 +770,7 @@ export const createTaxonomyDataSlice: StateCreator<TaxonomyStore, [], [], Taxono
       getGlobalRecorder()?.record(saveFailureRecord(err, saveStart));
       set({ saveError: saveErrorText(err) }); noteSaveFailure(err, saveErrorText(err));
     }
-  },
+  }),
 
   updatePovNode: (pov, nodeId, updates, editSource) => {
     if (refuseSupersededEdit(get(), nodeId, 'updatePovNode')) return; // t/4355: superseded nodes are read-only
