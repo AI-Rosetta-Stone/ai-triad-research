@@ -12,7 +12,7 @@ const S = vi.hoisted(() => ({
   tier: undefined as any, fallbackApplies: false, pool: undefined as any, stored: [] as string[], hasKey: true, paidKey: null as string | null,
   paidReserve: undefined as any, is429: false, apiInfo: undefined as any, reserveFree: undefined as any, commitFree: undefined as any,
   releaseFree: undefined as any, debateAdmit: undefined as any, reserveDaily: undefined as any, byUsage: undefined as any, searchByUsage: undefined as any,
-  warnSub: undefined as any, getPool: undefined as any, settle: undefined as any, ctx: false, srvWarn: undefined as any,
+  warnSub: undefined as any, allowlisted: false, getPool: undefined as any, settle: undefined as any, ctx: false, srvWarn: undefined as any,
 }));
 const records: Array<Record<string, any>> = [];
 const BASE = { allowedBackends: ['gemini', 'claude'], pinnedModel: undefined, limits: { requestsPerMinute: 100, tokensPerDay: 1_000_000 } };
@@ -73,7 +73,7 @@ vi.mock('../ai/freePoolBudgetGate.js', () => ({
   reconcileDebateDrawDown: vi.fn(async () => undefined),
   FREE_POOL_CALL_TOKEN_ESTIMATE: 2_000,
 }));
-vi.mock('../storage/allowlistStore.js', () => ({ isAllowlisted: () => false }));
+vi.mock('../storage/allowlistStore.js', () => ({ isAllowlisted: () => S.allowlisted }));
 vi.mock('../security/rateLimiter.js', () => ({
   checkRate: () => ({ allowed: true }), checkRequestRate: () => ({ allowed: true }), checkTokenLimit: () => ({ allowed: true }),
   recordTokenUsage: () => null, nextDailyResetUtc: () => '2026-12-11T00:00:00Z',
@@ -140,7 +140,7 @@ const markers = () => S.apiInfo.mock.calls.map((c: unknown[]) => c[1]).filter((m
 const keyArg = () => S.byUsage.mock.calls[0][4];
 
 beforeEach(() => {
-  records.length = 0; S.tier = BYOK; S.fallbackApplies = false; S.stored = []; S.hasKey = true; S.paidKey = null; S.is429 = false;
+  records.length = 0; S.tier = BYOK; S.fallbackApplies = false; S.allowlisted = false; S.stored = []; S.hasKey = true; S.paidKey = null; S.is429 = false;
   S.pool = { ok: true, keys: ['pool-1'] };
   // the real getFreePoolKeys writes the 403 itself when it refuses (t/4486)
   S.getPool.mockReset().mockImplementation(async (_req: unknown, res: any) => { if (!S.pool.ok) { res.writeHead(403, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ error: 'free_pool_region' })); } return S.pool; });
@@ -249,6 +249,20 @@ describe('t/3697: a signed-in caller without a Gemini key runs on the free model
     const res = await call({ prompt: 'p', search: true, model: 'gemini-3.1-pro-preview' });
     expect(S.searchByUsage.mock.calls[0][2]).toEqual({ model: getConfig().tiers.free.pinnedModel });
     expect(JSON.parse(res.body).servedModel).toBe(getConfig().tiers.free.pinnedModel);
+  });
+  it('an allowlisted user runs on the paid key, with the model asked for, and the free keys are never read', async () => {
+    S.allowlisted = true; S.paidKey = 'paid-key';
+    await call({ prompt: 'p', model: 'gemini-3.1-pro-preview' });
+    expect(keyArg()).toBe('paid-key');
+    expect(asked()).toBe('gemini-3.1-pro-preview');
+    expect(S.getPool).not.toHaveBeenCalled();
+    expect(S.reserveFree).not.toHaveBeenCalled();
+  });
+  it('an allowlisted user with no paid key configured is treated as any user without a key', async () => {
+    S.allowlisted = true; S.paidKey = null;
+    await call({ prompt: 'p', model: 'gemini-3.1-pro-preview' });
+    expect(keyArg()).toBe('pool-1');
+    expect(asked()).toBe(getConfig().tiers.free.pinnedModel);
   });
   it('with a stored Gemini key the asked-for model is kept', async () => {
     S.stored = ['s1'];

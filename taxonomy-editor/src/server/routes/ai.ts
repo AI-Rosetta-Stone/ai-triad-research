@@ -38,7 +38,7 @@ import * as ai from '../ai/aiBackends.js';
 import { SEARCH_QUERY_MAX_CHARS } from '../ai/groundedSearch.js';
 import { callerHasKey } from '../ai/keyPresenceForCaller.js';
 import { resolveGenerationContext, enforceBackendAllowed, enforceAnonDebateGate } from './generationContext.js';
-import { pinModelOnFreeKeys } from './freeKeyModelPin.js';
+import { pinModelOnFreeKeys, allowlistedPaidKey } from './freeKeyModelPin.js';
 import { warnModelSubstitution } from '../ai/modelSubstitution.js';
 import { enforceFreePoolSearchBlock } from './freePoolSearchBlock.js';
 import { getFreePoolKeys } from '../ai/freePoolKeyAccess.js';
@@ -231,6 +231,12 @@ async function resolveByokGeminiFallbackKey(req: http.IncomingMessage, res: http
   // t/204: the user's own stored Settings key comes before the free pool (and its geo gate).
   const stored = await getStoredUserKeysBeforeFreePool(backend);
   if (stored.length > 0) return { ok: true, key: stored.length === 1 ? stored[0] : stored, reservationId: null, debateReservationId: null };
+  // t/3697: an allowlisted user's paid key comes before the free pool; taking a pool key first meant it was never used.
+  const paid = await allowlistedPaidKey();
+  if (paid) {
+    log.server.info({ userId: getStorageUserId(), timestamp: new Date().toISOString() }, 'allowlist-key-used');
+    return { ok: true, key: paid, reservationId: null, debateReservationId: null };
+  }
   const poolResult = await getFreePoolKeys(req, res);
   if (!poolResult.ok) return { ok: false }; // 403 free_pool_region already written
   if (poolResult.keys.length > 0) {
@@ -779,7 +785,7 @@ async function admitGenerateAccess(req: http.IncomingMessage, res: http.ServerRe
   const { model, clientKey, search, debateId } = input;
   // Free-tier cost is bounded by tokensPerDay + per-IP rate limits; the redundant
   // per-prompt char cap was removed in t/812 (broke long debate prompts).
-  const generation = await pinModelOnFreeKeys(resolveGenerationContext(req, model), clientKey); // t/3697
+  const generation = await pinModelOnFreeKeys(resolveGenerationContext(req, model), clientKey, { allowlistUsesPaidKey: true }); // t/3697
   const { tier, isFree, limitKey, backend } = generation;
   // Enforce access controls: anon debates, backend allowlist, rate limits.
   // Each guard returns true if access was denied (response already written).
