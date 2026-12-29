@@ -115,7 +115,7 @@ jobs:
           name: sbom-${{ needs.generate-sbom.outputs.digest_short }}
 
       - name: Upload SBOM as release asset
-        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5  # v3.1.1
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60  # v3.0.5
         with:
           files: sbom-${{ needs.generate-sbom.outputs.digest_short }}.spdx.json
           tag_name: sbom-${{ needs.generate-sbom.outputs.digest_short }}
