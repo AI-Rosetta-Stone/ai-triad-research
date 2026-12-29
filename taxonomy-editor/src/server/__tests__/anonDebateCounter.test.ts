@@ -7,9 +7,9 @@
  */
 
 import { createHash } from 'crypto';
-import { describe, it, expect, beforeEach, afterAll } from 'vitest';
+import { describe, it, expect, beforeEach, afterAll, vi } from 'vitest';
 import {
-  admitAnonDebateCall, setAnonDebateCounterStore, ANON_DEBATE_COUNTER_INVALID_INPUT, ANON_DEBATE_COUNTER_RECORD_INVALID,
+  admitAnonDebateCall, admitAnonIpDebate, readAnonDebateUsage, setAnonDebateCounterStore, setAnonDebateIpCounterStore, ANON_DEBATE_COUNTER_INVALID_INPUT, ANON_DEBATE_COUNTER_RECORD_INVALID,
 } from '../storage/anonDebateCounter.js';
 import { InMemoryJsonDocStore } from '../storage/jsonDocStore.js';
 
@@ -189,7 +189,7 @@ describe('admitAnonDebateCall (t/802)', () => {
   });
 
   describe('input validation (throws, nothing is written)', () => {
-    it.each(['', 'anon-', 'anon-not-a-uuid', 'user-123e4567-e89b-12d3-a456-426614174000', '../anon-123e4567-e89b-12d3-a456-426614174000', `${USER}/x`, `${USER}\n`])(
+    it.each(['', '_local', '_LOCAL', undefined as unknown as string])(
       'rejects storage id %j', async (id) => {
         await expect(admitAnonDebateCall(id, 'd1', LIMITS, DAY1)).rejects.toMatchObject({ code: ANON_DEBATE_COUNTER_INVALID_INPUT });
         expect(store._sizeForTest()).toBe(0);
@@ -210,10 +210,54 @@ describe('admitAnonDebateCall (t/802)', () => {
       await expect(admitAnonDebateCall(USER, 'd1', LIMITS, new Date('nope'))).rejects.toMatchObject({ code: ANON_DEBATE_COUNTER_INVALID_INPUT });
     });
 
+    it.each(['jpsnover', 'jane-doe-at-example-com'])('t/3697: a signed-in storage id %j is counted like a visitor', async (id) => {
+      expect(await admitAnonDebateCall(id, 'd1', LIMITS, DAY1)).toEqual({ admitted: true, debateCalls: 1, debatesToday: 1 });
+      await admitAnonDebateCall(id, 'd2', LIMITS, DAY1);
+      expect(await admitAnonDebateCall(id, 'd3', LIMITS, DAY1)).toEqual({ admitted: false, reason: 'daily', limit: 2 });
+    });
+
     it('the storage id is matched case-insensitively and stored lower-case, so one visitor has one record', async () => {
       await admitAnonDebateCall(USER.toUpperCase().replace('ANON-', 'anon-'), 'd1', LIMITS, DAY1);
       expect(await admitAnonDebateCall(USER, 'd1', LIMITS, DAY1)).toMatchObject({ debateCalls: 2 });
       expect(store._sizeForTest()).toBe(1);
     });
+  });
+});
+
+describe('readAnonDebateUsage (t/3697)', () => {
+  const IP = '203.0.113.7';
+  let ips: InMemoryJsonDocStore;
+  beforeEach(() => {
+    ips = new InMemoryJsonDocStore({ prefix: 'anon-debate-ip-counter' });
+    setAnonDebateIpCounterStore(ips);
+  });
+  afterAll(() => setAnonDebateIpCounterStore(null));
+
+  it('reports 0 and 0 with no records, and writes nothing', async () => {
+    expect(await readAnonDebateUsage(USER, IP, DAY1)).toEqual({ debatesToday: 0, ipDebatesToday: 0 });
+    expect(store._sizeForTest() + ips._sizeForTest()).toBe(0);
+  });
+
+  it('counts the user and the address separately, today only', async () => {
+    await admitAnonDebateCall('jpsnover', 'd1', LIMITS, DAY1);
+    await admitAnonIpDebate(IP, 'd1', 6, DAY1);
+    await admitAnonIpDebate(IP, 'other', 6, DAY1);
+    expect(await readAnonDebateUsage('jpsnover', IP, DAY1)).toEqual({ debatesToday: 1, ipDebatesToday: 2 });
+    expect(await readAnonDebateUsage('jpsnover', IP, DAY2)).toEqual({ debatesToday: 0, ipDebatesToday: 0 });
+  });
+
+  it('a malformed record throws, never reads as none used', async () => {
+    store._setRawForTest(NAME1, '{"debates":[]}');
+    await expect(readAnonDebateUsage(USER, IP, DAY1)).rejects.toMatchObject({ code: ANON_DEBATE_COUNTER_RECORD_INVALID });
+  });
+
+  it('a failed read throws', async () => {
+    const spy = vi.spyOn(ips, 'read').mockRejectedValue(new Error('down'));
+    await expect(readAnonDebateUsage(USER, IP, DAY1)).rejects.toThrow('down');
+    spy.mockRestore();
+  });
+
+  it.each([['', IP], ['_local', IP], [USER, ''], [USER, 'x'.repeat(129)]])('rejects storage id %j with address %j', async (id, ip) => {
+    await expect(readAnonDebateUsage(id, ip, DAY1)).rejects.toMatchObject({ code: ANON_DEBATE_COUNTER_INVALID_INPUT });
   });
 });

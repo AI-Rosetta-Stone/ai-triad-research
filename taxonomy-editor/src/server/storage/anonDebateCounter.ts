@@ -1,16 +1,17 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-// t/802 (for t/724 check C): the server-owned counter for hosted ANONYMOUS debate AI calls.
+// t/802 (for t/724 check C): the server-owned counter for hosted FREE debate AI calls: visitors (`anon-<uuid>`) and, since t/3697,
+// signed-in users without their own key (their storage user id). Same limits and same per-address record for both.
 //
-// One record per (anonymous storage id, UTC day): `{ debates: { <debateId>: <calls> } }`, in the
+// One record per (storage user id, UTC day): `{ debates: { <debateId>: <calls> } }`, in the
 // user-content container under `anon-debate-counter/<YYYY-MM-DD>/<sha256 hex of the lower-cased storage id>.json`. It is separate
 // from the saved session, and the name holds only a hash of the id (JsonDocStore logs names on a failure), so a client PUT/PATCH, or deleting and recreating a debate, cannot reach or
 // reset it. Every admission is ONE ETag compare-and-swap (`JsonDocStore.rmw`), so 50 parallel calls at
 // count 199 admit exactly one, on any number of replicas, with no lease.
 //
 // Fail closed: a storage failure, an exhausted retry budget, a corrupt or malformed record, a
-// malformed storage id or debate id, or bad limits THROW. Nothing here admits on error or treats an
+// refused storage id (empty or '_local') or debate id, or bad limits THROW. Nothing here admits on error or treats an
 // unreadable record as empty. A refusal never writes, so a refused call creates no record.
 //
 // Retention: a record is only useful on its own UTC day. Nothing in this module deletes old ones; the
@@ -34,7 +35,6 @@ const PREFIX = 'anon-debate-counter';
 const IP_PREFIX = 'anon-debate-ip-counter';
 /** Parallel calls from one visitor contend on one record, and only admissions write, so allow more retries than the default 5. */
 const MAX_CAS_RETRIES = 25;
-const STORAGE_ID = /^anon-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DEBATE_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 
 interface CounterRecord { debates: Record<string, number> }
@@ -61,15 +61,32 @@ export function setAnonDebateIpCounterStore(next: JsonDocStore | null): void { i
 
 function invalid(problem: string, code: string): ActionableError {
   return new ActionableError({
-    goal: 'Count one anonymous debate AI call',
+    goal: 'Count or read free debate use',
     problem,
-    location: 'anonDebateCounter.admitAnonDebateCall',
+    location: 'server/storage/anonDebateCounter.ts',
     nextSteps: ['The caller must refuse the call (fail closed); do not retry with different input'],
     code,
   });
 }
 
 function positiveInt(n: unknown): n is number { return typeof n === 'number' && Number.isSafeInteger(n) && n > 0; }
+
+/** t/3697: any user's own storage id. Refused: empty, and '_local' (the single-owner store, which a visitor without a cookie also gets). */
+function checkStorageUserId(id: unknown): void {
+  if (typeof id !== 'string' || id.length === 0 || id.toLowerCase() === '_local') {
+    throw invalid('The storage id is empty or is the shared local id.', ANON_DEBATE_COUNTER_INVALID_INPUT);
+  }
+}
+
+function checkIpKey(ipKey: unknown): void {
+  if (typeof ipKey !== 'string' || ipKey.length === 0 || ipKey.length > 128) {
+    throw invalid('The client address key is empty or too long.', ANON_DEBATE_COUNTER_INVALID_INPUT);
+  }
+}
+
+function checkClock(now: unknown): void {
+  if (!(now instanceof Date) || Number.isNaN(now.getTime())) throw invalid('The clock value is not a valid date.', ANON_DEBATE_COUNTER_INVALID_INPUT);
+}
 
 /** A parsed record is trusted only if it has exactly the shape this module writes; anything else throws, never reads as empty. */
 function checkRecord(doc: unknown): CounterRecord {
@@ -92,6 +109,10 @@ function recordName(storageUserId: string, now: Date): string {
   return `${PREFIX}/${day}/${hashed}.json`;
 }
 
+function ipRecordName(ipKey: string, now: Date): string {
+  return `${IP_PREFIX}/${now.toISOString().slice(0, 10)}/${createHash('sha256').update(ipKey.toLowerCase()).digest('hex')}.json`;
+}
+
 /**
  * Admit (and count) one AI call for an anonymous debate, or refuse it.
  * `budget`: this debate has used its `perDebateCalls`. `daily`: this is a new debate and the visitor already
@@ -100,18 +121,14 @@ function recordName(storageUserId: string, now: Date): string {
 export async function admitAnonDebateCall(
   storageUserId: string, debateId: string, limits: AnonDebateLimits, now: Date = new Date(),
 ): Promise<AnonDebateAdmission> {
-  if (typeof storageUserId !== 'string' || !STORAGE_ID.test(storageUserId)) {
-    throw invalid('The storage id is not "anon-" followed by a UUID.', ANON_DEBATE_COUNTER_INVALID_INPUT);
-  }
+  checkStorageUserId(storageUserId);
   if (typeof debateId !== 'string' || !DEBATE_ID.test(debateId) || debateId === '__proto__') {
     throw invalid('The debate id is empty, too long, or has characters outside [A-Za-z0-9._:-].', ANON_DEBATE_COUNTER_INVALID_INPUT);
   }
   if (!limits || !positiveInt(limits.perDebateCalls) || !positiveInt(limits.debatesPerDay)) {
     throw invalid('The limits must both be positive integers.', ANON_DEBATE_COUNTER_INVALID_INPUT);
   }
-  if (!(now instanceof Date) || Number.isNaN(now.getTime())) {
-    throw invalid('The clock value is not a valid date.', ANON_DEBATE_COUNTER_INVALID_INPUT);
-  }
+  checkClock(now);
 
   // rmw re-runs this on a lost race with a freshly downloaded document, so it reads only `doc` and `limits`.
   return getStore().rmw<CounterRecord, AnonDebateAdmission>(
@@ -150,17 +167,14 @@ export type AnonIpDebateAdmission = { admitted: true; debatesToday: number } | {
 export async function admitAnonIpDebate(
   ipKey: string, debateId: string, debatesPerIpPerDay: number, now: Date = new Date(),
 ): Promise<AnonIpDebateAdmission> {
-  if (typeof ipKey !== 'string' || ipKey.length === 0 || ipKey.length > 128) {
-    throw invalid('The client address key is empty or too long.', ANON_DEBATE_COUNTER_INVALID_INPUT);
-  }
+  checkIpKey(ipKey);
   if (typeof debateId !== 'string' || !DEBATE_ID.test(debateId) || debateId === '__proto__') {
     throw invalid('The debate id is empty, too long, or has characters outside [A-Za-z0-9._:-].', ANON_DEBATE_COUNTER_INVALID_INPUT);
   }
   if (!positiveInt(debatesPerIpPerDay)) throw invalid('The per-address limit must be a positive integer.', ANON_DEBATE_COUNTER_INVALID_INPUT);
-  if (!(now instanceof Date) || Number.isNaN(now.getTime())) throw invalid('The clock value is not a valid date.', ANON_DEBATE_COUNTER_INVALID_INPUT);
-  const name = `${IP_PREFIX}/${now.toISOString().slice(0, 10)}/${createHash('sha256').update(ipKey.toLowerCase()).digest('hex')}.json`;
+  checkClock(now);
   return getIpStore().rmw<CounterRecord, AnonIpDebateAdmission>(
-    name,
+    ipRecordName(ipKey, now),
     () => ({ debates: {} }),
     (raw) => {
       const doc = checkRecord(raw);
@@ -170,4 +184,22 @@ export async function admitAnonIpDebate(
       return { result: { admitted: true, debatesToday: Object.keys(doc.debates).length } };
     },
   );
+}
+
+export interface AnonDebateUsage { debatesToday: number; ipDebatesToday: number }
+
+/**
+ * t/3697: how many debates this user, and this address, have used today. Writes nothing and admits nothing. An absent record is 0;
+ * a failed read, a corrupt or malformed record, or bad input THROWS (the caller must not show it as "none used").
+ */
+export async function readAnonDebateUsage(storageUserId: string, ipKey: string, now: Date = new Date()): Promise<AnonDebateUsage> {
+  checkStorageUserId(storageUserId);
+  checkIpKey(ipKey);
+  checkClock(now);
+  const count = async (from: JsonDocStore, name: string): Promise<number> => {
+    const found = await from.read<unknown>(name);
+    return found === null ? 0 : Object.keys(checkRecord(found.doc).debates).length;
+  };
+  const [debatesToday, ipDebatesToday] = await Promise.all([count(getStore(), recordName(storageUserId, now)), count(getIpStore(), ipRecordName(ipKey, now))]);
+  return { debatesToday, ipDebatesToday };
 }
