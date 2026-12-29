@@ -224,7 +224,7 @@
   padding: 8px 12px;
   border-radius: var(--radius-sm);
   font-size: var(--text-xs);
-  background: var(--bg-secondary);
+  background: var(--bg-primary);
   color: var(--text-primary);
   border: 1px solid var(--border-color);
 }

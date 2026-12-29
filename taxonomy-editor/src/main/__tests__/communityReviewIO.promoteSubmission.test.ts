@@ -233,3 +233,14 @@ describe('adminReviewAction → promoteSubmission (t/301 real path)', () => {
     expect(debateBlobs[0]).toMatch(/^community\/debates\/debate-[a-z0-9-]+\.json$/);
   });
 });
+
+describe('acting on a submission already decided (t/3691)', () => {
+  beforeEach(() => { blobStore.clear(); });
+
+  it.each([['approved', 'promote'], ['rejected', 'reject']] as const)('says it was already %s, and leaves it as it is', async (status, action) => {
+    const stored = JSON.stringify({ id: 'done', type: 'chat', status, data: {} });
+    blobStore.set('community/_submissions/sub-done.json', stored);
+    await expect(adminReviewAction({ groupId: 'g', action, itemIds: ['done'] })).rejects.toThrow(new Error(`This was already ${status}.`));
+    expect(blobStore.get('community/_submissions/sub-done.json')).toBe(stored);
+  });
+});
