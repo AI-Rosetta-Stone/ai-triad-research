@@ -3,7 +3,7 @@
 
 // t/3504: the dialog a closing window shows, in Design's words, and what each answer does.
 
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 type Listener = (...args: unknown[]) => void;
 const h = vi.hoisted(() => ({ app: {} as Record<string, Listener>, windows: [] as unknown[], answer: 0, shown: [] as Record<string, unknown>[] }));
@@ -113,5 +113,67 @@ describe('closing a window', () => {
     open(2);
     expect(main.close()).not.toHaveBeenCalled();
     expect(h.shown).toEqual([]);
+  });
+});
+
+describe('closing waits for a running save (t/3709)', () => {
+  afterEach(() => { vi.useRealTimers(); });
+
+  async function savingWindow() {
+    vi.useFakeTimers();
+    await guarded(() => false);
+    const { setSaveRunning } = await import('../savingWork.js');
+    const sent: string[] = [];
+    const window = open(1);
+    const win = h.windows[h.windows.length - 1] as { webContents: { send?: (c: string) => void }; close?: () => void };
+    win.webContents.send = (channel) => sent.push(channel);
+    const closed = vi.fn(() => { window.close(); });
+    win.close = closed;
+    setSaveRunning(1, true);
+    return { window, sent, closed, done: () => setSaveRunning(1, false) };
+  }
+
+  it('holds the close without asking, says so after 1 s, and closes when the save ends', async () => {
+    const { window, sent, closed, done } = await savingWindow();
+    expect(window.close()).toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(900);
+    expect(sent).toEqual([]);
+    await vi.advanceTimersByTimeAsync(300);
+    expect(sent).toEqual(['closing-after-save']);
+    expect(closed).not.toHaveBeenCalled();
+    done();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(closed).toHaveBeenCalledTimes(1);
+    expect(closed.mock.results[0].type).toBe('return');
+    expect(h.shown).toEqual([]);
+  });
+
+  it('a save that never ends is given 30 s, then the window closes', async () => {
+    const { window, closed } = await savingWindow();
+    window.close();
+    await vi.advanceTimersByTimeAsync(29_000);
+    expect(closed).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(closed).toHaveBeenCalledTimes(1);
+    expect(window.close()).toHaveBeenCalled(); // still saving: a later close waits again
+  });
+
+  it('a quit waits for an embeddings write, then quits', async () => {
+    vi.useFakeTimers();
+    await guarded(() => false);
+    const { withEmbeddingsTurn } = await import('../embeddingsQueue.js');
+    let finish = (): void => {};
+    void withEmbeddingsTurn(() => new Promise<void>((resolve) => { finish = resolve; }));
+    const quitAgain = vi.fn();
+    (await import('electron')).app.quit = quitAgain;
+    open(1);
+    const event = { preventDefault: vi.fn() };
+    h.app['before-quit'](event);
+    expect(event.preventDefault).toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(quitAgain).not.toHaveBeenCalled();
+    finish();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(quitAgain).toHaveBeenCalledTimes(1);
   });
 });

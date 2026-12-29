@@ -625,6 +625,18 @@ function buildElectronApi() {
     ipcRenderer.send('set-unload-reason', reason);
   },
 
+  // t/3709: true while a save is running; main then holds a close until it ends.
+  setSaveRunning: (running: boolean): void => {
+    ipcRenderer.send('set-save-running', running);
+  },
+
+  // t/3709: a close has waited 1 s for a save; the page says so.
+  onClosingAfterSave: (callback: () => void) => {
+    const listener = () => callback();
+    ipcRenderer.on('closing-after-save', listener);
+    return () => { ipcRenderer.removeListener('closing-after-save', listener); };
+  },
+
   // t/3504: true while a topic setup edit is waiting to be saved, so a restart or a close asks first.
   setTopicDraftWaiting: (waiting: boolean): void => {
     ipcRenderer.send('set-topic-draft-waiting', waiting);

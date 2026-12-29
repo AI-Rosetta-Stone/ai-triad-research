@@ -988,6 +988,8 @@ const rawApi: AppAPI = {
   isTopicSetupSourceOnly: () => Promise.resolve(false), // no setup screens are offered on the web
   setUnloadReason: () => {}, // the browser asks by itself, from the page's beforeunload guards
   setTopicDraftWaiting: () => {},
+  setSaveRunning: () => {}, // t/3709: desktop only
+  onClosingAfterSave: () => () => {},
   readTopicSetupSeeds: () => Promise.reject(new Error('Setting up a topic is available in the desktop app only.')),
   readTopicSetupVoices: () => Promise.reject(new Error('Setting up a topic is available in the desktop app only.')),
   readTopicSetupTestDebate: () => Promise.reject(new Error('Setting up a topic is available in the desktop app only.')),
