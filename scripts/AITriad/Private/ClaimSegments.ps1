@@ -306,6 +306,12 @@ function Convert-SnapshotToSegmentStore {
     $rep = Repair-SnapshotMojibake -Text $body
     if ($rep.Variant -ne 'none') { $log.Add("encoding repaired: $($rep.Variant)") }
     $clean = (Remove-MarkdownDataUri -Text $rep.Text).Text
+    $tail = Remove-PrintedTeaserTail -Text $clean   # a cut from the end, so no kept offset moves (t/3406)
+    if ($tail.StrippedChars -gt 0) {
+        $clean = $tail.Text
+        $log.Add("teasers cut from printed page $($tail.FirstPage): $($tail.StrippedChars) chars")
+        Write-Warning "Convert-SnapshotToSegmentStore: cut $($tail.StrippedChars) chars of teasers for other articles, from printed page $($tail.FirstPage) on, from '$DocId'; the file on disk is unchanged (t/3406)."
+    }
     # NFC before any offset is assigned (t/1412 pilot defect): the entity and vocabulary bridges work on the NFC form, so spans, claims and bridge offsets only agree when the canonical text is NFC.
     if (-not $clean.IsNormalized([System.Text.NormalizationForm]::FormC)) { $clean = $clean.Normalize([System.Text.NormalizationForm]::FormC); $log.Add('normalised to NFC') }
     $hy = Join-ClaimSegHyphenBreak -Text $clean
