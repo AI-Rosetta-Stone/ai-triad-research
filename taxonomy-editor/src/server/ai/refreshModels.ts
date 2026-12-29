@@ -7,14 +7,11 @@
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { getApiKeyForListing, getProjectRoot } from '../config.js';
 import { getCurrentUserId } from '../security/userContext.js';
-import { refreshAIModels as libRefreshAIModels, type RefreshResult } from '../../../../lib/electron-shared/modelDiscovery.js';
+import { refreshAIModels as libRefreshAIModels, KEYED_DISCOVERY_BACKENDS, type RefreshResult } from '../../../../lib/electron-shared/modelDiscovery.js';
 import type { RefreshModelsRequestInput } from './refreshModelsRequestSchema.js';
 import { getCachedDryRun, setCachedDryRun, invalidateDryRunCache } from './refreshModelsCache.js';
 
 export { clearRefreshAIModelsCacheForTests } from './refreshModelsCache.js';
-
-// `ALL_BACKENDS` inside modelDiscovery.ts isn't exported, and 'ollama' needs no key (t/4162).
-const KEYED_DISCOVERY_BACKENDS = ['gemini', 'claude', 'groq', 'deepseek'] as const;
 
 // `ModelDiscoveryDeps.loadApiKey` is SYNCHRONOUS (Electron reads a local file store); the server's
 // `getApiKeyForListing` is ASYNC (Key Vault in Azure mode, t/4105) — resolve every keyed backend's
