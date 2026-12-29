@@ -24,6 +24,7 @@ import { useCampKeyOfNodeId } from './campOptions';
 import type { TabId } from '../../types/taxonomy';
 import { AddInsteadButton, AddNewItemsButton, Unless, CopyCheckNote, CardHeading, CardNotes, RewriteBlock, useNearCopy, useRewrite, type Rewrite } from '../debate-workspace/reflectionReview/RewriteParts';
 import { NoEditsNote, ReflectionModelNote } from '../debate-workspace/reflectionReview/ReflectionOutcome';
+import { DetailsLine } from '../debate-workspace/reflectionReview/DetailsLine';
 import { useBulkNewItems } from '../debate-workspace/reflectionReview/useBulkNewItems';
 import { editItemKey, NearCopiesContext, proposalItemKey } from '../debate-workspace/reflectionReview/useNearCopies';
 import './ReflectionsPanel.css';
@@ -751,60 +752,45 @@ function EditCardActions({ resolved, editing, isModified, isNoOpEdit, applying, 
   );
 }
 
-function EditCardEnrichmentStatus({ enrichStatus, edit, trackedEnrichNodeId, navigateToNode, enrichNodeId, clearEnrichmentStatus, retryEnrichment, pover }: {
+function EditCardEnrichmentStatus({ enrichStatus, editType, trackedId, navigateToNode, enrichNodeId, retryEnrichment, pover }: {
   enrichStatus: EnrichStatus;
-  edit: ReflectionEdit;
-  trackedEnrichNodeId: string | null;
+  editType: string;
+  trackedId: string | null;
   navigateToNode: TaxStoreState['navigateToNode'];
   enrichNodeId: string | null;
-  clearEnrichmentStatus: DebateStoreState['clearEnrichmentStatus'];
   retryEnrichment: DebateStoreState['retryEnrichment'];
   pover: string;
 }) {
   const campKeyOf = useCampKeyOfNodeId();
+  const addedNodeId = editType === 'add' ? trackedId : null; // an added idea keeps a link to itself
   return (
     <>
-      {/* Enrichment status indicator */}
+      {addedNodeId && (
+        <code
+          className="rp-node-chip-lg"
+          title={`Navigate to ${addedNodeId}`}
+          onClick={() => {
+            const tab = campKeyOf(addedNodeId);
+            if (tab) navigateToNode(tab as TabId, addedNodeId);
+          }}
+        >{addedNodeId}</code>
+      )}
       {enrichStatus?.status === 'pending' && (
         <div className="rp-enrich-pending">
           <span className="rp-pulse-icon">{'⧗'}</span>
-          Enriching node — generating attributes & phrases…
-        </div>
-      )}
-      {enrichStatus?.status === 'success' && (
-        <div className="rp-enrich-success">
-          <span className="rp-row-6">
-            {'✓'} Phrases regenerated successfully
-            {edit.edit_type === 'add' && trackedEnrichNodeId && (
-              <code
-                className="rp-node-chip-lg"
-                title={`Navigate to ${trackedEnrichNodeId}`}
-                onClick={() => {
-                  const tab = campKeyOf(trackedEnrichNodeId);
-                  if (tab) navigateToNode(tab as TabId, trackedEnrichNodeId);
-                }}
-              >{trackedEnrichNodeId}</code>
-            )}
-          </span>
-          <button
-            className="btn btn-sm btn-ghost rp-clear-btn"
-            onClick={() => enrichNodeId && clearEnrichmentStatus(enrichNodeId)}
-          >{'✕'}</button>
+          Adding details…
         </div>
       )}
       {enrichStatus?.status === 'error' && (
-        <div className="rp-enrich-error">
-          <div className="rp-row-between">
-            <span>{'✗'} Enrichment failed: {enrichStatus.error}</span>
-            <button
-              className="btn btn-sm rp-retry-btn-inline"
-              onClick={() => {
-                if (!enrichNodeId) return;
-                const povKey = pover as 'accelerationist' | 'safetyist' | 'skeptic';
-                void retryEnrichment(enrichNodeId, povKey);
-              }}
-            >Retry</button>
-          </div>
+        <div className="rp-enrich-error rp-row-between">
+          <span>Approved, but details weren&apos;t added.</span>
+          <button
+            className="btn btn-sm rp-retry-btn-inline"
+            onClick={() => {
+              if (!enrichNodeId) return;
+              void retryEnrichment(enrichNodeId, pover as 'accelerationist' | 'safetyist' | 'skeptic');
+            }}
+          >Retry</button>
         </div>
       )}
     </>
@@ -863,13 +849,12 @@ function EditCard({ edit, pover, editIndex, scoped, mismatches }: {
   scoped: boolean;
   mismatches?: string[];
 }) {
-  const { applyReflectionEdit, retryReflectionEditAfterFix, dismissReflectionEdit, retryEnrichment, clearEnrichmentStatus, anNodes, enrichmentStatus } = useDebateStore(
+  const { applyReflectionEdit, retryReflectionEditAfterFix, dismissReflectionEdit, retryEnrichment, anNodes, enrichmentStatus } = useDebateStore(
     useShallow(s => ({
       applyReflectionEdit: s.applyReflectionEdit,
       retryReflectionEditAfterFix: s.retryReflectionEditAfterFix,
       dismissReflectionEdit: s.dismissReflectionEdit,
       retryEnrichment: s.retryEnrichment,
-      clearEnrichmentStatus: s.clearEnrichmentStatus,
       anNodes: (s.activeDebate as unknown as Record<string, unknown> | null)?.argument_network
         ? ((s.activeDebate as unknown as Record<string, unknown>).argument_network as { nodes: { id: string; text: string; speaker: string; attribution_text_genus?: string }[] }).nodes
         : [],
@@ -1053,11 +1038,10 @@ function EditCard({ edit, pover, editIndex, scoped, mismatches }: {
 
       <EditCardEnrichmentStatus
         enrichStatus={enrichStatus}
-        edit={edit}
-        trackedEnrichNodeId={trackedEnrichNodeId}
+        editType={edit.edit_type}
+        trackedId={trackedEnrichNodeId}
         navigateToNode={navigateToNode}
         enrichNodeId={enrichNodeId}
-        clearEnrichmentStatus={clearEnrichmentStatus}
         retryEnrichment={retryEnrichment}
         pover={pover}
       />
@@ -1425,6 +1409,7 @@ export function ReflectionsPanel({ onClose }: { onClose: () => void }) {
 
         <ReflectionModelNote reflections={reflections} />
         <CopyCheckNote failed={checkFailed} />
+        <DetailsLine />
         {rewritePending && <p className="rp-order-note">Changes to existing ideas are picked one by one on their cards.</p>}
 
         {/* Content */}

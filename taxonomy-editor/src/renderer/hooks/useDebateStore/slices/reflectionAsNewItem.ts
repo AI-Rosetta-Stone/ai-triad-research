@@ -12,6 +12,7 @@ import type { Category, Pov, PovNode } from '../../../types/taxonomy';
 import { useTaxonomyStore } from '../../useTaxonomyStore';
 import { campFile } from '../../useTaxonomyStore/campFiles';
 import { formatSaveError } from './reflectionApplyRecords';
+import { releaseDetailsHold } from '../../../utils/detailsQueue';
 
 export type AsNewItemResult = { ok: boolean; error?: string; nodeId?: string; refusedBy?: 'evidence' | 'cross_tag' };
 
@@ -23,8 +24,10 @@ export interface AsNewItemDeps {
   categoryOf: (description: string) => Category | null;
   tags: (povKey: Pov, nodeId: string) => string[] | undefined;
   debateId: () => string | undefined;
-  /** Provisional weight, then attributes and embeddings. */
-  enrich: (povKey: Pov, nodeId: string, label: string, description: string, category: Category) => Promise<void>;
+  /** Provisional weight and the details-pending mark, before the save. */
+  mark: (povKey: Pov, nodeId: string, category: Category) => void;
+  /** Details and embedding, in the background once saved. */
+  enrich: (povKey: Pov, nodeId: string) => void;
   settle: (edit: ReflectionEdit, decision: ReflectionDecision) => Promise<void>;
 }
 
@@ -86,14 +89,16 @@ export async function applyEditAsNewItem(
   const place = placeFor(povKey, current);
   const newId = await addChild(povKey, current, place, category, { label, description: text.description }, edit, deps);
   if (!newId) return fail('Failed to create taxonomy node. Taxonomy data may not be loaded.', pover, editIndex);
+  deps.mark(povKey, newId, category);
   await useTaxonomyStore.getState().save();
   const { saveError, validationErrors } = useTaxonomyStore.getState();
   if (saveError) {
+    releaseDetailsHold(newId);
     removeChild(povKey, place.parent, newId);
     return fail(formatSaveError(saveError, validationErrors), pover, editIndex);
   }
   await useTaxonomyStore.getState().loadAll(true, { quiet: true });
-  await deps.enrich(povKey, newId, label, text.description, category);
+  deps.enrich(povKey, newId);
 
   const overrides: ('evidence' | 'cross_tag')[] = [
     ...(edit.evidence_supported === false ? ['evidence' as const] : []),

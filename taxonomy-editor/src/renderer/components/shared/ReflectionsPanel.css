@@ -282,26 +282,12 @@
 
 .rp-pulse-icon { animation: pulse 1.5s infinite; display: inline-block; }
 
-.rp-enrich-success {
-  font-size: var(--text-2xs);
-  color: var(--success-text);
-  margin-top: 4px;
-  padding: 4px 8px;
-  background: var(--success-bg);
-  border-radius: 4px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.rp-clear-btn { font-size: var(--text-2xs); padding: 0 4px; color: var(--text-muted); }
-
 .rp-enrich-error {
   font-size: var(--text-2xs);
-  color: var(--error-text);
+  color: var(--warning-text);
   margin-top: 4px;
   padding: 4px 8px;
-  background: var(--error-bg);
+  background: var(--warning-bg);
   border-radius: 4px;
 }
 

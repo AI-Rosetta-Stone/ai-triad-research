@@ -29,7 +29,7 @@ import { baselineAfterSave, savedPolicyNodes, allPolicyNodes } from './saveBasel
 import { EMPTY_HELD, allNodesById, allPovNodeIds, povOfNode, refuseSupersededEdit, splitForState, withSupersededForSave, type HeldByPov } from '../superseded'; // t/4355
 import { cascadeRename } from './renameCascade';
 import { normalizeLoadedPovFile } from './loadNormalize'; // t/4439
-import { runReloadKeepingEdits, runQuietRefresh, keepEditsMadeWhileLoading, type ReloadReport } from './reloadKeepingEdits'; import { inTurn } from './fileTurns'; // t/4439, t/3706
+import { runReloadKeepingEdits, runQuietRefresh, keepEditsMadeWhileLoading, type ReloadReport } from './reloadKeepingEdits'; import { inTurn, saveInTurn } from './fileTurns'; import { embeddingBatchAfterSave, refreshEmbeddingsAfterSave } from './saveEmbeddings'; // t/4439, t/3706
 import { campFile, campKeysOf, campPatch, requireCampFields, storeCamps } from '../campFiles'; // t/1970 S2a: the camp accessors
 import { documentTopic } from '../../../topic/documentTopic'; // t/1970 S2a: the document's topic, read at call time inside the action
 import { assessValidationFailure, branchEventData, errorKeyNodeId, integrityFailureMessage, markFilesAsBaseline, readBranchContext, schemaFailureMessage, type StaleBranchHint } from './staleBranchHint'; // t/4325
@@ -537,40 +537,6 @@ function buildSavePromises(dirtyKeys: Set<string>, state: SaveState): Promise<vo
   return promises;
 }
 
-function buildEmbeddingBatch(
-  dirtyKeys: Set<string>,
-  state: SaveState,
-): { id: string; text: string; pov: string; exclusionText?: string }[] {
-  const extractExcludesText = (text: string | undefined): string | undefined => {
-    const match = (text ?? '').match(/\bExcludes:\s*([\s\S]*?)\.?\s*$/);
-    return match?.[1]?.trim() || undefined;
-  };
-  const nodesToEmbed: { id: string; text: string; pov: string; exclusionText?: string }[] = [];
-  for (const key of dirtyKeys) {
-    if (campKeysOf(state).includes(key)) {
-      const file = campFile(state, key);
-      if (file) {
-        for (const node of file.nodes) {
-          nodesToEmbed.push({ id: node.id, text: node.description, pov: key, exclusionText: extractExcludesText(node.description) });
-        }
-      }
-    } else if (key === 'situations') {
-      const file = state.situations;
-      if (file) {
-        for (const node of file.nodes) {
-          nodesToEmbed.push({
-            id: node.id,
-            text: node.description, // as the published vectors are built (t/3599)
-            pov: 'situations',
-            exclusionText: extractExcludesText(node.description),
-          });
-        }
-      }
-    }
-  }
-  return nodesToEmbed;
-}
-
 // --- lookupPinnedData helper ---
 
 function findPolicyPinData(id: string, state: SaveState): PinnedData | null {
@@ -744,7 +710,7 @@ export const createTaxonomyDataSlice: StateCreator<TaxonomyStore, [], [], Taxono
     }
   },
 
-  save: () => inTurn(async () => { // t/3706
+  save: () => saveInTurn(async () => { // t/3706, t/3709
     const comparing = compareEditedScopes(get(), set as unknown as FiguresSet); if (comparing) await comparing; /* t/3573: before the snapshot */ const state = withSupersededForSave(get()) as TaxonomyDataSlice; // t/4355: validate and write each POV file whole, superseded nodes in place
     const dirtyKeys = state.dirty;
     const saveStart = performance.now();
@@ -1454,47 +1420,10 @@ async function persistSave(set: SliceSet, get: SliceGet, state: SaveState, dirty
   // BEFORE this event — never after it. (t/1710; the non-fatal boundary is t/1707.)
   getGlobalRecorder()?.record({ type: 'state.change', component: 'taxonomy-store', level: 'info', message: 'save.completed', data: { files_written: promises.length, duration_ms: Math.round(performance.now() - saveStart), commitSha: commitResult.commitSha, filesCommitted: commitResult.filesCommitted } });
   api.trackEvent('taxonomy_save', 'taxonomy', { files: promises.length });
+  const toEmbed = embeddingBatchAfterSave(dirtyKeys, state); // t/3708: the changed ideas, read before they become the baseline
   // t/3888: the saved snapshot is now what's on disk, so it becomes the gate's baseline.
   markFilesAsBaseline([...campKeysOf(state).map(k => campFile(state, k)), state.situations]); // t/4325: the saved nodes are the new baseline
   set({ dirty: get().dirty === dirtyKeys ? new Set() : get().dirty, orphanedTagNodeIds, ...baselineAfterSave(dirtyKeys, state), policyRegistry: mergePolicyCounts(get().policyRegistry, policyRecount.updates), policyRecountNotice: policyRecount.notice }); clearDiskNotice(); // t/3561: an edit made while the writes ran stays unsaved; t/3558
-  refreshEmbeddingsAfterSave(set, get, state, dirtyKeys); writePlainDescriptionsAfterSave(get); // t/3561: write the plain versions the edits cleared
+  refreshEmbeddingsAfterSave(set, get, toEmbed); writePlainDescriptionsAfterSave(get); // t/3561: write the plain versions the edits cleared
 }
 
-function refreshEmbeddingsAfterSave(set: SliceSet, get: SliceGet, state: SaveState, dirtyKeys: Set<string>): void {
-  // Post-save embedding refresh — NON-FATAL, own boundary (t/1707).
-  // The file write, commit, and `dirty` clear above have already succeeded. A throw
-  // while building or dispatching the embedding batch must NOT surface as
-  // "Save failed" (a trust-eroding false negative — the edit IS saved). Record it as
-  // a non-blocking event and leave `saveError` untouched.
-  try {
-    const nodesToEmbed = buildEmbeddingBatch(dirtyKeys, state);
-    if (nodesToEmbed.length > 0) {
-      // Positive marker that the post-save embedding phase started — distinct from
-      // save.completed (file write), pairs with save.embedding-refresh-failed (t/1710).
-      getGlobalRecorder()?.record({ type: 'state.change', component: 'taxonomy-store', level: 'info', message: 'save.embedding-refresh-dispatched', data: { node_count: nodesToEmbed.length } });
-      // t/2064: consume the resolved { staleNodeIds } instead of swallowing the outcome.
-      // Non-blocking (per TL): the durable file-save already succeeded above — any degradation
-      // is surfaced via the embeddingsStale store flag (a coarse banner), never as saveError.
-      api.updateNodeEmbeddings(nodesToEmbed)
-        .then((result) => {
-          const stale = result?.staleNodeIds ?? [];
-          if (stale.length > 0) {
-            getGlobalRecorder()?.record({ type: 'state.change', component: 'taxonomy-store', level: 'warn', message: 'save.embedding-refresh-stale', data: { stale_count: stale.length, node_count: nodesToEmbed.length } });
-            set({ embeddingsStale: true, staleEmbeddingNodeIds: stale });
-          } else if (get().embeddingsStale) {
-            set({ embeddingsStale: false, staleEmbeddingNodeIds: [] }); // full success clears prior degradation
-          }
-        })
-        .catch((err) => {
-          // Reject: cannot confirm the refresh — degrade (flag) rather than swallow (t/2064).
-          getGlobalRecorder()?.record({ type: 'system.error', component: 'taxonomy-store', level: 'warn', message: 'Failed to update node embeddings after save', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
-          console.warn('[save] Failed to update embeddings:', err);
-          set({ embeddingsStale: true, staleEmbeddingNodeIds: nodesToEmbed.map(n => n.id) });
-        });
-    }
-  } catch (embedErr) {
-    // Non-fatal: the save already succeeded. Surface as a warning, never as saveError.
-    getGlobalRecorder()?.record({ type: 'system.error', component: 'taxonomy-store', level: 'warn', message: 'save.embedding-refresh-failed', error: { name: (embedErr as Error).name ?? 'Error', message: String(embedErr), stack: (embedErr as Error).stack } });
-    console.warn('[save] Post-save embedding refresh failed (save itself succeeded):', embedErr);
-  }
-}
