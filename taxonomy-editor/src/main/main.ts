@@ -17,6 +17,7 @@ const __dirname = path.dirname(__filename);
 console.log('[main] Core imports OK');
 import { chooseServedTopic } from './servedTopic.js';
 import { tellReopenFailure } from './reopenNotice.js';
+import { setSaveRunning } from './savingWork.js';
 import { leaveApproved, setDraftWaiting, setWindowReason, type UnloadReason } from './runningWork.js';
 import { PRODUCT_NAME } from '../../../lib/electron-shared/productName.js';
 import { registerIpcHandlers } from './ipcHandlers.js';
@@ -278,6 +279,11 @@ function createWindow(): void {
   trustedOn('set-unload-reason', (_event, reason: UnloadReason) => {
     unloadReason = reason;
     setWindowReason(_event.sender.id, reason);
+  });
+
+  // t/3709: true while the page is in the middle of a save, so a close or a quit waits for it.
+  trustedOn('set-save-running', (event, running: boolean) => {
+    setSaveRunning(event.sender.id, running === true);
   });
 
   trustedOn('set-topic-draft-waiting', (event, waiting: boolean) => {
