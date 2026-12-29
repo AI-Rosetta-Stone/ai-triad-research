@@ -218,6 +218,17 @@
   border: 1px solid var(--error-border);
 }
 
+/* t/3687: "This was already approved." Not a failure, so not the error colours. */
+.admin-review-notice {
+  margin: 8px 12px;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  font-size: var(--text-xs);
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  border: 1px solid var(--border-color);
+}
+
 .admin-review-empty {
   padding: 32px 16px;
   text-align: center;

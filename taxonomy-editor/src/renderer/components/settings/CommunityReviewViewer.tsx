@@ -48,7 +48,8 @@ interface CommunityDetail {
 
 export interface CommunityReviewViewerProps {
   groupId: string;
-  onActionComplete?: () => void;
+  /** `notice` is for the panel to show: the reload drops a decided item, and this viewer with it (t/3687). */
+  onActionComplete?: (notice?: string) => void;
 }
 
 // ── API helpers ──
@@ -59,6 +60,15 @@ async function fetchDetail(groupId: string): Promise<CommunityDetail> {
 
 async function postAction(body: Record<string, unknown>): Promise<void> {
   await api.adminReviewAction(body as Parameters<typeof api.adminReviewAction>[0]);
+}
+
+/** t/3687: a 409 from the review action means someone (or an earlier click) already decided it. Returns the server's
+ *  own line, or null for any other failure. The bridge throws "… failed with HTTP 409: {body}". */
+function alreadyDecidedNotice(err: unknown): string | null {
+  const message = (err as Error).message ?? '';
+  if (/HTTP (\d+)/.exec(message)?.[1] !== '409') return null;
+  const said = /"(?:error|message)"\s*:\s*"([^"]+)"/.exec(message)?.[1];
+  return said ?? 'This was already decided.';
 }
 
 function formatDate(iso: string): string {
@@ -344,6 +354,12 @@ export function CommunityReviewViewer({ groupId, onActionComplete }: CommunityRe
 
   useEffect(() => { void load(); }, [load]);
 
+  /** t/3687: already decided is not a failure: say so, and let the reload take the item off the list. */
+  const showActionFailure = (err: unknown, decided: string | null) => {
+    setToast(decided ?? `Error: ${(err as Error).message}`);
+    if (decided) onActionComplete?.(decided);
+  };
+
   const handlePromote = async () => {
     if (!detail) return;
     setBusy('promote');
@@ -359,18 +375,15 @@ export function CommunityReviewViewer({ groupId, onActionComplete }: CommunityRe
       setToast('Submission promoted');
       onActionComplete?.();
     } catch (err) {
-      // adminReviewAction throws "POST action failed: HTTP {N}" — extract via regex to
-      // avoid substring false-positives. Degrades gracefully to generic toast on format drift.
-      const httpStatus = /HTTP (\d+)/.exec((err as Error).message ?? '')?.[1];
-      const is409 = httpStatus === '409';
+      const decided = alreadyDecidedNotice(err);
       getGlobalRecorder()?.record({
         type: 'system.error',
         component: 'CommunityReviewViewer',
-        level: is409 ? 'info' : 'error',
-        message: is409 ? 'Promote 409 — already promoted (benign)' : 'Failed to promote community submission',
+        level: decided ? 'info' : 'error',
+        message: decided ? 'Promote 409: already decided' : 'Failed to promote community submission',
         error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
       });
-      setToast(is409 ? 'Already promoted — no action needed.' : `Error: ${(err as Error).message}`);
+      showActionFailure(err, decided);
     } finally {
       setBusy(null);
       setTimeout(() => setToast(null), 4000);
@@ -391,14 +404,15 @@ export function CommunityReviewViewer({ groupId, onActionComplete }: CommunityRe
       setToast('Submission rejected');
       onActionComplete?.();
     } catch (err) {
+      const decided = alreadyDecidedNotice(err);
       getGlobalRecorder()?.record({
         type: 'system.error',
         component: 'CommunityReviewViewer',
-        level: 'error',
-        message: 'Failed to reject community submission',
+        level: decided ? 'info' : 'error',
+        message: decided ? 'Reject 409: already decided' : 'Failed to reject community submission',
         error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
       });
-      setToast(`Error: ${(err as Error).message}`);
+      showActionFailure(err, decided);
     } finally {
       setBusy(null);
       setTimeout(() => setToast(null), 4000);
