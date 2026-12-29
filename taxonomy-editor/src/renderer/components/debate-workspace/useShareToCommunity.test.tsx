@@ -150,6 +150,10 @@ describe('shareItemFor (t/2468)', () => {
     const { result } = renderHook(() => useShareToCommunity(DEBATE));
     await act(async () => { await result.current.share(); });
     expect(result.current.error).toBe('This debate is already in the community.');
+    const { container, unmount } = render(<ShareStatus controller={result.current} />);
+    expect(container.querySelector('.debate-share-error')?.firstChild?.textContent).toBe('This debate is already in the community.');
+    expect(container.textContent).not.toContain('Failed:');
+    unmount();
   });
 
   it('any other failure does not refresh the lists', async () => {

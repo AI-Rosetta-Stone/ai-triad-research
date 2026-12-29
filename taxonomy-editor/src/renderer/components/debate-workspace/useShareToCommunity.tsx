@@ -133,7 +133,8 @@ export function ShareStatus({ controller }: { controller: ShareController }) {
       )}
       {controller.state === 'error' && controller.error && (
         <span className="debate-toolbar-status debate-share-error" title={controller.error}>
-          {'Failed: ' + controller.error}
+          {/* t/3678: already being there isn't a failure, so that line stands alone (Design). */}
+          {controller.error === ALREADY_COMMUNITY_MESSAGE ? controller.error : 'Failed: ' + controller.error}
           <button type="button" className="debate-share-error-dismiss" onClick={controller.dismiss} aria-label="Dismiss error">✕</button>
         </span>
       )}
