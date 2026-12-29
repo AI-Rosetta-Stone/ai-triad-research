@@ -238,6 +238,39 @@ Describe 'shared-folder-alerts.ps1' -Tag 'devops' {
         (Get-Call)[0].body | Should -BeLike "*$Says*"
     }
 
+    It 'checks a timed-out data folder once more, and reports <Name>' -ForEach @(
+        @{ Name = 'nothing for it when the second check reads it'; Second = '$null'; Says = ''; Budget = 780 }
+        @{ Name = 'the first timeout when it times out again'; Second = "'git status timed out after 60 s'"; Says = 'data-late: could not be checked: `git fetch'; Budget = 780 }
+        @{ Name = 'the first timeout when the second check returns nothing for it'; Second = "'gone'"; Says = 'data-late: could not be checked: `git fetch'; Budget = 780 }
+        @{ Name = 'the first timeout when the second check throws'; Second = "'throw'"; Says = 'data-late: could not be checked: `git fetch'; Budget = 780 }
+        @{ Name = 'the first timeout, unrepeated, when there is no time left'; Second = '$null'; Says = 'data-late: could not be checked: `git fetch'; Budget = 100 }
+    ) {
+        $stub = Join-Path $script:Dir 'data-check.ps1'
+        Set-Content -LiteralPath $stub -Value @"
+param([hashtable]`$Checkouts)
+`$log = Join-Path `$env:T3531_DIR 'data.calls'
+Add-Content -LiteralPath `$log -Value (@(`$Checkouts.Keys | Sort-Object) -join ',')
+`$second = @(Get-Content -LiteralPath `$log).Count -gt 1
+function New-Result(`$name, `$err) {
+    [PSCustomObject]@{ Name = `$name; Path = `$name; Alarm = [bool]`$err; QueryError = `$err; ProtectedWip = @(); MissingPaths = @(); Diverged = `$false
+        Intersects = `$false; TrackedModified = @(); Untracked = @(); AgeHours = 0.0; OldestPath = `$null; Ahead = 0; Behind = 0; Reasons = @() }
+}
+`$late = if (`$second) { $Second } else { 'git fetch timed out after 60 s' }
+if (`$second -and `$late -eq 'throw') { throw 'stub: the second check broke' }
+`$all = @(if (-not (`$second -and `$late -eq 'gone')) { New-Result 'data-late' `$late })
+if (-not `$second) { `$other = New-Result 'data-fine' `$null; `$other.Alarm = `$true; `$other.MissingPaths = @('lost.json'); `$all += `$other }
+[PSCustomObject]@{ Alarm = `$true; Checkouts = `$all }
+"@
+        $script:Data = @{ 'data-late' = 'data-late'; 'data-fine' = 'data-fine' }
+        Invoke-Alerts -With '-Live', '-DataCheckScript', "'$stub'", '-TimeoutRetrySeconds', '0', '-RetryBudgetSeconds', $Budget | Should -Be 0 -Because $script:Output
+        $calls = @(Get-Content (Join-Path $script:Dir 'data.calls'))
+        $calls | Should -Be @(if ($Budget -eq 100) { 'data-fine,data-late' } else { 'data-fine,data-late', 'data-late' })
+        $script:Output | Should -BeLike '*WARN: data check timed out*'
+        $body = (Get-Call)[0].body
+        $body | Should -BeLike '*data-fine: 1 uncommitted path(s) are gone*'
+        if ($Says) { $body.Contains($Says) | Should -BeTrue -Because $body } else { $body | Should -Not -BeLike '*data-late*' }
+    }
+
     It 'exits 1 and sends again next run when chat does not deliver' {
         Set-Drift -Reasons 'not-on-main'
         $script:Mode['all'] = 'failed'
