@@ -71,7 +71,7 @@ export function withoutOpEdStages(type: string, data: unknown): unknown {
 
 /** t/2415 (Security, t/2411): a cookie-less hosted caller runs as storage id `_local`, so every such caller would share one pending cap and one rate bucket. Refuse before any of that is
  *  charged. `reason: 'no_session'` is what the web client's fetchWithSessionRecovery answers by minting an anonymous cookie and retrying. The local AUTH_DISABLED server is `_local` by design
- *  and stays allowed (the desktop app submits over IPC, not this route). A wrapper, so the handler's own complexity budget is untouched. */
+ *  and stays allowed. The desktop app posts here too, from its main process, and recovers the same way (main/ipc/communitySession.ts, t/3673). A wrapper, so the handler's own complexity budget is untouched. */
 function requireSession<A extends unknown[]>(handler: (req: IncomingMessage, res: ServerResponse, ...rest: A) => Promise<void> | void) {
   return async (req: IncomingMessage, res: ServerResponse, ...rest: A): Promise<void> => {
     if (getStorageUserId() === '_local' && !isAuthDisabledMode()) {

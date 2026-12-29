@@ -24,6 +24,7 @@ import { communitySubmitPayloadSchema } from './communitySubmitSchema.js';
 import { createInquirySchemas } from '../../../../lib/inquiry/index.js';
 import type { TopicContext } from '../../../../lib/topic/index.js';
 import { trustedHandle } from './trustedHandle.js';
+import { submitWithSession } from './communitySession.js';
 
 export function registerCommunityHandlers(ctx: TopicContext): void {
   const { Payload } = createInquirySchemas(ctx); // t/3117: the registered topic's camps
@@ -45,13 +46,8 @@ export function registerCommunityHandlers(ctx: TopicContext): void {
       // the client bridge type + server already accept. Schema single-sourced +
       // tested in communitySubmitSchema.ts to prevent this drift recurring.
       const submitPayload = communitySubmitPayloadSchema.parse(payload);
-      const url = `${base}/api/community/submit`;
       try {
-        const res = await net.fetch(url, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(submitPayload),
-        });
+        const res = await submitWithSession(base, JSON.stringify(submitPayload)); // t/3673
         if (!res.ok) {
           const body = await res.json().catch(() => ({ error: res.statusText }));
           throw new Error(body.error || `HTTP ${res.status}`);
