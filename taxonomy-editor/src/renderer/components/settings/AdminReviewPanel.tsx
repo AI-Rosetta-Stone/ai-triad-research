@@ -135,7 +135,7 @@ function QueueCard({ item, selected, onClick }: {
 
 function ViewerRouter({ selected, onActionComplete }: {
   selected: ReviewItem | null;
-  onActionComplete: () => void;
+  onActionComplete: (notice?: string) => void;
 }) {
   if (!selected) {
     return (
@@ -592,6 +592,14 @@ function ReviewsPane({
   const filtered = filter === 'all' ? queue : queue.filter(i => i.domain === filter);
   const selected = filtered.find(i => i.id === selectedId) ?? null;
   const domains = Object.keys(stats?.byDomain ?? {});
+  // t/3687: held here because the reload drops a decided item, which unmounts its viewer.
+  const [notice, setNotice] = useState<string | null>(null);
+  useEffect(() => {
+    if (!notice) return;
+    const t = setTimeout(() => setNotice(null), 6000);
+    return () => clearTimeout(t);
+  }, [notice]);
+  const actionComplete = (said?: string) => { setNotice(said ?? null); void load(); };
 
   return (
     <div className="admin-review-body">
@@ -615,6 +623,7 @@ function ReviewsPane({
 
         {loading && <div className="admin-review-loading">Loading…</div>}
         {error && <div className="admin-review-error">{error}</div>}
+        {notice && <div className="admin-review-notice" role="status">{notice}</div>}
 
         {!loading && !error && filtered.length === 0 && (
           <div className="admin-review-empty">
@@ -636,7 +645,7 @@ function ReviewsPane({
 
       {/* Right pane: domain-specific viewer */}
       <div className="admin-review-viewer">
-        <ViewerRouter selected={selected} onActionComplete={load} />
+        <ViewerRouter selected={selected} onActionComplete={actionComplete} />
       </div>
     </div>
   );

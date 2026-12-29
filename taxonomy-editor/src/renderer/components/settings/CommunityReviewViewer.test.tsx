@@ -46,13 +46,22 @@ describe('CommunityReviewViewer', () => {
     vi.mocked(api.adminReviewAction).mockResolvedValue(undefined);
   });
 
-  it('shows "Already promoted" toast when promote returns 409', async () => {
+  const refusal = (line: string) =>
+    new Error(`POST /api/admin/review/action failed with HTTP 409: {"error":"${line}"}`);
+
+  it.each([
+    ['Promote', 'This was already approved.'],
+    ['Reject', 'This was already rejected.'],
+  ])('says so and reloads the list when %s hits an already-decided item (t/3687)', async (button, line) => {
     const user = userEvent.setup();
-    vi.mocked(api.adminReviewAction).mockRejectedValueOnce(new Error('POST action failed: HTTP 409'));
-    render(<CommunityReviewViewer groupId="group-1" />);
-    await screen.findByRole('button', { name: 'Promote' });
-    await user.click(screen.getByRole('button', { name: 'Promote' }));
-    await waitFor(() => expect(screen.getByText(/Already promoted/)).toBeInTheDocument());
+    const onActionComplete = vi.fn();
+    vi.mocked(api.adminReviewAction).mockRejectedValueOnce(refusal(line));
+    render(<CommunityReviewViewer groupId="group-1" onActionComplete={onActionComplete} />);
+    await screen.findByRole('button', { name: button });
+    if (button === 'Reject') await user.type(screen.getByPlaceholderText('Rejection reason…'), 'off topic');
+    await user.click(screen.getByRole('button', { name: button }));
+    await waitFor(() => expect(screen.getByText(line)).toBeInTheDocument());
+    expect(onActionComplete).toHaveBeenCalledWith(line);
     expect(screen.queryByText(/^Error:/)).not.toBeInTheDocument();
   });
 
@@ -63,7 +72,7 @@ describe('CommunityReviewViewer', () => {
     await screen.findByRole('button', { name: 'Promote' });
     await user.click(screen.getByRole('button', { name: 'Promote' }));
     await waitFor(() => expect(screen.getByText(/Error:/)).toBeInTheDocument());
-    expect(screen.queryByText(/Already promoted/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/already/i)).not.toBeInTheDocument();
   });
 
   // t/2462: a system entry says the debate role it plays, never "System"; a camp keeps its name.

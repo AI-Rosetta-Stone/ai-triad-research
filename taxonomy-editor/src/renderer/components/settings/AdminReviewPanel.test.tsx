@@ -5,7 +5,7 @@
 // 403 anon_route_blocked, never 401, so nothing stopped it). The poll must stop on that refusal and say why.
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { render, screen, act } from '@testing-library/react';
+import { render, screen, act, fireEvent, cleanup } from '@testing-library/react';
 
 const adminReviewQueue = vi.fn();
 const adminReviewStats = vi.fn();
@@ -18,7 +18,11 @@ vi.mock('../../hooks/useAuthStatus', () => ({ useUserProfile: () => ({ isAdmin: 
 vi.mock('../../bridge/web-bridge', () => ({ bridgeGet: vi.fn(), bridgePost: vi.fn(), bridgeDel: vi.fn() }));
 vi.mock('../../../../../lib/electron-shared/components/ErrorBoundary', () => ({ default: ({ children }: { children: unknown }) => children }));
 vi.mock('../analysis', () => ({ CalibrationReviewViewer: () => null }));
-vi.mock('./CommunityReviewViewer', () => ({ CommunityReviewViewer: () => null }));
+vi.mock('./CommunityReviewViewer', () => ({
+  CommunityReviewViewer: ({ onActionComplete }: { onActionComplete: (notice?: string) => void }) => (
+    <button onClick={() => onActionComplete('This was already approved.')}>decide</button>
+  ),
+}));
 vi.mock('./FeatureFlagsPanel', () => ({ FeatureFlagsPanel: () => null }));
 vi.mock('./AllowlistPanel', () => ({ AllowlistPanel: () => null }));
 vi.mock('./RuntimeConfigPanel', () => ({ RuntimeConfigPanel: () => null }));
@@ -37,7 +41,7 @@ describe('AdminReviewPanel polling (t/1116)', () => {
     adminReviewQueue.mockReset();
     adminReviewStats.mockReset();
   });
-  afterEach(() => { vi.useRealTimers(); });
+  afterEach(() => { cleanup(); vi.useRealTimers(); });
 
   it('stops polling and shows a sign-in notice after a 403 anon_route_blocked', async () => {
     adminReviewQueue.mockResolvedValueOnce({ items: [] });
@@ -63,5 +67,21 @@ describe('AdminReviewPanel polling (t/1116)', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(3 * 60_000); });
     expect(adminReviewQueue.mock.calls.length).toBeGreaterThanOrEqual(4);
     expect(screen.queryByText(/Your session has ended/)).toBeNull();
+  });
+});
+
+describe('AdminReviewPanel already-decided notice (t/3687)', () => {
+  afterEach(() => { cleanup(); });
+
+  it('keeps the message on screen after the reload takes the item off the list', async () => {
+    const item = { id: 'g1', domain: 'community', submitterDisplay: 'Old submitter', status: 'pending', submittedAt: '2026-01-01T00:00:00Z', itemCount: 1 };
+    adminReviewQueue.mockReset().mockResolvedValueOnce({ items: [item] }).mockResolvedValue({ items: [] });
+    adminReviewStats.mockReset().mockResolvedValue({ total: 0, byDomain: {} });
+    render(<AdminReviewPanel />);
+    fireEvent.click(await screen.findByText('Old submitter'));
+    fireEvent.click(screen.getByText('decide'));
+    expect(await screen.findByText(/No pending reviews/)).toBeInTheDocument();
+    expect(screen.queryByText('Old submitter')).toBeNull();
+    expect(screen.getByRole('status')).toHaveTextContent('This was already approved.');
   });
 });
