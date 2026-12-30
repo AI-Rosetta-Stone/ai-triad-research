@@ -343,6 +343,7 @@ export const createTopicCritiqueSlice: StateCreator<DebateStore, [], [], TopicCr
     const { activeDebate } = get();
     if (!activeDebate || !canRunTopicCritique(activeDebate, get().topicCritiqueLoading)) return;
 
+    notePausedReEvaluation(null);
     set({ topicCritiqueLoading: true, debateError: null });
     const model = getConfiguredModel();
     // t/3722: topic critique is a scored-JSON call, not debate reasoning — route it to a fast

@@ -68,4 +68,17 @@ describe('Retry after a spent free pool before the openings (t/3730)', () => {
     await retryPausedSetupStep(useDebateStore.getState);
     expect(reEvaluate).toHaveBeenCalledWith('Sidewalk delivery robots in large cities');
   });
+
+  it('redoes the synthesis, not an earlier paused re-evaluation, once the answers were submitted', async () => {
+    useDebateStore.setState({ topicCritiqueLoading: false });
+    await useDebateStore.getState().reEvaluateSuggestedTopic('Sidewalk delivery robots in large cities');
+    useDebateStore.getState().setError(null);
+    await useDebateStore.getState().submitAnswersAndSynthesize('Large ones.');
+    const reEvaluate = vi.fn().mockResolvedValue(undefined);
+    const synthesize = vi.fn().mockResolvedValue(undefined);
+    useDebateStore.setState({ reEvaluateSuggestedTopic: reEvaluate, submitAnswersAndSynthesize: synthesize });
+    await retryPausedSetupStep(useDebateStore.getState);
+    expect(reEvaluate).not.toHaveBeenCalled();
+    expect(synthesize).toHaveBeenCalledWith('Large ones.');
+  });
 });

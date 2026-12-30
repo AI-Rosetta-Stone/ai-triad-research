@@ -1228,6 +1228,7 @@ export const createClarificationSlice: StateCreator<DebateStore, [], [], Clarifi
   },
 
   submitAnswersAndSynthesize: async (answers: string) => {
+    notePausedReEvaluation(null);
     const { activeDebate, addTranscriptEntry, saveDebate } = get();
     if (!activeDebate) return;
 
@@ -1293,6 +1294,7 @@ export const createClarificationSlice: StateCreator<DebateStore, [], [], Clarifi
   },
 
   beginDebate: async () => {
+    notePausedReEvaluation(null);
     const { activeDebate, updatePhase, saveDebate, addTranscriptEntry } = get();
 
     // Lineage pipeline status check — surfaces misconfiguration instantly
