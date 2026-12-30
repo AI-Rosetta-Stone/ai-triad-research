@@ -39,7 +39,7 @@ Describe 'Publish-ClaimRunStore' -Tag 'ingestion' {
         script:Doc $script:Store 'doc-a' 'r2'
         script:Doc (Join-Path $script:Data 'claims/v2') 'doc-a' 'r1'
         $rec = Join-Path $script:Root 'rec/frozen_t.json'
-        $r = script:Run @{ Apply = $true; FreezeRecordPath = $rec; Ticket = 't/9'; Go = 't/9#2' }
+        $r = script:Run @{ AllowRollback = $true; Apply = $true; FreezeRecordPath = $rec; Ticket = 't/9'; Go = 't/9#2' }
         $d = Join-Path $script:Data 'claims/v2/doc-a'
         (Get-Content -Raw (Join-Path $d 'current.json') | ConvertFrom-Json).run_id | Should -Be 'r2'
         Test-Path (Join-Path $d 'runs/r1') | Should -BeFalse
@@ -70,10 +70,10 @@ Describe 'Publish-ClaimRunStore' -Tag 'ingestion' {
     It 'refuses an archive inside the data repo, and an existing archive target' {
         script:Doc $script:Store 'doc-a' 'r2'
         Push-Location $script:Data; try { git init -q 2>$null | Out-Null } finally { Pop-Location }
-        { Publish-ClaimRunStore -StoreRoot $script:Store -DataRoot $script:Data -ArchiveRoot (Join-Path $script:Data 'arch') -WarningAction SilentlyContinue } | Should -Throw '*inside*'
+        { Publish-ClaimRunStore -AllowRollback -StoreRoot $script:Store -DataRoot $script:Data -ArchiveRoot (Join-Path $script:Data 'arch') -WarningAction SilentlyContinue } | Should -Throw '*inside*'
         script:Doc (Join-Path $script:Data 'claims/v2') 'doc-a' 'r1'
         New-Item -ItemType Directory -Force -Path (Join-Path $script:Arch 'doc-a/r1') | Out-Null
-        { script:Run @{ Apply = $true } } | Should -Throw '*already exists*'
+        { script:Run @{ AllowRollback = $true; Apply = $true } } | Should -Throw '*already exists*'
         Test-Path (Join-Path $script:Data 'claims/v2/doc-a/runs/r1/claims.jsonl') | Should -BeTrue
     }
     It 'a forced copy failure leaves current.json unchanged and archives nothing (t/1271 order)' {
@@ -81,7 +81,7 @@ Describe 'Publish-ClaimRunStore' -Tag 'ingestion' {
         script:Doc (Join-Path $script:Data 'claims/v2') 'doc-a' 'r1'
         # a directory where the new claims.jsonl must go makes the copy fail
         New-Item -ItemType Directory -Force -Path (Join-Path $script:Data 'claims/v2/doc-a/runs/r2/claims.jsonl') | Out-Null
-        { script:Run @{ Apply = $true } } | Should -Throw
+        { script:Run @{ AllowRollback = $true; Apply = $true } } | Should -Throw
         $d = Join-Path $script:Data 'claims/v2/doc-a'
         (Get-Content -Raw (Join-Path $d 'current.json') | ConvertFrom-Json).run_id | Should -Be 'r1'
         Test-Path (Join-Path $d 'runs/r1/claims.jsonl') | Should -BeTrue
@@ -92,7 +92,7 @@ Describe 'Publish-ClaimRunStore' -Tag 'ingestion' {
         script:Doc (Join-Path $script:Data 'claims/v2') 'doc-a' 'r1'
         $d = Join-Path $script:Data 'claims/v2/doc-a'
         $before = [datetime]::UtcNow
-        $null = script:Run @{ Apply = $true }
+        $null = script:Run @{ AllowRollback = $true; Apply = $true }
         $cur = (Get-Item (Join-Path $d 'current.json')).LastWriteTimeUtc
         foreach ($f in Get-ChildItem (Join-Path $d 'runs/r2') -File) { $f.LastWriteTimeUtc | Should -BeLessOrEqual $cur }
         (Get-Item (Join-Path $script:Arch 'doc-a/r1')).LastWriteTimeUtc | Should -BeGreaterOrEqual $before.AddSeconds(-1)
@@ -100,11 +100,60 @@ Describe 'Publish-ClaimRunStore' -Tag 'ingestion' {
     It 'a dry run with an old run present archives and moves nothing' {
         script:Doc $script:Store 'doc-a' 'r2'
         script:Doc (Join-Path $script:Data 'claims/v2') 'doc-a' 'r1'
-        $r = script:Run
+        $r = script:Run @{ AllowRollback = $true }
         @($r.Archived) | Should -Be @('doc-a/r1')
         Test-Path (Join-Path $script:Data 'claims/v2/doc-a/runs/r1/claims.jsonl') | Should -BeTrue
         Test-Path (Join-Path $script:Data 'claims/v2/doc-a/runs/r2') | Should -BeFalse
         Test-Path (Join-Path $script:Arch 'doc-a') | Should -BeFalse
+    }
+    Context 'an older store never brings back an older run (t/3724)' {
+        BeforeEach {
+            function script:Published { (Get-Content -Raw (Join-Path $script:Data 'claims/v2/doc-a/current.json') | ConvertFrom-Json).run_id }
+            function script:Snap { @(Get-ChildItem -LiteralPath $script:Data -File -Recurse | Sort-Object FullName | ForEach-Object { "$($_.FullName)=$((Get-FileHash -LiteralPath $_.FullName).Hash)" }) -join ';' }
+        }
+        It 'skips a document whose published run the store does not hold, naming both runs, and writes and moves nothing' {
+            script:Doc $script:Store 'doc-a' '20261207T200000Z-f011a1'
+            script:Doc (Join-Path $script:Data 'claims/v2') 'doc-a' '20261230T000000Z-1fec76'
+            script:Doc $script:Store 'doc-b' '20261207T200000Z-f011a1'
+            $before = script:Snap
+            $out = Publish-ClaimRunStore -StoreRoot $script:Store -DataRoot $script:Data -ArchiveRoot $script:Arch -DocId doc-a -Apply 3>&1
+            $r = @($out | Where-Object { $_ -isnot [System.Management.Automation.WarningRecord] })[0]
+            "$(@($out)[0])" | Should -Match 'doc-a skipped.*20261230T000000Z-1fec76 is not in the store.*20261207T200000Z-f011a1.*-AllowRollback'
+            @($r.Documents).Count | Should -Be 0
+            @($r.Skipped)[0].doc | Should -Be 'doc-a'
+            @($r.Targets).Count + @($r.Removals).Count + @($r.Archived).Count | Should -Be 0
+            script:Snap | Should -BeExactly $before
+            Test-Path (Join-Path $script:Arch 'doc-a') | Should -BeFalse
+            @((script:Run @{ Apply = $true }).Documents) | Should -Be @('doc-b') -Because 'the other documents still publish'
+        }
+        It 'skips a document whose published run is newer than the store''s current one, though the store holds both' {
+            script:Doc $script:Store 'doc-a' '20261230T000000Z-1fec76'
+            script:Doc $script:Store 'doc-a' '20261207T200000Z-f011a1'   # current.json of the store now names the older run
+            script:Doc (Join-Path $script:Data 'claims/v2') 'doc-a' '20261230T000000Z-1fec76'
+            $r = script:Run @{ Apply = $true }
+            @($r.Skipped)[0].reason | Should -Match '20261230T000000Z-1fec76 is newer than the store''s run 20261207T200000Z-f011a1'
+            script:Published | Should -Be '20261230T000000Z-1fec76'
+        }
+        It 'publishes a newer run over one the store holds, with no switch' {
+            script:Doc $script:Store 'doc-a' '20261207T200000Z-f011a1'
+            script:Doc $script:Store 'doc-a' '20261230T000000Z-1fec76'
+            script:Doc (Join-Path $script:Data 'claims/v2') 'doc-a' '20261207T200000Z-f011a1'
+            @((script:Run @{ Apply = $true }).Documents) | Should -Be @('doc-a')
+            script:Published | Should -Be '20261230T000000Z-1fec76'
+        }
+        It 'goes back with -AllowRollback, and says so in a WARN' {
+            script:Doc $script:Store 'doc-a' '20261207T200000Z-f011a1'
+            script:Doc (Join-Path $script:Data 'claims/v2') 'doc-a' '20261230T000000Z-1fec76'
+            $out = Publish-ClaimRunStore -StoreRoot $script:Store -DataRoot $script:Data -ArchiveRoot $script:Arch -AllowRollback -Apply 3>&1
+            @($out | Where-Object { $_ -is [System.Management.Automation.WarningRecord] }) -join ' ' | Should -Match 'published with -AllowRollback although.*20261230T000000Z-1fec76'
+            script:Published | Should -Be '20261207T200000Z-f011a1'
+        }
+        It 'skips when the published current.json cannot be read' {
+            script:Doc $script:Store 'doc-a' 'r2'
+            script:Put (Join-Path $script:Data 'claims/v2/doc-a/current.json') 'not json'
+            $r = script:Run @{ Apply = $true }
+            @($r.Skipped)[0].reason | Should -Match 'names no run that can be read'
+        }
     }
     It 'a dry run does not write the freeze record' {
         script:Doc $script:Store 'doc-a' 'r2'
@@ -127,7 +176,7 @@ Describe 'Publish-ClaimRunStore' -Tag 'ingestion' {
         script:Doc (Join-Path $script:Data 'claims/v2') 'doc-a' 'r1'
         script:Put (Join-Path $script:Data 'claims/v2/doc-a/runs/r2/manifest.json') '{}'
         New-Item -ItemType Directory -Force -Path (Join-Path $script:Arch 'doc-a/r2') | Out-Null
-        { script:Run @{ Apply = $true } } | Should -Throw '*nothing was written or moved*'
+        { script:Run @{ AllowRollback = $true; Apply = $true } } | Should -Throw '*nothing was written or moved*'
         Test-Path (Join-Path $script:Data 'claims/v2/doc-a/runs/r1/claims.jsonl') | Should -BeTrue
         Test-Path (Join-Path $script:Arch 'doc-a/r1') | Should -BeFalse
     }
@@ -159,7 +208,7 @@ Describe 'Publish-ClaimRunStore' -Tag 'ingestion' {
             if ($global:PcrsCalls -eq 2 -and (Test-Path -LiteralPath $global:PcrsTarget)) { [System.IO.File]::WriteAllText($global:PcrsTarget, 'CORRUPT') }
             $r
         }
-        { script:Run @{ Apply = $true } } | Should -Throw '*does not match its source*'
+        { script:Run @{ AllowRollback = $true; Apply = $true } } | Should -Throw '*does not match its source*'
         (Get-Content -Raw (Join-Path $d 'current.json') | ConvertFrom-Json).run_id | Should -Be 'r1' -Because 'the corrupt copy is found before current.json is written'
         Test-Path (Join-Path $d 'runs/r1/claims.jsonl') | Should -BeTrue -Because 'the replaced run is archived only after current.json'
         Test-Path (Join-Path $script:Arch 'doc-a') | Should -BeFalse

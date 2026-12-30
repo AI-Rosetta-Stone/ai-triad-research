@@ -30,6 +30,8 @@ function Publish-ClaimRunStore {
           - every file of the store's folder except runs/<run_id>/canonical.txt is copied byte for byte (current.json last, so an
             interrupted publish never points at a missing run); canonical.txt is always left out (D-223 / t/2679), under either -Include mode;
             a file whose bytes are already identical is left alone and is NOT a freeze target;
+          - a document whose published current.json names a run the store does not hold, or a newer run than the store's current one, is skipped
+            with a WARN and nothing of it is written or moved (t/3724): publishing would bring an older version back. -AllowRollback does it anyway;
           - a run directory in the data worktree that the store does not have (the replaced pilot run) is MOVED to <ArchiveRoot>/<doc>/<run>, outside
             the served repo, and every file of it is a freeze removal. Nothing is deleted.
         The freeze record (-FreezeRecordPath, with -Ticket and -Go) lists the changed files as targets and the moved files as removals, with the record hash
@@ -52,6 +54,8 @@ function Publish-ClaimRunStore {
         With -Include InGit (required): the archive the left-out files went to, e.g. claims-v2-r5/batch3.tar.gz. Refused with -Include All.
     .PARAMETER ArchiveSha256
         With -Include InGit (required): the sha256 of that archive file, 64 lowercase hex characters. Refused with -Include All.
+    .PARAMETER AllowRollback
+        Publish even when the published current.json names a run the store does not hold, or a newer one. Each use is logged with a WARN.
     .OUTPUTS
         [pscustomobject] { Applied; Documents (published); Skipped; Targets; Removals; Archived; Excluded; RecordHash; FileSha256 }
     #>
@@ -68,6 +72,7 @@ function Publish-ClaimRunStore {
         [ValidateSet('All', 'InGit')][string]$Include = 'All',
         [string]$ArchiveRef,
         [string]$ArchiveSha256,
+        [switch]$AllowRollback,
         [switch]$Apply
     )
     Set-StrictMode -Version Latest
@@ -116,6 +121,24 @@ function Publish-ClaimRunStore {
         $dest = Join-Path $claimsRoot $d
         $srcRunsDir = Join-Path $src 'runs'
         $srcRuns = @(Get-ChildItem -LiteralPath $srcRunsDir -Directory -ErrorAction SilentlyContinue | ForEach-Object Name)
+        # t/3724: a run made only in the data repo (D-327's filtered runs) or a newer one must not be undone by an older store.
+        $pubCur = Join-Path $dest 'current.json'
+        if (Test-Path -LiteralPath $pubCur -PathType Leaf) {
+            $pubRun = ''
+            try { $pubRun = [string](([System.IO.File]::ReadAllText($pubCur) | ConvertFrom-Json).run_id) }
+            catch { Write-Warning "Publish-ClaimRunStore: $d published current.json cannot be read ($($_.Exception.Message))." }
+            $why = if (-not $pubRun) { "the published current.json names no run that can be read; the store's run is $runId" }
+            elseif ($srcRuns -notcontains $pubRun) { "the published run $pubRun is not in the store, whose run is $runId" }
+            elseif ([string]::CompareOrdinal($pubRun, $runId) -gt 0) { "the published run $pubRun is newer than the store's run $runId" }
+            if ($why) {
+                if (-not $AllowRollback) {
+                    $skipped.Add([pscustomobject]@{ doc = $d; reason = $why })
+                    Write-Warning "Publish-ClaimRunStore: $d skipped, nothing written: $why. Copy the published run from $(Join-Path $dest 'runs') into the store and point the store at the run you want, or pass -AllowRollback to publish $runId anyway (t/3724)."
+                    continue
+                }
+                Write-Warning "Publish-ClaimRunStore: $d published with -AllowRollback although $why (t/3724)."
+            }
+        }
         # runs in the data worktree that the store does not hold: replaced, archived AFTER the new runs and current.json are in place
         $destRunsDir = Join-Path $dest 'runs'
         $replaced = @(Get-ChildItem -LiteralPath $destRunsDir -Directory -ErrorAction SilentlyContinue | Where-Object { $srcRuns -notcontains $_.Name })

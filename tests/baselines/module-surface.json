@@ -4271,9 +4271,10 @@
     },
     "Publish-ClaimRunStore": {
       "syntax": [
-        "Publish-ClaimRunStore [-StoreRoot] <string> [-DataRoot] <string> [-ArchiveRoot] <string> [[-DocId] <string[]>] [[-FreezeRecordPath] <string>] [[-Ticket] <string>] [[-Go] <string>] [[-Include] <string>] [[-ArchiveRef] <string>] [[-ArchiveSha256] <string>] [-Apply] [<CommonParameters>]"
+        "Publish-ClaimRunStore [-StoreRoot] <string> [-DataRoot] <string> [-ArchiveRoot] <string> [[-DocId] <string[]>] [[-FreezeRecordPath] <string>] [[-Ticket] <string>] [[-Go] <string>] [[-Include] <string>] [[-ArchiveRef] <string>] [[-ArchiveSha256] <string>] [-AllowRollback] [-Apply] [<CommonParameters>]"
       ],
       "parameters": [
+        "AllowRollback:System.Management.Automation.SwitchParameter aliases=[] sets=[__AllParameterSets(m=False p=-2147483648 pipe=False/False rem=False)] checks=[]",
         "Apply:System.Management.Automation.SwitchParameter aliases=[] sets=[__AllParameterSets(m=False p=-2147483648 pipe=False/False rem=False)] checks=[]",
         "ArchiveRef:System.String aliases=[] sets=[__AllParameterSets(m=False p=8 pipe=False/False rem=False)] checks=[]",
         "ArchiveRoot:System.String aliases=[] sets=[__AllParameterSets(m=True p=2 pipe=False/False rem=False)] checks=[]",
@@ -4296,7 +4297,7 @@
       ],
       "error_types": [],
       "default_parameter_set": "",
-      "help_sha256": "8625b6ed85def4eb8c8f37dcbabcf2a5bc153c9cfaeb4f997628ed5382621b16"
+      "help_sha256": "9d1c3f81bfa76d4834dc15bc3b37e4410e44862557764c042adca98e4616024f"
     },
     "Read-FlightRecorderDump": {
       "syntax": [
