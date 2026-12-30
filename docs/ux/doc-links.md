@@ -6,8 +6,8 @@ Mockups (static HTML in `docs/ux/mocks/doc-links/`, PNGs on t/2152): 01 the Deba
 
 ## 1. What changes, in five lines
 
-1. The open-book glyph is retired. Every doc link becomes a **text link**: a visible label and a small `↗` after it.
-2. The Debates page link reads **`Debate system overview ↗`** and sits on its own line **under the page title, above the intro card** (section 3).
+1. The open-book glyph is retired. Every doc link becomes a **text link**: a visible label and the open-window icon after it (t/3757).
+2. The Debates page link reads **`Debate system overview`** with the icon and sits on its own line **under the page title, above the intro card** (section 3).
 3. Every other doc link follows the same form, and each goes in one of three places (section 5): a line under a page or panel's intro, the first line of a collapsible section (never inside its summary), or once above a table of repeated rows.
 4. Doc links show in **Simple view**, all of them. The global "Simple view hides all doc links" gate (t/2867) is removed. Visibility follows the surface the link sits on (section 7).
 5. Every link's accessible name is its visible label, then where it goes, then that it leaves the app.
@@ -20,7 +20,7 @@ From the PI's screenshot (Debates page): the glyph floats beside the nav rail, a
 
 - **Where:** the first child of the page's intro slot (`LibraryListPage` `intro`), directly under the title row ("Debates", Edit, + New debate) and above the "Argue it out across three perspectives" card. Left edge on the content column (the same x as the title and the card), not beside the rail.
 - **Why there and not inside the card:** the card collapses ("Hide examples") and the choice is remembered; a link inside it would vanish for exactly the readers who have seen the card before. A link in the card's paragraph also makes a long paragraph longer. Outside the card it is always there.
-- **Content:** `Debate system overview` then the `↗` cue (section 4). Nothing else on the row. Do not add an intro sentence; the label already says what it is.
+- **Content:** `Debate system overview` then the icon (section 4). Nothing else on the row. Do not add an intro sentence; the label already says what it is.
 - **Spacing:** 4 px under the title row, 6 px above the card. Text size `--text-sm`, colour `--text-primary`, underlined (offset 2 px), the same link look as the app's other text links (`.how-link`, `.glossary-link`).
 - **Size of the target:** 24 px tall at 640 px and wider (WCAG 2.5.8 minimum); **44 px tall at 639 px and narrower** (the row link grows, the text stays the same size). At 390 with the 88 px rail the row is 278 px wide; the link is about 190 px, one line, no wrapping.
 - **The old strip:** the `debate-lib-accessory-strip` keeps only the collapse chevron. When there is no chevron (`fullWidth`, the table layout) the strip is not rendered at all, so no empty bar is left above the title.
@@ -29,15 +29,15 @@ From the PI's screenshot (Debates page): the glyph floats beside the nav rail, a
 ## 4. The one form (anatomy, states, accessible name)
 
 ```
-Label text ↗
+Label text [icon]
 ```
 
 - **Label:** visible text, sentence case, section 6 for how to write it. Underlined. `--text-sm` by default; `--text-xs` in a dense table or diagnostics panel (the `compact` variant).
-- **Cue:** the `↗` arrow after the label, 11 px, `currentColor` at the secondary text colour, `aria-hidden`. It is the only icon. It always shows (it is not hover-only).
-- **Hover:** the link colour of the theme (`--accent`). **Focus (keyboard):** a 2 px `--focus-ring` outline with 2 px offset, radius 3 px; never removed. **Forced colours:** the underline stays, the arrow takes `LinkText`.
+- **Cue:** the shared `OpenWindowIcon` (a square with an arrow leaving its corner; t/3757, t/3758) after the label: 0.85em, `currentColor`, 0.25em before it, `aria-hidden`, not underlined, never wrapped onto a line without the last word. It always shows (it is not hover-only).
+- **Hover:** the link colour of the theme (`--accent`). **Focus (keyboard):** a 2 px `--focus-ring` outline with 2 px offset, radius 3 px; never removed. **Forced colours:** the underline stays, the icon takes `LinkText`.
 - **Accessible name:** the visible label first, then visually hidden text: `Debate system overview, opens on GitHub in your browser`. Build it as the label plus a visually-hidden span (the app's `.sr-only`), not as an `aria-label` that replaces the visible text, so voice control ("click Debate system overview") and the Label-in-Name rule (WCAG 2.5.3) both hold. Set `title="Opens on GitHub in your browser"` as the hover hint.
 - **Behaviour:** unchanged. It opens the doc through `api.openExternal` (system browser in the desktop app, a new tab on the web). The `data-theory-link` attribute stays on the element so the F1 hotkey still finds the nearest link.
-- **Colour and contrast:** text and underline at 4.5:1 or better on every theme surface it sits on (it uses `--text-primary`); the arrow at 3:1.
+- **Colour and contrast:** text and underline at 4.5:1 or better on every theme surface it sits on (it uses `--text-primary`); the icon at 3:1.
 
 Component API, for the builder: the link needs a required `text` (the visible label), the existing `docPath` and `anchor` (or `url`), and an optional `compact`. The old `label`, `tooltip`, `size` and `force` props go. A link without `text` must fail a test and log, not render a blank link.
 
@@ -58,7 +58,7 @@ A link that is not in a heading, a summary or a repeated row (for example a metr
 - Name what the reader **gets**, not the file. Prefer the doc's own title when it reads as plain words: `Debate system overview`, `Artifact guide`, `Taxonomy ontology guide`.
 - For a research or theory-of-success doc, `About {subject}` (`About conflicts`). For a process doc, `How {thing} works` (`How fact checks work`). For a method doc, `How {thing} is {done}` (`How claim strength is scored`).
 - An anchor into a doc names the section: `Signal glossary`, `Node types`, not the whole doc's name.
-- Sentence case, four words or fewer when possible, no trailing period, no `Help:`, `Theory of success:` or `Open ... in GitHub` prefixes (the arrow and the hidden text already say it opens outside).
+- Sentence case, four words or fewer when possible, no trailing period, no `Help:`, `Theory of success:` or `Open ... in GitHub` prefixes (the icon and the hidden text already say it opens outside).
 - Two links on one screen must not share a label unless they go to the same place.
 
 Proposed labels for every current link are in section 8; the builder checks each against the doc's first heading and uses the heading when it is better.
@@ -107,7 +107,7 @@ I built this table from the call sites and doc names, not from rendered screens,
 ## 9. Accessibility checks
 
 - Keyboard: every link is reachable by Tab in reading order, shows the focus ring, and activates with Enter. Pattern B links sit inside the section body, so a collapsed section hides its link from the tab order.
-- Screen reader: each link is announced as `{label}, opens on GitHub in your browser, link`. The arrow is not read. Two links on a screen never read identically unless they go to the same place.
+- Screen reader: each link is announced as `{label}, opens on GitHub in your browser, link`. The icon is not read. Two links on a screen never read identically unless they go to the same place.
 - Voice control: saying the visible label works.
 - Zoom and reflow: at 200 % and at 320 px wide the link wraps or sits on its own line; nothing is cut off and nothing needs sideways scroll.
 - Touch: 44 px tall at 639 px and narrower for any link standing on its own line.
