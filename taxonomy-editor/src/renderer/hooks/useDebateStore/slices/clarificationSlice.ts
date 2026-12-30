@@ -48,7 +48,7 @@ import { stopLineOr } from '../shared/structuredStop';
 import { isLineageDataLoaded } from '../../../data/lineageCategories';
 import { getConfiguredModel, getSpeakerModel, resolveBriefModel } from '../shared/modelConfig';
 import { generateTextWithProgress, summarizeTranscriptEntry, makeStageGenerate, servedTurnRecorder } from '../shared/generation';
-import { createDebateGuard, newAbortController, _abortController, claimDebateDriver, releaseDebateDriver, isPauseError, pauseMessageFor, isCancellationError } from '../shared/guards';
+import { createDebateGuard, newAbortController, _abortController, claimDebateDriver, releaseDebateDriver, isPauseError, pauseMessageFor, isCancellationError, isFreePoolSpent } from '../shared/guards';
 import type { RunLease } from '../shared/debateRunLease';
 import { isCompressionDue } from '../shared/compressionTrigger';
 import { pushWarning, recordDiagnostic } from '../shared/diagnostics';
@@ -246,6 +246,7 @@ async function scoreRefinedTopicCandidate(
     console.log(`[TopicRefinement] Rejected: score ${candidateCritique.composite_score} < baseline ${baselineScore}`);
     return { kind: 'rejected' };
   } catch (scoreErr) {
+    if (isFreePoolSpent(scoreErr)) throw scoreErr; // t/3730: stop here, so Retry redoes the synthesis
     getGlobalRecorder()?.record({
       type: 'system.error', debate_id: debateId, component: 'debate-store', level: 'warn',
       message: 'Topic refinement scoring failed, accepting candidate',
@@ -300,6 +301,7 @@ async function scoreTopicRefinementAttempt(
     }
     return { kind: 'use_candidate', candidate };
   } catch (genErr) {
+    if (isFreePoolSpent(genErr)) throw genErr; // t/3730: stop here, so Retry redoes the synthesis
     getGlobalRecorder()?.record({
       type: 'system.error', debate_id: debateId, component: 'debate-store', level: 'error',
       message: `Topic refinement attempt ${attempt + 1} generation failed`,
@@ -1230,12 +1232,15 @@ export const createClarificationSlice: StateCreator<DebateStore, [], [], Clarifi
     newAbortController();
     const isStillValid = createDebateGuard(get);
 
-    addTranscriptEntry({
-      type: 'answer',
-      speaker: 'user',
-      content: answers,
-      taxonomy_refs: [],
-    });
+    // t/3730: a Retry after a pause sends the same answers again; they are already in the transcript.
+    if (!activeDebate.transcript.some(e => e.type === 'answer' && e.content === answers)) {
+      addTranscriptEntry({
+        type: 'answer',
+        speaker: 'user',
+        content: answers,
+        taxonomy_refs: [],
+      });
+    }
 
     set({ debateError: null, debateWarnings: [], debateGenerating: 'system' as SpeakerId });
 

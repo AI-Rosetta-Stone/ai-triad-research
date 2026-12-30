@@ -25,6 +25,7 @@ import { EXPLORATION_PRESET } from '@lib/debate/explorationPresetConfig';
 import './ClarificationPanel.css';
 import { spentPoolNotice } from '../../utils/freePoolNotice';
 import { SpentPoolBanner } from './SpentPoolActions';
+import { retryPausedSetupStep } from '../../hooks/useDebateStore/shared/retrySetupStep';
 
 export function ClarificationCard({ entry }: { entry: TranscriptEntry }) {
   const meta = entry.metadata as Record<string, unknown> | undefined;
@@ -872,8 +873,8 @@ function ClarificationBody() {
 /** t/3730: a spent free pool gets sign-in or a key, and Retry once it can work; other errors are text, as before. */
 function ClarificationError({ message }: { message: string }) {
   if (!spentPoolNotice(message)) return <div className="debate-error">{message}</div>;
-  const { setError, runClarification } = useDebateStore.getState();
-  return <SpentPoolBanner message={message} onRetry={() => { setError(null); void runClarification(); }} onDismiss={() => setError(null)} />;
+  const { getState } = useDebateStore;
+  return <SpentPoolBanner message={message} onRetry={() => { void retryPausedSetupStep(getState); }} onDismiss={() => getState().setError(null)} />;
 }
 
 export function ClarificationActions() {
