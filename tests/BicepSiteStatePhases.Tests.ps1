@@ -17,7 +17,7 @@ BeforeAll {
 
     # THE PINNED LISTS. Each environment's current phase per store; a flip edits one entry here and in main.bicep (t/2429).
     $script:ExpectedProd    = 'authorized-users=0,admin-allowlist=2,role-records=0,feature-flags=0,runtime-config=0,provider-bindings=0,proxy-tiers=0'
-    $script:ExpectedStaging = 'authorized-users=0,admin-allowlist=2,role-records=0,feature-flags=0,runtime-config=0,provider-bindings=0,proxy-tiers=0'
+    $script:ExpectedStaging = 'authorized-users=0,admin-allowlist=3,role-records=0,feature-flags=0,runtime-config=0,provider-bindings=0,proxy-tiers=0'
 
     function Get-ArrayBody([string]$VarName) {
         $m = [regex]::Match($script:Bicep, "(?s)var $VarName = \[(?<b>.*?)\r?\n\]")
