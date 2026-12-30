@@ -6,7 +6,7 @@
 # "Merged + CI-green + Done" silently did NOT mean "live in prod".
 #
 # This gate makes that drift VISIBLE (it deliberately does NOT auto-deploy — a code-bearing
-# prod deploy stays owner-authorized; we kill the SILENCE, not the human gate). It reads the
+# prod deploy needs the Tech Lead's go (D-92); we kill the SILENCE, not that gate). It reads the
 # running image's BUILD_SHA from prod /health (baked by container.yml --build-arg → Dockerfile
 # ARG/ENV → surfaced in the non-admin /health branch), measures how long shippable work has
 # sat un-deployed, and — past a TIME threshold — opens/updates a GitHub issue so a human is
@@ -159,7 +159,7 @@ jobs:
           EXISTING=$(gh issue list --label "$DRIFT_LABEL" --state open --json number --jq '.[0].number // empty')
 
           if [ "$FIRE" = 'true' ]; then
-            BODY=$(printf '**Prod is running a stale image (t/3278 deploy-drift gate).**\n\n- Running buildSha: `%s`\n- main HEAD: `%s`\n- Un-deployed age: **%s h** (reason: `%s`)\n\nShippable work — possibly including incident/security fixes — has sat un-deployed past the threshold. **Ship it:** owner-authorized `container.yml` build of HEAD + `deploy-azure.yml` (see production-release.md). This gate does not auto-deploy by design; it only makes the drift visible.\n\n_Auto-managed by deploy-drift-check.yml — auto-closes when prod catches up._' "${RUNNING_SHA:-<unreachable>}" "$MAIN_SHA" "$AGE_HOURS" "$REASON")
+            BODY=$(printf '**Prod is running a stale image (t/3278 deploy-drift gate).**\n\n- Running buildSha: `%s`\n- main HEAD: `%s`\n- Un-deployed age: **%s h** (reason: `%s`)\n\nShippable work — possibly including incident/security fixes — has sat un-deployed past the threshold. **Ship it:** once the Tech Lead gives the go, run `Deploy-TaxEditorRelease` (see production-release.md). This gate does not auto-deploy by design; it only makes the drift visible.\n\n_Auto-managed by deploy-drift-check.yml — auto-closes when prod catches up._' "${RUNNING_SHA:-<unreachable>}" "$MAIN_SHA" "$AGE_HOURS" "$REASON")
             # t/4414 lint finding (e/349#6 class): this alert had no label the r/23 bridge
             # watches, so a real prod-drift finding could sit open and unseen the same way
             # continuous-deploy's dead-gate issue did (#3771).
