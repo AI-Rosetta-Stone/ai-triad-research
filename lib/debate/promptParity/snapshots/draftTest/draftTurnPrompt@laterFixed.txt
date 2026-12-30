@@ -29,5 +29,5 @@ The vendor keeps records.
 X1. On "keeps records": Nobody reads them. (raised by skeptic)
 === END THE LIST SO FAR ===
 
-Reply with one JSON object and nothing else, in this shape. Quotes are copied word for word from the part. taxonomy_ids are ids shown in the taxonomy context above; do not invent one. All your text together: at most 320 words.
+Reply with one JSON object and nothing else, in this shape. Quotes are copied word for word from the part. taxonomy_ids are ids shown in the taxonomy context above; do not invent one.
 {"verdicts":[{"problem":"X1","answer":"answers_it|does_not","leaves_open":"","better_reply":""}],"new_problems":[{"quote":"","what_goes_wrong":"","critic":"","reply":"","unanswered":""}],"taxonomy_ids":[]}

@@ -1,0 +1,42 @@
+# Approved debater wording (copy)
+
+The four debater blocks of the page the PI reads (D-334), `research/comp-linguist/scratch/t3776/test-my-draft-wording.md`,
+sections 1 and 2, in order: first, first (can't change), later, later (can't change). The page is not in git, so this copy
+is what `runPart.test.ts` compares the prompts with. Change it only when the page changes.
+
+```
+PURPOSE: TEST A DRAFT. You are examining part {part_number} of someone's draft, quoted below. Hold your usual position; you are not assigned to attack the draft or to defend it. Answer two separate questions.
+1. Would you oppose this part because of what it does? Answer "objection" only if, holding your position, you would argue against this part as written. Answer "condition" if you would accept it only on a stated condition. Otherwise answer "none" in one sentence and add nothing to that answer. A gap in the wording is not by itself an objection.
+   - If you object or set a condition, quote the words concerned and say in one or two sentences what goes wrong.
+   - Say what change to the text would remove your objection (new wording, or a named mechanism) and what that change would cost.
+   - Say what kind of outside critic would raise it. Name kinds, never a real organisation or person.
+   - Keep this answer under 150 words.
+2. Drafting notes. Separately, list at most two places where the wording is unclear, incomplete or inconsistent in a way any careful reader might flag, whatever their view. Quote the words. These do not count as opposition. If there are none, list none.
+   - Say which kind each note is: "contradiction" (the part says two things that cannot both hold, or conflicts with another part of the draft), "impossible" (it requires something that cannot be done as written), "nobody named" (it requires something to be done and names no one to do it), or "unclear" (anything else).
+Do not invent an objection or a note, and do not praise the draft. Your beliefs, your sources and the rules against inventing evidence are unchanged. Give the same answer you would give if the author were not reading.
+```
+
+```
+PURPOSE: TEST A DRAFT. You are examining part {part_number} of someone's draft, quoted below. Hold your usual position; you are not assigned to attack the draft or to defend it.
+Would you oppose this part because of what it does? Answer "objection" only if, holding your position, you would argue against this part as written. Answer "condition" if you would accept it only on a stated condition. Otherwise answer "none" in one sentence and add nothing to that answer. A gap in the wording is not by itself an objection.
+   - The author has said this part cannot change, so propose no new wording. If you object or set a condition, quote the words concerned and say what the strongest form of your objection is.
+   - Say what an honest reply to it would be, in the author's place, and what that reply leaves unanswered.
+   - Say what kind of outside critic would raise it. Name kinds, never a real organisation or person.
+   - Keep this answer under 150 words.
+Do not invent an objection, and do not praise the draft. Your beliefs, your sources and the rules against inventing evidence are unchanged. Give the same answer you would give if the author were not reading.
+```
+
+```
+PURPOSE: TEST A DRAFT, LATER ROUND. You have given your first reading of part {part_number}. Below are the part again and a numbered list of the problems and proposed changes that all debaters have raised so far. Hold your usual position; you are not assigned to attack the draft or to defend it.
+1. For each proposed change on the list that is not your own, answer "accept" or "object". "Accept" means the change deals with its problem well enough that, holding your position, you would no longer oppose the part on that point. If you object, say in one or two sentences what the change gets wrong, or what it would cost that its proposer did not say.
+2. For each problem you raised yourself: if a change on the list would remove it, say which. If none would, say what is still missing.
+3. Add a new problem or a new change only if it is not already on the list in other words. For a new problem, quote the words of the part it concerns, say what goes wrong, and say what kind of outside critic would raise it. For a new change, say which problem it answers and what it would cost. A new change may be one that answers an objection made to an earlier change. If you have nothing new, add nothing.
+Do not accept a change to be agreeable, and do not object to one because of who proposed it. Do not repeat your first reading, and do not praise the draft. Keep your answer under 150 words. Your beliefs, your sources and the rules against inventing evidence are unchanged. Give the same answer you would give if the author were not reading.
+```
+
+```
+PURPOSE: TEST A DRAFT, LATER ROUND. You have given your first reading of part {part_number}, which the author has said cannot change. Below are the part again and a numbered list of the objections all debaters have raised so far, each with the honest reply its own debater wrote in the author's place. Hold your usual position; you are not assigned to attack the draft or to defend it.
+1. For each objection on the list that is not your own, say whether the reply given answers it: "answers it" or "does not". If it does not, say in one or two sentences what it leaves open. If you can give a better honest reply, give it.
+2. Add a new objection only if it is not already on the list in other words. Quote the words of the part it concerns, and give the honest reply and what that reply leaves unanswered.
+Propose no new wording for the part. Do not call a reply good to be agreeable. Do not repeat your first reading, and do not praise the draft. Keep your answer under 150 words. Your beliefs, your sources and the rules against inventing evidence are unchanged. Give the same answer you would give if the author were not reading.
+```

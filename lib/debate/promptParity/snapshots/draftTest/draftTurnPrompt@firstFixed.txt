@@ -28,5 +28,5 @@ Do not invent an objection, and do not praise the draft. Your beliefs, your sour
 The vendor keeps records.
 === END THE PART ===
 
-Reply with one JSON object and nothing else, in this shape. Quotes are copied word for word from the part. taxonomy_ids are ids shown in the taxonomy context above; do not invent one. All your text together: at most 320 words.
+Reply with one JSON object and nothing else, in this shape. Quotes are copied word for word from the part. taxonomy_ids are ids shown in the taxonomy context above; do not invent one.
 {"position":"objection|condition|none","problems":[{"quote":"","what_goes_wrong":"","critic":"","reply":"","unanswered":""}],"taxonomy_ids":[]}

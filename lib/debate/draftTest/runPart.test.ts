@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { readFileSync } from 'node:fs';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { runPart, type RunPartDeps } from './runPart.js';
 import { splitDraft } from './parts.js';
@@ -108,11 +109,22 @@ describe('runPart', () => {
 });
 
 describe('draftTurnPrompt', () => {
-  it('takes the shared rule and word limit from the debate prompts', () => {
+  it('carries the approved blocks word for word, and one length limit', () => {
+    const page = readFileSync(new URL('./approvedWording.md', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+    const blocks = [...page.matchAll(/```\n([\s\S]*?)\n```/g)].map(m => m[1]);
+    const kinds = ['first', 'firstFixed', 'later', 'laterFixed'] as const;
+    expect(blocks).toHaveLength(kinds.length);
+    kinds.forEach((kind, i) => {
+      const prompt = draftTurnPrompt({ kind, partId: 'P2', viewpoint: 'v', draft: 'd', part: 'p', grounding: 'g', earlier: '' });
+      expect(prompt).toContain(blocks[i].replaceAll('{part_number}', '2'));
+      expect(prompt).not.toContain(`${PROMPT_WORD_LIMIT} words`);
+    });
+  });
+
+  it('takes the shared rule from the debate prompts', () => {
     const prompt = draftTurnPrompt({ kind: 'first', partId: 'P2', viewpoint: 'v', draft: 'd', part: 'p', grounding: 'g', earlier: '' });
     expect(prompt).toContain(NO_ANECDOTE_RULE);
     expect(MUST_CORE_BEHAVIORS).toContain(NO_ANECDOTE_RULE);
-    expect(prompt).toContain(`at most ${PROMPT_WORD_LIMIT} words`);
     expect(prompt).toContain('part 2 of');
     expect(prompt).not.toContain('EARLIER PARTS');
   });

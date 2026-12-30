@@ -5,7 +5,7 @@
 // The wording is the Comp-Linguist's candidate (research/comp-linguist/scratch/t3776/test-my-draft-wording.md). The PI
 // has not approved it: nothing a user can reach may run it yet (t/3770#6 term 5). Browser-safe.
 
-import { NO_ANECDOTE_RULE, PROMPT_WORD_LIMIT } from './shared-instructions.js';
+import { NO_ANECDOTE_RULE } from './shared-instructions.js';
 
 const HOLD = 'Hold your usual position; you are not assigned to attack the draft or to defend it.';
 const CLOSE = `Do not invent an objection, and do not praise the draft. Your beliefs, your sources and the rules against inventing evidence are unchanged. Give the same answer you would give if the author were not reading.`;
@@ -75,6 +75,6 @@ ${NO_ANECDOTE_RULE}${section('TAXONOMY CONTEXT', p.grounding)}${section('THE WHO
 
 ${DRAFT_TEST_TASKS[p.kind](p.partId.replace(/^P/, ''))}${section('THE PART', p.part)}${section('THE LIST SO FAR', p.list ?? '')}
 
-Reply with one JSON object and nothing else, in this shape. Quotes are copied word for word from the part. taxonomy_ids are ids shown in the taxonomy context above; do not invent one. All your text together: at most ${PROMPT_WORD_LIMIT} words.
+Reply with one JSON object and nothing else, in this shape. Quotes are copied word for word from the part. taxonomy_ids are ids shown in the taxonomy context above; do not invent one.
 ${FIELDS[p.kind]}`;
 }
