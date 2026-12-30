@@ -89,6 +89,7 @@ export function DraftAgenda({ draft, camps, ...shared }: { draft: DraftTest; cam
           <span className="da-calls">{calls(shared.callsFor(view.notStarted))}</span>
         </div>
       )}
+      {shared.busy && <p className="da-status">One run at a time: the other buttons return when this one ends or you stop it.</p>}
       <ol className="da-list">
         {view.onAgenda.map((l, i) => <Line key={l.part.id} line={l} index={i} order={order} {...shared} />)}
       </ol>

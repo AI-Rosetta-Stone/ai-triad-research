@@ -58,6 +58,7 @@ describe('DraftAgenda', () => {
   });
   it('starts no second run while one is going', () => {
     setup(true);
+    expect(screen.getByText(/^One run at a time/)).toBeTruthy();
     expect((screen.getByRole('button', { name: 'Debate this part: Part 2' }) as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByRole('button', { name: 'Run the 1 not started' }) as HTMLButtonElement).disabled).toBe(true);
   });
