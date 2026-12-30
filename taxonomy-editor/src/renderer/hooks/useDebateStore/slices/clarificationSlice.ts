@@ -49,6 +49,7 @@ import { isLineageDataLoaded } from '../../../data/lineageCategories';
 import { getConfiguredModel, getSpeakerModel, resolveBriefModel } from '../shared/modelConfig';
 import { generateTextWithProgress, summarizeTranscriptEntry, makeStageGenerate, servedTurnRecorder } from '../shared/generation';
 import { createDebateGuard, newAbortController, _abortController, claimDebateDriver, releaseDebateDriver, isPauseError, pauseMessageFor, isCancellationError, isFreePoolSpent } from '../shared/guards';
+import { notePausedReEvaluation } from '../shared/retrySetupStep';
 import type { RunLease } from '../shared/debateRunLease';
 import { isCompressionDue } from '../shared/compressionTrigger';
 import { pushWarning, recordDiagnostic } from '../shared/diagnostics';
@@ -1184,6 +1185,7 @@ export const createClarificationSlice: StateCreator<DebateStore, [], [], Clarifi
   runClarification: async () => {
     const { activeDebate, addTranscriptEntry, saveDebate, debateGenerating } = get();
     if (!activeDebate) return;
+    notePausedReEvaluation(null);
 
     // t/3032 (DebateTool follow-up): the situation_debate.* observability events are
     // situations-specific — gate them so they don't fire for document/url/topic clarification.
