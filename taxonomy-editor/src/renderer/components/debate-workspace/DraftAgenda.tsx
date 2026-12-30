@@ -1,0 +1,104 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// t/3797 (spec 4.2, mock-up 1-agenda-part-way): the draft's parts in the author's order, each with its state and its run button.
+// The number of AI calls shows before every run (t/3770#6). Reordering needs no dragging. Presentational: the store actions come in as callbacks.
+
+import { useMemo } from 'react';
+import type { DraftTest } from '@lib/debate/draftTest/types';
+import { agendaViewOf, type AgendaLine } from './draftAgendaModel';
+import './DraftAgenda.css';
+
+export interface AgendaActions {
+  /** The whole new order; a part left out is taken off the agenda. */
+  onSetAgenda: (partIds: string[]) => void;
+  onDebatePart: (partId: string) => void;
+  onDebateAll: () => void;
+  onStop: () => void;
+  onShowProblems: (partId: string) => void;
+}
+
+interface Shared {
+  actions: AgendaActions;
+  /** AI calls for debating these parts. */
+  callsFor: (partIds: readonly string[]) => number;
+  /** A run of this debate is in progress: only one at a time. */
+  busy: boolean;
+  activity: string | null;
+}
+
+const calls = (n: number): string => `${n} AI ${n === 1 ? 'call' : 'calls'}`;
+
+function RunPart({ line, callsFor, actions, busy }: { line: AgendaLine } & Shared) {
+  const { part, number } = line;
+  const again = part.state === 'done';
+  if (again && !line.textChanged) return null;
+  const label = again ? 'Debate again' : 'Debate this part';
+  return (
+    <span className="da-run">
+      <span className="da-calls">{calls(callsFor([part.id]))}</span>
+      <button type="button" className="btn btn-sm" disabled={busy} aria-label={`${label}: Part ${number}`} onClick={() => actions.onDebatePart(part.id)}>{label}</button>
+    </span>
+  );
+}
+
+function Line({ line, order, index, ...shared }: { line: AgendaLine; order: readonly string[]; index: number } & Shared) {
+  const { part, number } = line;
+  const { actions, activity } = shared;
+  const move = (by: -1 | 1) => {
+    const next = [...order];
+    [next[index], next[index + by]] = [next[index + by], next[index]];
+    actions.onSetAgenda(next);
+  };
+  return (
+    <li className="da-part">
+      <p className="da-title"><strong>Part {number}.</strong> {part.title}{part.fixed && <span className="da-fixed">Marked as fixed</span>}</p>
+      <p className="da-status">{line.status}{part.state === 'running' && activity ? ` · ${activity}` : ''}</p>
+      <div className="da-controls">
+        <button type="button" className="da-icon" aria-label={`Move Part ${number} up`} disabled={index === 0} onClick={() => move(-1)}>↑</button>
+        <button type="button" className="da-icon" aria-label={`Move Part ${number} down`} disabled={index === order.length - 1} onClick={() => move(1)}>↓</button>
+        {part.state !== 'running' && <button type="button" className="da-link" aria-label={`Take Part ${number} off the agenda`} onClick={() => actions.onSetAgenda(order.filter(id => id !== part.id))}>Take off</button>}
+        {part.state === 'done' && line.problems > 0 && <button type="button" className="da-link" aria-label={`Show the problems of Part ${number}`} onClick={() => actions.onShowProblems(part.id)}>Show {line.problems === 1 ? 'it' : 'them'}</button>}
+        {part.state === 'running'
+          ? <button type="button" className="btn btn-sm da-run" aria-label={`Stop: Part ${number}`} onClick={actions.onStop}>Stop</button>
+          : <RunPart line={line} {...shared} />}
+      </div>
+    </li>
+  );
+}
+
+export function DraftAgenda({ draft, ...shared }: { draft: DraftTest } & Shared) {
+  const view = useMemo(() => agendaViewOf(draft), [draft]);
+  const order = view.onAgenda.map(l => l.part.id);
+  const waiting = view.notStarted.length;
+  return (
+    <section className="da" aria-label="Your agenda">
+      <h3 className="da-head">Your agenda</h3>
+      {waiting > 0 && (
+        <div className="da-all">
+          <button type="button" className="btn btn-sm" disabled={shared.busy} onClick={shared.actions.onDebateAll}>Run the {waiting} not started</button>
+          <span className="da-calls">{calls(shared.callsFor(view.notStarted))}</span>
+        </div>
+      )}
+      <ol className="da-list">
+        {view.onAgenda.map((l, i) => <Line key={l.part.id} line={l} index={i} order={order} {...shared} />)}
+      </ol>
+      {view.takenOff.length > 0 && (
+        <>
+          <h4 className="da-head">Taken off the agenda</h4>
+          <ul className="da-list">
+            {view.takenOff.map(l => (
+              <li key={l.part.id} className="da-part">
+                <p className="da-title"><strong>Part {l.number}.</strong> {l.part.title}</p>
+                <p className="da-status">{l.status}</p>
+                <div className="da-controls">
+                  <button type="button" className="da-link" aria-label={`Add Part ${l.number} to the agenda`} onClick={() => shared.actions.onSetAgenda([...order, l.part.id])}>Add to agenda</button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </section>
+  );
+}
