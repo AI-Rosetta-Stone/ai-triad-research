@@ -892,8 +892,8 @@ function setAiFailure(set: (partial: any) => void, err: unknown, stopSubject: st
   }
 }
 
-/** Run the three-phase synthesis pipeline against the model with the debate guard, progress and warning hooks. */
-function runSynthesisPipeline(get: () => DebateStore, set: (partial: any) => void, activeDebate: DebateSession, model: string, synthInput: SynthesisInput, isStillValid: () => boolean) {
+/** Run the three-phase synthesis pipeline against the model with the debate guard, progress and warning hooks. Exported for its test (t/3727). */
+export function runSynthesisPipeline(get: () => DebateStore, set: (partial: any) => void, activeDebate: DebateSession, model: string, synthInput: SynthesisInput, isStillValid: () => boolean) {
   return runSynthesisPhases(
     synthInput,
     async (prompt, label, maxTokens) => {
