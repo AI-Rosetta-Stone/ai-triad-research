@@ -10,7 +10,7 @@ import { parseDraftReply } from './reply.js';
 import { draftCallCounts, draftFirstLookCounts } from './callCount.js';
 import { withoutAuthorWords } from './authorWords.js';
 import { setGlobalRecorder, clearGlobalRecorder } from '../../flight-recorder/index.js';
-import { draftTurnPrompt, draftFirstLookPrompt, draftSoulBlock, type SoulValues } from '../prompts/draftTest.js';
+import { draftTurnPrompt, draftSummaryPrompt, draftFirstLookPrompt, draftSoulBlock, type SoulValues } from '../prompts/draftTest.js';
 import { NO_ANECDOTE_RULE, PROMPT_WORD_LIMIT, MUST_CORE_BEHAVIORS } from '../prompts/shared-instructions.js';
 import type { SpeakerId } from '../types/phase.js';
 import type { TranscriptEntry } from '../types/session.js';
@@ -353,7 +353,12 @@ describe('draftTurnPrompt', () => {
     const page = readFileSync(path.join(__dirname, 'approvedWording.md'), 'utf8').replace(/\r\n/g, '\n');
     const blocks = [...page.matchAll(/```\n([\s\S]*?)\n```/g)].map(m => m[1]);
     const kinds = ['first', 'firstFixed', 'later', 'laterFixed'] as const;
-    expect(blocks).toHaveLength(kinds.length + 2);
+    expect(blocks).toHaveLength(kinds.length + 4);
+    const summary = (fixed: boolean): string => draftSummaryPrompt({ partId: 'P2', part: 'p', fixed, statements: [] });
+    expect(summary(false)).toContain(blocks[kinds.length + 2].replace('{part_number}', '2'));
+    // For a part that cannot change the page gives the two lines that differ.
+    for (const line of blocks[kinds.length + 3].split('\n')) expect(summary(true)).toContain(line);
+    expect(summary(true)).toContain('Do not add a problem, a reply or a detail');
     expect(draftFirstLookPrompt({ viewpoint: 'v', soul: SOUL, grounding: 'g', numberedParts: 'PART 1' })).toContain(blocks[kinds.length + 1]);
     // The soul block: the page shows placeholders and an ellipsis where a list runs on.
     expect(draftSoulBlock(SOUL)).toBe(blocks[kinds.length].replace(/\n…/g, ''));
