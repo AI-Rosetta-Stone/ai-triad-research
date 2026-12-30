@@ -229,7 +229,8 @@ export class SiteStateStore {
     }
     if (blob === null) {
       if (this.phase === 5) return { text: null, source: 'blob', tag: null };
-      const fileText = await file.read();
+      // t/2431: a file that cannot be read does not change what is known about the blob.
+      const fileText = await file.read().catch((err: unknown) => { throw Object.assign(err as Error, { blobAbsent: true }); });
       if (fileText === null) { this.noteCompareEqual(); return { text: null, source: 'blob', tag: null }; } // nothing anywhere yet: the two copies agree (t/2429#53)
       this.event('mismatches', 'the blob is absent but the file has data');
       // t/2431: the operator lists treat a blob that is known to be missing differently from one that could not be read, so the error says which.

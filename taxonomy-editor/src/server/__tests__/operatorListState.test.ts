@@ -198,6 +198,23 @@ describe('phase 3: the blob answers', () => {
     expect(names(m)).toEqual([]);
   });
 
+  it('a blob that is missing denies at once even when the file cannot be read', async () => {
+    const { m, b, refresh } = await at3(listed);
+    fs.mkdirSync(path.join(root, 'authorized-users.json'));
+    b.set('authorized-users', null);
+    await refresh();
+    expect(names(m)).toEqual([]);
+  });
+
+  it('a blob that does not parse is reported without any of its text', async () => {
+    const { m, b, refresh } = await at3(listed);
+    const warn = vi.spyOn(m.log.server, 'warn');
+    b.set('authorized-users', 'ann-private-name, not json');
+    await refresh();
+    expect(warn.mock.calls.some(c => JSON.stringify(c).includes('does not parse'))).toBe(true);
+    expect(JSON.stringify(warn.mock.calls)).not.toContain('ann-private');
+  });
+
   it('a first read that fails denies, never reads the file, and recovers on a later read', async () => {
     put('authorized-users.json', users('mallory'));
     const { m, b, refresh } = await at3((x) => { x.state.down = true; });

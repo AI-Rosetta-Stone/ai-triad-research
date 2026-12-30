@@ -10,6 +10,11 @@ import path from 'path';
 
 describe('server.ts wires the site-state stores (t/2429)', () => {
   const src = fs.readFileSync(path.resolve(__dirname, '..', 'server.ts'), 'utf8');
+  it('gates sign-in on the current list and reads the blob lists before it listens (t/2431)', () => {
+    expect(src).toContain('authorizedUsersCache = currentAllowlist();');
+    expect(src.indexOf('await primeOperatorLists()')).toBeGreaterThan(-1);
+    expect(src.indexOf('await primeOperatorLists()')).toBeLessThan(src.indexOf('server.listen('));
+  });
   it('calls wireSiteState(process.env) once, before the context is built and before the server listens', () => {
     expect(src.match(/wireSiteState\(process\.env\)/g)).toHaveLength(1);
     expect(src.indexOf('wireSiteState(process.env)')).toBeLessThan(src.indexOf('const serverCtx: ServerCtx'));
