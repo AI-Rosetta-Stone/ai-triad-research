@@ -32,7 +32,7 @@ import { GeminiOnboardingModal } from '../settings/GeminiOnboardingModal';
 import { buildDebateOptions } from './newDebateOptions';
 import { AutoGrowTextarea } from './AutoGrowTextarea';
 import { DebateUseSwitch, DraftFields } from './NewDebateUse';
-import { useNewDebateDraft, type DebateUse, type NewDebateDraft } from './newDebateDraft';
+import { useNewDebateDraft, useUseFocus, type DebateUse, type NewDebateDraft } from './newDebateDraft';
 import { SettingsToggleRow } from './SettingsToggleRow';
 import { AnonPresetNote, AnonCustomiseNote, AnonStartRefusal, anonLockedProps, isAnonLockedPreset, LockedPresetTime } from './NewDebateAnon';
 import { OnFreeKeyContext, OwnKeyLine, FreeKeyStartLine, useFreeKey } from './freeKeyDebate';
@@ -1080,7 +1080,7 @@ export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialA
   // t/4909: suspended while Screen B (DebateSettingsDialog) is open on top — it owns its own
   // trap/Escape (out of this ticket's `.dialog-overlay` scope; a different overlay class), and
   // Screen A's own Esc would otherwise fire during the keydown's bubble phase first.
-  const { dialogRef, titleId } = useDialog({ onCancel: onClose, active: !showSettings });
+  const { dialogRef, titleId } = useDialog({ onCancel: onClose, active: !showSettings, initialFocusRef: useUseFocus(initialUse) });
 
   const { freeKey, keyCheck, blocked: freeKeyBlocked, quickOnly } = useFreeKey(tierInfo, isAnonymous, refreshTier); // t/3698
   useEffect(() => {

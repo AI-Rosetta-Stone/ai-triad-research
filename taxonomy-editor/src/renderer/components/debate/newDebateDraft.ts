@@ -5,7 +5,7 @@
 // pasted, read from a file, or a link. `decides` and `fixed` are private to the author (t/3770#2): they are saved
 // as `author_private`, which every export and share copy drops, and they are never logged or sent to a model.
 
-import { useState } from 'react';
+import { useMemo, useState, type RefObject } from 'react';
 import { api } from '@bridge';
 import type { DebateSession, DebateSourceType } from '../../types/debate';
 
@@ -44,6 +44,14 @@ function firstLine(text: string): string {
 function privateAnswers(decides: string, fixed: string): { decides?: string; fixed?: string } | undefined {
   const answers = { ...(decides.trim() && { decides: decides.trim() }), ...(fixed.trim() && { fixed: fixed.trim() }) };
   return Object.keys(answers).length ? answers : undefined;
+}
+
+/** Where focus lands when a home button opened the dialog with a use: that use's main box, not the close button.
+ *  Looked up when `useDialog` reads it, after the box has rendered. Unset otherwise, so the dialog keeps its usual focus. */
+export function useUseFocus(initialUse: DebateUse | undefined): RefObject<HTMLElement | null> | undefined {
+  return useMemo(() => (initialUse
+    ? { get current() { return document.getElementById(initialUse === 'test_draft' ? 'ndd-draft' : 'ndd-topic'); } }
+    : undefined), [initialUse]);
 }
 
 export function useNewDebateDraft(initialUse: DebateUse = 'explore'): NewDebateDraft {

@@ -94,6 +94,11 @@ describe('NewDebateDialog, what the debate is for (t/3772)', () => {
     expect(options.authorPrivate).toBeUndefined();
   });
 
+  it.each([['test_draft', /Your draft or proposal/], ['teach_argument', /Topic/]] as const)('opened with %s from Home, focus lands in its box', (use, label) => {
+    renderWithTopic(<NewDebateDialog onClose={() => {}} initialUse={use} />);
+    expect(screen.getByLabelText(label)).toHaveFocus();
+  });
+
   it('saves the use the reader picks', async () => {
     renderWithTopic(<NewDebateDialog onClose={() => {}} initialTopic="Does X cause Y?" />);
     press('Teach an argument');

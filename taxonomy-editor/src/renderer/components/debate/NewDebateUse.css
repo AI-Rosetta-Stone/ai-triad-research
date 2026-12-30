@@ -21,9 +21,16 @@
 }
 
 .ndd-use-btn[aria-pressed='true'] {
-  background: var(--bg-tertiary);
+  background: color-mix(in srgb, var(--focus-ring) 12%, var(--bg-primary));
   border-color: var(--focus-ring, #3b82f6);
   color: var(--text-primary);
+  font-weight: 600;
+}
+
+@media (max-width: 639px) {
+  .ndd-use-btn {
+    min-height: 44px;
+  }
 }
 
 .ndd-draft-fields {
