@@ -90,14 +90,24 @@ function PartCard(props: CardProps) {
   );
 }
 
-function Footer({ parts, kept, providers, calls, onBack, onContinue }: { parts: number; kept: number; providers: string; calls: CallCounts; onBack: () => void; onContinue: () => void }) {
+/** Who receives the draft, by the model registry's company names (t/3809). `run: null` is the author's own Ollama server. */
+export interface DraftRecipients { run: string | null; check?: string }
+
+/** Design's wording (t/3809#13). */
+function sentTo({ run, check }: DraftRecipients): string {
+  const first = run ?? 'your Ollama server';
+  if (check) return `Continuing sends your draft to ${first} and ${check}, under their terms.`;
+  return run === null ? `Continuing sends your draft to ${first}.` : `Continuing sends your draft to ${first}, under its terms.`;
+}
+
+function Footer({ parts, kept, recipients, calls, onBack, onContinue }: { parts: number; kept: number; recipients: DraftRecipients; calls: CallCounts; onBack: () => void; onContinue: () => void }) {
   return (
     <div className="cp-footer">
       <div>
         <p><strong>{parts} {parts === 1 ? 'part' : 'parts'}: {kept} on the agenda, {parts - kept} left off.</strong></p>
         {parts > MANY_PARTS && <p className="cp-note">Each part you keep is debated separately. Joining short ones means fewer AI calls.</p>}
         <p className="cp-note">The first look takes {callsText(calls)}.</p>
-        <p className="cp-note">Continuing sends your draft to {providers}, under that provider’s terms.</p>
+        <p className="cp-note">{sentTo(recipients)}</p>
         {kept === 0 && <p className="cp-note">Keep at least one part.</p>}
       </div>
       <div className="cp-footer-buttons">
@@ -108,14 +118,14 @@ function Footer({ parts, kept, providers, calls, onBack, onContinue }: { parts: 
   );
 }
 
-export function CheckParts({ draft, sentBefore, fixedNote, providers, calls, actions }: {
+export function CheckParts({ draft, sentBefore, fixedNote, recipients, calls, actions }: {
   draft: DraftTest;
   /** The author is back from the agenda, so the draft has already gone to the AI. */
   sentBefore: boolean;
   /** What the author typed in "What is fixed"; shown here and nowhere else. */
   fixedNote?: string;
-  /** Who receives the draft on Continue, as the author should read it. */
-  providers: string;
+  /** Who receives the draft on Continue. */
+  recipients: DraftRecipients;
   /** AI calls for the first look, counted apart from the debates (t/3795). */
   calls: CallCounts;
   actions: CheckPartsActions;
@@ -166,7 +176,7 @@ export function CheckParts({ draft, sentBefore, fixedNote, providers, calls, act
           ))}
         </div>
       </div>
-      <Footer parts={parts.length} kept={parts.filter(p => agenda.includes(p.id)).length} providers={providers} calls={calls} onBack={actions.onBack} onContinue={actions.onContinue} />
+      <Footer parts={parts.length} kept={parts.filter(p => agenda.includes(p.id)).length} recipients={recipients} calls={calls} onBack={actions.onBack} onContinue={actions.onContinue} />
     </div>
   );
 }
