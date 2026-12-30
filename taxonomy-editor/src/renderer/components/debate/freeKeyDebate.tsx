@@ -46,9 +46,9 @@ export function OwnKeyLine({ line }: { line: string }) {
 
 /** Above Start: that our key and model will be used, or why they can't be. */
 export function FreeKeyStartLine({ free }: { free: FreeDebate | null }) {
-  if (!free) return null;
-  const line = freeKeyBlockedLine(free) ?? `This debate will use our free key and ${modelLabel(free.model)}. Add your own key to choose other models.`;
-  return <p className="ndd-start-hint" role="status"><OwnKeyLine line={line} /></p>;
+  const line = free && (freeKeyBlockedLine(free) ?? `This debate will use our free key and ${modelLabel(free.model)}. Add your own key to choose other models.`);
+  // The status region stays mounted so the line is announced when the tier arrives.
+  return <div role="status">{line && <p className="ndd-start-hint"><OwnKeyLine line={line} /></p>}</div>;
 }
 
 /** Call `onClosed` each time the Settings dialog closes: a key may have been added. */

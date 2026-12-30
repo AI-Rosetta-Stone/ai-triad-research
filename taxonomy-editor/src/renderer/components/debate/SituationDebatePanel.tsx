@@ -234,7 +234,7 @@ export function SituationDebatePanel({ node }: SituationDebatePanelProps) {
           ))}
         </div>
 
-        {onFreeKey && <p className="sit-debate-desc">On our free key, debates are Quick take only, so rounds and protocol are fixed.</p>}
+        {onFreeKey && <p className="sit-debate-desc sit-debate-locked-note">On our free key, debates are Quick take only, so format and pacing are fixed.</p>}
 
         {/* Model */}
         <label className="sit-debate-label">Model</label>
