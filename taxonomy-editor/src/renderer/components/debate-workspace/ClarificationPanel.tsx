@@ -23,6 +23,8 @@ import { explorationModelOptions } from './explorationModels';
 import aiModelsRegistry from '../../../../../ai-models.json';
 import { EXPLORATION_PRESET } from '@lib/debate/explorationPresetConfig';
 import './ClarificationPanel.css';
+import { spentPoolNotice } from '../../utils/freePoolNotice';
+import { SpentPoolBanner } from './SpentPoolActions';
 
 export function ClarificationCard({ entry }: { entry: TranscriptEntry }) {
   const meta = entry.metadata as Record<string, unknown> | undefined;
@@ -867,6 +869,13 @@ function ClarificationBody() {
   );
 }
 
+/** t/3730: a spent free pool gets sign-in or a key, and Retry once it can work; other errors are text, as before. */
+function ClarificationError({ message }: { message: string }) {
+  if (!spentPoolNotice(message)) return <div className="debate-error">{message}</div>;
+  const { setError, runClarification } = useDebateStore.getState();
+  return <SpentPoolBanner message={message} onRetry={() => { setError(null); void runClarification(); }} onDismiss={() => setError(null)} />;
+}
+
 export function ClarificationActions() {
   const {
     activeDebate,
@@ -892,7 +901,7 @@ export function ClarificationActions() {
 
   return (
     <div className="debate-action-bar">
-      {debateError && <div className="debate-error">{debateError}</div>}
+      {debateError && <ClarificationError message={debateError} />}
 
       {activeDebate.topic.critique && (
         <TopicCritiqueCard

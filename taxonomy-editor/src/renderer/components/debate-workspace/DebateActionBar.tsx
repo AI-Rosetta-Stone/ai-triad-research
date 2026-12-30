@@ -925,9 +925,7 @@ export function DebateActions({ showParamHistory, setShowParamHistory, showEvalu
   const handleRetry = () => {
     const action = debateRetryAction;
     setError(null);
-    // t/3730: a debate paused during its openings resumes them, not a turn.
-    if (activeDebate.phase === 'opening') void useDebateStore.getState().runOpeningStatements('DebateActionBar.retry');
-    else if (action === 'synthesis') void requestSynthesis();
+    if (action === 'synthesis') void requestSynthesis();
     else if (action === 'probing') void requestProbingQuestions();
     else if (action === 'reflections') void requestReflections({ caller: 'retry' });
     else void handleCrossRespond();

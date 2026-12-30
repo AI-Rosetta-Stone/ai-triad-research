@@ -1276,7 +1276,8 @@ export const createClarificationSlice: StateCreator<DebateStore, [], [], Clarifi
         message: 'Topic synthesis failed',
         error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
       });
-      set({ debateError: stopLineOr(err, 'topic synthesis', `Topic synthesis failed: ${mapErrorToUserMessage(err, { kind: 'ai' })}`) });
+      // t/3730: a pause keeps its own message, which the banner acts on.
+      set(isPauseError(err) ? { debateError: pauseMessageFor(err), dailyLimitPaused: true } : { debateError: stopLineOr(err, 'topic synthesis', `Topic synthesis failed: ${mapErrorToUserMessage(err, { kind: 'ai' })}`) });
     } finally {
       set({ debateGenerating: null });
       await saveDebate('submitAnswersAndSynthesize:finally');

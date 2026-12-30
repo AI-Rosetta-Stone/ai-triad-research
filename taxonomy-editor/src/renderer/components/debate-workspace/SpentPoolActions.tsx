@@ -9,6 +9,7 @@ import { api } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { useSettingsDialog } from '../../hooks/useSettingsDialog';
 import { pageAddress } from '../../lib/siteAddress';
+import { spentPoolNotice } from '../../utils/freePoolNotice';
 import { useAfterSettings } from '../debate/freeKeyDebate';
 
 const passed = (time: number | null): boolean => time !== null && Date.now() >= time;
@@ -44,5 +45,18 @@ export function SpentPoolActions({ guest, resetsAt, disabled, onRetry }: {
       )}
       {(reset || ownKey) && <button className="debate-daily-limit-action" onClick={onRetry} disabled={disabled}>Retry</button>}
     </>
+  );
+}
+
+/** The whole pause banner, for the phases that don't render DebateActions (openings, clarification). */
+export function SpentPoolBanner({ message, onRetry, onDismiss }: { message: string; onRetry: () => void; onDismiss: () => void }) {
+  const spent = spentPoolNotice(message);
+  if (!spent) return null;
+  return (
+    <div className="debate-daily-limit" role="alert">
+      <span className="debate-daily-limit-text">{message}</span>
+      <SpentPoolActions {...spent} disabled={false} onRetry={onRetry} />
+      <button className="debate-daily-limit-dismiss" onClick={onDismiss} title="Dismiss" aria-label="Dismiss">&times;</button>
+    </div>
   );
 }
