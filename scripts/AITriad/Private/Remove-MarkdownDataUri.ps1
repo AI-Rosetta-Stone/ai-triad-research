@@ -74,5 +74,9 @@ function Read-SnapshotForModel {
     if ($stripped.StrippedChars -gt 1000) {
         Write-Warning "${CallerName}: stripped $($stripped.StrippedChars) chars of inline data: URIs ($($stripped.UriCount)) from '$Path' before model input (t/4385)."
     }
-    $stripped.Text
+    $tail = Remove-PrintedTeaserTail -Text $stripped.Text
+    if ($tail.StrippedChars -gt 0) {
+        Write-Warning "${CallerName}: cut $($tail.StrippedChars) chars of teasers for other articles, from printed page $($tail.FirstPage) on, from '$Path' before model input; the file on disk is unchanged (t/3406)."
+    }
+    $tail.Text
 }
