@@ -6,6 +6,8 @@
 //   npx tsx lib/debate/draftTest/run.ts --draft policy.txt --ids P2 --match draft --out <dir> --model <id> [--fixed]
 // --print writes the first-reading prompts and sends nothing. Without it, the draft text goes to the model's company.
 // --cap <usd> refuses any call that could take the ledger (--ledger, default <out>/ledger.jsonl) past it.
+//   npx tsx lib/debate/draftTest/run.ts --first-look --draft policy.txt --out <dir> [--print | --model <id>]
+// --first-look reads the whole draft once per viewpoint (t/3791); nodes are always matched against the whole draft.
 // --rounds 1 stops after the first reading.
 // --run <n> keeps a repeat of the same part in its own folder. A planted part is a --parts file with the planted text in `text`.
 
@@ -22,6 +24,7 @@ import { resolvePoverInfo } from '../soulDocLoader.js';
 import { loadTaxonomyIn, resolveRepoRoot } from '../taxonomyLoader.js';
 import type { TranscriptEntry } from '../types/session.js';
 import { initialAgenda } from './agenda.js';
+import { draftFirstLook } from './firstLook.js';
 import { assertDraftCompany, draftCamps, draftGrounding } from './host.js';
 import { localNodeSelection } from './nodeSelection.js';
 import { splitDraft } from './parts.js';
@@ -90,9 +93,8 @@ async function paidReply(
 
 async function main(): Promise<void> {
   const out = arg('out') ?? usage('No output folder was given.');
-  const match = arg('match');
-  if (match !== 'part' && match !== 'draft') usage('--match must be part or draft.');
-  const ids = (arg('ids') ?? usage('No part ids were given.')).split(',');
+  const firstLook = process.argv.includes('--first-look');
+  const { match, ids } = firstLook ? firstLookTarget() : partTargets();
   const print = process.argv.includes('--print');
   const model = print ? undefined : arg('model') ?? usage('A run needs --model.');
 
@@ -112,14 +114,64 @@ async function main(): Promise<void> {
   const stop = new AbortController();
 
   const setup: Setup = { out, match, run, model, repoRoot, camps, grounding, known, adapter, ledger, stop, rounds };
+  if (firstLook) await runFirstLook(setup);
+  else await runParts(ids, setup);
+  if (stop.signal.aborted) {
+    console.error('Stopped at the cap.');
+    process.exitCode = 1;
+  }
+}
+
+function partTargets(): { match: 'part' | 'draft'; ids: string[] } {
+  const match = arg('match');
+  if (match !== 'part' && match !== 'draft') usage('--match must be part or draft.');
+  return { match, ids: (arg('ids') ?? usage('No part ids were given.')).split(',') };
+}
+
+/** The first look has no single part to match against, so asking for that is refused rather than ignored. */
+function firstLookTarget(): { match: 'draft'; ids: string[] } {
+  if ((arg('match') ?? 'draft') !== 'draft') usage('The first look matches the whole draft; leave --match out or give draft.');
+  return { match: 'draft', ids: [] };
+}
+
+async function runParts(ids: string[], setup: Setup): Promise<void> {
   for (const draft of drafts(ids)) {
     await runDraft(draft, setup);
-    if (stop.signal.aborted) {
-      console.error('Stopped at the cap.');
-      process.exitCode = 1;
-      break;
-    }
+    if (setup.stop.signal.aborted) break;
   }
+}
+
+/** Saves each prompt, raw reply and, after a paid run, the answers and the agenda they give. */
+async function runFirstLook(s: Setup): Promise<void> {
+  const { run, model } = s;
+  const file = arg('draft') ?? usage('--first-look needs --draft <text file>.');
+  const name = path.basename(file, path.extname(file));
+  const parts = splitDraft(fs.readFileSync(file, 'utf8'));
+  const test: DraftTest = { parts, agenda: initialAgenda(parts) };
+  if (model) assertDraftCompany(test, resolveBackend(model, loadModelRegistry(s.repoRoot)));
+  const dir = path.join(s.out, `${name}-first-look${run ? `-r${run}` : ''}`);
+  fs.mkdirSync(dir, { recursive: true });
+  const unsent = JSON.stringify({ parts: parts.map(p => ({ part: p.id, answer: 'none' })) });
+  const calls = new Map<string, number>();
+  const result = await draftFirstLook(test, {
+    camps: s.camps, grounding: s.grounding, signal: s.stop.signal,
+    ask: async (prompt, camp) => {
+      const n = (calls.get(camp) ?? 0) + 1;
+      calls.set(camp, n);
+      fs.writeFileSync(path.join(dir, `${camp}-${n}.prompt.txt`), prompt);
+      if (!model) return unsent;
+      const reply = await paidReply(prompt, model, s.adapter!, s.ledger, s.stop, { name, firstLook: true, run, camp, n, model });
+      fs.writeFileSync(path.join(dir, `${camp}-${n}.reply.txt`), reply);
+      return reply;
+    },
+  });
+  if (model) {
+    const sorted = result.test.parts.map(p => ({ id: p.id, text: p.text, sort: p.sort, sort_needs: p.sort_needs }));
+    const saved = { model, unanswered: result.unanswered, stopped: s.stop.signal.aborted, agenda: result.test.agenda, parts: sorted };
+    fs.writeFileSync(path.join(dir, 'first-look.json'), JSON.stringify(saved, null, 2));
+  }
+  console.log(`${name}: ${parts.length} parts, ${[...calls.values()].reduce((a, b) => a + b, 0)} prompts in ${dir}`);
+  if (model) console.log(`spent so far: $${s.ledger.spent().toFixed(4)}; no usable answer from: ${result.unanswered.join(', ') || 'none'}`);
 }
 
 interface Setup {
