@@ -8,6 +8,7 @@
 #   Data checkouts: check-data-checkout-drift.ps1.
 # While the code checkout is ONLY behind, the safe fast-forward (shared-checkout-ff.mjs) is tried every run; after a try that sent notices it
 # or ended in an error waits 24 h, so nobody is pinged hourly.
+# A data checkout whose check timed out is checked once more after TimeoutRetrySeconds (t/3712): a busy computer is not yet something to report.
 # A source that cannot be read is an alert, never a zero. Apart from that fast-forward it changes no checkout (git fetch, status, ls-files).
 # DRY RUN unless -Live: without it the message is printed; nothing is sent, saved or synced. -RehearseTo sends the real result, marked as a
 # rehearsal, to one collaborator and saves and syncs nothing.
@@ -18,6 +19,9 @@ param(
     [string]$Dir = '',
     [string]$ChatUri = 'http://127.0.0.1:7420/api/mcp',
     [hashtable]$DataCheckouts,
+    [string]$DataCheckScript = '',
+    [ValidateRange(0, 600)][int]$TimeoutRetrySeconds = 180,
+    [int]$RetryBudgetSeconds = 780,   # the task kills this script at 900 s; no retry that could run past this point is started
     [string]$SyncScript = '',
     [string]$NodePath = 'node',
     [int]$ResendHours = 24,
@@ -25,12 +29,14 @@ param(
     [string]$RehearseTo = ''
 )
 $ErrorActionPreference = 'Stop'
+$elapsed = [Diagnostics.Stopwatch]::StartNew()
 if ($Live -and $RehearseTo) { throw 'shared-folder-alerts: Goal: report the shared folders. Problem: -Live and -RehearseTo were both given. Location: shared-folder-alerts.ps1. Next Steps: pass one of them.' }
 if (-not $Dir) {
     if (-not $env:LOCALAPPDATA) { throw 'shared-folder-alerts: Goal: report the shared folders. Problem: LOCALAPPDATA is not set and no -Dir was given. Location: shared-folder-alerts.ps1. Next Steps: pass -Dir.' }
     $Dir = Join-Path $env:LOCALAPPDATA 'aitriad'
 }
 if (-not $SyncScript) { $SyncScript = Join-Path $PSScriptRoot 'shared-checkout-ff.mjs' }
+if (-not $DataCheckScript) { $DataCheckScript = Join-Path $PSScriptRoot 'check-data-checkout-drift.ps1' }
 
 $sender = 'd6bbb177-724b-466d-8382-67dd16bb3bb9'   # DevOps Worker
 $lead = 'cad2074a-520d-414b-a665-d505a9d24de5'     # DevOps Lead: the recipient (t/3531)
@@ -176,9 +182,34 @@ try {
     try {
         $with = @{}
         if ($DataCheckouts) { $with.Checkouts = $DataCheckouts }
-        $data = & (Join-Path $PSScriptRoot 'check-data-checkout-drift.ps1') @with
+        $data = & $DataCheckScript @with
         if (-not $data -or -not $data.PSObject.Properties['Checkouts'] -or -not @($data.Checkouts).Count) { throw 'the data check returned no checkout' }
-        foreach ($c in @($data.Checkouts)) {
+        $checked = @($data.Checkouts)
+        $late = @($checked | Where-Object { $_.QueryError -match 'timed out after \d+ s' })
+        # 180 s is the longest one checkout's git calls can take (fetch 60, status 60, two counts and a diff at 20 each).
+        $needs = $TimeoutRetrySeconds + 180 * $late.Count
+        if ($late.Count -and $elapsed.Elapsed.TotalSeconds + $needs -gt $RetryBudgetSeconds) {
+            Log "WARN: data check timed out, and there is no time left to check again: the first result is reported"
+        } elseif ($late.Count) {
+            Log "WARN: data check timed out ($(@($late | ForEach-Object { "$($_.Name): $($_.QueryError)" }) -join ' | ')); checking again in $TimeoutRetrySeconds s"
+            Start-Sleep -Seconds $TimeoutRetrySeconds
+            $subset = @{}
+            foreach ($c in $late) { $subset[$c.Name] = $c.Path }
+            # Only a second result that read the folder replaces the first: a failed one can know less (protected or missing work).
+            try {
+                $again = @((& $DataCheckScript -Checkouts $subset).Checkouts)
+                $checked = @($checked | ForEach-Object {
+                        $first = $_
+                        if (-not $subset.ContainsKey($first.Name)) { return $first }
+                        $second = $again | Where-Object { $_ -and $_.Name -eq $first.Name } | Select-Object -First 1
+                        if ($second -and -not $second.QueryError) { return $second }
+                        $why = if ($second) { $second.QueryError } else { 'no result' }
+                        Log "WARN: the second check of $($first.Name) did not read it ($why), so the first result is reported"
+                        $first
+                    })
+            } catch { Log "WARN: the second data check could not run, so the first result is reported: $($_.Exception.Message)" }
+        }
+        foreach ($c in $checked) {
             if (-not $c.Alarm) { continue }
             $kinds = [ordered]@{}
             if ($c.QueryError) { $kinds['unreadable'] = "could not be checked: $(Format-Plain $c.QueryError)" }

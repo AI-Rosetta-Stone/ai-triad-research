@@ -16,7 +16,7 @@ import os from 'node:os';
 import { execFileSync, spawnSync } from 'node:child_process';
 import net from 'node:net';
 import { fileURLToPath } from 'node:url';
-import { acquireFfLock, releaseFfLock, ffLockFile, isNotice, FF_LOCK_TTL_MS, FF_MERGE_ALLOWANCE_MS, FF_CLOCK_SKEW_MS, appRun, describeFetchFailure, collectFacts, ffArgv, findHolds, isIdenticalUntrackedFile, moveAside, realFsx, run, safeCaseVerdict, appOpenVerdict, probeDevApp, DEV_APP_PORT, writersSince, NOTICE_TEXT, TICKET, FF_ENV, makeGit, capList, lastRefusalLine, writeMovedList, reportCrash } from './shared-checkout-ff.mjs';
+import { acquireFfLock, releaseFfLock, ffLockFile, isNotice, FF_LOCK_TTL_MS, FF_MERGE_ALLOWANCE_MS, FF_CLOCK_SKEW_MS, appRun, describeFetchFailure, collectFacts, ffArgv, findHolds, isIdenticalUntrackedFile, moveAside, realFsx, run, safeCaseVerdict, appOpenVerdict, probeDevApp, namesCheckoutOutsideWorktrees, DEV_APP_PORT, writersSince, NOTICE_TEXT, TICKET, FF_ENV, makeGit, capList, lastRefusalLine, writeMovedList, reportCrash } from './shared-checkout-ff.mjs';
 
 const ROOT = path.resolve('/repo');
 const SENDER = 'worker-id';
@@ -1595,16 +1595,15 @@ test('t/3401 (pure): appOpenVerdict allows only a free port and no Electron proc
   assert.equal(both.reasons.length, 2);
 });
 
-test('t/3401 (probe): probeDevApp reads the two signals from the probe output and carries the root in the environment; a failing command or a non-Windows platform is unknown', () => {
+test('t/3401 (probe): probeDevApp reads the two signals from the probe output, keeping the root out of its arguments; a failing command or a non-Windows platform is unknown', () => {
   const seen = [];
   const ok = probeDevApp('C:\\repo', {
     platform: 'win32',
-    execFile: (file, args, opts) => { seen.push({ file, args, root: opts.env.AITRIAD_FF_PROBE_ROOT }); return `{"port":"listening","electron":"found"}\n`; },
+    execFile: (file, args) => { seen.push({ file, args }); return JSON.stringify({ port: 'listening', electron: 'read', lines: [`${path.resolve('C:\\repo')}\\node_modules\\electron.exe .`] }); },
   });
   assert.deepEqual({ port: ok.port, electron: ok.electron }, { port: 'listening', electron: 'found' });
   assert.equal(seen.length, 1);
   assert.equal(seen[0].file, 'powershell.exe');
-  assert.equal(seen[0].root, path.resolve('C:\\repo'), 'the root travels in the environment, not the command line');
   const script = seen[0].args.at(-1);
   assert.ok(script.includes('Get-NetTCPConnection -State Listen'), script);
   assert.ok(script.includes(`$_.LocalPort -eq ${DEV_APP_PORT}`), script);
@@ -1637,6 +1636,49 @@ test('t/3401 (real probe): the real probe reads an unused port as free and a bou
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
+});
+
+const PI = 'C:\\repo\\node_modules\\electron\\dist\\electron.exe --app-path="C:\\repo\\taxonomy-editor"';
+const AGENT = 'C:\\repo\\.worktrees\\dw-t1\\node_modules\\electron.exe --app-path="C:\\repo\\.worktrees\\dw-t1\\taxonomy-editor"';
+
+test('t/3731: an Electron process run from a worktree does not count; one naming a path in the checkout itself does', () => {
+  const counts = (line) => namesCheckoutOutsideWorktrees(line, 'C:\\repo');
+  assert.equal(counts(AGENT), false, 'worktree only');
+  assert.equal(counts(PI), true, 'checkout only');
+  assert.equal(counts(`${AGENT} --load="C:\\repo\\taxonomy-editor"`), true, 'both');
+  assert.equal(counts('c:/REPO/.WorkTrees/dw-t1/electron.exe .'), false, 'either slash, any case');
+  assert.equal(counts('c:/REPO/taxonomy-editor/electron.exe .'), true);
+  assert.equal(counts('C:\\repo\\.worktrees\\dw-t1\\electron.exe ..\\..\\taxonomy-editor'), true, 'a path that climbs out of the worktree');
+  assert.equal(counts('C:\\repo\\.worktrees-old\\electron.exe'), true, 'only the .worktrees folder itself');
+  assert.equal(counts('D:\\other\\electron.exe'), false);
+});
+
+test('t/3731 (probe): the process signal is found, none or unknown from the lines read; anything unreadable refuses', () => {
+  const probe = (out) => probeDevApp('C:\\repo', { platform: 'win32', execFile: () => JSON.stringify(out) });
+  const read = (lines) => probe({ port: 'free', electron: 'read', lines });
+  if (process.platform === 'win32') {
+    assert.equal(read([AGENT]).electron, 'none');
+    assert.equal(read([AGENT, PI]).electron, 'found');
+  }
+  assert.equal(read([]).electron, 'none');
+  for (const bad of [{ port: 'free', electron: 'unknown', lines: [] }, { port: 'free', electron: 'read' }, { port: 'free', electron: 'read', lines: [null] }, { port: 'free', electron: 'none', lines: [] }]) {
+    assert.equal(probe(bad).electron, 'unknown', JSON.stringify(bad));
+    assert.equal(appOpenVerdict(probe(bad)).appOpen, true);
+  }
+});
+
+test('t/3731 (real script): PowerShell hands back one or many command lines as a list, and a failed query as unknown', { skip: process.platform !== 'win32' && 'Windows-only' }, () => {
+  const root = 'C:\\répo';
+  const run = (fake) => probeDevApp(root, {
+    port: 59173,
+    execFile: (file, args, opts) => execFileSync(file, [...args.slice(0, -1), `function Get-CimInstance { ${fake} }; ${args.at(-1)}`], opts),
+  });
+  const line = (l) => `[pscustomobject]@{ CommandLine = '${l}' }`;
+  assert.equal(run(line(`${root}\\electron.exe .`)).electron, 'found');
+  assert.equal(run(line(`${root}\\.worktrees\\a\\electron.exe .`)).electron, 'none');
+  assert.equal(run(`${line(`${root}\\.worktrees\\a\\electron.exe`)}; ${line(`${root}\\electron.exe`)}`).electron, 'found');
+  assert.equal(run('').electron, 'none');
+  assert.equal(run("throw 'no access'").electron, 'unknown');
 });
 
 test('t/3401: a run REFUSES while the dev app is open: no notice, nothing merged, before any chat call', async () => {
