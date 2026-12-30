@@ -18,6 +18,7 @@ import {
   toPublicView,
 } from '../debateShareStore.js';
 import { DEBATE_SHARE_CONFIG } from '../config/debateShareConfig.js';
+import { TEST_DRAFT_REFUSAL, TestDraftShareError } from '../testDraftSharing.js';
 
 export { toPublicView } from '../debateShareStore.js';
 export type { DebateSnapshot, PublicDebateShare, PublicDebateShareView } from '../debateShareStore.js';
@@ -49,13 +50,15 @@ export function registerDebateShareRoutes(r: Router, ctx: ServerCtx): void {
       const share = await createShare(debateId, userId, await ctx.topic.current());
       json(res, share, 201);
     } catch (err) {
+      const refused = err instanceof TestDraftShareError; // t/3812
       getGlobalRecorder()?.record({
         type: 'system.error',
         component: 'debate-share',
-        level: 'error',
+        level: refused ? 'warn' : 'error',
         message: 'Failed to create debate share',
         error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
       });
+      if (refused) { json(res, TEST_DRAFT_REFUSAL, 422); return; }
       error(res, String(err), 500, err);
     }
   });

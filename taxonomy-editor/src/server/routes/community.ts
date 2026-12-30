@@ -25,6 +25,7 @@ import { rateLimitResponseBody } from '../security/rateLimitResponse.js';
 import * as rateLimiter from '../security/rateLimiter.js';
 import { getStorageUserId, isAnonymousUser, getStableId, isAuthDisabledMode } from '../security/userContext.js';
 import * as community from '../community/community.js';
+import { isTestDraftDebate, TEST_DRAFT_REFUSAL } from '../testDraftSharing.js';
 import { loadCommunityGlossary } from '../community/communityGlossary.js';
 import { revokeCommunityOpedShare, getCommunityOpedShareEntry } from '../community/communityOpedShares.js';
 import { deletePublicCommunityOpEd } from '../storage/communityOpedShareStore.js';
@@ -34,6 +35,13 @@ const RENAME_REASON_MAX = 1000;
 
 function isCommunityType(type: string): type is community.CommunityType {
   return type === 'chats' || type === 'debates' || type === 'opeds' || type === 'inquiries';
+}
+
+/** Why a submit is refused before anything is stored or a rate slot spent; null when it may go on. */
+function submitRefusal(type: unknown, data: unknown): { status: number; body: object } | null {
+  if (!type || !data) return { status: 400, body: { error: 'type and data required' } };
+  if (type === 'debate' && isTestDraftDebate(data)) return { status: 422, body: TEST_DRAFT_REFUSAL }; // t/3812
+  return null;
 }
 
 /** Validates the admin rename body. Returns the fields, or a 400 message. */
@@ -433,7 +441,8 @@ export function registerCommunityRoutes(r: Router, ctx: ServerCtx): void {
   post('/api/community/submit', requireSession(async (_req, res, body: unknown) => {
     try {
       const { type, data, note, publishDiagnosticsAck } = body as { type: 'chat' | 'debate' | 'oped' | 'inquiry'; data: unknown; note?: string; publishDiagnosticsAck?: unknown };
-      if (!type || !data) { json(res, { error: 'type and data required' }, 400); return; }
+      const refusal = submitRefusal(type, data);
+      if (refusal) { json(res, refusal.body, refusal.status); return; }
 
       // Pre-flight: a community submission must reach GitHub (it's shared data on
       // main). If the API is exhausted, fail fast with a structured 429 instead of

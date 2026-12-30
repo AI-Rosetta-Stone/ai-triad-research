@@ -548,3 +548,21 @@ describe('t/1969 S4: the speakers a share accepts come from the topic context', 
     await expect(createShare('debate-2', 'alice', ctx)).rejects.toThrow(/Invalid speaker 'accelerationist'/);
   });
 });
+
+describe('a Test my draft debate gets no public link (t/3812, D-336)', () => {
+  it('is refused with 422, stores nothing, and the answer carries no debate text', async () => {
+    h.session = makeSession({ use: 'test_draft', title: 'SECRET-TITLE' });
+
+    const r = await create();
+
+    expect(r.statusCode).toBe(422);
+    expect(JSON.parse(r.body).code).toBe('test_draft_not_shareable');
+    expect(r.body).not.toMatch(/SECRET|Pausing/);
+    expect((globalThis as any).__debateShareFileVersions.size).toBe(0);
+  });
+
+  it('an ordinary debate (another use) is still shared', async () => {
+    h.session = makeSession({ use: 'explore' });
+    expect((await create()).statusCode).toBe(201);
+  });
+});

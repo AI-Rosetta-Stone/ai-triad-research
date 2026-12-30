@@ -20,6 +20,7 @@ import { gitBlobSha } from './storage/gitBlobSha.js';
 import { loadDebateSession } from './storage/debateStore.js';
 import { DEBATE_SHARE_CONFIG } from './config/debateShareConfig.js';
 import { isCampKey } from './topicCamps.js';
+import { isTestDraftDebate, TestDraftShareError } from './testDraftSharing.js';
 import { withoutPolicyPositions, withoutTranscriptPolicyPositions } from './community/argumentNetworkProjection.js';
 import type { TopicContext } from '../../../lib/topic/context.js';
 
@@ -457,6 +458,7 @@ async function attemptCreateWrite(
 export async function createShare(debateId: string, userId: string, topicCtx: TopicContext): Promise<PublicDebateShare> {
   assertSafeId(debateId, 'debate id');
   const rawSession = await loadDebateSession(debateId) as Record<string, unknown>;
+  if (isTestDraftDebate(rawSession)) throw new TestDraftShareError(); // t/3812: before anything is written
 
   const shareId = generateShareId();
   const now = new Date();
