@@ -38,11 +38,6 @@
       "why": "detached enqueue/PR-script tree; p/274#80"
     },
     {
-      "path": "C:/tmp/powershell/t2394/data",
-      "owner": "PowerShell",
-      "why": "scratch data worktree for the t/2394 re-summarise PR until ai-triad-data #196 merges (New-ScratchDataWorktree); p/274#80"
-    },
-    {
       "path": ".worktrees/t2150",
       "owner": "ServerStorage",
       "why": "reusable; holds UNPUSHED work on storage/t2161-pr1b and a local-only commit on storage/t2244-fixes; p/233#1721"
