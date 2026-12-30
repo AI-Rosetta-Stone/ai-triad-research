@@ -40,7 +40,7 @@
 // t/3401 (TL, incident 2026-12-25: the PI's app screens reloaded mid-work while the shared checkout was updated under it):
 // the dev app must not be running from the checkout while it moves. Before any notice, and again just before the merge,
 // the run reads two signals: a listener on the dev app's page-server port (5173) and an Electron process whose command line
-// is inside the checkout. Either signal, or one that cannot be read, means REFUSE: exit 3, action 'app-open', nothing sent,
+// names a path in the checkout outside `.worktrees/` (t/3731: agents' test copies run from worktrees and don't count). Either signal, or one that cannot be read, means REFUSE: exit 3, action 'app-open', nothing sent,
 // nothing moved; close the app and run again. The probe is Windows-only (PowerShell); anywhere else both signals are
 // 'unknown', which fails closed. Injectable as deps.appProbe (tests) and probeDevApp({ execFile, platform }).
 //
@@ -118,35 +118,53 @@ export function appOpenVerdict(signals) {
 }
 
 /**
+ * PURE (t/3731). Whether one Electron command line runs from the checkout itself: true when it names a path under `root`
+ * that is not under `root\.worktrees\` (an agent's test copy). A command line that climbs with `..` can leave a
+ * worktree again, so any mention of the checkout in it counts. Either slash, any case.
+ */
+export function namesCheckoutOutsideWorktrees(commandLine, root) {
+  const norm = (s) => String(s).replace(/\//g, '\\').toLowerCase();
+  const line = norm(commandLine);
+  const base = norm(root).replace(/\\+$/, '');
+  const climbs = /(^|[\\"' =])\.\.($|[\\"' ])/.test(line);
+  for (let i = line.indexOf(base); i >= 0; i = line.indexOf(base, i + 1)) {
+    if (climbs || !line.startsWith('\\.worktrees\\', i + base.length)) return true;
+  }
+  return false;
+}
+
+/**
  * Impure (t/3401). The real "is the dev app running from this checkout?" probe, on two independent signals, each
  * 'unknown' when it cannot be read (appOpenVerdict then fails closed). Windows-only: the checks are PowerShell
  * (Get-NetTCPConnection for the port, Get-CimInstance Win32_Process for the command line); on any other platform both
  * signals are 'unknown' and the FF refuses — the shared checkout only exists on the PI's Windows machine, and a refusal
- * is the safe default. Never throws. The root travels through the environment, never the command line, so the probe's
- * own child process cannot match itself; the process signal counts only processes NAMED electron, so unrelated tooling
- * whose command line happens to contain the folder path does not trigger it.
+ * is the safe default. Never throws. The process signal reads the command lines of processes NAMED electron only, so
+ * unrelated tooling that mentions the folder does not trigger it; namesCheckoutOutsideWorktrees judges them (t/3731).
  */
 export function probeDevApp(root, { execFile = execFileSync, port = DEV_APP_PORT, platform = process.platform, timeoutMs = 30000 } = {}) {
   if (platform !== 'win32') return { port: 'unknown', electron: 'unknown', why: `the process probe is Windows-only (platform: ${platform})` };
   const script = [
     "$ErrorActionPreference = 'Stop'",
-    '$root = $env:AITRIAD_FF_PROBE_ROOT',
+    '[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false',
     "$port = 'unknown'",
     // t/3401 (Quality, p/262#396): Get-NetTCPConnection -LocalPort throws when nothing listens on the port -- the common
     // case, the app closed -- and that throw read as 'unknown' refused EVERY fast-forward. Query all listeners, filter instead.
     `try { $n = @(Get-NetTCPConnection -State Listen -ErrorAction Stop | Where-Object { $_.LocalPort -eq ${port} }).Count; if ($n -gt 0) { $port = 'listening' } else { $port = 'free' } } catch { $port = 'unknown' }`,
     "$el = 'unknown'",
-    "try { if (-not $root) { throw 'no root in the environment' }; $p = @(Get-CimInstance Win32_Process -Filter \"Name like '%electron%'\" -ErrorAction Stop | Where-Object { $_.CommandLine -and $_.CommandLine.IndexOf($root, [StringComparison]::OrdinalIgnoreCase) -ge 0 }); if ($p.Count -gt 0) { $el = 'found' } else { $el = 'none' } } catch { $el = 'unknown' }",
-    '[pscustomobject]@{ port = $port; electron = $el } | ConvertTo-Json -Compress',
+    '$lines = @()',
+    "try { $lines = @(Get-CimInstance Win32_Process -Filter \"Name like '%electron%'\" -ErrorAction Stop | Where-Object { $_.CommandLine } | ForEach-Object { [string]$_.CommandLine }); $el = 'read' } catch { $el = 'unknown' }",
+    '[pscustomobject]@{ port = $port; electron = $el; lines = @($lines) } | ConvertTo-Json -Compress',
   ].join('; ');
   try {
     const stdout = execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script], {
-      encoding: 'utf8', timeout: timeoutMs, stdio: ['ignore', 'pipe', 'pipe'],
-      env: { ...process.env, AITRIAD_FF_PROBE_ROOT: path.resolve(root) },
+      encoding: 'utf8', timeout: timeoutMs, stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 16 * 1024 * 1024,
     });
     const parsed = JSON.parse(String(stdout).trim());
     if (!parsed || typeof parsed !== 'object') throw new Error('the probe output was not an object');
-    return { port: parsed.port, electron: parsed.electron, why: parsed.why };
+    // Anything but a list that was read is 'unknown', which refuses.
+    const read = parsed.electron === 'read' && Array.isArray(parsed.lines) && parsed.lines.every((l) => typeof l === 'string');
+    const electron = !read ? 'unknown' : parsed.lines.some((l) => namesCheckoutOutsideWorktrees(l, path.resolve(root))) ? 'found' : 'none';
+    return { port: parsed.port, electron, why: parsed.why };
   } catch (err) {
     return { port: 'unknown', electron: 'unknown', why: String(err?.message ?? err).split('\n')[0].slice(0, 200) };
   }
