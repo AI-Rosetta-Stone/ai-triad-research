@@ -14,7 +14,7 @@ const require = createRequire(import.meta.url);
 const isWeb = process.env.VITE_TARGET === 'web';
 
 // t/2808: the AI-pack compatibility run (AI_TRIAD_AIPACK_RUN=1, with AI_TRIAD_REQUIRE_DATA=1) runs ONLY the *.aipack.test.* files. The platform run
-// excludes none of them until the compatibility job exists (t/2811 adds the excludes with its job), so ci-gate coverage does not drop.
+// excludes them (t/2811); CI's 'AI pack compatibility' job is where they run.
 const AIPACK_RUN = process.env.AI_TRIAD_AIPACK_RUN === '1';
 /** Marked files in directories the platform globs leave out (their other tests need ai-triad-data); the compatibility run adds them (scripts/__tests__/aipackCollection.test.ts). */
 const AIPACK_ONLY_GLOBS = ['../../../lib/dictionary/**/*.aipack.test.ts', '../../../lib/translation/**/*.aipack.test.ts'];
@@ -259,6 +259,8 @@ export default defineConfig({
   test: {
     // t/1995: local runs use at most 4 workers so several agents' suites do not pin every core; CI (CI=true) keeps vitest's default.
     maxWorkers: process.env.CI ? undefined : 4,
+    // t/2811: vitest's own two default excludes, plus the marked files in the platform run.
+    exclude: ['**/node_modules/**', '**/.git/**', ...(AIPACK_RUN ? [] : ['**/*.aipack.test.*'])],
     include: platformOrAiPack([
       '**/*.test.{ts,tsx}',
       '../main/**/*.test.ts',

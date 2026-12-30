@@ -725,15 +725,12 @@ jobs:
       fail-fast: false
       matrix:
         shard: [1, 2, 3, 4, 5, 6, 7, 8]
+    # t/2811: a platform job. No AI data is fetched; data reads resolve to a small sample topic. The tests that need the
+    # AI data carry the mark (Pester tag 'ai-pack', vitest *.aipack.test.*) and run in the 'AI pack compatibility' job.
+    env:
+      AI_TRIAD_DATA_ROOT: ${{ github.workspace }}/lib/topic/__fixtures__/two-pack/pack-b
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
-
-      # Full checkout on purpose. A sparse checkout excluding debates/ subdirectories (PR #4475)
-      # made this step SLOWER (165-204s vs 45-78s for full checkouts in the same run): with
-      # sparse-checkout set, actions/checkout fetches --filter=blob:none and then lazily fetches
-      # every needed blob at checkout, which is far slower than one depth-1 pack.
-      - name: Checkout data repo (cached, t/4841)
-        uses: ./.github/actions/checkout-ai-triad-data
 
       # Node + tsx required by parity tests (-Tag parity) in t/2609.
       # tsx must be available so the no-silent-skip guard fires on absence.
@@ -873,6 +870,7 @@ jobs:
           # syntax-error-only file yields FailedCount=0 but Result=Failed (verified, Pester 6.1.0).
           $config.Run.Exit = $false
           $config.Run.PassThru = $true
+          $config.Filter.ExcludeTag = 'ai-pack'
           $config.CodeCoverage.Enabled = $true
           $config.CodeCoverage.Path = @('./scripts/AITriad/Public/*.ps1')
           # REPORTING-ONLY — NOT an enforced floor. Verified (t/3530): Pester's Run.Exit never
@@ -927,6 +925,7 @@ jobs:
           $rc.Run.Path = $failedFiles
           $rc.Run.Exit = $false
           $rc.Run.PassThru = $true
+          $rc.Filter.ExcludeTag = 'ai-pack'
           $rc.Output.Verbosity = 'Detailed'
           # t/3546: best-effort delay before the in-job rerun. Lets TRANSIENT-releasing contention
           # clear — a subprocess mid-teardown still releasing its port, a temp-file / advisory-lock
@@ -1150,11 +1149,12 @@ jobs:
       fail-fast: false
       matrix:
         app: [taxonomy-editor, summary-viewer, workflow-app]
+    # t/2811: a platform job. No AI data is fetched; data reads resolve to a small sample topic. The tests that need the
+    # AI data carry the mark (Pester tag 'ai-pack', vitest *.aipack.test.*) and run in the 'AI pack compatibility' job.
+    env:
+      AI_TRIAD_DATA_ROOT: ${{ github.workspace }}/lib/topic/__fixtures__/two-pack/pack-b
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
-
-      - name: Checkout data repo (cached, t/4841)
-        uses: ./.github/actions/checkout-ai-triad-data
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115  # v6.1.1
         with:
@@ -1368,11 +1368,12 @@ jobs:
       fail-fast: false
       matrix:
         shard: [1, 2, 3]
+    # t/2811: a platform job. No AI data is fetched; data reads resolve to a small sample topic. The tests that need the
+    # AI data carry the mark (Pester tag 'ai-pack', vitest *.aipack.test.*) and run in the 'AI pack compatibility' job.
+    env:
+      AI_TRIAD_DATA_ROOT: ${{ github.workspace }}/lib/topic/__fixtures__/two-pack/pack-b
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
-
-      - name: Checkout data repo (cached, t/4841)
-        uses: ./.github/actions/checkout-ai-triad-data
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115  # v6.1.1
         with:
@@ -1887,11 +1888,12 @@ jobs:
       (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'merge_group' && needs.changes.outputs.full != 'false') || needs.changes.outputs.electron == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 30  # longest green run 14.8m (25 runs to 2026-11-06); 2x, min 10 (p/331#2639)
+    # t/2811: a platform job. No AI data is fetched; data reads resolve to a small sample topic. The tests that need the
+    # AI data carry the mark (Pester tag 'ai-pack', vitest *.aipack.test.*) and run in the 'AI pack compatibility' job.
+    env:
+      AI_TRIAD_DATA_ROOT: ${{ github.workspace }}/lib/topic/__fixtures__/two-pack/pack-b
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
-
-      - name: Checkout data repo (cached, t/4841)
-        uses: ./.github/actions/checkout-ai-triad-data
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115  # v6.1.1
         with:
