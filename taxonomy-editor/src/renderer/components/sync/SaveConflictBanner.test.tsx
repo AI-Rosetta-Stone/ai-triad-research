@@ -126,7 +126,7 @@ describe('SaveConflictBanner', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Discard my changes' }));
       await waitFor(() => expect(mockUseTheirs).toHaveBeenCalledTimes(1));
       expect(mockRefresh).toHaveBeenCalledTimes(1);
-      expect(mockLoadAll).toHaveBeenCalledWith(true);
+      expect(mockLoadAll).toHaveBeenCalledWith(true, { discardEdits: true });
 
       const status = await screen.findByRole('status');
       expect(status.textContent).toBe('Loaded the latest version');

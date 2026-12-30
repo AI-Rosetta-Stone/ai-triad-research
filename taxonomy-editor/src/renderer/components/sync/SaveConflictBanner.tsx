@@ -121,7 +121,7 @@ export function SaveConflictBanner() {
     setError(null);
     try {
       await resolveOverlayConflictUseTheirs();
-      await Promise.all([refresh(), loadAll(true)]);
+      await Promise.all([refresh(), loadAll(true, { discardEdits: true })]); // t/3707: the one reload that drops edits, and it asked
       setConfirmingTheirs(false);
       showSuccess('Loaded the latest version');
     } catch (err) {
