@@ -2526,8 +2526,6 @@ module monitoring 'infra-monitoring.bicep' = if (budgetAlertConfigured) {
     logAnalyticsWorkspaceId: logAnalytics.id
     prodContainerAppName: containerApp.name
     prodContainerAppId: containerApp.id
-    prodAppPrincipalId: containerApp.identity.principalId
-    stagingAppPrincipalId: containerAppStaging.identity.principalId
     alertEmail: budgetAlertEmail
   }
 }

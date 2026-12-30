@@ -272,3 +272,12 @@ function gh { `$global:LASTEXITCODE = 0; '[]' }
         $r.Out | Should -Match ([regex]::Escape($Name))
     }
 }
+
+# t/3715, Second Opinion on #9154: a runtime value handed to the module would make main.bicep's what-if skip it whole.
+Describe 'main.bicep passes the module no identity lookup (t/3715)' -Tag 'devops' {
+    It 'leaves the two identity ids to the module' {
+        $call = [regex]::Match($script:Main, "(?s)(?m)^module monitoring 'infra-monitoring\.bicep' = .*?\r?\n\}").Value
+        $call | Should -Not -BeNullOrEmpty
+        $call | Should -Not -Match 'principalId|AppPrincipalId'
+    }
+}
