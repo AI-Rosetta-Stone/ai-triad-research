@@ -147,8 +147,9 @@ export interface TranscriptEntry {
    * inserted `status:'generating'` when generation begins and mutated in place through
    * retrying/error/done, so a retry updates one card instead of appending new panels.
    * Absent on every other entry type and on legacy openings (back-compat).
+   * 'stopped' (t/3774): the person stopped it before it finished; it has no content and no export prints it.
    */
-  status?: 'generating' | 'retrying' | 'error' | 'done';
+  status?: 'generating' | 'retrying' | 'error' | 'done' | 'stopped';
   /** User-facing message shown inline on the card in the 'retrying'/'error' states (t/2907). */
   errorMessage?: string;
 }
@@ -346,6 +347,13 @@ export interface DebateSession {
   idea_wording_hashes?: Record<string, string>;
   /** The snapshot taken before the first delete; absent on a debate nothing was deleted from. Strip it from every export (stripRestorePoint). */
   restore_point?: RestorePoint;
+  /** Which use the person chose (t/3772). Absent (every older debate) reads as 'explore'. */
+  use?: 'test_draft' | 'research_story' | 'teach_argument' | 'explore';
+  /**
+   * The author's own answers in Test my draft (t/3772, t/3770#2 and #3). Private: nothing in lib/debate reads it, so it reaches no prompt, and
+   * every export and share copy drops it (stripRestorePoint). The engine gets only derived facts: the chosen audience, and a flag on a fixed part.
+   */
+  author_private?: { decides?: string; fixed?: string };
   id: string;
   /** Generated debate glossary: coined terms with definitions (t/1524). Written by the glossary pass and the backfill; the admin layer lives in debate-<id>-glossary.json. */
   glossary?: import('../debateGlossary.js').DebateGlossary;

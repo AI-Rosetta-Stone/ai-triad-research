@@ -37,6 +37,15 @@ export interface SourcesIndexTitleEntry {
   url?: string;
   resolved_url?: string;
   provenance?: { id?: string }[];
+  authors?: string[];
+  date_published?: string;
+}
+
+/** A source's authors and publication date, only as it records them (t/3773). */
+export function storedSourceFacts(d: { authors?: unknown; date_published?: unknown }): { authors?: string[]; date_published?: string } {
+  const authors = Array.isArray(d.authors) ? d.authors.filter((a): a is string => typeof a === 'string' && a.trim() !== '') : [];
+  const date = typeof d.date_published === 'string' ? d.date_published.trim() : '';
+  return { ...(authors.length ? { authors } : {}), ...(date ? { date_published: date } : {}) };
 }
 
 /**
@@ -54,7 +63,7 @@ export function docMetaMapFromSourcesIndex(index: { docs?: SourcesIndexTitleEntr
     if (!title) continue;
     const url = d.resolved_url || d.url;
     const label = d.provenance?.[0]?.id;
-    map[d.id] = { title, ...(url ? { resolved_url: url } : {}), ...(label ? { provenance_label: label } : {}) };
+    map[d.id] = { title, ...(url ? { resolved_url: url } : {}), ...(label ? { provenance_label: label } : {}), ...storedSourceFacts(d) };
   }
   return Object.keys(map).length > 0 ? map : undefined;
 }

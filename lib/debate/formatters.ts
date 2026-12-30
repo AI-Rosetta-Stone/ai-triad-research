@@ -16,6 +16,8 @@ import { assertExportTopic } from './sessionTopic.js';
 import { synthesisBrief, hasStructuredSynthesis } from './synthesisBrief.js';
 import { synthesisWriterLine } from './synthesisWriterLine.js';
 import { factCheckExportView, factCheckSummaryText, searchNote } from './factCheckExport.js';
+import { citedSourceLines } from './sourcesCited.js';
+import { AI_DEBATERS_LINE } from './debateExport.js';
 import type { CampSlice } from './campSlice.js';
 import {
   extractConflictCandidates,
@@ -82,6 +84,8 @@ export function formatDebateMarkdown(input: DebateSession, camps: CampSlice): st
   pushDebateSection(lines, session, camps);
   pushSynthesisSection(lines, session, camps);
   pushFactChecksSection(lines, session);
+  const sources = citedSourceLines(session);
+  if (sources.length > 0) lines.push('## Sources cited', '', ...sources, '');
   return lines.join('\n');
 }
 
@@ -91,6 +95,7 @@ export function formatDebateMarkdown(input: DebateSession, camps: CampSlice): st
 function pushHeaderBlock(lines: string[], session: DebateSession, camps: CampSlice): void {
   lines.push(`# Debate: ${session.title}`);
   lines.push('');
+  lines.push(AI_DEBATERS_LINE, '');   // t/3784
   lines.push(`**Date:** ${session.created_at.slice(0, 10)} | **Model:** ${session.debate_model ?? 'default'} | **Protocol:** ${session.protocol_id ?? 'structured'}`);
   lines.push(`**Debaters:** ${session.active_povers.filter(p => p !== 'user').map(p => speakerLabel(p, camps)).join(', ')}`);
   lines.push('');
@@ -109,7 +114,7 @@ function pushTopicBlock(lines: string[], session: DebateSession): void {
 }
 
 function pushOpeningsSection(lines: string[], session: DebateSession, camps: CampSlice): void {
-  const openings = session.transcript.filter(e => e.type === 'opening');
+  const openings = session.transcript.filter(e => e.type === 'opening' && e.status !== 'stopped'); // t/3774
   if (openings.length === 0) return;
   lines.push('## Opening Statements');
   lines.push('');
@@ -228,6 +233,7 @@ function pushFactChecksSection(lines: string[], session: DebateSession): void {
     const unsearched = searchNote(fc);   // t/3414
     const noSearch = unsearched ? ` _(${unsearched.tag})_` : '';
     lines.push(`- **${label}** _[${source}]_${confidence}${noSearch}: ${text}`);
+    for (const s of factCheckExportView(fc).sourceLinks) lines.push(`  - ${[s.title, s.url].filter(Boolean).join(' | ')}`);
   }
   lines.push('');
 }

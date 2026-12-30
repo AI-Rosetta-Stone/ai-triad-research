@@ -14,6 +14,7 @@ import { cleanLegacySynthesis } from './synthesisReaderText.js';
 import { synthesisBrief, hasStructuredSynthesis } from './synthesisBrief.js';
 import { synthesisWriterLine } from './synthesisWriterLine.js';
 import { factCheckExportLines } from './factCheckExport.js';
+import { citedSourceLines } from './sourcesCited.js';
 import type { CampSlice } from './campSlice.js';
 
 // ── Minimal types (avoids importing full renderer types) ──
@@ -32,6 +33,7 @@ interface TranscriptEntry {
   taxonomy_refs: TaxonomyRef[];
   metadata?: Record<string, unknown>;
   addressing?: string;
+  status?: string;
 }
 
 export interface ExportableDebateSession {
@@ -48,6 +50,9 @@ export interface ExportableDebateSession {
   active_povers: string[];
   user_is_pover: boolean;
   transcript: TranscriptEntry[];
+  /** Source titles, links, authors and dates the debate stores, and its per-turn record of the sources used (t/3773). */
+  doc_meta?: Record<string, { title: string; resolved_url?: string | null; authors?: string[]; date_published?: string }>;
+  diagnostics?: unknown;
   /** The debate's argument network, for the synthesis brief's Strongest arguments (t/827). */
   argument_network?: { nodes?: unknown; edges?: unknown } | null;
   synthesis?: {
@@ -95,6 +100,9 @@ function resolveOptions(options: DebateExportOptions): Required<Omit<DebateExpor
   };
 }
 
+/** Said at the top of every text, Markdown and HTML export (t/3784, Design t/3774#3: these exact words). */
+export const AI_DEBATERS_LINE = 'The debaters are AI. This is not advice or reporting.';
+
 // ── Speaker labels ──
 
 const SPEAKER_LABELS: Record<string, string> = {
@@ -126,6 +134,17 @@ function textEntryBody(entry: TranscriptEntry, session: ExportableDebateSession,
 function pushWriterLine(lines: string[], session: ExportableDebateSession): void {
   const writer = synthesisWriterLine(session.transcript?.find(e => e.type === 'concluding'));
   if (writer) lines.push('', writer);
+}
+
+/** The transcript without the openings the person stopped before they said anything (t/3774). */
+function printedEntries(session: ExportableDebateSession): TranscriptEntry[] {
+  return session.transcript.filter(e => e.status !== 'stopped');
+}
+
+/** The cited-source list under its heading (t/3773); nothing when the debate cites none. */
+function pushSources(lines: string[], session: ExportableDebateSession, heading: string[]): void {
+  const sources = citedSourceLines(session);
+  if (sources.length > 0) lines.push(...heading, ...sources);
 }
 
 /**
@@ -187,7 +206,7 @@ export function debateToText(input: ExportableDebateSession, options: DebateExpo
   lines.push(sep);
   lines.push(`  ${session.title}`);
   lines.push(sep);
-  lines.push('');
+  lines.push('', AI_DEBATERS_LINE, '');
   lines.push(`Topic: ${session.topic.final || session.topic.refined || session.topic.original}`);
   lines.push(`Date: ${formatTimestamp(session.created_at)}`);
   lines.push(`Phase: ${session.phase}`);
@@ -197,7 +216,7 @@ export function debateToText(input: ExportableDebateSession, options: DebateExpo
   lines.push('  TRANSCRIPT');
   lines.push(thinSep);
 
-  for (const entry of session.transcript) {
+  for (const entry of printedEntries(session)) {
     lines.push('');
     lines.push(`[${entryHeading(entry)}]`);
     lines.push('');
@@ -254,6 +273,8 @@ export function debateToText(input: ExportableDebateSession, options: DebateExpo
     }
   }
 
+  pushSources(lines, session, ['', thinSep, '  SOURCES CITED', thinSep, '']);
+
   lines.push('');
   lines.push(sep);
   lines.push('');
@@ -277,7 +298,7 @@ export function debateToMarkdown(input: ExportableDebateSession, options: Debate
   const lines: string[] = [];
 
   lines.push(`# ${session.title}`);
-  lines.push('');
+  lines.push('', AI_DEBATERS_LINE, '');
   lines.push(`**Topic:** ${session.topic.final || session.topic.refined || session.topic.original}`);
   lines.push(`**Date:** ${formatTimestamp(session.created_at)}`);
   lines.push(`**Phase:** ${session.phase}`);
@@ -288,7 +309,7 @@ export function debateToMarkdown(input: ExportableDebateSession, options: Debate
   lines.push('## Transcript');
 
   let currentType = '';
-  for (const entry of session.transcript) {
+  for (const entry of printedEntries(session)) {
     if (entry.type !== currentType && entry.type !== 'system') {
       currentType = entry.type;
       lines.push('');
@@ -351,6 +372,8 @@ export function debateToMarkdown(input: ExportableDebateSession, options: Debate
       }
     }
   }
+
+  pushSources(lines, session, ['', '---', '', '## Sources cited', '']);
 
   lines.push('');
 

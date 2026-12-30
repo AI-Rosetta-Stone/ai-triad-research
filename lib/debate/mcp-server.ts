@@ -21,6 +21,7 @@ import type { DebateSession } from './types.js';
 import { DebateSessionSchema } from './schemas.js';
 import { listDebateSessionsIndexed, updateDebateIndexEntry, debateFilePath } from './debateIndex.js';
 import { cliDebatePath } from './cliResult.js';
+import { stripRestorePoint } from './restorePoint.js';
 import { getGlobalRecorder } from '../flight-recorder/index.js';
 import { assertSafeId, assertContainedIn } from '../electron-shared/safeId.js';
 
@@ -141,7 +142,8 @@ server.tool(
   { id: z.string().describe('Debate session ID'), topicPack: topicPackArg },
   async ({ id, topicPack }) => {
     try {
-      const session = loadDebateSession(id, await debatesDirFor(topicPack));
+      // The reader is an AI: no deleted text and none of the author's private answers (t/2471, t/3770#2).
+      const session = stripRestorePoint(loadDebateSession(id, await debatesDirFor(topicPack)));
       return { content: [{ type: 'text', text: JSON.stringify(session, null, 2) }] };
     } catch (err) {
       getGlobalRecorder()?.record({ type: 'system.error', component: 'mcp-server', level: 'error', message: 'Failed to load debate session', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });

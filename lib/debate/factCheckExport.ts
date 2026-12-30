@@ -51,6 +51,8 @@ export interface FactCheckExportView {
   explanation?: string;
   /** Titles of the web citations, deduplicated, in order. Never ids or URLs. */
   sources: string[];
+  /** The web citations with their saved links (t/3773), once each. A citation with neither a title nor a link is left out. */
+  sourceLinks: Array<{ title: string; url: string | null }>;
 }
 
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.map(str).filter(Boolean) : []);
@@ -66,6 +68,23 @@ function savedCitations(meta: Meta): Meta[] {
 /** Citation titles, deduplicated. Never ids or URLs. */
 function citationTitles(meta: Meta): string[] {
   return [...new Set(savedCitations(meta).map(c => str(c?.title)).filter(Boolean))];
+}
+
+function citationLinks(meta: Meta): Array<{ title: string; url: string | null }> {
+  const out = new Map<string, { title: string; url: string | null }>();
+  for (const c of savedCitations(meta)) {
+    const title = str(c?.title);
+    const link = str(c?.uri) || str(c?.url);
+    const url = /^https?:\/\//i.test(link) ? link : null;
+    if (title || url) out.set(`${title}|${url ?? ''}`, { title, url });
+  }
+  return [...out.values()];
+}
+
+/** The "Sources" lines of one fact check: one line of titles, or a list once any citation has a link. */
+function sourceLines(v: FactCheckExportView): string[] {
+  if (!v.sourceLinks.some(s => s.url)) return v.sources.length ? ['', `Sources: ${v.sources.join('; ')}`] : [];
+  return ['', 'Sources:', ...v.sourceLinks.map(s => `- ${[s.title, s.url].filter(Boolean).join(' | ')}`)];
 }
 
 function verdictOf(fc: Meta, meta: Meta, content: string): { verdict: string; label: string } {
@@ -91,6 +110,7 @@ export function factCheckExportView(entry: FactCheckEntryLike): FactCheckExportV
     limit: optional(fc.limit),
     explanation: optional(fc.explanation),
     sources: citationTitles(meta),
+    sourceLinks: citationLinks(meta),
   };
 }
 
@@ -139,11 +159,7 @@ export function factCheckExportLines(entry: FactCheckEntryLike, style: 'markdown
     // No structured finding: the stored explanation, else whatever content holds (claim + explanation).
     lines.push(v.explanation ?? entry.content);
   }
-  if (v.sources.length) {
-    lines.push('');
-    lines.push(`Sources: ${v.sources.join('; ')}`);
-  }
-  return [...lines, ...tail];
+  return [...lines, ...sourceLines(v), ...tail];
 }
 
 /** One line for a summary list: the label once, then the finding, the explanation or the content without a title line. */

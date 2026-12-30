@@ -86,7 +86,7 @@ describe('factCheckExportView', () => {
     expect(Object.values(FACT_VERDICT_LABEL).map(l => l.toUpperCase())).toEqual(['SUPPORTED', 'PARTLY ACCURATE', 'DISPUTED', 'FALSE', "CAN'T VERIFY"]);
   });
 
-  it('dedupes citation titles and never shows urls', () => {
+  it('dedupes citation titles; the titles list holds no urls', () => {
     expect(factCheckExportView(newEntry).sources).toEqual(['Women in the Workplace 2024']);
   });
 });
@@ -102,7 +102,8 @@ describe('factCheckExportLines', () => {
       '- A 2024 industry survey reports 29%.',
       'Limit: One survey year.',
       '',
-      'Sources: Women in the Workplace 2024',
+      'Sources:',
+      ...factCheckExportView(newEntry).sourceLinks.map(l => `- ${l.title} | ${l.url}`), // t/3773: each saved link
     ].join('\n'));
     expect(factCheckExportLines(newEntry, 'markdown')[0]).toBe('**Fact check: Partly accurate**');
   });
