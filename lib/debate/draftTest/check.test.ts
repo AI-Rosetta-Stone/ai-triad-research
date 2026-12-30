@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { TranscriptEntry } from '../types/session.js';
 import { checkPart, type CheckDeps } from './check.js';
+import { draftCheckCompany, draftCheckModel } from './host.js';
 import type { PartTurn } from './listing.js';
 import { splitDraft } from './parts.js';
 import type { DraftProblem, DraftTest } from './types.js';
@@ -80,5 +81,21 @@ describe('checkPart', () => {
     await expect(checkPart(draft({ run: 'claude' }), 'P1', transcript, d.deps)).rejects.toThrow(/did not keep/);
     expect(d.prompts).toHaveLength(0);
     expect((await checkPart(draft({ run: 'claude', check: 'gemini' }), 'P1', transcript, d.deps)).parts[0].checked_by).toBeDefined();
+  });
+});
+
+describe('the checking model', () => {
+  const basic = { claude: 'small-claude', gemini: 'small-gemini' };
+  const run = { model: 'big-gemini', backend: 'gemini' as const };
+
+  it('is the kept second company\'s basic model, else the debate model', () => {
+    expect(draftCheckModel(run, 'claude', basic)).toEqual({ model: 'small-claude', backend: 'claude', sameFamily: false });
+    for (const kept of [undefined, 'gemini' as const, 'groq' as const]) expect(draftCheckModel(run, kept, basic)).toEqual({ ...run, sameFamily: true });
+  });
+
+  it('offers only another company the author has a key for', () => {
+    expect(draftCheckCompany('gemini', ['gemini', 'claude'])).toBe('claude');
+    expect(draftCheckCompany('claude', ['gemini', 'claude'])).toBe('gemini');
+    expect(draftCheckCompany('gemini', ['gemini'])).toBeUndefined();
   });
 });
