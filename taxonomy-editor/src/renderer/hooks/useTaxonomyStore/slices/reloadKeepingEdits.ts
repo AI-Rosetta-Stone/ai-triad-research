@@ -26,7 +26,7 @@ import { buildSituationBaseline } from '../../../utils/situationBdiGate';
 import { buildPolicyIdBaseline } from '../../../utils/policyRecount';
 import { allPovNodes, splitForState, type HeldByPov } from '../superseded';
 import { normalizeLoadedPovFile } from './loadNormalize';
-import { confirmFilesInUse, reloadConflicts, reloadEdges, type SideState } from './diskReload'; // t/3558
+import { confirmFilesInUse, reloadConflicts, reloadEdges, useDiskReloadStore, type SideState } from './diskReload'; // t/3558
 import type { PovTaxonomyFile, CrossCuttingFile as SituationsFile } from '../../../types/taxonomy';
 
 export type ConflictKind = 'edited-also-changed-upstream' | 'edited-deleted-upstream' | 'deleted-also-changed-upstream';
@@ -186,6 +186,26 @@ export async function runReloadKeepingEdits<S extends ReloadState>(
 }
 
 /**
+ * t/3707 (Design): a reload the person didn't ask to lose work by. Merge instead of replacing, and say in the save bar what
+ * changed on both sides or could not be read. The policy registry is re-read too: a data update can change it.
+ */
+export async function reloadWithNotice<S extends { reloadKeepingEdits: () => Promise<ReloadReport> }>(
+  get: () => S, set: (patch: Partial<S>) => void,
+): Promise<void> {
+  const report = await get().reloadKeepingEdits();
+  try {
+    const registry = await api.loadPolicyRegistry() as { policies: unknown[] } | null;
+    set({ embeddingCache: new Map(), loadError: null, ...(registry ? { policyRegistry: registry.policies } : {}) } as unknown as Partial<S>);
+  } catch (err) {
+    getGlobalRecorder()?.record({
+      type: 'system.error', component: 'taxonomy-store', level: 'warn', message: 'reload: the policy registry could not be re-read (WARN: keeping the loaded one)',
+      error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
+    });
+  }
+  if (report.error || report.names.length > 0) useDiskReloadStore.setState({ notice: { error: report.error ?? null, names: report.names } });
+}
+
+/**
  * t/3707: a file typed into while it was still loading in the background. `dirty` was reset when the load began, so a
  * dirty key here means an edit made since: merge it over what was read, so the load doesn't replace it.
  */
@@ -194,7 +214,13 @@ export function keepEditsMadeWhileLoading<F extends { nodes: { id: string }[] }>
 ): F {
   if (!state.dirty.has(key)) return fresh;
   const local = key === 'situations' ? state.situations?.nodes ?? [] : allPovNodes(state, key);
-  return local.length > 0 ? { ...fresh, nodes: mergeNodes(local as readonly { id: string }[], fresh.nodes).nodes } : fresh;
+  if (local.length === 0) return fresh;
+  const { nodes, conflicts } = mergeNodes(local as readonly { id: string }[], fresh.nodes);
+  if (conflicts.length > 0) {
+    const names = namesOf(conflicts, [fresh.nodes, local as readonly { id: string }[]]);
+    useDiskReloadStore.setState(s => ({ notice: { error: s.notice?.error ?? null, names: [...s.notice?.names ?? [], ...names] } }));
+  }
+  return { ...fresh, nodes };
 }
 
 function nodeLabel(state: ReloadState, id: string): string {

@@ -29,7 +29,7 @@ import { baselineAfterSave, savedPolicyNodes, allPolicyNodes } from './saveBasel
 import { EMPTY_HELD, allNodesById, allPovNodeIds, povOfNode, refuseSupersededEdit, splitForState, withSupersededForSave, type HeldByPov } from '../superseded'; // t/4355
 import { cascadeRename } from './renameCascade';
 import { normalizeLoadedPovFile } from './loadNormalize'; // t/4439
-import { runReloadKeepingEdits, keepEditsMadeWhileLoading, type ReloadReport } from './reloadKeepingEdits'; import { inTurn, saveInTurn } from './fileTurns'; import { embeddingBatchAfterSave, refreshEmbeddingsAfterSave } from './saveEmbeddings'; // t/4439, t/3706
+import { reloadWithNotice, runReloadKeepingEdits, keepEditsMadeWhileLoading, type ReloadReport } from './reloadKeepingEdits'; import { inTurn, saveInTurn } from './fileTurns'; import { embeddingBatchAfterSave, refreshEmbeddingsAfterSave } from './saveEmbeddings'; // t/4439, t/3706
 import { campFile, campKeysOf, campPatch, requireCampFields, storeCamps } from '../campFiles'; // t/1970 S2a: the camp accessors
 import { documentTopic } from '../../../topic/documentTopic'; // t/1970 S2a: the document's topic, read at call time inside the action
 import { assessValidationFailure, branchEventData, errorKeyNodeId, integrityFailureMessage, markFilesAsBaseline, readBranchContext, schemaFailureMessage, type StaleBranchHint } from './staleBranchHint'; // t/4325
@@ -287,7 +287,8 @@ export interface TaxonomyDataSlice {
   /** Reverse of navigateToNode: switch to the Conflicts view and select a conflict by its claim_id. */
   navigateToConflict: (claimId: string) => void;
 
-  loadAll: (force?: boolean) => Promise<void>;
+  /** t/3707: a forced load keeps unsaved edits (it merges instead), unless `discardEdits`. */
+  loadAll: (force?: boolean, options?: { discardEdits?: boolean }) => Promise<void>;
   save: () => Promise<void>;
   dismissSaveError: () => void;
   /** t/4439: re-read the branch and merge, keeping every unsaved edit (for the save-bar Resync). Never throws. */
@@ -635,9 +636,10 @@ export const createTaxonomyDataSlice: StateCreator<TaxonomyStore, [], [], Taxono
     getGlobalRecorder()?.record({ type: 'ui.navigate', component: 'tab-bar', level: 'info', message: 'conflict.navigate', data: { from: prev, to: 'conflicts', claimId } });
   },
 
-  loadAll: async (force = false) => {
+  loadAll: async (force = false, options) => {
     const state = get();
     if (state.loading) return;
+    if (force && state.dirty.size > 0 && !options?.discardEdits) return reloadWithNotice(get, set); // t/3707
     const camps = requireCampFields(state, documentTopic()); // t/2674: the initialized store's camps, checked before any bridge call
     const first = camps[0], firstLoaded = campFile(state, first.key);
     if (!force && firstLoaded) return;

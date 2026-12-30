@@ -5,6 +5,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { PovTaxonomyFile } from '../../../types/taxonomy';
+import { ActionableError } from '@lib/debate/errors';
 
 const disk = vi.hoisted(() => {
   const files = new Map<string, { version: number; text: string }>();

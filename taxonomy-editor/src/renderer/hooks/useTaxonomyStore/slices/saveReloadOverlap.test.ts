@@ -28,6 +28,7 @@ vi.mock('../../../data/lineageLookup', () => ({ loadLineageInfoData: vi.fn() }))
 
 const { createTaxonomyDataSlice } = await import('./taxonomyDataSlice');
 const { campFile } = await import('../campFiles');
+const { useDiskReloadStore } = await import('./diskReload');
 
 const CAMPS = ['accelerationist', 'safetyist', 'skeptic'];
 const node = (id: string) => ({ id, category: 'Beliefs', label: id, description: 'An idea about AI.', parent_id: null, children: [], situation_refs: [] });
@@ -155,6 +156,39 @@ describe('save and reload take turns (t/3706)', () => {
     await Promise.all([reloading, saving]);
     expect(s.saveError).toBeNull();
     expect(labelIn(onDisk('safetyist'), 'saf-beliefs-001')).toBe('typed while loading');
+  });
+
+  it('a full reload keeps an unsaved edit and names what also changed on disk (t/3707)', async () => {
+    const s = await loaded();
+    edit(s, 'accelerationist', 'acc-beliefs-001', 'mine, not saved');
+    const theirs = { ...node('acc-beliefs-001'), label: 'theirs' };
+    writeByAnother('accelerationist', { ...HEADER, pov: 'accelerationist', nodes: [theirs, node('acc-beliefs-002')] });
+    await s.loadAll(true);
+    expect(labelIn(campFile(s as never, 'accelerationist')!.nodes, 'acc-beliefs-001')).toBe('mine, not saved');
+    expect([...s.dirty]).toContain('accelerationist');
+    expect(useDiskReloadStore.getState().notice).toEqual({ error: null, names: ['mine, not saved'] });
+  });
+
+  it('Use theirs drops the unsaved edit (t/3707)', async () => {
+    const s = await loaded();
+    edit(s, 'accelerationist', 'acc-beliefs-001', 'mine, not saved');
+    await s.loadAll(true, { discardEdits: true });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(labelIn(campFile(s as never, 'accelerationist')!.nodes, 'acc-beliefs-001')).toBe('acc-beliefs-001');
+    expect([...s.dirty]).toEqual([]);
+  });
+
+  it('names an edit typed during a full load over a change on disk (t/3707)', async () => {
+    const s = await loaded();
+    useDiskReloadStore.setState({ notice: null });
+    writeByAnother('safetyist', { ...HEADER, pov: 'safetyist', nodes: [{ ...node('saf-beliefs-001'), label: 'theirs' }, node('saf-beliefs-002')] });
+    disk.delay.load = 500;
+    const reloading = s.loadAll(true);
+    await vi.advanceTimersByTimeAsync(600);
+    edit(s, 'safetyist', 'saf-beliefs-001', 'typed while loading');
+    await vi.advanceTimersByTimeAsync(2000);
+    await reloading;
+    expect(useDiskReloadStore.getState().notice?.names).toEqual(['typed while loading']);
   });
 
   it('a change another program made is still refused', async () => {
