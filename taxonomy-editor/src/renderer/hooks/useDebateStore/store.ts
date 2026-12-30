@@ -14,6 +14,7 @@ import { createDebatePhaseSlice } from './slices/debatePhaseSlice';
 import { createRunLeaseSlice } from './slices/runLeaseSlice';
 import { createDebateReflectionSlice } from './slices/debateReflectionSlice';
 import { createExplorationSlice } from './slices/explorationSlice';
+import { createDraftSlice } from './slices/draftSlice';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { api } from '@bridge';
 import { PHASE_ORDER } from './shared/phaseOrder';
@@ -58,6 +59,7 @@ export const useDebateStore = create<DebateStore>()((...a) => guardCommunityRead
   ...createRunLeaseSlice(...a),
   ...createDebateReflectionSlice(...a),
   ...createExplorationSlice(...a),
+  ...createDraftSlice(...a),
 }, a[1]));
 
 ((window as unknown as { __ZUSTAND_STORES__?: Record<string, unknown> }).__ZUSTAND_STORES__ ??= {} as Record<string, unknown>).debate = useDebateStore;
