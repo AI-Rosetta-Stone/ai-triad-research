@@ -193,6 +193,19 @@ describe('save and reload take turns (t/3706)', () => {
     expect([...s.dirty]).toContain('safetyist');
   });
 
+  it('keeps an edit made while a clean reload waits in line (t/3707)', async () => {
+    const s = await loaded();
+    disk.delay.load = 500;
+    const ahead = s.reloadKeepingEdits();
+    const reloading = s.loadAll(true); // nothing is unsaved when it is asked for
+    await vi.advanceTimersByTimeAsync(100);
+    edit(s, 'safetyist', 'saf-beliefs-001', 'typed while waiting');
+    await vi.advanceTimersByTimeAsync(5000);
+    await Promise.all([ahead, reloading]);
+    expect(labelIn(campFile(s as never, 'safetyist')!.nodes, 'saf-beliefs-001')).toBe('typed while waiting');
+    expect([...s.dirty]).toContain('safetyist');
+  });
+
   it('Use theirs drops the unsaved edit (t/3707)', async () => {
     const s = await loaded();
     edit(s, 'accelerationist', 'acc-beliefs-001', 'mine, not saved');
