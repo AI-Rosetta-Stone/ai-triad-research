@@ -63,6 +63,28 @@ describe('splitDraft', () => {
     }
   });
 
+  it('keeps a numbered heading with its paragraph, and a sub-numbered section under its heading', () => {
+    const sections = '1. Scope\n\nThis covers claims.\n\n2. Review\n\nA person reads each one.\n\n3. Appeals\n\nAppeals are allowed.';
+    const parts = splitDraft(sections);
+    expect(parts.map(p => p.title)).toEqual(['Scope', 'Review', 'Appeals']);
+    expect(joinDraft(parts)).toBe(sections);
+    expect(splitDraft('3. Appeals\n\n3.1 Time limits\n\nA person has 30 days.')).toHaveLength(1);
+  });
+
+  it('does not read the last item of a list as a heading for the paragraph after it', () => {
+    const parts = splitDraft('1. Require review\n2. Tell the person\n3. Allow an appeal\n\nThis rule starts in May.');
+    expect(parts.map(p => p.title)).toEqual(['Require review', 'Tell the person', 'Allow an appeal', 'This rule starts in May.']);
+  });
+
+  it('keeps the line before the text as its heading after a title block', () => {
+    const parts = splitDraft('AI in benefits\n\nDraft for comment\n\nScope\n\nThis covers claims.');
+    expect(parts.at(-1)!.text).toBe('Scope\n\nThis covers claims.');
+  });
+
+  it('splits a two-item list without closing punctuation', () => {
+    expect(splitDraft('1. Require human review\n2. Allow an appeal').map(p => p.title)).toEqual(['Require human review', 'Allow an appeal']);
+  });
+
   it('takes a bare section line as a heading, but not a section named in a wrapped sentence', () => {
     const parts = splitDraft('Section 4 Appeals\nA person may appeal.\nSection 5 Records\nRecords are kept, as described in\nSection 4 of the Act.');
     expect(parts.map(p => p.title)).toEqual(['Section 4 Appeals', 'Section 5 Records']);

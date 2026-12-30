@@ -16,16 +16,42 @@ const BLANK_LINES = /\n[ \t\r]*\n\s*/g;
 const MARKER = String.raw`(?:\d+(?:\.\d+)*[.)]|\d+(?:\.\d+)+|\((?:\d+|[a-z]|[ivx]+)\)|(?:[a-zA-Z]|[ivx]+)\)|(?:[a-z]|[A-H]|[ivx]+)\.)`;
 /** A line that opens an item or a section ("Section 4 Appeals", "Article 5", "§ 6"). "section 4 of the Act" wrapped onto a new line is not one. */
 const NUMBERED_LINE = new RegExp(String.raw`\n(?=[ \t]*(?:${MARKER}[ \t]|(?:Section|Sec\.|Article)[ \t]+\d+(?:\.\d+)*[.:)]?(?=[ \t]*(?:\r?\n|$|[—–A-Z-]))|§[ \t]*\d))`, 'g');
-/** A numbered, lettered or bulleted item. It is never a heading: drafts often leave list items without closing punctuation. */
+/** A numbered, lettered or bulleted item. */
 const LIST_ITEM = new RegExp(String.raw`^(?:${MARKER}|[-*•])[ \t]`);
+/** A numbered or lettered item; the group is its number. */
+const NUMBERED_ITEM = new RegExp(String.raw`^(${MARKER})[ \t]`);
 /** This many unmarked short lines in a row are a list, not headings stacked on one body. */
 const LIST_RUN = 3;
 
-/** A heading stands with what follows it: a Markdown heading, or one short unnumbered line that ends no sentence. */
-function isHeading(unit: string): boolean {
+/** One short line that ends no sentence: what a heading looks like, and also what an unpunctuated list item looks like. */
+function isShortLine(unit: string): boolean {
   const line = unit.trim();
-  if (line.includes('\n')) return false;
-  return line.startsWith('#') || (!LIST_ITEM.test(line) && line.length <= HEADING_MAX_CHARS && !/[.;:!?]["'”’)]?$/.test(line));
+  return !line.includes('\n') && line.length <= HEADING_MAX_CHARS && !/[.;:!?]["'”’)]?$/.test(line);
+}
+
+const isShortNumbered = (unit = ''): boolean => isShortLine(unit) && NUMBERED_ITEM.test(unit.trim());
+
+/** "3.1" under "3." */
+function isUnder(child = '', parent = ''): boolean {
+  const number = (unit: string): string | undefined => NUMBERED_ITEM.exec(unit.trim())?.[1].replace(/[.)]$/, '');
+  const [c, p] = [number(child), number(parent)];
+  return c !== undefined && p !== undefined && c.startsWith(`${p}.`);
+}
+
+/**
+ * Whether unit `i` stands with what follows it. A Markdown heading or an unmarked short line does. A numbered or
+ * lettered short line does when it introduces its own sub-items, or when unmarked text follows and it is not one of a
+ * run of such lines ("1. Scope" then its paragraph, as against the third item of a list before a closing paragraph).
+ */
+function isHeading(units: readonly string[], i: number): boolean {
+  const line = units[i].trim();
+  if (line.startsWith('#')) return !line.includes('\n');
+  if (!isShortLine(line)) return false;
+  if (!LIST_ITEM.test(line)) return true;
+  const [before, after] = [units[i - 1], units[i + 1]?.trim()];
+  if (!NUMBERED_ITEM.test(line) || after === undefined) return false;
+  if (isUnder(after, line)) return true;
+  return !LIST_ITEM.test(after) && !after.startsWith('#') && (!isShortNumbered(before) || isUnder(line, before));
 }
 
 /** The offsets where a new paragraph or numbered item starts. */
@@ -43,13 +69,14 @@ function units(draft: string): string[] {
   if (starts.length > 0 && starts[0] === 0 && slices.length > 1 && slices[0].trim() === '') slices.splice(0, 2, slices[0] + slices[1]);
   const out: string[] = [];
   let held: string[] = [];
-  const isList = (): boolean => held.length >= LIST_RUN && held.every(s => !s.trim().startsWith('#'));
-  for (const slice of slices) {
-    if (isHeading(slice)) { held.push(slice); continue; }
-    if (isList()) out.push(...held, slice);
+  const isList = (): boolean => held.length >= LIST_RUN && held.every(s => !s.trim().startsWith('#') && !LIST_ITEM.test(s.trim()));
+  slices.forEach((slice, i) => {
+    if (isHeading(slices, i)) { held.push(slice); return; }
+    // Text after a run of short lines keeps the last of them: it is the text's heading (a title block, then "Scope").
+    if (isList()) out.push(...held.slice(0, -1), held[held.length - 1] + slice);
     else out.push(held.join('') + slice);
     held = [];
-  }
+  });
   if (isList()) out.push(...held);
   else if (held.length > 0) out.push(held.join(''));   // a heading with nothing after it
   return out;
@@ -58,7 +85,10 @@ function units(draft: string): string[] {
 /** Joins the shortest neighbouring pair until there are at most `max`, keeping a headed section's start where it can. */
 function group(slices: string[], max: number): string[] {
   const out = [...slices];
-  const headed = (s: string): boolean => s.trim().includes('\n') && isHeading(s.trim().split('\n')[0]);
+  const headed = (s: string): boolean => {
+    const [first, ...rest] = s.trim().split('\n');
+    return rest.length > 0 && (first.startsWith('#') || isShortLine(first));
+  };
   while (out.length > max) {
     let best = -1;
     let bestScore = Infinity;
