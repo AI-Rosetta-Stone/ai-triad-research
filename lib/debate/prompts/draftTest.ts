@@ -50,7 +50,7 @@ export type DraftTurnKind = keyof typeof DRAFT_TEST_TASKS;
 const FIELDS: Record<DraftTurnKind, string> = {
   first: `{"position":"objection|condition|none","problems":[{"quote":"","what_goes_wrong":"","critic":""}],"fixes":[{"problem":"N1","change":"","cost":""}],"notes":[{"quote":"","note":"","kind":"contradiction|impossible|nobody_named|unclear"}],"taxonomy_ids":[]}`,
   firstFixed: `{"position":"objection|condition|none","problems":[{"quote":"","what_goes_wrong":"","critic":"","reply":"","unanswered":""}],"taxonomy_ids":[]}`,
-  later: `{"verdicts":[{"fix":"F1","answer":"accept|object","reason":""}],"new_problems":[{"quote":"","what_goes_wrong":"","critic":""}],"new_fixes":[{"problem":"X1 or N1","change":"","cost":""}],"taxonomy_ids":[]}`,
+  later: `{"verdicts":[{"fix":"F1","answer":"accept|object","reason":""}],"new_problems":[{"quote":"","what_goes_wrong":"","critic":""}],"new_fixes":[{"problem":"X1 or N1","change":"","cost":""}],"own":[{"problem":"X1","removed_by":"F1, or empty","missing":""}],"taxonomy_ids":[]}`,
   laterFixed: `{"verdicts":[{"problem":"X1","answer":"answers_it|does_not","leaves_open":"","better_reply":""}],"new_problems":[{"quote":"","what_goes_wrong":"","critic":"","reply":"","unanswered":""}],"taxonomy_ids":[]}`,
 };
 

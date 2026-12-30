@@ -13,6 +13,8 @@ export interface ReplyProblem { quote: string; what: string; critic?: string; re
 export interface ReplyFix { problem: string; change: string; cost?: string }
 export interface ReplyVerdict { on: string; agrees: boolean; reason?: string; better_reply?: string }
 export interface ReplyNote { quote: string; note: string; kind: DraftNoteKind }
+/** Later round: what would remove a problem this debater raised, or what is still missing. The ending rule ignores it. */
+export interface ReplyOwn { problem: string; removed_by?: string; missing?: string }
 
 export interface DraftReply {
   /** First round only. */
@@ -21,6 +23,7 @@ export interface DraftReply {
   fixes: ReplyFix[];
   verdicts: ReplyVerdict[];
   notes: ReplyNote[];
+  own: ReplyOwn[];
   taxonomy_ids: string[];
 }
 
@@ -31,6 +34,8 @@ export interface ReplyContext {
   toJudge: string[];
   /** Ids of all problems on the list, which a new fix may name. */
   problemIds: string[];
+  /** Ids of the problems this debater raised. */
+  ownIds: string[];
   knownTaxonomyId: (id: string) => boolean;
 }
 
@@ -63,6 +68,12 @@ function readVerdicts(v: unknown, fixedPart: boolean): ReplyVerdict[] {
   });
 }
 
+/** Entries on this debater's own problems; one that names another id, or says nothing, is dropped. */
+function readOwn(v: unknown, ownIds: readonly string[]): ReplyOwn[] {
+  return rows(v).map(r => ({ problem: text(r.problem), ...optional('removed_by', r.removed_by), ...optional('missing', r.missing) }))
+    .filter(o => ownIds.includes(o.problem) && (o.removed_by || o.missing));
+}
+
 /** A first reading: a position, and problems exactly when it opposes. */
 function positionFault(reply: DraftReply): string | undefined {
   if (!reply.position) return 'no position';
@@ -70,27 +81,29 @@ function positionFault(reply: DraftReply): string | undefined {
   return reply.problems.length === 0 ? 'opposes but names no problem' : undefined;
 }
 
-/** Why the reply cannot be used, or nothing. */
+/** Why the reply cannot be used, or nothing. The reason is logged and saved, so it never carries words of the draft. */
 function fault(reply: DraftReply, ctx: ReplyContext): string | undefined {
   const wrong = ctx.kind === 'first' || ctx.kind === 'firstFixed' ? positionFault(reply) : undefined;
   if (wrong) return wrong;
   const badQuote = reply.problems.find(p => !p.what || !p.quote || !ctx.part.includes(p.quote));
-  if (badQuote) return `a problem's quote is not in the part word for word, or it says nothing: "${badQuote.quote.slice(0, 60)}"`;
+  if (badQuote) return "a problem's quote is not in the part word for word, or it says nothing";
+  const fixedKind = ctx.kind === 'firstFixed' || ctx.kind === 'laterFixed';
+  if (fixedKind && reply.problems.some(p => !p.reply || !p.unanswered)) return 'a problem with no honest reply, or nothing on what it leaves unanswered';
   const named = new Set([...ctx.problemIds, ...reply.problems.map((_, i) => `N${i + 1}`)]);
   const badFix = reply.fixes.find(f => !f.change || !named.has(f.problem));
-  if (badFix) return `a fix names no listed problem: "${badFix.problem}"`;
+  if (badFix) return 'a fix that names no listed problem, or says nothing';
   const judged = new Set(reply.verdicts.map(v => v.on));
   const missing = ctx.toJudge.filter(id => !judged.has(id));
   if (missing.length > 0) return `no answer on ${missing.join(', ')}`;
   const unknown = reply.taxonomy_ids.find(id => !ctx.knownTaxonomyId(id));
-  if (unknown) return `unknown taxonomy id "${unknown}"`;
+  if (unknown) return 'an unknown taxonomy id';
   const words = renderStatement(reply, () => '').split(/\s+/).length;
   if (words > PROMPT_WORD_LIMIT) return `${words} words, over the limit of ${PROMPT_WORD_LIMIT}`;
   return undefined;
 }
 
 export function parseDraftReply(raw: string, ctx: ReplyContext): { reply: DraftReply } | { fault: string } {
-  const json = parseAIJson<Row>(raw);
+  const json = parseAIJson<Row>(raw, { privatePayload: true });
   if (!json || typeof json !== 'object') return { fault: 'not a JSON object' };
   const first = ctx.kind === 'first' || ctx.kind === 'firstFixed';
   const fixedPart = ctx.kind === 'firstFixed' || ctx.kind === 'laterFixed';
@@ -101,6 +114,7 @@ export function parseDraftReply(raw: string, ctx: ReplyContext): { reply: DraftR
     fixes: fixedPart ? [] : rows(first ? json.fixes : json.new_fixes).map(r => ({ problem: text(r.problem), change: text(r.change), ...optional('cost', r.cost) })),
     verdicts: first ? [] : readVerdicts(json.verdicts, fixedPart).filter(v => ctx.toJudge.includes(v.on)),
     notes: ctx.kind === 'first' ? readNotes(json.notes, ctx.part) : [],
+    own: ctx.kind === 'later' ? readOwn(json.own, ctx.ownIds) : [],
     taxonomy_ids: Array.isArray(json.taxonomy_ids) ? json.taxonomy_ids.map(text).filter(Boolean) : [],
   };
   const why = fault(reply, ctx);
@@ -116,6 +130,10 @@ export function renderStatement(reply: DraftReply, listed: (id: string) => strin
   for (const v of reply.verdicts) {
     const head = v.agrees ? 'Accept' : 'Object to';
     out.push([`${head}: ${listed(v.on)}`, v.reason, v.better_reply && `A better reply: ${v.better_reply}`].filter(Boolean).join(' '));
+  }
+  for (const o of reply.own) {
+    const removed = o.removed_by && `${listed(o.removed_by)} would remove it.`;
+    out.push([`My point "${listed(o.problem)}":`, removed, o.missing && `Still missing: ${o.missing}`].filter(Boolean).join(' '));
   }
   reply.problems.forEach((p, i) => {
     out.push([`On "${p.quote}": ${p.what}`, p.critic && `Who would raise it: ${p.critic}.`, p.reply && `An honest reply: ${p.reply}`, p.unanswered && `It leaves unanswered: ${p.unanswered}`].filter(Boolean).join(' '));

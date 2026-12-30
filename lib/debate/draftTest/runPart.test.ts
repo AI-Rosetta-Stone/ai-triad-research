@@ -6,6 +6,7 @@ import path from 'node:path';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { runPart, type RunPartDeps } from './runPart.js';
 import { splitDraft } from './parts.js';
+import { parseDraftReply } from './reply.js';
 import { draftTurnPrompt, draftSoulBlock, type SoulValues } from '../prompts/draftTest.js';
 import { NO_ANECDOTE_RULE, PROMPT_WORD_LIMIT, MUST_CORE_BEHAVIORS } from '../prompts/shared-instructions.js';
 import type { SpeakerId } from '../types/phase.js';
@@ -102,7 +103,7 @@ describe('runPart', () => {
     const fixedObject = JSON.stringify({ position: 'objection', problems: [{ quote: QUOTE, what_goes_wrong: 'Too slow.', reply: 'Staff are being hired.', unanswered: 'The backlog.' }], taxonomy_ids: [] });
     const { deps, prompts } = setup((_camp, call) => {
       if (call <= 3) return fixedObject;
-      return JSON.stringify({ verdicts: [{ problem: 'X1', answer: 'does_not', leaves_open: 'Cost.' }], new_problems: [{ quote: 'every refusal', what_goes_wrong: `Another ${call}.` }], taxonomy_ids: [] });
+      return JSON.stringify({ verdicts: [{ problem: 'X1', answer: 'does_not', leaves_open: 'Cost.' }], new_problems: [{ quote: 'every refusal', what_goes_wrong: `Another ${call}.`, reply: 'R.', unanswered: 'U.' }], taxonomy_ids: [] });
     });
     const test = test_();
     test.parts[0].fixed = true;
@@ -120,6 +121,129 @@ describe('runPart', () => {
     await runPart(test, 'P2', [], deps);
     expect(prompts[0]).toContain('Seen before.');
     expect(prompts.join('')).not.toContain('ZZ');
+  });
+  it('stops, and asks again on Continue, when no camp gives a usable reply', async () => {
+    const down = setup(() => { throw new Error('ZZ the service echoed the draft'); });
+    const stopped = await runPart(test_(), 'P1', [], down.deps);
+    expect(down.prompts).toHaveLength(6);   // one round, each camp with its retry
+    expect(stopped.test.parts[0]).toMatchObject({ state: 'stopped', entry_ids: [] });
+    expect(JSON.stringify(stopped.added)).not.toContain('ZZ');
+    expect(vi.mocked(console.warn).mock.calls.join(' ')).not.toContain('ZZ');
+
+    const up = setup(() => none);
+    let ids = 3;
+    up.deps.newId = () => `e${++ids}`;
+    const done = await runPart(stopped.test, 'P1', stopped.added, up.deps);
+    expect(up.prompts).toHaveLength(3);
+    expect(done.test.parts[0]).toMatchObject({ state: 'done', entry_ids: ['e4', 'e5', 'e6'] });
+  });
+
+  it('keeps the words of the draft out of a rejected reply, its warning and its record', async () => {
+    const bad = JSON.stringify({ position: 'objection', problems: [{ quote: 'ZZ not in the part', what_goes_wrong: 'x' }] });
+    const { deps } = setup((camp) => (camp === 'skeptic' ? bad : none));
+    const { added } = await runPart(test_(), 'P1', [], deps);
+    expect(JSON.stringify(added)).not.toContain('ZZ');
+    expect(vi.mocked(console.warn).mock.calls.join(' ')).not.toContain('ZZ');
+  });
+
+  it('starts again when the part is marked as one that cannot change', async () => {
+    const control = new AbortController();
+    const first = setup((_camp, call) => { if (call === 3) control.abort(); return object; }, control.signal);
+    const stopped = await runPart(test_(), 'P1', [], first.deps);
+    stopped.test.parts[0].fixed = true;
+    const second = setup(() => none);
+    let ids = 3;
+    second.deps.newId = () => `e${++ids}`;
+    const done = await runPart(stopped.test, 'P1', stopped.added, second.deps);
+    expect(second.prompts).toHaveLength(3);
+    expect(second.prompts[0]).not.toContain('=== THE LIST SO FAR ===');
+    expect(done.test.parts[0]).toMatchObject({ entry_ids: ['e4', 'e5', 'e6'], debated_fixed: true });
+  });
+
+  it('writes what a debater says about its own problem into the statement', async () => {
+    const own = JSON.stringify({ verdicts: [{ fix: 'F1', answer: 'accept' }], own: [{ problem: 'X1', removed_by: 'F1', missing: 'A deadline.' }], new_problems: [], new_fixes: [], taxonomy_ids: [] });
+    const { deps, prompts } = setup((camp, call) => {
+      if (call <= 3) return camp === 'safetyist' ? object : none;
+      return camp === 'safetyist' ? own : agree('F1');
+    });
+    const { added } = await runPart(test_(), 'P1', [], deps);
+    expect(prompts[3]).toContain('"own"');
+    expect(added[4].content).toBe('My point "Review becomes a signature.": Require a written reason. would remove it. Still missing: A deadline.');
+  });
+
+  it('refuses a fixed part\'s problem with no honest reply', () => {
+    const ctx = { kind: 'firstFixed' as const, part: DRAFT, toJudge: [], problemIds: [], ownIds: [], knownTaxonomyId: () => true };
+    const raw = JSON.stringify({ position: 'objection', problems: [{ quote: QUOTE, what_goes_wrong: 'Too slow.', reply: 'R.' }] });
+    expect(parseDraftReply(raw, ctx)).toMatchObject({ fault: expect.stringContaining('unanswered') });
+  });
+
+  it('gives every camp in a round the list as it stood when the round began, also after a stop', async () => {
+    const newFix = JSON.stringify({ verdicts: [{ fix: 'F1', answer: 'accept' }], new_problems: [], new_fixes: [{ problem: 'X1', change: 'Publish the refusals monthly.' }], taxonomy_ids: [] });
+    const control = new AbortController();
+    // The accelerationist speaks first in round 2, adds a change, and the run is stopped.
+    const first = setup((camp, call) => {
+      if (call <= 3) return camp === 'safetyist' ? object : none;
+      control.abort();
+      return newFix;
+    }, control.signal);
+    const stopped = await runPart(test_(), 'P1', [], first.deps);
+    expect(stopped.added).toHaveLength(4);
+
+    const second = setup(() => agree('F1', 'F2'));
+    let ids = 4;
+    second.deps.newId = () => `e${++ids}`;
+    await runPart(stopped.test, 'P1', stopped.added, second.deps);
+    // The rest of round 2 must not see that change; round 3 does.
+    expect(second.prompts[0]).not.toContain('Publish the refusals monthly.');
+    expect(second.prompts[1]).not.toContain('Publish the refusals monthly.');
+    expect(second.prompts[2]).toContain('F2. Change: Publish the refusals monthly.');
+  });
+
+  it('starts a stopped part again when its text has changed', async () => {
+    const control = new AbortController();
+    const first = setup((_camp, call) => { if (call === 2) control.abort(); return none; }, control.signal);
+    const stopped = await runPart(test_(), 'P1', [], first.deps);
+    stopped.test.parts[0].text = 'A caseworker reviews some refusals.';
+    const second = setup(() => none);
+    const done = await runPart(stopped.test, 'P1', stopped.added, second.deps);
+    expect(second.prompts).toHaveLength(3);
+    expect(done.test.parts[0].entry_ids).toHaveLength(3);
+    expect(done.test.parts[0].entry_ids).toEqual(done.added.map(e => e.id));
+    expect(done.test.parts[0].debated_text).toBe('A caseworker reviews some refusals.');
+  });
+
+  it('lists a change proposed twice in the same words once', async () => {
+    const { deps, prompts } = setup((_camp, call) => (call <= 3 ? object : agree('F1')));
+    await runPart(test_(), 'P1', [], deps);
+    expect(prompts[3]).toContain('F1. Change: Require a written reason.');
+    expect(prompts[3]).not.toContain('F2.');
+    expect(prompts[3]).not.toContain('X2.');
+  });
+});
+
+describe('parseDraftReply', () => {
+  const ctx = { kind: 'later' as const, part: DRAFT, toJudge: ['F1', 'F2'], problemIds: ['X1'], ownIds: ['X1'], knownTaxonomyId: (id: string) => id === 'saf-beliefs-001' };
+  const later = (over: object): string => JSON.stringify({ verdicts: [{ fix: 'F1', answer: 'accept' }, { fix: 'F2', answer: 'accept' }], new_problems: [], new_fixes: [], taxonomy_ids: [], ...over });
+  const faultOf = (over: object): string | undefined => { const r = parseDraftReply(later(over), ctx); return 'fault' in r ? r.fault : undefined; };
+
+  it('takes a reply that passes every check', () => {
+    expect(faultOf({})).toBeUndefined();
+  });
+
+  it('refuses a quote that is not in the part', () => {
+    expect(faultOf({ new_problems: [{ quote: 'reviews every approval', what_goes_wrong: 'x' }] })).toContain('not in the part');
+  });
+
+  it('refuses a reply that leaves a listed item unanswered', () => {
+    expect(faultOf({ verdicts: [{ fix: 'F1', answer: 'accept' }] })).toBe('no answer on F2');
+  });
+
+  it('refuses an unknown taxonomy id', () => {
+    expect(faultOf({ taxonomy_ids: ['saf-beliefs-999'] })).toBe('an unknown taxonomy id');
+  });
+
+  it('refuses a statement over the word limit', () => {
+    expect(faultOf({ new_fixes: [{ problem: 'X1', change: 'word '.repeat(PROMPT_WORD_LIMIT) }] })).toContain('over the limit');
   });
 });
 

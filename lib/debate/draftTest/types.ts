@@ -85,6 +85,8 @@ export interface DraftPart {
   entry_ids: string[];
   /** The text as last debated; when it differs from `text`, the text changed since. */
   debated_text?: string;
+  /** Whether it was last debated as a part that can't change; when it differs from `fixed`, the debate starts again. */
+  debated_fixed?: boolean;
   /** The model that checked the problems' wording against their statements (t/3777#5). */
   checked_by?: { model: string; same_family: boolean };
   problems?: DraftProblem[];

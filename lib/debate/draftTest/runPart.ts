@@ -43,8 +43,8 @@ export interface RunPartDeps {
 export async function runPart(test: DraftTest, partId: string, transcript: readonly TranscriptEntry[], deps: RunPartDeps): Promise<{ test: DraftTest; added: TranscriptEntry[] }> {
   const found = test.parts.find(p => p.id === partId);
   if (!found) throw new ActionableError({ goal: 'Debate a part', problem: `There is no part ${partId}.`, location: 'lib/debate/draftTest/runPart.ts', nextSteps: ['Use an id from draft_test.parts.'] });
-  const resume = (found.state === 'stopped' || found.state === 'running') && found.debated_text === found.text;
-  const part: DraftPart = { ...found, state: 'running', debated_text: found.text, entry_ids: resume ? [...found.entry_ids] : [] };
+  const resume = resumes(found);
+  const part: DraftPart = { ...found, state: 'running', debated_text: found.text, debated_fixed: found.fixed === true, entry_ids: resume ? [...found.entry_ids] : [] };
   if (!resume) delete part.problems;
   const added: TranscriptEntry[] = [];
   const current = (): DraftTest => ({ ...test, parts: test.parts.map(p => (p.id === partId ? { ...part, entry_ids: [...part.entry_ids] } : p)) });
@@ -63,6 +63,8 @@ export async function runPart(test: DraftTest, partId: string, transcript: reado
       added.push(entry);
       await deps.save(current(), entry);
     }
+    // Nobody answered: stop, so the part is not left looking unopposed, and Continue asks those camps again.
+    if (dropRoundNobodyAnswered(part, round, turns, [...transcript, ...added])) return stop();
     if (roundEnds(round, turns)) break;
   }
   part.state = 'done';
@@ -74,6 +76,21 @@ export async function runPart(test: DraftTest, partId: string, transcript: reado
     await deps.save(current());
     return { test: current(), added };
   }
+}
+
+/** A stopped part continues, unless its text or its "can't change" mark differs from what was debated. */
+function resumes(part: DraftPart): boolean {
+  const unfinished = part.state === 'stopped' || part.state === 'running';
+  return unfinished && part.debated_text === part.text && (part.debated_fixed === true) === (part.fixed === true);
+}
+
+/** When every camp failed a round, takes those turns off the part (the transcript keeps them) and says so. */
+function dropRoundNobodyAnswered(part: DraftPart, round: number, turns: readonly PartTurn[], entries: readonly TranscriptEntry[]): boolean {
+  if (turns.some(t => t.round === round && t.reply)) return false;
+  const failed = new Set(entries.filter(e => (e.metadata?.draft as PartTurn | undefined)?.round === round).map(e => e.id));
+  part.entry_ids = part.entry_ids.filter(id => !failed.has(id));
+  console.warn(`[draftTest] WARN: ${part.id} round ${round}: no camp gave a usable reply; the part is stopped, not done.`);
+  return true;
 }
 
 /**
@@ -96,7 +113,7 @@ async function takeTurn(test: DraftTest, part: DraftPart, camp: RunPartDeps['cam
   const grounding = await deps.grounding(camp.id, deps.matchAgainst === 'draft' ? draft : part.text);
   const prompt = draftTurnPrompt({ kind, partId: part.id, viewpoint: camp.viewpoint, soul: camp.soul, draft, part: part.text, grounding, earlier: earlierParts(test, part.id), list: round === 1 ? undefined : list.text(part.fixed === true) });
   const others = (items: { id: string; by: string }[]): string[] => items.filter(i => i.by !== camp.id).map(i => i.id);
-  const context = { kind, part: part.text, toJudge: round === 1 ? [] : others(part.fixed ? list.problems : list.fixes), problemIds: list.problems.map(p => p.id), knownTaxonomyId: deps.knownTaxonomyId };
+  const context = { kind, part: part.text, toJudge: round === 1 ? [] : others(part.fixed ? list.problems : list.fixes), problemIds: list.problems.map(p => p.id), ownIds: list.problems.filter(p => p.by === camp.id).map(p => p.id), knownTaxonomyId: deps.knownTaxonomyId };
 
   let why = '';
   for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
@@ -108,14 +125,15 @@ async function takeTurn(test: DraftTest, part: DraftPart, camp: RunPartDeps['cam
         console.warn(`[draftTest] WARN: ${part.id} round ${round} ${camp.id}: stopped during the call; no reply saved.`);
         return undefined;
       }
-      why = `the AI call failed: ${err instanceof Error ? err.message : String(err)}`;
+      // The error's name only: its message can quote the request, which holds the draft.
+      why = `the AI call failed (${err instanceof Error ? err.name : 'unknown error'})`;
       console.warn(`[draftTest] WARN: ${part.id} round ${round} ${camp.id}, attempt ${attempt}: ${why}`);
       continue;
     }
     const parsed = parseDraftReply(raw, context);
     if ('reply' in parsed) return replyEntry(part.id, round, camp.id, parsed.reply, list, [draft, grounding], deps);
     why = parsed.fault;
-    console.warn(`[draftTest] WARN: ${part.id} round ${round} ${camp.id}, attempt ${attempt}: reply not used: ${why}. Reply began: ${raw.slice(0, 200)}`);
+    console.warn(`[draftTest] WARN: ${part.id} round ${round} ${camp.id}, attempt ${attempt}: reply not used: ${why} (${raw.length} characters)`);
   }
   return {
     id: deps.newId(), timestamp: deps.now(), type: 'system', speaker: 'system', taxonomy_refs: [],

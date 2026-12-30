@@ -47,6 +47,11 @@ export function sanitizeTurnSymbols(symbols: TurnSymbol[]): TurnSymbol[] {
   });
 }
 
+/** The discarded text for the recorder, unless the caller says it is private. */
+function discardedPayload(head: string, tail: string, options?: { privatePayload?: boolean }): Record<string, string> {
+  return options?.privatePayload ? {} : { discarded_head: head, discarded_tail: tail };
+}
+
 /**
  * Robust JSON parser for LLM responses. Handles:
  *  - Markdown code fences
@@ -56,7 +61,7 @@ export function sanitizeTurnSymbols(symbols: TurnSymbol[]): TurnSymbol[] {
  *
  * Returns the parsed object, or null if all strategies fail.
  */
-export function parseAIJson<T = unknown>(text: string): T | null {
+export function parseAIJson<T = unknown>(text: string, options?: { privatePayload?: boolean }): T | null {
   // Strategy 1: strip fences + direct parse
   const stripped = stripCodeFences(text);
   try { return JSON.parse(stripped) as T; } catch { /* continue */ }
@@ -115,8 +120,8 @@ export function parseAIJson<T = unknown>(text: string): T | null {
       recovery_strategy: 'backtrack-exhausted',
       payload_length: text.length,
       ambiguous_quote_count: countAmbiguousQuotes(stripped),
-      discarded_head: head,
-      discarded_tail: tail,
+      // A caller parsing text about unpublished material keeps it out of the recorder.
+      ...discardedPayload(head, tail, options),
     },
   });
 
