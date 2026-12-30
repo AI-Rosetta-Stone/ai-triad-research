@@ -7,8 +7,7 @@
 // longer wins (the matcher resolves that); overlapping spans render once.
 
 import type { EntityRegistryRow } from '@lib/debate/entityMentions';
-import { scanAliases, type AliasMatcher } from '@lib/entities/aliasScan';
-import { lowerSameLength } from '@lib/entities/lowerSameLength';
+import { scanAliases } from '@lib/entities/aliasScan';
 import { registryMatchersFor, type AmbiguousSurface, type RegistryRow } from '@lib/entities/registryAliasScan';
 import type { Organization } from '@lib/organizations/types';
 import { findGlossaryMatches, type GlossaryMatch } from './matcher';
@@ -65,34 +64,13 @@ export function ambiguousSurfaces(registry: readonly EntityRegistryRow[], orgs: 
   return registryMatchersFor(registryRowsFor(registry, orgs)).ambiguous;
 }
 
-// t/3719: running all ~1,900 surface regexes over every text froze the page (and compiling them on first use froze it longest). A
-// surface can only match a text that contains each of its words, and a substring test costs next to nothing, so only those regexes run.
-// The words are compared the way the regex sees them (lowered for an insensitive surface), so no match can be filtered out.
-const wordsByMatcher = new WeakMap<AliasMatcher, string[]>();
-
-function wordsOf(m: AliasMatcher): string[] {
-  let words = wordsByMatcher.get(m);
-  if (!words) {
-    const nfc = m.surface.normalize('NFC');
-    words = (m.mode === 'insensitive' ? lowerSameLength(nfc) : nfc).split(/\s+/u).filter(w => w !== '');
-    wordsByMatcher.set(m, words);
-  }
-  return words;
-}
-
-/** The matchers that could match this NFC text. */
-export function possibleMatchers(text: string, matchers: readonly AliasMatcher[]): AliasMatcher[] {
-  const lower = lowerSameLength(text);
-  return matchers.filter(m => { const hay = m.mode === 'insensitive' ? lower : text; return wordsOf(m).every(w => hay.includes(w)); });
-}
-
 function entityHitsFor(rows: readonly RegistryRow[], text: string): EntityHit[] {
   let memo = entityHits.get(rows);
   if (!memo) { memo = new Map(); entityHits.set(rows, memo); }
   const hit = memo.get(text);
   if (hit) return hit;
   // scanAliases reports offsets into the NFC form of the text; applied to a text that is not NFC they would land on the wrong characters, so such a text is not scanned.
-  const hits = text.normalize('NFC') !== text ? [] : scanAliases(text, possibleMatchers(text, registryMatchersFor(rows).matchers)).map((h): EntityHit => ({ start: h.offset, end: h.offset + h.length, ref: h.ref, kind: h.kind === 'organization' ? 'organization' : 'entity' }));
+  const hits = text.normalize('NFC') !== text ? [] : scanAliases(text, registryMatchersFor(rows).matchers).map((h): EntityHit => ({ start: h.offset, end: h.offset + h.length, ref: h.ref, kind: h.kind === 'organization' ? 'organization' : 'entity' }));
   if (memo.size >= MEMO_MAX) memo.delete(memo.keys().next().value as string);
   memo.set(text, hits);
   return hits;
