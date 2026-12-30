@@ -34,8 +34,9 @@ export const useDetailsQueueStore = create<{ waiting: number; failed: readonly D
 
 const held = new Set<string>();
 const queue: DetailsJob[] = [];
-/** AI replies already paid for whose job has not finished, so a retry doesn't call again. */
-const paid = new Map<string, DetailsResult>();
+/** AI replies already paid for whose job has not finished, so a retry doesn't call again. Each holds the text it was
+ *  made from: once the text changes, the replies are about something else. */
+const paid = new Map<string, DetailsResult & { from: string }>();
 let running: Promise<void> | null = null;
 
 /** True from the approval until its work is written: the save then leaves this idea's embedding to the queue. */
@@ -61,7 +62,8 @@ interface Worked { job: DetailsJob; node: DetailsNode; error?: string }
 async function work(job: DetailsJob, deps: DetailsDeps): Promise<Worked | null> {
   const node = deps.find(job);
   if (!node) return null;
-  const got: DetailsResult = paid.get(job.nodeId) ?? {};
+  const kept = paid.get(job.nodeId);
+  const got = kept?.from === node.description ? kept : { from: node.description } as DetailsResult & { from: string };
   paid.set(job.nodeId, got);
   let error: string | undefined;
   try {
@@ -97,7 +99,8 @@ function settle(w: Worked, stale: ReadonlySet<string>, deps: DetailsDeps): Outco
   if (!now) return null;
   if (now.description !== w.node.description) { paid.delete(w.job.nodeId); return { job: w.job, again: true }; }
   const error = w.error ?? (stale.has(w.job.nodeId) ? 'The search data was not updated.' : undefined);
-  deps.write(w.job, { ...paid.get(w.job.nodeId), done: !error });
+  const { from: _from, ...result } = paid.get(w.job.nodeId) ?? { from: '' };
+  deps.write(w.job, { ...result, done: !error });
   return { job: w.job, error };
 }
 

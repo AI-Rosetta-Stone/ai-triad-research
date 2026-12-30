@@ -10,6 +10,7 @@ import { mockApi, mockTaxonomyState, makeSession } from './storeTestHarness';
 import { useDebateStore } from '../../useDebateStore';
 import { checkDolceCompliance } from '../../../utils/dolceCompliance';
 import { resetDetailsQueue } from '../../../utils/detailsQueue';
+import { saveInTurn } from '../../useTaxonomyStore/slices/fileTurns';
 import type { ReflectionResult } from '../types';
 
 const { mockRecord } = vi.hoisted(() => ({ mockRecord: vi.fn() }));
@@ -539,6 +540,19 @@ describe('enrichment (retryEnrichment and the post-apply start)', () => {
     expect(tax.save).toHaveBeenCalledTimes(1);
     const mark = writtenAttrs().findIndex((attrs: any) => attrs?._phrase_regen_pending);
     expect(tax.updatePovNode.mock.invocationCallOrder[mark]).toBeLessThan(tax.save.mock.invocationCallOrder[0]);
+  });
+
+  it('waits for a running save before deciding whose the unsaved marks are', async () => {
+    tax.accelerationist = { nodes: [liveNode({ _phrase_regen_pending: true })] };
+    tax.dirty = new Set(['accelerationist']); // the running save's, cleared when it ends
+    let done!: () => void;
+    void saveInTurn(() => new Promise<void>(resolve => { done = () => { tax.dirty = new Set(); resolve(); }; }));
+    mockApi.generateText.mockResolvedValue({ text: JSON.stringify({ epistemic_type: 'e' }) });
+    await useDebateStore.getState().retryEnrichment('acc-beliefs-001', 'accelerationist');
+    await new Promise(resolve => setTimeout(resolve, 0));
+    done();
+    await settled('success');
+    expect(tax.save).toHaveBeenCalledTimes(1);
   });
 
   it('leaves the person\'s own unsaved work for them to save', async () => {

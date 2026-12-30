@@ -10,6 +10,7 @@ import { stripCodeFences } from '@lib/debate/helpers';
 import type { GraphAttributes, Pov, PovNode } from '../../../types/taxonomy';
 import { useTaxonomyStore } from '../../useTaxonomyStore';
 import { campFile } from '../../useTaxonomyStore/campFiles';
+import { inTurn } from '../../useTaxonomyStore/slices/fileTurns';
 import { embeddingItem } from '../../useTaxonomyStore/slices/saveEmbeddings';
 import { claimPlainDescription } from '../../../utils/plainDescriptionQueue';
 import { writePlainDescription, type PlainDescriptionUpdates } from '../../../utils/regeneratePlainDescription';
@@ -67,8 +68,12 @@ async function embed(items: Parameters<DetailsDeps['embed']>[0]): Promise<readon
 }
 
 async function commit(writes: () => void): Promise<boolean> {
-  const mayHaveOwnWork = useTaxonomyStore.getState().dirty.size > 0;
-  writes();
+  let mayHaveOwnWork = false;
+  // In turn with the saves: one still running hasn't cleared its unsaved marks, and would not write what arrives now.
+  await inTurn(async () => {
+    mayHaveOwnWork = useTaxonomyStore.getState().dirty.size > 0;
+    writes();
+  });
   if (mayHaveOwnWork) return true; // it goes out with their save
   await useTaxonomyStore.getState().save();
   return !useTaxonomyStore.getState().saveError;

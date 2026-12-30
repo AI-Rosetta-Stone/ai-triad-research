@@ -83,6 +83,17 @@ describe('detailsQueue', () => {
     expect(written).toEqual([{ id: 'a', done: true }]);
   });
 
+  it('asks again when the text changed between a failed try and the retry', async () => {
+    const d = deps();
+    d.plain.mockRejectedValueOnce(new Error('503')); // the details reply is paid for and kept
+    add('a');
+    await enqueueDetails(job('a'), d);
+    nodes.set('a', { id: 'a', description: 'revised since' });
+    await enqueueDetails(job('a'), d);
+    expect(d.details).toHaveBeenCalledTimes(2);
+    expect(written.at(-1)).toEqual({ id: 'a', done: true });
+  });
+
   it('counts an idea as held from the approval, before it is queued', () => {
     holdForDetails('a');
     expect(isHeldForDetails('a')).toBe(true);
