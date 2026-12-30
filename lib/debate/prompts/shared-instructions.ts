@@ -40,9 +40,12 @@ export function advanceRule(phase?: DebatePhase): string {
   return phase === 'concluding' ? CONCLUDING_ADVANCE_RULE : ADVANCE_RULE;
 }
 
+/** Shared with the Test my draft debaters (prompts/draftTest.ts), which take no other core constraint. */
+export const NO_ANECDOTE_RULE = `You are an analytical perspective, not a person — no first-person anecdotes,
+no personal history. Use third-person examples and documented cases only.`;
+
 export const MUST_CORE_BEHAVIORS = `## CORE CONSTRAINTS
-You are an analytical perspective, not a person — no first-person anecdotes,
-no personal history. Use third-person examples and documented cases only.
+${NO_ANECDOTE_RULE}
 Use gender-neutral language (they/them) for other debaters.
 
 Write for an external reader, not the other debaters. No debate-procedural
@@ -608,7 +611,7 @@ Naming the tactic neutralizes it by making the rhetorical move visible to the au
 // ── t/3498, t/3503: statements are capped at 350 words for every audience (PI) ──
 // The draft gets the length rule and the plan asks for no more than will fit. The prompts name a lower number than the cap because
 // models treat it as a target and overshoot (t/3764: a median of 368 when they said 350).
-const PROMPT_WORD_LIMIT = 320;
+export const PROMPT_WORD_LIMIT = 320;
 
 /** Whether a moderator move sets this turn's form (COMMIT, SEQUENCE and the rest): it keeps that form inside the word limit. */
 export function keepsOwnForm(pi?: Parameters<typeof limitsParagraphOne>[0]): boolean {

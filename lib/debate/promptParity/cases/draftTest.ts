@@ -1,0 +1,19 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// t/3792: parity cases for draftTest (see ../harness.ts, ../registry.ts).
+import type { CaseMap } from '../harness.js';
+import { draftTurnPrompt, type DraftTurnKind } from '../../prompts/draftTest.js';
+
+const turn = (kind: DraftTurnKind, list?: string): string => draftTurnPrompt({
+  kind, partId: 'P2', viewpoint: 'You argue as the safetyist.', draft: 'A caseworker reviews every refusal.\n\nThe vendor keeps records.',
+  part: 'The vendor keeps records.', grounding: '[saf-beliefs-001] Oversight decays.', earlier: kind === 'first' ? '' : 'Review: It becomes a signature.', list,
+});
+
+export const cases: CaseMap = {
+  'draftTest.draftTurnPrompt@first': () => turn('first'),
+  'draftTest.draftTurnPrompt@firstFixed': () => turn('firstFixed'),
+  'draftTest.draftTurnPrompt@later': () => turn('later', 'X1. On "keeps records": Nobody reads them. (raised by skeptic)'),
+  'draftTest.draftTurnPrompt@laterFixed': () => turn('laterFixed', 'X1. On "keeps records": Nobody reads them. (raised by skeptic)'),
+};
+export const excluded: Record<string, string> = {};

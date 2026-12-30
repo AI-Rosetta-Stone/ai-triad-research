@@ -1,0 +1,144 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// The rounds of one part's debate (t/3792, design t/3792#2 and #4). No moderator: every camp answers every round.
+// Everything is read back from the transcript, so a stopped part continues where it left off. Browser-safe: the host
+// supplies the AI call, the camp grounding and the save. No host calls this yet (the wording needs the PI's yes).
+
+import { ActionableError } from '../errors.js';
+import { validateCitationsAgainstBank } from '../citationResolution.js';
+import { checkFigures } from '../unsupportedFigures.js';
+import { draftTurnPrompt, type DraftTurnKind } from '../prompts/draftTest.js';
+import type { SpeakerId } from '../types/phase.js';
+import type { TranscriptEntry } from '../types/session.js';
+import { joinDraft } from './parts.js';
+import { parseDraftReply, renderStatement, type DraftReply } from './reply.js';
+import { listing, type Listing, type PartTurn } from './listing.js';
+import type { DraftPart, DraftTest } from './types.js';
+
+const MAX_ROUNDS = 3;
+const MAX_ROUNDS_FIXED = 2;
+const ATTEMPTS = 2;
+
+export interface RunPartDeps {
+  camps: { id: SpeakerId; viewpoint: string }[];
+  /** One AI call. Throws on a failed call. */
+  ask: (prompt: string, camp: SpeakerId) => Promise<string>;
+  /** The camp's taxonomy context for this part. */
+  grounding: (camp: SpeakerId, part: DraftPart) => Promise<string>;
+  knownTaxonomyId: (id: string) => boolean;
+  newId: () => string;
+  now: () => string;
+  /** Called after each reply, so stopping loses nothing already said. */
+  save: (test: DraftTest, added?: TranscriptEntry) => Promise<void>;
+  signal?: AbortSignal;
+}
+
+/**
+ * Debates one part, or carries on a stopped one. Returns the test with that part updated and the entries added. A part
+ * already done, or whose text changed, starts again. Problems are written by the summary step (t/3793), not here.
+ */
+export async function runPart(test: DraftTest, partId: string, transcript: readonly TranscriptEntry[], deps: RunPartDeps): Promise<{ test: DraftTest; added: TranscriptEntry[] }> {
+  const found = test.parts.find(p => p.id === partId);
+  if (!found) throw new ActionableError({ goal: 'Debate a part', problem: `There is no part ${partId}.`, location: 'lib/debate/draftTest/runPart.ts', nextSteps: ['Use an id from draft_test.parts.'] });
+  const resume = (found.state === 'stopped' || found.state === 'running') && found.debated_text === found.text;
+  const part: DraftPart = { ...found, state: 'running', debated_text: found.text, entry_ids: resume ? [...found.entry_ids] : [] };
+  if (!resume) delete part.problems;
+  const added: TranscriptEntry[] = [];
+  const current = (): DraftTest => ({ ...test, parts: test.parts.map(p => (p.id === partId ? { ...part, entry_ids: [...part.entry_ids] } : p)) });
+  const turns: PartTurn[] = transcript.filter(e => part.entry_ids.includes(e.id)).flatMap(e => (e.metadata?.draft ? [e.metadata.draft as PartTurn] : []));
+
+  for (let round = 1; round <= (part.fixed ? MAX_ROUNDS_FIXED : MAX_ROUNDS); round++) {
+    // Taken once per round, so the order of the camps cannot change what any of them sees (t/3792#4 term 1).
+    const snapshot = listing(turns.filter(t => t.round < round));
+    for (const camp of deps.camps) {
+      if (turns.some(t => t.round === round && t.camp === camp.id)) continue;
+      if (deps.signal?.aborted) return stop();
+      const entry = await takeTurn(current(), part, camp, round, snapshot, deps);
+      if (!entry) return stop();
+      turns.push(entry.metadata!.draft as PartTurn);
+      part.entry_ids.push(entry.id);
+      added.push(entry);
+      await deps.save(current(), entry);
+    }
+    if (roundEnds(round, turns)) break;
+  }
+  part.state = 'done';
+  await deps.save(current());
+  return { test: current(), added };
+
+  async function stop(): Promise<{ test: DraftTest; added: TranscriptEntry[] }> {
+    part.state = 'stopped';
+    await deps.save(current());
+    return { test: current(), added };
+  }
+}
+
+/**
+ * Whether the debate of a part is over after `round`: everyone passed in round 1, or a later round added nothing. A
+ * failed reply is not a pass and not silence, so it never ends a part early (t/3792#4 term 3).
+ */
+export function roundEnds(round: number, turns: readonly PartTurn[]): boolean {
+  const these = turns.filter(t => t.round === round);
+  if (these.some(t => !t.reply)) return false;
+  if (round === 1) return these.every(t => t.reply!.position === 'none');
+  const before = listing(turns.filter(t => t.round < round));
+  const after = listing(turns.filter(t => t.round <= round));
+  return after.problems.length === before.problems.length && after.fixes.length === before.fixes.length;
+}
+
+/** One camp's turn: ask, check, retry once. Nothing when the run was stopped during the call. */
+async function takeTurn(test: DraftTest, part: DraftPart, camp: RunPartDeps['camps'][number], round: number, list: Listing, deps: RunPartDeps): Promise<TranscriptEntry | undefined> {
+  const kind: DraftTurnKind = round === 1 ? (part.fixed ? 'firstFixed' : 'first') : (part.fixed ? 'laterFixed' : 'later');
+  const draft = joinDraft(test.parts);
+  const grounding = await deps.grounding(camp.id, part);
+  const prompt = draftTurnPrompt({ kind, partId: part.id, viewpoint: camp.viewpoint, draft, part: part.text, grounding, earlier: earlierParts(test, part.id), list: round === 1 ? undefined : list.text(part.fixed === true) });
+  const others = (items: { id: string; by: string }[]): string[] => items.filter(i => i.by !== camp.id).map(i => i.id);
+  const context = { kind, part: part.text, toJudge: round === 1 ? [] : others(part.fixed ? list.problems : list.fixes), problemIds: list.problems.map(p => p.id), knownTaxonomyId: deps.knownTaxonomyId };
+
+  let why = '';
+  for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
+    let raw: string;
+    try {
+      raw = await deps.ask(prompt, camp.id);
+    } catch (err) {
+      if (deps.signal?.aborted) return undefined;
+      why = `the AI call failed: ${err instanceof Error ? err.message : String(err)}`;
+      console.warn(`[draftTest] WARN: ${part.id} round ${round} ${camp.id}, attempt ${attempt}: ${why}`);
+      continue;
+    }
+    const parsed = parseDraftReply(raw, context);
+    if ('reply' in parsed) return replyEntry(part.id, round, camp.id, parsed.reply, list, [draft, grounding], deps);
+    why = parsed.fault;
+    console.warn(`[draftTest] WARN: ${part.id} round ${round} ${camp.id}, attempt ${attempt}: reply not used: ${why}. Reply began: ${raw.slice(0, 200)}`);
+  }
+  return {
+    id: deps.newId(), timestamp: deps.now(), type: 'system', speaker: 'system', taxonomy_refs: [],
+    content: `${camp.id} gave no usable reply in round ${round}.`,
+    metadata: { draft: { part: part.id, round, camp: camp.id, failed: why } satisfies PartTurn },
+  };
+}
+
+function replyEntry(partId: string, round: number, camp: SpeakerId, reply: DraftReply, list: Listing, given: string[], deps: RunPartDeps): TranscriptEntry {
+  const content = renderStatement(reply, list.words);
+  const citations = validateCitationsAgainstBank(content, []).filter(c => !given.some(g => g.includes(c.citation)));
+  const figures = checkFigures(content, given).unsupported;
+  return {
+    id: deps.newId(), timestamp: deps.now(), type: 'statement', speaker: camp, content,
+    taxonomy_refs: reply.taxonomy_ids.map(node_id => ({ node_id, relevance: '' })),
+    metadata: {
+      draft: { part: partId, round, camp, reply } satisfies PartTurn,
+      ...(citations.length > 0 ? { citation_warnings: citations } : {}),
+      ...(figures.length > 0 ? { unsupported_figures: figures } : {}),
+    },
+  };
+}
+
+/** What earlier parts on the agenda raised, in code (no AI call). Nothing the author typed is read. */
+function earlierParts(test: DraftTest, partId: string): string {
+  const before = test.agenda.slice(0, Math.max(0, test.agenda.indexOf(partId)));
+  return before.flatMap(id => {
+    const part = test.parts.find(p => p.id === id);
+    return (part?.problems ?? []).map(p => `${part!.title}: ${p.what}${p.fixes.map(f => ` Proposed change: ${f.text}`).join('')}`);
+  }).join('\n');
+}

@@ -21,6 +21,7 @@ export interface ModuleCases {
 /** module name -> loader of the real module (the prompt text) and of its cases. */
 export const MODULES: Record<string, { load: () => Promise<Record<string, unknown>>; cases: () => Promise<ModuleCases> }> = {
   debateTitle: { load: () => import('../prompts/debateTitle.js'), cases: () => import('./cases/debateTitle.js') },
+  draftTest: { load: () => import('../prompts/draftTest.js'), cases: () => import('./cases/draftTest.js') },
   editPass: { load: () => import('../prompts/editPass.js'), cases: () => import('./cases/editPass.js') },
   leadIn: { load: () => import('../prompts/leadIn.js'), cases: () => import('./cases/leadIn.js') },
   glossary: { load: () => import('../prompts/glossary.js'), cases: () => import('./cases/glossary.js') },

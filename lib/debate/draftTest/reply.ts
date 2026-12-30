@@ -1,0 +1,124 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// A debater's reply in a per-part debate (t/3792, fields t/3776#26): parse it, check it, and write the statement from it.
+// Everything that knows the reply's shape is here. Browser-safe.
+
+import { parseAIJson } from '../helpers.js';
+import { PROMPT_WORD_LIMIT } from '../prompts/shared-instructions.js';
+import type { DraftTurnKind } from '../prompts/draftTest.js';
+import type { DraftSortAnswer, DraftNoteKind } from './types.js';
+
+export interface ReplyProblem { quote: string; what: string; critic?: string; reply?: string; unanswered?: string }
+export interface ReplyFix { problem: string; change: string; cost?: string }
+export interface ReplyVerdict { on: string; agrees: boolean; reason?: string; better_reply?: string }
+export interface ReplyNote { quote: string; note: string; kind: DraftNoteKind }
+
+export interface DraftReply {
+  /** First round only. */
+  position?: DraftSortAnswer;
+  problems: ReplyProblem[];
+  fixes: ReplyFix[];
+  verdicts: ReplyVerdict[];
+  notes: ReplyNote[];
+  taxonomy_ids: string[];
+}
+
+export interface ReplyContext {
+  kind: DraftTurnKind;
+  part: string;
+  /** Ids on the list this round that are not this debater's: every one needs a verdict (fixes, or problems when the part is fixed). */
+  toJudge: string[];
+  /** Ids of all problems on the list, which a new fix may name. */
+  problemIds: string[];
+  knownTaxonomyId: (id: string) => boolean;
+}
+
+const MAX_NOTES = 2;
+const NOTE_KINDS: readonly DraftNoteKind[] = ['contradiction', 'impossible', 'nobody_named', 'unclear'];
+
+type Row = Record<string, unknown>;
+const rows = (v: unknown): Row[] => (Array.isArray(v) ? v.filter((x): x is Row => !!x && typeof x === 'object') : []);
+const text = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
+const optional = <K extends string>(key: K, v: unknown): { [P in K]?: string } => (text(v) ? { [key]: text(v) } : {}) as { [P in K]?: string };
+
+function readProblems(v: unknown): ReplyProblem[] {
+  return rows(v).map(r => ({ quote: text(r.quote), what: text(r.what_goes_wrong), ...optional('critic', r.critic), ...optional('reply', r.reply), ...optional('unanswered', r.unanswered) }));
+}
+
+/** A note with a quote that is not in the part, or with no text, is dropped rather than retried: notes are not opposition. */
+function readNotes(v: unknown, part: string): ReplyNote[] {
+  const notes = rows(v).map(r => ({ quote: text(r.quote), note: text(r.note), kind: text(r.kind).replace(' ', '_') as DraftNoteKind }));
+  const kept = notes.filter(n => n.note && n.quote && part.includes(n.quote)).slice(0, MAX_NOTES);
+  if (kept.length < notes.length) console.warn(`[draftTest] WARN: dropped ${notes.length - kept.length} drafting note(s): quote not in the part, empty, or over ${MAX_NOTES}.`);
+  return kept.map(n => ({ ...n, kind: NOTE_KINDS.includes(n.kind) ? n.kind : 'unclear' }));
+}
+
+function readVerdicts(v: unknown, fixedPart: boolean): ReplyVerdict[] {
+  const [yes, no] = fixedPart ? ['answers_it', 'does_not'] : ['accept', 'object'];
+  return rows(v).flatMap(r => {
+    const answer = text(r.answer).replace(/ /g, '_');
+    if (answer !== yes && answer !== no) return [];
+    return [{ on: text(fixedPart ? r.problem : r.fix), agrees: answer === yes, ...optional('reason', fixedPart ? r.leaves_open : r.reason), ...optional('better_reply', r.better_reply) }];
+  });
+}
+
+/** Why the reply cannot be used, or nothing. */
+function fault(reply: DraftReply, ctx: ReplyContext): string | undefined {
+  const first = ctx.kind === 'first' || ctx.kind === 'firstFixed';
+  if (first && !reply.position) return 'no position';
+  if (first && reply.position === 'none' && (reply.problems.length > 0 || reply.fixes.length > 0)) return "'none' with a problem or a fix";
+  if (first && reply.position !== 'none' && reply.problems.length === 0) return 'opposes but names no problem';
+  const badQuote = reply.problems.find(p => !p.what || !p.quote || !ctx.part.includes(p.quote));
+  if (badQuote) return `a problem's quote is not in the part word for word, or it says nothing: "${badQuote.quote.slice(0, 60)}"`;
+  const named = new Set([...ctx.problemIds, ...reply.problems.map((_, i) => `N${i + 1}`)]);
+  const badFix = reply.fixes.find(f => !f.change || !named.has(f.problem));
+  if (badFix) return `a fix names no listed problem: "${badFix.problem}"`;
+  const judged = new Set(reply.verdicts.map(v => v.on));
+  const missing = ctx.toJudge.filter(id => !judged.has(id));
+  if (missing.length > 0) return `no answer on ${missing.join(', ')}`;
+  const unknown = reply.taxonomy_ids.find(id => !ctx.knownTaxonomyId(id));
+  if (unknown) return `unknown taxonomy id "${unknown}"`;
+  const words = renderStatement(reply, () => '').split(/\s+/).length;
+  if (words > PROMPT_WORD_LIMIT) return `${words} words, over the limit of ${PROMPT_WORD_LIMIT}`;
+  return undefined;
+}
+
+export function parseDraftReply(raw: string, ctx: ReplyContext): { reply: DraftReply } | { fault: string } {
+  const json = parseAIJson<Row>(raw);
+  if (!json || typeof json !== 'object') return { fault: 'not a JSON object' };
+  const first = ctx.kind === 'first' || ctx.kind === 'firstFixed';
+  const fixedPart = ctx.kind === 'firstFixed' || ctx.kind === 'laterFixed';
+  const position = text(json.position) as DraftSortAnswer;
+  const reply: DraftReply = {
+    ...(first && ['objection', 'condition', 'none'].includes(position) ? { position } : {}),
+    problems: readProblems(first ? json.problems : json.new_problems),
+    fixes: fixedPart ? [] : rows(first ? json.fixes : json.new_fixes).map(r => ({ problem: text(r.problem), change: text(r.change), ...optional('cost', r.cost) })),
+    verdicts: first ? [] : readVerdicts(json.verdicts, fixedPart).filter(v => ctx.toJudge.includes(v.on)),
+    notes: ctx.kind === 'first' ? readNotes(json.notes, ctx.part) : [],
+    taxonomy_ids: Array.isArray(json.taxonomy_ids) ? json.taxonomy_ids.map(text).filter(Boolean) : [],
+  };
+  const why = fault(reply, ctx);
+  return why ? { fault: why } : { reply };
+}
+
+/** The statement the reader and the summary see. Listed items are named by their words, not their ids. */
+export function renderStatement(reply: DraftReply, listed: (id: string) => string): string {
+  const out: string[] = [];
+  if (reply.position === 'none') out.push('No objection to this part.');
+  if (reply.position === 'objection') out.push('I object to this part.');
+  if (reply.position === 'condition') out.push('I would accept this part only on a condition.');
+  for (const v of reply.verdicts) {
+    const head = v.agrees ? 'Accept' : 'Object to';
+    out.push([`${head}: ${listed(v.on)}`, v.reason, v.better_reply && `A better reply: ${v.better_reply}`].filter(Boolean).join(' '));
+  }
+  reply.problems.forEach((p, i) => {
+    out.push([`On "${p.quote}": ${p.what}`, p.critic && `Who would raise it: ${p.critic}.`, p.reply && `An honest reply: ${p.reply}`, p.unanswered && `It leaves unanswered: ${p.unanswered}`].filter(Boolean).join(' '));
+    for (const f of reply.fixes.filter(f => f.problem === `N${i + 1}`)) out.push(fixLine(f));
+  });
+  for (const f of reply.fixes.filter(f => !f.problem.startsWith('N'))) out.push(`For "${listed(f.problem)}": ${fixLine(f)}`);
+  for (const n of reply.notes) out.push(`Drafting note on "${n.quote}": ${n.note}`);
+  return out.join('\n\n');
+}
+
+const fixLine = (f: ReplyFix): string => [`Change: ${f.change}`, f.cost && `Cost: ${f.cost}`].filter(Boolean).join(' ');
