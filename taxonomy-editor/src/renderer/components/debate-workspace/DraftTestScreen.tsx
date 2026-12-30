@@ -1,0 +1,68 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// t/3778 (spec 4.2): the screen the draft's author works on: the agenda beside the problems, and the revised draft with the chosen fixes and prepared
+// replies. Presentational: everything that saves or runs comes in as a callback, so mounting it is only wiring.
+
+import { useState, type ComponentProps } from 'react';
+import { joinDraft } from '@lib/debate/draftTest/parts';
+import type { DraftTest } from '@lib/debate/draftTest/types';
+import { DraftAgenda, type AgendaActions } from './DraftAgenda';
+import { ProblemsToFix } from './ProblemsToFix';
+import type { Camp } from './draftAgendaModel';
+import './DraftTestScreen.css';
+
+type ProblemProps = ComponentProps<typeof ProblemsToFix>;
+
+export interface DraftTestScreenProps {
+  draft: DraftTest;
+  title: string;
+  camps: readonly Camp[];
+  agenda: Omit<AgendaActions, 'onShowProblems'>;
+  callsFor: (partIds: readonly string[]) => number;
+  busy: boolean;
+  activity: string | null;
+  problems: ProblemProps['actions'];
+  onFields?: ProblemProps['onFields'];
+  sources?: ProblemProps['sources'];
+}
+
+/** The draft as it now reads, and the replies prepared for the parts kept as they were. */
+function RevisedDraft({ draft }: { draft: DraftTest }) {
+  const replies = draft.parts.flatMap((part, i) => (part.problems ?? []).filter(p => p.answer?.kind === 'kept').map(p => ({ key: `${part.id}/${p.id}`, number: i + 1, title: p.title, reply: p.answer?.reply ?? '' })));
+  return (
+    <div className="dt-revised">
+      <p className="dt-draft">{joinDraft(draft.parts)}</p>
+      {replies.length > 0 && (
+        <>
+          <h4>Replies prepared</h4>
+          <ul>{replies.map(r => <li key={r.key}><strong>Part {r.number}: {r.title}</strong><span>{r.reply}</span></li>)}</ul>
+        </>
+      )}
+    </div>
+  );
+}
+
+const changesIn = (draft: DraftTest): number => draft.parts.reduce((n, p) => n + (p.problems ?? []).filter(x => x.answer?.kind === 'changed').length, 0);
+
+export function DraftTestScreen({ draft, title, camps, agenda, callsFor, busy, activity, problems, onFields, sources }: DraftTestScreenProps) {
+  const [revised, setRevised] = useState(false);
+  const [show, setShow] = useState<{ partId: string } | null>(null);
+  const changes = changesIn(draft);
+  const campLabel = (id: string) => camps.find(c => c.id === id)?.label ?? id;
+  return (
+    <div className="dt-screen">
+      <div className="dt-top">
+        <button type="button" className="btn btn-sm" aria-pressed={revised} onClick={() => setRevised(v => !v)}>
+          {revised ? 'Back to the problems' : `See my revised draft (${changes} ${changes === 1 ? 'change' : 'changes'})`}
+        </button>
+      </div>
+      {revised ? <RevisedDraft draft={draft} /> : (
+        <div className="dt-columns">
+          <DraftAgenda draft={draft} camps={camps} actions={{ ...agenda, onShowProblems: partId => setShow({ partId }) }} callsFor={callsFor} busy={busy} activity={activity} />
+          <ProblemsToFix draft={draft} title={title} campLabel={campLabel} actions={problems} onFields={onFields} sources={sources} show={show} />
+        </div>
+      )}
+    </div>
+  );
+}
