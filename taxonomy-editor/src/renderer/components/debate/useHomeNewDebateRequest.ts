@@ -3,8 +3,9 @@
 // '+ New Debate' path runs, opens New Debate prefilled, and clears the request. A quota refusal still clears it.
 import { useEffect } from 'react';
 import { useDebateStore } from '../../hooks/useDebateStore';
+import type { DebateUse } from './newDebateDraft';
 
-export interface HomePrefill { topic: string; sourceType?: 'document' | 'url' }
+export interface HomePrefill { topic: string; sourceType?: 'document' | 'url'; use?: DebateUse }
 
 export function useHomeNewDebateRequest(
   checkQuota: () => Promise<boolean>,
@@ -18,7 +19,7 @@ export function useHomeNewDebateRequest(
     clear(); // consume first: the quota await must not let a re-render open the dialog twice
     void checkQuota().then((ok) => {
       if (!ok) return;
-      setPrefill({ topic: pending.topic ?? '', sourceType: pending.sourceType });
+      setPrefill({ topic: pending.topic ?? '', sourceType: pending.sourceType, use: pending.use });
       setShowDialog(true);
     });
   }, [pending, clear, checkQuota, setPrefill, setShowDialog]);

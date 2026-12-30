@@ -59,7 +59,7 @@ import { isTopicRouteUnavailable } from '../../../bridge/topicRouteRefusal';
 import { storeSeatKeys } from '../shared/storeSeats';
 
 /** t/1491: what Home asks New Debate to open with. sourceType opens the dialog's source adder (Attach a document / Use a URL). */
-export interface HomeDebateRequest { topic?: string; sourceType?: 'document' | 'url' }
+export interface HomeDebateRequest { topic?: string; sourceType?: 'document' | 'url'; use?: DebateSession['use'] }
 
 /** t/4888: the minimal shape placeOf.ts's chat resolver needs from a community debate —
  *  deliberately not the full `CommunityDebate` (useCommunityStore.ts), to avoid coupling this

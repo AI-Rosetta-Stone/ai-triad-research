@@ -60,6 +60,12 @@ describe('the debate publisher', () => {
     expect(sent.id).toBe('d1');
   });
 
+  it('never submits the private answers of Test my draft (t/3772)', async () => {
+    (active as Record<string, unknown>).author_private = { decides: 'ZZPRIVATE-WHO', fixed: 'ZZPRIVATE-FIXED' };
+    await publisher().publish();
+    expect(JSON.stringify(submitItem.mock.calls[0][1])).not.toContain('ZZPRIVATE');
+  });
+
   it('admin: one submit call, no approve call (the server approves it, t/3076), and the toast says published', async () => {
     flags = { 'permission-admin-features': true };
     await expect(publisher().publish()).resolves.toBe('Published to the community');

@@ -30,6 +30,10 @@ export interface CreateDebateOptions {
   background?: string; excludeGreatestHits?: boolean; narrativeVoicing?: boolean;
   /** t/3958: absent => every seat untagged. Never pass `{}`: t/3975's seatSouls treats any key presence as "tagged". */
   seatTags?: Partial<Record<SpeakerId, SeatTag>>;
+  /** t/3772: what the debate is for; absent => 'explore'. */
+  use?: DebateSession['use'];
+  /** t/3772: the author's own answers in Test my draft. Saved on the debate only: no export, share copy, log or prompt. */
+  authorPrivate?: DebateSession['author_private'];
 }
 
 // t/1590: createDebate's steps, kept as small functions so the method stays under the complexity budget.
@@ -117,6 +121,8 @@ export function newSessionSettings(protocolId: string | undefined, debateTempera
     // Per-seat POV tag (t/3958). Threaded through unchanged — buildDebateOptions already
     // normalizes {} to undefined, but coalesce again here so no caller can regress it.
     ...normalizeSeatTags(options),
+    ...(options?.use ? { use: options.use } : {}),
+    ...(options?.authorPrivate ? { author_private: options.authorPrivate } : {}),
     debate_temperature: debateTemperature ?? undefined,
     adaptive_staging: newAdaptiveStaging(options),
     origin: { mode: 'gui' as const },

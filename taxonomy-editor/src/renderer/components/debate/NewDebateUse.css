@@ -1,0 +1,37 @@
+/* t/3772: the use switch at the top of New debate, and the Test my draft fields. */
+
+.ndd-use-switch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1);
+  padding: var(--sp-2) var(--sp-4) 0;
+}
+
+.ndd-use-btn {
+  background: none;
+  border: 1px solid var(--border-color, rgba(255, 255, 255, 0.15));
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  cursor: pointer;
+  flex: 1 1 auto;
+  font-size: var(--text-xs);
+  min-height: 32px;
+  padding: 2px 8px;
+  white-space: nowrap;
+}
+
+.ndd-use-btn[aria-pressed='true'] {
+  background: var(--bg-tertiary);
+  border-color: var(--focus-ring, #3b82f6);
+  color: var(--text-primary);
+}
+
+.ndd-draft-fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.ndd-draft-fields > .ndd-source-link {
+  align-self: flex-start;
+}
