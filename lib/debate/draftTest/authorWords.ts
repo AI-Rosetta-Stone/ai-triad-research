@@ -4,7 +4,7 @@
 // What the author typed on a problem card reaches no AI (t/3790#4). Exports keep it: the author's replies are part of the document they hand on. Browser-safe.
 
 import type { DebateSession } from '../types/session.js';
-import type { DraftProblem } from './types.js';
+import type { DraftPart, DraftProblem } from './types.js';
 
 function problemForAi(problem: DraftProblem): DraftProblem {
   const { answer, priority: _priority, owner: _owner, who, kind, ...rest } = problem;
@@ -15,9 +15,17 @@ function problemForAi(problem: DraftProblem): DraftProblem {
   return out;
 }
 
+function partForAi(part: DraftPart): DraftPart {
+  return {
+    ...part,
+    ...(part.problems ? { problems: part.problems.map(problemForAi) } : {}),
+    ...(part.earlier ? { earlier: part.earlier.map(e => ({ ...e, problems: e.problems.map(problemForAi) })) } : {}),
+  };
+}
+
 /** The session as an AI may read it: a copy when it holds a draft test, the same object otherwise. */
 export function withoutAuthorWords<T extends Pick<DebateSession, 'draft_test'>>(session: T): T {
   const draft = session.draft_test;
   if (!draft) return session;
-  return { ...session, draft_test: { ...draft, parts: draft.parts.map(p => p.problems ? { ...p, problems: p.problems.map(problemForAi) } : p) } };
+  return { ...session, draft_test: { ...draft, parts: draft.parts.map(partForAi) } };
 }

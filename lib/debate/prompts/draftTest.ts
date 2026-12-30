@@ -3,7 +3,7 @@
 
 // The debaters' prompts in a Test my draft debate (t/3792). A separate path from the debate turn prompts (t/3776#7).
 // The wording is the Comp-Linguist's candidate (research/comp-linguist/scratch/t3776/test-my-draft-wording.md). The PI
-// has not approved it: nothing a user can reach may run it yet (t/3770#6 term 5). Browser-safe.
+// approved it (D-334). Nothing a user can reach may run it until the last test passes (t/3810). Browser-safe.
 
 import { NO_ANECDOTE_RULE } from './shared-instructions.js';
 import { formatEpistemicStance, formatValueHierarchy } from './shared-helpers.js';
