@@ -13,6 +13,7 @@ import { assertNotDuplicateSubmission, assertNotCommunityReshare, sourceIdOf } f
 import { loadPublishedTaxonomyIds } from './publishedTaxonomyIds.js';
 import { clearReviewCache } from './admin/reviewCache.js';
 import type { TopicContext } from '../../../../lib/topic/context.js';
+import { stripRestorePoint } from '../../../../lib/debate/restorePoint.js';
 import { warnDegradedApproval } from './debatePublicAdditions.js';
 import { loadInquiryResult, listInquiryResults, saveInquiryResult, type InquiryResultSummary } from '../storage/inquiryResultStore.js';
 import { deriveTruncation, type InquiryResult } from '../../../../lib/inquiry/index.js';
@@ -42,6 +43,12 @@ function submissionTarget(type: Submission['type']): { collection: CommunityType
 /** t/2176: one topic's moderation queue. */
 const submissionsOf = (topicId: string): CommunityStoreScope => communityStoreScope(topicId, '_submissions');
 
+/** t/3789 (t/3770#2): a debate's private answers and restore point never reach the queue, whatever the client sent. */
+function withoutPrivateFields(type: Submission['type'], data: unknown): unknown {
+  if (type !== 'debate' || typeof data !== 'object' || data === null) return data;
+  return stripRestorePoint(data);
+}
+
 export async function submitToCommunity(type: 'chat' | 'debate' | 'oped' | 'inquiry', itemData: unknown, note: string | undefined, topic: TopicContext, opts?: { publishDiagnosticsAck?: unknown }): Promise<{ submissionId: string; diagnostics_status?: DiagnosticsStatus }> {
   const userId = getStorageUserId();
   const queue = submissionsOf(topic.id);
@@ -69,7 +76,7 @@ export async function submitToCommunity(type: 'chat' | 'debate' | 'oped' | 'inqu
   // another user's inquiry even if a client sends someone else's jobId. An InquiryResult carries
   // TrustState/calibration/convergence fields the UI renders as platform-generated authority claims
   // (t/3576 generated-not-hand-applied) — never accept those from the client (TL, t/3621#3).
-  let dataToStore = itemData;
+  let dataToStore = withoutPrivateFields(type, itemData);
   if (type === 'inquiry') {
     const jobId = (itemData as { id?: unknown })?.id;
     if (typeof jobId !== 'string' || !jobId) {
