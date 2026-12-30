@@ -9,6 +9,7 @@ import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { useTaxonomyStore } from '../hooks/useTaxonomyStore';
 import { pullDataTracked } from '../utils/syncApi';
 import { errorPayload, type DataUpdateInfo } from './appHelpers';
+import { noteUnsent } from '../utils/unsentEmbeddings';
 
 type ChangedFile = { path: string; status: string };
 
@@ -31,6 +32,7 @@ export interface DataUpdates {
 /** Reload, then raise the existing embeddings-out-of-date banner for what the update left stale. */
 async function reloadAfterPull(staleNodeIds: string[]): Promise<void> {
   await useTaxonomyStore.getState().loadAll(true);
+  noteUnsent(staleNodeIds); // t/3720: retried after a restart too
   if (staleNodeIds.length > 0) useTaxonomyStore.setState({ embeddingsStale: true, staleEmbeddingNodeIds: staleNodeIds });
 }
 

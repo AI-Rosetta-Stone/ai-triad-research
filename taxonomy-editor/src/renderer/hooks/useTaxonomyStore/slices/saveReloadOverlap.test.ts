@@ -29,6 +29,7 @@ vi.mock('../../../data/lineageLookup', () => ({ loadLineageInfoData: vi.fn() }))
 const { createTaxonomyDataSlice } = await import('./taxonomyDataSlice');
 const { campFile } = await import('../campFiles');
 const { useDiskReloadStore } = await import('./diskReload');
+const { unsentEmbeddings, noteUnsent } = await import('../../../utils/unsentEmbeddings');
 
 const CAMPS = ['accelerationist', 'safetyist', 'skeptic'];
 const node = (id: string) => ({ id, category: 'Beliefs', label: id, description: 'An idea about AI.', parent_id: null, children: [], situation_refs: [] });
@@ -52,6 +53,7 @@ function makeSlice(): S {
 beforeEach(() => {
   vi.useFakeTimers();
   vi.clearAllMocks();
+  localStorage.clear();
   disk.read.clear(); disk.held.clear(); disk.delay.save = 0; disk.delay.load = 0;
   for (const camp of CAMPS) disk.files.set(camp, { version: 1, text: JSON.stringify({ ...HEADER, pov: camp, nodes: [node(`${PREFIX[camp]}-beliefs-001`), node(`${PREFIX[camp]}-beliefs-002`)] }) });
   disk.files.set('situations', { version: 1, text: JSON.stringify({ nodes: [] }) });
@@ -226,6 +228,34 @@ describe('save and reload take turns (t/3706)', () => {
     await vi.advanceTimersByTimeAsync(2000);
     await reloading;
     expect(useDiskReloadStore.getState().notice?.names).toEqual(['typed while loading']);
+  });
+
+  it('search data that failed to update is sent again with the first save after a restart (t/3720)', async () => {
+    const sent = () => api.updateNodeEmbeddings.mock.calls[0][0].map((n: { id: string }) => n.id).sort();
+    api.updateNodeEmbeddings.mockRejectedValue(new Error('model did not start')); // every try fails until the restart
+    const before = await loaded();
+    before.updatePovNode('accelerationist', 'acc-beliefs-001', { description: 'Changed.' });
+    await before.save();
+    await vi.advanceTimersByTimeAsync(0);
+
+    api.updateNodeEmbeddings.mockReset().mockResolvedValue(undefined);
+    const after = await loaded(); // a new store, as after a restart
+    after.updatePovNode('safetyist', 'saf-beliefs-001', { description: 'Also changed.' });
+    await after.save();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sent()).toEqual(['acc-beliefs-001', 'saf-beliefs-001']);
+    expect(after.embeddingsStale).toBe(false);
+    expect(unsentEmbeddings()).toEqual([]);
+  });
+
+  it('an idea that no longer exists is not retried for ever (t/3720)', async () => {
+    noteUnsent(['acc-beliefs-999']);
+    const s = await loaded();
+    s.staleEmbeddingNodeIds = unsentEmbeddings(); // as the store starts after a restart
+    s.updatePovNode('accelerationist', 'acc-beliefs-001', { description: 'Changed.' });
+    await s.save();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(unsentEmbeddings()).toEqual([]);
   });
 
   it('a change another program made is still refused', async () => {

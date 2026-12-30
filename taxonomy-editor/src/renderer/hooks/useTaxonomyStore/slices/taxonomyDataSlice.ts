@@ -29,7 +29,7 @@ import { baselineAfterSave, savedPolicyNodes, allPolicyNodes } from './saveBasel
 import { EMPTY_HELD, allNodesById, allPovNodeIds, povOfNode, refuseSupersededEdit, splitForState, withSupersededForSave, type HeldByPov } from '../superseded'; // t/4355
 import { cascadeRename } from './renameCascade';
 import { normalizeLoadedPovFile } from './loadNormalize'; // t/4439
-import { reloadWithNotice, runReloadKeepingEdits, keepEditsMadeWhileLoading, type ReloadReport } from './reloadKeepingEdits'; import { inTurn, saveInTurn } from './fileTurns'; import { embeddingBatchAfterSave, refreshEmbeddingsAfterSave } from './saveEmbeddings'; // t/4439, t/3706
+import { unsentEmbeddings } from '../../../utils/unsentEmbeddings'; import { reloadWithNotice, runReloadKeepingEdits, keepEditsMadeWhileLoading, type ReloadReport } from './reloadKeepingEdits'; import { inTurn, saveInTurn } from './fileTurns'; import { embeddingBatchAfterSave, refreshEmbeddingsAfterSave } from './saveEmbeddings'; // t/4439, t/3706
 import { campFile, campKeysOf, campPatch, requireCampFields, storeCamps } from '../campFiles'; // t/1970 S2a: the camp accessors
 import { documentTopic } from '../../../topic/documentTopic'; // t/1970 S2a: the document's topic, read at call time inside the action
 import { assessValidationFailure, branchEventData, errorKeyNodeId, integrityFailureMessage, markFilesAsBaseline, readBranchContext, schemaFailureMessage, type StaleBranchHint } from './staleBranchHint'; // t/4325
@@ -596,8 +596,8 @@ export const createTaxonomyDataSlice: StateCreator<TaxonomyStore, [], [], Taxono
   saveError: null,
   staleBranchHint: null,
   loadError: null,
-  embeddingsStale: false,
-  staleEmbeddingNodeIds: [],
+  embeddingsStale: unsentEmbeddings().length > 0,
+  staleEmbeddingNodeIds: unsentEmbeddings(), // t/3720: left from before a restart; the next save retries them
   orphanedTagNodeIds: [],
   policyRecountNotice: null,
   integrityIssues: [],

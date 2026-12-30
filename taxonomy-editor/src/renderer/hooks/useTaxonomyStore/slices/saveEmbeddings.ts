@@ -8,6 +8,7 @@ import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { api } from '@bridge';
 import { campFile, campKeysOf } from '../campFiles';
 import { isHeldForDetails } from '../../../utils/detailsQueue';
+import { noteSent, sendRemembering } from '../../../utils/unsentEmbeddings';
 import { isBaselineNode } from './staleBranchHint';
 import type { TaxonomyStore } from '../types';
 
@@ -26,7 +27,7 @@ function buildEmbeddingBatch(
   state: Pick<TaxonomyStore, 'campKeys' | 'situations' | 'staleEmbeddingNodeIds'>,
 ): EmbeddingItem[] {
   const stale = new Set(state.staleEmbeddingNodeIds);
-  const keys = stale.size > 0 ? new Set([...dirtyKeys, ...state.campKeys, 'situations']) : dirtyKeys;
+  const keys = stale.size > 0 ? new Set([...dirtyKeys, ...campKeysOf(state), 'situations']) : dirtyKeys;
   const nodesToEmbed: EmbeddingItem[] = [];
   for (const key of keys) {
     if (campKeysOf(state).includes(key)) {
@@ -41,7 +42,16 @@ function buildEmbeddingBatch(
       }
     }
   }
+  if (stale.size > 0) forgetRemoved(stale, state);
   return nodesToEmbed;
+}
+
+/** Stop retrying ideas that no longer exist, so their banner does not return at every start. Only when every file is loaded. */
+function forgetRemoved(stale: ReadonlySet<string>, state: Parameters<typeof buildEmbeddingBatch>[1]): void {
+  const files = [...campKeysOf(state).map(key => campFile(state, key)), state.situations];
+  if (!files.every(file => !!file)) return;
+  const present = new Set(files.flatMap(file => file!.nodes.map(node => node.id)));
+  noteSent([...stale].filter(id => !present.has(id)));
 }
 
 /** The batch a save should send. Read before the saved nodes become the baseline; a throw here is a warning, never a failed save (t/1707). */
@@ -72,7 +82,7 @@ export function refreshEmbeddingsAfterSave(set: SliceSet, get: SliceGet, nodesTo
       // t/2064: consume the resolved { staleNodeIds } instead of swallowing the outcome.
       // Non-blocking (per TL): the durable file-save already succeeded above — any degradation
       // is surfaced via the embeddingsStale store flag (a coarse banner), never as saveError.
-      api.updateNodeEmbeddings(nodesToEmbed)
+      sendRemembering(nodesToEmbed.map(n => n.id), () => api.updateNodeEmbeddings(nodesToEmbed))
         .then((result) => {
           const stale = result?.staleNodeIds ?? [];
           set({ embeddingCache: new Map() }); // t/3708: the next comparison reads the new vectors
