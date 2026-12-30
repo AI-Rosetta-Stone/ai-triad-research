@@ -280,3 +280,6 @@
 .debate-hdr--slim .debate-hdr-title-row .debate-hdr-title--generated { white-space: normal; text-overflow: clip; overflow: hidden; }
 
 .debate-hdr-title-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } /* t/2156: the generated title's polite announcement, visually hidden */
+
+/* t/3774 */
+.debate-hdr-ai-notice { margin: 2px 0 0; font-size: var(--text-xs, 0.75rem); color: var(--text-secondary); }
