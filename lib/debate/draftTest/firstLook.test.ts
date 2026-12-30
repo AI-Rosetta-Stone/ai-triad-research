@@ -40,12 +40,31 @@ describe('draftFirstLook', () => {
     expect(result.test.agenda).toEqual(['P3', 'P2', 'P1']);
   });
 
-  it('asks again when a part is missing, and never counts a failed viewpoint as none', async () => {
+  it('asks again when a part is missing, keeps the answers given, and never counts a missing one as none', async () => {
     const { deps, prompts } = setup(camp => (camp === 'skeptic' ? reply('none') : reply('none', 'none', 'none')));
     const result = await draftFirstLook(test_(), deps);
     expect(prompts).toHaveLength(4);
+    expect(result.missing).toEqual({ skeptic: ['P2', 'P3'] });
+    expect(result.unanswered).toEqual([]);
+    expect(result.test.parts[0].sort).toEqual({ accelerationist: 'none', safetyist: 'none', skeptic: 'none' });
+    expect(result.test.parts[1].sort).toEqual({ accelerationist: 'none', safetyist: 'none' });
+  });
+
+  it('leaves a viewpoint with no usable reply out of every part', async () => {
+    const { deps } = setup(camp => (camp === 'skeptic' ? 'no' : reply('none', 'none', 'none')));
+    const result = await draftFirstLook(test_(), deps);
     expect(result.unanswered).toEqual(['skeptic']);
     expect(result.test.parts[0].sort).toEqual({ accelerationist: 'none', safetyist: 'none' });
+  });
+
+  it('numbers every part of a long draft, and reports the ones left without an answer', async () => {
+    const long = splitDraft(Array.from({ length: 60 }, (_, i) => `Rule ${i + 1} applies to everyone.`).join('\n\n'));
+    expect(long).toHaveLength(60);
+    const { deps, prompts } = setup(() => reply(...Array.from({ length: 59 }, () => 'none')));
+    const result = await draftFirstLook({ parts: long, agenda: long.map(p => p.id) }, deps);
+    for (const n of [1, 9, 33, 60]) expect(prompts[0]).toContain(`PART ${n}\nRule ${n} applies`);
+    expect(result.missing.safetyist).toEqual(['P60']);
+    expect(result.test.parts[59].sort).toBeUndefined();
   });
 
   it('keeps a part the author took off the agenda off it', async () => {

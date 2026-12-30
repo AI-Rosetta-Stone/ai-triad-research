@@ -9,7 +9,7 @@ import path from 'node:path';
 /** A token is taken as this many characters, fewer than measured (3.1), so an estimate is high. */
 const CHARS_PER_TOKEN = 2.5;
 /** The most output a call is assumed to make when deciding whether to send it, and what a failed call is charged. */
-const WORST_OUTPUT_TOKENS = 4000;
+const WORST_OUTPUT_TOKENS = 16_384;
 
 export function spendLedger(file: string, cap: number | undefined, price: (tokensIn: number, tokensOut: number) => number | undefined) {
   let total = fs.existsSync(file)

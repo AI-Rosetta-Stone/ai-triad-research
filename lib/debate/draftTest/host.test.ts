@@ -65,15 +65,15 @@ describe('draft host', () => {
 
   it('keeps a ledger and refuses a call that could pass the cap', () => {
     const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'draft-ledger-')), 'ledger.jsonl');
-    const price = (tokensIn: number, tokensOut: number) => (tokensIn + tokensOut) / 10_000;
+    const price = (tokensIn: number, tokensOut: number) => (tokensIn + tokensOut) / 20_000;
     const first = spendLedger(file, 1, price);
-    expect(first.refuses('x'.repeat(2500))).toBeUndefined(); // 1000 in + 4000 worst out = $0.50
+    expect(first.refuses('x'.repeat(2500))).toBeUndefined(); // 1000 in + 16384 worst out = $0.87
     first.record({}, 'x', { inputTokens: 5000, outputTokens: 1000 });
     const later = spendLedger(file, 1, price);
-    expect(later.spent()).toBeCloseTo(0.6);
+    expect(later.spent()).toBeCloseTo(0.3);
     expect(later.refuses('x'.repeat(2500))).toMatch(/past the cap/);
     later.record({}, 'x'.repeat(2500), undefined); // a failed call is charged the worst case
-    expect(later.spent()).toBeCloseTo(1.1);
+    expect(later.spent()).toBeCloseTo(1.169);
     expect(spendLedger(file, 9, () => undefined).refuses('x')).toMatch(/no price/);
   });
 

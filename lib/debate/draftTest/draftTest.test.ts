@@ -40,7 +40,7 @@ describe('splitDraft', () => {
     expect(joinDraft(parts)).toBe(crlf);
   });
 
-  it('never groups parts, however many there are', () => {
+  it('never groups parts, short clauses included', () => {
     const items = Array.from({ length: 12 }, (_, i) => `${i + 1}. Rule number ${i + 1} applies to everyone.`).join('\n');
     const draft = `${items}\n\n## Penalties\nA fine applies.`;
     const parts = splitDraft(draft);

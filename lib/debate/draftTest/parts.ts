@@ -6,8 +6,6 @@
 import { ActionableError } from '../errors.js';
 import type { DraftPart, DraftTest } from './types.js';
 
-/** Above this many parts, the screen says what running them all would take and that they can be grouped (t/3797). */
-export const MAX_PARTS = 8;
 const TITLE_WORDS = 8;
 const HEADING_MAX_CHARS = 80;
 

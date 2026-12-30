@@ -167,7 +167,7 @@ async function runFirstLook(s: Setup): Promise<void> {
   });
   if (model) {
     const sorted = result.test.parts.map(p => ({ id: p.id, text: p.text, sort: p.sort, sort_needs: p.sort_needs }));
-    const saved = { model, unanswered: result.unanswered, stopped: s.stop.signal.aborted, agenda: result.test.agenda, parts: sorted };
+    const saved = { model, unanswered: result.unanswered, missing: result.missing, stopped: s.stop.signal.aborted, agenda: result.test.agenda, parts: sorted };
     fs.writeFileSync(path.join(dir, 'first-look.json'), JSON.stringify(saved, null, 2));
   }
   console.log(`${name}: ${parts.length} parts, ${[...calls.values()].reduce((a, b) => a + b, 0)} prompts in ${dir}`);

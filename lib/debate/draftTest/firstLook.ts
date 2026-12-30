@@ -16,6 +16,8 @@ export interface FirstLookResult {
   test: DraftTest;
   /** Viewpoints that gave no usable answer. They are absent from every part's `sort`, never counted as 'none'. */
   unanswered: string[];
+  /** Parts a viewpoint that did answer left out, by viewpoint. Also absent from `sort`. */
+  missing: Record<string, string[]>;
 }
 
 type Answers = Map<string, { answer: DraftSortAnswer; need?: string }>;
@@ -25,43 +27,60 @@ const ANSWERS: readonly string[] = ['objection', 'condition', 'none'];
 const numberOf = (part: DraftPart): string => part.id.replace(/^P/, '');
 const text = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
 
-/** The answers by part id, or why the reply cannot be used. The reason is logged, so it never carries words of the draft. */
-function parseFirstLook(raw: string, parts: readonly DraftPart[]): Answers | string {
+interface Parsed {
+  /** By part id, for the parts the reply answers properly. */
+  answers: Answers;
+  /** Why it should be asked for again. Logged, so it never carries words of the draft. */
+  fault?: string;
+}
+
+/** One part's answer, or nothing: no row, an unknown answer, or an objection or condition with no need. */
+function readAnswer(row: Row | undefined): { answer: DraftSortAnswer; need?: string } | undefined {
+  const answer = text(row?.answer);
+  if (!ANSWERS.includes(answer)) return undefined;
+  if (answer === 'none') return { answer };
+  const need = text(row?.need);
+  return need ? { answer: answer as DraftSortAnswer, need } : undefined;
+}
+
+function parseFirstLook(raw: string, parts: readonly DraftPart[]): Parsed {
   const json = parseAIJson<Row>(raw, { privatePayload: true });
-  if (!json || !Array.isArray(json.parts)) return 'not a JSON object with a list of parts';
+  if (!json || !Array.isArray(json.parts)) return { answers: new Map(), fault: 'not a JSON object with a list of parts' };
   const rows = (json.parts as unknown[]).filter((r): r is Row => !!r && typeof r === 'object');
   const answers: Answers = new Map();
   for (const part of parts) {
-    const row = rows.find(r => String(r.part).replace(/^P/i, '') === numberOf(part));
-    const answer = text(row?.answer);
-    if (!ANSWERS.includes(answer)) return `no answer on part ${numberOf(part)}`;
-    const need = text(row?.need);
-    if (answer !== 'none' && !need) return `an objection or a condition on part ${numberOf(part)} with nothing on what it needs`;
-    answers.set(part.id, { answer: answer as DraftSortAnswer, ...(answer !== 'none' ? { need } : {}) });
+    const answer = readAnswer(rows.find(r => String(r.part).replace(/^P/i, '') === numberOf(part)));
+    if (answer) answers.set(part.id, answer);
   }
-  return answers;
+  const short = parts.length - answers.size;
+  return { answers, ...(short > 0 ? { fault: `no usable answer on ${short} of ${parts.length} parts` } : {}) };
 }
 
-/** One viewpoint's call, asked once more if the reply cannot be used. Nothing when it gave none, or the run was stopped. */
-async function askCamp(test: DraftTest, camp: RunPartDeps['camps'][number], deps: FirstLookDeps): Promise<Answers | undefined> {
+/**
+ * One viewpoint's call, asked once more if any part lacks an answer; the two replies are put together. Empty when it gave
+ * none, or the run was stopped.
+ */
+async function askCamp(test: DraftTest, camp: RunPartDeps['camps'][number], deps: FirstLookDeps): Promise<Answers> {
   const draft = test.parts.map(p => p.text).join('\n\n');
   const prompt = draftFirstLookPrompt({
     viewpoint: camp.viewpoint, soul: camp.soul, grounding: await deps.grounding(camp.id, draft),
     numberedParts: test.parts.map(p => `PART ${numberOf(p)}\n${p.text}`).join('\n\n'),
   });
+  let answers: Answers = new Map();
   for (let attempt = 1; attempt <= ATTEMPTS && !deps.signal?.aborted; attempt++) {
     let why: string;
     try {
       const parsed = parseFirstLook(await deps.ask(prompt, camp.id), test.parts);
-      if (typeof parsed !== 'string') return parsed;
-      why = parsed;
+      answers = new Map([...answers, ...parsed.answers]);
+      if (!parsed.fault || answers.size === test.parts.length) return answers;
+      why = parsed.fault;
     } catch (err) {
       // The error's name only: its message can quote the request, which holds the draft.
       why = `the AI call failed (${err instanceof Error ? err.name : 'unknown error'})`;
     }
     console.warn(`[draftTest] WARN: first look, ${camp.id}, attempt ${attempt}: ${why}`);
   }
-  return undefined;
+  return answers;
 }
 
 /** The part with this run's answers, replacing any from before. */
@@ -69,11 +88,14 @@ function sorted(part: DraftPart, byCamp: readonly [string, Answers][]): DraftPar
   const sort: Record<string, DraftSortAnswer> = {};
   const needs: Record<string, string> = {};
   for (const [camp, answers] of byCamp) {
-    const { answer, need } = answers.get(part.id)!;
+    const found = answers.get(part.id);
+    if (!found) continue;
+    const { answer, need } = found;
     sort[camp] = answer;
     if (need) needs[camp] = need;
   }
   const next: DraftPart = { ...part, sort, sort_needs: needs };
+  if (Object.keys(sort).length === 0) delete next.sort;
   if (Object.keys(needs).length === 0) delete next.sort_needs;
   return next;
 }
@@ -85,13 +107,16 @@ function sorted(part: DraftPart, byCamp: readonly [string, Answers][]): DraftPar
 export async function draftFirstLook(test: DraftTest, deps: FirstLookDeps): Promise<FirstLookResult> {
   const byCamp: [string, Answers][] = [];
   const unanswered: string[] = [];
+  const missing: Record<string, string[]> = {};
   for (const camp of deps.camps) {
     if (deps.signal?.aborted) break;
     const answers = await askCamp(test, camp, deps);
-    if (answers) byCamp.push([camp.id, answers]);
-    else unanswered.push(camp.id);
+    if (answers.size === 0) { unanswered.push(camp.id); continue; }
+    byCamp.push([camp.id, answers]);
+    const left = test.parts.filter(p => !answers.has(p.id)).map(p => p.id);
+    if (left.length > 0) missing[camp.id] = left;
   }
-  if (deps.signal?.aborted || byCamp.length === 0) return { test, unanswered };
+  if (deps.signal?.aborted || byCamp.length === 0) return { test, unanswered, missing };
   const parts = test.parts.map(p => sorted(p, byCamp));
-  return { test: { ...test, parts, agenda: initialAgenda(parts).filter(id => test.agenda.includes(id)) }, unanswered };
+  return { test: { ...test, parts, agenda: initialAgenda(parts).filter(id => test.agenda.includes(id)) }, unanswered, missing };
 }
