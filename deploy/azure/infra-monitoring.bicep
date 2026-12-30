@@ -25,6 +25,18 @@ param prodContainerAppName string
 @description('Resource id of the PRODUCTION container app, the scope of the metric alert.')
 param prodContainerAppId string
 
+// t/3715: the two apps' identities are passed in, not looked up here. A what-if cannot evaluate a lookup, so the
+// rule that names them always read as changed, and deploy-infra.yml's "nothing left to change" check always failed.
+@minLength(36)
+@maxLength(36)
+@description('Principal id of the PRODUCTION app\'s managed identity. The user-file delete check tells the app from anyone else by it.')
+param prodAppPrincipalId string
+
+@minLength(36)
+@maxLength(36)
+@description('Principal id of the STAGING app\'s managed identity, used the same way.')
+param stagingAppPrincipalId string
+
 @minLength(3)
 @description('Where every alert is sent. No default and never empty: an alert with no recipient is worse than a failed deploy (t/75#3 condition 1).')
 param alertEmail string
@@ -760,13 +772,6 @@ resource freePoolHeadroom 'Microsoft.Insights/scheduledQueryRules@2023-03-15-pre
 //   storage:       StorageBlobLogs, so it also sees deletes that bypass the app's backend. Lifecycle expiry is left out only when BOTH its sign-in type
 //                  and its user agent match. The app is told from anyone else by the two apps' managed identities.
 // isfuzzy: a missing table drops that leg instead of stopping the boot check.
-resource alertProdApp 'Microsoft.App/containerApps@2024-03-01' existing = {
-  name: prodContainerAppName
-}
-resource alertStagingApp 'Microsoft.App/containerApps@2024-03-01' existing = {
-  name: '${prodContainerAppName}-staging'
-}
-
 var userFileDeleteQuery = '''
   let appIds = dynamic(["__PROD_APP_ID__", "__STAGING_APP_ID__"]);
   let appDeletes = () {
@@ -816,7 +821,7 @@ resource dataRootBootWarn 'Microsoft.Insights/scheduledQueryRules@2023-03-15-pre
     criteria: {
       allOf: [
         {
-          query: replace(replace(userFileDeleteQuery, '__PROD_APP_ID__', alertProdApp.identity.principalId), '__STAGING_APP_ID__', alertStagingApp.identity.principalId)
+          query: replace(replace(userFileDeleteQuery, '__PROD_APP_ID__', prodAppPrincipalId), '__STAGING_APP_ID__', stagingAppPrincipalId)
           timeAggregation: 'Count'
           operator: 'GreaterThan'
           threshold: 0
