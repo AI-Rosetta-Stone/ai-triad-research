@@ -72,13 +72,13 @@ function formatVoiceSpec(voice: VoiceSpec, forPlan = false, hasSharedRules = fal
   return lines.join('\n');
 }
 
-function formatEpistemicStance(stance: string[]): string {
+export function formatEpistemicStance(stance: string[]): string {
   if (!stance || stance.length === 0) return '';
   return `\nEPISTEMIC STANCE (how you reason under uncertainty):\n${stance.map(s => `- ${s}`).join('\n')}\n`;
 }
 
 /** Get the full character block for a debater by POV key. Falls back to personality string for unknown POVs. */
-function formatValueHierarchy(hierarchy: string[]): string {
+export function formatValueHierarchy(hierarchy: string[]): string {
   if (!hierarchy || hierarchy.length === 0) return '';
   const tiers = hierarchy.map((v, i) => `${i + 1}. ${v}`).join('\n');
   return `\nVALUE HIERARCHY (resolve internal conflicts top-down):\n${tiers}\nWhen your values conflict, higher tiers override lower tiers. Tier 1 is non-negotiable.\n`;

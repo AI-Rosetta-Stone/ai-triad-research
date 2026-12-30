@@ -6,7 +6,7 @@ import path from 'node:path';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { runPart, type RunPartDeps } from './runPart.js';
 import { splitDraft } from './parts.js';
-import { draftTurnPrompt } from '../prompts/draftTest.js';
+import { draftTurnPrompt, draftSoulBlock, type SoulValues } from '../prompts/draftTest.js';
 import { NO_ANECDOTE_RULE, PROMPT_WORD_LIMIT, MUST_CORE_BEHAVIORS } from '../prompts/shared-instructions.js';
 import type { SpeakerId } from '../types/phase.js';
 import type { TranscriptEntry } from '../types/session.js';
@@ -15,6 +15,7 @@ import type { DraftTest } from './types.js';
 const DRAFT = 'A caseworker reviews every refusal.\n\nThe vendor keeps records.';
 const CAMPS: SpeakerId[] = ['accelerationist', 'safetyist', 'skeptic'];
 const QUOTE = 'reviews every refusal';
+const SOUL: SoulValues = { value_hierarchy: ['{first value}', '{second value}'], epistemic_stance: ['{entry}'], boundaries: { hardcoded: ['{hardcoded boundary}'], softcoded: ['{softcoded boundary}'] } };
 
 const none = JSON.stringify({ position: 'none', problems: [], fixes: [], notes: [], taxonomy_ids: [] });
 const object = JSON.stringify({ position: 'objection', problems: [{ quote: QUOTE, what_goes_wrong: 'Review becomes a signature.', critic: 'auditors' }], fixes: [{ problem: 'N1', change: 'Require a written reason.', cost: 'Time.' }], notes: [], taxonomy_ids: ['saf-beliefs-001'] });
@@ -25,7 +26,7 @@ function setup(answer: (camp: SpeakerId, call: number) => string, signal?: Abort
   const saved: DraftTest[] = [];
   let ids = 0;
   const deps: RunPartDeps = {
-    camps: CAMPS.map(id => ({ id, viewpoint: `You argue as ${id}.` })),
+    camps: CAMPS.map(id => ({ id, viewpoint: `You argue as ${id}.`, soul: SOUL })),
     ask: async (prompt, camp) => { prompts.push(prompt); return answer(camp, prompts.length); },
     grounding: async () => '[saf-beliefs-001] Oversight decays.',
     knownTaxonomyId: id => id === 'saf-beliefs-001',
@@ -114,16 +115,18 @@ describe('draftTurnPrompt', () => {
     const page = readFileSync(path.join(__dirname, 'approvedWording.md'), 'utf8').replace(/\r\n/g, '\n');
     const blocks = [...page.matchAll(/```\n([\s\S]*?)\n```/g)].map(m => m[1]);
     const kinds = ['first', 'firstFixed', 'later', 'laterFixed'] as const;
-    expect(blocks).toHaveLength(kinds.length);
+    expect(blocks).toHaveLength(kinds.length + 1);
+    // The soul block: the page shows placeholders and an ellipsis where a list runs on.
+    expect(draftSoulBlock(SOUL)).toBe(blocks[kinds.length].replace(/\n…/g, ''));
     kinds.forEach((kind, i) => {
-      const prompt = draftTurnPrompt({ kind, partId: 'P2', viewpoint: 'v', draft: 'd', part: 'p', grounding: 'g', earlier: '' });
+      const prompt = draftTurnPrompt({ kind, partId: 'P2', viewpoint: 'v', soul: SOUL, draft: 'd', part: 'p', grounding: 'g', earlier: '' });
       expect(prompt).toContain(blocks[i].replaceAll('{part_number}', '2'));
       expect(prompt).not.toContain(`${PROMPT_WORD_LIMIT} words`);
     });
   });
 
   it('takes the shared rule from the debate prompts', () => {
-    const prompt = draftTurnPrompt({ kind: 'first', partId: 'P2', viewpoint: 'v', draft: 'd', part: 'p', grounding: 'g', earlier: '' });
+    const prompt = draftTurnPrompt({ kind: 'first', partId: 'P2', viewpoint: 'v', soul: SOUL, draft: 'd', part: 'p', grounding: 'g', earlier: '' });
     expect(prompt).toContain(NO_ANECDOTE_RULE);
     expect(MUST_CORE_BEHAVIORS).toContain(NO_ANECDOTE_RULE);
     expect(prompt).toContain('part 2 of');

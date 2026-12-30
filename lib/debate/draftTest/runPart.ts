@@ -8,7 +8,7 @@
 import { ActionableError } from '../errors.js';
 import { validateCitationsAgainstBank } from '../citationResolution.js';
 import { checkFigures } from '../unsupportedFigures.js';
-import { draftTurnPrompt, type DraftTurnKind } from '../prompts/draftTest.js';
+import { draftTurnPrompt, type DraftTurnKind, type SoulValues } from '../prompts/draftTest.js';
 import type { SpeakerId } from '../types/phase.js';
 import type { TranscriptEntry } from '../types/session.js';
 import { joinDraft } from './parts.js';
@@ -21,7 +21,7 @@ const MAX_ROUNDS_FIXED = 2;
 const ATTEMPTS = 2;
 
 export interface RunPartDeps {
-  camps: { id: SpeakerId; viewpoint: string }[];
+  camps: { id: SpeakerId; viewpoint: string; soul: SoulValues }[];
   /** One AI call. Throws on a failed call. */
   ask: (prompt: string, camp: SpeakerId) => Promise<string>;
   /** The camp's taxonomy context for this part. */
@@ -92,7 +92,7 @@ async function takeTurn(test: DraftTest, part: DraftPart, camp: RunPartDeps['cam
   const kind: DraftTurnKind = round === 1 ? (part.fixed ? 'firstFixed' : 'first') : (part.fixed ? 'laterFixed' : 'later');
   const draft = joinDraft(test.parts);
   const grounding = await deps.grounding(camp.id, part);
-  const prompt = draftTurnPrompt({ kind, partId: part.id, viewpoint: camp.viewpoint, draft, part: part.text, grounding, earlier: earlierParts(test, part.id), list: round === 1 ? undefined : list.text(part.fixed === true) });
+  const prompt = draftTurnPrompt({ kind, partId: part.id, viewpoint: camp.viewpoint, soul: camp.soul, draft, part: part.text, grounding, earlier: earlierParts(test, part.id), list: round === 1 ? undefined : list.text(part.fixed === true) });
   const others = (items: { id: string; by: string }[]): string[] => items.filter(i => i.by !== camp.id).map(i => i.id);
   const context = { kind, part: part.text, toJudge: round === 1 ? [] : others(part.fixed ? list.problems : list.fixes), problemIds: list.problems.map(p => p.id), knownTaxonomyId: deps.knownTaxonomyId };
 
@@ -102,7 +102,10 @@ async function takeTurn(test: DraftTest, part: DraftPart, camp: RunPartDeps['cam
     try {
       raw = await deps.ask(prompt, camp.id);
     } catch (err) {
-      if (deps.signal?.aborted) return undefined;
+      if (deps.signal?.aborted) {
+        console.warn(`[draftTest] WARN: ${part.id} round ${round} ${camp.id}: stopped during the call; no reply saved.`);
+        return undefined;
+      }
       why = `the AI call failed: ${err instanceof Error ? err.message : String(err)}`;
       console.warn(`[draftTest] WARN: ${part.id} round ${round} ${camp.id}, attempt ${attempt}: ${why}`);
       continue;

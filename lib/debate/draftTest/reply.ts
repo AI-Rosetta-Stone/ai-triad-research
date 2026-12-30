@@ -63,12 +63,17 @@ function readVerdicts(v: unknown, fixedPart: boolean): ReplyVerdict[] {
   });
 }
 
+/** A first reading: a position, and problems exactly when it opposes. */
+function positionFault(reply: DraftReply): string | undefined {
+  if (!reply.position) return 'no position';
+  if (reply.position === 'none') return reply.problems.length > 0 || reply.fixes.length > 0 ? "'none' with a problem or a fix" : undefined;
+  return reply.problems.length === 0 ? 'opposes but names no problem' : undefined;
+}
+
 /** Why the reply cannot be used, or nothing. */
 function fault(reply: DraftReply, ctx: ReplyContext): string | undefined {
-  const first = ctx.kind === 'first' || ctx.kind === 'firstFixed';
-  if (first && !reply.position) return 'no position';
-  if (first && reply.position === 'none' && (reply.problems.length > 0 || reply.fixes.length > 0)) return "'none' with a problem or a fix";
-  if (first && reply.position !== 'none' && reply.problems.length === 0) return 'opposes but names no problem';
+  const wrong = ctx.kind === 'first' || ctx.kind === 'firstFixed' ? positionFault(reply) : undefined;
+  if (wrong) return wrong;
   const badQuote = reply.problems.find(p => !p.what || !p.quote || !ctx.part.includes(p.quote));
   if (badQuote) return `a problem's quote is not in the part word for word, or it says nothing: "${badQuote.quote.slice(0, 60)}"`;
   const named = new Set([...ctx.problemIds, ...reply.problems.map((_, i) => `N${i + 1}`)]);

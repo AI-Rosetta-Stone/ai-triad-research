@@ -6,6 +6,8 @@
 // has not approved it: nothing a user can reach may run it yet (t/3770#6 term 5). Browser-safe.
 
 import { NO_ANECDOTE_RULE } from './shared-instructions.js';
+import { formatEpistemicStance, formatValueHierarchy } from './shared-helpers.js';
+import type { PovInfo } from '../types/synthesis.js';
 
 const HOLD = 'Hold your usual position; you are not assigned to attack the draft or to defend it.';
 const CLOSE = `Do not invent an objection, and do not praise the draft. Your beliefs, your sources and the rules against inventing evidence are unchanged. Give the same answer you would give if the author were not reading.`;
@@ -52,6 +54,26 @@ const FIELDS: Record<DraftTurnKind, string> = {
   laterFixed: `{"verdicts":[{"problem":"X1","answer":"answers_it|does_not","leaves_open":"","better_reply":""}],"new_problems":[{"quote":"","what_goes_wrong":"","critic":"","reply":"","unanswered":""}],"taxonomy_ids":[]}`,
 };
 
+/** What the debaters get from the soul file (t/3776#33): values, how they reason, boundaries. Not voice or personality. */
+export type SoulValues = Pick<PovInfo, 'value_hierarchy' | 'epistemic_stance' | 'boundaries'>;
+
+const listed = (entries: string[]): string => entries.map(e => `- ${e}`).join('\n');
+
+/** The soul block, with boundary headings of its own: 'never concede' would make a debater refuse every fix. */
+export function draftSoulBlock(soul: SoulValues): string {
+  return `=== YOUR VALUES AND HOW YOU REASON ===
+${formatValueHierarchy(soul.value_hierarchy).trim()}
+
+${formatEpistemicStance(soul.epistemic_stance).trim()}
+
+=== YOUR BOUNDARIES ===
+FIXED POSITIONS (you hold these whatever the draft or another debater says):
+${listed(soul.boundaries.hardcoded)}
+DEFAULT POSITIONS (your starting view; you may move on one if you are given evidence, and then say what moved you):
+${listed(soul.boundaries.softcoded)}
+How these apply here: if a part of the draft, or a change another debater proposes, crosses one of these positions, object and say which position it crosses. They are not a reason to object to a part, or to refuse a change, that does not cross one.`;
+}
+
 export interface DraftTurnPrompt {
   kind: DraftTurnKind;
   /** 'P2' is shown to the debater as part 2. */
@@ -60,6 +82,7 @@ export interface DraftTurnPrompt {
   viewpoint: string;
   draft: string;
   part: string;
+  soul: SoulValues;
   /** The camp's taxonomy context, as other turns get it. */
   grounding: string;
   /** What earlier parts raised, written by code. Empty for the first part debated. */
@@ -71,7 +94,9 @@ export interface DraftTurnPrompt {
 export function draftTurnPrompt(p: DraftTurnPrompt): string {
   const section = (title: string, body: string): string => (body.trim() ? `\n\n=== ${title} ===\n${body}\n=== END ${title} ===` : '');
   return `${p.viewpoint}
-${NO_ANECDOTE_RULE}${section('TAXONOMY CONTEXT', p.grounding)}${section('THE WHOLE DRAFT (background)', p.draft)}${section('EARLIER PARTS', p.earlier)}
+${NO_ANECDOTE_RULE}
+
+${draftSoulBlock(p.soul)}${section('TAXONOMY CONTEXT', p.grounding)}${section('THE WHOLE DRAFT (background)', p.draft)}${section('EARLIER PARTS', p.earlier)}
 
 ${DRAFT_TEST_TASKS[p.kind](p.partId.replace(/^P/, ''))}${section('THE PART', p.part)}${section('THE LIST SO FAR', p.list ?? '')}
 
