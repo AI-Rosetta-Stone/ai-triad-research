@@ -18,6 +18,7 @@ import { AnonStartRefusal } from './NewDebateAnon';
 import { PRESET_DEFAULTS } from './NewDebateDialog';
 import { phaseBoundsForPacing } from './SituationDebatePanel';
 import { subscribeToSituationDebateStart } from './waitForSituationDebateStart';
+import './useQuickSituationDebate.css';
 
 type Failure = { nodeId: string } & ({ refusal: AnonRefusal } | { line: string });
 
@@ -67,9 +68,13 @@ export function useQuickSituationDebate(nodeId: string | null): { start: () => v
 
   // A failure belongs to the situation it happened on.
   const shown = failure && failure.nodeId === nodeId ? failure : null;
-  const notice = !shown ? null : 'refusal' in shown
-    ? <AnonStartRefusal refusal={shown.refusal} />
-    : <p className="ndd-start-error" role="alert"><OwnKeyLine line={shown.line} /></p>;
+  const notice = shown && (
+    <div className="sit-quick-debate-notice">
+      {'refusal' in shown
+        ? <AnonStartRefusal refusal={shown.refusal} />
+        : <p className="ndd-start-error" role="alert"><OwnKeyLine line={shown.line} /></p>}
+    </div>
+  );
 
   return { start, notice };
 }

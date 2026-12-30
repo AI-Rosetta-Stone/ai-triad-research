@@ -92,7 +92,7 @@ function recordLifecycle(id: string, message: string, data?: Record<string, unkn
  *  pause back until its reset time, unless a signed-in user now has their own key. */
 export async function restoreSpentPoolPause(get: StoreGet, set: StoreSet, session: DebateSession): Promise<void> {
   if (session.phase !== 'opening') return;
-  const line = rememberedSpentPool();
+  const line = rememberedSpentPool(session.id);
   if (!line) return;
   try {
     if (!spentPoolNotice(line)?.guest && (await api.getApiKeys('gemini')).length > 0) return;

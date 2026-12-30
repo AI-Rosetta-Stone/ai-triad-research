@@ -1,36 +1,45 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-// t/3761: the free-pool pause survives a reload until the pool resets, for the same kind of session.
+// t/3761: the free-pool pause survives a reload until the pool resets, on the refused debate and for the same kind of session.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const anonymity = vi.hoisted(() => ({ value: true }));
 vi.mock('../bridge/sessionAnonymity', () => ({ isSessionAnonymous: () => anonymity.value }));
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record: vi.fn() }) }));
 
-const spent = { kind: 'free_pool', code: 'free_pool_exhausted' } as const;
 /** A fresh copy of the module, as after a reload. */
 const reload = async () => { vi.resetModules(); return import('./freePoolNotice'); };
+const inAMinute = () => new Date(Date.now() + 60_000);
 
 beforeEach(() => { localStorage.clear(); anonymity.value = true; });
 
 describe('the remembered free-pool pause', () => {
-  it('comes back after a reload, with its reset time', async () => {
-    const resetsAt = new Date(Date.now() + 60_000);
-    const line = (await reload()).freePoolSpentLine(spent, resetsAt.toISOString());
+  it('comes back after a reload, with its reset time, on the refused debate only', async () => {
+    const resetsAt = inAMinute();
+    (await reload()).rememberSpentPool('b', resetsAt.toISOString());
     const after = await reload();
-    expect(after.rememberedSpentPool()).toBe(line);
+    expect(after.rememberedSpentPool('a')).toBeNull();
+    const line = after.rememberedSpentPool('b')!;
     expect(after.spentPoolNotice(line)).toEqual({ guest: true, resetsAt: resetsAt.getTime() });
   });
 
+  it('keeps each refused debate', async () => {
+    const notice = await reload();
+    notice.rememberSpentPool('a', inAMinute().toISOString());
+    notice.rememberSpentPool('b', inAMinute().toISOString());
+    expect(notice.rememberedSpentPool('a')).not.toBeNull();
+    expect(notice.rememberedSpentPool('b')).not.toBeNull();
+  });
+
   it('is gone once the pool has reset', async () => {
-    (await reload()).freePoolSpentLine(spent, new Date(Date.now() - 1000).toISOString());
-    expect((await reload()).rememberedSpentPool()).toBeNull();
+    (await reload()).rememberSpentPool('a', new Date(Date.now() - 1000).toISOString());
+    expect((await reload()).rememberedSpentPool('a')).toBeNull();
   });
 
   it('is not shown to a guest who has signed in since', async () => {
-    (await reload()).freePoolSpentLine(spent, new Date(Date.now() + 60_000).toISOString());
+    (await reload()).rememberSpentPool('a', inAMinute().toISOString());
     anonymity.value = false;
-    expect((await reload()).rememberedSpentPool()).toBeNull();
+    expect((await reload()).rememberedSpentPool('a')).toBeNull();
   });
 });

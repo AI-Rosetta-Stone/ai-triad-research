@@ -7,10 +7,17 @@ import { describe, it, expect, beforeEach } from 'vitest';
 // Harness FIRST so its hoisted vi.mock registrations run before the store imports.
 import { resetStore, makeSession, mockApi, localStorageMock } from './storeTestHarness';
 import { useDebateStore } from '../../useDebateStore';
-import { freePoolSpentLine } from '../../../utils/freePoolNotice';
+import { pauseMessageFor } from '../shared/guards';
 import { setSessionAnonymous } from '../../../bridge/sessionAnonymity';
 
 const later = () => new Date(Date.now() + 60_000).toISOString();
+/** The server refuses the open debate's call: what the store does with it. */
+function refuse(debateId: string): string {
+  useDebateStore.setState({ activeDebate: makeSession({ id: debateId }) });
+  const line = pauseMessageFor(Object.assign(new Error('refused'), { httpStatus: 429, resetsAt: later(), anonRefusal: { kind: 'free_pool', code: 'free_pool_exhausted' } }));
+  useDebateStore.setState({ activeDebate: null });
+  return line;
+}
 
 async function reopen(phase: 'opening' | 'debate'): Promise<void> {
   mockApi.loadDebateSession.mockResolvedValue(makeSession({ id: `d-${phase}`, phase, transcript: [] }));
@@ -28,8 +35,9 @@ describe('reopening a debate after the free pool is spent', () => {
     const stored = new Map<string, string>();
     localStorageMock.setItem.mockImplementation((key: string, value: string) => { stored.set(key, value); });
     localStorageMock.getItem.mockImplementation((key: string) => stored.get(key) ?? null);
+    localStorageMock.clear.mockImplementation(() => stored.clear());
     Object.assign(mockApi, { getApiKeys: async () => [] });
-    line = freePoolSpentLine({ kind: 'free_pool', code: 'free_pool_exhausted' }, later()); // the harness session is a guest
+    line = refuse('d-opening'); // a guest's session
   });
 
   it('pauses a debate still in its openings', async () => {
@@ -39,13 +47,21 @@ describe('reopening a debate after the free pool is spent', () => {
 
   it('leaves it alone for a signed-in user who now has their own key', async () => {
     setSessionAnonymous(false);
-    line = freePoolSpentLine({ kind: 'free_pool', code: 'free_pool_exhausted' }, later());
+    line = refuse('d-opening');
     Object.assign(mockApi, { getApiKeys: async () => ['…abcd'] });
     await reopen('opening');
     expect(useDebateStore.getState().debateError).toBeNull();
   });
 
+  it('leaves another debate alone: the server may have admitted it', async () => {
+    localStorage.clear();
+    refuse('d-refused');
+    await reopen('opening');
+    expect(useDebateStore.getState().debateError).toBeNull();
+  });
+
   it('leaves a debate past its openings alone', async () => {
+    refuse('d-debate');
     await reopen('debate');
     expect(useDebateStore.getState().debateError).toBeNull();
   });

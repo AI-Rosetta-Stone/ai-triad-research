@@ -16,7 +16,7 @@ import { api } from '@bridge';
 import { subscribeToSituationDebateStart } from './waitForSituationDebateStart';
 import { PRESET_DEFAULTS } from './NewDebateDialog';
 import { useAnonDebatesOff } from '../../hooks/useAnonDebatesOff'; // t/968
-import { AnonStartRefusal } from './NewDebateAnon';
+import { AnonStartRefusal, AnonPresetNote } from './NewDebateAnon';
 import { useTopicSeats } from '../../topic/seats';
 import { useTierInfo } from '../../hooks/useTierInfo';
 import { useAuthStatus } from '../../hooks/useAuthStatus';
@@ -234,7 +234,7 @@ export function SituationDebatePanel({ node }: SituationDebatePanelProps) {
           ))}
         </div>
 
-        {onFreeKey && <p className="sit-debate-desc sit-debate-locked-note">On our free key, debates are Quick take only, so format and pacing are fixed.</p>}
+        {onFreeKey && <LockedNote ownKeyUser={!!freeKey} debatesOff={anonDebatesOff} />}
 
         {/* Model */}
         <label className="sit-debate-label">Model</label>
@@ -288,6 +288,13 @@ export function SituationDebatePanel({ node }: SituationDebatePanelProps) {
       </div>
     </div>
   );
+}
+
+/** Why format and pacing are fixed. A visitor has no key to add, so gets the New debate window's line with the sign-in
+ *  links (t/3721), and nothing while anonymous debates are off (t/961). */
+function LockedNote({ ownKeyUser, debatesOff }: { ownKeyUser: boolean; debatesOff: boolean }) {
+  if (ownKeyUser) return <p className="sit-debate-desc sit-debate-locked-note">On our free key, debates are Quick take only, so format and pacing are fixed.</p>;
+  return debatesOff ? null : <AnonPresetNote />;
 }
 
 /** Shows a past debate linked to this situation */
