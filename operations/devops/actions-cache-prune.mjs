@@ -22,10 +22,12 @@
 // Policy within an allowed family: on `refs/heads/main` ONLY, keep the `keep` most-recently-created
 // entries per key prefix and delete the rest. The superseding rule never touches a non-main ref.
 //
-// RETIRED REFS (t/3527). A cache saved on a PR or merge-queue ref can be read only by runs of that
-// ref. Once the PR is closed, or the queue branch is deleted, nothing reads it, yet it counts
-// against the limit until GitHub evicts it. Every entry on such a ref is deleted, whatever its
-// family. A ref whose state cannot be read is KEPT, with a WARN.
+// RETIRED REFS (t/3527). A cache saved on a PR or branch ref can be read only by runs of that ref.
+// Once the PR is closed, or the branch is deleted (merge-queue branches included), nothing reads it,
+// yet it counts against the limit until GitHub evicts it. Every entry on such a ref is deleted,
+// whatever its family. A PR whose state cannot be read is KEPT, with a WARN. If the branch list
+// cannot be read, findRetiredRefs THROWS and the run deletes nothing (t/3527#39). main and tag refs
+// are never candidates.
 //
 // Pure core: planPrune, planRetired, formatPlanSummary. I/O: findRetiredRefs here, fetchCacheData
 // (from actions-cache-budget.mjs) and the delete loop in actions-cache-prune.yml.
@@ -100,28 +102,35 @@ export function planPrune(caches, { keep = DEFAULT_KEEP_PER_PREFIX } = {}) {
 }
 
 const PR_REF = /^refs\/pull\/(\d+)\/(?:merge|head)$/;
-const QUEUE_REF = /^refs\/heads\/(gh-readonly-queue\/.+)$/;
+const BRANCH_REF = /^refs\/heads\/(.+)$/;
 
 /**
- * Which of the caches' refs are retired: the ref of a closed PR, or a merge-queue branch that no
- * longer exists. Any other ref (main, a normal branch, a tag) is never a candidate. A read that
- * fails keeps the ref and reports it through `warn`.
+ * Which of the caches' refs are retired: the ref of a closed PR, or a branch that no longer exists.
+ * main and tag refs are never candidates. A PR read that fails keeps the ref and reports it through
+ * `warn`. A branch list that fails, or comes back without main, throws: the caller deletes nothing.
+ * Read the caches BEFORE calling this, so a branch created in between is in the list.
  */
 export async function findRetiredRefs(github, owner, repo, caches, warn) {
   const retired = new Set();
-  for (const ref of new Set(caches.map((c) => String(c?.ref ?? '')))) {
+  const refs = new Set(caches.map((c) => String(c?.ref ?? '')));
+  if ([...refs].some((ref) => ref !== MAIN_REF && BRANCH_REF.test(ref))) {
+    const list = await github.paginate(github.rest.repos.listBranches, { owner, repo, per_page: 100 });
+    const existing = new Set(list.map((b) => `refs/heads/${b.name}`));
+    if (!existing.has(MAIN_REF)) {
+      throw new Error(`the branch list has ${list.length} entries and no main, so it cannot be trusted`);
+    }
+    for (const ref of refs) {
+      if (BRANCH_REF.test(ref) && !existing.has(ref)) retired.add(ref);
+    }
+  }
+  for (const ref of refs) {
     const pr = PR_REF.exec(ref);
-    const queue = QUEUE_REF.exec(ref);
+    if (!pr) continue;
     try {
-      if (pr) {
-        const { data } = await github.rest.pulls.get({ owner, repo, pull_number: Number(pr[1]) });
-        if (data?.state === 'closed') retired.add(ref);
-      } else if (queue) {
-        await github.rest.git.getRef({ owner, repo, ref: `heads/${queue[1]}` });
-      }
+      const { data } = await github.rest.pulls.get({ owner, repo, pull_number: Number(pr[1]) });
+      if (data?.state === 'closed') retired.add(ref);
     } catch (err) {
-      if (queue && err?.status === 404) retired.add(ref);
-      else warn(`WARN actions-cache-prune: could not read the state of ${ref} (${err?.status}: ${err?.message}); its caches are kept.`);
+      warn(`WARN actions-cache-prune: could not read the state of ${ref} (${err?.status}: ${err?.message}); its caches are kept.`);
     }
   }
   return retired;
@@ -143,7 +152,7 @@ export function formatPlanSummary(toDelete, { dryRun }) {
     '',
     `${toDelete.length} entr${toDelete.length === 1 ? 'y' : 'ies'} planned, ${gb(total)}. ` +
       `Superseded copies on refs/heads/main (families: ${SUPERSEDING_FAMILIES.join(', ')}), ` +
-      'and every entry on a closed PR or deleted merge-queue ref.',
+      'and every entry on a closed PR or deleted branch.',
   ];
   if (toDelete.length) {
     lines.push('', '| key | id | created | size | ref |', '|---|---|---|---|---|');
