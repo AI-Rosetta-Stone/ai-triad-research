@@ -59,6 +59,15 @@ describe('ProblemsToFix', () => {
     expect(onAnswer).toHaveBeenCalledWith('P1', 'a', { kind: 'changed', fix_id: 'A', text: 'A caseworker with authority reviews every refusal.' });
     expect(screen.getByText(/No debater objected; that is not a test of it\./)).toBeTruthy();
   });
+  it('fills the box with the rewritten sentence of the chosen fix, and with the original for your own', () => {
+    setup(draft([part('P1', { problems: [problem('a', { fixes: [{ id: 'A', text: 'Fix', revised: 'Rewritten sentence.', ai_drafted: false, entry_ids: ['e2'] }] })] })]));
+    const box = () => (screen.getByRole('textbox') as HTMLTextAreaElement).value;
+    fireEvent.click(screen.getByRole('radio', { name: /Fix/ }));
+    expect(box()).toBe('Rewritten sentence.');
+    expect((screen.getByRole('button', { name: 'Add to my draft' }) as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(screen.getByRole('radio', { name: 'Write my own' }));
+    expect(box()).toBe('A caseworker reviews every refusal.');
+  });
   it('says when the sentence could not be saved', () => {
     const onAnswer = setup(draft([part('P1', { problems: [problem('a')] })]));
     onAnswer.mockReturnValue(false);
