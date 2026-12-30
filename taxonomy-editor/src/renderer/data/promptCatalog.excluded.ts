@@ -77,4 +77,6 @@ export const PROMPT_CATALOG_EXCLUDED: PromptExclusion[] = [
   { name: 'buildSteelmanCondensationPrompt', reason: 'Harvest dialog steelman condensation (moved verbatim from HarvestDialog.tsx by t/1587): a per-item background draft, not a user-editable prompt; catalog it if the prompt inspector should show it (CL decides).' },
   { name: 'buildConceptProposalPrompt', reason: 'Harvest dialog concept proposal (moved verbatim from HarvestDialog.tsx by t/1587): a per-item background draft, not a user-editable prompt; catalog it if the prompt inspector should show it (CL decides).' },
   { name: 'glossaryTermDraftPrompt', reason: 'Admin Define-this-term draft, scoped to one term (t/1524, t/1527): a background draft, not a user-editable prompt; CL decides if the prompt inspector should show it.' },
+  // Test my draft (t/3805): engine-only until a screen can run a part; catalog entry due with t/3793.
+  { name: 'draftTurnPrompt', reason: 'Test my draft turn prompt (t/3805); no taxonomy-editor entry point runs it yet. Replace with a catalog entry when the run actions ship.' },
 ];
