@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { api, isElectronMode } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import {
-  INTRO_CODA, HOME_CODA_BDI, HOME_MORE_WAYS,
+  INTRO_CODA, HOME_CODA_BDI, HOME_MORE_WAYS, HOME_PERSONAS,
 } from '@lib/electron-shared/introCopy';
 import { goToPath } from '../../navigation/restore';
 import { pageAddress } from '../../lib/siteAddress'; // t/2177: a copied or ctrl-clicked link keeps the page's topic prefix
@@ -14,6 +14,8 @@ import { useIntroCopy } from '../../topic/useIntroCopy';
 import { campColorRef, campTintRef } from '../../topic/campColors';
 import { defaultCampPrefix } from '../../navigation/campTabs';
 import { useChatStore } from '../../hooks/useChatStore';
+import { useDebateStore } from '../../hooks/useDebateStore';
+import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import { useSettingsDialog } from '../../hooks/useSettingsDialog';
 import { loadHomeDebate, type HomeDebate } from './homeDebateData';
 import { pickFeatured, type FeaturedCard, type FeaturedRow } from './homeFeatured';
@@ -153,9 +155,17 @@ export function HomeMoreWays() {
 
 export function HomePersonas({ onDebate }: { onDebate: () => void }) {
   const [selected, setSelected] = useState(0);
-  const audiences = useIntroCopy().fields.audiences;
+  const { fields: { audiences }, isAiTopic } = useIntroCopy();
   if (!audiences) return null;
   const persona = audiences[selected] ?? audiences[0];
+  // t/3772: a button that names a use opens New debate with it chosen; the others go to the debate box.
+  const start = () => {
+    // The topic's copy carries no use (the intro file has no such field), so the AI topic's buttons are matched to their constants; another topic's name none.
+    const use = isAiTopic ? HOME_PERSONAS.find(p => p.label === persona.label)?.use : undefined;
+    if (!use) { onDebate(); return; }
+    useDebateStore.getState().requestNewDebate({ use });
+    useTaxonomyStore.getState().setActiveTab('debate');
+  };
   return (
     <section className="home-section" aria-labelledby="home-personas-label">
       <h2 className="home-section-label" id="home-personas-label">What would I use it for?</h2>
@@ -166,7 +176,7 @@ export function HomePersonas({ onDebate }: { onDebate: () => void }) {
       </div>
       <div className="home-persona-body" aria-live="polite">
         <p className="home-persona-sentence">{persona.sentence}</p>
-        <button type="button" className="home-btn-primary home-persona-cta" onClick={onDebate}>{persona.cta}</button>
+        <button type="button" className="home-btn-primary home-persona-cta" onClick={start}>{persona.cta}</button>
       </div>
     </section>
   );

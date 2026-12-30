@@ -29,6 +29,7 @@ import { usePreferencesStore } from '../../store/preferencesStore';
 import { api, isElectronMode } from '@bridge';
 import { HomeExampleBar } from './HomeExampleBar';
 import { stripRestorePoint } from '@lib/debate/restorePoint'; // t/2473
+import { SummaryShare, DraftShareNote } from './SummaryShare';
 import { isCommunityDebate, isAlreadyCommunityError, ALREADY_COMMUNITY_MESSAGE } from '../../lib/isCommunityDebate'; // t/2467
 import { CommunityDebateDetail } from './CommunityDebateDetail';
 import { PHASE_LABELS, povLabels, formatDateLong, SOURCE_TYPE_LABELS, debateOrigin } from './debateDetailShared';
@@ -246,12 +247,11 @@ function DebateDetailSummary({
           </button>
         )}
         {!isCommunityDebate(debate) && (
-          <button className="btn" onClick={handleShare} disabled={!!shareStatus}>
-            {shareStatus || 'Share to Community'}
-          </button>
+          <SummaryShare debate={debate} status={shareStatus} onShare={handleShare} />
         )}
         {exportStatus && <span className="debate-detail-export-status">{exportStatus}</span>}
       </div>
+      <DraftShareNote debate={debate} />
 
       {brief.node}
 

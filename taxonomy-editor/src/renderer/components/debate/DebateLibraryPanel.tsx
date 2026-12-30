@@ -19,7 +19,7 @@ import { HomeExampleBar } from './HomeExampleBar';
 import { CommunityDebateDetail } from './CommunityDebateDetail';
 
 /** t/4563 starter-chip prefill; t/831 adds the source debate's audience for 'Debate this question'. */
-export type DebatePrefill = { topic: string; povers?: readonly SpeakerId[]; audience?: DebateAudience; sourceType?: 'document' | 'url' };
+export type DebatePrefill = { topic: string; povers?: readonly SpeakerId[]; audience?: DebateAudience; sourceType?: 'document' | 'url'; use?: DebateSession['use'] };
 
 // Props for the library-list left panel — thin now that header/tabs/search/table/actions all
 // live inside <LibraryListPage> (t/3705). Just the resizable-panel chrome + the config it needs.
@@ -90,7 +90,7 @@ export function NewDebateDialogHost({ prefill, onClose }: {
   prefill: DebatePrefill | null;
   onClose: () => void;
 }) {
-  return <NewDebateDialog onClose={onClose} initialTopic={prefill?.topic} initialPovers={prefill?.povers} initialAudience={prefill?.audience} initialSourceType={prefill?.sourceType} />;
+  return <NewDebateDialog onClose={onClose} initialTopic={prefill?.topic} initialPovers={prefill?.povers} initialAudience={prefill?.audience} initialSourceType={prefill?.sourceType} initialUse={prefill?.use} />;
 }
 
 // t/4691: the left pane's own branching (toolbar-panel/collapsed handled by the caller; this

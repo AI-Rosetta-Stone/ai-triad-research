@@ -19,6 +19,7 @@ vi.mock('../../hooks/useAuthStatus', () => ({ useUserProfile: () => null }));
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record: vi.fn() }) }));
 vi.mock('../shared/CommunityShareBanner', () => ({ CommunityShareBanner: ({ onDismiss }: { onDismiss: () => void }) => <button onClick={onDismiss}>banner</button> }));
 
+import { DRAFT_NOT_SHARED } from '../../lib/draftShare';
 import { useShareToCommunity, shareMenuItem, shareItemFor, ShareStatus, isAlreadyPublishedError } from './useShareToCommunity';
 
 const DEBATE = { id: 'd1', topic: 't', transcript: [] };
@@ -179,3 +180,26 @@ describe('shareItemFor (t/2468)', () => {
     expect(isAlreadyPublishedError(null)).toBe(false);
   });
 });
+
+describe('a Test my draft debate (t/3811)', () => {
+  beforeEach(() => { vi.clearAllMocks(); ask.mockResolvedValue({}); tax.communityServerUrl = 'https://c'; });
+  const DRAFT = { ...DEBATE, use: 'test_draft' };
+
+  it('has a Share item that is off and says why, and share() sends nothing', async () => {
+    const { result } = renderHook(() => useShareToCommunity(DRAFT));
+    expect(shareItemFor(DRAFT, result.current)).toMatchObject({ disabled: true, title: DRAFT_NOT_SHARED });
+    await act(async () => { await result.current.share(); });
+    expect(ask).not.toHaveBeenCalled();
+    expect(submitItem).not.toHaveBeenCalled();
+    render(<ShareStatus controller={result.current} />);
+    expect(screen.getByText(DRAFT_NOT_SHARED, { exact: false }).textContent).not.toContain('Failed:');
+  });
+
+  it('an ordinary debate, with another use, still shares', async () => {
+    submitItem.mockResolvedValue({ submissionId: 's1' });
+    const { result } = renderHook(() => useShareToCommunity({ ...DEBATE, use: 'teach_argument' } as typeof DEBATE));
+    await act(async () => { await result.current.share(); });
+    expect(submitItem).toHaveBeenCalledTimes(1);
+  });
+});
+

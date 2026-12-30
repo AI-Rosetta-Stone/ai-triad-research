@@ -15,6 +15,7 @@ import { CommunityShareBanner } from '../shared/CommunityShareBanner';
 import { askDebateSubmit, hasDebateDiagnostics, diagnosticsNotice } from '../shared/debateSubmit';
 import { stripRestorePoint } from '@lib/debate/restorePoint';
 import { isCommunityDebate, ALREADY_COMMUNITY_MESSAGE } from '../../lib/isCommunityDebate';
+import { isDraftDebate, DRAFT_NOT_SHARED } from '../../lib/draftShare';
 
 type ShareState = 'idle' | 'sharing' | 'success' | 'error';
 
@@ -66,6 +67,7 @@ export function useShareToCommunity(debate: { id: string; topic: string; transcr
   useUserProfile();
 
   const share = async () => {
+    if (isDraftDebate(debate)) { setError(DRAFT_NOT_SHARED); setState('error'); return; } // t/3811: nothing is sent
     setState('sharing');
     setError(null);
     try {
@@ -116,7 +118,9 @@ export function shareMenuItem(c: ShareController): { label: string; title: strin
 
 /** t/2468 (Design t/2466#2): a community debate, or a copy of one, has no Share with Community item at all (removed, not disabled: the server refuses a re-share). */
 export function shareItemFor(debate: object | null | undefined, c: ShareController): ReturnType<typeof shareMenuItem> | undefined {
-  return isCommunityDebate(debate) ? undefined : shareMenuItem(c);
+  if (isCommunityDebate(debate)) return undefined;
+  // t/3811: shown but off, so the reader learns why.
+  return isDraftDebate(debate) ? { ...shareMenuItem(c), title: DRAFT_NOT_SHARED, disabled: true, onSelect: () => {} } : shareMenuItem(c);
 }
 
 /** The success banner or the failure line, shown beside the More button. Renders nothing while idle. */
@@ -134,7 +138,7 @@ export function ShareStatus({ controller }: { controller: ShareController }) {
       {controller.state === 'error' && controller.error && (
         <span className="debate-toolbar-status debate-share-error" title={controller.error}>
           {/* t/3678: already being there isn't a failure, so that line stands alone (Design). */}
-          {controller.error === ALREADY_COMMUNITY_MESSAGE ? controller.error : 'Failed: ' + controller.error}
+          {controller.error === ALREADY_COMMUNITY_MESSAGE || controller.error === DRAFT_NOT_SHARED ? controller.error : 'Failed: ' + controller.error}
           <button type="button" className="debate-share-error-dismiss" onClick={controller.dismiss} aria-label="Dismiss error">✕</button>
         </span>
       )}

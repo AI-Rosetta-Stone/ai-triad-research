@@ -26,7 +26,7 @@ describe('the New Debate topic box (t/2495)', () => {
     expect(rule('.ndd-input')).toContain('var(--input-border)');
   });
   it('both auto-growing textareas turn the manual resize off', () => {
-    for (const f of ['debate/NewDebateDialog.tsx', 'opeds/NewOpEdDialog.tsx']) {
+    for (const f of ['debate/AutoGrowTextarea.tsx', 'opeds/NewOpEdDialog.tsx']) {
       expect(readFileSync(join(__dirname, '..', f), 'utf8'), f).toContain("el.style.resize = 'none'");
     }
   });

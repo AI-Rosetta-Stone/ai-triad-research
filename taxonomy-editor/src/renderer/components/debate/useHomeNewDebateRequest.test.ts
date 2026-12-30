@@ -26,6 +26,13 @@ describe('useHomeNewDebateRequest', () => {
     expect(quota).toHaveBeenCalledTimes(1);
   });
 
+  it('carries the use a home button chose (t/3772)', async () => {
+    const setPrefill = vi.fn();
+    renderHook(() => useHomeNewDebateRequest(() => Promise.resolve(true), setPrefill, vi.fn()));
+    act(() => { useDebateStore.getState().requestNewDebate({ use: 'test_draft' }); });
+    await waitFor(() => expect(setPrefill).toHaveBeenCalledWith({ topic: '', use: 'test_draft' }));
+  });
+
   it('a quota refusal does not open the dialog but still clears the signal', async () => {
     const setPrefill = vi.fn(); const setShow = vi.fn();
     renderHook(() => useHomeNewDebateRequest(() => Promise.resolve(false), setPrefill, setShow));

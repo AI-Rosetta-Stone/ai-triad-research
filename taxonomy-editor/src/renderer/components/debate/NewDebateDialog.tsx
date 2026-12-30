@@ -3,8 +3,8 @@
 
 import { useIsAiTopic } from '../../topic/useIsAiTopic';
 import { topicKey } from '../../topic/rememberedState';
-import { useState, useMemo, useEffect, useRef, useLayoutEffect } from 'react';
-import type { TextareaHTMLAttributes, Dispatch, SetStateAction, ReactNode } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
+import type { Dispatch, SetStateAction, ReactNode } from 'react';
 import { User } from 'lucide-react'; // t/2498: the icon set's user glyph (currentColor) replaces the emoji
 import { useFocusTrap, useMediaQuery } from './NewDebateDialog.hooks';
 import { useDebateStore } from '../../hooks/useDebateStore';
@@ -30,6 +30,9 @@ import { useSettingsDialog } from '../../hooks/useSettingsDialog';
 import { useSelectedModelMissing } from '../../hooks/useAvailableModels';
 import { GeminiOnboardingModal } from '../settings/GeminiOnboardingModal';
 import { buildDebateOptions } from './newDebateOptions';
+import { AutoGrowTextarea } from './AutoGrowTextarea';
+import { DebateUseSwitch, DraftFields } from './NewDebateUse';
+import { useNewDebateDraft, useUseFocus, type DebateUse, type NewDebateDraft } from './newDebateDraft';
 import { SettingsToggleRow } from './SettingsToggleRow';
 import { AnonPresetNote, AnonCustomiseNote, AnonStartRefusal, anonLockedProps, isAnonLockedPreset, LockedPresetTime } from './NewDebateAnon';
 import { OnFreeKeyContext, OwnKeyLine, FreeKeyStartLine, useFreeKey } from './freeKeyDebate';
@@ -65,6 +68,8 @@ interface NewDebateDialogProps {
   initialSourceType?: 'document' | 'url';
   // t/3304: a debate started from a policy. The background opens filled but unfocused; the policy id is stored as the debate's source.
   initialBackground?: string;
+  /** t/3772: the use the home button chose; unset opens 'Explore a question'. */
+  initialUse?: DebateUse;
   policyId?: string;
   /** Called when the debate has been created, before onClose. */
   onCreated?: () => void;
@@ -218,23 +223,6 @@ function countSettingsDiff(
   return diff;
 }
 
-
-function AutoGrowTextarea({
-  value,
-  maxHeight = 320,
-  ...props
-}: TextareaHTMLAttributes<HTMLTextAreaElement> & { maxHeight?: number }) {
-  const ref = useRef<HTMLTextAreaElement>(null);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    el.style.resize = 'none'; // t/2495: it sizes itself (up to maxHeight, then scrolls); a manual grip would fight that
-    el.style.height = 'auto';
-    el.style.height = `${Math.min(el.scrollHeight, maxHeight)}px`;
-    el.style.overflowY = el.scrollHeight > maxHeight ? 'auto' : 'hidden';
-  }, [value, maxHeight]);
-  return <textarea ref={ref} value={value} {...props} />;
-}
 
 function PresetCards({ basePreset, isCustom, isAnonymous, onSelect: selectPreset }: {
   basePreset: BuiltInPresetId; isCustom: boolean; isAnonymous: boolean; onSelect: (id: BuiltInPresetId) => void;
@@ -895,13 +883,15 @@ interface DebateBodyContentProps {
   basePreset: BuiltInPresetId; isCustom: boolean; handlePresetSelect: (id: BuiltInPresetId) => void;
   openSettings: (section: SettingsSection) => void;
   handlePickFile: () => void; handleRevertToTopic: () => void; onUrlBlur: () => void;
+  /** t/3772: Test my draft; its fields replace the topic and source block. */
+  draft: NewDebateDraft;
 }
-function DebateBodyContent({ anonDebatesOff, topic, setTopic, activeAdder, setActiveAdder, sourceType, setSourceType, sourceRef, setSourceRef, fileName, isAnonymous, quickOnly, background, setBackground, selected, userIsPover, seatTags, povTagRegistry, audience, handleAudienceChange, basePreset, isCustom, handlePresetSelect, openSettings, handlePickFile, handleRevertToTopic, onUrlBlur }: DebateBodyContentProps) {
+function DebateBodyContent({ anonDebatesOff, topic, setTopic, activeAdder, setActiveAdder, sourceType, setSourceType, sourceRef, setSourceRef, fileName, isAnonymous, quickOnly, background, setBackground, selected, userIsPover, seatTags, povTagRegistry, audience, handleAudienceChange, basePreset, isCustom, handlePresetSelect, openSettings, handlePickFile, handleRevertToTopic, onUrlBlur, draft }: DebateBodyContentProps) {
   const speakerCamp = useSpeakerCamp();
   const seats = useTopicSeats();
   return (
     <div className="ndd-dialog-body">
-      {activeAdder !== 'source' ? (
+      {draft.drafting ? <DraftFields draft={draft} isAnonymous={isAnonymous} /> : activeAdder !== 'source' ? (
         <>
           <label className="ndd-field-label" htmlFor="ndd-topic">
             Topic <span className="ndd-required-mark" aria-hidden="true">*</span>
@@ -1005,14 +995,15 @@ function DebateStartHint({ show, modelMissingLine, hasKey, tier }: { show: boole
 }
 
 /** Why Start is off, on hover. */
-function startTitle(hasSource: boolean, blockedLine: string | null, hasKey: boolean): string | undefined {
-  if (!hasSource) return 'Enter a topic to start';
+function startTitle(hasSource: boolean, blockedLine: string | null, hasKey: boolean, drafting: boolean): string | undefined {
+  if (!hasSource) return drafting ? 'Add your draft to start' : 'Enter a topic to start';
   return blockedLine ?? (hasKey ? undefined : 'No API key configured');
 }
 
 // ── Main dialog ───────────────────────────────────────────────────────────────
 
-export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialAudience, initialSourceType, initialBackground, policyId, onCreated }: NewDebateDialogProps) {
+export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialAudience, initialSourceType, initialBackground, initialUse, policyId, onCreated }: NewDebateDialogProps) {
+  const draft = useNewDebateDraft(initialUse);
   const { createDebate, loadDebate } = useDebateStore(
     useShallow(s => ({ createDebate: s.createDebate, loadDebate: s.loadDebate }))
   );
@@ -1089,7 +1080,7 @@ export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialA
   // t/4909: suspended while Screen B (DebateSettingsDialog) is open on top — it owns its own
   // trap/Escape (out of this ticket's `.dialog-overlay` scope; a different overlay class), and
   // Screen A's own Esc would otherwise fire during the keydown's bubble phase first.
-  const { dialogRef, titleId } = useDialog({ onCancel: onClose, active: !showSettings });
+  const { dialogRef, titleId } = useDialog({ onCancel: onClose, active: !showSettings, initialFocusRef: useUseFocus(initialUse) });
 
   const { freeKey, keyCheck, blocked: freeKeyBlocked, quickOnly } = useFreeKey(tierInfo, isAnonymous, refreshTier); // t/3698
   useEffect(() => {
@@ -1118,12 +1109,13 @@ export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialA
   const isCustom = settingsDiff > 0;
   const diffCount = settingsDiff;
 
-  const hasSource = useMemo(() => {
+  const hasTopicOrSource = useMemo(() => {
     if (activeAdder === 'source') {
       return sourceType === 'document' ? sourceContent.length > 0 : sourceRef.trim().length > 0;
     }
     return topic.trim().length > 0;
   }, [activeAdder, sourceType, sourceContent, sourceRef, topic]);
+  const hasSource = draft.drafting ? draft.hasDraft : hasTopicOrSource;
 
   const seatTagIssue = seatKeys.map(id => seatTagRefusal(campFile(useTaxonomyStore.getState(), id)?.nodes ?? [], seatTags[id])).find(Boolean);
   const canStart = computeCanStart(hasSource, selected.size, activeModelHasKey && !freeKeyBlocked, seatTagIssue, ollamaGate.missing);
@@ -1154,8 +1146,9 @@ export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialA
     if (result.cancelled || !result.filePath || !result.content) return;
     setSourceRef(result.filePath);
     setSourceContent(result.content);
-    setFileName(result.filePath.split('/').pop() || result.filePath);
-    if (!topic) setTopic(`Discuss: ${result.filePath.split('/').pop()?.replace(/\.[^.]+$/, '') || ''}`);
+    const name = result.filePath.split(/[\\/]/).pop() || result.filePath; // a Windows path too: the whole path must not name the topic
+    setFileName(name);
+    if (!topic) setTopic(`Discuss: ${name.replace(/\.[^.]+$/, '')}`);
   };
 
   const handleRevertToTopic = () => {
@@ -1234,7 +1227,8 @@ export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialA
   const handleStart = async () => {
     // t/961: anonymous debates are OFF: say so and make no PUT (no empty shell), instead of a silent 'ready to begin'.
     if (anonDebatesOff) { setStartRefusal({ kind: 'debates_disabled' }); return; }
-    const guard = validateDebateStart(canStart, creating, isAnonymous, activeAdder, sourceType);
+    const input = draft.input ?? { activeAdder, sourceType, sourceRef, fileName, sourceContent, topic }; // t/3772: a draft is a source
+    const guard = validateDebateStart(canStart, creating, isAnonymous, input.activeAdder, input.sourceType);
     if (guard === 'blocked') return;
     if (guard === 'sign-in') { setStartError('Sign in to use URL sources.'); return; }
     await checkGeminiOnboarding({ freeTier, geminiAllowlisted: userProfile?.geminiAllowlisted });
@@ -1243,16 +1237,16 @@ export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialA
     setStartRefusal(null);
 
     try {
-      const { finalTopic, finalContent } = await resolveFinalTopic(activeAdder, sourceType, sourceRef, fileName, sourceContent, topic);
+      const { finalTopic, finalContent } = await resolveFinalTopic(input.activeAdder, input.sourceType, input.sourceRef, input.fileName, input.sourceContent, input.topic);
       const povers = resolvePovers(selected, userIsPover);
       const effectiveModel = useCustomModel ? customModel : globalModel;
       const debateModelOverride = useCustomModel ? customModel : undefined;
-      const { sourceTypeArg, sourceRefArg, contentArg } = buildDebateSourceArgs(activeAdder === 'source' ? sourceType : 'topic', sourceRef, finalContent, policyId);
+      const { sourceTypeArg, sourceRefArg, contentArg } = buildDebateSourceArgs(input.activeAdder === 'source' ? input.sourceType : 'topic', input.sourceRef, finalContent, policyId);
 
       const id = await createDebate(
         finalTopic, povers, userIsPover, sourceTypeArg, sourceRefArg, contentArg,
         debateModelOverride, protocolId, temperature, audience,
-        buildDebateOptions({ debateTitle: titleOverride, background, evaluatorModel, confrontationRounds, argumentationRounds, concludingRounds, stepMode, excludeGreatestHits, narrativeVoicing, stageModels, seatTags }),
+        { ...buildDebateOptions({ debateTitle: titleOverride, background, evaluatorModel, confrontationRounds, argumentationRounds, concludingRounds, stepMode, excludeGreatestHits, narrativeVoicing, stageModels, seatTags }), ...draft.createOptions },
       );
       await loadDebate(id);
       const creationWeights = buildCreationWeights(confrontationRounds, argumentationRounds, concludingRounds);
@@ -1294,8 +1288,11 @@ export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialA
           <button type="button" className="ndd-close-btn" onClick={onClose} aria-label="Close">&times;</button>
         </div>
 
+        <DebateUseSwitch use={draft.use} onChange={draft.setUse} />
+
         {/* Body — t/2199, t/2200 */}
         <DebateBodyContent
+          draft={draft}
           anonDebatesOff={anonDebatesOff}
           topic={topic} setTopic={setTopic}
           activeAdder={activeAdder} setActiveAdder={setActiveAdder}
@@ -1342,7 +1339,7 @@ export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialA
                   className="btn btn-primary ndd-start-btn"
                   onClick={handleStart}
                   disabled={!canStart || creating || anonDebatesOff}
-                  title={startTitle(hasSource, ollamaGate.missing ? ollamaGate.line : freeKeyBlocked, activeModelHasKey)}
+                  title={startTitle(hasSource, ollamaGate.missing ? ollamaGate.line : freeKeyBlocked, activeModelHasKey, draft.drafting)}
                 >
                   {creating ? 'Starting…' : 'Start debate'}
                 </button>
@@ -1363,7 +1360,7 @@ export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialA
                       className="ndd-overflow-item"
                       role="menuitem"
                       onClick={handleQueueTopic}
-                      disabled={!hasSource}
+                      disabled={!hasSource || draft.drafting}
                     >
                       Queue topic
                     </button>
