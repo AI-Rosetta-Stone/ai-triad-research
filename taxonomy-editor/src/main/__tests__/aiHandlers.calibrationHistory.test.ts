@@ -27,7 +27,7 @@ vi.mock('../fileIO.js', async () => ({
   getDataRootPath: vi.fn(() => hoisted.root),
   resolveDataPath: vi.fn((p: string) => p),
 }));
-vi.mock('../embeddings.js', () => ({
+vi.mock('../embeddings.js', () => ({ ensureModelListed: vi.fn(),
   generateText: vi.fn(), generateChatStream: vi.fn(), generateTextWithSearch: vi.fn(), computeEmbeddings: vi.fn(),
   computeQueryEmbedding: vi.fn(), updateNodeEmbeddings: vi.fn(), classifyNli: vi.fn(), setDebateTemperature: vi.fn(),
   getEmbeddingInfo: vi.fn(), resolveAiCallLogContext: vi.fn(() => ({ model: 'm', backend: 'gemini', keySource: 'store' })),

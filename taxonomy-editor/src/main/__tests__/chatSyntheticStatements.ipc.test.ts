@@ -54,7 +54,7 @@ vi.mock('../fileIO.js', () => {
 });
 
 vi.mock('../../server/storage/editMeta.js', () => ({ stampNodeAuthorship: (_old: unknown, next: unknown) => next }));
-vi.mock('../embeddings.js', () => ({
+vi.mock('../embeddings.js', () => ({ ensureModelListed: vi.fn(),
   computeEmbeddings: vi.fn(async () => []),
   // Unit axis [1, 0] so the statement whose vector is [1, 0] wins the argmax.
   computeQueryEmbedding: vi.fn(async (t: string) => { h.embedCalls.push([t]); return [1, 0]; }),

@@ -25,7 +25,7 @@ vi.mock('electron', () => ({
   ipcMain: { handle: vi.fn((channel: string, cb: HandlerFn) => { handlers[channel] = cb; }) },
 }));
 // The real electronFetch needs Electron's net module; a plain fetch behaves the same against a local server.
-vi.mock('../embeddings.js', () => ({ electronFetch: (url: string, init?: RequestInit) => fetch(url, init) }));
+vi.mock('../embeddings.js', () => ({ ensureModelListed: vi.fn(), electronFetch: (url: string, init?: RequestInit) => fetch(url, init) }));
 
 import { app } from 'electron';
 import { registerPrefsHandlers } from '../ipc/prefsHandlers.js';

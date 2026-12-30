@@ -41,7 +41,7 @@ vi.mock('../fileIO.js', () => {
 });
 
 vi.mock('../../server/storage/editMeta.js', () => ({ stampNodeAuthorship: (_old: unknown, next: unknown) => next }));
-vi.mock('../embeddings.js', () => ({ computeEmbeddings: vi.fn(async () => []), computeQueryEmbedding: vi.fn(async () => []) }));
+vi.mock('../embeddings.js', () => ({ ensureModelListed: vi.fn(), computeEmbeddings: vi.fn(async () => []), computeQueryEmbedding: vi.fn(async () => []) }));
 
 vi.mock('../../../../lib/flight-recorder/index.js', () => ({
   getGlobalRecorder: () => ({ record: (entry: unknown) => { h.recorded.push(entry); } }),

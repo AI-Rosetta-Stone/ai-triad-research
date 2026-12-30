@@ -55,7 +55,8 @@ vi.mock('../../hooks/useTaxonomyStore', () => ({
 
 const tierState = vi.hoisted(() => ({ value: null as unknown }));
 vi.mock('../../hooks/useTierInfo', () => ({ useTierInfo: () => ({ tier: tierState.value, refresh: vi.fn() }) }));
-vi.mock('../../hooks/useAuthStatus', () => ({ useAuthStatus: () => ({ anonymous: false }) }));
+const auth = vi.hoisted(() => ({ anonymous: false }));
+vi.mock('../../hooks/useAuthStatus', () => ({ useAuthStatus: () => auth }));
 const anon = vi.hoisted(() => ({ off: false }));
 vi.mock('../../hooks/useAnonDebatesOff', () => ({ useAnonDebatesOff: () => anon.off }));
 vi.mock('@bridge', () => ({
@@ -72,6 +73,7 @@ describe('SituationDebatePanel', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     anon.off = false;
+    auth.anonymous = false;
     tierState.value = null;
     mockOpenDebateWindow.mockResolvedValue(undefined);
     fakeStore.activeDebate = null;
@@ -233,5 +235,16 @@ describe('SituationDebatePanel', () => {
     render(<SituationDebatePanel node={mockNode} />, { wrapper: topicWrapper() });
     expect(screen.getByText(/No free debates left for today\./)).toBeTruthy();
     expect((screen.getByText('Start Situation Debate') as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('for a visitor: the New debate window\'s line with sign-in, not the own-key note, and a Quick take (t/3721)', async () => {
+    auth.anonymous = true;
+    tierState.value = null;
+    render(<SituationDebatePanel node={mockNode} />, { wrapper: topicWrapper() });
+    expect(screen.getByText(/Without signing in, you can run Quick take debates\./)).toBeTruthy();
+    expect(screen.queryByText(/On our free key/)).toBeNull();
+    fireEvent.click(screen.getByText('Start Situation Debate'));
+    await waitFor(() => expect(mockCreateSituationDebate).toHaveBeenCalledTimes(1));
+    expect(mockCreateSituationDebate.mock.calls[0][1]).toMatchObject({ pacing: 'tight' });
   });
 });

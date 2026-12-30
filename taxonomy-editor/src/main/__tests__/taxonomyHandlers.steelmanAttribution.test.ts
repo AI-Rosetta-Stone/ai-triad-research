@@ -29,7 +29,7 @@ vi.mock('../fileIO.js', () => {
   };
 });
 // Every node embeds to the same vector, so the claim (the same vector) attributes to whichever camp it is offered.
-vi.mock('../embeddings.js', () => ({ computeEmbeddings: vi.fn(async (texts: string[]) => texts.map(() => [1, 0])), computeQueryEmbedding: vi.fn(async () => [1, 0]) }));
+vi.mock('../embeddings.js', () => ({ ensureModelListed: vi.fn(), computeEmbeddings: vi.fn(async (texts: string[]) => texts.map(() => [1, 0])), computeQueryEmbedding: vi.fn(async () => [1, 0]) }));
 
 import { registerTaxonomyHandlers } from '../ipc/taxonomyHandlers.js';
 

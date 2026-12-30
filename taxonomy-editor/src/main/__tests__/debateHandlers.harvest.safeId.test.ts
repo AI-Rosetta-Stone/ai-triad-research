@@ -66,7 +66,7 @@ vi.mock('../fileIO.js', () => ({
   writeStringAtomic: mockWriteFileSync,
 }));
 
-vi.mock('../embeddings.js', () => ({ generateText: vi.fn() }));
+vi.mock('../embeddings.js', () => ({ ensureModelListed: vi.fn(), generateText: vi.fn() }));
 vi.mock('../ipcSchemas.js', () => ({
   VALID_POV: { parse: vi.fn() },
   NodeId: { parse: vi.fn() },

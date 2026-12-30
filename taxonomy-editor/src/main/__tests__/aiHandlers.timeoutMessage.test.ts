@@ -12,7 +12,7 @@ import { ipcMain } from 'electron';
 
 const mockGenerateText = vi.hoisted(() => vi.fn());
 
-vi.mock('../embeddings.js', () => ({
+vi.mock('../embeddings.js', () => ({ ensureModelListed: vi.fn(),
   generateText: mockGenerateText,
   generateChatStream: vi.fn(),
   generateTextWithSearch: vi.fn(),

@@ -5,7 +5,7 @@ import { useDebateStore } from '../store';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { BillingFailureError, detectBillingFailure, isBillingFailureError } from '@lib/debate/billingFailure';
 import { anonRefusalOf } from '../../../bridge/anonLimit';
-import { freePoolSpentLine } from '../../../utils/freePoolNotice';
+import { freePoolSpentLine, rememberSpentPool } from '../../../utils/freePoolNotice';
 import { setDebateAbortSignal } from './debateAbortSignal';
 import { getRemoteRunLeaseHolder, getRunLeaseWindowId, isRunLeaseHeldLocally, subscribeRunLease } from './debateRunLease';
 
@@ -36,7 +36,11 @@ export function isPauseError(err: unknown): boolean {
 /** The one message a pause shows: the daily-limit text, or the billing error's problem and next steps. */
 export function pauseMessageFor(err: unknown): string {
   if (isDailyLimitError(err)) return DAILY_LIMIT_MESSAGE;
-  if (isFreePoolSpent(err)) return freePoolSpentLine(anonRefusalOf(err)!, (err as { resetsAt?: unknown }).resetsAt);
+  if (isFreePoolSpent(err)) {
+    const { resetsAt } = err as { resetsAt?: unknown };
+    rememberSpentPool(useDebateStore.getState().activeDebate?.id, resetsAt); // t/3761: this debate is the refused one
+    return freePoolSpentLine(anonRefusalOf(err)!, resetsAt);
+  }
   const e = isBillingFailureError(err) ? err : new BillingFailureError(detectBillingFailure(err) ?? { backend: 'the AI provider', detail: String(err) }, err);
   return `${e.problem} ${e.nextSteps.join('. ')}.`;
 }

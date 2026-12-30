@@ -18,7 +18,7 @@ vi.mock('../../../../lib/url-fetch/fetchUrlForPrompt.js', () => ({
 }));
 
 
-vi.mock('../embeddings.js', () => ({
+vi.mock('../embeddings.js', () => ({ ensureModelListed: vi.fn(),
   generateChatStream: mockGenerateChatStream,
   generateText: vi.fn(),
   generateTextWithSearch: vi.fn(),

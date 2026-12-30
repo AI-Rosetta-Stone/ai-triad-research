@@ -20,7 +20,7 @@ vi.mock('../fileIO.js', () => ({
   getDataRootPath: () => h.root,
   resolveDataPath: (sub: string) => (sub === 'debates' ? h.debates : path.join(h.root, sub)),
 }));
-vi.mock('../embeddings.js', () => ({ computeQueryEmbedding: vi.fn(async () => [1, 0, 0]) }));
+vi.mock('../embeddings.js', () => ({ ensureModelListed: vi.fn(), computeQueryEmbedding: vi.fn(async () => [1, 0, 0]) }));
 vi.mock('../entityEmbeddingsIO.js', () => ({ readEntityEmbeddings: () => ({ vectors: {}, _src_hashes: {} }) }));
 vi.mock('../debateIO.js', () => ({
   loadDebateSession: async () => ({ transcript: [{ id: 't', timestamp: 'x', type: 'opening', speaker: 'safetyist', content: 'c', taxonomy_refs: [] }] }),

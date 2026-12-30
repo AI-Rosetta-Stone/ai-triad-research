@@ -29,7 +29,7 @@ vi.mock('../fileIO.js', () => ({
   PROJECT_ROOT: '/fake/root',
   readTaxonomyFileFor: vi.fn(() => ({ nodes: [] })),
 }));
-vi.mock('../embeddings.js', () => ({ computeEmbeddings: vi.fn(async () => []) }));
+vi.mock('../embeddings.js', () => ({ ensureModelListed: vi.fn(), computeEmbeddings: vi.fn(async () => []) }));
 vi.mock('../electronAIAdapter.js', () => ({
   makeElectronAIAdapter: vi.fn(() => ({ generateText: vi.fn(), registry: { backends: [], models: [] } })),
 }));

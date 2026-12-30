@@ -33,7 +33,7 @@ vi.mock('../fileIO.js', () => {
     getDataRootPath: (): string => '/tmp', loadDataConfig: (): { taxonomy_dir: string } => ({ taxonomy_dir: 'x' }),
   };
 });
-vi.mock('../embeddings.js', () => ({ computeEmbeddings: vi.fn(), computeQueryEmbedding: vi.fn() }));
+vi.mock('../embeddings.js', () => ({ ensureModelListed: vi.fn(), computeEmbeddings: vi.fn(), computeQueryEmbedding: vi.fn() }));
 
 import { registerTaxonomyHandlers } from '../ipc/taxonomyHandlers.js';
 

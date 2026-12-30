@@ -5,7 +5,7 @@
 // as the shared AIAdapter interface used by lib/oped and lib/debate cores.
 
 import path from 'path';
-import { generateText, resolveAiCallLogContext, computeQueryEmbedding } from './embeddings.js';
+import { generateText, resolveAiCallLogContext, computeQueryEmbedding, ensureModelListed } from './embeddings.js';
 import type { AIAdapter, GenerateOptions } from '../../../lib/debate/aiAdapter.js';
 import { writeAICallLogEntry } from './aiCallLog.js';
 import { getGlobalRecorder } from '../../../lib/flight-recorder/index.js';
@@ -23,6 +23,7 @@ export function makeElectronAIAdapter(scenario: string, voiceTimeoutMs?: number)
       // t/4088: computed once and reused for both the success and failure log entries — the
       // desktop path has no fallback chain (t/4048), so the requested model is always the model
       // actually called.
+      await ensureModelListed(model); // t/3760: the call log context looks the model up
       const { model: logModel, backend, keySource } = resolveAiCallLogContext(model);
       try {
         const { text } = await generateText(

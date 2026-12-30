@@ -70,6 +70,7 @@ const KEYS: Record<string, Class> = {
   "navigation/navHistory.ts | WebHistory.STACK_KEY": 'session',
   "navigation/toolMemory.ts | STORAGE_KEY": 'session',
   "topic/rememberedState.ts | RECENT_TOPICS_KEY": 'user',
+  "utils/freePoolNotice.ts | REMEMBERED_KEY": 'user',
   "utils/retiredModelNotice.ts | RETIRED_MODEL_ACK_KEY": 'user',
   "utils/unsentEmbeddings.ts | UNSENT_EMBEDDINGS_KEY": 'user',
 };

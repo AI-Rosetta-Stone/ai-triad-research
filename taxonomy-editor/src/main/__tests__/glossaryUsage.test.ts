@@ -14,7 +14,7 @@ const h = vi.hoisted(() => ({
 
 vi.mock('../fileIO.js', () => ({ PROJECT_ROOT: path.resolve(__dirname, '../../../..') }));
 vi.mock('../apiKeyStore.js', () => ({ loadApiKey: vi.fn(() => h.key) }));
-vi.mock('../embeddings.js', () => ({ electronFetch: (...a: unknown[]) => h.fetch(...a) }));
+vi.mock('../embeddings.js', () => ({ ensureModelListed: vi.fn(), electronFetch: (...a: unknown[]) => h.fetch(...a) }));
 
 import { generateViaGlossaryUsage, glossaryUsageModel, GLOSSARY_USAGE_ID } from '../glossaryUsage.js';
 

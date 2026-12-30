@@ -1,0 +1,6 @@
+/* t/3721 (Design, p/25#1891): the refusal line above a situation's detail takes the pane's side padding, and its words
+   and 'Add your own key' link wrap as one sentence (the dialog's .ndd-start-error is a flex row). */
+.sit-quick-debate-notice { padding: 0 16px; }
+.sit-quick-debate-notice .ndd-start-error { display: block; }
+/* Design (p/25#1893): the sign-in card does not touch what follows it. */
+.sit-quick-debate-notice .source-signin-prompt { margin: 8px 0 12px; }

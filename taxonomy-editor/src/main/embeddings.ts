@@ -43,6 +43,7 @@ import type { GenerateOptions, RateLimitType as SharedRateLimitType, FetchFn, Ur
 import type { ModelEntry, ModelRegistry } from '../../../lib/ai-client/index.js';
 import { assertKeyForBackend } from '../../../lib/ai-client/apiKeyFallback.js';
 import { resolveOllamaTarget } from './ollamaSettings.js';
+import { ensureOllamaModel } from './ollamaOnDemand.js';
 import { resolveModelEntry as resolveModelEntryFromCache, getMainRegistry } from './modelConfigCache.js';
 
 // ── Electron net.fetch wrapper ──
@@ -667,6 +668,9 @@ export interface GenerateTextCallOptions {
   jsonMode?: boolean;
 }
 
+/** Every AI call, and whatever looks a model up before one, waits here first (t/3760, ollamaOnDemand.ts). */
+export const ensureModelListed = (model: string | undefined): Promise<void> | undefined => ensureOllamaModel(model, electronFetch);
+
 export async function generateText(
   prompt: string,
   model?: string,
@@ -675,6 +679,7 @@ export async function generateText(
 ): Promise<{ text: string; stopReason?: StopReason; diagnostics?: ProviderCallDiagnostics; servedModel?: string }> {
   const { timeoutMs, temperature, signal, responseSchema, maxTokens, jsonMode } = opts ?? {};
   const friendlyModel = model || DEFAULT_MODEL;
+  await ensureModelListed(friendlyModel);
   // registry passed explicitly (t/4141): resolveBackend's registry param is optional and falls
   // through to an id-prefix guess when omitted, routing the request and its key to a provider
   // the registry didn't name.
@@ -778,6 +783,7 @@ export async function generateChatStream(
   urlContext?: boolean,
 ): Promise<{ text: string; urlContextMetadata?: UrlContextMetadata; raw_prompt?: string; raw_response?: string }> {
   const friendlyModel = model || DEFAULT_MODEL;
+  await ensureModelListed(friendlyModel);
   // registry passed explicitly (t/4141): see generateText's identical comment.
   const backend = resolveBackend(friendlyModel, resolveRegistry());
   const entry = resolveModelEntry(friendlyModel);
@@ -997,6 +1003,7 @@ export async function generateTextWithSearch(
   searchQuery?: string, // t/3523: what Tavily is asked; Gemini's own search reads the whole prompt
 ): Promise<{ text: string; searchQueries?: string[]; citations?: GroundingCitation[] }> {
   const resolvedModel = model || DEFAULT_MODEL;
+  await ensureModelListed(resolvedModel);
   // registry passed explicitly (t/4141): see generateText's identical comment.
   const backend = resolveBackend(resolvedModel, resolveRegistry());
 

@@ -20,7 +20,7 @@ vi.mock('electron', () => ({
   app: { getPath: vi.fn() },
   ipcMain: { handle: vi.fn((channel: string, cb: (...args: unknown[]) => unknown) => { h.handlers[channel] = cb; }) },
 }));
-vi.mock('../embeddings.js', () => ({
+vi.mock('../embeddings.js', () => ({ ensureModelListed: vi.fn(),
   // Only the stand-in (and the closed port below) is ever reached: a developer's own Ollama must never answer a test.
   electronFetch: (url: string, init?: RequestInit) =>
     (url.startsWith(h.server) || url.startsWith('http://127.0.0.1:1/') ? fetch(url, init) : Promise.reject(new Error(`not the stand-in: ${url}`))),

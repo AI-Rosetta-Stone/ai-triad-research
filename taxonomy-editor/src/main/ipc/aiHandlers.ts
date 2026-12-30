@@ -10,7 +10,7 @@
 import fs from 'fs';
 import path from 'path';
 import { PROJECT_ROOT, getDataRootPath, dataFiles } from '../fileIO.js';
-import { computeEmbeddings, computeQueryEmbedding, generateText, generateTextWithSearch, generateChatStream, updateNodeEmbeddings, classifyNli, setDebateTemperature, getEmbeddingInfo, resolveAiCallLogContext, resolveRegistry } from '../embeddings.js';
+import { computeEmbeddings, computeQueryEmbedding, generateText, generateTextWithSearch, generateChatStream, updateNodeEmbeddings, classifyNli, setDebateTemperature, ensureModelListed, getEmbeddingInfo, resolveAiCallLogContext, resolveRegistry } from '../embeddings.js';
 import type { ChatMessage, NodeEmbeddingInput, NliPair } from '../embeddings.js';
 import { refreshAIModels } from '../modelDiscovery.js';
 import type { RefreshResult } from '../modelDiscovery.js';
@@ -136,6 +136,20 @@ async function refreshModelsEnforcingAccept(opts: RefreshModelsRequestInput): Pr
   });
   const result = await refreshAIModels({ ...opts, dryRun: true });
   return { ...result, coerced: true };
+}
+
+/**
+ * The cancel handle for one generation, registered before anything is waited for, so a cancel is not lost; and, for an
+ * Ollama model not listed since the app started (t/3760), the listing the call log and the call need first.
+ */
+function startGeneration(requestId: string | undefined, model: string | undefined) {
+  const controller = requestId ? new AbortController() : undefined;
+  if (requestId && controller) activeGenerations.set(requestId, controller);
+  const listing = ensureModelListed(model)?.catch((err: unknown) => {
+    if (requestId) activeGenerations.delete(requestId);
+    throw err;
+  });
+  return { controller, listing };
 }
 
 export function registerAiHandlers(): void {
@@ -274,8 +288,8 @@ export function registerAiHandlers(): void {
   trustedHandle('generate-text', async (event, payload: GenerateTextIpcPayload) => {
     const { prompt, model, timeoutMs, temperature, requestId, maxTokens, jsonMode } = payload;
     const t0 = Date.now();
-    const controller = requestId ? new AbortController() : undefined;
-    if (requestId && controller) activeGenerations.set(requestId, controller);
+    const { controller, listing } = startGeneration(requestId, model);
+    if (listing) await listing;
     const clampedMaxTokens = clampMaxTokens(maxTokens);
     let retryCount = 0;
     // t/4088: computed once and reused for every log entry below — the desktop path has no
@@ -354,6 +368,7 @@ export function registerAiHandlers(): void {
     // the last user message and prepend content as an ephemeral system block.
     // registry passed explicitly (t/4196): resolveBackend's registry param is becoming
     // required — an omission here would route to a provider the registry didn't name.
+    await ensureModelListed(model); // t/3760
     const isUrlCapable = resolveBackend(model ?? DEFAULT_MODEL, resolveRegistry()) === 'gemini' && urlContext === true;
     let effectiveSystem = systemInstruction;
     let appFetchEvent: AppFetchEvent | undefined;
