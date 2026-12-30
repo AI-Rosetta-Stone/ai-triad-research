@@ -52,7 +52,6 @@ describe('the route table is fully classed (t/2170 B0)', () => {
       'POST /api/admin/telemetry',
       'POST /api/ai/chat-stream',
       'POST /api/ai/generate',
-      'POST /api/ai/search',
       'POST /api/ai/temperature',
       'POST /api/diagnostics/sw-state',
       'POST /api/embeddings/query',

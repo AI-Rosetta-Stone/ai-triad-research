@@ -13,6 +13,12 @@ import type { AIBackend } from '../config.js';
 
 export interface NoFallbackRequest { noFallback?: boolean; model: string | undefined; search: boolean }
 
+/** t/3822: `search` and `noFallback` are booleans or absent. Anything else is refused (true after writing it), so every later reader sees the same value. */
+export function refuseNonBooleanSwitch(res: http.ServerResponse, body: { search?: unknown; noFallback?: unknown }): boolean {
+  const bad = (['search', 'noFallback'] as const).find((k) => body[k] !== undefined && typeof body[k] !== 'boolean');
+  return bad === undefined ? false : refuse(res, 400, { error: 'invalid_request', message: `${bad} must be true or false.` });
+}
+
 /** True after writing a refusal. Call before any key is chosen, so nothing is taken from the free pool's budget. No prompt text is logged. */
 export function refuseCompanySwitch(res: http.ServerResponse, req: NoFallbackRequest, effectiveModel: string | undefined, names: Record<AIBackend, string>): boolean {
   if (!req.noFallback) return false;

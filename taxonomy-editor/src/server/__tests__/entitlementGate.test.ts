@@ -99,23 +99,4 @@ describe('t/2625 — the two formerly-bypassing routes now route through the gat
     await handler(mockReq(), res, { claimText: 'x', claimId: 'c1', model: 'claude-opus-4' });
     expect(res.statusCode).toBe(403); // gated BEFORE any evidence retrieval / generation
   });
-
-  it('POST /api/ai/search → 403 when a restricted tier requests a disallowed backend', async () => {
-    h.tier = RESTRICTED;
-    const handler = handlerFor(registerAiRoutes as never, 'POST', '/api/ai/search');
-    const res = mockRes();
-    await handler(mockReq(), res, { prompt: 'hi', model: 'claude-opus-4' });
-    expect(res.statusCode).toBe(403); // gated BEFORE the search-generation call
-  });
-
-  it('POST /api/ai/search → a free user\'s premium model is DOWNGRADED to the pinned backend, not passed through', async () => {
-    h.tier = FREE;
-    const handler = handlerFor(registerAiRoutes as never, 'POST', '/api/ai/search');
-    const res = mockRes();
-    await handler(mockReq(), res, { prompt: 'hi', model: 'claude-opus-4' });
-    expect(res.statusCode).toBe(200); // free tier pins → runs on the allowed backend
-    // The provider was invoked with the PINNED model, never the requested premium one.
-    const call = vi.mocked(aiMock.generateTextWithSearchByUsage).mock.calls[0];
-    expect(call?.[2]).toEqual({ model: 'gemini-2.5-flash' });
-  });
 });

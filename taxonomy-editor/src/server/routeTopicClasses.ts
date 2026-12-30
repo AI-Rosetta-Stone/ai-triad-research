@@ -99,7 +99,6 @@ export const EXACT_ROUTE_ROWS: Readonly<Record<string, ClassRow>> = Object.freez
   "GET /api/auth/logout": site("sign-in state, the same for every topic"),
   "GET /api/auth/fresh-login/:provider": site("sign-in state, the same for every topic"),
   "POST /api/ai/generate": site("AI backend settings, site level"),
-  "POST /api/ai/search": site("AI backend settings, site level"),
   "GET /api/backends/available": site("storage backend status, site level"),
   "GET /api/proxy/tier": site("AI proxy, the caller's quota"),
   "GET /api/proxy/usage": site("AI proxy, the caller's quota"),
