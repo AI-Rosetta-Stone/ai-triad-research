@@ -636,3 +636,24 @@ describe('DebateActions — composer placeholder (t/3298)', () => {
     expect(screen.getByPlaceholderText(/Ask the debater/).getAttribute('placeholder')).toBe('Ask the debater… (@Safetyist to target)');
   });
 });
+
+describe('Tools menu for a Test my draft debate (t/3818)', () => {
+  const open = (draft: boolean) => {
+    mockStore.activeDebate = { phase: 'active', active_povers: ['accelerationist', 'safetyist'], transcript: [], neutral_evaluations: [], ...(draft ? { draft_test: { parts: [], agenda: [] } } : {}) };
+    mockStore.debateGenerating = null;
+    mockStore.debateError = null;
+    render(<DebateActions showParamHistory={false} setShowParamHistory={() => {}} showEvaluation={false} setShowEvaluation={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: /^Tools/ }));
+  };
+
+  it('offers a news report on another debate', () => {
+    open(false);
+    expect(screen.getByRole('menuitem', { name: 'News report' })).toBeTruthy();
+  });
+
+  it('offers none on a draft debate: it would send the text past the chosen company', () => {
+    open(true);
+    expect(screen.getByRole('menuitem', { name: /^Reflections/ })).toBeTruthy();
+    expect(screen.queryByRole('menuitem', { name: 'News report' })).toBeNull();
+  });
+});
