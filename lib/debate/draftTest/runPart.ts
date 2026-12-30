@@ -152,7 +152,8 @@ async function takeTurn(test: DraftTest, part: DraftPart, camp: RunPartDeps['cam
 }
 
 function replyEntry(partId: string, round: number, camp: SpeakerId, reply: DraftReply, list: Listing, given: string[], deps: RunPartDeps): TranscriptEntry {
-  const content = renderStatement(reply, list.words);
+  // A later round may add nothing; the turn is still saved, so it is not asked again, but never as an empty statement.
+  const content = renderStatement(reply, list.words) || 'Nothing to add.';
   const citations = validateCitationsAgainstBank(content, []).filter(c => !given.some(g => g.includes(c.citation)));
   const figures = checkFigures(content, given).unsupported;
   return {

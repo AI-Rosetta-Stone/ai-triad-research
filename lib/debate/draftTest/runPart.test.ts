@@ -224,6 +224,15 @@ describe('runPart', () => {
   });
 });
 
+describe('a later turn with nothing to add', () => {
+  it('is saved as a turn, but never as an empty statement', async () => {
+    const { deps } = setup((camp, call) => (call <= 3 ? (camp === 'safetyist' ? object : none) : camp === 'safetyist' ? agree() : agree('F1')));
+    const { added } = await runPart(test_(), 'P1', [], deps);
+    expect(added.map(e => e.content)).toContain('Nothing to add.');
+    expect(added.every(e => e.content.length > 0)).toBe(true);
+  });
+});
+
 describe('a part debated again', () => {
   const answered = { id: 'X1', title: 't', quote: 'q', what: 'Seen before.', raised_by: [], entry_ids: [], fixes: [], answer: { kind: 'kept' as const, reply: 'ZZREPLY' }, owner: 'ZZOWNER' };
   const done = (over: object): DraftTest => {
