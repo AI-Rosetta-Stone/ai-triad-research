@@ -1,0 +1,73 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// t/3796 (spec 4.2): what the Problems to fix list shows, counted from the saved parts. The list is in the author's agenda order, with no severity score.
+
+import type { DraftPart, DraftProblem, DraftTest } from '@lib/debate/draftTest/types';
+
+export interface ProblemEntry {
+  part: DraftPart;
+  /** The part's number in the draft (1-based): what every screen calls it. */
+  partNumber: number;
+  problem: DraftProblem;
+  /** Within its part, counted over all its problems, so setting one aside renumbers nothing. */
+  number: number;
+  of: number;
+  /** The part's text differs from the text that was debated. */
+  textChanged: boolean;
+}
+
+export interface ProblemsView {
+  open: ProblemEntry[];
+  setAside: ProblemEntry[];
+  /** Numbers of the parts being debated: their problems appear when they finish. */
+  running: number[];
+  /** One sentence that counts what was found and what is untested, so a short list cannot read as a clean draft. */
+  summary: string;
+}
+
+const textChanged = (part: DraftPart): boolean => part.debated_text !== undefined && part.debated_text !== part.text;
+
+/** Parts in agenda order, then the ones the author took off (their problems, if debated earlier, stay listed). */
+function inAgendaOrder(draft: DraftTest): DraftPart[] {
+  const byId = new Map(draft.parts.map(p => [p.id, p]));
+  const onAgenda = draft.agenda.map(id => byId.get(id)).filter((p): p is DraftPart => !!p);
+  return [...onAgenda, ...draft.parts.filter(p => !draft.agenda.includes(p.id))];
+}
+
+const count = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
+
+function summaryOf(draft: DraftTest, open: readonly ProblemEntry[]): string {
+  const onAgenda = (p: DraftPart) => draft.agenda.includes(p.id);
+  const states: [number, string][] = [
+    [draft.parts.filter(p => p.state === 'running').length, 'running'],
+    [draft.parts.filter(p => p.state === 'not_started' && onAgenda(p)).length, 'not started'],
+    [draft.parts.filter(p => p.state === 'stopped').length, 'stopped before the end'],
+    [draft.parts.filter(p => p.state === 'not_started' && !onAgenda(p)).length, 'taken off the agenda and not debated'],
+    [draft.parts.filter(p => p.state === 'done' && textChanged(p)).length, 'changed since debated'],
+  ];
+  const untested = states.filter(([n]) => n > 0).map(([n, what]) => `${count(n, 'part')} ${what}`);
+  const parts = new Set(open.map(e => e.part.id)).size;
+  const found = open.length > 0
+    ? `${count(open.length, 'problem')} in ${count(parts, 'part')}`
+    : 'no problems listed';
+  return `So far: ${found}.${untested.length > 0 ? ` ${untested.join(', ')}.` : ''} AI debate; not advice.`;
+}
+
+export function problemsViewOf(draft: DraftTest): ProblemsView {
+  const numberOf = new Map(draft.parts.map((p, i) => [p.id, i + 1]));
+  // No half-finished problems: only a finished part's are listed.
+  const entries = inAgendaOrder(draft).filter(part => part.state === 'done').flatMap(part => {
+    const problems = part.problems ?? [];
+    return problems.map((problem, i): ProblemEntry => ({
+      part, partNumber: numberOf.get(part.id) ?? 0, problem, number: i + 1, of: problems.length, textChanged: textChanged(part),
+    }));
+  });
+  const open = entries.filter(e => e.problem.answer?.kind !== 'not_a_problem');
+  return {
+    open,
+    setAside: entries.filter(e => e.problem.answer?.kind === 'not_a_problem'),
+    running: draft.parts.filter(p => p.state === 'running').map(p => numberOf.get(p.id) ?? 0),
+    summary: summaryOf(draft, open),
+  };
+}
