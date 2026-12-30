@@ -33,7 +33,8 @@ vi.mock('../../../../lib/debate/persistence.js', async (orig) => {
   return { ...real, renameSyncWithRetry: (from: string, to: string) => { if (h.failRename) throw new Error('killed before the rename'); real.renameSyncWithRetry(from, to); } };
 });
 vi.mock('../apiKeyStore.js', () => ({ loadApiKey: vi.fn(() => 'unused'), hasApiKey: vi.fn(() => false) }));
-vi.mock('../../../../lib/embeddings/onnxEmbedding.js', () => ({ tryWarmup: vi.fn(), computeEmbedding: vi.fn(), computeEmbeddings: vi.fn(), getExecutionProvider: vi.fn(), dispose: vi.fn() }));
+// No local model, so the update takes the Python path stubbed below (t/3713).
+vi.mock('../embeddingModel.js', () => ({ embedWithLocalModel: async () => { throw new Error('no model'); }, localModelInfo: () => ({ backend: 'python' }), stopLocalModel: () => {} }));
 vi.mock('../../../../lib/embeddings/embeddingResolver.js', () => ({ resolveEmbeddings: vi.fn() }));
 vi.mock('../../../../lib/search/tavily.js', () => ({ tavilySearch: vi.fn(), buildSearchAugmentedPrompt: vi.fn() }));
 vi.mock('../modelConfigCache.js', () => ({ resolveModelEntry: vi.fn(), getMainRegistry: vi.fn(), resetModelMapCache: vi.fn(), resolveDebateTierModel: vi.fn() }));

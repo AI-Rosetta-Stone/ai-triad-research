@@ -19,6 +19,7 @@ Behavioral norms live in `AGENTS.md`; this file is discovery only.
 | `apiKeyStore.ts` | Secure API key storage |
 | `modelDiscovery.ts` | LLM model enumeration from backends |
 | `embeddings.ts` | Local embedding model management |
+| `embeddingModel.ts` | The local model in its worker thread: one request at a time, waits out a restart (t/3713) |
 | `dataUpdateChecker.ts` | Data repo sync detection |
 | `terminal.ts` | Terminal/PTY integration |
 | `diagnosePython.ts` | Python environment diagnostics |

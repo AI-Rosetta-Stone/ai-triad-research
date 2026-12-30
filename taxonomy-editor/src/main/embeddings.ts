@@ -5,32 +5,18 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { execFile, type ExecFileException } from 'child_process';
-import { fileURLToPath } from 'node:url';
-import { Worker as NodeWorker } from 'node:worker_threads';
 import { loadApiKey, hasApiKey } from './apiKeyStore.js';
-import { app, net } from 'electron';
+import { net } from 'electron';
 import { PROJECT_ROOT, resolveDataPath } from './fileIO.js';
 import { assertTopicServed, servedTopic } from './servedTopic.js';
 import { isPackPathRefusal } from './packDataFiles.js';
 import { mergedUpdate } from './embeddingsQueue.js';
-import { runEmbeddingsWrite } from './embeddingsWriteRunner.js';
+import { runEmbeddingsRead, runEmbeddingsWrite } from './embeddingsWriteRunner.js';
+import { embedWithLocalModel, localModelInfo, stopLocalModel } from './embeddingModel.js';
 import { createHash } from 'node:crypto';
 import { ActionableError } from '../../../lib/debate/errors.js';
-import { createEmbeddingIO, fileStamp } from '../../../lib/electron-shared/embeddingIO.js';
-import {
-  tryWarmup as onnxTryWarmup,
-  computeEmbedding as onnxComputeEmbedding,
-  computeEmbeddings as onnxComputeEmbeddings,
-  getExecutionProvider as onnxGetEP,
-  dispose as onnxDispose,
-} from '../../../lib/embeddings/onnxEmbedding.js';
+import { createEmbeddingIO, fileStamp, type EmbeddingsFile } from '../../../lib/electron-shared/embeddingIO.js';
 import { resolveEmbeddings, type EmbeddingFallback } from '../../../lib/embeddings/embeddingResolver.js';
-import {
-  computeEmbeddingsOffThread,
-  shutdownEmbeddingWorker,
-  __setEmbeddingWorkerFactory,
-  type EmbeddingWorkerLike,
-} from '../../../lib/embeddings/offThreadEmbedding.js';
 console.log('[embeddings] About to import tavily...');
 import { tavilySearch, buildSearchAugmentedPrompt } from '../../../lib/search/tavily.js';
 import { getGlobalRecorder } from '../../../lib/flight-recorder/index.js';
@@ -82,87 +68,51 @@ function findEmbedScript(): string {
 const EMBED_SCRIPT = findEmbedScript();
 const PYTHON = process.platform === 'win32' ? 'python' : 'python3';
 
-// ---------- Worker-offload flag (EMBEDDING_WORKER_OFFLOAD=1) ----------
-// Default off. When enabled, all embedding compute routes through lib/embeddings/offThreadEmbedding
-// (worker-only chain, no in-thread ONNX, no Gemini API fallback — fail loud per TL GV t/3184#2).
-
-const WORKER_OFFLOAD = process.env.EMBEDDING_WORKER_OFFLOAD === '1';
-
-if (WORKER_OFFLOAD) {
-  // Packaged builds: embeddingWorker.js is listed in asarUnpack → app.asar.unpacked.
-  // Dev builds: tsc emits it to dist/main/lib/embeddings/ relative to this module.
-  // Relative URL ../../../lib/embeddings/embeddingWorker.js from compiled
-  // dist/main/taxonomy-editor/src/main/embeddings.js resolves to dist/main/lib/embeddings/ ✓.
-  __setEmbeddingWorkerFactory((): EmbeddingWorkerLike => {
-    const workerPath = app.isPackaged
-      ? path.join(
-          path.dirname(app.getAppPath()),
-          'app.asar.unpacked',
-          'dist', 'main', 'lib', 'embeddings', 'embeddingWorker.js',
-        )
-      : fileURLToPath(new URL('../../../lib/embeddings/embeddingWorker.js', import.meta.url));
-    return new NodeWorker(workerPath) as unknown as EmbeddingWorkerLike;
-  });
-}
-
-// ---------- Warm-up: ONNX native → Python subprocess fallback ----------
+// ---------- Warm-up: local model in its worker → Python subprocess fallback ----------
 
 let _warmupDone = false;
-let _onnxReady = false;
 
 /**
- * Fire-and-forget: tries ONNX native runtime first (GPU/CPU, no Python needed).
- * Falls back to Python sentence_transformers if ONNX init fails.
+ * Fire-and-forget: loads the model in its worker and runs it once (the first run is slow too, t/3713), so the
+ * first search need not. Falls back to warming Python sentence_transformers if the model cannot run.
  */
 export function warmupEmbeddingModel(): void {
   if (_warmupDone) return;
   _warmupDone = true;
-  if (WORKER_OFFLOAD) {
-    // C2: worker owns the ONNX session exclusively — skip in-thread warmup to avoid
-    // the double ~250MB model footprint. Worker lazily spawns on first compute (t/3184).
-    getGlobalRecorder()?.record({
-      type: 'system.info', component: 'embeddings', level: 'info',
-      message: 'EMBEDDING_WORKER_OFFLOAD active — skipping in-thread ONNX warmup; worker owns the session (t/3184 C2)',
-    });
-    return;
-  }
-  console.log('[embeddings] Warming up embedding model (trying ONNX native first)...');
   const t0 = Date.now();
 
-  void onnxTryWarmup().then((ready: boolean) => {
-    if (ready) {
-      _onnxReady = true;
-      const ep = onnxGetEP();
-      console.log(`[embeddings] ONNX warmup OK in ${Date.now() - t0}ms (EP=${ep})`);
-    } else {
-      console.log('[embeddings] ONNX unavailable, falling back to Python subprocess');
+  void embedWithLocalModel(['warm up'], 'warmup').then(
+    () => console.log(`[embeddings] ONNX warmup OK in ${Date.now() - t0}ms (EP=${localModelInfo().execution_provider})`),
+    (err: unknown) => {
+      recordFallback('warmup: the local model cannot run, warming Python instead', err);
       execFile(
         PYTHON,
         [EMBED_SCRIPT, 'encode', 'warmup'],
         { timeout: 120_000, maxBuffer: 1024 * 1024, windowsHide: true },
-        (err) => {
-          if (err) {
-            console.warn('[embeddings] Python warmup failed (non-fatal):', err.message);
-          } else {
-            console.log(`[embeddings] Python warmup complete in ${Date.now() - t0}ms`);
-          }
+        (pythonErr) => {
+          if (pythonErr) recordFallback('warmup: Python warmup failed (non-fatal)', pythonErr);
+          else console.log(`[embeddings] Python warmup complete in ${Date.now() - t0}ms`);
         },
       );
-    }
-  });
+    },
+  );
 }
 
-/** Dispose ONNX session (or shut down the embedding worker) on app shutdown. */
+function recordFallback(message: string, err: unknown): void {
+  getGlobalRecorder()?.record({
+    type: 'system.error', component: 'embeddings', level: 'warn', message,
+    error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
+  });
+  console.warn(`[embeddings] ${message}:`, err instanceof Error ? err.message : String(err));
+}
+
+/** Stop the model's worker on app shutdown. */
 export async function disposeEmbeddingModel(): Promise<void> {
-  if (WORKER_OFFLOAD) { shutdownEmbeddingWorker(); return; }
-  if (_onnxReady) await onnxDispose();
+  stopLocalModel();
 }
 
 export function getEmbeddingInfo(): { backend: string; execution_provider?: string } {
-  if (WORKER_OFFLOAD) return { backend: 'onnx-worker' };
-  if (_onnxReady) return { backend: 'onnx', execution_provider: onnxGetEP() };
-  if (_warmupDone) return { backend: 'python' };
-  return { backend: 'unknown' };
+  return localModelInfo();
 }
 
 // ---------- Local embeddings from embeddings.json ----------
@@ -180,71 +130,66 @@ const io = createEmbeddingIO({
 });
 
 /**
+ * The stored vectors for `ids`, read in a worker thread: the file is about 69 MB, and the main process keeps no
+ * copy of it (t/3713). null when it cannot be read, so everything is computed.
+ */
+async function storedVectors(ids: string[]): Promise<EmbeddingsFile | null> {
+  const filePath = io.getEmbeddingsPath();
+  try {
+    const nodes = await runEmbeddingsRead({ kind: 'read', root: resolveDataPath('.'), isPack: servedTopic().kind !== 'ai', filePath, ids });
+    if (nodes === null) {
+      getGlobalRecorder()?.record({ type: 'system.info', component: 'embeddings', level: 'warn', message: 'No embeddings.json; computing every vector' });
+      return null;
+    }
+    return { model: 'all-MiniLM-L6-v2', dimension: EXPECTED_DIMENSION, node_count: Object.keys(nodes).length, nodes };
+  } catch (err) {
+    getGlobalRecorder()?.record({
+      type: 'system.error', component: 'embeddings', level: 'warn', message: 'Could not load embeddings.json; computing every vector',
+      error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
+    });
+    console.warn('[embeddings] Could not load embeddings.json; computing every vector:', err);
+    return null;
+  }
+}
+
+/**
  * Compute embeddings for a list of texts.
  * Accepts an optional parallel array of node IDs. For IDs found in
- * the local embeddings.json, the pre-computed vector is returned directly
- * (no API call needed). Any texts without a local match fall back to the
- * Gemini API.
+ * the local embeddings.json, the pre-computed vector is returned directly.
+ * Any texts without a local match go to the local model, then the Gemini API.
  */
 export async function computeEmbeddings(
   texts: string[],
   ids?: string[],
 ): Promise<number[][]> {
-  const localData = io.loadEmbeddingsFile();
-  const chain: EmbeddingFallback[] = [];
-  if (WORKER_OFFLOAD) {
-    // Worker-only chain: no Gemini API fallback (t/3184 TL GV Q3 — fail loud, not degrade).
-    // resolveEmbeddings catches compute() errors and falls through to next entry; a single-entry
-    // chain ensures a worker shed propagates as an ActionableError rather than silently
-    // switching to the Gemini API (different embedding space, masks a broken worker).
-    chain.push({
-      name: 'onnx-worker',
-      compute: async (t) => {
-        const vecs = await computeEmbeddingsOffThread(t, { requester: 'computeEmbeddings' });
-        return vecs.map(v => Array.from(v));
-      },
-    });
-  } else {
-    if (_onnxReady) {
-      chain.push({ name: 'onnx', compute: (t) => onnxComputeEmbeddings(t) });
-    }
-    chain.push({ name: 'gemini-api', compute: (t) => computeEmbeddingsViaApi(t) });
-  }
+  const localData = ids ? await storedVectors(ids) : null;
+  const chain: EmbeddingFallback[] = [
+    { name: 'onnx', compute: (t) => embedWithLocalModel(t, 'computeEmbeddings') },
+    { name: 'gemini-api', compute: (t) => computeEmbeddingsViaApi(t) },
+  ];
   return resolveEmbeddings(texts, ids, localData, chain);
 }
 
 /**
  * Compute a query embedding for a single text.
- * Priority: ONNX native → Python sentence-transformers → Gemini API.
+ * Priority: local model → Python sentence-transformers → Gemini API.
  */
 export async function computeQueryEmbedding(text: string): Promise<number[]> {
-  if (WORKER_OFFLOAD) {
-    // Worker-only — no in-thread ONNX, no Python, no API fallback (t/3184 TL GV Q3).
-    const [vec] = await computeEmbeddingsOffThread([text], { requester: 'computeQueryEmbedding' });
-    return Array.from(vec);
-  }
-  if (_onnxReady) {
-    try {
-      return await onnxComputeEmbedding(text);
-    } catch (err) {
-      getGlobalRecorder()?.record({
-        type: 'system.error',
-        component: 'embeddings',
-        level: 'error',
-        message: 'Operation failed',
-        error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
-      });
-      console.warn('[embeddings] ONNX embedding failed, trying Python fallback:', err);
-    }
+  try {
+    const [vector] = await embedWithLocalModel([text], 'computeQueryEmbedding');
+    return vector;
+  } catch (err) {
+    getGlobalRecorder()?.record({
+      type: 'system.error', component: 'embeddings', level: 'warn', message: 'ONNX embedding failed, trying Python fallback',
+      error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
+    });
+    console.warn('[embeddings] ONNX embedding failed, trying Python fallback:', err);
   }
   try {
     return await io.computeQueryViaLocalPython(text);
   } catch (err) {
     getGlobalRecorder()?.record({
-      type: 'system.error',
-      component: 'embeddings',
-      level: 'error',
-      message: 'Operation failed',
+      type: 'system.error', component: 'embeddings', level: 'warn', message: 'Local Python embedding failed, falling back to Gemini API',
       error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
     });
     console.warn('[embeddings] Local Python embedding failed, falling back to Gemini API:', err);
@@ -267,20 +212,17 @@ function stripExcludes(text: string): string {
   return EXCLUDES_RE.test(text) ? text.replace(EXCLUDES_RE, '').trim() : text;
 }
 
-/**
- * Re-embed a set of nodes via local Python and update embeddings.json.
- * Runs asynchronously — caller can fire-and-forget.
- */
-/** Compute embeddings for a batch of {id,text} items — ONNX native batch when the model
- *  is warmed up, else the Python subprocess. Extracted + deduped from updateNodeEmbeddings's
- *  two identical main/exclusion compute blocks (t/1914 complexity split). */
+/** Vectors for a batch of {id,text} items: the local model, else the Python subprocess. */
 export async function embedItems(items: { id: string; text: string }[]): Promise<Record<string, number[]>> {
-  if (_onnxReady) {
-    console.log(`[embeddings] Using ONNX native batch (EP=${onnxGetEP()})`);
-    const vecs = await onnxComputeEmbeddings(items.map(n => n.text));
-    const out: Record<string, number[]> = {};
-    for (let i = 0; i < items.length; i++) out[items[i].id] = vecs[i];
-    return out;
+  try {
+    const vecs = await embedWithLocalModel(items.map(n => n.text), 'embedItems');
+    return Object.fromEntries(items.map((item, i) => [item.id, vecs[i]]));
+  } catch (err) {
+    getGlobalRecorder()?.record({
+      type: 'system.error', component: 'embeddings', level: 'warn', message: 'embedItems: the local model cannot run, using Python',
+      error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
+    });
+    console.warn('[embeddings] embedItems: the local model cannot run, using Python:', err);
   }
   return new Promise<Record<string, number[]>>((resolve, reject) => {
     const child = execFile(
@@ -382,7 +324,6 @@ async function updateBatch(nodes: NodeEmbeddingInput[]): Promise<Set<string>> {
   const result = await writeOffThread(filePath, todo, vectors, exclVectors);
   if (result.changed > 0) {
     console.log(`[embeddings] Updated embeddings.json (${result.changed} entries changed, ${result.nodeCount} total nodes)`);
-    io.applyEntries(filePath, result.entries, result.before, result.after);
   }
 
   if (madeFromFile !== versionOf(filePath, result.before)) madeFrom.clear();
