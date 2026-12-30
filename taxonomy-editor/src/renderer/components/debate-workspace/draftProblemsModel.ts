@@ -131,3 +131,10 @@ export const NOTES_HEADER = ['Part', 'Quoted words', 'What is unclear', 'Noted b
 export function noteRowsOf(draft: DraftTest, campLabel: (id: string) => string): string[][] {
   return draft.parts.flatMap((part, i) => draftingNotesOf(part).flatMap(g => g.notes.map(n => [String(i + 1), g.quote, n.text, n.by.map(campLabel).join(' and ')])));
 }
+
+/** Who is missing, when the saved draft does not say (t/3778#16): the table and exports are never silent on it. */
+export function onlyViewpointsLine(viewpoints: readonly string[]): string {
+  if (viewpoints.length === 0) return '';
+  const names = viewpoints.length === 1 ? viewpoints[0] : `${viewpoints.slice(0, -1).join(', ')} and ${viewpoints[viewpoints.length - 1]}`;
+  return `Only the ${names} ${viewpoints.length === 1 ? 'viewpoint' : 'viewpoints'} read this draft. No one else is represented, including the people it affects.`;
+}

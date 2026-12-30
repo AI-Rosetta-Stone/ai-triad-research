@@ -6,7 +6,7 @@
 
 import { useState } from 'react';
 import type { DraftProblem, DraftTest } from '@lib/debate/draftTest/types';
-import { NOTES_HEADER, NOTES_LINE, noteRowsOf, groupedRows, untestedLinesOf, type ProblemEntry, type TableGrouping } from './draftProblemsModel';
+import { NOTES_HEADER, NOTES_LINE, noteRowsOf, onlyViewpointsLine, groupedRows, untestedLinesOf, type ProblemEntry, type TableGrouping } from './draftProblemsModel';
 
 export type ProblemFields = Partial<Pick<DraftProblem, 'who' | 'kind' | 'priority' | 'owner'>>;
 type OnFields = (partId: string, problemId: string, fields: ProblemFields) => void;
@@ -78,16 +78,18 @@ function NotesTable({ rows }: { rows: string[][] }) {
   );
 }
 
-export function ProblemsTable({ draft, open, campLabel, onFields, onOpen }: { draft: DraftTest; open: readonly ProblemEntry[]; campLabel: (id: string) => string; onFields?: OnFields; onOpen: (entry: ProblemEntry) => void }) {
+export function ProblemsTable({ draft, open, campLabel, viewpoints, onFields, onOpen }: { viewpoints: readonly string[]; draft: DraftTest; open: readonly ProblemEntry[]; campLabel: (id: string) => string; onFields?: OnFields; onOpen: (entry: ProblemEntry) => void }) {
   const [by, setBy] = useState<TableGrouping>('part');
   const columns = { who: open.some(e => e.problem.who), kind: open.some(e => e.problem.kind) };
   const lead = untestedLinesOf(draft);
+  const only = lead.notRepresented ? '' : onlyViewpointsLine(viewpoints);
   const groupings: [TableGrouping, string, boolean][] = [['part', 'Part of the text', true], ['kind', 'Kind', columns.kind], ['who', 'Who might raise it', columns.who]];
   return (
     <>
-      {(lead.notRepresented || lead.notDebated) && (
+      {(lead.notRepresented || only || lead.notDebated) && (
         <div className="dp-lead">
           {lead.notRepresented && <p><strong>Not represented in this debate:</strong> {lead.notRepresented}</p>}
+          {only && <p>{only}</p>}
           {lead.notDebated && <p><strong>Not debated yet:</strong> {lead.notDebated}</p>}
         </div>
       )}

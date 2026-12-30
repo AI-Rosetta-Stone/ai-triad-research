@@ -62,7 +62,7 @@ export function DraftTestScreen({ draft, title, camps, agenda, callsFor, busy, a
       {revised ? <RevisedDraft draft={draft} /> : (
         <div className="dt-columns">
           <DraftAgenda draft={draft} camps={camps} actions={{ ...agenda, onShowProblems: partId => setShow({ partId }) }} callsFor={callsFor} busy={busy} activity={activity} />
-          <ProblemsToFix draft={draft} title={title} campLabel={campLabel} actions={problems} onFields={onFields} sources={sources} show={show} summaryAbove />
+          <ProblemsToFix draft={draft} title={title} campLabel={campLabel} viewpoints={camps.map(c => c.label)} actions={problems} onFields={onFields} sources={sources} show={show} summaryAbove />
         </div>
       )}
     </div>
