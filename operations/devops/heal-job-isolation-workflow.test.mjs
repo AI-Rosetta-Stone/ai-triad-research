@@ -102,7 +102,9 @@ test('t/3705: every list of healed files names the same four, and both apps\' no
   assert.deepEqual(loops, [HEALED, HEALED], 'the stage loop and the commit loop');
   assert.deepEqual(sorted(code.match(/CHANGED="\$\(git status --porcelain -- \\\r?\n([\s\S]*?)\)"/)[1].replace(/\\/g, ' ')), HEALED, 'the drift check');
   assert.equal(code.match(/EXPECTED_FILES=\$'([^']*)'/)[1], HEALED.join('\\n'), 'the push job\'s expected files, in sort order');
-  for (const app of ['taxonomy-editor', 'summary-viewer']) assert.match(code, new RegExp(`working-directory: ${app}\\r?\\n\\s+run: [\\s\\S]*?npm run licenses`), app);
+  // each step is checked on its own, so one app's `npm run licenses` cannot stand in for the other's
+  const steps = code.split(/^\s+- name: /m);
+  for (const app of ['taxonomy-editor', 'summary-viewer']) assert.ok(steps.some((s) => s.includes(`working-directory: ${app}`) && s.includes('npm run licenses')), app);
   assert.ok(code.includes("grep -qxE '(taxonomy-editor|summary-viewer)/package\\.json'"), 'scope guard');
 });
 
