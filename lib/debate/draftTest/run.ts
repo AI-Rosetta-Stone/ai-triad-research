@@ -8,6 +8,7 @@
 // --cap <usd> refuses any call that could take the ledger (--ledger, default <out>/ledger.jsonl) past it.
 //   npx tsx lib/debate/draftTest/run.ts --first-look --draft policy.txt --out <dir> [--print | --model <id>]
 // --first-look reads the whole draft once per viewpoint (t/3791); nodes are always matched against the whole draft.
+// A part that finishes its debate is then summarised; the list is in session.json.
 // --rounds 1 stops after the first reading.
 // --run <n> keeps a repeat of the same part in its own folder. A planted part is a --parts file with the planted text in `text`.
 
@@ -29,6 +30,7 @@ import { assertDraftCompany, draftCamps, draftGrounding } from './host.js';
 import { localNodeSelection } from './nodeSelection.js';
 import { splitDraft } from './parts.js';
 import { runPart } from './runPart.js';
+import { summarizePart } from './summary.js';
 import { spendLedger } from './spendLedger.js';
 import type { DraftPart, DraftTest } from './types.js';
 
@@ -196,6 +198,24 @@ interface Setup {
   rounds: number | undefined;
 }
 
+/** The finished part's list of problems, saved over the session with its own prompt and reply. */
+async function summarize(
+  test: DraftTest, partId: string, transcript: TranscriptEntry[], { dir, model, name }: { dir: string; model: string; name: string }, s: Setup,
+): Promise<void> {
+  let n = 0;
+  await summarizePart(test, partId, transcript, {
+    signal: s.stop.signal,
+    ask: async prompt => {
+      n += 1;
+      fs.writeFileSync(path.join(dir, `summary-${n}.prompt.txt`), prompt);
+      const reply = await paidReply(prompt, model, s.adapter!, s.ledger, s.stop, { name, summary: true, run: s.run, n, model });
+      fs.writeFileSync(path.join(dir, `summary-${n}.reply.txt`), reply);
+      return reply;
+    },
+    save: async saved => { fs.writeFileSync(path.join(dir, 'session.json'), JSON.stringify({ model, draft_test: saved, transcript }, null, 2)); },
+  });
+}
+
 /** One part, with its prompts, replies and session in a folder of its own. Without a model nothing is sent. */
 async function runDraft({ name, partId, test }: ReturnType<typeof drafts>[number], s: Setup): Promise<void> {
   const { match, run, model } = s;
@@ -222,7 +242,9 @@ async function runDraft({ name, partId, test }: ReturnType<typeof drafts>[number
       if (model) fs.writeFileSync(path.join(dir, 'session.json'), JSON.stringify({ model, draft_test: saved, transcript }, null, 2));
     },
   });
-  console.log(`${name}: ${model ? result.test.parts.find(p => p.id === partId)!.state : 'printed'}, ${[...calls.values()].reduce((a, b) => a + b, 0)} prompts in ${dir}`);
+  const state = result.test.parts.find(p => p.id === partId)!.state;
+  if (model && state === 'done') await summarize(result.test, partId, transcript, { dir, model, name }, s);
+  console.log(`${name}: ${model ? state : 'printed'}, ${[...calls.values()].reduce((a, b) => a + b, 0)} debater prompts in ${dir}`);
   if (model) console.log(`spent so far: $${s.ledger.spent().toFixed(4)}`);
 }
 
