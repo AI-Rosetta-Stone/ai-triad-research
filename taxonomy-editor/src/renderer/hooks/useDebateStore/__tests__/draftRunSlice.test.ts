@@ -8,7 +8,9 @@ import { useDebateStore } from '../../useDebateStore';
 import { __resetRunLeasesForTests } from '../shared/debateRunLease';
 import type { DebateSession } from '@lib/debate/types';
 
-const { record, ground } = vi.hoisted(() => ({ record: vi.fn(), ground: vi.fn() }));
+const { record, ground, summarizePart, checkPart } = vi.hoisted(() => ({ record: vi.fn(), ground: vi.fn(), summarizePart: vi.fn(), checkPart: vi.fn() }));
+vi.mock('@lib/debate/draftTest/summary', () => ({ summarizePart }));
+vi.mock('@lib/debate/draftTest/check', () => ({ checkPart }));
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record, setEventContext: vi.fn() }) }));
 vi.mock('../shared/taxonomyContext', async orig => ({ ...await orig<object>(), getRelevantTaxonomyContext: ground, getAllKnownNodeIds: () => new Set<string>() }));
 
@@ -35,6 +37,17 @@ beforeEach(() => {
   record.mockClear();
   ground.mockReset().mockResolvedValue({ povNodes: [], situationNodes: [], policyRegistry: [], nodeScores: new Map() });
   mockApi.generateText.mockReset().mockResolvedValue({ text: NONE });
+  // The summary lists one problem; the second reading keeps it and says who read it.
+  summarizePart.mockReset().mockImplementation(async (test, partId, _transcript, deps) => {
+    await deps.ask('summary prompt');
+    const next = { ...test, parts: test.parts.map((p: { id: string }) => (p.id === partId ? { ...p, problems: [{ id: `${partId}-1`, title: 'x', what: 'x', quote: 'x', raised_by: [], entry_ids: [], fixes: [] }] } : p)) };
+    await deps.save(next);
+    return next;
+  });
+  checkPart.mockReset().mockImplementation(async (test, partId, _transcript, deps) => {
+    await deps.ask('check prompt');
+    await deps.save({ ...test, parts: test.parts.map((p: { id: string }) => (p.id === partId ? { ...p, checked_by: { model: deps.model, same_family: deps.sameFamily } } : p)) });
+  });
   open();
 });
 
@@ -42,8 +55,9 @@ describe('debateDraftPart and debateDraftAgenda', () => {
   it('debates the agenda with the debate\u2019s own debaters, matching on this computer only and with no fallback model', async () => {
     await store().debateDraftAgenda();
     expect(parts().map(p => p.state)).toEqual(['done', 'done']);
-    expect(mockApi.generateText).toHaveBeenCalledTimes(4);
-    expect(mockApi.generateText.mock.calls[0][4]).toMatchObject({ noFallback: true });
+    // Two parts: two replies, the summary and the second reading each.
+    expect(mockApi.generateText).toHaveBeenCalledTimes(8);
+    expect(mockApi.generateText.mock.calls.every(c => c[4].noFallback === true)).toBe(true);
     expect(ground).toHaveBeenCalledWith('accelerationist', 'First part.', '', undefined, { localOnly: true });
     expect(store().activeDebate!.transcript).toHaveLength(4);
     expect(store().debateGenerating).toBeNull();
@@ -57,7 +71,8 @@ describe('debateDraftPart and debateDraftAgenda', () => {
     mockApi.generateText.mockReset().mockResolvedValue({ text: NONE });
     await store().debateDraftPart('P1');
     expect(parts()[0].state).toBe('done');
-    expect(mockApi.generateText).toHaveBeenCalledTimes(1);
+    // The one reply that was missing, then the summary and the second reading.
+    expect(mockApi.generateText).toHaveBeenCalledTimes(3);
   });
 
   it('sends nothing to a company the author did not keep, and says why', async () => {
@@ -97,6 +112,29 @@ describe('debateDraftPart and debateDraftAgenda', () => {
     await store().lookAtDraft();
     expect(parts()[0].sort).toBeUndefined();
     expect(store().activeDebate!.draft_test!.agenda).toEqual(['P1', 'P2']);
+  });
+
+  it('the second reader is the company the author kept, and an answer given while it reads is not lost', async () => {
+    open({ draft_test: { ...session().draft_test, ai_companies: { run: 'gemini', check: 'claude' } } });
+    mockApi.generateText.mockImplementation(async (prompt: string) => {
+      if (prompt === 'check prompt') store().setDraftProblemFields('P1', 'P1-1', { priority: 'high' as never });
+      return { text: NONE };
+    });
+    await store().debateDraftPart('P1');
+    const checkCall = mockApi.generateText.mock.calls.find(c => c[0] === 'check prompt')!;
+    expect(checkCall[1]).toContain('claude');
+    expect(parts()[0].checked_by).toMatchObject({ same_family: false });
+    expect(parts()[0].problems![0]).toMatchObject({ id: 'P1-1', priority: 'high' });
+  });
+
+  it('a part that is done but has no list yet gets one, without being debated again', async () => {
+    summarizePart.mockImplementationOnce(async test => test);
+    await store().debateDraftPart('P1');
+    expect(parts()[0].problems).toBeUndefined();
+    mockApi.generateText.mockClear();
+    await store().debateDraftAgenda();
+    expect(parts()[0].problems).toHaveLength(1);
+    expect(parts()[0].entry_ids).toHaveLength(2);
   });
 
   it('is not reachable yet: creating a Test my draft debate makes no draft_test (t/3810)', async () => {

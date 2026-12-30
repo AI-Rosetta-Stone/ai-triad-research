@@ -11,10 +11,12 @@
 import type { StateCreator } from 'zustand';
 import { api } from '@bridge';
 import { ActionableError } from '@lib/debate/errors';
+import { checkPart } from '@lib/debate/draftTest/check';
 import { draftFirstLook } from '@lib/debate/draftTest/firstLook';
-import { assertDraftCompany, draftCamps, draftGrounding } from '@lib/debate/draftTest/host';
+import { assertDraftCompany, draftCamps, draftCheckModel, draftGrounding } from '@lib/debate/draftTest/host';
 import { runPart, type RunPartDeps } from '@lib/debate/draftTest/runPart';
-import type { DraftPart, DraftTest } from '@lib/debate/draftTest/types';
+import { summarizePart } from '@lib/debate/draftTest/summary';
+import type { DraftPart, DraftProblem, DraftTest } from '@lib/debate/draftTest/types';
 import { generateId, nowISO } from '@lib/debate/helpers';
 import { getModelCapabilities } from '@lib/ai-client/registry';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
@@ -26,11 +28,12 @@ import { seatSouls } from '../shared/seatSouls';
 import { storeTopic } from '../shared/storeTopic';
 import { getAllKnownNodeIds, getRelevantTaxonomyContext } from '../shared/taxonomyContext';
 import type { DebateStore } from '../types';
+import type { TranscriptEntry } from '@lib/debate/types';
 
 export interface DraftRunSlice {
   /** Debates one part, or carries on a stopped one. Stop is `stopDebateRun()`; `isRunning('debate', id)` says it is running. */
   debateDraftPart: (partId: string) => Promise<void>;
-  /** Debates, in agenda order, every part that is not done. */
+  /** Debates, in agenda order, every part that is not done or has no list of problems yet. */
   debateDraftAgenda: () => Promise<void>;
   /** Reads the whole draft once per debater and orders the agenda. Returns the debaters that gave no usable answer:
    *  they are absent from each part's `sort`, so don't show them as 'none'. */
@@ -47,6 +50,17 @@ function withFirstLook(latest: DraftTest, looked: DraftTest): DraftTest {
   });
   const ordered = looked.agenda.filter(id => latest.agenda.includes(id));
   return { ...latest, parts, agenda: [...ordered, ...latest.agenda.filter(id => !ordered.includes(id))] };
+}
+
+/** The second reader's problems, keeping anything the author set on them while it read. */
+function keepAuthorEdits(latest: DraftProblem[] | undefined, before: DraftProblem[], checked: DraftProblem[]): DraftProblem[] {
+  return checked.map(problem => {
+    const now = latest?.find(p => p.id === problem.id);
+    const was = before.find(p => p.id === problem.id);
+    if (!now || !was) return problem;
+    const edited = Object.keys(now).filter(k => now[k as keyof DraftProblem] !== was[k as keyof DraftProblem]);
+    return { ...problem, ...Object.fromEntries(edited.map(k => [k, now[k as keyof DraftProblem]])) };
+  });
 }
 
 /** The reply limit the engine asks for, kept within what the model can write. */
@@ -68,7 +82,6 @@ export const createDraftRunSlice: StateCreator<DebateStore, [], [], DraftRunSlic
     const debate = get().activeDebate!;
     const topic = storeTopic();
     const known = getAllKnownNodeIds();
-    const sameDebate = (): boolean => get().activeDebate?.id === debateId && lease.isValid();
     return {
       camps: draftCamps(topic, camp => seatSouls(debate, camp as Parameters<typeof seatSouls>[1]).soul)
         .filter(c => debate.active_povers.includes(c.id)),
@@ -79,22 +92,65 @@ export const createDraftRunSlice: StateCreator<DebateStore, [], [], DraftRunSlic
       now: nowISO,
       signal,
       ask: async (prompt, camp, maxTokens) => {
-        assertDraftCompany(get().activeDebate!.draft_test!, backendForModelWithFallback(model()));
         set({ debateGenerating: camp, debateGeneratingStartedAt: Date.now() });
-        const reply = await api.generateText(prompt, model(), undefined, get().debateTemperature ?? undefined, { signal, noFallback: true, purpose: 'draft-part', maxTokens: withinModel(model(), maxTokens) });
-        return reply.text;
+        return askModel(model(), prompt, signal, 'draft-part', withinModel(model(), maxTokens));
       },
-      save: async (test, added) => {
-        // Switched away: this run has nowhere to write. The next reply is not asked for.
-        if (!sameDebate() && !(get().activeDebate?.id === debateId && signal.aborted)) return;
-        const latest = get().activeDebate!;
-        const ran = new Map(test.parts.map(p => [p.id, p]));
-        const draft = latest.draft_test!;
-        const merged: DraftTest = { ...draft, parts: draft.parts.map(p => (ran.get(p.id)?.state === p.state && p.state === 'not_started' ? p : withRunResult(p, ran.get(p.id) ?? p))) };
-        set({ activeDebate: { ...latest, draft_test: merged, transcript: added ? [...latest.transcript, added] : latest.transcript, updated_at: nowISO() } });
-        await get().saveDebate('debateDraftPart');
-      },
+      save: (test, added) => saveRun(debateId, lease, signal, test, added),
     };
+  }
+
+  /** One call of a run: the company is checked first, and there is no fallback to another one. */
+  async function askModel(useModel: string, prompt: string, signal: AbortSignal, purpose: string, maxTokens?: number): Promise<string> {
+    assertDraftCompany(get().activeDebate!.draft_test!, backendForModelWithFallback(useModel));
+    const reply = await api.generateText(prompt, useModel, undefined, get().debateTemperature ?? undefined, { signal, noFallback: true, purpose, maxTokens });
+    return reply.text;
+  }
+
+  async function saveRun(debateId: string, lease: RunLease, signal: AbortSignal, test: DraftTest, added?: TranscriptEntry, before?: DraftTest): Promise<void> {
+    const sameDebate = (): boolean => get().activeDebate?.id === debateId && lease.isValid();
+    // Switched away: this run has nowhere to write. The next reply is not asked for.
+    if (!sameDebate() && !(get().activeDebate?.id === debateId && signal.aborted)) return;
+    const latest = get().activeDebate!;
+    const ran = new Map(test.parts.map(p => [p.id, p]));
+    const read = new Map((before?.parts ?? []).map(p => [p.id, p]));
+    const draft = latest.draft_test!;
+    const merged: DraftTest = {
+      ...draft,
+      parts: draft.parts.map(p => {
+        const result = ran.get(p.id);
+        if (!result || (result.state === p.state && p.state === 'not_started')) return p;
+        const problems = read.get(p.id)?.problems;
+        const next = withRunResult(p, result);
+        return problems && next.problems ? { ...next, problems: keepAuthorEdits(p.problems, problems, next.problems) } : next;
+      }),
+    };
+    set({ activeDebate: { ...latest, draft_test: merged, transcript: added ? [...latest.transcript, added] : latest.transcript, updated_at: nowISO() } });
+    await get().saveDebate('debateDraftPart');
+  }
+
+  /** After a part's debate ends: list its problems, then have them read a second time. A step already done is skipped. */
+  async function listProblems(debateId: string, partId: string, lease: RunLease, signal: AbortSignal): Promise<void> {
+    const open = (): DraftTest | undefined => (get().activeDebate?.id === debateId && lease.isValid() ? get().activeDebate!.draft_test : undefined);
+    const part = () => open()?.parts.find(p => p.id === partId);
+    if (part()?.state !== 'done') return;
+    set({ debateGenerating: null, debateActivity: `Listing the problems in part ${partId}` });
+    if (!part()!.problems) {
+      await summarizePart(open()!, partId, get().activeDebate!.transcript, {
+        ask: prompt => askModel(model(), prompt, signal, 'draft-summary'),
+        save: test => saveRun(debateId, lease, signal, test),
+        signal,
+      });
+    }
+    const before = open();
+    if (!before || signal.aborted || !part()?.problems || part()!.checked_by) return;
+    const run = { model: model(), backend: backendForModelWithFallback(model()) };
+    const reader = draftCheckModel(run, before.ai_companies?.check, getModelRegistry().debateTiers?.basic ?? {});
+    await checkPart(before, partId, get().activeDebate!.transcript, {
+      ...reader,
+      ask: prompt => askModel(reader.model, prompt, signal, 'draft-check'),
+      save: test => saveRun(debateId, lease, signal, test, undefined, before),
+      signal,
+    });
   }
 
   /** The open draft debate's turn to talk to the AI: one driver, Stop, the company check and the shown error. */
@@ -127,6 +183,7 @@ export const createDraftRunSlice: StateCreator<DebateStore, [], [], DraftRunSlic
         if (!lease.isValid() || current?.id !== debateId) break;
         set({ debateActivity: `Debating part ${partId}` });
         await runPart(current.draft_test!, partId, current.transcript, depsFor(debateId, lease, signal));
+        await listProblems(debateId, partId, lease, signal);
       }
     });
   }
@@ -150,7 +207,7 @@ export const createDraftRunSlice: StateCreator<DebateStore, [], [], DraftRunSlic
     debateDraftPart: (partId) => runParts([partId], 'debateDraftPart'),
     debateDraftAgenda: () => {
       const draft = get().activeDebate?.draft_test;
-      const done = new Set(draft?.parts.filter(p => p.state === 'done').map(p => p.id));
+      const done = new Set(draft?.parts.filter(p => p.state === 'done' && p.problems).map(p => p.id));
       return runParts((draft?.agenda ?? []).filter(id => !done.has(id)), 'debateDraftAgenda');
     },
   };
