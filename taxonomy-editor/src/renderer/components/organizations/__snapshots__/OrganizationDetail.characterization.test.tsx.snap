@@ -115,6 +115,7 @@ img ; od-ext-favicon-img ; src=https://www.google.com/s2/favicons?domain=titled.
 span ; od-ext-label ; style=--label-color: var(--info, #3b82f6); ; Titled
 span ; od-ext-type-badge ; blog
 span ; od-ext-domain
+span
 span ; open-window-tail ; titled.org
 svg ; [object SVGAnimatedString]
 path ; [object SVGAnimatedString]
@@ -124,6 +125,7 @@ button ; btn-ghost od-ext-link-btn ; title=https://www.ff.org/b ; aria-label=Own
 img ; od-ext-favicon-img ; src=https://www.google.com/s2/favicons?domain=www.ff.org&sz=32
 span ; od-ext-label ; style=--label-color: var(--info, #3b82f6); ; Own site
 span ; od-ext-domain
+span
 span ; open-window-tail ; ff.org
 svg ; [object SVGAnimatedString]
 path ; [object SVGAnimatedString]
@@ -136,6 +138,7 @@ button ; btn-ghost od-ext-link-btn ; title=https://titled.org/x ; aria-label=Tit
 img ; od-ext-favicon-img ; src=https://www.google.com/s2/favicons?domain=titled.org&sz=32
 span ; od-ext-label ; style=--label-color: var(--info, #3b82f6); ; Titled
 span ; od-ext-domain
+span
 span ; open-window-tail ; titled.org
 svg ; [object SVGAnimatedString]
 path ; [object SVGAnimatedString]

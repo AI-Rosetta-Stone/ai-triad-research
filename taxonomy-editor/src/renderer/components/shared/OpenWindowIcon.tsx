@@ -18,5 +18,6 @@ export function OpenWindowIcon({ iconOnly = false }: { iconOnly?: boolean }) {
 /** `text` followed by the icon, which never wraps onto a line without the last word. */
 export function WithOpenWindowIcon({ text }: { text: string }) {
   const cut = text.lastIndexOf(' ') + 1;
-  return <>{text.slice(0, cut)}<span className="open-window-tail">{text.slice(cut)}<OpenWindowIcon /></span></>;
+  // One element: a flex parent would otherwise make two items and drop the space before the last word.
+  return <span>{text.slice(0, cut)}<span className="open-window-tail">{text.slice(cut)}<OpenWindowIcon /></span></span>;
 }
