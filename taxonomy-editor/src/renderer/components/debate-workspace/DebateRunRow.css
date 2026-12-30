@@ -1,0 +1,4 @@
+.debate-run-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); padding: var(--sp-2) var(--sp-4); border-top: 1px solid var(--border-color); font-size: var(--text-sm); }
+.debate-run-activity { min-width: 0; color: var(--text-secondary); }
+.debate-run-stop { flex-shrink: 0; margin-left: auto; }
+@media (max-width: 639px) { .debate-run-stop { min-height: 44px; } }

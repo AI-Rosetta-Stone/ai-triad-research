@@ -338,7 +338,8 @@ async function runAdaptiveCrossRespond(
   }
   const final = useDebateStore.getState().activeDebate;
   const finalStatements = final?.transcript.filter((e: any) => e.type === 'statement').length ?? 0;
-  if (finalStatements >= 3) {
+  // t/3774: a stopped run (lease gone) does not go on to write a synthesis.
+  if (lease.isValid() && finalStatements >= 3) {
     await requestSynthesis();
   }
 }
