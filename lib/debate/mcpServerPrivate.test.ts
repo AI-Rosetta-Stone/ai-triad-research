@@ -34,14 +34,15 @@ describe('load_debate output', () => {
     await import('./mcp-server.js');
     const file = path.join(dataRoot.dir, 'debates', 'debate-d1.json');
     fs.mkdirSync(path.dirname(file), { recursive: true });
-    const saved = JSON.stringify({ id: 'd1', title: 'T', transcript: [], author_private: { fixed: 'ZZPRIVATE' }, restore_point: { text: 'ZZDELETED' } });
+    const saved = JSON.stringify({ id: 'd1', title: 'T', transcript: [], author_private: { fixed: 'ZZPRIVATE' }, restore_point: { text: 'ZZDELETED' },
+      draft_test: { agenda: ['P1'], parts: [{ id: 'P1', problems: [{ id: 'X1', answer: { kind: 'kept', reply: 'ZZREPLY' } }] }] } });
     fs.writeFileSync(file, saved);
 
     const result = await (tools.get('load_debate') as Handler)({ id: 'd1' });
 
     expect(result.isError).toBeUndefined();
     expect(result.content[0].text).toContain('"title": "T"');
-    expect(result.content[0].text).not.toMatch(/ZZPRIVATE|ZZDELETED|author_private|restore_point/);
+    expect(result.content[0].text).not.toMatch(/ZZPRIVATE|ZZDELETED|ZZREPLY|author_private|restore_point/);
     expect(fs.readFileSync(file, 'utf8')).toBe(saved);
   });
 });
