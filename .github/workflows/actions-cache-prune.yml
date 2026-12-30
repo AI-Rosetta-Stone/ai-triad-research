@@ -9,8 +9,8 @@ name: Actions cache prune
 # allowlist, only on refs/heads/main: keep the most-recently-created entry per key prefix and
 # delete the rest. Content-addressed families (BuildKit layer blobs and indexes) and any family not
 # on the allowlist are never touched there (#5281 review, t/539). On other refs it deletes only
-# when the ref is retired (closed PR, or deleted merge-queue branch), since nothing can read those
-# entries again (t/3527).
+# when the ref is retired (closed PR, or deleted branch), since nothing can read those entries again
+# (t/3527). If the branch list cannot be read, the run deletes nothing and fails.
 #
 # MODES (TL p/9#510). Every run writes its plan to the job summary first.
 #   schedule                       -> deletes the plan (t/3527; the Lead read the daily dry-run
@@ -86,7 +86,13 @@ jobs:
             }
 
             const dryRun = process.env.PRUNE_DELETE !== 'true';
-            const retired = await prune.findRetiredRefs(github, owner, repo, caches, (m) => core.warning(m));
+            let retired;
+            try {
+              retired = await prune.findRetiredRefs(github, owner, repo, caches, (m) => core.warning(m));
+            } catch (err) {
+              core.setFailed(`actions-cache-prune: could not read the branch list, so nothing was deleted: ${err && err.message}. Next steps: re-run; if it repeats, check the token's contents: read permission.`);
+              return;
+            }
             const toDelete = [...prune.planPrune(caches), ...prune.planRetired(caches, retired)];
             await core.summary.addRaw(prune.formatPlanSummary(toDelete, { dryRun })).write();
             if (toDelete.length === 0) {

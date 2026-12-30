@@ -47,7 +47,7 @@ const CACHES = [
   { id: 5, key: `buildkit-blob-1-sha256:${HEX(3)}${HEX(4)}`, ref: MAIN, created_at: '2026-11-02T00:00:00Z', size_in_bytes: 5e7 },
 ];
 
-async function runPrune({ deleteMode, deleteError = () => null, caches = CACHES, prState = {}, refError = {} }) {
+async function runPrune({ deleteMode, deleteError = () => null, caches = CACHES, prState = {}, branches = ['main'], branchError = null }) {
   const deleted = [];
   const log = { info: [], error: [], failed: [], summary: '' };
   const github = {
@@ -68,14 +68,14 @@ async function runPrune({ deleteMode, deleteError = () => null, caches = CACHES,
           return { data: { state: prState[pull_number] } };
         },
       },
-      git: {
-        getRef: async ({ ref }) => {
-          if (refError[ref]) throw Object.assign(new Error('x'), { status: refError[ref] });
-          return { data: {} };
+      repos: {
+        listBranches: async () => {
+          if (branchError) throw Object.assign(new Error('Server Error'), { status: branchError });
+          return { data: branches.map((name) => ({ name })) };
         },
       },
     },
-    paginate: async (method, params, map) => map(await method(params)),
+    paginate: async (method, params, map) => (map ? map(await method(params)) : (await method(params)).data),
   };
   const core = {
     info: (m) => log.info.push(m), warning: (m) => log.info.push(m),
@@ -141,28 +141,37 @@ test('a 404 on delete (already gone) is not a failure', async () => {
   assert.ok(log.info.some((m) => /already gone \(404\)/.test(m)));
 });
 
-test('t/3527: caches on a closed PR and a deleted queue branch go; open, unreadable and existing ones stay', async () => {
-  const q = (n) => `gh-readonly-queue/main/pr-${n}-abc`;
-  const c = (id, ref, key = `buildkit-blob-1-sha256:${HEX(id)}`) =>
-    ({ id, key, ref, created_at: `2026-11-0${id - 9}T00:00:00Z`, size_in_bytes: 1e8 });
-  const caches = [
-    c(10, 'refs/pull/1/merge'), // closed
-    c(11, 'refs/pull/2/merge'), // open
-    c(12, 'refs/pull/3/merge'), // unreadable
-    c(13, `refs/heads/${q(4)}`), // gone (404)
-    c(14, `refs/heads/${q(5)}`), // still there
-    c(15, `refs/heads/${q(6)}`), // unreadable
-    c(16, 'refs/heads/some-branch'), // never a candidate
-    c(17, MAIN),
-  ];
-  const { deleted, log } = await runPrune({
-    deleteMode: true, caches,
-    prState: { 1: 'closed', 2: 'open' },
-    refError: { [`heads/${q(4)}`]: 404, [`heads/${q(6)}`]: 502 },
-  });
-  assert.deepEqual(deleted, [10, 13]);
+const refCache = (id, ref) =>
+  ({ id, key: `buildkit-blob-1-sha256:${HEX(id)}`, ref, created_at: `2026-11-${id}T00:00:00Z`, size_in_bytes: 1e8 });
+const queue = (n) => `gh-readonly-queue/main/pr-${n}-abc`;
+const REF_CACHES = [
+  refCache(10, 'refs/pull/1/merge'), // closed PR
+  refCache(11, 'refs/pull/2/merge'), // open PR
+  refCache(12, 'refs/pull/3/merge'), // PR state unreadable
+  refCache(13, `refs/heads/${queue(4)}`), // queue branch gone
+  refCache(14, `refs/heads/${queue(5)}`), // queue branch still there
+  refCache(15, 'refs/heads/train/merged'), // branch deleted
+  refCache(16, 'refs/heads/train/open'), // existing branch
+  refCache(17, MAIN),
+  refCache(18, 'refs/tags/v1'), // never a candidate
+];
+const REFS = { prState: { 1: 'closed', 2: 'open' }, branches: ['main', 'train/open', queue(5)] };
+
+test('t/3527: caches on a closed PR and on deleted branches go; main, existing branches, open PRs and tags stay', async () => {
+  const { deleted, log } = await runPrune({ deleteMode: true, caches: REF_CACHES, ...REFS });
+  assert.deepEqual(deleted, [10, 13, 15]);
   assert.deepEqual(log.failed, []);
-  assert.equal(log.info.filter((m) => /^WARN .*caches are kept/.test(m)).length, 2);
+  assert.equal(log.info.filter((m) => /^WARN .*caches are kept/.test(m)).length, 1);
+});
+
+test('t/3527#39: an unreadable or untrustworthy branch list deletes nothing and fails the run', async () => {
+  for (const bad of [{ branchError: 502 }, { branches: [] }, { branches: ['train/open'] }]) {
+    // Two superseded copies on main are in the plan too: even those must survive.
+    const { deleted, log } = await runPrune({ deleteMode: true, caches: [...CACHES, ...REF_CACHES], ...REFS, ...bad });
+    assert.deepEqual(deleted, [], JSON.stringify(bad));
+    assert.equal(log.failed.length, 1);
+    assert.match(log.failed[0], /could not read the branch list, so nothing was deleted/);
+  }
 });
 
 // The job's `if:` uses only ==, !=, && and ||, which JavaScript reads the same way, so it is evaluated here.
