@@ -24,7 +24,8 @@ export const ATTEMPTS = 2;
 export interface RunPartDeps {
   camps: { id: SpeakerId; viewpoint: string; soul: SoulValues }[];
   /** One AI call. Throws on a failed call. */
-  ask: (prompt: string, camp: SpeakerId) => Promise<string>;
+  /** `maxTokens` is set when the reply may run longer than a provider's default; the host keeps it within the model's limit. */
+  ask: (prompt: string, camp: SpeakerId, maxTokens?: number) => Promise<string>;
   /** The camp's taxonomy context, with its nodes chosen for how well they match `matchText`. */
   grounding: (camp: SpeakerId, matchText: string) => Promise<string>;
   /** What the camp's nodes are matched against: the part under debate, or the whole draft. The trial compares the two. */

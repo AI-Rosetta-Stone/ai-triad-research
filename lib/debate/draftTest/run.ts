@@ -15,7 +15,7 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { estimateCost, loadModelRegistry, resolveBackend } from '../../ai-client/index.js';
+import { estimateCost, getModelCapabilities, loadModelRegistry, resolveBackend } from '../../ai-client/index.js';
 import { BUILTIN_AI_CONTEXT as topic } from '../../topic/builtinContext.js';
 import { createCLIAdapter } from '../aiAdapter.js';
 import { allCampNodes } from '../campAccessors.js';
@@ -71,12 +71,18 @@ function drafts(ids: string[]): { test: DraftTest; partId: string; name: string 
   });
 }
 
+/** The output limit asked for, kept within the model's own when the registry names one. */
+function withinModel(repoRoot: string, model: string, maxTokens: number | undefined): number | undefined {
+  const most = getModelCapabilities(loadModelRegistry(repoRoot), model).maxOutputTokens;
+  return maxTokens === undefined || most === undefined ? maxTokens : Math.min(maxTokens, most);
+}
+
 /** One call, refused if it could pass the cap, and written to the ledger whether it succeeds or not. */
 async function paidReply(
   prompt: string, model: string, adapter: ReturnType<typeof createCLIAdapter>, ledger: ReturnType<typeof spendLedger>,
-  stop: AbortController, call: object,
+  stop: AbortController, call: object, maxTokens?: number,
 ): Promise<string> {
-  const refusal = ledger.refuses(prompt);
+  const refusal = ledger.refuses(prompt, maxTokens);
   if (refusal) {
     console.error(refusal);
     stop.abort();
@@ -85,9 +91,9 @@ async function paidReply(
   let used: { inputTokens: number; outputTokens: number } | undefined;
   try {
     // Only the named model: a fallback model may belong to a company the author did not keep.
-    return await adapter.generateText(prompt, model, { noFallback: true, onUsage: u => { used = u; } });
+    return await adapter.generateText(prompt, model, { noFallback: true, maxTokens, onUsage: u => { used = u; } });
   } finally {
-    ledger.record(call, prompt, used);
+    ledger.record(call, prompt, used, maxTokens);
   }
 }
 
@@ -156,12 +162,12 @@ async function runFirstLook(s: Setup): Promise<void> {
   const calls = new Map<string, number>();
   const result = await draftFirstLook(test, {
     camps: s.camps, grounding: s.grounding, signal: s.stop.signal,
-    ask: async (prompt, camp) => {
+    ask: async (prompt, camp, maxTokens) => {
       const n = (calls.get(camp) ?? 0) + 1;
       calls.set(camp, n);
       fs.writeFileSync(path.join(dir, `${camp}-${n}.prompt.txt`), prompt);
       if (!model) return unsent;
-      const reply = await paidReply(prompt, model, s.adapter!, s.ledger, s.stop, { name, firstLook: true, run, camp, n, model });
+      const reply = await paidReply(prompt, model, s.adapter!, s.ledger, s.stop, { name, firstLook: true, run, camp, n, model }, withinModel(s.repoRoot, model, maxTokens));
       fs.writeFileSync(path.join(dir, `${camp}-${n}.reply.txt`), reply);
       return reply;
     },

@@ -24,6 +24,14 @@ type Answers = Map<string, { answer: DraftSortAnswer; need?: string }>;
 type Row = Record<string, unknown>;
 
 const ANSWERS: readonly string[] = ['objection', 'condition', 'none'];
+/**
+ * The reply answers every part, so its length limit follows the number of parts: an objection with its need is about 100
+ * tokens, and a model's thinking counts against the same limit. Never below what a short draft would be allowed anyway.
+ */
+export const firstLookMaxTokens = (parts: number): number => Math.max(16_384, 1_000 + 150 * parts);
+
+/** The part a row answers, as a number: `1`, `1.`, `P1` or the prompt's own `PART 1`. */
+const namedPart = (v: unknown): string | undefined => /^\s*(?:part\s*|p)?(\d+)\.?\s*$/i.exec(String(v))?.[1];
 const numberOf = (part: DraftPart): string => part.id.replace(/^P/, '');
 const text = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
 
@@ -49,7 +57,7 @@ function parseFirstLook(raw: string, parts: readonly DraftPart[]): Parsed {
   const rows = (json.parts as unknown[]).filter((r): r is Row => !!r && typeof r === 'object');
   const answers: Answers = new Map();
   for (const part of parts) {
-    const answer = readAnswer(rows.find(r => String(r.part).replace(/^P/i, '') === numberOf(part)));
+    const answer = readAnswer(rows.find(r => namedPart(r.part) === numberOf(part)));
     if (answer) answers.set(part.id, answer);
   }
   const short = parts.length - answers.size;
@@ -70,7 +78,7 @@ async function askCamp(test: DraftTest, camp: RunPartDeps['camps'][number], deps
   for (let attempt = 1; attempt <= ATTEMPTS && !deps.signal?.aborted; attempt++) {
     let why: string;
     try {
-      const parsed = parseFirstLook(await deps.ask(prompt, camp.id), test.parts);
+      const parsed = parseFirstLook(await deps.ask(prompt, camp.id, firstLookMaxTokens(test.parts.length)), test.parts);
       answers = new Map([...answers, ...parsed.answers]);
       if (!parsed.fault || answers.size === test.parts.length) return answers;
       why = parsed.fault;

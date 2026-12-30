@@ -4,7 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { POVER_INFO } from '../poverInfo.js';
-import { draftFirstLook, type FirstLookDeps } from './firstLook.js';
+import { draftFirstLook, firstLookMaxTokens, type FirstLookDeps } from './firstLook.js';
 import { splitDraft } from './parts.js';
 import type { DraftTest } from './types.js';
 
@@ -74,6 +74,26 @@ describe('draftFirstLook', () => {
     for (const n of [1, 9, 33, 60]) expect(prompts[0]).toContain(`PART ${n}\nRule ${n} applies`);
     expect(result.missing.safetyist).toEqual(['P60']);
     expect(result.test.parts[59].sort).toBeUndefined();
+  });
+
+  it('asks for a reply long enough for the number of parts', async () => {
+    expect(firstLookMaxTokens(60)).toBe(16_384);
+    expect(firstLookMaxTokens(150)).toBe(23_500);
+    const long = splitDraft(Array.from({ length: 150 }, (_, i) => `Rule ${i + 1} applies to everyone.`).join('\n\n'));
+    const asked: (number | undefined)[] = [];
+    const { deps } = setup(() => reply(...Array.from({ length: 150 }, () => 'none')));
+    const ask = deps.ask;
+    deps.ask = (prompt, camp, maxTokens) => { asked.push(maxTokens); return ask(prompt, camp); };
+    await draftFirstLook({ parts: long, agenda: long.map(p => p.id) }, deps);
+    expect(asked).toEqual([23_500, 23_500, 23_500]);
+  });
+
+  it("reads a part named as the prompt heads it, or with a full stop", async () => {
+    const named = JSON.stringify({ parts: ['PART 1', '2.', 'p3'].map(part => ({ part, answer: 'none' })), taxonomy_ids: [] });
+    const { deps, prompts } = setup(() => named);
+    const result = await draftFirstLook(test_(), deps);
+    expect(prompts).toHaveLength(3);
+    expect(result.missing).toEqual({});
   });
 
   it('keeps a part the author took off the agenda off it', async () => {

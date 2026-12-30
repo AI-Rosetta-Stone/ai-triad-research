@@ -75,6 +75,8 @@ describe('draft host', () => {
     later.record({}, 'x'.repeat(2500), undefined); // a failed call is charged the worst case
     expect(later.spent()).toBeCloseTo(1.169);
     expect(spendLedger(file, 9, () => undefined).refuses('x')).toMatch(/no price/);
+    // A call allowed a longer reply is weighed at that length: 100,000 out is $5 here.
+    expect(spendLedger(path.join(path.dirname(file), 'long.jsonl'), 1, price).refuses('x', 100_000)).toMatch(/past the cap/);
   });
 
   it('refuses a company the author did not keep', () => {

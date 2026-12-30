@@ -15,21 +15,22 @@ export function spendLedger(file: string, cap: number | undefined, price: (token
   let total = fs.existsSync(file)
     ? fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).reduce((sum, line) => sum + (JSON.parse(line) as { usd: number }).usd, 0)
     : 0;
-  const worst = (prompt: string): number | undefined => price(Math.ceil(prompt.length / CHARS_PER_TOKEN), WORST_OUTPUT_TOKENS);
+  const worst = (prompt: string, maxTokens = 0): number | undefined =>
+    price(Math.ceil(prompt.length / CHARS_PER_TOKEN), Math.max(WORST_OUTPUT_TOKENS, maxTokens));
 
   return {
     spent: (): number => total,
     /** Why this prompt must not be sent, if it must not. */
-    refuses(prompt: string): string | undefined {
+    refuses(prompt: string, maxTokens?: number): string | undefined {
       if (cap === undefined) return undefined;
-      const next = worst(prompt);
+      const next = worst(prompt, maxTokens);
       if (next === undefined) return 'Not sent: the model has no price in ai-models.json, so the cap cannot be kept.';
       if (total + next > cap) return `Not sent: $${total.toFixed(4)} spent, and this call could cost $${next.toFixed(4)}, past the cap of $${cap}.`;
       return undefined;
     },
     /** A call with no token counts (it failed) is charged the worst case: the provider may still bill it. */
-    record(call: object, prompt: string, used: { inputTokens: number; outputTokens: number } | undefined): void {
-      const usd = (used ? price(used.inputTokens, used.outputTokens) : worst(prompt)) ?? 0;
+    record(call: object, prompt: string, used: { inputTokens: number; outputTokens: number } | undefined, maxTokens?: number): void {
+      const usd = (used ? price(used.inputTokens, used.outputTokens) : worst(prompt, maxTokens)) ?? 0;
       total += usd;
       fs.mkdirSync(path.dirname(file), { recursive: true });
       fs.appendFileSync(file, `${JSON.stringify({ ...call, ...used, usd, failed: used ? undefined : true, at: new Date().toISOString() })}\n`);
