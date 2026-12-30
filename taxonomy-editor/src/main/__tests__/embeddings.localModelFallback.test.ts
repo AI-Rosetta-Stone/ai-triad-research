@@ -66,7 +66,7 @@ beforeEach(() => {
   vi.spyOn(console, 'log').mockImplementation(() => {});
   vi.spyOn(console, 'warn').mockImplementation(() => {});
 });
-afterEach(() => { vi.restoreAllMocks(); fs.rmSync(h.dir, { recursive: true, force: true }); });
+afterEach(() => { vi.restoreAllMocks(); guardedFs(h.dir).rmSync(h.dir, { recursive: true, force: true }); });
 
 function storeVectors(): void {
   const disk = guardedFs(h.dir);
