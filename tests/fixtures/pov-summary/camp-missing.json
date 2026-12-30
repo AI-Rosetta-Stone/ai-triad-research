@@ -38,7 +38,10 @@
     "[White]   Files written:",
     "[Green]     summaries/doc-1.json",
     "[Green]     sources/doc-1/metadata.json  (summary_status=current)",
-    "[Cyan] ════════════════════════════════════════════════════════════════════════\n"
+    "[Cyan] ════════════════════════════════════════════════════════════════════════\n",
+    "[Yellow] \n  SAVED WITHOUT KEY POINTS OR FACTUAL CLAIMS (1):",
+    "[Yellow]     ! Doc Title  [doc-1]",
+    "[DarkYellow]       No factual claims: none were returned."
   ],
   "warnings": [
     "Invoke-POVSummary: the model's pov_summaries has no 'skeptic' camp; treating it as empty (no key points)."

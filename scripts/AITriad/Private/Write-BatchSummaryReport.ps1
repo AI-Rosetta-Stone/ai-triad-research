@@ -20,7 +20,16 @@ function Write-BatchSummaryReport {
     Write-Host "`n$('═' * 72)" -ForegroundColor Cyan
     Write-Host "  BATCH SUMMARY  —  taxonomy v$TaxonomyVersion  |  model: $Model" -ForegroundColor White
     Write-Host "$('═' * 72)" -ForegroundColor Cyan
-    Write-Host "  Reprocessed   : $($Succeeded.Count) / $ProcessCount succeeded" -ForegroundColor $(if ($Failed.Count -eq 0) { 'Green' } else { 'Yellow' })
+    # t/3710: saved summaries with no key points or no claims are counted apart and listed by title below.
+    $Empty = @($Succeeded | ForEach-Object { Get-SummaryField $_ 'EmptyNotice' } | Where-Object { $_ })
+    $Apart = @(
+        $NoPoints = @($Empty | Where-Object { $_.NoKeyPoints }).Count
+        $NoClaims = @($Empty | Where-Object { $_.NoClaims }).Count
+        if ($NoPoints -gt 0) { "$NoPoints without key points" }
+        if ($NoClaims -gt 0) { "$NoClaims without factual claims" }
+    )
+    $ApartText = if ($Apart.Count -gt 0) { " ($($Apart -join ', '))" } else { '' }
+    Write-Host "  Reprocessed   : $($Succeeded.Count) / $ProcessCount succeeded$ApartText" -ForegroundColor $(if ($Failed.Count -eq 0) { 'Green' } else { 'Yellow' })
     Write-Host "  Marked current: $SkipCount (no reprocess needed)" -ForegroundColor Gray
 
     if ($Succeeded.Count -gt 0) {
@@ -48,6 +57,11 @@ function Write-BatchSummaryReport {
             Write-Host "    Invoke-BatchSummary -DocId '$($F.DocId)'" -ForegroundColor DarkYellow
         }
     }
+
+    Write-EmptySummaryNotice -Notice $Empty
+    # Import-AITriadDocument -Inbox runs one batch per document and repeats them all at its end.
+    $Collector = Get-Variable -Name EmptySummaryCollector -Scope Script -ValueOnly -ErrorAction Ignore
+    if ($null -ne $Collector) { foreach ($Item in $Empty) { $Collector.Add($Item) } }
 
     Write-Host "`n  Output: summaries/*.json  |  metadata updated in sources/*/metadata.json"
     Write-Host "$('═' * 72)`n" -ForegroundColor Cyan

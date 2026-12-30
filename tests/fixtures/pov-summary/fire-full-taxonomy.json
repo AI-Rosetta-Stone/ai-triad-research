@@ -44,7 +44,10 @@
     "[White]   Files written:",
     "[Green]     summaries/doc-1.json",
     "[Yellow]     sources/doc-1/metadata.json  (summary_status=needs_reextraction)",
-    "[Cyan] ════════════════════════════════════════════════════════════════════════\n"
+    "[Cyan] ════════════════════════════════════════════════════════════════════════\n",
+    "[Yellow] \n  SAVED WITHOUT KEY POINTS OR FACTUAL CLAIMS (1):",
+    "[Yellow]     ! Doc Title  [doc-1]",
+    "[DarkYellow]       No factual claims: none were returned."
   ],
   "warnings": [],
   "verbose": [

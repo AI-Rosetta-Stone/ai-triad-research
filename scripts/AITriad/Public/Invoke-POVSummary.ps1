@@ -251,4 +251,8 @@ function Invoke-POVSummary {
     Write-POVSummaryConsole -DocId $DocId -TaxonomyVersion $taxonomyVersion -Model $Model -SummaryObject $summaryObject `
         -UnmappedConceptCount $unmappedConceptCount -FactualClaimCount $factualClaimCount -SnapshotFile $paths.SnapshotFile `
         -FilesWritten:$filesWritten
+    # t/3710: last, so it is the line the person who ran this sees.
+    if ($filesWritten) {
+        Write-EmptySummaryNotice -Notice (Get-EmptySummaryNotice -SummaryPath $paths.SummaryFile -DocId $DocId -MetaFile $paths.MetadataFile)
+    }
 }

@@ -716,6 +716,7 @@ function Import-AITriadDocument {
             Write-Host ''
 
             if (-not $NoSummarize -and $IngestedIds.Count -gt 0) {
+                $script:EmptySummaryCollector = [System.Collections.Generic.List[object]]::new()   # t/3710
                 foreach ($id in $IngestedIds) {
                     Write-Step "Running POV summarization for $id"
                     try {
@@ -726,6 +727,8 @@ function Import-AITriadDocument {
                         $null = $InboxCleanup.Remove($id)
                     }
                 }
+                if ($IngestedIds.Count -gt 1) { Write-EmptySummaryNotice -Notice @($script:EmptySummaryCollector) }
+                $script:EmptySummaryCollector = $null
             }
 
             # -- Remove inbox files only for fully successful documents ----------

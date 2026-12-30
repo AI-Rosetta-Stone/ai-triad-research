@@ -12,6 +12,13 @@
       "ChunkCount": 0,
       "DocId": "doc-1",
       "ElapsedSecs": 42,
+      "EmptyNotice": {
+        "DocId": "doc-1",
+        "Title": "Doc Title",
+        "NoKeyPoints": false,
+        "NoClaims": true,
+        "Reason": "No factual claims: none were returned."
+      },
       "FactualCount": 0,
       "NullNodes": 8,
       "Success": true,

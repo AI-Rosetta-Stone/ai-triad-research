@@ -51,7 +51,9 @@ function Invoke-BatchFireSummarySet {
             }
 
             $Elapsed = (Get-Date) - $StartTime
+            $MetaFile = if ($Item.ContainsKey('MetaFile')) { $Item['MetaFile'] } else { $null }
             $Results.Add([PSCustomObject]@{
+                EmptyNotice   = Get-EmptySummaryNotice -SummaryPath (Join-Path $SharedParams.SummariesDir "$($Item.DocId).json") -DocId $Item.DocId -MetaFile $MetaFile
                 Success       = $true
                 DocId         = $Item.DocId
                 TotalPoints   = $Stats.TotalPoints
