@@ -18,6 +18,8 @@ export interface FreeDebate {
 
 export interface TierInfo {
   freeDebate?: FreeDebate;
+  /** t/3699: a Gemini call by this signed-in user would use a free key (server: routes/freeKeyUser.ts). */
+  helperStepsUseFreeKey?: boolean;
   level: string;
   limits: { requestsPerMinute: number; tokensPerDay: number };
   allowedBackends: string[];

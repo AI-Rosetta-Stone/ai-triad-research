@@ -13,7 +13,7 @@ await import('../store');
 const { generateTextWithProgress, makeStageGenerate } = await import('./generation');
 const { isPauseError, pauseMessageFor } = await import('./guards');
 const { classifyAiRetry } = await import('../../../utils/retryClassifier');
-const { anonRefusalFromBody, FREE_POOL_DEBATE_LINES } = await import('../../../bridge/anonLimit');
+const { anonRefusalFromBody, FREE_POOL_DEBATE_LINES_SIGNED_IN } = await import('../../../bridge/anonLimit');
 const { setSessionAnonymous } = await import('../../../bridge/sessionAnonymity');
 
 const body = { error: 'free_pool_exhausted', message: 'server words', resetsAt: '2026-12-31T00:00:00.000Z' };
@@ -25,11 +25,13 @@ beforeEach(() => { h.generateText.mockReset(); setSessionAnonymous(true); });
 afterEach(() => setSessionAnonymous(true));
 
 describe('a spent free pool (t/3730)', () => {
-  it('is not retried, and pauses with the free-pool line and the reset time', () => {
+  it('is not retried, and pauses with Design\'s line naming the reset time', () => {
     expect(classifyAiRetry(spent())).toEqual({ retryable: false, reason: 'non_retryable' });
     expect(isPauseError(spent())).toBe(true);
-    expect(pauseMessageFor(spent())).toContain(FREE_POOL_DEBATE_LINES.free_pool_exhausted);
-    expect(pauseMessageFor(spent())).toMatch(/Free access resets at .+\./);
+    expect(pauseMessageFor(spent())).toMatch(/^Free debates are used up for now\. Sign in and add your own Gemini key, or try again after .+\.$/);
+    setSessionAnonymous(false);
+    expect(pauseMessageFor(spent())).toMatch(/^Free AI access is used up for now\. Add your own Gemini key, or try again after .+\.$/);
+    expect(pauseMessageFor(Object.assign(spent(), { resetsAt: undefined }))).toBe(FREE_POOL_DEBATE_LINES_SIGNED_IN.free_pool_exhausted);
   });
 
   it.each([
@@ -40,7 +42,7 @@ describe('a spent free pool (t/3730)', () => {
     const set = vi.fn();
     await expect(call(set)).rejects.toThrow('server words');
     expect(h.generateText).toHaveBeenCalledTimes(1);
-    expect(set).toHaveBeenCalledWith(expect.objectContaining({ dailyLimitPaused: true, debateError: expect.stringContaining(FREE_POOL_DEBATE_LINES.free_pool_exhausted) }));
+    expect(set).toHaveBeenCalledWith(expect.objectContaining({ dailyLimitPaused: true, debateError: expect.stringMatching(/used up for now/) }));
   });
 
   it('leaves a short rate limit retrying as before', () => {

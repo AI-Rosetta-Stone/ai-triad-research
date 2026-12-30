@@ -21,7 +21,9 @@ import { AnonReadOnlyNotice, anonReadOnlyDescribedBy, anyDisabled, useAnonReadOn
 import { triggerManualDump } from '../../lib/flightRecorderInit';
 import { bandColor, BUDGET_BANDS } from '../../lib/bandColor';
 import { useSettingsDialog } from '../../hooks/useSettingsDialog';
-import { ANON_SAVE_FAILED_LINE, FREE_POOL_DEBATE_LINES } from '../../bridge/anonLimit';
+import { ANON_SAVE_FAILED_LINE } from '../../bridge/anonLimit';
+import { spentPoolNotice } from '../../utils/freePoolNotice';
+import { SpentPoolActions } from './SpentPoolActions';
 import { ExportMenuButton } from './ExportMenuButton';
 import { shortReason, SHORT_REASON_FALLBACK } from './SynthesisStaleNotice';
 import './DebateActionBar.css';
@@ -363,6 +365,7 @@ function DebateErrorBanner({
   onExport?: (format: string) => void;
 }) {
   const openSettings = useSettingsDialog(s => s.open);
+  const spent = spentPoolNotice(debateError); // t/3730
   // t/1013: an anonymous visitor whose save was refused has no key or account to check; they can export or sign in.
   if (debateError === ANON_SAVE_FAILED_LINE && !dailyLimitPaused) {
     return (
@@ -381,12 +384,8 @@ function DebateErrorBanner({
   return (
     <div className={dailyLimitPaused ? 'debate-daily-limit' : 'debate-error'}>
       <span className={dailyLimitPaused ? 'debate-daily-limit-text' : 'debate-error-text'} title={debateError}>{readableDebateError(debateError)}</span>
-      {dailyLimitPaused && debateError.startsWith(FREE_POOL_DEBATE_LINES.free_pool_exhausted) ? (
-        // t/3730: a guest has no key to add; signing in is their way on.
-        <>
-          <a href={pageAddress('/api/auth/fresh-login/github')} className="debate-error-link">Sign in with GitHub</a>
-          <a href={pageAddress('/api/auth/fresh-login/google')} className="debate-error-link">Sign in with Google</a>
-        </>
+      {dailyLimitPaused && spent ? (
+        <SpentPoolActions {...spent} disabled={disableAnalysis} onRetry={onRetry} />
       ) : dailyLimitPaused ? (
         // "Continue now" path for the daily cap is registering a BYOK key (t/3190).
         <button className="debate-daily-limit-action" onClick={() => openSettings('apiKeys')}>Add API key</button>
@@ -926,7 +925,9 @@ export function DebateActions({ showParamHistory, setShowParamHistory, showEvalu
   const handleRetry = () => {
     const action = debateRetryAction;
     setError(null);
-    if (action === 'synthesis') void requestSynthesis();
+    // t/3730: a debate paused during its openings resumes them, not a turn.
+    if (activeDebate.phase === 'opening') void useDebateStore.getState().runOpeningStatements('DebateActionBar.retry');
+    else if (action === 'synthesis') void requestSynthesis();
     else if (action === 'probing') void requestProbingQuestions();
     else if (action === 'reflections') void requestReflections({ caller: 'retry' });
     else void handleCrossRespond();

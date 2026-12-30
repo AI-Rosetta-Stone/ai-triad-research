@@ -7,12 +7,15 @@
 
 export const GEMINI_TERMS_URL = 'https://ai.google.dev/gemini-api/terms';
 
+/** The notice after its opening sentence, shared with the helper-steps variant below. */
+const FREE_TIER_DATA_USE =
+  "With Google's free tier, Google may use what you send " +
+  '(your prompts, plus any text the site includes with them) and the responses to improve its products, and human ' +
+  "reviewers may read them. Please don't include confidential or personal information.";
+
 export const FREE_TIER_NOTICE = {
   title: 'About the free AI access',
-  body:
-    "You're using free Gemini access that this site provides. With Google's free tier, Google may use what you send " +
-    '(your prompts, plus any text the site includes with them) and the responses to improve its products, and human ' +
-    "reviewers may read them. Please don't include confidential or personal information.",
+  body: `You're using free Gemini access that this site provides. ${FREE_TIER_DATA_USE}`,
   remedy: 'To keep your prompts out of this, add your own Gemini API key from a Google Cloud project with billing enabled.',
   addKey: 'Add a key',
   acknowledge: 'Got it',
@@ -28,6 +31,17 @@ export const ANONYMOUS_SHORT_LINE = 'Anonymous: your work is lost when the sessi
 export const FREE_TIER_SHORT_LINE =
   "AI features use free Gemini access: Google may use your prompts to improve its products, and people may read " +
   "them, so don't include personal or confidential information.";
+
+/**
+ * t/3699 (TL ruling t/3699#1 and #4; Settings line by Design, t/3699#3): for a signed-in user with their own key for
+ * another provider and none for Gemini, whose helper steps run on the free key. The title, remedy and links are above.
+ */
+export const HELPER_STEPS_NOTICE_BODY =
+  `Some helper steps run on free Gemini access that this site provides, even though you use your own key. ${FREE_TIER_DATA_USE}`;
+export const HELPER_STEPS_SETTINGS_LINE =
+  'Some helper steps run on free Gemini access that this site provides, even though you use your own key, and Google ' +
+  'may use those prompts and responses to improve its products. A Gemini key from a billing-enabled Google project ' +
+  'avoids this.';
 
 /** The line for the key-settings page. */
 export const FREE_TIER_SETTINGS_LINE =
