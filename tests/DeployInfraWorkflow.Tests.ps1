@@ -106,7 +106,7 @@ Describe 'deploy-infra.yml (t/957)' -Tag 'devops' {
         ($wfPairs -join ',') | Should -Be ($pairs -join ',')
     }
 
-    It "passes exactly the module's six parameters" {
+    It "passes exactly the module's parameters" {
         $module = Get-Content (Join-Path $script:Root 'deploy' 'azure' 'infra-monitoring.bicep') -Raw
         $declared = [regex]::Matches($module, '(?m)^param (\w+) ') | ForEach-Object { $_.Groups[1].Value } | Sort-Object
         $given = [regex]::Matches((Get-Step $script:Wf 'Read the module'), '(?m)^\s+(\w+)\s+= @\{ value =') | ForEach-Object { $_.Groups[1].Value } | Sort-Object
@@ -224,5 +224,60 @@ Describe 'deploy-infra.yml is valid YAML that GitHub can load (t/957)' -Tag 'dev
         $text.Contains($good) | Should -BeTrue -Because 'the fixture anchor must exist'
         $bad = $text.Replace($good, "        run: echo `"apply=false: the what-if")
         (Test-WorkflowYaml $bad).Ok | Should -BeFalse
+    }
+}
+
+# t/3715: the last step run for real, with az and gh stubbed. It must pass when the second what-if finds nothing to
+# change, and still fail on any leftover change, the boot-warn rule's included (no change is ever waved through).
+Describe 'the post-apply step fails on a leftover change (t/3715)' -Tag 'devops' {
+    BeforeAll {
+        $step = Get-Step ($script:Wf -replace "`r`n", "`n") 'After the apply'
+        $body = ($step -split '(?m)^\s+run: \|[ \t]*\n', 2)[1]
+        $script:AfterScript = (($body -split "`n") | ForEach-Object { if ($_.Length -ge 10) { $_.Substring(10) } else { $_ } }) -join "`n"
+        function Invoke-AfterStep([object[]]$Changes) {
+            $dir = New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) "after-$([guid]::NewGuid())")
+            $app = '{"rev":"r1","image":"i1"}'
+            Set-Content -LiteralPath (Join-Path $dir 'before.json') -Value ('{"prod":' + $app + ',"stg":' + $app + '}')
+            Set-Content -LiteralPath (Join-Path $dir 'whatif.json') -Value (@{ status = 'Succeeded'; changes = @($Changes) } | ConvertTo-Json -Depth 8)
+            $stubs = @"
+function az { `$global:LASTEXITCODE = 0; if (`$args -contains 'what-if') { Get-Content -Raw -LiteralPath '$(Join-Path $dir 'whatif.json')' } else { '$app' } }
+function gh { `$global:LASTEXITCODE = 0; '[]' }
+`$env:SNAP_FILE = '$(Join-Path $dir 'before.json')'; `$env:PARAMS_FILE = 'unused'; `$env:STARTED_AT = '2026-01-01T00:00:00Z'
+`$env:PROD_APP = 'prod'; `$env:STAGING_APP = 'stg'; `$env:RESOURCE_GROUP = 'rg'; `$env:RUNNER_TEMP = '$dir'
+"@
+            $file = Join-Path $dir 'step.ps1'
+            Set-Content -LiteralPath $file -Value ($stubs + "`n" + $script:AfterScript)
+            try {
+                Push-Location $script:Root
+                $out = & (Get-Process -Id $PID).Path -NoProfile -File $file 2>&1
+                [pscustomobject]@{ Exit = $LASTEXITCODE; Out = ($out -join "`n") }
+            } finally { Pop-Location; Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue }
+        }
+        function New-Change([string]$Name, [string]$Kind) {
+            $rule = @{ properties = @{ enabled = $true; actions = @{ actionGroups = @('ag') } } }
+            @{ resourceId = "/subscriptions/s/resourceGroups/rg/providers/Microsoft.Insights/scheduledQueryRules/$Name"; changeType = $Kind; before = $rule; after = $rule; delta = @() }
+        }
+    }
+    It 'ends green when nothing is left to change' {
+        $r = Invoke-AfterStep @(New-Change 'alert-data-root-boot-warn' 'NoChange')
+        $r.Exit | Should -Be 0 -Because $r.Out
+        $r.Out | Should -Match 'nothing left to change'
+    }
+    It 'fails when <Name> is still listed as a change' -ForEach @(
+        @{ Name = 'alert-data-root-boot-warn' }, @{ Name = 'alert-github-api' }
+    ) {
+        $r = Invoke-AfterStep @((New-Change 'alert-restart-loop' 'NoChange'), (New-Change $Name 'Modify'))
+        $r.Exit | Should -Be 1 -Because $r.Out
+        $r.Out | Should -Match 'not at rest'
+        $r.Out | Should -Match ([regex]::Escape($Name))
+    }
+}
+
+# t/3715, Second Opinion on #9154: a runtime value handed to the module would make main.bicep's what-if skip it whole.
+Describe 'main.bicep passes the module no identity lookup (t/3715)' -Tag 'devops' {
+    It 'leaves the two identity ids to the module' {
+        $call = [regex]::Match($script:Main, "(?s)(?m)^module monitoring 'infra-monitoring\.bicep' = .*?\r?\n\}").Value
+        $call | Should -Not -BeNullOrEmpty
+        $call | Should -Not -Match 'principalId|AppPrincipalId'
     }
 }

@@ -174,6 +174,12 @@ jobs:
           if ($workspaces.Count -ne 1) { Fail "expected exactly one log-aitriad-* workspace in $rg, found $($workspaces.Count)." 'name the intended workspace; this path will not guess between several.' }
           $appId = (Invoke-Az @('containerapp', 'show', '-n', $env:PROD_APP, '-g', $rg, '--query', 'id', '-o', 'tsv')).Trim()
           if (-not $location -or -not $appId) { Fail 'the region or the prod app id came back empty.' 'check the resource group and app name.' }
+          # t/3715: the what-if, the apply and the final check all get these two values from the one parameters file.
+          $principals = @{}
+          foreach ($app in @($env:PROD_APP, $env:STAGING_APP)) {
+              $principals[$app] = (Invoke-Az @('containerapp', 'show', '-n', $app, '-g', $rg, '--query', 'identity.principalId', '-o', 'tsv')).Trim()
+              if ($principals[$app] -notmatch '^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$') { Fail "$app's identity id is empty or not an id." 'check the app has a system-assigned identity and the login can read it. Nothing was applied.' }
+          }
 
           # tests/DeployInfraWorkflow.Tests.ps1 pins this object to main.bicep's `var tags`.
           $tags = [ordered]@{ project = 'ai-triad-research'; environment = 'production'; 'managed-by' = 'bicep' }
@@ -186,6 +192,8 @@ jobs:
                   logAnalyticsWorkspaceId = @{ value = $workspaces[0] }
                   prodContainerAppName    = @{ value = $env:PROD_APP }
                   prodContainerAppId      = @{ value = $appId }
+                  prodAppPrincipalId      = @{ value = $principals[$env:PROD_APP] }
+                  stagingAppPrincipalId   = @{ value = $principals[$env:STAGING_APP] }
                   alertEmail              = @{ value = $env:ALERT_EMAIL }
               }
           }

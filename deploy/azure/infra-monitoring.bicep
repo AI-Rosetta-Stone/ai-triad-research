@@ -25,6 +25,16 @@ param prodContainerAppName string
 @description('Resource id of the PRODUCTION container app, the scope of the metric alert.')
 param prodContainerAppId string
 
+// t/3715: deploy-infra.yml passes the two apps' identity ids, read from Azure. A what-if cannot evaluate a lookup, so
+// the rule that names them always read as changed and the "nothing left to change" check always failed. main.bicep
+// passes neither (empty = look them up below): a runtime value handed to a module makes its what-if skip the whole
+// module (Second Opinion, #9154), and the release what-if must keep showing these rules.
+@description('Principal id of the PRODUCTION app\'s managed identity, or empty to look it up.')
+param prodAppPrincipalId string = ''
+
+@description('Principal id of the STAGING app\'s managed identity, or empty to look it up.')
+param stagingAppPrincipalId string = ''
+
 @minLength(3)
 @description('Where every alert is sent. No default and never empty: an alert with no recipient is worse than a failed deploy (t/75#3 condition 1).')
 param alertEmail string
@@ -816,7 +826,7 @@ resource dataRootBootWarn 'Microsoft.Insights/scheduledQueryRules@2023-03-15-pre
     criteria: {
       allOf: [
         {
-          query: replace(replace(userFileDeleteQuery, '__PROD_APP_ID__', alertProdApp.identity.principalId), '__STAGING_APP_ID__', alertStagingApp.identity.principalId)
+          query: replace(replace(userFileDeleteQuery, '__PROD_APP_ID__', empty(prodAppPrincipalId) ? alertProdApp.identity.principalId : prodAppPrincipalId), '__STAGING_APP_ID__', empty(stagingAppPrincipalId) ? alertStagingApp.identity.principalId : stagingAppPrincipalId)
           timeAggregation: 'Count'
           operator: 'GreaterThan'
           threshold: 0
