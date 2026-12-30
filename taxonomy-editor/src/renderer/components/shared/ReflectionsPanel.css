@@ -13,6 +13,9 @@
   opacity: var(--rp-opacity);
 }
 
+/* t/3708: an approved card is faded, but not one still asking for a retry. */
+.rp-card:has(.rp-enrich-error) { opacity: 1; }
+
 .rp-row-header-8-6 { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
 .rp-row-6-2 { display: flex; align-items: center; gap: 6px; margin-bottom: 2px; }
 .rp-row-6 { display: flex; align-items: center; gap: 6px; }
