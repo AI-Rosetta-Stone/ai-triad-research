@@ -101,6 +101,7 @@ interface Slot {
   inFlight: Task | null;
   watchdog: ReturnType<typeof setTimeout> | null;
   lastChunkSeen: number;
+  hasResult: boolean; // this worker has returned a successful result (the model is loaded and has run)
   consecutiveFailures: number;
   down: boolean; // true during this slot's respawn-backoff gap
   respawnTimer: ReturnType<typeof setTimeout> | null;
@@ -118,9 +119,24 @@ export interface EmbeddingWorkerLike {
 }
 export type EmbeddingWorkerFactory = () => EmbeddingWorkerLike;
 
+/** What a factory may pass as the worker's `workerData`; omit it for the server's behaviour (t/3714). */
+export interface EmbeddingWorkerData {
+  /** 'default' leaves ONNX its own thread count; otherwise the worker pins it to one op thread. */
+  onnxThreads?: 'default';
+}
+
+/** Startup options beyond the pool size. */
+export interface EmbeddingWorkerPoolOptions {
+  /**
+   * Watchdog window for each new worker until its first successful result, which covers the model load and
+   * first inference (t/3714). Values below the normal 8 s window are ignored.
+   */
+  firstResultTimeoutMs?: number;
+}
+
 type WorkerMessage =
   | { type: 'heartbeat'; id: number; chunk: number }
-  | { type: 'result'; id: number; ok: true; buffer: ArrayBuffer; count: number; dim: number }
+  | { type: 'result'; id: number; ok: true; buffer: ArrayBuffer; count: number; dim: number; provider?: string }
   | { type: 'result'; id: number; ok: false; error: string };
 
 type DownCause = 'crash' | 'exit' | 'wedge';
@@ -132,6 +148,8 @@ let _slots: Slot[] = [];               // materialized lazily on first pump() (s
 let _desiredSize: number | null = null; // set by configureEmbeddingWorkerPool; null → unconfigured (K=1)
 const _queue: Task[] = [];
 let _nextId = 1;
+let _firstResultTimeoutMs = HEARTBEAT_TIMEOUT_MS;
+let _workerProvider: string | null = null;
 
 function defaultWorkerFactory(): EmbeddingWorkerLike {
   // Node/dev-Electron resolution. Packaged-Electron asar worker-entry resolution is C's exit
@@ -149,7 +167,7 @@ function ensureSlots(): void {
   if (_slots.length > 0) return;
   _slots = Array.from({ length: poolSize() }, () => ({
     worker: null, inFlight: null, watchdog: null,
-    lastChunkSeen: -1, consecutiveFailures: 0, down: false, respawnTimer: null,
+    lastChunkSeen: -1, hasResult: false, consecutiveFailures: 0, down: false, respawnTimer: null,
   }));
 }
 
@@ -209,7 +227,7 @@ function safeTerminate(w: EmbeddingWorkerLike | null): void {
  *    live pool is never resized mid-flight.
  *  - {@link computeEmbeddingsOffThread} called BEFORE this → pool defaults to K=1 (never throws).
  */
-export function configureEmbeddingWorkerPool(size: number): void {
+export function configureEmbeddingWorkerPool(size: number, options: EmbeddingWorkerPoolOptions = {}): void {
   if (_slots.length > 0) {
     warn('configureEmbeddingWorkerPool ignored — pool already running (startup-only, cannot resize live)', {
       requestedSize: size, activeSize: _slots.length,
@@ -226,6 +244,16 @@ export function configureEmbeddingWorkerPool(size: number): void {
     });
   }
   _desiredSize = clamped;
+  _firstResultTimeoutMs = Math.max(HEARTBEAT_TIMEOUT_MS, options.firstResultTimeoutMs ?? 0);
+}
+
+/**
+ * The execution provider the worker last reported ('dml', 'openvino', 'cpu'), or null before any worker
+ * result and after shutdown (t/3714). The main thread's own `getExecutionProvider()` does not see the
+ * worker's session.
+ */
+export function getWorkerExecutionProvider(): string | null {
+  return _workerProvider;
 }
 
 // ── Public contract ───────────────────────────────────
@@ -288,6 +316,7 @@ export function shutdownEmbeddingWorker(): void {
     slot.down = false;
   }
   _queue.length = 0;
+  _workerProvider = null;
 }
 
 // ── Scheduling ────────────────────────────────────────
@@ -333,6 +362,7 @@ function takeNextServableTask(): Task | null {
 
 function spawnWorker(slot: Slot): EmbeddingWorkerLike {
   const w = _workerFactory();
+  slot.hasResult = false;
   // IDENTITY-GUARD every handler on the specific worker instance `w` AND its owning `slot`: after a
   // respawn the OLD (terminated) worker can still emit a late 'exit'/'error'/'message'. Without this
   // guard that stale event would act on the CURRENT slot state — e.g. an old worker's late 'exit'
@@ -367,6 +397,8 @@ function onWorkerMessage(slot: Slot, msg: WorkerMessage): void {
 
   if (msg.ok) {
     slot.consecutiveFailures = 0; // a clean task resets THIS slot's respawn backoff
+    slot.hasResult = true;
+    _workerProvider = msg.provider ?? _workerProvider;
     task.resolve(unpack(msg.buffer, msg.count, msg.dim));
   } else {
     // Worker is alive but the compute threw (e.g. model load) — reject this task, keep the worker.
@@ -378,16 +410,17 @@ function onWorkerMessage(slot: Slot, msg: WorkerMessage): void {
 
 function armWatchdog(slot: Slot): void {
   clearWatchdog(slot);
-  slot.watchdog = setTimeout(() => onWedge(slot), HEARTBEAT_TIMEOUT_MS);
+  const windowMs = slot.hasResult ? HEARTBEAT_TIMEOUT_MS : _firstResultTimeoutMs;
+  slot.watchdog = setTimeout(() => onWedge(slot, windowMs), windowMs);
 }
 
 function clearWatchdog(slot: Slot): void {
   if (slot.watchdog) { clearTimeout(slot.watchdog); slot.watchdog = null; }
 }
 
-function onWedge(slot: Slot): void {
+function onWedge(slot: Slot, windowMs: number): void {
   if (!slot.inFlight) return; // result already handled — spurious fire
-  onWorkerDown(slot, 'wedge', `no heartbeat within ${HEARTBEAT_TIMEOUT_MS}ms (last chunk seen: ${slot.lastChunkSeen})`);
+  onWorkerDown(slot, 'wedge', `no heartbeat within ${windowMs}ms (last chunk seen: ${slot.lastChunkSeen})`);
 }
 
 /**
@@ -525,6 +558,8 @@ export function __resetEmbeddingWorkerForTests(): void {
   }
   _slots = [];
   _desiredSize = null;
+  _firstResultTimeoutMs = HEARTBEAT_TIMEOUT_MS;
+  _workerProvider = null;
   _queue.length = 0;
   _nextId = 1;
 }
