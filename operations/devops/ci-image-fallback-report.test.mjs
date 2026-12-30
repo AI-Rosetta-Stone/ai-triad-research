@@ -138,6 +138,42 @@ test('t/3667: a day is started only if it can finish: 80 s days give two of the 
   }
 });
 
+test('t/3759: an older day that runs out of time is dropped; the newest day is still reported, its ticket opened, and the requests aborted', async () => {
+  const signals = [];
+  const api = async (p, signal) => {
+    if (p.includes('2026-12-28')) { signals.push(signal); return new Promise((_, no) => signal.addEventListener('abort', () => no(new Error('aborted')))); }   // answers only when aborted
+    if (p.includes('/workflows/ci.yml/')) return { total_count: 1, workflow_runs: [{ id: 1, status: 'completed' }] };
+    if (p.includes('/workflows/')) return { total_count: 0, workflow_runs: [] };
+    if (p.includes('/jobs?')) return { total_count: 1, jobs: [{ id: 7, html_url: 'j7', steps: [{ name: 'x (ci-image-sources)', conclusion: 'success' }] }] };
+    return [{ message: 'CI-IMAGE-FALLBACK buildkit preferred m/b failed (timed out); pulled from d/b' }];
+  };
+  const older = { complete: false, images: { buildkit: { state: 'fallback', used: 1, unhealthy: 0, jobs: 1, source: 'm', reason: 'r', links: ['u'] } } };
+  const warned = [];
+  const saves = [];
+  const created = [];
+  const { line, state } = await run({ ...O, send: true, seconds: 1 }, {
+    images: ['buildkit'], api, now: NOW, warn: (m) => warned.push(m), budget: async () => ({ ok: true }),
+    load: () => ({ days: { '2026-12-28': structuredClone(older), '2026-12-27': structuredClone(older) }, tickets: {} }),
+    save: (s) => saves.push(structuredClone(s)),
+    appRun: async (app, command) => { if (command === 'create') created.push(command); return { id: 't/9' }; },
+  });
+  assert.match(line, /^image fallbacks 2026-12-29 \(UTC\): buildkit \(1 used/);
+  assert.match(line, /buildkit: 3 days running, opened t\/9/);
+  assert.equal(created.length, 1);
+  for (const s of [...saves, state]) assert.deepEqual(s.days['2026-12-28'], older, 'nothing saved for the abandoned day');
+  assert.ok(signals.length > 0 && signals.every((s) => s.aborted), 'its requests are aborted');
+  assert.deepEqual(warned.map((m) => /out of time while reading 2026-12-28/.test(m)), [true], 'one WARN, not one per aborted request');
+});
+
+test('t/3759: with the newest day already stored, a backfill that runs out of time still reports the newest day', async () => {
+  const api = async () => new Promise(() => {});
+  const { line } = await run({ ...O, send: false, seconds: 0.5 }, {
+    images: ['buildkit'], api, now: NOW, warn: () => {}, budget: async () => ({ ok: true }), save: () => {},
+    load: () => ({ days: { '2026-12-29': { complete: true, images: { buildkit: { state: 'clean', jobs: 2 } } } }, tickets: {} }),
+  });
+  assert.equal(line, 'image fallbacks 2026-12-29 (UTC): none seen');
+});
+
 test('t/3212: the repeated-failure ticket for an image we would copy names t/3212, and no other image does', () => {
   const stored = stateOf('fallback', 'fallback', 'fallback').days;
   assert.match(ticketText('buildkit', Object.keys(stored), stored), /reopen t\/3212/);

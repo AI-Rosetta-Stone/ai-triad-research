@@ -129,6 +129,20 @@ export async function readDay({ api, repo, day, warn }) {
   return { jobs: read, complete };
 }
 
+/** PURE-ish. readDay, abandoned at `ms` (t/3759): its requests are aborted and it returns null, so the caller can still report and open tickets. */
+async function readDayWithin(ms, { api, repo, day, warn }) {
+  const stop = new AbortController();
+  let timer;
+  const late = new Promise((resolve) => { timer = setTimeout(() => { stop.abort(); resolve(null); }, Math.max(0, ms)); });
+  const reading = readDay({
+    api: async (p) => { stop.signal.throwIfAborted(); return api(p, stop.signal); },
+    repo, day, warn: (m) => { if (!stop.signal.aborted) warn(m); }, // an aborted request is not a read failure worth naming one by one
+  });
+  const read = await Promise.race([reading, late]);
+  clearTimeout(timer);
+  return stop.signal.aborted ? null : read;
+}
+
 export function ticketText(image, days, stored) {
   const rows = [...days].reverse().map((d) => {
     const s = stored[d].images[image];
@@ -182,6 +196,8 @@ export async function run(o, deps) {
   const clock = deps.clock ?? Date.now;
   const stopAt = clock() + o.seconds * 1000 * 0.9;
   let longest = 0;
+  // The day the line reports: the one asked for, else the last full UTC day, which is read first unless it is already stored.
+  const latest = o.day ?? utcDay(now - 86400000);
   for (const day of days) {
     // Newest first, saved as each is read: what the time or the rate limit leaves out is read by a later run.
     // t/3667: a day is started only if one as long as the longest so far, and a fifth more, still fits: a killed run opens no ticket.
@@ -189,7 +205,11 @@ export async function run(o, deps) {
     if (day !== days[0] && started + longest * 1.2 > stopAt) { warn(`WARN: ci-image-fallback-report: out of time; ${day} and earlier are left for the next run.`); break; }
     const budget = await deps.budget();
     if (!budget.ok) { warn(`WARN: ci-image-fallback-report: GitHub budget too low (${budget.reason ?? 'refused'}); ${day} and earlier are left for the next run.`); break; }
-    const { jobs, complete } = await readDay({ api: deps.api, repo: o.repo, day, warn });
+    // t/3759: an older day is abandoned when the time is nearly up. The reported day gets all the time there is.
+    const args = { api: deps.api, repo: o.repo, day, warn };
+    const read = day === latest ? await readDay(args) : await readDayWithin(stopAt - clock(), args);
+    if (!read) { warn(`WARN: ci-image-fallback-report: out of time while reading ${day}; nothing is saved for it, and it is left for the next run.`); break; }
+    const { jobs, complete } = read;
     const images = dayStates({ images: known, jobs, complete });
     // A fallback once seen stands, even if a later read of the same day cannot see it again (change 2).
     for (const [image, was] of Object.entries(state.days[day]?.images ?? {})) if (was.state === 'fallback' && images[image]?.state !== 'fallback') images[image] = was;
@@ -197,7 +217,6 @@ export async function run(o, deps) {
     if (o.send) deps.save(state);
     longest = Math.max(longest, clock() - started);
   }
-  const latest = days[0] ?? Object.keys(state.days).sort().at(-1);
   if (!state.days[latest]) return { line: `image fallbacks ${latest} (UTC): count missing (not read)`, state };
   const notes = o.send ? await openTickets({ images: known, state, appRun: deps.appRun, o, warn }) : [];
   const faults = known.filter((i) => trailing(state.days, i, 'unknown', ['not-used']).length >= STREAK);
@@ -228,7 +247,7 @@ async function main(argv) {
   const gh = promisify(execFile);
   const { line } = await run(o, {
     images,
-    api: async (p) => JSON.parse((await gh('gh', ['api', p], { maxBuffer: 64 * 1024 * 1024, timeout: 60000, windowsHide: true })).stdout),
+    api: async (p, signal) => JSON.parse((await gh('gh', ['api', p], { maxBuffer: 64 * 1024 * 1024, timeout: 60000, windowsHide: true, signal })).stdout),
     budget: async () => checkBudget({ need: CALLS_PER_DAY, rateLimitJson: await readRateLimit() }),
     load: () => {
       try { return JSON.parse(fs.readFileSync(o.state, 'utf8')); } catch (e) {
@@ -239,7 +258,8 @@ async function main(argv) {
     save: (s) => { fs.mkdirSync(path.dirname(o.state), { recursive: true }); fs.writeFileSync(`${o.state}.tmp`, JSON.stringify(s)); fs.renameSync(`${o.state}.tmp`, o.state); },
     appRun: o.send ? makeAppRun(assertLoopback(o.daemon)) : null,
   });
-  console.log(JSON.stringify({ line }));
+  // t/3759: end as soon as the line is out, so that nothing still pending can keep the program alive past the parent's limit.
+  process.stdout.write(`${JSON.stringify({ line })}\n`, () => process.exit(0));
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
