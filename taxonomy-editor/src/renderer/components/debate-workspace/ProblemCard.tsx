@@ -9,8 +9,8 @@ import type { DraftAnswer, DraftFix } from '@lib/debate/draftTest/types';
 import type { ProblemEntry } from './draftProblemsModel';
 
 export interface ProblemActions {
-  /** undefined clears the answer (undo, or bring back from Set aside). */
-  onAnswer: (partId: string, problemId: string, answer: DraftAnswer | undefined) => void;
+  /** undefined clears the answer (undo, or bring back from Set aside). `false` = nothing was saved: the sentence is no longer in the part's text. */
+  onAnswer: (partId: string, problemId: string, answer: DraftAnswer | undefined) => boolean | void;
   onShowArgument?: (entryIds: readonly string[]) => void;
 }
 
@@ -100,8 +100,12 @@ function Answered({ entry, actions }: { entry: ProblemEntry; actions: ProblemAct
   );
 }
 
-function ProblemDetail({ entry, actions, campLabel }: { entry: ProblemEntry; actions: ProblemActions; campLabel: CampLabel }) {
+export const NOT_SAVED = 'Not saved: that sentence is no longer in your draft.';
+
+function ProblemDetail({ entry, actions: given, campLabel }: { entry: ProblemEntry; actions: ProblemActions; campLabel: CampLabel }) {
   const { problem, part } = entry;
+  const [refused, setRefused] = useState(false);
+  const actions: ProblemActions = { ...given, onAnswer: (...args) => { const saved = given.onAnswer(...args); setRefused(saved === false); return saved; } };
   const show = actions.onShowArgument;
   return (
     <>
@@ -114,6 +118,7 @@ function ProblemDetail({ entry, actions, campLabel }: { entry: ProblemEntry; act
       </p>
       {problem.who && <p className="dp-note">Who might raise it: {problem.who.text} <span className="dp-chip">{problem.who.edited ? 'your wording' : "AI's reading"}</span></p>}
       {problem.answer ? <Answered entry={entry} actions={actions} /> : <Answering entry={entry} actions={actions} campLabel={campLabel} />}
+      <p className="dp-error" role="alert">{refused ? NOT_SAVED : ''}</p>
       {problem.open_question && <p className="dp-note">Still to find out: {problem.open_question}</p>}
       {!problem.answer && <button type="button" className="btn btn-ghost btn-sm dp-aside" onClick={() => actions.onAnswer(part.id, problem.id, { kind: 'not_a_problem' })}>Not a problem</button>}
     </>
