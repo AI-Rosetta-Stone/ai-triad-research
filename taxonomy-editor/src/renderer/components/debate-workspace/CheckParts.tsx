@@ -8,6 +8,7 @@ import { Fragment, useEffect, useRef, useState } from 'react';
 import type { DraftPart, DraftTest } from '@lib/debate/draftTest/types';
 import { scrollWithin } from '../../utils/scrollWithin';
 import { backOnAgenda, splitPieces } from './checkPartsModel';
+import { callsText, type CallCounts } from './callCounts';
 import './CheckParts.css';
 
 export interface CheckPartsActions {
@@ -89,18 +90,19 @@ function PartCard(props: CardProps) {
   );
 }
 
-function Footer({ parts, kept, providers, calls, onBack, onContinue }: { parts: number; kept: number; providers: string; calls: number; onBack: () => void; onContinue: () => void }) {
+function Footer({ parts, kept, providers, calls, onBack, onContinue }: { parts: number; kept: number; providers: string; calls: CallCounts; onBack: () => void; onContinue: () => void }) {
   return (
     <div className="cp-footer">
       <div>
         <p><strong>{parts} {parts === 1 ? 'part' : 'parts'}: {kept} on the agenda, {parts - kept} left off.</strong></p>
         {parts > MANY_PARTS && <p className="cp-note">Each part you keep is debated separately. Joining short ones means fewer AI calls.</p>}
+        <p className="cp-note">The first look takes {callsText(calls)}.</p>
         <p className="cp-note">Continuing sends your draft to {providers}, under that provider’s terms.</p>
         {kept === 0 && <p className="cp-note">Keep at least one part.</p>}
       </div>
       <div className="cp-footer-buttons">
         <button type="button" className="btn" onClick={onBack}>Back to the draft</button>
-        <button type="button" className="btn btn-primary" disabled={kept === 0} onClick={onContinue}>Continue to the first look (up to {calls} AI {calls === 1 ? 'call' : 'calls'})</button>
+        <button type="button" className="btn btn-primary" disabled={kept === 0} onClick={onContinue}>Continue to the first look</button>
       </div>
     </div>
   );
@@ -112,8 +114,8 @@ export function CheckParts({ draft, fixedNote, providers, calls, actions }: {
   fixedNote?: string;
   /** Who receives the draft on Continue, as the author should read it. */
   providers: string;
-  /** The most AI calls the first look can take. */
-  calls: number;
+  /** AI calls for the first look, counted apart from the debates (t/3795). */
+  calls: CallCounts;
   actions: CheckPartsActions;
 }) {
   const [splitting, setSplitting] = useState<string | null>(null);

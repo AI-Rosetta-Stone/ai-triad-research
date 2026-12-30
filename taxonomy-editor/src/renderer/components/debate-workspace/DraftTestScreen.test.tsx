@@ -14,7 +14,7 @@ const DRAFT: DraftTest = {
   agenda: ['P1', 'P2'],
   parts: [part('P1', { problems: [problem('x'), problem('y', { answer: { kind: 'kept', reply: 'My reply.' } })] }), part('P2', { problems: [problem('z', { answer: { kind: 'changed', text: 't' } })] })],
 };
-const show = () => render(<DraftTestScreen draft={DRAFT} title="My draft" camps={[{ id: 'a', label: 'Ann' }]} busy={false} activity={null} callsFor={() => 1}
+const show = () => render(<DraftTestScreen draft={DRAFT} title="My draft" camps={[{ id: 'a', label: 'Ann' }]} busy={false} activity={null} callsFor={() => ({ fewest: 1, most: 1, ceiling: 1 })}
   agenda={{ onSetAgenda: vi.fn(), onDebatePart: vi.fn(), onDebateAll: vi.fn(), onStop: vi.fn() }} problems={{ onAnswer: vi.fn() }} />);
 
 describe('DraftTestScreen', () => {
