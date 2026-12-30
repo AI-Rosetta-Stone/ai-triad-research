@@ -46,7 +46,9 @@ describe('ReflectionModelNote', () => {
     render(<ReflectionModelNote reflections={[result({ model: 'g-lite' }), result({ model: 'g-lite' })]} />);
     expect(screen.getByText('Reflections written by Gemini Flash-Lite.')).toBeInTheDocument();
     cleanup();
-    expect(render(<ReflectionModelNote reflections={[result()]} />).container).toBeEmptyDOMElement();
+    render(<ReflectionModelNote reflections={[result()]} />);
+    expect(screen.queryByText(/Reflections written by/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Write with another model…' })).toBeInTheDocument();
   });
 });
 

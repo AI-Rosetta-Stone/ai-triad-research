@@ -721,6 +721,8 @@ function ToolsMenu({
     items.push({ kind: 'item', key: 'harvest', label: 'Harvest', title: 'Harvest debate findings into the taxonomy', disabled: disableAnalysis || !hasSynthesis, onSelect: () => setShowHarvest(true) });
   }
   items.push({ kind: 'item', key: 'reflections', label: 'Reflections', title: 'Each debater reflects on the debate and proposes taxonomy edits', disabled: disableAnalysis, onSelect: () => { setShowReflections(true); void requestReflections({ caller: 'menu', instructions: 'classic' }); } });
+  // t/3827: opens the panel without running, so the author can pick the writing model first.
+  items.push({ kind: 'item', key: 'reflections-model', label: 'Choose reflections model…', title: 'Choose which model writes the reflections', disabled: disableAnalysis, onSelect: () => setShowReflections(true) });
   if (!draftDebate) items.push({ kind: 'item', key: 'news', label: 'News report', title: hasSynthesis ? 'Generate a news-style article from this debate' : 'Synthesis required before generating news report', disabled: disableAnalysis || !hasSynthesis, onSelect: () => setShowNewsReport(true) });
   items.push({ kind: 'item', key: 'evaluation', label: 'Evaluation', title: 'Show/hide independent evaluation of claims and cruxes', disabled: !hasEvaluations, checked: showEvaluation, onSelect: () => setShowEvaluation(!showEvaluation) });
   if (showAdminControls) {

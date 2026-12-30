@@ -45,7 +45,7 @@ function useKeyedBackends(): ReadonlySet<string> | null {
 }
 
 /** The models this person can run now, without the one that just failed; null while the keys are being checked. */
-function useModelChoices(failedModel: string, allowedBackends: readonly string[] | undefined): Choice[] | null {
+export function useModelChoices(failedModel: string, allowedBackends: readonly string[] | undefined): Choice[] | null {
   const keyed = useKeyedBackends();
   const local = useAvailableModels('ollama').models;
   return useMemo(() => {

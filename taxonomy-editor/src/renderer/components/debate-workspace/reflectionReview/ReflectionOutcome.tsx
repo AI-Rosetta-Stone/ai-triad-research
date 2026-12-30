@@ -6,17 +6,20 @@
 import { MODELS_BY_BACKEND } from '../../../hooks/useTaxonomyStore/slices/settingsSlice';
 import type { ReflectionResult } from '../../../hooks/useDebateStore';
 import { modelLabel } from '../../inquiry/InquiryOptionsSummary';
+import { ReflectionModelChoice } from './ReflectionModelChoice';
 
-/** Nothing for results saved before the model was recorded. */
+/** Which model wrote them (nothing for results saved before that was recorded), and the choice of another (t/3827). */
 export function ReflectionModelNote({ reflections }: { reflections: readonly ReflectionResult[] }) {
   const models = [...new Set(reflections.flatMap(r => r.model ?? []))];
-  if (models.length === 0) return null;
+  const choice = <ReflectionModelChoice hasResults={reflections.length > 0} />;
+  if (models.length === 0) return choice;
   const options = Object.values(MODELS_BY_BACKEND).flat();
   const name = (model: string) => modelLabel(model, options);
   return (
     <>
       <p className="rp-order-note">Reflections written by {models.map(name).join(', ')}.</p>
       <FallbackNote reflections={reflections} name={name} />
+      {choice}
     </>
   );
 }
