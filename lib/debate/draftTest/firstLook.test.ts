@@ -50,6 +50,15 @@ describe('draftFirstLook', () => {
     expect(result.test.parts[1].sort).toEqual({ accelerationist: 'none', safetyist: 'none' });
   });
 
+  it('counts an objection with no need as no answer, and asks again', async () => {
+    const bare = JSON.stringify({ parts: [{ part: 1, answer: 'objection', need: '' }, { part: 2, answer: 'none' }, { part: 3, answer: 'none' }], taxonomy_ids: [] });
+    const { deps, prompts } = setup(camp => (camp === 'skeptic' ? bare : reply('none', 'none', 'none')));
+    const result = await draftFirstLook(test_(), deps);
+    expect(prompts).toHaveLength(4);
+    expect(result.missing).toEqual({ skeptic: ['P1'] });
+    expect(result.test.parts[0].sort).toEqual({ accelerationist: 'none', safetyist: 'none' });
+  });
+
   it('leaves a viewpoint with no usable reply out of every part', async () => {
     const { deps } = setup(camp => (camp === 'skeptic' ? 'no' : reply('none', 'none', 'none')));
     const result = await draftFirstLook(test_(), deps);

@@ -101,6 +101,7 @@ async function main(): Promise<void> {
   const run = arg('run');
   const cap = positive('cap');
   const rounds = positive('rounds');
+  if (rounds !== undefined && !Number.isInteger(rounds)) usage('--rounds must be a whole number.');
 
   const repoRoot = resolveRepoRoot(path.dirname(fileURLToPath(import.meta.url)));
   const taxonomy = loadTaxonomyIn(topic, repoRoot);

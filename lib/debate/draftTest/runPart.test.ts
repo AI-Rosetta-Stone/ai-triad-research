@@ -69,6 +69,16 @@ describe('runPart', () => {
     }
   });
 
+  it("matches a part's nodes under its section heading", async () => {
+    const { deps } = setup(() => none);
+    const seen: string[] = [];
+    deps.grounding = async (_camp, matchText) => { seen.push(matchText); return ''; };
+    const test: DraftTest = { parts: splitDraft('# Records\n\nThe vendor keeps records.\n\nThe agency reads them.'), agenda: ['P1', 'P2'] };
+    await runPart(test, 'P2', [], deps);
+    expect(test.parts[1].text).toBe('The agency reads them.');
+    expect(seen[0]).toBe('# Records\nThe agency reads them.');
+  });
+
   it('shows every camp in a round the same list, and ends when a round adds nothing', async () => {
     const { deps, prompts } = setup((camp, call) => (call <= 3 ? (camp === 'safetyist' ? object : none) : camp === 'safetyist' ? agree() : agree('F1')));
     const { added } = await runPart(test_(), 'P1', [], deps);
