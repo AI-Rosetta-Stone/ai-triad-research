@@ -46,6 +46,7 @@ import {
   getFreePoolBudget, type FreePoolBudget, type FreePoolBudgetReserveResult, type FreePoolBudgetHeadroom,
   type FreePoolBudgetReserveForKeyResult, type FreePoolBudgetDrawDownResult,
 } from '../storage/freePoolBudget.js';
+import { noteFreePoolExhausted } from './freePoolExhaustedLog.js';
 
 /** Conservative per-call token estimate for the upfront reserve, true-up happens at commit()
  *  with the real usage. Deliberately rough — reserve() only needs to not systematically
@@ -119,6 +120,7 @@ export async function reserveFreePoolCall(res: http.ServerResponse, key: string,
     return { ok: false };
   }
   if (!result.ok) {
+    if (result.reason === 'daily_cap') void noteFreePoolExhausted(store, { calls: 1, tokens: estimateTokens }, result.resetsAt); // t/3737
     writeRefusal(res, result);
     return { ok: false };
   }
@@ -136,6 +138,7 @@ export async function reserveFreePoolCallInBand(key: string): Promise<
   if (!store) return { ok: false, reason: 'storage_unavailable' };
   try {
     const result = await store.reserve({ calls: 1, tokens: FREE_POOL_CALL_TOKEN_ESTIMATE, key });
+    if (!result.ok && result.reason === 'daily_cap') void noteFreePoolExhausted(store, { calls: 1, tokens: FREE_POOL_CALL_TOKEN_ESTIMATE }, result.resetsAt); // t/3737
     return result.ok ? { ok: true, reservationId: result.reservationId } : { ok: false, reason: result.reason };
   } catch (err) {
     log.api.warn({ component: 'free-pool-budget', err }, 'FreePoolBudget.reserve() threw unexpectedly (in-band) — refusing (fail closed)');
@@ -333,6 +336,7 @@ export async function admitOrDrawDownDebateCall(
       res.end(JSON.stringify({ error: 'free_pool_debate_limit', message: FREE_POOL_DEBATE_LIMIT_MESSAGE }));
       return { ok: false };
     }
+    if (admission.reason === 'daily_cap') void noteFreePoolExhausted(store, { calls: DEBATE_ESTIMATE_CALLS, tokens: DEBATE_ESTIMATE_TOKENS }, admission.resetsAt); // t/3737
     writeRefusal(res, admission); // daily_cap | storage_unavailable
     return { ok: false };
   }
