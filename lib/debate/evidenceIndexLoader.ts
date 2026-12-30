@@ -6,7 +6,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { resolveRepoRoot, resolveDataRoot } from './taxonomyLoader.js';
 import { getGlobalRecorder } from '../flight-recorder/index.js';
-import { usableTitle } from './docTitlesFromSourcesIndex.js';
+import { storedSourceFacts, usableTitle } from './docTitlesFromSourcesIndex.js';
 import type { SourceEvidenceIndex, DocMetaMap } from './evidenceFromSummaries.js';
 import { isBuiltinTopic } from './seatInfo.js';
 import { packFile } from './runDataRoot.js';
@@ -131,7 +131,7 @@ function loadSingleDocMeta(metadata: string, docName: string): { title: string; 
     if (meta.resolved_url) docMeta.resolved_url = meta.resolved_url;
     if (meta.provenance?.length > 0 && meta.provenance[0].id) docMeta.provenance_label = meta.provenance[0].id;
     if (!docMeta.resolved_url && meta.url) docMeta.resolved_url = meta.url;
-    return docMeta;
+    return { ...docMeta, ...storedSourceFacts(meta) };
   } catch (err) {
     // One corrupt metadata file must not block the others, so skip this doc and say so.
     getGlobalRecorder()?.record({

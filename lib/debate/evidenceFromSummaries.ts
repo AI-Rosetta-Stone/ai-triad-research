@@ -77,6 +77,9 @@ export interface DocMeta {
   title: string;
   resolved_url?: string | null;
   provenance_label?: string;
+  /** Stored source facts, for the exports' source list (t/3773). Absent when the source records none. */
+  authors?: string[];
+  date_published?: string;
 }
 export type DocMetaMap = Record<string, DocMeta>;
 
