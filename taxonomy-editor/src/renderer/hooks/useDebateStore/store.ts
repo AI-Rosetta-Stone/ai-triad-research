@@ -15,6 +15,7 @@ import { createRunLeaseSlice } from './slices/runLeaseSlice';
 import { createDebateReflectionSlice } from './slices/debateReflectionSlice';
 import { createExplorationSlice } from './slices/explorationSlice';
 import { createDraftSlice } from './slices/draftSlice';
+import { createDraftRunSlice } from './slices/draftRunSlice';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { api } from '@bridge';
 import { PHASE_ORDER } from './shared/phaseOrder';
@@ -31,7 +32,7 @@ function holdDraftActions<T extends object>(actions: T): T {
 /** t/4905: actions that start AI generation. A read-only community debate is someone else's —
  *  saves are already blocked, so a run would bill the viewer and then be thrown away. */
 export const COMMUNITY_READ_ONLY_BLOCKED_ACTIONS = [
-  'askQuestion', 'beginDebate', 'compressOldTranscript', 'crossRespond', 'factCheckSelection',
+  'askQuestion', 'beginDebate', 'compressOldTranscript', 'crossRespond', 'debateDraftAgenda', 'debateDraftPart', 'factCheckSelection',
   'generateNewsReport', 'reEvaluateSuggestedTopic', 'reExtractClaims', 'requestProbingQuestions',
   'requestReflections', 'requestSynthesis', 'retryEnrichment', 'retryReflectionEditAfterFix',
   'runClarification', 'runOpeningStatements', 'runTopicCritique', 'submitAnswersAndSynthesize',
@@ -68,6 +69,7 @@ export const useDebateStore = create<DebateStore>()((...a) => holdDraftActions(g
   ...createDebateReflectionSlice(...a),
   ...createExplorationSlice(...a),
   ...createDraftSlice(...a),
+  ...createDraftRunSlice(...a),
 }, a[1])));
 
 ((window as unknown as { __ZUSTAND_STORES__?: Record<string, unknown> }).__ZUSTAND_STORES__ ??= {} as Record<string, unknown>).debate = useDebateStore;

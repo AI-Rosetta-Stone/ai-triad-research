@@ -1300,7 +1300,7 @@ export const createSynthesisSlice: StateCreator<DebateStore, [], [], SynthesisSl
     if (!activeDebate) return;
     // t/925: belt and braces beside the communityReadOnly guard in store.ts. A phone open path loaded a
     // community blob as a personal session (flag false), so refuse a published community copy here too.
-    if (isPublishedCommunityCopy(activeDebate)) return;
+    if (isPublishedCommunityCopy(activeDebate) || activeDebate.use === 'test_draft') return; // t/3818: see isCompressionDue
 
     const toCompress = selectEntriesToCompress(activeDebate);
     if (!toCompress) return;
