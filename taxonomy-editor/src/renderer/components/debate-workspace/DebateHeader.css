@@ -131,6 +131,7 @@
   padding: 0;
   background: var(--bg-secondary);
   overflow-x: auto;
+  flex-wrap: wrap; /* t/3765: a camp that does not fit takes the next line; names never run together */
 }
 .debate-hdr-debaters-summary,
 .debate-hdr-pov-cell {
@@ -164,6 +165,7 @@
   column-gap: 8px;
   align-items: center;
   flex: 1 1 0;
+  min-width: max-content; /* t/3765: no narrower than its name */
 }
 .debate-hdr-pov-accent {
   grid-row: 1 / 3;
