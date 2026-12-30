@@ -37,6 +37,9 @@ interface RawChangeEdit {
  */
 export function applyReflectionChangeFields<T extends RawChangeEdit>(rawEdits: T[], pover: string): T[] {
   for (const raw of rawEdits) {
+    // t/3826: a model may write `QUALIFY` or `Deprecate`; everything after this compares lower case.
+    if (typeof raw.edit_type === 'string') raw.edit_type = raw.edit_type.trim().toLowerCase();
+    if (typeof raw.disposition === 'string') raw.disposition = raw.disposition.trim().toLowerCase();
     raw.change = readReflectionChange(raw, `${pover} ${raw.node_id || 'new node'}`);
     if (!raw.change.change_kind || raw.disposition || raw.edit_type) continue;
     const kind = reflectionEditKind(raw.change.change_kind);
