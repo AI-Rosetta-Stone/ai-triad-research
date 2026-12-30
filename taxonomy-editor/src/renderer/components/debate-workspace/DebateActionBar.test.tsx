@@ -10,7 +10,7 @@ import { useSettingsDialog } from '../../hooks/useSettingsDialog';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ExportMenuButton } from './ExportMenuButton';
-import { ANON_SAVE_FAILED_LINE } from '../../bridge/anonLimit';
+import { ANON_SAVE_FAILED_LINE, FREE_POOL_DEBATE_LINES } from '../../bridge/anonLimit';
 import { BUILTIN_AI_CONTEXT, createPageTopicContext, toPublicTopic } from '@lib/topic/browser';
 
 // ── Mocks ────────────────────────────────────────────────────
@@ -449,6 +449,16 @@ describe('DebateActions — exhaustion error banner', () => {
     expect(useSettingsDialog.getState().isOpen).toBe(true);
     useSettingsDialog.setState({ isOpen: false });
   });
+  // t/3730: a guest has no key to add when the free pool is spent, so the banner offers sign-in.
+  it('a guest\'s spent free pool offers sign-in, with no Retry and no key button', () => {
+    mockStore.debateError = `${FREE_POOL_DEBATE_LINES.free_pool_exhausted} Free access resets at 7:00 PM.`;
+    mockStore.dailyLimitPaused = true;
+    render(<DebateActions {...actionsProps} />);
+    expect(screen.queryByRole('button', { name: /Retry|Add API key/ })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Sign in with GitHub' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Sign in with Google' })).toBeInTheDocument();
+  });
+
   // t/1013: an anonymous visitor's refused save gets Design's line, then Retry, Export and the two sign-in links.
   it('the anonymous save-failed line shows Retry, an Export menu and both sign-in links, as an alert', () => {
     mockStore.debateError = ANON_SAVE_FAILED_LINE;

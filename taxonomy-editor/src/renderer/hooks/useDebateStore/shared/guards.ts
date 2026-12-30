@@ -4,6 +4,7 @@
 import { useDebateStore } from '../store';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { BillingFailureError, detectBillingFailure, isBillingFailureError } from '@lib/debate/billingFailure';
+import { anonRefusalOf, anonRefusalLine } from '../../../bridge/anonLimit';
 import { setDebateAbortSignal } from './debateAbortSignal';
 import { getRemoteRunLeaseHolder, getRunLeaseWindowId, isRunLeaseHeldLocally, subscribeRunLease } from './debateRunLease';
 
@@ -20,14 +21,28 @@ export function isBillingFailure(err: unknown): boolean {
   return isBillingFailureError(err) || detectBillingFailure(err) !== null;
 }
 
-/** The failures that stop the whole debate and pause it with a message (rather than failing one step): the daily token limit and a billing failure. */
+/** t/3730: today's shared free AI access is used up. It comes back the next day, so nothing retries it. */
+export function isFreePoolSpent(err: unknown): boolean {
+  const refusal = anonRefusalOf(err);
+  return refusal?.kind === 'free_pool' && refusal.code === 'free_pool_exhausted';
+}
+
+/** The spent-pool line, with the local time access comes back when the server said (`resetsAt`). */
+function freePoolSpentMessage(err: unknown): string {
+  const line = anonRefusalLine(anonRefusalOf(err)!);
+  const resets = new Date(String((err as { resetsAt?: unknown }).resetsAt ?? ''));
+  return Number.isNaN(resets.getTime()) ? line : `${line} Free access resets at ${resets.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.`;
+}
+
+/** The failures that stop the whole debate and pause it with a message (rather than failing one step): the daily token limit, a billing failure and a spent free pool. */
 export function isPauseError(err: unknown): boolean {
-  return isDailyLimitError(err) || isBillingFailure(err);
+  return isDailyLimitError(err) || isBillingFailure(err) || isFreePoolSpent(err);
 }
 
 /** The one message a pause shows: the daily-limit text, or the billing error's problem and next steps. */
 export function pauseMessageFor(err: unknown): string {
   if (isDailyLimitError(err)) return DAILY_LIMIT_MESSAGE;
+  if (isFreePoolSpent(err)) return freePoolSpentMessage(err);
   const e = isBillingFailureError(err) ? err : new BillingFailureError(detectBillingFailure(err) ?? { backend: 'the AI provider', detail: String(err) }, err);
   return `${e.problem} ${e.nextSteps.join('. ')}.`;
 }

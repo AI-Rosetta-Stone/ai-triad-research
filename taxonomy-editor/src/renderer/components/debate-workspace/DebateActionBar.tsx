@@ -21,7 +21,7 @@ import { AnonReadOnlyNotice, anonReadOnlyDescribedBy, anyDisabled, useAnonReadOn
 import { triggerManualDump } from '../../lib/flightRecorderInit';
 import { bandColor, BUDGET_BANDS } from '../../lib/bandColor';
 import { useSettingsDialog } from '../../hooks/useSettingsDialog';
-import { ANON_SAVE_FAILED_LINE } from '../../bridge/anonLimit';
+import { ANON_SAVE_FAILED_LINE, FREE_POOL_DEBATE_LINES } from '../../bridge/anonLimit';
 import { ExportMenuButton } from './ExportMenuButton';
 import { shortReason, SHORT_REASON_FALLBACK } from './SynthesisStaleNotice';
 import './DebateActionBar.css';
@@ -381,7 +381,13 @@ function DebateErrorBanner({
   return (
     <div className={dailyLimitPaused ? 'debate-daily-limit' : 'debate-error'}>
       <span className={dailyLimitPaused ? 'debate-daily-limit-text' : 'debate-error-text'} title={debateError}>{readableDebateError(debateError)}</span>
-      {dailyLimitPaused ? (
+      {dailyLimitPaused && debateError.startsWith(FREE_POOL_DEBATE_LINES.free_pool_exhausted) ? (
+        // t/3730: a guest has no key to add; signing in is their way on.
+        <>
+          <a href={pageAddress('/api/auth/fresh-login/github')} className="debate-error-link">Sign in with GitHub</a>
+          <a href={pageAddress('/api/auth/fresh-login/google')} className="debate-error-link">Sign in with Google</a>
+        </>
+      ) : dailyLimitPaused ? (
         // "Continue now" path for the daily cap is registering a BYOK key (t/3190).
         <button className="debate-daily-limit-action" onClick={() => openSettings('apiKeys')}>Add API key</button>
       ) : (

@@ -14,7 +14,7 @@
  * the transient-status set here, consider whether lib/ai-client/retry.ts wants the same.
  */
 
-import { isBillingFailure, isDailyLimitError } from '../hooks/useDebateStore/shared/guards';
+import { isBillingFailure, isDailyLimitError, isFreePoolSpent } from '../hooks/useDebateStore/shared/guards';
 
 /** Why a failure was (not) retried — stamped onto FR retry/exhaustion events + banner text. */
 export type RetryReason = 'rate_limit' | 'server' | 'timeout' | 'network' | 'billing' | 'non_retryable';
@@ -44,7 +44,7 @@ function classifyHttpStatus(httpStatus: number): RetryClassification {
  */
 export function classifyAiRetry(err: unknown): RetryClassification {
   // Daily-limit is a hard stop even though it surfaces as 429.
-  if (isDailyLimitError(err)) return { retryable: false, reason: 'non_retryable' };
+  if (isDailyLimitError(err) || isFreePoolSpent(err)) return { retryable: false, reason: 'non_retryable' }; // t/3730: so is a spent free pool
   // t/1554: an account-level billing failure (402) never clears by retrying; it pauses the debate (guards.isPauseError).
   if (isBillingFailure(err)) return { retryable: false, reason: 'billing' };
 
