@@ -6,10 +6,21 @@
 
 import type { DebateStore } from '../types';
 
+let pausedReEvaluation: { debateId: string; text: string } | null = null;
+
+/** The suggested topic whose re-evaluation the spent pool paused; null once another step starts. */
+export function notePausedReEvaluation(paused: { debateId: string; text: string } | null): void {
+  pausedReEvaluation = paused;
+}
+
 export async function retryPausedSetupStep(get: () => DebateStore): Promise<void> {
   const { activeDebate, setError } = get();
   if (!activeDebate) return;
   setError(null);
+  if (pausedReEvaluation?.debateId === activeDebate.id) {
+    await get().reEvaluateSuggestedTopic(pausedReEvaluation.text);
+    return;
+  }
   const { transcript, topic } = activeDebate;
   const answer = [...transcript].reverse().find(e => e.type === 'answer');
   if (answer) { // the topic synthesis, or what follows it

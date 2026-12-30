@@ -5,6 +5,7 @@
 // For Ollama the options are the models found on the user's server and Refresh re-lists them; every other family keeps the registry
 // list and the provider refresh (a dry run the user accepts), unchanged.
 
+import { useRefreshModelsOffered } from '../../hooks/useRefreshModelsOffered';
 import { useAvailableModels } from '../../hooks/useAvailableModels';
 import { useSettingsDialog } from '../../hooks/useSettingsDialog';
 import type { AIBackend } from '../../hooks/useTaxonomyStore';
@@ -18,6 +19,7 @@ export function SettingsModelRow({ backend, model, onModelChange, refreshing, on
   onProviderRefresh: () => void;
 }) {
   const avail = useAvailableModels(backend);
+  const refreshOffered = useRefreshModelsOffered(); // t/3733
   const live = backend === 'ollama' && avail.status !== 'idle';
   const listed = avail.models.some((m) => m.value === model);
   const busy = live ? avail.status === 'loading' : refreshing;
@@ -37,14 +39,16 @@ export function SettingsModelRow({ backend, model, onModelChange, refreshing, on
             ? <OllamaOptions avail={avail} listed={listed} model={model} label={(m) => m.label} />
             : avail.models.map((m) => <option key={m.value} value={m.value} title={m.title}>{m.label}</option>)}
         </select>
-        <button
-          className="btn btn-sm settings-refresh-btn"
-          onClick={() => (live ? void avail.refresh() : onProviderRefresh())}
-          disabled={busy}
-          title={live ? 'List the models on your Ollama server again' : 'Ask each AI provider which models are available and update ai-models.json'}
-        >
-          {busy ? 'Refreshing...' : live ? 'Refresh models' : 'Refresh Models'}
-        </button>
+        {refreshOffered && (
+          <button
+            className="btn btn-sm settings-refresh-btn"
+            onClick={() => (live ? void avail.refresh() : onProviderRefresh())}
+            disabled={busy}
+            title={live ? 'List the models on your Ollama server again' : 'Ask each AI provider which models are available and update ai-models.json'}
+          >
+            {busy ? 'Refreshing...' : live ? 'Refresh models' : 'Refresh Models'}
+          </button>
+        )}
       </div>
       {line}
     </>

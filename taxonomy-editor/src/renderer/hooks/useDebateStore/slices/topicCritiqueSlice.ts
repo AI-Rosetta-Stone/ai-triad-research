@@ -15,6 +15,8 @@ import { generateTextWithProgress } from '../shared/generation';
 import { getGreatestHits } from '../shared/getGreatestHits';
 import { getLineageMapping, getL2Categories, isLineageDataLoaded } from '../../../data/lineageCategories';
 import { storeSeatKeys } from '../shared/storeSeats';
+import { isFreePoolSpent } from '../shared/guards';
+import { notePausedReEvaluation } from '../shared/retrySetupStep';
 import { campFile } from '../../useTaxonomyStore/campFiles'; // t/2674 PR1
 
 // t/3392: the same corpus-narrowing the per-turn taxonomy relevance path applies (t/1998,
@@ -341,6 +343,7 @@ export const createTopicCritiqueSlice: StateCreator<DebateStore, [], [], TopicCr
     const { activeDebate } = get();
     if (!activeDebate || !canRunTopicCritique(activeDebate, get().topicCritiqueLoading)) return;
 
+    notePausedReEvaluation(null);
     set({ topicCritiqueLoading: true, debateError: null });
     const model = getConfiguredModel();
     // t/3722: topic critique is a scored-JSON call, not debate reasoning — route it to a fast
@@ -404,6 +407,7 @@ export const createTopicCritiqueSlice: StateCreator<DebateStore, [], [], TopicCr
     if (!activeDebate || !suggestedText.trim()) return;
     if (get().topicCritiqueLoading) return;
 
+    notePausedReEvaluation(null);
     set({ topicCritiqueLoading: true, debateError: null });
     const model = getConfiguredModel();
     // t/3722: same scored-JSON call shape as runTopicCritique — same fast-model routing.
@@ -446,6 +450,7 @@ export const createTopicCritiqueSlice: StateCreator<DebateStore, [], [], TopicCr
         error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
       });
       console.warn('[TopicCritique] Re-evaluate suggested failed (non-blocking):', err);
+      if (isFreePoolSpent(err)) notePausedReEvaluation({ debateId: activeDebate.id, text: suggestedText }); // t/3739: Retry redoes this step
       set({ topicCritiqueLoading: false, debateActivity: null });
     }
   },

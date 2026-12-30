@@ -71,10 +71,12 @@
   border: 1px solid var(--warning, #e6a700);
   border-radius: var(--radius-sm);
   background: transparent;
-  color: var(--warning, #e6a700);
+  color: var(--warning-text);
   cursor: pointer;
   white-space: nowrap;
 }
+/* t/3739: the sign-in links sit in the amber banner, not an error one. */
+.debate-daily-limit .debate-error-link { color: inherit; }
 .debate-daily-limit-action:hover {
   background: color-mix(in srgb, var(--warning, #e6a700) 15%, transparent);
 }

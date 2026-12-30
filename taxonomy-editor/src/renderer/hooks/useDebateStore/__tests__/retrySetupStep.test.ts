@@ -58,4 +58,27 @@ describe('Retry after a spent free pool before the openings (t/3730)', () => {
     expect(critique).toHaveBeenCalledTimes(1);
     expect(clarify).not.toHaveBeenCalled();
   });
+
+  it('redoes a paused re-evaluation of the suggested topic (t/3739)', async () => {
+    useDebateStore.setState({ activeDebate: { ...debate(), transcript: [] } as never, topicCritiqueLoading: false });
+    await useDebateStore.getState().reEvaluateSuggestedTopic('Sidewalk delivery robots in large cities');
+    expect(spentPoolNotice(useDebateStore.getState().debateError ?? '')).not.toBeNull();
+    const reEvaluate = vi.fn().mockResolvedValue(undefined);
+    useDebateStore.setState({ reEvaluateSuggestedTopic: reEvaluate });
+    await retryPausedSetupStep(useDebateStore.getState);
+    expect(reEvaluate).toHaveBeenCalledWith('Sidewalk delivery robots in large cities');
+  });
+
+  it('redoes the synthesis, not an earlier paused re-evaluation, once the answers were submitted', async () => {
+    useDebateStore.setState({ topicCritiqueLoading: false });
+    await useDebateStore.getState().reEvaluateSuggestedTopic('Sidewalk delivery robots in large cities');
+    useDebateStore.getState().setError(null);
+    await useDebateStore.getState().submitAnswersAndSynthesize('Large ones.');
+    const reEvaluate = vi.fn().mockResolvedValue(undefined);
+    const synthesize = vi.fn().mockResolvedValue(undefined);
+    useDebateStore.setState({ reEvaluateSuggestedTopic: reEvaluate, submitAnswersAndSynthesize: synthesize });
+    await retryPausedSetupStep(useDebateStore.getState);
+    expect(reEvaluate).not.toHaveBeenCalled();
+    expect(synthesize).toHaveBeenCalledWith('Large ones.');
+  });
 });

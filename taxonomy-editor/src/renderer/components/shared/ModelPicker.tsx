@@ -8,6 +8,7 @@
 // t/1515: the FLAT mode (one select over every backend's models, labelled "<label> (<backend>)") lives in ModelPickerFlat.tsx, a leaf with no
 // imports, so panels that only need one select do not pull this component's bridge and settings imports into their tests.
 
+import { refreshSessionEndedLine, useRefreshModelsOffered } from '../../hooks/useRefreshModelsOffered';
 import { useState } from 'react';
 import { api } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
@@ -68,6 +69,8 @@ export function ModelPicker({
   idPrefix, family, model, onFamilyChange, onModelChange, backendState, defaultModelId, temperature, structuredNote,
 }: ModelPickerProps) {
   const [refreshing, setRefreshing] = useState(false);
+  const [sessionEnded, setSessionEnded] = useState<string | null>(null);
+  const refreshOffered = useRefreshModelsOffered(); // t/3733
   const avail = useAvailableModels(family);
   const liveOllama = family === 'ollama' && avail.status !== 'idle'; // false on the hosted build and for every other family
   const openSettings = useSettingsDialog((s) => s.open);
@@ -79,6 +82,7 @@ export function ModelPicker({
     setRefreshing(true);
     if (liveOllama) { await avail.refresh(); setRefreshing(false); return; } // re-lists the server live; never the registry dry run
     try {
+      setSessionEnded(null);
       await api.refreshAIModels({ dryRun: true });
       await initAIModels();
     } catch (err) {
@@ -89,6 +93,7 @@ export function ModelPicker({
         message: 'Failed to refresh AI models',
         error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
       });
+      setSessionEnded(refreshSessionEndedLine(err));
     }
     setRefreshing(false);
   }
@@ -124,10 +129,13 @@ export function ModelPicker({
             })}
           </select>
         </div>
-        <button type="button" className="model-picker-refresh-btn" disabled={busy} onClick={() => void handleRefresh()}>
-          {busy ? 'Refreshing…' : 'Refresh models'}
-        </button>
+        {refreshOffered && (
+          <button type="button" className="model-picker-refresh-btn" disabled={busy} onClick={() => void handleRefresh()}>
+            {busy ? 'Refreshing…' : 'Refresh models'}
+          </button>
+        )}
       </div>
+      {sessionEnded && <p className="model-picker-hint" role="alert">{sessionEnded}</p>}
       <div className="model-picker-field">
         <label className="model-picker-label" htmlFor={`${idPrefix}-model`}>Model</label>
         <select id={`${idPrefix}-model`} className="model-picker-select" value={model}
