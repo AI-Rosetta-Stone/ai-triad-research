@@ -66,6 +66,13 @@ describe('the debate publisher', () => {
     expect(JSON.stringify(submitItem.mock.calls[0][1])).not.toContain('ZZPRIVATE');
   });
 
+  it('does not share a Test my draft debate at all, and says why (t/3811)', async () => {
+    (active as Record<string, unknown>).use = 'test_draft';
+    expect(publisher().unavailableReason()).toContain('Test my draft');
+    await expect(publisher().publish()).rejects.toThrow('Test my draft');
+    expect(submitItem).not.toHaveBeenCalled();
+  });
+
   it('admin: one submit call, no approve call (the server approves it, t/3076), and the toast says published', async () => {
     flags = { 'permission-admin-features': true };
     await expect(publisher().publish()).resolves.toBe('Published to the community');

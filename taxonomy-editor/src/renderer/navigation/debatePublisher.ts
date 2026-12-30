@@ -14,6 +14,7 @@ import { useFeatureFlagStore } from '../hooks/useFeatureFlags';
 import { useTaxonomyStore } from '../hooks/useTaxonomyStore';
 import { isSessionAnonymous } from '../bridge/sessionAnonymity';
 import { isCommunityDebate, isAlreadyCommunityError, ALREADY_COMMUNITY_MESSAGE } from '../lib/isCommunityDebate';
+import { isDraftDebate, DRAFT_NOT_SHARED } from '../lib/draftShare';
 import { registerPlacePublisher, type PlacePublisher } from './shareProvider';
 
 const REASON_SIGN_IN = 'Sign in to share this.';
@@ -24,6 +25,7 @@ const isDesktop = () => typeof window !== 'undefined' && 'electronAPI' in window
 function unavailableReason(debateId: string): string | null {
   const active = useDebateStore.getState().activeDebate;
   if (!active || active.id !== debateId) return REASON_SIGN_IN;
+  if (isDraftDebate(active)) return DRAFT_NOT_SHARED; // t/3811
   if (isDesktop()) return useTaxonomyStore.getState().communityServerUrl ? null : REASON_NO_COMMUNITY_SERVER;
   return isSessionAnonymous() ? REASON_SIGN_IN : null;
 }
@@ -45,6 +47,7 @@ function refreshAfterAlreadyPublished(debateId: string): void {
 async function publishDebate(debateId: string): Promise<string | null> {
   const debate = useDebateStore.getState().activeDebate;
   if (!debate || debate.id !== debateId) throw new Error('This debate is not open any more.');
+  if (isDraftDebate(debate)) throw new Error(DRAFT_NOT_SHARED); // t/3811: nothing is sent
   const community = useCommunityStore.getState();
   const isAdmin = !isDesktop() && useFeatureFlagStore.getState().flags['permission-admin-features'] === true;
   const choice = await askDebateSubmit({ title: debate.title, isAdmin, hasDiagnostics: hasDebateDiagnostics(debate) }); // t/3055

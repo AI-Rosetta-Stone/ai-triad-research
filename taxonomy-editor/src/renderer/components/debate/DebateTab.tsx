@@ -34,6 +34,7 @@ import { buildDebateLibraryConfig, debateSafeTitle } from './debateLibraryConfig
 import { BulkDeleteDialog } from './DebateBulkDeleteDialog';
 import './DebateTab.css';
 import { stripRestorePoint } from '@lib/debate/restorePoint'; // t/2473
+import { isDraftDebate, DRAFT_NOT_SHARED } from '../../lib/draftShare';
 import { ToolbarLeftPanel, DebateTableMode, NewDebateDialogHost } from './DebateLibraryPanel';
 import type { DebatePrefill } from './DebateLibraryPanel';
 import { DebateRightPane } from './DebateDetailPane';
@@ -314,6 +315,7 @@ export function DebateTab() {
   const isAdminSubmit = useFlag('permission-admin-features');
   const handleRowShare = useCallback(async (session: SessionRowData): Promise<boolean | string> => {
     const full = await api.loadDebateSession(session.id);
+    if (isDraftDebate(full as object)) return DRAFT_NOT_SHARED; // t/3811: the list row carries no use, so the loaded debate is checked; nothing is sent
     const choice = await askDebateSubmit({ title: session.title, isAdmin: isAdminSubmit, hasDiagnostics: hasDebateDiagnostics(full) });
     if (!choice) return false;
     const { note, ...options } = choice;

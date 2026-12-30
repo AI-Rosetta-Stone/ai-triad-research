@@ -9,6 +9,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act, waitFor } from '@testing-library/react';
+import { DRAFT_NOT_SHARED } from '../../lib/draftShare';
 import { ALREADY_COMMUNITY_MESSAGE } from '../../lib/isCommunityDebate';
 
 const h = vi.hoisted(() => ({
@@ -421,3 +422,15 @@ describe('DebateConfigSection (t/2568 pins)', () => {
     expect(rows(b.container)).toEqual(['Audience:a']);
   });
 });
+
+describe('the desktop summary of a Test my draft debate (t/3811)', () => {
+  it('has Share off with the reason shown, and sends nothing', () => {
+    summary(makeDebate({ use: 'test_draft' }));
+    const button = screen.getByRole('button', { name: 'Share to Community' });
+    expect(button).toBeDisabled();
+    fireEvent.click(button);
+    expect(screen.getByText(DRAFT_NOT_SHARED)).toBeInTheDocument();
+    expect(h.submitToCommunity).not.toHaveBeenCalled();
+  });
+});
+

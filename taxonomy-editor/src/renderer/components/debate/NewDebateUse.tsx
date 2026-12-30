@@ -50,8 +50,9 @@ export function DraftFields({ draft, isAnonymous }: { draft: NewDebateDraft; isA
       <input id="ndd-draft-decides" type="text" className="ndd-input" value={draft.decides} onChange={e => draft.setDecides(e.target.value)} />
       <label className="ndd-field-label" htmlFor="ndd-draft-fixed">What is fixed and cannot change (optional)</label>
       <AutoGrowTextarea id="ndd-draft-fixed" className="ndd-input ndd-draft-fixed" value={draft.fixed} onChange={e => draft.setFixed(e.target.value)} rows={2} />
-      <p className="ndd-settings-field-hint">Your answers to these two are saved with the debate and left out of exports and shared copies. The debaters don&rsquo;t see them.</p>
+      <p className="ndd-settings-field-hint">Your answers to these two are saved with the debate and left out of exports. The debaters don&rsquo;t see them.</p>
       <p className="ndd-settings-field-hint">AI debaters argue from their own viewpoints. None is assigned to defend your draft.</p>
+      <p className="ndd-settings-field-hint">A Test my draft debate can&rsquo;t be shared to the community.</p>
     </div>
   );
 }
