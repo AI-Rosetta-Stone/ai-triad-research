@@ -10,6 +10,7 @@ import type { DraftTest } from '@lib/debate/draftTest/types';
 import { DraftAgenda, type AgendaActions } from './DraftAgenda';
 import { ProblemsToFix } from './ProblemsToFix';
 import type { Camp } from './draftAgendaModel';
+import { problemsViewOf } from './draftProblemsModel';
 import './DraftTestScreen.css';
 
 type ProblemProps = ComponentProps<typeof ProblemsToFix>;
@@ -57,10 +58,11 @@ export function DraftTestScreen({ draft, title, camps, agenda, callsFor, busy, a
           {revised ? 'Back to the problems' : `See my revised draft (${changes} ${changes === 1 ? 'change' : 'changes'})`}
         </button>
       </div>
+      {!revised && <p className="dp-summary" role="status">{problemsViewOf(draft).summary}</p>}
       {revised ? <RevisedDraft draft={draft} /> : (
         <div className="dt-columns">
           <DraftAgenda draft={draft} camps={camps} actions={{ ...agenda, onShowProblems: partId => setShow({ partId }) }} callsFor={callsFor} busy={busy} activity={activity} />
-          <ProblemsToFix draft={draft} title={title} campLabel={campLabel} actions={problems} onFields={onFields} sources={sources} show={show} />
+          <ProblemsToFix draft={draft} title={title} campLabel={campLabel} actions={problems} onFields={onFields} sources={sources} show={show} summaryAbove />
         </div>
       )}
     </div>

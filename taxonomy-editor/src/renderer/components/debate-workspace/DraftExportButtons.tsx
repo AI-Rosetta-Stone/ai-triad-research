@@ -10,12 +10,12 @@ import { documentOf, saveFile, spreadsheetOf } from './draftExport';
 
 export const EXPORT_FAILED = 'The file could not be made. Try again.';
 
-export function DraftExportButtons({ draft, title, sources }: { draft: DraftTest; title: string; sources?: () => readonly string[] }) {
+export function DraftExportButtons({ draft, title, campLabel, sources }: { draft: DraftTest; title: string; campLabel: (id: string) => string; sources?: () => readonly string[] }) {
   const [failed, setFailed] = useState(false);
   const run = async (kind: 'sheet' | 'document') => {
     setFailed(false);
     try {
-      const bytes = kind === 'sheet' ? await spreadsheetOf(draft) : await documentOf(draft, title, sources?.() ?? []);
+      const bytes = kind === 'sheet' ? await spreadsheetOf(draft, campLabel) : await documentOf(draft, title, campLabel, sources?.() ?? []);
       saveFile(bytes, `problems-to-fix.${kind === 'sheet' ? 'xlsx' : 'docx'}`, kind);
     } catch (err) {
       getGlobalRecorder()?.record({ type: 'system.error', component: 'draft-export', level: 'error', message: `The ${kind} export failed`, error: { name: (err as Error).name, message: (err as Error).message, stack: (err as Error).stack } });

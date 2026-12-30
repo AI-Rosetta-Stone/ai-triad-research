@@ -6,7 +6,7 @@
 
 import { useState } from 'react';
 import type { DraftProblem, DraftTest } from '@lib/debate/draftTest/types';
-import { groupedRows, untestedLinesOf, type ProblemEntry, type TableGrouping } from './draftProblemsModel';
+import { NOTES_HEADER, NOTES_LINE, noteRowsOf, groupedRows, untestedLinesOf, type ProblemEntry, type TableGrouping } from './draftProblemsModel';
 
 export type ProblemFields = Partial<Pick<DraftProblem, 'who' | 'kind' | 'priority' | 'owner'>>;
 type OnFields = (partId: string, problemId: string, fields: ProblemFields) => void;
@@ -45,6 +45,7 @@ function Row({ entry, columns, onFields, onOpen }: { entry: ProblemEntry; column
       <td data-label="Problem">
         <button type="button" className="dp-link" onClick={onOpen}>{problem.title}</button>
         <span className="dp-cell-note">"{problem.quote}"</span>
+        {problem.from_wording && <span className="dp-chip">Found in the wording</span>}
       </td>
       {columns.who && reading('who', 'Who might raise it')}
       {columns.kind && reading('kind', 'Kind')}
@@ -60,7 +61,24 @@ function Row({ entry, columns, onFields, onOpen }: { entry: ProblemEntry; column
   );
 }
 
-export function ProblemsTable({ draft, open, onFields, onOpen }: { draft: DraftTest; open: readonly ProblemEntry[]; onFields?: OnFields; onOpen: (entry: ProblemEntry) => void }) {
+/** The wording gaps, folded, after the problems: no priority or owner, they are not objections. */
+function NotesTable({ rows }: { rows: string[][] }) {
+  if (rows.length === 0) return null;
+  return (
+    <details className="dp-table-notes">
+      <summary>Drafting notes ({rows.length})</summary>
+      <p className="dp-note">{NOTES_LINE}</p>
+      <div className="dp-table-scroll">
+        <table className="dp-table">
+          <thead><tr>{NOTES_HEADER.map(h => <th key={h}>{h}</th>)}</tr></thead>
+          <tbody>{rows.map((r, i) => <tr key={i}>{r.map((cell, j) => <td key={j} data-label={NOTES_HEADER[j]}>{cell}</td>)}</tr>)}</tbody>
+        </table>
+      </div>
+    </details>
+  );
+}
+
+export function ProblemsTable({ draft, open, campLabel, onFields, onOpen }: { draft: DraftTest; open: readonly ProblemEntry[]; campLabel: (id: string) => string; onFields?: OnFields; onOpen: (entry: ProblemEntry) => void }) {
   const [by, setBy] = useState<TableGrouping>('part');
   const columns = { who: open.some(e => e.problem.who), kind: open.some(e => e.problem.kind) };
   const lead = untestedLinesOf(draft);
@@ -95,6 +113,7 @@ export function ProblemsTable({ draft, open, onFields, onOpen }: { draft: DraftT
         </table>
       </div>
       <p className="dp-note">{(columns.who || columns.kind) && "Press an AI's reading to change it before you export. "}Priority and Owner are yours; the app does not fill them in.</p>
+      <NotesTable rows={noteRowsOf(draft, campLabel)} />
     </>
   );
 }
