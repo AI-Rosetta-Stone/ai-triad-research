@@ -19,7 +19,7 @@ const spies = () => ({ onJoin: vi.fn(), onSplit: vi.fn(), onFixed: vi.fn(), onSe
 /** The screen over a real draft, changed by the engine's own functions. */
 function Live({ actions, start = DRAFT, fixedNote }: { actions: CheckPartsActions; start?: DraftTest; fixedNote?: string }) {
   const [draft, setDraft] = useState(start);
-  return <CheckParts draft={draft} fixedNote={fixedNote} providers="Google (Gemini)" calls={9} actions={{ ...actions,
+  return <CheckParts draft={draft} fixedNote={fixedNote} providers="Google (Gemini)" calls={{ fewest: 5, most: 5, ceiling: 10 }} actions={{ ...actions,
     onJoin: id => { actions.onJoin(id); setDraft(d => mergeWithNext(d, id)); },
     onSplit: (id, at) => { actions.onSplit(id, at); setDraft(d => splitPartAt(d, id, at)); },
     onSetAgenda: ids => { actions.onSetAgenda(ids); setDraft(d => ({ ...d, agenda: ids })); } }} />;
@@ -59,11 +59,12 @@ describe('check the parts', () => {
     expect(screen.getByText('2 parts: 1 on the agenda, 1 left off.')).toBeTruthy();
     expect(screen.getByText('What you said is fixed')).toBeTruthy();
     expect(actions.onContinue).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Continue to the first look (up to 9 AI calls)' }));
+    expect(screen.getByText('The first look takes 5 AI calls, or up to 10 if replies have to be asked for again.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Continue to the first look' }));
     expect(actions.onContinue).toHaveBeenCalledOnce();
   });
   it('offers no join or split for a debated part, and no Continue with everything left off', () => {
-    render(<CheckParts draft={{ agenda: [], parts: [part('P1', 'A. B.', { state: 'done' }), part('P2', 'C. D.')] }} providers="X" calls={1} actions={spies()} />);
+    render(<CheckParts draft={{ agenda: [], parts: [part('P1', 'A. B.', { state: 'done' }), part('P2', 'C. D.')] }} providers="X" calls={{ fewest: 1, most: 1, ceiling: 1 }} actions={spies()} />);
     expect(screen.queryByRole('button', { name: /Join parts/ })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Split part 1' })).toBeNull();
     expect(screen.getByText('Already debated, so it can’t be joined or split.')).toBeTruthy();

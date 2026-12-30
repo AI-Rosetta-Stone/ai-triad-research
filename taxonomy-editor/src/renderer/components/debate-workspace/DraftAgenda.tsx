@@ -8,6 +8,7 @@ import { useMemo } from 'react';
 import type { DraftTest } from '@lib/debate/draftTest/types';
 import { agendaViewOf, type AgendaLine, type Camp } from './draftAgendaModel';
 import { DraftingNotes } from './DraftingNotes';
+import { callsText, type CallCounts } from './callCounts';
 import './DraftAgenda.css';
 
 export interface AgendaActions {
@@ -24,8 +25,8 @@ export interface AgendaActions {
 interface Shared {
   campLabel: (id: string) => string;
   actions: AgendaActions;
-  /** The most AI calls a run of these parts can take (draftCallCeiling, t/3795). */
-  callsFor: (partIds: readonly string[]) => number;
+  /** AI calls for debating these parts, from the engine's counts (t/3795). */
+  callsFor: (partIds: readonly string[]) => CallCounts;
   /** A run of this debate is in progress: only one at a time. */
   busy: boolean;
   activity: string | null;
@@ -34,8 +35,6 @@ interface Shared {
 /** Above this the agenda says what debating everything would take (t/3778#17). */
 const MANY_PARTS = 8;
 
-const calls = (n: number): string => `up to ${n} AI ${n === 1 ? 'call' : 'calls'}`;
-
 function RunPart({ line, callsFor, actions, busy }: { line: AgendaLine } & Shared) {
   const { part, number } = line;
   const again = part.state === 'done';
@@ -43,7 +42,7 @@ function RunPart({ line, callsFor, actions, busy }: { line: AgendaLine } & Share
   const label = again ? 'Debate again' : 'Debate this part';
   return (
     <span className="da-run">
-      <span className="da-calls">{calls(callsFor([part.id]))}</span>
+      <span className="da-calls">{callsText(callsFor([part.id]))}</span>
       <button type="button" className="btn btn-sm" disabled={busy} aria-label={`${label}: Part ${number}`} onClick={() => actions.onDebatePart(part.id)}>{label}</button>
     </span>
   );
@@ -93,12 +92,12 @@ export function DraftAgenda({ draft, camps, ...props }: { draft: DraftTest; camp
     <section className="da" aria-label="Your agenda">
       <h3 className="da-head">Your agenda</h3>
       {view.onAgenda.length > MANY_PARTS && (
-        <p className="da-status">All {view.onAgenda.length} parts can take {calls(shared.callsFor(order))}. Related parts can be grouped when you check the parts.{shared.actions.onCheckParts && <> <button type="button" className="da-link" onClick={shared.actions.onCheckParts}>Check the parts</button></>}</p>
+        <p className="da-status">All {view.onAgenda.length} parts take {callsText(shared.callsFor(order))}. Related parts can be grouped when you check the parts.{shared.actions.onCheckParts && <> <button type="button" className="da-link" onClick={shared.actions.onCheckParts}>Check the parts</button></>}</p>
       )}
       {waiting > 0 && (
         <div className="da-all">
           <button type="button" className="btn btn-sm" disabled={shared.busy} onClick={shared.actions.onDebateAll}>Run the {waiting} not started</button>
-          <span className="da-calls">{calls(shared.callsFor(view.notStarted))}</span>
+          <span className="da-calls">{callsText(shared.callsFor(view.notStarted))}</span>
         </div>
       )}
       {shared.busy && <p className="da-status">One run at a time: the other buttons return when this one ends or you stop it.</p>}

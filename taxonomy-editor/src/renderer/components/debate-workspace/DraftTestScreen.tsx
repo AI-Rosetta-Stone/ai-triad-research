@@ -9,6 +9,7 @@ import { joinDraft } from '@lib/debate/draftTest/parts';
 import type { DraftTest } from '@lib/debate/draftTest/types';
 import { DraftAgenda, type AgendaActions } from './DraftAgenda';
 import { ProblemsToFix } from './ProblemsToFix';
+import type { CallCounts } from './callCounts';
 import type { Camp } from './draftAgendaModel';
 import { problemsViewOf } from './draftProblemsModel';
 import './DraftTestScreen.css';
@@ -20,7 +21,7 @@ export interface DraftTestScreenProps {
   title: string;
   camps: readonly Camp[];
   agenda: Omit<AgendaActions, 'onShowProblems'>;
-  callsFor: (partIds: readonly string[]) => number;
+  callsFor: (partIds: readonly string[]) => CallCounts;
   busy: boolean;
   activity: string | null;
   problems: ProblemProps['actions'];

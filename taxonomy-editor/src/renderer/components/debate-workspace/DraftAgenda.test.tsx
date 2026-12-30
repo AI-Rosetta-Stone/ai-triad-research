@@ -17,7 +17,7 @@ const DRAFT: DraftTest = {
 const CAMPS = [{ id: 'a', label: 'Ann' }, { id: 'b', label: 'Bo' }, { id: 'c', label: 'Cy' }];
 const setup = (busy = false) => {
   const actions = { onSetAgenda: vi.fn(), onDebatePart: vi.fn(), onDebateAll: vi.fn(), onStop: vi.fn(), onShowProblems: vi.fn() };
-  render(<DraftAgenda draft={DRAFT} camps={CAMPS} actions={actions} callsFor={ids => ids.length * 12} busy={busy} activity={null} />);
+  render(<DraftAgenda draft={DRAFT} camps={CAMPS} actions={actions} callsFor={ids => ({ fewest: 3 * ids.length, most: 11 * ids.length, ceiling: 22 * ids.length })} busy={busy} activity={null} />);
   return actions;
 };
 
@@ -50,7 +50,7 @@ describe('first reading', () => {
 describe('DraftAgenda', () => {
   it('shows the AI calls before each run', () => {
     const actions = setup();
-    expect(screen.getByRole('button', { name: 'Run the 1 not started' }).nextElementSibling?.textContent).toBe('up to 12 AI calls');
+    expect(screen.getByRole('button', { name: 'Run the 1 not started' }).nextElementSibling?.textContent).toBe('3 to 11 AI calls, or up to 22 if replies have to be asked for again');
     fireEvent.click(screen.getByRole('button', { name: 'Debate again: Part 1' }));
     expect(actions.onDebatePart).toHaveBeenCalledWith('P1');
   });
