@@ -488,6 +488,9 @@ export const INSTALL_FILE = /(^|\/)(package\.json|pnpm-lock\.yaml|package-lock\.
 /** t/3802: the `scripts` entries an install runs, so a change to one of them still needs one. */
 export const INSTALL_SCRIPTS = Object.freeze(['preinstall', 'install', 'postinstall', 'preprepare', 'prepare', 'postprepare', 'prepublish', 'pnpm:devPreinstall']);
 
+/** t/3802: an install script that runs another script (`npm run x`), so a change to ANY script may change what an install does. */
+const RUNS_A_SCRIPT = /\b(npm|pnpm|yarn|run-s|run-p|npm-run-all)\b|--run\b/;
+
 /** PURE. t/3802: do two package.json texts differ only in `scripts` entries an install doesn't run? Throws on text that isn't a JSON object with an object (or no) `scripts`. */
 export function onlyScriptLinesChanged(before, after) {
   const read = (text) => {
@@ -496,9 +499,13 @@ export function onlyScriptLinesChanged(before, after) {
     if (!plain(pkg)) throw new Error('package.json is not an object');
     const { scripts = {}, ...rest } = pkg;
     if (!plain(scripts)) throw new Error('package.json `scripts` is not an object');
-    return { rest, run: INSTALL_SCRIPTS.map((n) => scripts[n] ?? null) };
+    const run = INSTALL_SCRIPTS.map((n) => scripts[n] ?? null);
+    return { rest, run, scripts, chains: run.some((c) => c !== null && RUNS_A_SCRIPT.test(String(c))) };
   };
-  return isDeepStrictEqual(read(before), read(after));
+  const a = read(before);
+  const b = read(after);
+  const same = (key) => isDeepStrictEqual(a[key], b[key]);
+  return same('rest') && same(a.chains || b.chains ? 'scripts' : 'run');
 }
 
 /** PURE. The fast-forward's argv: hooks disabled via an empty core.hooksPath, merge to the exact SHA. */

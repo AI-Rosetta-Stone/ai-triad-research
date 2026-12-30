@@ -1727,6 +1727,11 @@ test('t/3802: a package.json whose only change is a script an install does not r
   assert.equal(await attempt(base, scripts({ licenses: 'new', added: 'z' })), 'fast-forwarded');
   assert.equal(await attempt(base, { name: 'x', dependencies: { a: '1' } }), 'fast-forwarded', 'the whole scripts block removed');
   for (const name of INSTALL_SCRIPTS) assert.equal(await attempt(base, scripts({ [name]: 'node x.js' })), 'needs-install', name);
+  // An install script that runs another script makes every script count; one that only runs a tool does not.
+  for (const cmd of ['npm run x', 'pnpm x', 'yarn x', 'run-s x', 'node --run x']) {
+    assert.equal(await attempt(scripts({ postinstall: cmd, x: '1' }), scripts({ postinstall: cmd, x: '2' })), 'needs-install', cmd);
+  }
+  assert.equal(await attempt(scripts({ postinstall: 'npx tool', x: '1' }), scripts({ postinstall: 'npx tool', x: '2' })), 'fast-forwarded', 'npx runs a tool, not a script');
   assert.equal(await attempt(base, { ...base, dependencies: { a: '2' } }), 'needs-install', 'dependency');
   assert.equal(await attempt(base, { ...base, pnpm: {} }), 'needs-install', 'another field');
   assert.equal(await attempt(undefined, base), 'needs-install', 'added');
