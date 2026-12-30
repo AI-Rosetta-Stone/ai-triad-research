@@ -913,3 +913,10 @@
   .debate-error-anon .debate-error-dismiss { min-width: 44px; min-height: 44px; }
   .debate-error-anon .debate-error-actions { gap: 4px 8px; }
 }
+
+/* t/3761: the Debate Chat button floats over the bottom right of the debate; keep the banner's controls clear of it.
+   On a phone it sits at the top instead (DebateWorkspace.css). */
+@media (min-width: 768px) {
+  .debate-workspace-row:has(> .debate-chat-fab) .debate-daily-limit,
+  .debate-workspace-row:has(> .debate-chat-fab) .debate-error { padding-right: 64px; }
+}

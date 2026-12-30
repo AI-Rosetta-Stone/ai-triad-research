@@ -9,7 +9,7 @@ import {
   trackDebateCreated, shuffledAiPovers, pushDebateTemperature, recordDebateCreated, type CreateDebateOptions,
 } from '../shared/createDebateSteps';
 import { latchUnobservedHistory } from '../shared/failoverTracking';
-import { migrateLoadedSession, isLoadStale, loadedSessionState, recordPersonalLoad, recoverInterruptedTurn, ensureSessionModels } from '../shared/loadDebateSteps';
+import { migrateLoadedSession, isLoadStale, loadedSessionState, recordPersonalLoad, recoverInterruptedTurn, ensureSessionModels, restoreSpentPoolPause } from '../shared/loadDebateSteps';
 import { buildConflictSource } from '../shared/conflictSource';
 import { clearActiveIfDeleted, recordDebateDeleted } from '../shared/deleteDebateSteps';
 import { describeLinkedNodes, summarizeConflicts, situationSourceContent, synthesizeSituationTopic, situationCreateArgs } from '../shared/situationSteps';
@@ -705,6 +705,7 @@ export const createSessionSlice: StateCreator<DebateStore, [], [], SessionSlice>
         setActiveDebateId(id);
         setGapInjectionCount(session.gap_injections?.length ?? 0);
         applyLoadedSessionSetup(get, set, session, 'loadDebate');
+        void restoreSpentPoolPause(get, set, session); // t/3761
         api.setDebateTemperature(session.debate_temperature ?? null).catch((err: unknown) => { getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-store', level: 'warn', message: 'setDebateTemperature failed (non-critical)', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } }); });
         getGlobalRecorder()?.setEventContext({ debate_id: id, run_id: runId });
         recordPersonalLoad(session, id, runId);
