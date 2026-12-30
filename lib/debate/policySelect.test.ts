@@ -113,26 +113,20 @@ describe('policySectionLines (t/2892)', () => {
     expect(lines).not.toContain(LEGEND);
     expect(events.some(e => e.level === 'warn')).toBe(true);
   });
-  it('no query (what the desktop callers pass): the old output, byte for byte', () => {
+  it('no query: registry order with no star and no legend, because nothing was ranked (t/3820)', () => {
     expect(policySectionLines(five, {})).toEqual([
       '',
       HEADER,
       'These are concrete policy actions identified in the research. When your argument supports or opposes a specific policy, reference its ID in your policy_refs.',
-      LEGEND,
-      '★ [pol-1] Licensing regime for frontier developers',
-      '★ [pol-2] Retraining programmes for displaced workers',
-      '★ [pol-3] Taxation of AI profits',
+      '  [pol-1] Licensing regime for frontier developers',
+      '  [pol-2] Retraining programmes for displaced workers',
+      '  [pol-3] Taxation of AI profits',
       '  [pol-4] Copyright reform for training data',
       '  [pol-5] Whale song protection',
     ]);
   });
-  it('no query and three or fewer policies: all starred, no legend, as before', () => {
-    const lines = policySectionLines(five.slice(0, 3), {});
-    expect(entryLines(lines).every(l => l.startsWith('★ '))).toBe(true);
-    expect(lines).not.toContain(LEGEND);
-  });
   it('povs are appended to the line, and the section is empty when disabled or the registry is empty', () => {
-    expect(policySectionLines([{ id: 'pol-9', action: 'X', source_povs: ['safetyist', 'skeptic'] }], {}).pop()).toBe('★ [pol-9] X (safetyist, skeptic)');
+    expect(policySectionLines([{ id: 'pol-9', action: 'X', source_povs: ['safetyist', 'skeptic'] }], {}).pop()).toBe('  [pol-9] X (safetyist, skeptic)');
     expect(policySectionLines(five, { policyEnabled: false })).toEqual([]);
     expect(policySectionLines([], {})).toEqual([]);
     expect(policySectionLines(undefined, {})).toEqual([]);
