@@ -839,6 +839,8 @@ async function generateSingleSpeakerOpening(
   const openingSouls = seatSouls(activeDebate, poverId as any);
   const info = openingSouls.soul;
   const slotId = get().upsertTranscriptEntry({ type: 'opening', speaker: poverId as SpeakerId, status: 'generating', content: '', taxonomy_refs: [] });
+  // The speaker's card is reused, so a stopped or failed one starts over (t/3774).
+  get().updateTranscriptEntry(slotId, { status: 'generating', errorMessage: undefined });
 
   try {
     return await runSpeakerOpening(get, set, addTranscriptEntry, saveDebate, activeDebate, slotId, poverId, topic, model, priorStatements, isStillValid, openingSouls);

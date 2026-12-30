@@ -61,6 +61,9 @@ describe('stopDebateRun (t/3774)', () => {
 
     await useDebateStore.getState().runOpeningStatements();
 
+    const openings = () => (useDebateStore.getState().activeDebate?.transcript ?? []).filter(e => e.type === 'opening');
+    expect(openings().map(e => e.status)).toEqual(['stopped']);
+
     const s = useDebateStore.getState();
     expect(vi.mocked(runOpeningPipelineWithRepair)).toHaveBeenCalledTimes(1);
     expect(s.debateError).toBeNull();
@@ -69,5 +72,16 @@ describe('stopDebateRun (t/3774)', () => {
     expect((s.activeDebate?.transcript ?? []).filter(e => e.type === 'system')).toHaveLength(0);
     expect(isRunLeaseHeldLocally(id)).toBe(false);
     expect((s.activeDebate?.transcript ?? []).filter(e => e.type === 'opening' && e.content.trim())).toHaveLength(0);
+
+    // Resume writes the same card again, from 'generating'.
+    let resumed: string | undefined;
+    vi.mocked(runOpeningPipelineWithRepair).mockImplementation(async () => {
+      resumed = openings()[0]?.status;
+      useDebateStore.getState().stopDebateRun();
+      return {} as unknown as Awaited<ReturnType<typeof runOpeningPipelineWithRepair>>;
+    });
+    await useDebateStore.getState().runOpeningStatements();
+    expect(resumed).toBe('generating');
+    expect(openings().map(e => e.status)).toEqual(['stopped']);
   });
 });

@@ -60,6 +60,14 @@ function stoppedRunState(debateId: string): Partial<DebateStore> {
   return { runStop: { debateId, stopping: false }, debateGenerating: null, debateActivity: null, debateProgress: null, debateGeneratingStartedAt: null, debateStepStartedAt: null };
 }
 
+/** t/3774: an opening Stop left unfinished reads as stopped, not as still being written; saved, so a reload reads the same. */
+function markStoppedOpenings(get: () => DebateStore): void {
+  const unfinished = (get().activeDebate?.transcript ?? []).filter(e => e.type === 'opening' && (e.status === 'generating' || e.status === 'retrying'));
+  if (unfinished.length === 0) return;
+  for (const e of unfinished) get().updateTranscriptEntry(e.id, { status: 'stopped', errorMessage: undefined });
+  void get().saveDebate('stopDebateRun');
+}
+
 export const createRunLeaseSlice: StateCreator<DebateStore, [], [], RunLeaseSlice> = (set, get) => ({
   runStop: null,
 
@@ -72,6 +80,7 @@ export const createRunLeaseSlice: StateCreator<DebateStore, [], [], RunLeaseSlic
       revokeLocalRunLease(debateId);
     }
     get().cancelDebate();
+    markStoppedOpenings(get);
   },
 
   runUnderDebateLease: async (caller, fn, opts) => {
@@ -114,7 +123,10 @@ export const createRunLeaseSlice: StateCreator<DebateStore, [], [], RunLeaseSlic
       finishRun(outcome);
       acquired.lease.release();
       // The stopped run has ended: clear whatever it set while unwinding, so nothing keeps spinning.
-      if (isStoppedRun(get().runStop, debateId)) set(stoppedRunState(debateId));
+      if (isStoppedRun(get().runStop, debateId)) {
+        set(stoppedRunState(debateId));
+        markStoppedOpenings(get); // the run may have touched a card again while it unwound
+      }
     }
     return true;
   },
