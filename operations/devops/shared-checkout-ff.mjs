@@ -481,6 +481,9 @@ export function describeState(git) {
     `working tree: ${compare(['diff', '--quiet'], 'matches the index', 'DIFFERS from the index')}`;
 }
 
+/** t/3740: files whose change means the folder also needs a package install after it moves. */
+export const INSTALL_FILE = /(^|\/)(package\.json|pnpm-lock\.yaml|package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-workspace\.yaml|\.npmrc)$/;
+
 /** PURE. The fast-forward's argv: hooks disabled via an empty core.hooksPath, merge to the exact SHA. */
 export function ffArgv(hooksDir, target) {
   return ['-c', `core.hooksPath=${hooksDir}`, 'merge', '--ff-only', '-q', target];
@@ -515,7 +518,7 @@ export async function run(opts) {
   try { return await runUnlocked(opts); } finally { releaseFfLock(deps.lock.file, deps.lock); }
 }
 
-async function runUnlocked({ root, sender, lead, noticeMinutes = NOTICE_MINUTES, dryRun = false, deps }) {
+async function runUnlocked({ root, sender, lead, noticeMinutes = NOTICE_MINUTES, dryRun = false, refuseInstallChanges = false, deps }) {
   const { git, fsx, app, sleep, now, hooks } = deps;
   const log = (m) => console.log(m);
   // t/2022: the FULL moved list never goes into a message (a chat call with 147 long paths failed with spawn ENAMETOOLONG); it goes to a file next to the quarantine folder and the file's path is quoted.
@@ -537,9 +540,27 @@ async function runUnlocked({ root, sender, lead, noticeMinutes = NOTICE_MINUTES,
     return appOpenVerdict(signals);
   };
 
+  // t/3740: the unattended caller doesn't move the folder when that would also need an install. Null: nothing stops it.
+  const needsInstall = (from, to) => {
+    if (!refuseInstallChanges) return null;
+    let files;
+    try {
+      files = String(git(['diff-tree', '-r', '--name-only', '--no-renames', '-z', from, to])).split('\0').filter((p) => INSTALL_FILE.test(p));
+    } catch (err) {
+      console.warn(`WARN: shared-checkout-ff: the incoming files could not be read, so the folder is not moved: ${err.message}`);
+      return ['needs-install: the incoming files could not be read'];
+    }
+    return files.length ? [`needs-install: ${capList(files, 8)}`] : null;
+  };
+
   const facts = collectFacts(root, { git, fsx });
   const v = safeCaseVerdict(facts);
   if (!v.safe) return { exit: 2, action: 'not-safe', reasons: v.reasons };
+  const install1 = needsInstall(facts.head, facts.target);
+  if (install1) {
+    log(`REFUSED: ${install1[0]}. This run sent no notice and moved nothing; move the folder by hand, with the install.`);
+    return { exit: 3, action: 'needs-install', reasons: install1 };
+  }
 
   // t/3401 (check 1 of 2): refuse while the dev app runs from the checkout, BEFORE any notice: the PI's app
   // screens must not reload mid-work (the incident). Nothing is sent and nothing moves; close the app, run again.
@@ -612,6 +633,13 @@ async function runUnlocked({ root, sender, lead, noticeMinutes = NOTICE_MINUTES,
       : !v.heal ? 'repair-now-needed: the checkout changed during the wait; run again' : `heal-target-changed: ${short(facts.healAt)} → ${short(again.healAt)}`;
     await pingLead(`Shared-checkout fast-forward (t/604) STOPPED at the re-check: ${why}. The notice described ${v.heal ? 'a repair only' : 'a plain fast-forward'}. Not fast-forwarding.`);
     return { exit: 3, action: 'stopped', reasons: [why], notices };
+  }
+
+  // t/3740: origin/main may have moved during the wait.
+  const install2 = needsInstall(again.head, again.target);
+  if (install2) {
+    await pingLead(`Shared-checkout fast-forward (t/3740) STOPPED at the re-check: ${install2[0]}. Not fast-forwarding; move the folder by hand, with the install.`);
+    return { exit: 3, action: 'needs-install', reasons: install2, notices };
   }
 
   // t/3401 (check 2 of 2): again just before the merge; the app may have opened during the notice wait.
@@ -720,7 +748,7 @@ if (isCliEntry) {
   const sender = opt('--sender');
   const lead = opt('--lead');
   if (!root || !sender || !lead) {
-    console.error('usage: shared-checkout-ff.mjs --repo <shared checkout> --sender <id> --lead <id> [--notice-minutes N] [--dry-run] [--quarantine-dir <dir>]');
+    console.error('usage: shared-checkout-ff.mjs --repo <shared checkout> --sender <id> --lead <id> [--notice-minutes N] [--dry-run] [--refuse-install-changes] [--quarantine-dir <dir>]');
     process.exit(1);
   }
   let lockFile = null;
@@ -748,7 +776,7 @@ if (isCliEntry) {
     },
   };
   const noticeMinutes = Number(opt('--notice-minutes') ?? NOTICE_MINUTES);
-  run({ root, sender, lead, noticeMinutes, dryRun: args.includes('--dry-run'), deps })
+  run({ root, sender, lead, noticeMinutes, dryRun: args.includes('--dry-run'), refuseInstallChanges: args.includes('--refuse-install-changes'), deps })
     .then((out) => { console.log(JSON.stringify(out)); process.exit(out.exit); })
     .catch(async (err) => {
       console.log(JSON.stringify({ exit: 1, action: 'error', error: String(err?.message ?? err) }));

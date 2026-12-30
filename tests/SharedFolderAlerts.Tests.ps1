@@ -271,6 +271,18 @@ if (-not `$second) { `$other = New-Result 'data-fine' `$null; `$other.Alarm = `$
         if ($Says) { $body.Contains($Says) | Should -BeTrue -Because $body } else { $body | Should -Not -BeLike '*data-late*' }
     }
 
+    It 'asks the sync to refuse package changes, says so at once, and tries again next run' {
+        Set-Drift -Reasons 'behind-too-long' -Behind 3
+        Invoke-Alerts | Should -Be 0 -Because $script:Output
+        Clear-Call
+        Set-Sync 3 @{ exit = 3; action = 'needs-install'; reasons = @('needs-install: pnpm-lock.yaml'); notices = @(@{ to = 'x'; ping = 'p/1#1' }) }
+        Invoke-Alerts | Should -Be 0 -Because $script:Output
+        @(Get-Content (Join-Path $script:Dir 'ff.calls'))[-1] | Should -BeLike '*--refuse-install-changes*'
+        (Get-Call)[0].body | Should -BeLike '*it needs a package install*pnpm-lock.yaml*'
+        Invoke-Alerts | Should -Be 0 -Because $script:Output
+        Get-SyncCount | Should -Be 3
+    }
+
     It 'exits 1 and sends again next run when chat does not deliver' {
         Set-Drift -Reasons 'not-on-main'
         $script:Mode['all'] = 'failed'

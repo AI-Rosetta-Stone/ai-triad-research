@@ -63,6 +63,7 @@ function world(o = {}) {
     }
     if (args[0] === 'diff' && args.includes('--name-only') && !args.includes('--diff-filter=A')) return (args.includes('--cached') ? w.idxDiff : w.wtDiff).map((p) => `${p}\0`).join('');
     if (args[0] === 'diff') return w.added.map((p) => `${p}\0`).join('');
+    if (args[0] === 'diff-tree') { if (w.incomingFails) throw new Error('fatal: bad object'); return (w.incoming ?? ['lib/new.ts']).map((p) => `${p}\0`).join(''); }
     if (args[0] === 'ls-files') { const i = args.indexOf('--'); const only = i >= 0 ? args[i + 1] : null; return w.others.filter((p) => !only || p === only).map((p) => `${p}\0`).join(''); }
     if (args[0] === 'rev-parse' && /^[^:-][^:]*:./.test(args[1])) { w.blobRevs.push(args[1].split(':')[0]); const p = args[1].slice(args[1].indexOf(':') + 1); if (!(p in w.blobs)) throw new Error('fatal: path does not exist'); return `${w.blobs[p]}\n`; }
     if (args[0] === 'hash-object') { const p = args.at(-1); if (w.hashSeq?.length) return `${w.hashSeq.shift()}\n`; if (!(p in w.disk)) throw new Error('fatal: cannot open'); return `${w.disk[p]}\n`; }
@@ -1679,6 +1680,36 @@ test('t/3731 (real script): PowerShell hands back one or many command lines as a
   assert.equal(run(`${line(`${root}\\.worktrees\\a\\electron.exe`)}; ${line(`${root}\\electron.exe`)}`).electron, 'found');
   assert.equal(run('').electron, 'none');
   assert.equal(run("throw 'no access'").electron, 'unknown');
+});
+
+test('t/3740: with refuseInstallChanges, incoming package files stop the run before any notice; without it they do not', async () => {
+  for (const file of ['package.json', 'taxonomy-editor/package.json', 'pnpm-lock.yaml', 'lib/debate/package-lock.json', 'pnpm-workspace.yaml', '.npmrc', 'x/yarn.lock', 'x/npm-shrinkwrap.json']) {
+    const w = world({ incoming: ['lib/new.ts', file] });
+    const app = fakeApp();
+    const { out } = await go(w, app, { refuseInstallChanges: true });
+    assert.deepEqual([out.exit, out.action], [3, 'needs-install'], file);
+    assert.match(out.reasons[0], new RegExp(file.replace(/\./g, '\\.')));
+    assert.equal(sends(app).length, 0, 'nobody is noticed');
+    assert.equal(merged(w), false);
+  }
+  const plain = world({ incoming: ['lib/new.ts', 'docs/package.json.md', 'a/my-package.json'] });
+  assert.equal((await go(plain, fakeApp(), { refuseInstallChanges: true })).out.action, 'fast-forwarded');
+  const manual = world({ incoming: ['pnpm-lock.yaml'] });
+  assert.equal((await go(manual, fakeApp())).out.action, 'fast-forwarded');
+});
+
+test('t/3740: unreadable incoming files, or a package change that arrives during the notice wait, stop the run', async () => {
+  const bad = world({ incomingFails: true });
+  const first = await go(bad, fakeApp(), { refuseInstallChanges: true });
+  assert.equal(first.out.action, 'needs-install');
+  assert.ok(first.logs.some((l) => l.startsWith('WARN:')), 'the fallback is logged');
+  assert.equal(merged(bad), false);
+  const late = world();
+  const app = fakeApp();
+  const { out } = await go(late, app, { refuseInstallChanges: true, duringWait: (w) => { w.incoming = ['pnpm-lock.yaml']; } });
+  assert.equal(out.action, 'needs-install');
+  assert.ok(out.notices.length > 0);
+  assert.equal(merged(late), false);
 });
 
 test('t/3401: a run REFUSES while the dev app is open: no notice, nothing merged, before any chat call', async () => {
