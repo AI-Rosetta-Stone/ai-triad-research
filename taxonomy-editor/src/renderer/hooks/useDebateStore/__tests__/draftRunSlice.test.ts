@@ -82,6 +82,21 @@ describe('debateDraftPart and debateDraftAgenda', () => {
     expect(parts()[0].state).toBe('done');
   });
 
+  it('the first look saves each debater\u2019s answer and orders the agenda', async () => {
+    mockApi.generateText.mockResolvedValue({ text: '{"parts":[{"part":1,"answer":"none"},{"part":2,"answer":"objection","need":"a source"}]}' });
+    await expect(store().lookAtDraft()).resolves.toEqual([]);
+    expect(parts()[1].sort).toEqual({ accelerationist: 'objection', safetyist: 'objection' });
+    expect(store().activeDebate!.draft_test!.agenda).toEqual(['P2', 'P1']);
+    expect(mockApi.generateText.mock.calls[0][4]).toMatchObject({ noFallback: true });
+  });
+
+  it('a first look that was stopped changes nothing', async () => {
+    mockApi.generateText.mockImplementation(async () => { store().stopDebateRun(); throw new Error('aborted'); });
+    await store().lookAtDraft();
+    expect(parts()[0].sort).toBeUndefined();
+    expect(store().activeDebate!.draft_test!.agenda).toEqual(['P1', 'P2']);
+  });
+
   it('is not reachable yet: creating a Test my draft debate makes no draft_test (t/3810)', async () => {
     await store().createDebate('Discuss: x', ['accelerationist', 'safetyist'], false, 'document', '', 'The draft.', undefined, undefined, undefined, undefined, { use: 'test_draft' });
     expect((mockApi.saveDebateSession.mock.calls.at(-1)![0] as DebateSession).draft_test).toBeUndefined();

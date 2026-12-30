@@ -11,6 +11,7 @@
 import type { StateCreator } from 'zustand';
 import { api } from '@bridge';
 import { ActionableError } from '@lib/debate/errors';
+import { draftFirstLook } from '@lib/debate/draftTest/firstLook';
 import { assertDraftCompany, draftCamps, draftGrounding } from '@lib/debate/draftTest/host';
 import { runPart, type RunPartDeps } from '@lib/debate/draftTest/runPart';
 import type { DraftPart, DraftTest } from '@lib/debate/draftTest/types';
@@ -29,6 +30,21 @@ export interface DraftRunSlice {
   debateDraftPart: (partId: string) => Promise<void>;
   /** Debates, in agenda order, every part that is not done. */
   debateDraftAgenda: () => Promise<void>;
+  /** Reads the whole draft once per debater and orders the agenda. Returns the debaters that gave no usable answer:
+   *  they are absent from each part's `sort`, so don't show them as 'none'. */
+  lookAtDraft: () => Promise<string[]>;
+}
+
+/** The first look's answers on the latest parts, and its order for the parts still on the agenda. A part whose text
+ *  changed while the look ran keeps what it had: the answers are about the old words. */
+function withFirstLook(latest: DraftTest, looked: DraftTest): DraftTest {
+  const seen = new Map(looked.parts.map(p => [p.id, p]));
+  const parts = latest.parts.map(p => {
+    const read = seen.get(p.id);
+    return read && read.text === p.text ? { ...p, sort: read.sort, sort_needs: read.sort_needs } : p;
+  });
+  const ordered = looked.agenda.filter(id => latest.agenda.includes(id));
+  return { ...latest, parts, agenda: [...ordered, ...latest.agenda.filter(id => !ordered.includes(id))] };
 }
 
 /** What the run owns on a part. Everything else (the text, the mark, the sorting) is the author's and may change meanwhile. */
@@ -73,9 +89,10 @@ export const createDraftRunSlice: StateCreator<DebateStore, [], [], DraftRunSlic
     };
   }
 
-  async function runParts(partIds: string[], caller: string): Promise<void> {
+  /** The open draft debate's turn to talk to the AI: one driver, Stop, the company check and the shown error. */
+  async function underRun(caller: string, work: (debateId: string, lease: RunLease, signal: AbortSignal) => Promise<void>): Promise<void> {
     const debate = get().activeDebate;
-    if (!debate?.draft_test || get().communityReadOnly || partIds.length === 0) return;
+    if (!debate?.draft_test || get().communityReadOnly) return;
     const debateId = debate.id;
     await get().runUnderDebateLease(caller, async (lease) => {
       const controller = newAbortController();
@@ -83,12 +100,7 @@ export const createDraftRunSlice: StateCreator<DebateStore, [], [], DraftRunSlic
         // Before anything is selected or sent; `ask` checks again, since the model can be switched mid-run.
         assertDraftCompany(debate.draft_test!, backendForModelWithFallback(model()));
         set({ debateError: null });
-        for (const partId of partIds) {
-          const current = get().activeDebate;
-          if (!lease.isValid() || current?.id !== debateId) break;
-          set({ debateActivity: `Debating part ${partId}` });
-          await runPart(current.draft_test!, partId, current.transcript, depsFor(debateId, lease, controller.signal));
-        }
+        await work(debateId, lease, controller.signal);
       } catch (err) {
         // The message, not the text of the draft: the refusals and the matching errors name no draft words.
         getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-store', level: 'error', debate_id: debateId, message: `${caller} stopped`, error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
@@ -99,7 +111,34 @@ export const createDraftRunSlice: StateCreator<DebateStore, [], [], DraftRunSlic
     });
   }
 
+  async function runParts(partIds: string[], caller: string): Promise<void> {
+    if (partIds.length === 0) return;
+    await underRun(caller, async (debateId, lease, signal) => {
+      for (const partId of partIds) {
+        const current = get().activeDebate;
+        if (!lease.isValid() || current?.id !== debateId) break;
+        set({ debateActivity: `Debating part ${partId}` });
+        await runPart(current.draft_test!, partId, current.transcript, depsFor(debateId, lease, signal));
+      }
+    });
+  }
+
+  async function lookAtDraft(): Promise<string[]> {
+    let unanswered: string[] = [];
+    await underRun('lookAtDraft', async (debateId, lease, signal) => {
+      set({ debateActivity: 'Reading the draft' });
+      const look = await draftFirstLook(get().activeDebate!.draft_test!, depsFor(debateId, lease, signal));
+      unanswered = look.unanswered;
+      const latest = get().activeDebate;
+      if (signal.aborted || !lease.isValid() || latest?.id !== debateId) return;
+      set({ activeDebate: { ...latest, draft_test: withFirstLook(latest.draft_test!, look.test), updated_at: nowISO() } });
+      await get().saveDebate('lookAtDraft');
+    });
+    return unanswered;
+  }
+
   return {
+    lookAtDraft,
     debateDraftPart: (partId) => runParts([partId], 'debateDraftPart'),
     debateDraftAgenda: () => {
       const draft = get().activeDebate?.draft_test;
