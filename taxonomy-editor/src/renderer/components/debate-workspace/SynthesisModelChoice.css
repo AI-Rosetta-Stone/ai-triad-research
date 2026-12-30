@@ -1,6 +1,6 @@
 /* t/3745: the model choice inside the debate's error and paused banners. Text takes the banner's own colour. */
-.debate-error:has(.synthesis-model-line, .synthesis-model-row),
-.debate-daily-limit:has(.synthesis-model-line, .synthesis-model-row) { flex-wrap: wrap; }
+.debate-error:has(.synthesis-model-opener, .synthesis-model-line, .synthesis-model-row),
+.debate-daily-limit:has(.synthesis-model-opener, .synthesis-model-line, .synthesis-model-row) { flex-wrap: wrap; }
 .synthesis-model-line,
 .synthesis-model-row { order: 1; flex-basis: 100%; margin: 0; }
 .synthesis-model-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
@@ -8,10 +8,12 @@
 .synthesis-model-note { color: var(--text-secondary); }
 .synthesis-model-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 @media (max-width: 480px) {
+  .debate-error:has(.synthesis-model-opener) > .debate-error-text,
+  .debate-daily-limit:has(.synthesis-model-opener) > .debate-daily-limit-text { flex-basis: 100%; }
   .synthesis-model-row,
   .synthesis-model-label,
   .synthesis-model-actions { flex-direction: column; align-items: stretch; }
   .synthesis-model-label > select,
   .synthesis-model-actions > button { width: 100%; min-height: 44px; }
 }
-.synthesis-writer-line { display: block; margin: 2px 0 8px; font-size: var(--text-xs); color: var(--text-secondary); }
+.synthesis-writer-line { display: block; margin: 2px 0 8px; font-size: var(--text-xs); color: var(--text-secondary); text-transform: none; letter-spacing: normal; font-weight: 400; }

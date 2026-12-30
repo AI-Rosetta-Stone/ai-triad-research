@@ -84,7 +84,11 @@ export function DebateGettingStarted({ hasNoDebates, onPickStarter, rng = Math.r
   const visibleStarters: readonly (typeof DEBATE_STARTERS)[number][] = isAiTopic ? aiStarters : (fields.starters ?? []).slice(0, 3).map((text) => ({ label: text, topic: text }));
   const voices = isAiTopic ? 'Accelerationist, Safetyist and Skeptic' : campList(topic.camps.map((camp) => camp.label));
   const taxonomyPath = `/taxonomy/${defaultCampPrefix(topic)}`;
-  const openTaxonomy = (e: MouseEvent) => { e.preventDefault(); goToPath(topic, taxonomyPath); };
+  const openTaxonomy = (e: MouseEvent) => {
+    if (e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return; // the browser opens it in a new tab or window
+    e.preventDefault();
+    goToPath(topic, taxonomyPath);
+  };
   // t/3756: the PI's words for the AI topic; Design's two changes for other topics and the phone layout (t/3756#2).
   const help = visibleStarters.length > 0 ? 'Click on a starter topic from below or click' : 'Click';
   return (

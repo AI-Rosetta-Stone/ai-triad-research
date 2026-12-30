@@ -59,7 +59,7 @@ function useModelChoices(failedModel: string, allowedBackends: readonly string[]
 }
 
 const costLine = (choice: Choice): string => choice.backend === 'ollama'
-  ? 'Runs on your computer. Starts again from the first step.'
+  ? 'Runs on your Ollama server. Starts again from the first step.'
   : `Uses your own ${AI_BACKENDS.find(b => b.value === choice.backend)?.label ?? choice.backend} key. Starts again from the first step.`;
 
 function ModelRow({ choices, disabled, onRun, onCancel, buttonClass }: {
@@ -100,7 +100,7 @@ function OwnKeyChoice({ failure, allowedBackends, disabled, buttonClass }: {
   };
   return (
     <>
-      {offered && <button ref={opener} type="button" className={buttonClass} aria-expanded={open} disabled={disabled} onClick={() => setOpen(o => !o)}>Use another model…</button>}
+      {offered && <button ref={opener} type="button" className={`${buttonClass} synthesis-model-opener`} aria-expanded={open} disabled={disabled} onClick={() => setOpen(o => !o)}>Use another model…</button>}
       {failure.cutOff && <p className="synthesis-model-line">{offered ? CUT_OFF_WITH_CHOICE : CUT_OFF_NO_CHOICE}</p>}
       {offered && open && <ModelRow choices={choices} disabled={disabled} onRun={run} onCancel={close} buttonClass={buttonClass} />}
     </>

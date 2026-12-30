@@ -2,7 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { screen, within } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import { renderWithTopic } from '../../topic/testing';
 import userEvent from '@testing-library/user-event';
 
@@ -140,6 +140,16 @@ describe('DebateGettingStarted (t/4563, random 4-of-15 per t/4636)', () => {
     expect(region.textContent).toContain('Need help getting started? Click on a starter topic from below or click on the "+ New Debate" button in the top right corner');
     await user.click(screen.getByRole('link', { name: "'Rosetta's Triad Taxonomy'" }));
     expect(goToPath).toHaveBeenCalledWith(expect.anything(), '/taxonomy/acc');
+  });
+
+  it('leaves a modified click on the taxonomy link to the browser', () => {
+    renderWithTopic(<DebateGettingStarted hasNoDebates={false} onPickStarter={vi.fn()} rng={seededRng(1)} />);
+    const link = screen.getByRole('link', { name: "'Rosetta's Triad Taxonomy'" });
+    goToPath.mockClear();
+    for (const modifier of [{ ctrlKey: true }, { metaKey: true }, { shiftKey: true }]) {
+      expect(fireEvent.click(link, modifier)).toBe(true); // not default-prevented
+    }
+    expect(goToPath).not.toHaveBeenCalled();
   });
 
   it('says where the button is on a phone (Design, t/3756#2)', () => {

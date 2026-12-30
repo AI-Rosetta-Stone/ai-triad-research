@@ -68,6 +68,14 @@ describe('choosing another model after a failed synthesis', () => {
     expect(h.requestSynthesis).toHaveBeenCalledWith({ model: 'claude-sonnet-5-6' });
   });
 
+  it("says a local model runs on the user's Ollama server, which need not be this computer", async () => {
+    h.local = [{ value: 'ollama:abc:qwen:7b', label: 'qwen:7b' }];
+    show();
+    fireEvent.click(await opener());
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'ollama:abc:qwen:7b' } });
+    expect(screen.getByText('Runs on your Ollama server. Starts again from the first step.')).toBeTruthy();
+  });
+
   it('Escape closes the row and returns focus to the button', async () => {
     show();
     const button = await opener();
