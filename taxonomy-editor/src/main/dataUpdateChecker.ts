@@ -6,6 +6,7 @@
  * Only runs if connected to the internet and the data repo is a git repo.
  */
 
+import { withEmbeddingsTurn } from './embeddingsQueue.js';
 import { execFile } from 'child_process';
 import { resolveDataPath } from './fileIO.js';
 import { runPackGit, type GitRun } from '../../../lib/topic/packGit.js';
@@ -323,7 +324,7 @@ export async function pullDataUpdates(): Promise<PullResult> {
       }
     } catch { /* telemetry — silent by design;  doesn't exist — normal */ }
 
-    return await applyUpdate(dataRoot);
+    return await withEmbeddingsTurn(() => applyUpdate(dataRoot)); // t/3709: no embeddings write during the update
   } catch (err) {
     getGlobalRecorder()?.record({
       type: 'system.error',

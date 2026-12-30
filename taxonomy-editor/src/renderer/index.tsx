@@ -21,6 +21,7 @@ import { api } from '@bridge';
 import { useTaxonomyStore } from './hooks/useTaxonomyStore';
 import { useDebateStore } from './hooks/useDebateStore';
 import { installUnloadReasonReport } from './navigation/unloadReason';
+import { ClosingAfterSave } from './components/sync/ClosingAfterSave';
 import { App } from './App';
 import { PublicPovView } from './components/PublicPovView';
 import { PublicOpEdView } from './components/PublicOpEdView';
@@ -82,6 +83,7 @@ if (resolvedTopic.kind === 'error') {
       <TopicProvider topic={resolvedTopic.context}>
         <CampColorTokens />{/* t/2728: the camp colour tokens, from the topic's palette slots */}
         {publicView ?? <App />}
+        {!publicView && <ClosingAfterSave />}{/* t/3708: every window */}
         {!publicView && <DebateSubmitDialogHost />}{/* t/3055: the one debate submit dialog, for every window */}
       </TopicProvider>
     </StrictMode>,

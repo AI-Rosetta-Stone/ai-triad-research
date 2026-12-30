@@ -30,6 +30,7 @@ const { mockApi, mockTaxonomyState, mockPromptConfigState, mockBriefEmitters } =
     sendDiagnosticsState: vi.fn(),
     openDiagnosticsWindow: vi.fn().mockResolvedValue(undefined),
     closeDiagnosticsWindow: vi.fn(),
+    updateNodeEmbeddings: vi.fn().mockResolvedValue({ staleNodeIds: [] }),
     computeEmbeddings: vi.fn().mockResolvedValue({ vectors: [] }),
     computeQueryEmbedding: vi.fn().mockResolvedValue({ vector: [] }),
     nliClassify: vi.fn().mockResolvedValue({ results: [] }),

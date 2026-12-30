@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-// t/3706: a save and a reload must not overlap, and a quiet reload must not drop an edit. The fake disk refuses a save the
+// t/3706: a save and a reload must not overlap, and a reload that keeps edits must not drop one. The fake disk refuses a save the
 // way the desktop main process does (t/3558): when a loaded file on disk is not the copy the page said it holds.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -94,7 +94,7 @@ describe('save and reload take turns (t/3706)', () => {
     disk.delay.save = 200; disk.delay.load = 1000; // the write lands between the read and the page confirming it
     edit(s, 'accelerationist', 'acc-beliefs-001', 'first change');
     const saving = s.save();
-    const reloading = s.loadAll(true, { quiet: true });
+    const reloading = s.reloadKeepingEdits();
     await vi.advanceTimersByTimeAsync(10_000);
     await Promise.all([saving, reloading]);
 
@@ -112,7 +112,7 @@ describe('save and reload take turns (t/3706)', () => {
   it('a save asked for during a reload waits for it', async () => {
     const s = await loaded();
     disk.delay.load = 500;
-    const reloading = s.loadAll(true, { quiet: true });
+    const reloading = s.reloadKeepingEdits();
     edit(s, 'accelerationist', 'acc-beliefs-001', 'changed');
     const saving = s.save();
     await vi.advanceTimersByTimeAsync(100);
@@ -124,10 +124,10 @@ describe('save and reload take turns (t/3706)', () => {
     expect(labelIn(onDisk('accelerationist'), 'acc-beliefs-001')).toBe('changed');
   });
 
-  it('an edit made while a quiet reload is reading survives, still unsaved', async () => {
+  it('an edit made while a reload is reading survives, still unsaved', async () => {
     const s = await loaded();
     disk.delay.load = 500;
-    const reloading = s.loadAll(true, { quiet: true });
+    const reloading = s.reloadKeepingEdits();
     await vi.advanceTimersByTimeAsync(100);
     edit(s, 'accelerationist', 'acc-beliefs-002', 'typed during the reload');
     await vi.advanceTimersByTimeAsync(2000);
@@ -136,10 +136,10 @@ describe('save and reload take turns (t/3706)', () => {
     expect([...s.dirty]).toContain('accelerationist');
   });
 
-  it('an unsaved edit made before a quiet reload survives it', async () => {
+  it('an unsaved edit made before a reload survives it', async () => {
     const s = await loaded();
     edit(s, 'skeptic', 'skp-beliefs-001', 'not saved yet');
-    await s.loadAll(true, { quiet: true });
+    await s.reloadKeepingEdits();
     expect(labelIn(campFile(s as never, 'skeptic')!.nodes, 'skp-beliefs-001')).toBe('not saved yet');
     expect([...s.dirty]).toContain('skeptic');
   });

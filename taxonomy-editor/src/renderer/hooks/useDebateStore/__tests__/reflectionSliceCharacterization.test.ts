@@ -9,6 +9,8 @@ import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { mockApi, mockTaxonomyState, makeSession } from './storeTestHarness';
 import { useDebateStore } from '../../useDebateStore';
 import { checkDolceCompliance } from '../../../utils/dolceCompliance';
+import { resetDetailsQueue } from '../../../utils/detailsQueue';
+import { saveInTurn } from '../../useTaxonomyStore/slices/fileTurns';
 import type { ReflectionResult } from '../types';
 
 const { mockRecord } = vi.hoisted(() => ({ mockRecord: vi.fn() }));
@@ -48,7 +50,9 @@ const savedDecision = () => {
 
 beforeEach(() => {
   mockRecord.mockClear();
+  resetDetailsQueue();
   tax.saveError = null;
+  tax.dirty = new Set();
   tax.validationErrors = null;
   tax.accelerationist = { nodes: [{ id: 'acc-beliefs-001', category: 'Beliefs', label: 'Old', description: 'Old desc' }] };
   tax.fixIntegrityErrors = vi.fn();
@@ -252,10 +256,10 @@ describe('applyReflectionEdit: node writes', () => {
     expect(status()).toBe('pending');
   });
 
-  it('a successful apply reloads the taxonomy quietly and records applyReflectionEdit.result ok with the enriched node', async () => {
+  it('a successful apply re-reads nothing and records applyReflectionEdit.result ok with the enriched node', async () => {
     seedReflections([edit()]);
     await useDebateStore.getState().applyReflectionEdit('accelerationist', 0, undefined, { regeneratePhrases: true });
-    expect(tax.loadAll).toHaveBeenCalledWith(true, { quiet: true });
+    expect(tax.loadAll).not.toHaveBeenCalled();
     expect(recorded('applyReflectionEdit.result').at(-1)).toMatchObject({ level: 'info', data: { ok: true, pover: 'accelerationist', editIndex: 0, edit_type: 'revise', node_id: 'acc-beliefs-001', enrichNodeId: 'acc-beliefs-001' } });
   });
 
@@ -271,14 +275,14 @@ describe('applyReflectionEdit: node writes', () => {
     expect(useDebateStore.getState().enrichmentStatus['acc-beliefs-001']).toBeUndefined();
   });
 
-  it('regeneratePhrases flows into the enrichment start record; an add always regenerates', async () => {
+  it('a ticked edit starts details; an add starts them even unticked', async () => {
     seedReflections([edit()]);
     await useDebateStore.getState().applyReflectionEdit('accelerationist', 0, undefined, { regeneratePhrases: true });
-    expect(recorded('enrichment.start')[0].data).toMatchObject({ node_id: 'acc-beliefs-001', pov: 'accelerationist', edit_type: 'revise', regeneratePhrases: true });
+    expect(recorded('enrichment.start')[0].data).toMatchObject({ node_id: 'acc-beliefs-001', pov: 'accelerationist' });
     mockRecord.mockClear();
     seedReflections([edit({ edit_type: 'add', node_id: null })]);
     await useDebateStore.getState().applyReflectionEdit('accelerationist', 0, undefined, { regeneratePhrases: false });
-    expect(recorded('enrichment.start')[0].data).toMatchObject({ edit_type: 'add', regeneratePhrases: true });
+    expect(recorded('enrichment.start')[0].data).toMatchObject({ node_id: 'new-node-id' }); // unticked, but a new item always gets details
   });
 });
 
@@ -446,10 +450,10 @@ describe('applyReflectionProposal: result paths', () => {
     expect(tax.loadAll).not.toHaveBeenCalled();
   });
 
-  it('success starts enrichment with editType propose_new, approves the proposal and saves an applied decision with no overrides', async () => {
+  it('success starts details for the new node, approves the proposal and saves an applied decision with no overrides', async () => {
     seed();
     await useDebateStore.getState().applyReflectionProposal('accelerationist', 0);
-    expect(recorded('enrichment.start')[0].data).toMatchObject({ node_id: 'new-node-id', edit_type: 'propose_new', regeneratePhrases: true });
+    expect(recorded('enrichment.start')[0].data).toMatchObject({ node_id: 'new-node-id' });
     expect(useDebateStore.getState().newItemProposalStatus['accelerationist#0']).toBe('approved');
     const entry = useDebateStore.getState().activeDebate!.transcript.at(-1)!;
     expect((entry.metadata as { reflection_results: ReflectionResult[] }).reflection_results[0].proposal_decisions?.[0]).toMatchObject({ outcome: 'applied' });
@@ -468,67 +472,107 @@ describe('enrichment (retryEnrichment and the post-apply start)', () => {
     expect(useDebateStore.getState().enrichmentStatus['nope']).toBeUndefined();
   });
 
-  it('retryEnrichment sets the dirty flag, merges only the present fields, clears the flag, and reports success', async () => {
+  const statusOf = () => useDebateStore.getState().enrichmentStatus['acc-beliefs-001'];
+  const settled = (status: string) => vi.waitFor(() => expect(statusOf()?.status).toBe(status));
+  const writtenAttrs = () => tax.updatePovNode.mock.calls.map((c: any[]) => c[2].graph_attributes);
+
+  it('retryEnrichment on a marked node merges only the present fields, clears the mark and saves once', async () => {
     tax.accelerationist = { nodes: [liveNode({ _phrase_regen_pending: true })] };
     mockApi.generateText.mockResolvedValue({ text: '```json\n' + JSON.stringify(enrichedJson) + '\n```' });
     await useDebateStore.getState().retryEnrichment('acc-beliefs-001', 'accelerationist');
-    const calls = tax.updatePovNode.mock.calls.map((c: any[]) => c[2].graph_attributes);
-    expect(calls[0]).toMatchObject({ existing: 1, _phrase_regen_pending: true });
-    expect(calls[1]).toMatchObject({ existing: 1, epistemic_type: 'empirical', assumes: ['a'], falsifiability: 'f', emotional_register: 'calm', steelman_vulnerability: 'sv', node_scope: 'broad', attribution_text: 'at' });
-    expect(calls[1]).not.toHaveProperty('rhetorical_strategy');
-    expect(calls[1]).not.toHaveProperty('audience');
-    expect(calls[1]).not.toHaveProperty('intellectual_lineage');
-    expect(calls[2]).not.toHaveProperty('_phrase_regen_pending');
-    expect(tax.save).toHaveBeenCalledTimes(3);
-    expect(useDebateStore.getState().enrichmentStatus['acc-beliefs-001']).toEqual({ status: 'success' });
+    await settled('success');
+    const [attrs] = writtenAttrs();
+    expect(attrs).toMatchObject({ existing: 1, epistemic_type: 'empirical', assumes: ['a'], falsifiability: 'f', emotional_register: 'calm', steelman_vulnerability: 'sv', node_scope: 'broad', attribution_text: 'at' });
+    for (const absent of ['rhetorical_strategy', 'audience', 'intellectual_lineage', '_phrase_regen_pending']) expect(attrs).not.toHaveProperty(absent);
+    expect(tax.save).toHaveBeenCalledTimes(1);
     expect(recorded('enrichment.retry')).toHaveLength(1);
-    expect(recorded('enrichment.retry.complete')[0].data).toMatchObject({ node_id: 'acc-beliefs-001', pov: 'accelerationist' });
+    expect(recorded('enrichment.complete')[0].data).toEqual({ node_id: 'acc-beliefs-001' });
   });
 
-  it('retryEnrichment without a pending flag on the final node does not write a third time', async () => {
+  it('retryEnrichment on an unmarked node saves the mark first', async () => {
     tax.accelerationist = { nodes: [liveNode()] };
     mockApi.generateText.mockResolvedValue({ text: JSON.stringify({ epistemic_type: 'e' }) });
     await useDebateStore.getState().retryEnrichment('acc-beliefs-001', 'accelerationist');
-    expect(tax.updatePovNode).toHaveBeenCalledTimes(2);
+    await settled('success');
+    expect(writtenAttrs()[0]).toMatchObject({ existing: 1, _phrase_regen_pending: true });
     expect(tax.save).toHaveBeenCalledTimes(2);
   });
 
-  it('retryEnrichment records the failure and reports error status with the message', async () => {
-    tax.accelerationist = { nodes: [liveNode()] };
+  it('a reply that is not JSON is recorded, keeps the mark and reports the error', async () => {
+    tax.accelerationist = { nodes: [liveNode({ _phrase_regen_pending: true })] };
     mockApi.generateText.mockResolvedValue({ text: 'not json' });
     await useDebateStore.getState().retryEnrichment('acc-beliefs-001', 'accelerationist');
-    const st = useDebateStore.getState().enrichmentStatus['acc-beliefs-001'];
-    expect(st.status).toBe('error');
-    expect(st.error).toMatch(/SyntaxError/);
-    expect(recorded('enrichment.retry.failed')[0]).toMatchObject({ type: 'system.error', level: 'error', data: { node_id: 'acc-beliefs-001', pov: 'accelerationist' } });
+    await settled('error');
+    expect(statusOf().error).toMatch(/SyntaxError/);
+    expect(writtenAttrs()[0]).toHaveProperty('_phrase_regen_pending', true);
+    expect(recorded('enrichment.failed: details')[0]).toMatchObject({ type: 'system.error', level: 'error', data: { node_id: 'acc-beliefs-001', pov: 'accelerationist' } });
   });
 
-  it('retryEnrichment stops quietly (status stays pending) when the node vanished during the AI call', async () => {
-    tax.accelerationist = { nodes: [liveNode()] };
+  it('writes nothing when the node vanished during the AI call', async () => {
+    tax.accelerationist = { nodes: [liveNode({ _phrase_regen_pending: true })] };
     mockApi.generateText.mockImplementation(async () => { tax.accelerationist = { nodes: [] }; return { text: '{}' }; });
     await useDebateStore.getState().retryEnrichment('acc-beliefs-001', 'accelerationist');
-    expect(useDebateStore.getState().enrichmentStatus['acc-beliefs-001']).toEqual({ status: 'pending' });
-    expect(tax.updatePovNode).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(mockApi.generateText).toHaveBeenCalled());
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(tax.updatePovNode).not.toHaveBeenCalled();
   });
 
-  it('the post-apply enrichment completes in the background to success and keeps other nodes\' statuses', async () => {
+  it('an approval returns before its details, which finish in the background and keep other nodes\' statuses', async () => {
     tax.accelerationist = { nodes: [liveNode()] };
     useDebateStore.setState({ enrichmentStatus: { other: { status: 'error', error: 'x' } } as never });
-    mockApi.generateText.mockResolvedValue({ text: JSON.stringify({ epistemic_type: 'e' }) });
+    let reply!: (r: { text: string }) => void;
+    mockApi.generateText.mockReturnValue(new Promise(resolve => { reply = resolve; }));
     seedReflections([edit()]);
     await useDebateStore.getState().applyReflectionEdit('accelerationist', 0, undefined, { regeneratePhrases: true });
-    await vi.waitFor(() => expect(useDebateStore.getState().enrichmentStatus['acc-beliefs-001']).toEqual({ status: 'success' }));
+    expect(status()).toBe('approved');
+    expect(statusOf()).toEqual({ status: 'pending' });
+    await vi.waitFor(() => expect(mockApi.generateText).toHaveBeenCalled());
+    reply({ text: JSON.stringify({ epistemic_type: 'e' }) });
+    await settled('success');
     expect(useDebateStore.getState().enrichmentStatus['other']).toEqual({ status: 'error', error: 'x' });
-    expect(recorded('enrichment.complete')[0].data).toMatchObject({ fields: ['epistemic_type'], regeneratePhrases: true });
   });
 
-  it('the post-apply enrichment failure is recorded and surfaces as error status', async () => {
+  it('saves the pending mark in the approval\'s own save, so a close before the details leaves it to resume', async () => {
+    tax.accelerationist = { nodes: [liveNode()] };
+    mockApi.generateText.mockReturnValue(new Promise(() => {}));
+    seedReflections([edit()]);
+    await useDebateStore.getState().applyReflectionEdit('accelerationist', 0, undefined, { regeneratePhrases: true });
+    expect(tax.save).toHaveBeenCalledTimes(1);
+    const mark = writtenAttrs().findIndex((attrs: any) => attrs?._phrase_regen_pending);
+    expect(tax.updatePovNode.mock.invocationCallOrder[mark]).toBeLessThan(tax.save.mock.invocationCallOrder[0]);
+  });
+
+  it('waits for a running save before deciding whose the unsaved marks are', async () => {
+    tax.accelerationist = { nodes: [liveNode({ _phrase_regen_pending: true })] };
+    tax.dirty = new Set(['accelerationist']); // the running save's, cleared when it ends
+    let done!: () => void;
+    void saveInTurn(() => new Promise<void>(resolve => { done = () => { tax.dirty = new Set(); resolve(); }; }));
+    mockApi.generateText.mockResolvedValue({ text: JSON.stringify({ epistemic_type: 'e' }) });
+    await useDebateStore.getState().retryEnrichment('acc-beliefs-001', 'accelerationist');
+    await new Promise(resolve => setTimeout(resolve, 0));
+    done();
+    await settled('success');
+    expect(tax.save).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves the person\'s own unsaved work for them to save', async () => {
+    tax.accelerationist = { nodes: [liveNode({ _phrase_regen_pending: true })] };
+    tax.dirty = new Set(['skeptic']);
+    mockApi.generateText.mockResolvedValue({ text: JSON.stringify({ epistemic_type: 'e' }) });
+    await useDebateStore.getState().retryEnrichment('acc-beliefs-001', 'accelerationist');
+    await settled('success');
+    expect(writtenAttrs()[0]).toMatchObject({ epistemic_type: 'e' });
+    expect(tax.save).not.toHaveBeenCalled();
+  });
+
+  it('a failed details call leaves the approval and shows the error', async () => {
     tax.accelerationist = { nodes: [liveNode()] };
     mockApi.generateText.mockRejectedValue(new Error('boom'));
     seedReflections([edit()]);
     await useDebateStore.getState().applyReflectionEdit('accelerationist', 0, undefined, { regeneratePhrases: true });
-    await vi.waitFor(() => expect(useDebateStore.getState().enrichmentStatus['acc-beliefs-001']?.status).toBe('error'));
-    expect(recorded('enrichment.failed')[0]).toMatchObject({ type: 'system.error', data: { node_id: 'acc-beliefs-001', pov: 'accelerationist', edit_type: 'revise' } });
+    await settled('error');
+    expect(status()).toBe('approved');
+    expect(recorded('enrichment.failed: details')[0]).toMatchObject({ type: 'system.error', data: { node_id: 'acc-beliefs-001', pov: 'accelerationist' } });
   });
 });
 

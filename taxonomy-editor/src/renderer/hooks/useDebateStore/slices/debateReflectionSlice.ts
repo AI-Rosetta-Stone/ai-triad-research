@@ -16,6 +16,8 @@ import {
 } from './reflectionApplyRecords';
 import { withReflectionDecision, appliedDecision, dismissedDecision } from './reflectionDecisions';
 import { applyEditAsNewItem, type AsNewItemResult } from './reflectionAsNewItem';
+import { markDetailsPending, queueDetails } from './reflectionDetails';
+import { releaseDetailsHold } from '../../../utils/detailsQueue';
 import { validatePovTags } from '@lib/schema/povTags';
 import { annotateTagChecks, evaluateTagGate, TAG_GATE_ENFORCED, tagsFingerprint, CUSTODIAN_CHECK_BACKEND } from './reflectionTagGate';
 import type {
@@ -176,40 +178,6 @@ export function assignProvisionalWeight(povKey: Pov, nodeId: string, category: C
       operationality,
       operationality_history: [{ date: today, value: operationality, delta: 0, reason: 'provisional — reflection' }],
     });
-  }
-}
-
-/** The enrichment response's fields in merge order; `true` marks a list field, copied only when non-empty. */
-const ENRICHED_ATTRIBUTE_FIELDS: readonly (readonly [string, boolean])[] = [
-  ['epistemic_type', false], ['rhetorical_strategy', false], ['assumes', true], ['falsifiability', false], ['audience', false],
-  ['emotional_register', false], ['intellectual_lineage', true], ['steelman_vulnerability', false], ['node_scope', false], ['attribution_text', false],
-];
-
-/**
- * Merge an AI enrichment response into a node's existing graph attributes — each field
- * copied only when present. Shared by the reflection-apply enrichment path and the
- * retryEnrichment path so both reach identical attribute fidelity.
- */
-function buildEnrichedGraphAttributes(currentAttrs: GraphAttributes | undefined, enriched: any): GraphAttributes {
-  const merged: Record<string, unknown> = { ...currentAttrs };
-  for (const [key, isList] of ENRICHED_ATTRIBUTE_FIELDS) {
-    const value = enriched[key];
-    if (isList ? value?.length > 0 : value) merged[key] = value;
-  }
-  return merged as GraphAttributes;
-}
-
-/**
- * Clear the `_phrase_regen_pending` dirty flag once attributes + embeddings are fully
- * persisted, then save. No-op if the flag is already gone. Shared by both enrichment paths.
- */
-async function clearPhraseRegenPending(povKey: Pov, nodeId: string): Promise<void> {
-  const finalNode = campFile(useTaxonomyStore.getState(), povKey)?.nodes.find(n => n.id === nodeId);
-  if (finalNode?.graph_attributes?._phrase_regen_pending) {
-    const finalAttrs = { ...finalNode.graph_attributes };
-    delete finalAttrs._phrase_regen_pending;
-    useTaxonomyStore.getState().updatePovNode(povKey, nodeId, { graph_attributes: finalAttrs });
-    await useTaxonomyStore.getState().save();
   }
 }
 
@@ -559,66 +527,6 @@ function stampProposalNode(povKey: Pov, newId: string, proposal: NewPovItemPropo
   assignProvisionalWeight(povKey, newId, proposal.category);
 }
 
-/**
- * Enrich a reflection-applied node with AI-generated graph attributes + synthetic
- * embeddings. Shared by the `add`/`revise`/`qualify` edit path and the propose_new
- * apply path (t/1773) so new nodes reach the taxonomy with the same fidelity. Awaits
- * the dirty-flag pre-save, then runs the enrichment itself detached (fire-and-forget):
- * a `_phrase_regen_pending` flag makes an incomplete enrichment detectable across
- * sessions, and enrichmentStatus drives the in-session UI.
- */
-async function startReflectionNodeEnrichment(
-  opts: { povKey: Pov; nodeId: string; label: string; description: string; category: Category; editType: string; regeneratePhrases: boolean },
-  set: ReflectionSet,
-  get: ReflectionGet,
-): Promise<void> {
-  const { povKey, nodeId, label, description, category, editType, regeneratePhrases } = opts;
-  // Set dirty flag before starting enrichment
-  const preNode = campFile(useTaxonomyStore.getState(), povKey)?.nodes.find(n => n.id === nodeId);
-  if (preNode) {
-    useTaxonomyStore.getState().updatePovNode(povKey, nodeId, {
-      graph_attributes: { ...preNode.graph_attributes, _phrase_regen_pending: true },
-    });
-    await useTaxonomyStore.getState().save();
-  }
-  set({ enrichmentStatus: { ...get().enrichmentStatus, [nodeId]: { status: 'pending' } } });
-  const enrichStartTime = performance.now();
-  getGlobalRecorder()?.record({ type: 'state.change', component: 'reflection-enrichment', level: 'info', message: 'enrichment.start', data: { node_id: nodeId, pov: povKey, edit_type: editType, regeneratePhrases } });
-
-  void (async () => {
-    try {
-      const { reflectionNodeEnrichmentPrompt } = await import('../../../prompts/analysis');
-      const enrichPrompt = reflectionNodeEnrichmentPrompt({
-        id: nodeId,
-        label,
-        description,
-        category,
-        pov: povKey,
-      });
-      const enrichModel = getConfiguredModel();
-      const { text } = await debateGenerateText('reflection enrichment', enrichPrompt, enrichModel);
-      const enriched = JSON.parse(stripCodeFences(text));
-      const currentTaxStore = useTaxonomyStore.getState();
-      const currentNode = campFile(currentTaxStore, povKey)?.nodes.find(n => n.id === nodeId);
-      if (!currentNode) return;
-      // Keep dirty flag until embeddings are also done
-      currentTaxStore.updatePovNode(povKey, nodeId, { graph_attributes: buildEnrichedGraphAttributes(currentNode.graph_attributes, enriched) });
-      await currentTaxStore.save();
-
-      // Clear dirty flag only after attributes + embeddings are fully done
-      await clearPhraseRegenPending(povKey, nodeId);
-
-      const enrichDuration = Math.round(performance.now() - enrichStartTime);
-      getGlobalRecorder()?.record({ type: 'state.change', component: 'reflection-enrichment', level: 'info', message: 'enrichment.complete', duration_ms: enrichDuration, data: { node_id: nodeId, pov: povKey, fields: Object.keys(enriched), regeneratePhrases } });
-      set({ enrichmentStatus: { ...get().enrichmentStatus, [nodeId]: { status: 'success' } } });
-    } catch (err) {
-      const enrichDuration = Math.round(performance.now() - enrichStartTime);
-      getGlobalRecorder()?.record({ type: 'system.error', component: 'reflection-enrichment', level: 'error', message: 'enrichment.failed', duration_ms: enrichDuration, error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack }, data: { node_id: nodeId, pov: povKey, edit_type: editType } });
-      set({ enrichmentStatus: { ...get().enrichmentStatus, [nodeId]: { status: 'error', error: String(err) } } });
-    }
-  })();
-}
-
 /** Raw reflection edit as parsed from the model response (pre-grounding). */
 interface RawReflectionEdit {
   disposition?: string;
@@ -945,30 +853,15 @@ async function tryDolceFix(
 }
 
 /**
- * After a successful applyReflectionEdit save, enrich the affected node (new node OR edited
- * node; deprecations are skipped since they're being retired). Returns the enriched node id,
- * or null when there is nothing to enrich.
  */
-async function enrichAppliedEditNode(
-  povKey: Pov, edit: ReflectionEdit, createdNodeId: string | null,
-  finalLabel: string, finalDescription: string, regenerateOverride: boolean,
-  set: ReflectionSet, get: ReflectionGet,
-): Promise<string | null> {
-  const enrichNodeId = createdNodeId ?? (edit.node_id && edit.edit_type !== 'deprecate' ? edit.node_id : null);
-  if (!enrichNodeId) return null;
-  // t/3014: an unchecked "Regenerate phrases & embeddings" means no model call and nothing marked pending. A new node always regenerates.
-  const shouldRegeneratePhrases = edit.edit_type === 'add' || regenerateOverride;
-  if (!shouldRegeneratePhrases) return null;
-  await startReflectionNodeEnrichment({
-    povKey,
-    nodeId: enrichNodeId,
-    label: finalLabel || edit.current_label || '',
-    description: finalDescription,
-    category: edit.category,
-    editType: edit.edit_type,
-    regeneratePhrases: shouldRegeneratePhrases,
-  }, set, get);
-  return enrichNodeId;
+
+/**
+ * The applied idea that needs details, or null. A new item always does; a deprecated one never; an unticked
+ * "Regenerate phrases & embeddings" means no model call and nothing marked pending (t/3014).
+ */
+function detailsNodeId(edit: ReflectionEdit, createdNodeId: string | null, regenerate: boolean): string | null {
+  const id = createdNodeId ?? (edit.node_id && edit.edit_type !== 'deprecate' ? edit.node_id : null);
+  return edit.edit_type === 'add' || regenerate ? id : null;
 }
 
 /**
@@ -1301,21 +1194,17 @@ export const createDebateReflectionSlice: StateCreator<DebateStore, [], [], Deba
     const change = await applyEditToNode(povKey, edit, { finalLabel, finalDescription, startTime, pover, editIndex, leftOut: options?.leftOut }, taxStore, get);
     if (!change.ok) return { ok: false, error: change.error };
 
+    // t/3708: the pending mark is saved with the text; the details themselves follow in the background.
+    const enrichNodeId = detailsNodeId(edit, change.createdNodeId, !!options?.regeneratePhrases);
+    if (enrichNodeId) markDetailsPending(povKey, enrichNodeId);
     await taxStore.save();
 
     // Only mark as approved if save succeeded — include specific validation errors
     const { saveError, validationErrors } = useTaxonomyStore.getState();
     const duration = Math.round(performance.now() - startTime);
-    if (saveError) return recordEditSaveFailure(saveError, validationErrors, pover, editIndex, duration);
+    if (saveError) { if (enrichNodeId) releaseDetailsHold(enrichNodeId); return recordEditSaveFailure(saveError, validationErrors, pover, editIndex, duration); }
 
-    // t/1567: force-reload taxonomy from disk so the accepting window's store
-    // is fully consistent (embeddings, situations, etc.) for subsequent debates.
-    await useTaxonomyStore.getState().loadAll(true, { quiet: true });
-
-    // Enrich with AI-generated graph attributes + synthetic embeddings.
-    // Runs for new nodes AND edited nodes (skip deprecations — those are being retired).
-    // Uses a dirty flag (_phrase_regen_pending) so incomplete enrichments are detectable across sessions.
-    const enrichNodeId = await enrichAppliedEditNode(povKey, edit, change.createdNodeId, finalLabel, finalDescription, !!options?.regeneratePhrases, set, get);
+    if (enrichNodeId) queueDetails(povKey, enrichNodeId, set, get);
 
     await finishAppliedEdit(pover, editIndex, edit, { enrichNodeId, duration, crossTagOverridden: gates.crossTagOverridden }, set, get);
     return { ok: true, enrichNodeId: enrichNodeId ?? undefined, ...(gates.tagNote ? { note: gates.tagNote } : {}) };
@@ -1329,10 +1218,8 @@ export const createDebateReflectionSlice: StateCreator<DebateStore, [], [], Deba
       categoryOf: parseProposedCategory,
       tags: (povKey, nodeId) => proposalNodeTags(povKey, nodeId, pover, get),
       debateId: () => get().activeDebateId ?? undefined,
-      enrich: (povKey, nodeId, label, description, category) => {
-        assignProvisionalWeight(povKey, nodeId, category);
-        return startReflectionNodeEnrichment({ povKey, nodeId, label, description, category, editType: 'add', regeneratePhrases: true }, set, get);
-      },
+      mark: (povKey, nodeId, category) => { assignProvisionalWeight(povKey, nodeId, category); markDetailsPending(povKey, nodeId); },
+      enrich: (povKey, nodeId) => queueDetails(povKey, nodeId, set, get),
       settle: async (_edit, decision) => {
         trackDebateExtraction(get().activeDebateId ?? undefined, 'add', decision.newNodeId ?? '');
         markReflectionEditApproved(pover, editIndex, set, get);
@@ -1367,6 +1254,10 @@ export const createDebateReflectionSlice: StateCreator<DebateStore, [], [], Deba
     // text override on that first apply isn't known here, which can only over-report, never hide, an override.)
     const crossTagOverridden = evaluateTagGate(edit, pover, edit.node_id ? liveNodeTags(pover, edit.node_id) : undefined, edit.proposed_label, edit.proposed_description).block !== null;
     await recordEditApplied(pover, editIndex, edit, crossTagOverridden, set, get);
+    // t/3708: the first try marked the node before its save was refused; queue the work now that it is on disk.
+    if (edit.node_id && campFile(useTaxonomyStore.getState(), pover)?.nodes.find(n => n.id === edit.node_id)?.graph_attributes?._phrase_regen_pending) {
+      queueDetails(pover as Pov, edit.node_id, set, get);
+    }
     return { ok: true };
   },
 
@@ -1412,26 +1303,15 @@ export const createDebateReflectionSlice: StateCreator<DebateStore, [], [], Deba
     // node on disk (t/1725 AC2). `currentEdgesFile` was loaded + null-checked above, before node creation (t/2055).
     const newEdges = buildProposalEdges(liveEdges, newId);
     stageProposalEdges(currentEdgesFile, newEdges);
+    markDetailsPending(povKey, newId);
 
     // Atomic persist — node + edges in one save().
     await taxStore.save();
     const { saveError, validationErrors } = useTaxonomyStore.getState();
     const duration = Math.round(performance.now() - startTime);
-    if (saveError) return recordProposalSaveFailure(saveError, validationErrors, pover, proposalIndex, duration);
+    if (saveError) { releaseDetailsHold(newId); return recordProposalSaveFailure(saveError, validationErrors, pover, proposalIndex, duration); }
 
-    // t/1567: force-reload so the accepting window is fully consistent for subsequent debates.
-    await useTaxonomyStore.getState().loadAll(true, { quiet: true });
-
-    // Enrich the new node (attributes + synthetic embeddings) — same fidelity as an add edit.
-    await startReflectionNodeEnrichment({
-      povKey,
-      nodeId: newId,
-      label: proposal.label,
-      description: proposal.description,
-      category: proposal.category,
-      editType: 'propose_new',
-      regeneratePhrases: true,
-    }, set, get);
+    queueDetails(povKey, newId, set, get);
 
     await finishAppliedProposal(pover, proposalIndex, newId, { edges: newEdges.length, duration }, set, get);
     return { ok: true, createdNodeId: newId };
@@ -1443,49 +1323,13 @@ export const createDebateReflectionSlice: StateCreator<DebateStore, [], [], Deba
   },
 
   retryEnrichment: async (nodeId: string, pov: Pov) => {
-    const taxStore = useTaxonomyStore.getState();
-    const node = campFile(taxStore, pov)?.nodes.find(n => n.id === nodeId);
+    const node = campFile(useTaxonomyStore.getState(), pov)?.nodes.find(n => n.id === nodeId);
     if (!node) return;
-
-    // Ensure dirty flag is set before starting so a crash mid-retry is detectable
-    useTaxonomyStore.getState().updatePovNode(pov, nodeId, {
-      graph_attributes: { ...node.graph_attributes, _phrase_regen_pending: true },
-    });
-    await useTaxonomyStore.getState().save();
-
-    set({ enrichmentStatus: { ...get().enrichmentStatus, [nodeId]: { status: 'pending' } } });
-    const startTime = performance.now();
     getGlobalRecorder()?.record({ type: 'state.change', component: 'reflection-enrichment', level: 'info', message: 'enrichment.retry', data: { node_id: nodeId, pov } });
-
-    try {
-      const { reflectionNodeEnrichmentPrompt } = await import('../../../prompts/analysis');
-      const enrichPrompt = reflectionNodeEnrichmentPrompt({
-        id: nodeId,
-        label: node.label,
-        description: node.description,
-        category: node.category,
-        pov,
-      });
-      const enrichModel = getConfiguredModel();
-      const { text } = await debateGenerateText('reflection enrichment', enrichPrompt, enrichModel);
-      const enriched = JSON.parse(stripCodeFences(text));
-      const currentNode = campFile(useTaxonomyStore.getState(), pov)?.nodes.find(n => n.id === nodeId);
-      if (!currentNode) return;
-      // Keep dirty flag until embeddings are also done
-      useTaxonomyStore.getState().updatePovNode(pov, nodeId, { graph_attributes: buildEnrichedGraphAttributes(currentNode.graph_attributes, enriched) });
-      await useTaxonomyStore.getState().save();
-
-      // Clear dirty flag only after attributes + embeddings are fully done
-      await clearPhraseRegenPending(pov, nodeId);
-
-      const duration = Math.round(performance.now() - startTime);
-      getGlobalRecorder()?.record({ type: 'state.change', component: 'reflection-enrichment', level: 'info', message: 'enrichment.retry.complete', duration_ms: duration, data: { node_id: nodeId, pov, fields: Object.keys(enriched) } });
-      set({ enrichmentStatus: { ...get().enrichmentStatus, [nodeId]: { status: 'success' } } });
-    } catch (err) {
-      const duration = Math.round(performance.now() - startTime);
-      getGlobalRecorder()?.record({ type: 'system.error', component: 'reflection-enrichment', level: 'error', message: 'enrichment.retry.failed', duration_ms: duration, error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack }, data: { node_id: nodeId, pov } });
-      set({ enrichmentStatus: { ...get().enrichmentStatus, [nodeId]: { status: 'error', error: String(err) } } });
-    }
+    const marked = !!node.graph_attributes?._phrase_regen_pending;
+    markDetailsPending(pov, nodeId);
+    if (!marked) await useTaxonomyStore.getState().save();
+    queueDetails(pov, nodeId, set, get);
   },
 
 });

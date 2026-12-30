@@ -86,6 +86,11 @@ export function noteDescriptionChanged(id: string, previousProvenance: PlainDesc
   setJob(id, { state: 'waiting', ...(replacedHandWritten ? { replacedHandWritten } : {}) });
 }
 
+/** t/3708: the details queue writes this idea's plain text itself, so the save must not queue it. */
+export function claimPlainDescription(id: string): void {
+  if (usePlainDescriptionStore.getState().jobs[id]?.state === 'waiting') setJob(id, null);
+}
+
 /** Queue the ids for writing. An id already in line is not queued twice. */
 export function requestPlainDescriptions(get: GetTarget, ids: readonly string[]): Promise<void> {
   for (const id of ids) {

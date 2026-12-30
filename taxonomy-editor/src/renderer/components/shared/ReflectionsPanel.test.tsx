@@ -37,7 +37,7 @@ vi.mock('../../hooks/useDebateStore', () => ({
   useDebateStore: (selector: any) => selector(debateStore),
 }));
 
-const taxStore: Record<string, any> = { navigateToNode: vi.fn() };
+const taxStore: Record<string, any> = { navigateToNode: vi.fn(), campKeys: [] };
 vi.mock('../../hooks/useTaxonomyStore', () => ({
   useTaxonomyStore: (selector: any) => selector(taxStore),
 }));
@@ -569,7 +569,7 @@ describe('tag check on edit cards (t/4214 R-6)', () => {
     renderWithTopic(<ReflectionsPanel onClose={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: /Add new items/ }));
     await waitFor(() => expect(debateStore.applyReflectionEdit).toHaveBeenCalledWith('skeptic', 0, undefined, { regeneratePhrases: false }));
-    expect(await screen.findByRole('status')).toHaveTextContent('Applied 1.');
+    expect(await screen.findByText('Applied 1.')).toHaveAttribute('role', 'status');
   });
 });
 

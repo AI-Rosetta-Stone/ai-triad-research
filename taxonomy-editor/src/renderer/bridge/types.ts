@@ -804,6 +804,10 @@ export interface AppAPI {
   // ── What a restart or a close would lose (t/3365, t/3504): the desktop app asks before either ──
   setUnloadReason: (reason: 'edits' | 'debate' | 'both' | null) => void;
   setTopicDraftWaiting: (waiting: boolean) => void;
+  /** t/3709: call with true when a save starts and false when it ends; the desktop app holds a close until it does. */
+  setSaveRunning: (running: boolean) => void;
+  /** t/3709: a close has waited 1 s for a save (desktop only). Returns the unsubscribe. */
+  onClosingAfterSave: (callback: () => void) => () => void;
   readTopicSetupSeeds: () => Promise<import('../../shared/topicSetupContract.js').TopicSeedsRead>;
   readTopicSetupVoices: () => Promise<import('../../shared/topicSetupContract.js').TopicVoicesRead>;
   readTopicSetupTestDebate: () => Promise<import('../../shared/topicSetupContract.js').TopicTestDebateRead>;
