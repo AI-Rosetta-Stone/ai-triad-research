@@ -4,7 +4,7 @@
 import { ActionableError } from '../../debate/errors.js';
 import { makeFetchSignal } from '../retry.js';
 import { fetchWithDiagnostics } from '../instrumentation.js';
-import type { FetchFn, GenerateOptions, ProviderResult, ProviderCallDiagnostics, ToolCall } from '../types.js';
+import type { FetchFn, GenerateOptions, ProviderResult, ProviderCallDiagnostics, ToolCall, TokenUsage } from '../types.js';
 import { normalizeStopReason } from './stopReason.js';
 import { getGlobalRecorder } from '../../flight-recorder/index.js';
 
@@ -178,17 +178,24 @@ function parseClaudeResponse(bodyText: string, diagnostics: ProviderCallDiagnost
       }))
     : undefined;
   const u = json.usage;
-  const usage = u ? {
-    promptTokens: u.input_tokens,
-    completionTokens: u.output_tokens,
-    cachedTokens: (u.cache_read_input_tokens ?? 0) || undefined,
-    totalTokens: (u.input_tokens ?? 0) + (u.output_tokens ?? 0) || undefined,
-  } : undefined;
+  const usage = claudeUsage(u);
   const rawStopReason = json.stop_reason ?? undefined;
   const outputDiagnostics = claudeOutputDiagnostics(blocks, text, u?.output_tokens, rawStopReason, maxTokensSent);
   return {
     text, usage, toolCalls, stopReason: normalizeStopReason(rawStopReason), rawStopReason,
     diagnostics: { ...diagnostics, ...outputDiagnostics }, providerReportedModel: json.model,
+  };
+}
+
+/** Claude's counts: `input_tokens` excludes both cache figures, which are left unset when zero. */
+function claudeUsage(u: { input_tokens?: number; output_tokens?: number; cache_creation_input_tokens?: number; cache_read_input_tokens?: number } | undefined): TokenUsage | undefined {
+  if (!u) return undefined;
+  return {
+    promptTokens: u.input_tokens,
+    completionTokens: u.output_tokens,
+    cachedTokens: (u.cache_read_input_tokens ?? 0) || undefined,
+    cacheWriteTokens: (u.cache_creation_input_tokens ?? 0) || undefined,
+    totalTokens: (u.input_tokens ?? 0) + (u.output_tokens ?? 0) || undefined,
   };
 }
 

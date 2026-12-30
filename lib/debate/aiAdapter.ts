@@ -199,6 +199,8 @@ function emitUsageTelemetry(
     ...(modelId !== undefined ? { modelId } : {}),
     latencyMs: Math.round(latencyMs),
     ...usage,
+    // t/3746: a Claude call that read or wrote nothing in the cache says 0, so it can be told from a line that doesn't record it.
+    ...(backend === 'claude' && usage ? { cachedTokens: usage.cachedTokens ?? 0, cacheWriteTokens: usage.cacheWriteTokens ?? 0 } : {}),
   };
   process.stderr.write(`[usage] ${JSON.stringify(entry)}\n`);
 }
@@ -550,16 +552,18 @@ export function createCLIAdapter(repoRoot: string, explicitApiKey?: string): Ext
 
       const latency = performance.now() - t0;
       const usage = buildCacheUsage({
-        inputTokens: result.usage?.promptTokens,
+        // Anthropic's input count leaves cached reads and writes out; CacheUsage counts all input.
+        inputTokens: (result.usage?.promptTokens ?? 0) + (backend === 'claude' ? (result.usage?.cachedTokens ?? 0) + (result.usage?.cacheWriteTokens ?? 0) : 0),
         outputTokens: result.usage?.completionTokens,
         cacheReadTokens: result.usage?.cachedTokens,
+        cacheWriteTokens: result.usage?.cacheWriteTokens,
       });
       emitUsageTelemetry(backend, apiModelId, latency, result.usage, request.model);
       getGlobalRecorder()?.record({
         type: 'ai.response', component: 'ai-adapter', level: 'info',
         duration_ms: Math.round(latency),
         message: `generate (envelope) success ${backend}/${apiModelId}`,
-        data: { backend, model: apiModelId, fn: 'generate', usage: { inputTokens: result.usage?.promptTokens, outputTokens: result.usage?.completionTokens, cachedTokens: result.usage?.cachedTokens }, rawStopReason: result.rawStopReason, diagnostics: result.diagnostics },
+        data: { backend, model: apiModelId, fn: 'generate', usage: { inputTokens: result.usage?.promptTokens, outputTokens: result.usage?.completionTokens, cachedTokens: result.usage?.cachedTokens, cacheWriteTokens: result.usage?.cacheWriteTokens }, rawStopReason: result.rawStopReason, diagnostics: result.diagnostics },
       });
       if (result.stopReason === 'max_tokens') {
         throw new ActionableError({

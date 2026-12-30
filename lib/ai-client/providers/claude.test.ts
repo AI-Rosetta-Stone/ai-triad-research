@@ -80,3 +80,23 @@ describe('generateViaClaude — quota-exhaustion error mapping (t/3020)', () => 
     expect(err.problem).toContain('the date shown in the error message');
   });
 });
+
+describe('generateViaClaude — prompt cache token counts (t/3746)', () => {
+  const usageFor = async (usage: Record<string, number>) => {
+    const body = JSON.stringify({ content: [{ type: 'text', text: 'ok' }], stop_reason: 'end_turn', usage });
+    return (await generateViaClaude(makeFetch(body, 200), 'p', 'claude-x', 'key', { timeoutMs: 5000 })).usage;
+  };
+
+  it('reports cache writes and reads apart from the uncached input', async () => {
+    const usage = await usageFor({ input_tokens: 10, output_tokens: 2, cache_creation_input_tokens: 700, cache_read_input_tokens: 300 });
+    expect(usage).toMatchObject({ promptTokens: 10, cacheWriteTokens: 700, cachedTokens: 300 });
+  });
+
+  it('leaves both unset when zero or absent', async () => {
+    for (const usage of [{ input_tokens: 10, output_tokens: 2, cache_creation_input_tokens: 0 }, { input_tokens: 10, output_tokens: 2 }]) {
+      const got = await usageFor(usage);
+      expect(got?.cacheWriteTokens).toBeUndefined();
+      expect(got?.cachedTokens).toBeUndefined();
+    }
+  });
+});

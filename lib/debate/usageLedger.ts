@@ -16,7 +16,7 @@ export interface ModelUsage {
   /** Requests whose usage is unknown (the failed ones among them): a caller charges its estimate for each. */
   callsWithoutUsage: number;
   failedCalls: number;
-  /** All input, cached reads included. */
+  /** All input, cached reads and cache writes included. */
   inputTokens: number;
   /** All billed output, thinking included. */
   outputTokens: number;
@@ -24,7 +24,7 @@ export interface ModelUsage {
   cachedTokens: number;
 }
 
-interface Used { usage?: { promptTokens?: number; completionTokens?: number; cachedTokens?: number }; }
+interface Used { usage?: { promptTokens?: number; completionTokens?: number; cachedTokens?: number; cacheWriteTokens?: number }; }
 
 export interface UsageLedger {
   /** Runs one provider call. `send` must make its request with the fetch it is handed: that is what counts it. */
@@ -65,8 +65,8 @@ export function createUsageLedger(): UsageLedger {
       const usage = (result as Used).usage;
       if (requests > 0 && (usage?.promptTokens !== undefined || usage?.completionTokens !== undefined)) {
         row.callsWithoutUsage--;
-        // Anthropic's input count leaves cached reads out; every other provider includes them.
-        row.inputTokens += (usage.promptTokens ?? 0) + (target.backend === 'claude' ? usage.cachedTokens ?? 0 : 0);
+        // Anthropic's input count leaves cached reads and cache writes out (t/3746); every other provider includes them.
+        row.inputTokens += (usage.promptTokens ?? 0) + (target.backend === 'claude' ? (usage.cachedTokens ?? 0) + (usage.cacheWriteTokens ?? 0) : 0);
         // Every adapter's completion count is the whole billed output, thinking included (t/3615).
         row.outputTokens += usage.completionTokens ?? 0;
         row.cachedTokens += usage.cachedTokens ?? 0;
