@@ -56,13 +56,18 @@ function isStoppedRun(runStop: RunLeaseSlice['runStop'], debateId: string): bool
   return runStop?.debateId === debateId && !isRunLeaseHeldLocally(debateId);
 }
 
-function stoppedRunState(debateId: string): Partial<DebateStore> {
-  return { runStop: { debateId, stopping: false }, debateGenerating: null, debateActivity: null, debateProgress: null, debateGeneratingStartedAt: null, debateStepStartedAt: null };
+/** The indicators belong to the debate on screen, so another debate's are left alone. */
+function stoppedRunState(get: () => DebateStore, debateId: string): Partial<DebateStore> {
+  const runStop = { debateId, stopping: false };
+  if (get().activeDebate?.id !== debateId) return { runStop };
+  return { runStop, debateGenerating: null, debateActivity: null, debateProgress: null, debateGeneratingStartedAt: null, debateStepStartedAt: null };
 }
 
 /** t/3774: an opening Stop left unfinished reads as stopped, not as still being written; saved, so a reload reads the same. */
-function markStoppedOpenings(get: () => DebateStore): void {
-  const unfinished = (get().activeDebate?.transcript ?? []).filter(e => e.type === 'opening' && (e.status === 'generating' || e.status === 'retrying'));
+function markStoppedOpenings(get: () => DebateStore, debateId: string): void {
+  const debate = get().activeDebate;
+  if (debate?.id !== debateId) return; // switched away: another debate's cards are not this run's
+  const unfinished = debate.transcript.filter(e => e.type === 'opening' && (e.status === 'generating' || e.status === 'retrying'));
   if (unfinished.length === 0) return;
   for (const e of unfinished) get().updateTranscriptEntry(e.id, { status: 'stopped', errorMessage: undefined });
   void get().saveDebate('stopDebateRun');
@@ -80,7 +85,7 @@ export const createRunLeaseSlice: StateCreator<DebateStore, [], [], RunLeaseSlic
       revokeLocalRunLease(debateId);
     }
     get().cancelDebate();
-    markStoppedOpenings(get);
+    if (debateId) markStoppedOpenings(get, debateId);
   },
 
   runUnderDebateLease: async (caller, fn, opts) => {
@@ -124,8 +129,8 @@ export const createRunLeaseSlice: StateCreator<DebateStore, [], [], RunLeaseSlic
       acquired.lease.release();
       // The stopped run has ended: clear whatever it set while unwinding, so nothing keeps spinning.
       if (isStoppedRun(get().runStop, debateId)) {
-        set(stoppedRunState(debateId));
-        markStoppedOpenings(get); // the run may have touched a card again while it unwound
+        set(stoppedRunState(get, debateId));
+        markStoppedOpenings(get, debateId); // the run may have touched a card again while it unwound
       }
     }
     return true;

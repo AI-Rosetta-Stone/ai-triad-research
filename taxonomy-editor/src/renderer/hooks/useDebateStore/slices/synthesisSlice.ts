@@ -50,7 +50,7 @@ import { stopLineOr } from '../shared/structuredStop';
 import { getConfiguredModel, getModelRegistry } from '../shared/modelConfig';
 import { synthesisModelLabel } from '../../../utils/synthesisModelLabel';
 import { generateTextWithProgress, phaseGuardedSet } from '../shared/generation';
-import { createDebateGuard, newAbortController, _abortController, isPauseError, isFreePoolSpent, pauseMessageFor, isCancellationError } from '../shared/guards';
+import { createDebateGuard, createStoppableDebateGuard, newAbortController, _abortController, isPauseError, isFreePoolSpent, pauseMessageFor, isCancellationError } from '../shared/guards';
 import { pushWarning, recordDiagnostic } from '../shared/diagnostics';
 import { SYNTHESIS_OUTPUT_TOKENS } from '@lib/debate/synthesisBudget';
 import { runNeutralCheckpoint } from '../shared/neutralCheckpoint';
@@ -1210,7 +1210,7 @@ export const createSynthesisSlice: StateCreator<DebateStore, [], [], SynthesisSl
     const { activeDebate, addTranscriptEntry, saveDebate } = get();
     if (!activeDebate) return;
 
-    const isStillValid = createDebateGuard(get);
+    const isStillValid = createStoppableDebateGuard(get);
     set({ debateError: null, debateWarnings: [], debateGenerating: 'system' as SpeakerId });
 
     const model = getConfiguredModel();
@@ -1265,7 +1265,7 @@ export const createSynthesisSlice: StateCreator<DebateStore, [], [], SynthesisSl
       return;
     }
 
-    const isStillValid = createDebateGuard(get);
+    const isStillValid = createStoppableDebateGuard(get);
     set({ debateError: null, debateWarnings: [], debateGenerating: 'system' as SpeakerId });
 
     try {

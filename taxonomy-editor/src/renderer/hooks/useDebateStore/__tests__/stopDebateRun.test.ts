@@ -84,4 +84,16 @@ describe('stopDebateRun (t/3774)', () => {
     expect(resumed).toBe('generating');
     expect(openings().map(e => e.status)).toEqual(['stopped']);
   });
+
+  it("leaves another debate's cards and indicators alone when the stopped run ends after a switch", async () => {
+    seedDebate();
+    const other = makeSession({ transcript: [{ id: 'other-1', type: 'opening', speaker: 'skeptic', status: 'generating', content: '' }] as never });
+    await useDebateStore.getState().runUnderDebateLease('test', async () => {
+      useDebateStore.getState().stopDebateRun();
+      useDebateStore.setState({ activeDebate: { ...other, id: 'other' } as unknown as Store['activeDebate'], activeDebateId: 'other', debateGenerating: 'skeptic' as never });
+    });
+
+    expect(useDebateStore.getState().activeDebate?.transcript.map(e => e.status)).toEqual(['generating']);
+    expect(useDebateStore.getState().debateGenerating).toBe('skeptic');
+  });
 });

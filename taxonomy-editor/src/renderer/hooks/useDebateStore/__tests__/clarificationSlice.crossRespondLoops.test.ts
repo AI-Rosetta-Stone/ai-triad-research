@@ -393,6 +393,17 @@ describe('runAdaptiveLoop and processAdaptiveIteration (t/1035)', () => {
     expect(w.data).toMatchObject({ statements: 3 });
   });
 
+  it.each([3, 5])('Stop during automatic turn %i writes no synthesis (t/3774)', async (stopAt) => {
+    seed(adaptive());
+    const cross = stubCross((n) => { if (n === stopAt) s().stopDebateRun(); return statement(n); });
+    const sy = synth();
+    await s().runOpeningStatements();
+    expect(cross).toHaveBeenCalledTimes(stopAt);
+    expect(ended()!.data.exit_reason).toBe('lease_lost');
+    expect(sy).not.toHaveBeenCalled();
+    expect(s().runStop).toEqual({ debateId: 'session-1', stopping: false });
+  });
+
   it('fewer than three statements force no synthesis', async () => {
     seed(adaptive());
     stubCross((n) => (n <= 2 ? statement(n) : undefined));

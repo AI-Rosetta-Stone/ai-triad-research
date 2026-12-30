@@ -306,7 +306,7 @@ function deriveAdaptiveState(activeDebate: any): {
 // Adaptive (non-step) cross-respond: run the debate engine to completion with a
 // safety cap, then synthesize once enough statements exist. Runs under the caller's run
 // lease (t/3917) and stops as soon as the lease is lost.
-async function runAdaptiveCrossRespond(
+export async function runAdaptiveCrossRespond(
   activeDebate: any,
   crossRespond: () => Promise<void>,
   requestSynthesis: () => Promise<void>,
