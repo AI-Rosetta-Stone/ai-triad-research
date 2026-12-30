@@ -6,7 +6,7 @@ import { BUILTIN_AI_CONTEXT } from '../../../topic/browser.js';
 import type { CaseMap } from '../harness.js';
 import type { DebateAudience, DebatePhase } from '../../types.js';
 import {
-  buildRecapSection, extractSpeakerVocabulary, formatDoctrinalBoundaries, formatVocabularyExclusion, getCharacterBlock, getDetailInstruction,
+  buildRecapSection, extractSpeakerVocabulary, formatDoctrinalBoundaries, formatEpistemicStance, formatValueHierarchy, formatVocabularyExclusion, getCharacterBlock, getDetailInstruction,
   getModeratorBias, getPolicymakerFraming, getReadingLevel, getStyleReinforcement, getSynthesisReadingLevel, gradeTargetFor, gradeTargetPreamble, otherDebaters, domainPhraseOf,
 } from '../../prompts/shared-helpers.js';
 import { setPromptCompact } from '../../prompts/state.js';
@@ -45,6 +45,8 @@ export const cases: CaseMap = {
   ...perCamp('otherDebaters', c => otherDebaters(LABELS[c], BUILTIN_AI_CONTEXT)),
   ...perCamp('otherDebaters', c => otherDebaters(LABELS[c], BUILTIN_AI_CONTEXT, opponentSoulsOf(c)), '-with-souls'),
   ...perCamp('otherDebaters', c => otherDebaters(LABELS[c], BUILTIN_AI_CONTEXT, packSoulsOf(c) as never), '-pack-souls'), // t/2026: the opponents' persona text comes from the souls passed in
+  'shared-helpers.formatEpistemicStance': () => formatEpistemicStance(['Treat absence of proof as open']),
+  'shared-helpers.formatValueHierarchy': () => formatValueHierarchy(['Safety before speed', 'Access matters']),
   ...perCamp('formatDoctrinalBoundaries', c => formatDoctrinalBoundaries(c, soulOf(c))),
   ...perAudience('gradeTargetPreamble', a => gradeTargetPreamble(a)),
   ...perAudience('getReadingLevel', a => getReadingLevel(a)),

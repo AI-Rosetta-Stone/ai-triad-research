@@ -71,6 +71,13 @@ describe('splitDraft', () => {
     expect(splitDraft('3. Appeals\n\n3.1 Time limits\n\nA person has 30 days.')).toHaveLength(1);
   });
 
+  it('keeps a numbered heading with its lettered items', () => {
+    const draft = '1. Duties\n(a) Keep records\n(b) Tell the person\n2. Rights\n(a) Appeal the decision';
+    const parts = splitDraft(draft);
+    expect(parts.map(p => p.text)).toEqual(['1. Duties\n(a) Keep records', '(b) Tell the person', '2. Rights\n(a) Appeal the decision']);
+    expect(joinDraft(parts)).toBe(draft);
+  });
+
   it('does not read the last item of a list as a heading for the paragraph after it', () => {
     const parts = splitDraft('1. Require review\n2. Tell the person\n3. Allow an appeal\n\nThis rule starts in May.');
     expect(parts.map(p => p.title)).toEqual(['Require review', 'Tell the person', 'Allow an appeal', 'This rule starts in May.']);

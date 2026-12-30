@@ -45,10 +45,23 @@ export interface DraftProblem {
   kind?: { text: string; edited?: true };
   open_question?: string;
   reply_draft?: { text: string; does_not_answer: string; entry_ids: string[] };
+  /** Added by code from a drafting note, not raised by the summary: 'found in the wording' (t/3776#18). */
+  from_wording?: true;
   answer?: DraftAnswer;
   /** The author's; the app never fills them, and they reach no prompt. */
   priority?: string;
   owner?: string;
+}
+
+export type DraftNoteKind = 'contradiction' | 'impossible' | 'nobody_named' | 'unclear';
+
+export interface DraftNote {
+  by: string;
+  /** Word for word from the part. */
+  quote: string;
+  note: string;
+  kind: DraftNoteKind;
+  entry_ids: string[];
 }
 
 export interface DraftPart {
@@ -61,6 +74,10 @@ export interface DraftPart {
   after: string;
   /** By camp id. Absent = not sorted yet. */
   sort?: Record<string, DraftSortAnswer>;
+  /** What each viewpoint that objects or sets a condition would need, keyed like `sort`. AI wording. */
+  sort_needs?: Record<string, string>;
+  /** Drafting notes on the wording; none of them counts as opposition. */
+  notes?: DraftNote[];
   /** The author marked it as fixed. The flag only, never the reason (t/3770#3). */
   fixed?: true;
   state: 'not_started' | 'running' | 'stopped' | 'done';
@@ -68,6 +85,8 @@ export interface DraftPart {
   entry_ids: string[];
   /** The text as last debated; when it differs from `text`, the text changed since. */
   debated_text?: string;
+  /** Whether it was last debated as a part that can't change; when it differs from `fixed`, the debate starts again. */
+  debated_fixed?: boolean;
   /** The model that checked the problems' wording against their statements (t/3777#5). */
   checked_by?: { model: string; same_family: boolean };
   problems?: DraftProblem[];

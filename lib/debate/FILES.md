@@ -51,3 +51,9 @@ Reference index of the key modules in `lib/debate/` (the debate engine core). **
 | `calibrationLogger.ts` | Calibration data collection |
 | `calibrationOptimizer.ts` | Calibration parameter optimization |
 | `cli.ts` | CLI runner for debates |
+
+## Test my draft (`draftTest/`, t/3777)
+
+- `parts.ts` splits a draft into exact slices; `agenda.ts` orders them; `types.ts` is the saved shape.
+- `runPart.ts` runs one part's rounds (no moderator); `reply.ts` owns the reply shape; `listing.ts` numbers problems and fixes.
+- `authorWords.ts` drops what the author typed. Prompts: `prompts/draftTest.ts` (not reachable by users until the PI approves the wording).
