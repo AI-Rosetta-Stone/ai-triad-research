@@ -11,6 +11,9 @@
  *
  * t/2429#125: when the server itself wires (no port passed in) and the allowlist is at phase 2 or above, the list is also read shortly after start and then twice a day, so that
  * a quiet site still compares the two copies. A read is all it is; it fails closed with its own WARN like any other.
+ *
+ * t/2431: the three operator-written lists are configured here too. Their timers start under the same condition, and server.ts awaits `primeOperatorLists()` before it listens,
+ * so that from phase 3 no request is answered before the first read (which has a timeout: a hung blob service cannot keep the server from listening).
  */
 
 import { ActionableError } from '../../../../lib/debate/errors.js';
@@ -18,9 +21,19 @@ import { SiteState } from './siteStateStore.js';
 import { azureStatePortFromEnv, type StateBlobPort } from './siteStatePort.js';
 import { userContentContainer } from './userContentContainer.js';
 import { configureAllowlistState, getEntries, ALLOWLIST_STORE_NAME } from './allowlistStore.js';
+import { authorizedUsersList } from '../authorizedUsers.js';
+import { roleRecordsList } from '../roleRecords.js';
+import { proxyTiersList } from '../ai/proxyTiers.js';
+
+const OPERATOR_LISTS = [authorizedUsersList, roleRecordsList, proxyTiersList] as const;
 
 /** The stores whose code already goes through the module. */
-export const WIRED_STORES: readonly string[] = Object.freeze([ALLOWLIST_STORE_NAME]);
+export const WIRED_STORES: readonly string[] = Object.freeze([ALLOWLIST_STORE_NAME, ...OPERATOR_LISTS.map(l => l.name)]);
+
+/** The first read of every list served from the blob (phase 3+); resolves at once below that. Never rejects. */
+export async function primeOperatorLists(): Promise<void> {
+  await Promise.all(OPERATOR_LISTS.map(l => l.refresh()));
+}
 
 export const EVIDENCE_READ_DELAY_MS = 30_000;
 export const EVIDENCE_READ_INTERVAL_MS = 12 * 60 * 60_000;
@@ -53,5 +66,9 @@ export function wireSiteState(env: NodeJS.ProcessEnv = process.env, port: StateB
   const state = new SiteState({ port: blob, ...(phases === undefined ? {} : { phases }) });
   configureAllowlistState(state.store(ALLOWLIST_STORE_NAME));
   if (port === undefined && state.store(ALLOWLIST_STORE_NAME).phase >= 2) startEvidenceReads();
+  for (const list of OPERATOR_LISTS) {
+    list.configure(state.store(list.name));
+    if (port === undefined) list.start();
+  }
   return state;
 }

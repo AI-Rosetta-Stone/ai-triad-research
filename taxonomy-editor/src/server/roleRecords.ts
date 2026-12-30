@@ -20,6 +20,7 @@ import path from 'path';
 import { z } from 'zod';
 import { getGlobalRecorder } from '../../../lib/flight-recorder/index.js';
 import { log } from './logger.js';
+import { OperatorList } from './storage/operatorListState.js';
 import { ASSIGNABLE_TIER_NAMES } from './ai/proxyTiers.js';
 
 export const ROLE_RECORDS_FILE = 'role-records.json';
@@ -216,9 +217,25 @@ export function parseRoleRecords(text: string, opts: { topicIds?: readonly strin
   return { ok: true, entries: records.length, topicChecked: topics !== null, dropped, duplicates };
 }
 
-/** Load and validate the file, once. Never throws; every failure is zero records plus a counts-only log line. */
+/** t/2431: the same records in blob storage, for the phases that compare them (2) or serve them (3+). Configured by storage/siteStateWiring.ts. */
+export const roleRecordsList = new OperatorList<unknown[]>({
+  store: 'role-records',
+  file: ROLE_RECORDS_FILE,
+  decode: (text) => {
+    if (Buffer.byteLength(text, 'utf-8') > ROLE_RECORDS_MAX_BYTES) throw new RangeError('role records are over the size cap');
+    const checked = checkRecordsText(text);
+    if (!checked.ok) throw new TypeError(`role records were refused: ${checked.code}`);
+    return checked.records;
+  },
+});
+
+/** Load and validate the records, once. Never throws; every failure is zero records plus a counts-only log line. */
 export function loadRoleRecords(opts: LoadRoleRecordsOptions): RoleRecordSet {
-  const { present, records: raws } = readRecordsArray(path.join(opts.stateRoot, ROLE_RECORDS_FILE));
+  const { present, records: raws } = roleRecordsList.current(
+    () => readRecordsArray(path.join(opts.stateRoot, ROLE_RECORDS_FILE)),
+    (records) => ({ present: true, records }),
+    () => ({ present: true, records: null }),
+  );
   if (raws === null) {
     return makeSet({ present, records: [], dropped: emptyDropped(), duplicates: 0, refused: present });
   }

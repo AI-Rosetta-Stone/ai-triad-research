@@ -232,7 +232,8 @@ export class SiteStateStore {
       const fileText = await file.read();
       if (fileText === null) { this.noteCompareEqual(); return { text: null, source: 'blob', tag: null }; } // nothing anywhere yet: the two copies agree (t/2429#53)
       this.event('mismatches', 'the blob is absent but the file has data');
-      return this.blobFailed(file, 'the blob is absent but the file has data', fileText);
+      // t/2431: the operator lists treat a blob that is known to be missing differently from one that could not be read, so the error says which.
+      return this.blobFailed(file, 'the blob is absent but the file has data', fileText).catch((err: unknown) => { throw Object.assign(err as Error, { blobAbsent: true }); });
     }
     return { text: blob.text, source: 'blob', tag: blob.etag };
   }
