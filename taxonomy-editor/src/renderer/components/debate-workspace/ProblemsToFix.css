@@ -49,3 +49,6 @@
   .dp-table td::before { content: attr(data-label); display: block; color: var(--text-secondary); }
   .dp-views button, .dp-grouping button, .dp-cell-edit, .dp-table select { min-height: 44px; }
 }
+.dp-export { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.dp-export .dp-error:empty { position: absolute; }
+@media (max-width: 639px) { .dp-export .btn { min-height: 44px; } }
