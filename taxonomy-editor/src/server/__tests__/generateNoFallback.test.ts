@@ -220,6 +220,19 @@ describe('noFallback on /api/ai/generate (t/3819)', () => {
     noCall();
   });
 
+  it.each([
+    { search: 'true' }, { search: 1 }, { search: null }, { noFallback: 'true' }, { noFallback: 1 },
+  ])('a setting that is not true or false is refused before any key, reservation or call: %o', async (bad) => {
+    for (const tier of [BYOK, { ...FREE, pinnedModel: GEMINI }]) {
+      S.tier = tier;
+      const res = await call(draft({ model: GEMINI, noFallback: undefined, debateId: 'd1', ...bad }));
+      expect(res.statusCode).toBe(400);
+      expect(JSON.parse(res.body).error).toBe('invalid_request');
+    }
+    noCall();
+    expect(S.getPool).not.toHaveBeenCalled();
+  });
+
   it('without the option nothing changes: the free tier still runs its pinned model, and no flag is passed', async () => {
     S.tier = { ...FREE, pinnedModel: GEMINI };
     const res = await call(draft({ noFallback: undefined }));

@@ -41,7 +41,7 @@ import { resolveGenerationContext, enforceBackendAllowed, enforceAnonDebateGate 
 import { limitFreeKeyUser, allowlistedPaidKey, freeKeyTierAnswer } from './freeKeyUser.js';
 import { warnModelSubstitution } from '../ai/modelSubstitution.js';
 import { enforceFreePoolSearchBlock } from './freePoolSearchBlock.js';
-import { refuseCompanySwitch } from './noFallback.js';
+import { refuseCompanySwitch, refuseNonBooleanSwitch } from './noFallback.js';
 import { getFreePoolKeys } from '../ai/freePoolKeyAccess.js';
 import {
   reserveFreePoolCall, commitFreePoolCall, releaseFreePoolCall, getFreePoolHeadroomSnapshot,
@@ -538,24 +538,6 @@ function respondIfUpstream429(res: http.ServerResponse, err: unknown, modelLabel
   return true;
 }
 
-/** Map an /api/ai/search generation error to its HTTP response (t/2625 — the non-recording
- *  tail extracted from the handler catch per ADR-003; the catch records, this only responds). */
-function respondAiSearchError(res: http.ServerResponse, err: unknown): void {
-  if (ai.isContextTooLongError(err)) {
-    res.writeHead(400, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ error: 'context_too_long', message: 'Input exceeds the model context window — try a shorter prompt or a model with a larger context window' }));
-    return;
-  }
-  if (ai.is429Error(err)) {
-    const retry = ai.retryAfterMs(err);
-    res.setHeader('Retry-After', String(Math.max(1, Math.ceil(retry / 1000))));
-    res.writeHead(429, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ error: 'Upstream AI provider rate limit — retry shortly', limitType: 'upstream_rate_limit', rate_limit_source: 'api_key_exhausted', rate_limit_type: 'api_call', retryAfterMs: retry, retryable: true }));
-    return;
-  }
-  error(res, String(err), 500, err);
-}
-
 /** t/748: the first problem with a compute body's `texts` (already known to be an array) and optional `ids`, as a
  *  message naming the index, or null when every element is a string. */
 export function firstBadEmbeddingInput(texts: unknown[], ids: unknown): string | null {
@@ -597,7 +579,7 @@ function generateUsageOverrides(effectiveModel: string | undefined, timeout: num
 }
 
 /** t/1631: the generate body as an object. A body that is not one (malformed JSON arrives as a raw string, or null) is treated as empty. */
-function generateBodyOf(body: unknown): { noFallback?: unknown; prompt?: unknown; model?: string; timeout?: number; apiKey?: string; search?: boolean; searchQuery?: unknown; debateId?: string; maxTokens?: unknown } {
+function generateBodyOf(body: unknown): { noFallback?: unknown; prompt?: unknown; model?: string; timeout?: number; apiKey?: string; search?: unknown; searchQuery?: unknown; debateId?: string; maxTokens?: unknown } {
   return body !== null && typeof body === 'object' ? body as Record<string, never> : {};
 }
 
@@ -610,26 +592,6 @@ function searchQueryOf(raw: unknown): string | undefined {
     return undefined;
   }
   return raw.slice(0, SEARCH_QUERY_MAX_CHARS);
-}
-
-/** True for the two expected AI search failures: an over-long context and an upstream 429 (a WARN, not an ERROR). */
-function isExpectedAiSearchError(err: unknown): boolean {
-  return ai.isContextTooLongError(err) || ai.is429Error(err);
-}
-
-/** The `data` of the /api/ai/search failure record: the model, the prompt length, where the failure came from, and the 429 details. */
-function aiSearchErrorData(err: unknown, model: string | undefined, prompt: string | undefined): Record<string, unknown> {
-  return { model: model ?? 'default', promptLength: prompt?.length, source: ai.isContextTooLongError(err) ? 'context_overflow' : ai.is429Error(err) ? 'upstream' : 'error', ...(ai.is429Error(err) ? { rate_limit_source: 'api_key_exhausted', retryAfterMs: ai.retryAfterMs(err) } : {}) };
-}
-
-/** The Pino/stdout line for a failed /api/ai/search: WARN for the two expected cases, ERROR for an unexpected failure. */
-function logAiSearchFailure(err: unknown, model: string | undefined): void {
-  if (ai.isContextTooLongError(err)) log.server.warn({ component: 'ai-search', model: model ?? 'default' }, 'AI search input exceeds model context window');
-  else if (ai.is429Error(err)) log.server.warn({ component: 'ai-search', model: model ?? 'default', retryAfterMs: ai.retryAfterMs(err) }, 'AI search upstream rate-limited — returning 429');
-  // e/134 #5: an UNEXPECTED failure is a genuine 500 — always log at error level to Pino/stdout so
-  // it's visible in `az containerapp logs show` (the FR record above is ring-buffer only). Mirrors
-  // the /api/ai/generate catch. The two expected sub-cases above already log their own WARN.
-  else log.server.error({ component: 'ai-search', model: model ?? 'default', err }, 'AI search failed');
 }
 
 /** POST /api/embeddings/compute: the corpus node count the cache reports (0 when it reports none). */
@@ -992,6 +954,8 @@ export function registerAiRoutes(r: Router, ctx: ServerCtx): void {
     // t/1631: reject a missing, non-string or blank prompt BEFORE any access check, key choice, reservation or provider call, so an empty
     // request can never spend the free pool. The auth and anonymous-route gates run before this handler, so the gate order is unchanged.
     if (!isUsablePrompt(prompt)) { rejectGenerateInput(res); return; }
+    if (refuseNonBooleanSwitch(res, { search, noFallback })) return; // t/3822
+    const wantsSearch = search === true; // the one value both the gates and the call branch read
     // Capture synchronously before any await — ALS context is available here but not
     // guaranteed across the await boundary in all Node versions.
     const userId = getCurrentUserId();
@@ -1019,9 +983,9 @@ export function registerAiRoutes(r: Router, ctx: ServerCtx): void {
     const run = newGenerateRun();
     res.on('close', () => { if (shouldAbortOnClientClose(run.finished, res.writableEnded)) abort.abort(); });
     try {
-      const call = await admitGenerateCall(req, res, { prompt, model, timeout, clientKey, search: search === true, debateId, maxTokens, noFallback: noFallback === true }, run, { applyGeminiAllowlistFallback, recordGenerateRequest, topic: () => ctx.topic.current() });
+      const call = await admitGenerateCall(req, res, { prompt, model, timeout, clientKey, search: wantsSearch, debateId, maxTokens, noFallback: noFallback === true }, run, { applyGeminiAllowlistFallback, recordGenerateRequest, topic: () => ctx.topic.current() });
       if (!call) return;
-      if (search) await generateSearchResponse(res, call, run, t0, searchQueryOf(searchQuery));
+      if (wantsSearch) await generateSearchResponse(res, call, run, t0, searchQueryOf(searchQuery));
       else await generateChatResponse(res, call, run, t0, { onRetry: (p) => ctx.emitToUser(userId, 'generate-text-progress', p), signal: abort.signal /* t/2510: client disconnect → abort the provider fetch */ });
     } catch (err) {
       const modelLabel = generateModelLabel(model);
@@ -1051,27 +1015,6 @@ export function registerAiRoutes(r: Router, ctx: ServerCtx): void {
       await run.freePoolBudget.releaseIfUnsettled();
       // t/746: settle the daily hold with the real usage on success, zeros on a failure or abort (releases the hold).
       await settleDailyTokens(run.dailyHold, run.dailyUsage);
-    }
-  });
-
-  post('/api/ai/search', async (req, res, body) => {
-    const { prompt, model } = body as { prompt: string; model?: string };
-    try {
-      // t/2625: gate the user-supplied model through the shared entitlement path (pins free tier).
-      const { tier, effectiveModel, backend } = resolveGenerationContext(req, model);
-      if (enforceBackendAllowed(res, tier, backend)) return;
-      json(res, await ai.generateTextWithSearchByUsage('server.search', { prompt }, effectiveModel ? { model: effectiveModel } : undefined));
-    } catch (err) {
-      // ADR-003: record literally in the catch; the (non-recording) err→HTTP mapping is extracted.
-      const expected = isExpectedAiSearchError(err);
-      getGlobalRecorder()?.record({
-        type: 'ai.error', component: 'ai-search', level: expected ? 'warn' : 'error',
-        message: `AI search failed: ${String(err)}`,
-        error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
-        data: aiSearchErrorData(err, model, prompt),
-      });
-      logAiSearchFailure(err, model);
-      respondAiSearchError(res, err);
     }
   });
 
