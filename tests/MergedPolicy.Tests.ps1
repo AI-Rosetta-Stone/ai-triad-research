@@ -94,3 +94,23 @@ Describe 'the registry clean-up keeps merged policies (t/3289)' {
         }
     }
 }
+
+Describe 'no policy file (t/3837)' {
+    It 'is no error when no node names a policy' {
+        InModuleScope AITriad -Parameters @{ Path = (Join-Path $TestDrive 'absent.json') } {
+            $Check = Get-PolicyRegistryIssues -RegistryPath $Path -PolicyRefs @{} -ActualCounts @{}
+            @($Check.Issues).Count | Should -Be 0
+            $Check.ChecksRun, $Check.Passed | Should -Be @(1, 1)
+            $Check.Registry | Should -BeNullOrEmpty
+        }
+    }
+
+    It 'is an error when a node names a policy' {
+        InModuleScope AITriad -Parameters @{ Path = (Join-Path $TestDrive 'absent.json') } {
+            $Check = Get-PolicyRegistryIssues -RegistryPath $Path -PolicyRefs @{ 'pol-001' = @('sit-a') } -ActualCounts @{ 'pol-001' = 1 }
+            @($Check.Issues.Check) | Should -Be @('Registry')
+            $Check.Issues[0].Severity | Should -Be 'Error'
+            $Check.Passed | Should -Be 0
+        }
+    }
+}

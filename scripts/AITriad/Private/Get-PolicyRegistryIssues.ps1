@@ -12,10 +12,9 @@ function Get-PolicyRegistryIssues {
           - Orphaned (Warning): a registry entry no node references.
           - MemberCount (Warning): a registry entry's member_count disagrees with the actual
             reference count.
-        When policy_actions.json itself is absent, emits a single Registry (Error) issue
-        instead and runs none of the three sub-checks -- mirrors the original's unconditional
-        pre-check increment (one check attempted, whether or not the registry loads), so
-        ChecksRun is always >= 1, never 0.
+        When policy_actions.json itself is absent, runs none of the three sub-checks. It emits
+        a single Registry (Error) issue if any node names a policy, and counts one passed check
+        if none does (t/3837: a new topic). ChecksRun is always >= 1.
 
         Threads $Registry back to the caller (not dropped after this check): Test-TaxonomyIntegrity's
         Check 4 (edge integrity), Check 5 (embeddings), and the final report all read $Registry
@@ -94,6 +93,10 @@ function Get-PolicyRegistryIssues {
                 $Issues.Add([PSCustomObject]@{ Check = 'MergedRef'; Severity = 'Warning'; Count = $Stale.Count; Detail = "nodes still point at merged policies: $($Named -join '; ')" })
             } else { $Passed++ }
         }
+    }
+    elseif ($PolicyRefs.Count -eq 0) {
+        # t/3837: a new topic has no policy file until a node names a policy.
+        $Passed++
     }
     else {
         $Issues.Add([PSCustomObject]@{ Check = 'Registry'; Severity = 'Error'; Count = 1; Detail = 'policy_actions.json not found' })
