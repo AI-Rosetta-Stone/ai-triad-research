@@ -4,7 +4,7 @@
 // Splits a draft into parts that are exact slices of the author's text (t/3790). No AI call: the draft leaves the machine at the sort, not here. Browser-safe.
 
 import { ActionableError } from '../errors.js';
-import type { DraftPart } from './types.js';
+import type { DraftPart, DraftTest } from './types.js';
 
 /** Above this many parts, neighbours are grouped (spec 4.2). */
 export const MAX_PARTS = 8;
@@ -12,14 +12,20 @@ const TITLE_WORDS = 8;
 const HEADING_MAX_CHARS = 80;
 
 const BLANK_LINES = /\n[ \t\r]*\n\s*/g;
-/** A line that opens a numbered item: "1.", "2)", "3.1", "Section 4", "Article 5", "§ 6". */
-const NUMBERED_LINE = /\n(?=[ \t]*(?:\d+(?:\.\d+)*[.)][ \t]|\d+(?:\.\d+)+[ \t]|(?:Section|Sec\.|Article)[ \t]+\d|§[ \t]*\d))/g;
+/** A number or letter that opens a list item: "1.", "2)", "3.1", "(a)", "b)", "c.", "(iv)", "B.". */
+const MARKER = String.raw`(?:\d+(?:\.\d+)*[.)]|\d+(?:\.\d+)+|\((?:\d+|[a-z]|[ivx]+)\)|(?:[a-zA-Z]|[ivx]+)\)|(?:[a-z]|[A-H]|[ivx]+)\.)`;
+/** A line that opens an item or a section ("Section 4 Appeals", "Article 5", "§ 6"). "section 4 of the Act" wrapped onto a new line is not one. */
+const NUMBERED_LINE = new RegExp(String.raw`\n(?=[ \t]*(?:${MARKER}[ \t]|(?:Section|Sec\.|Article)[ \t]+\d+(?:\.\d+)*[.:)]?(?=[ \t]*(?:\r?\n|$|[—–A-Z-]))|§[ \t]*\d))`, 'g');
+/** A numbered, lettered or bulleted item. It is never a heading: drafts often leave list items without closing punctuation. */
+const LIST_ITEM = new RegExp(String.raw`^(?:${MARKER}|[-*•])[ \t]`);
+/** This many unmarked short lines in a row are a list, not headings stacked on one body. */
+const LIST_RUN = 3;
 
-/** A heading stands with what follows it: a Markdown heading, or one short line that ends no sentence. */
+/** A heading stands with what follows it: a Markdown heading, or one short unnumbered line that ends no sentence. */
 function isHeading(unit: string): boolean {
   const line = unit.trim();
   if (line.includes('\n')) return false;
-  return line.startsWith('#') || (line.length <= HEADING_MAX_CHARS && !/[.;:!?]["'”’)]?$/.test(line));
+  return line.startsWith('#') || (!LIST_ITEM.test(line) && line.length <= HEADING_MAX_CHARS && !/[.;:!?]["'”’)]?$/.test(line));
 }
 
 /** The offsets where a new paragraph or numbered item starts. */
@@ -36,20 +42,23 @@ function units(draft: string): string[] {
   const slices = starts.map((s, i) => draft.slice(s, starts[i + 1]));
   if (starts.length > 0 && starts[0] === 0 && slices.length > 1 && slices[0].trim() === '') slices.splice(0, 2, slices[0] + slices[1]);
   const out: string[] = [];
-  let held = '';
+  let held: string[] = [];
+  const isList = (): boolean => held.length >= LIST_RUN && held.every(s => !s.trim().startsWith('#'));
   for (const slice of slices) {
-    if (isHeading(slice)) { held += slice; continue; }
-    out.push(held + slice);
-    held = '';
+    if (isHeading(slice)) { held.push(slice); continue; }
+    if (isList()) out.push(...held, slice);
+    else out.push(held.join('') + slice);
+    held = [];
   }
-  if (held) out.push(held);   // a heading with nothing after it
+  if (isList()) out.push(...held);
+  else if (held.length > 0) out.push(held.join(''));   // a heading with nothing after it
   return out;
 }
 
 /** Joins the shortest neighbouring pair until there are at most `max`, keeping a headed section's start where it can. */
 function group(slices: string[], max: number): string[] {
   const out = [...slices];
-  const headed = (s: string): boolean => isHeading(s.trim().split('\n')[0]);
+  const headed = (s: string): boolean => s.trim().includes('\n') && isHeading(s.trim().split('\n')[0]);
   while (out.length > max) {
     let best = -1;
     let bestScore = Infinity;
@@ -65,7 +74,7 @@ function group(slices: string[], max: number): string[] {
 
 /** The first line's first words, without heading or list markers. */
 export function partTitle(text: string): string {
-  const line = (text.trim().split('\n')[0] ?? '').replace(/^#+\s*|^\s*(?:\d+(?:\.\d+)*[.)]?|[-*•])\s+/, '').trim();
+  const line = (text.trim().split('\n')[0] ?? '').replace(/^#+\s*/, '').replace(LIST_ITEM, '').trim();
   const words = line.split(/\s+/);
   return words.length > TITLE_WORDS ? `${words.slice(0, TITLE_WORDS).join(' ')}…` : line;
 }
@@ -90,10 +99,12 @@ function indexOfPart(parts: readonly DraftPart[], id: string, goal: string): num
   return i;
 }
 
-const nextId = (parts: readonly DraftPart[]): string => `P${Math.max(0, ...parts.map(p => Number(p.id.slice(1)) || 0)) + 1}`;
+/** The highest part number this test has used, so an id that grouping removed is not given out again. */
+const highestPartNumber = (test: DraftTest): number => Math.max(test.highest_part ?? 0, ...test.parts.map(p => Number(p.id.slice(1)) || 0));
 
-/** The author groups a part with the one after it, before either is debated. The first keeps its id. */
-export function mergeWithNext(parts: readonly DraftPart[], id: string): DraftPart[] {
+/** The author groups a part with the one after it, before either is debated. The first keeps its id; the agenda drops the other. */
+export function mergeWithNext(test: DraftTest, id: string): DraftTest {
+  const { parts } = test;
   const i = indexOfPart(parts, id, 'Group two parts');
   const [a, b] = [parts[i], parts[i + 1]];
   if (!b || a.state !== 'not_started' || b.state !== 'not_started') {
@@ -101,11 +112,12 @@ export function mergeWithNext(parts: readonly DraftPart[], id: string): DraftPar
   }
   const merged = makePart(a.id, a.text + a.after + b.text + b.after);
   if (a.fixed || b.fixed) merged.fixed = true;
-  return [...parts.slice(0, i), merged, ...parts.slice(i + 2)];
+  return { ...test, highest_part: highestPartNumber(test), parts: [...parts.slice(0, i), merged, ...parts.slice(i + 2)], agenda: test.agenda.filter(x => x !== b.id) };
 }
 
-/** The author splits a part that has not been debated, at a character offset in its text. The second half gets a new id. */
-export function splitPartAt(parts: readonly DraftPart[], id: string, offset: number): DraftPart[] {
+/** The author splits a part that has not been debated, at a character offset in its text. The second half gets a new id, next on the agenda. */
+export function splitPartAt(test: DraftTest, id: string, offset: number): DraftTest {
+  const { parts } = test;
   const i = indexOfPart(parts, id, 'Split a part');
   const part = parts[i];
   const first = part.text.slice(0, offset);
@@ -113,7 +125,9 @@ export function splitPartAt(parts: readonly DraftPart[], id: string, offset: num
   if (part.state !== 'not_started' || first.trim() === '' || second.trim() === '') {
     throw new ActionableError({ goal: 'Split a part', problem: `${id} has been debated, or the split would leave an empty part.`, location: 'lib/debate/draftTest/parts.ts', nextSteps: ['Split inside the text of a part that has not been debated.'] });
   }
-  const halves = [makePart(part.id, first), makePart(nextId(parts), second)];
+  const number = highestPartNumber(test) + 1;
+  const added = `P${number}`;
+  const halves = [makePart(part.id, first), makePart(added, second)];
   if (part.fixed) for (const half of halves) half.fixed = true;
-  return [...parts.slice(0, i), ...halves, ...parts.slice(i + 1)];
+  return { ...test, highest_part: number, parts: [...parts.slice(0, i), ...halves, ...parts.slice(i + 1)], agenda: test.agenda.flatMap(x => x === id ? [x, added] : [x]) };
 }

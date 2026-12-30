@@ -5,7 +5,7 @@ import { describe, it, expect } from 'vitest';
 import { splitDraft, joinDraft, mergeWithNext, splitPartAt, partTitle, MAX_PARTS } from './parts.js';
 import { initialAgenda } from './agenda.js';
 import { withoutAuthorWords } from './authorWords.js';
-import type { DraftPart, DraftSortAnswer } from './types.js';
+import type { DraftPart, DraftSortAnswer, DraftTest } from './types.js';
 
 const DRAFT = `Appeals rule
 
@@ -49,6 +49,25 @@ describe('splitDraft', () => {
     expect(joinDraft(parts)).toBe(draft);
   });
 
+  it('keeps each item of a list without closing punctuation as its own part', () => {
+    const items = ['Require human review of refusals', 'Tell the person AI was used', 'Allow an appeal within 30 days'];
+    const marked = (...marks: string[]): string => items.map((t, i) => `${marks[i]} ${t}`).join('\n');
+    const drafts = [
+      marked('1.', '2.', '3.'), marked('(a)', '(b)', '(c)'), marked('a)', 'b)', 'c)'), marked('A.', 'B.', 'C.'), marked('(i)', '(ii)', '(iii)'),
+      items.join('\n\n'), items.map(t => `- ${t}`).join('\n\n'),
+    ];
+    for (const draft of drafts) {
+      const parts = splitDraft(draft);
+      expect(parts.map(p => p.title)).toEqual(items);
+      expect(joinDraft(parts)).toBe(draft);
+    }
+  });
+
+  it('takes a bare section line as a heading, but not a section named in a wrapped sentence', () => {
+    const parts = splitDraft('Section 4 Appeals\nA person may appeal.\nSection 5 Records\nRecords are kept, as described in\nSection 4 of the Act.');
+    expect(parts.map(p => p.title)).toEqual(['Section 4 Appeals', 'Section 5 Records']);
+  });
+
   it('has no parts for an empty draft', () => {
     expect(splitDraft('')).toEqual([]);
     expect(splitDraft(' \n\n ')).toEqual([]);
@@ -60,24 +79,41 @@ describe('splitDraft', () => {
 });
 
 describe('the author adjusts the parts', () => {
-  it('groups and splits without losing text, keeping ids stable', () => {
-    const parts = splitDraft(DRAFT);
-    const merged = mergeWithNext(parts, 'P2');
-    expect(merged.map(p => p.id)).toEqual(['P1', 'P2', 'P4', 'P5']);
-    expect(joinDraft(merged)).toBe(DRAFT);
-    const split = splitPartAt(merged, 'P2', merged[1].text.indexOf('2.'));
-    expect(split.map(p => p.id)).toEqual(['P1', 'P2', 'P6', 'P4', 'P5']);
-    expect(joinDraft(split)).toBe(DRAFT);
+  const whole = (parts: DraftPart[]): DraftTest => ({ parts, agenda: [...parts].reverse().map(p => p.id) });
+
+  it('groups and splits without losing text, keeping ids stable and the agenda in step', () => {
+    const merged = mergeWithNext(whole(splitDraft(DRAFT)), 'P2');
+    expect(merged.parts.map(p => p.id)).toEqual(['P1', 'P2', 'P4', 'P5']);
+    expect(merged.agenda).toEqual(['P5', 'P4', 'P2', 'P1']);
+    expect(joinDraft(merged.parts)).toBe(DRAFT);
+    const split = splitPartAt(merged, 'P2', merged.parts[1].text.indexOf('2.'));
+    expect(split.parts.map(p => p.id)).toEqual(['P1', 'P2', 'P6', 'P4', 'P5']);
+    expect(split.agenda).toEqual(['P5', 'P4', 'P2', 'P6', 'P1']);
+    expect(joinDraft(split.parts)).toBe(DRAFT);
+  });
+
+  it('does not give out an id that grouping removed', () => {
+    const merged = mergeWithNext(whole(splitDraft(DRAFT)), 'P4');   // removes P5
+    const split = splitPartAt(merged, 'P4', 10);
+    expect(split.parts.map(p => p.id)).toEqual(['P1', 'P2', 'P3', 'P4', 'P6']);
+    expect(split.highest_part).toBe(6);
+  });
+
+  it('keeps a part marked fixed through grouping and splitting', () => {
+    const fixedAt = (id: string): DraftPart[] => splitDraft(DRAFT).map((p): DraftPart => p.id === id ? { ...p, fixed: true } : p);
+    for (const id of ['P2', 'P3']) expect(mergeWithNext(whole(fixedAt(id)), 'P2').parts[1].fixed).toBe(true);   // either half of the pair
+    const split = splitPartAt(whole(fixedAt('P2')), 'P2', 10).parts;
+    expect(split.map(p => p.fixed)).toEqual([undefined, true, true, undefined, undefined, undefined]);
   });
 
   it('refuses to change a debated part, to make an empty one, or to use an unknown id', () => {
     const parts = splitDraft(DRAFT);
-    const debated = parts.map((p, i): DraftPart => i === 1 ? { ...p, state: 'done' } : p);
+    const debated = whole(parts.map((p, i): DraftPart => i === 1 ? { ...p, state: 'done' } : p));
     expect(() => mergeWithNext(debated, 'P1')).toThrow(/debated/);
     expect(() => splitPartAt(debated, 'P2', 3)).toThrow(/debated/);
-    expect(() => mergeWithNext(parts, 'P5')).toThrow(/no next part/);
-    expect(() => splitPartAt(parts, 'P1', 0)).toThrow(/empty part/);
-    expect(() => splitPartAt(parts, 'P9', 1)).toThrow(/no part P9/);
+    expect(() => mergeWithNext(whole(parts), 'P5')).toThrow(/no next part/);
+    expect(() => splitPartAt(whole(parts), 'P1', 0)).toThrow(/empty part/);
+    expect(() => splitPartAt(whole(parts), 'P9', 1)).toThrow(/no part P9/);
   });
 });
 

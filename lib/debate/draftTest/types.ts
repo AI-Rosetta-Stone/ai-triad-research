@@ -73,6 +73,8 @@ export interface DraftPart {
 
 export interface DraftTest {
   parts: DraftPart[];
+  /** Highest part number used so far; set when the author groups or splits. */
+  highest_part?: number;
   /** Part ids in the order to debate them. Starts with every part; only the author reorders or removes. */
   agenda: string[];
   /** Kinds of critic the debaters do not speak for (model's reading). */
