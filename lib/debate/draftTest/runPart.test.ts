@@ -88,6 +88,16 @@ describe('runPart', () => {
     expect(prompts.length).toBe(4 + 3);   // round 1 with a retry, then round 2 although nobody objected
   });
 
+  it('stops after the rounds it was limited to, and calls the part stopped when there was more to say', async () => {
+    const limited = setup(camp => (camp === 'safetyist' ? object : none));
+    const result = await runPart(test_(), 'P1', [], { ...limited.deps, rounds: 1 });
+    expect(limited.prompts).toHaveLength(3);
+    expect(result.test.parts[0].state).toBe('stopped');
+
+    const passed = setup(() => none);
+    expect((await runPart(test_(), 'P1', [], { ...passed.deps, rounds: 1 })).test.parts[0].state).toBe('done');
+  });
+
   it('stops between replies and continues with only the camps that have not answered', async () => {
     const control = new AbortController();
     const first = setup((_camp, call) => { if (call === 2) control.abort(); return none; }, control.signal);

@@ -35,6 +35,8 @@ export interface RunPartDeps {
   /** Called after each reply, so stopping loses nothing already said. */
   save: (test: DraftTest, added?: TranscriptEntry) => Promise<void>;
   signal?: AbortSignal;
+  /** Stop after this many rounds, leaving an unfinished part `stopped`. The trial runs the first reading only (t/3810). */
+  rounds?: number;
 }
 
 /**
@@ -51,7 +53,8 @@ export async function runPart(test: DraftTest, partId: string, transcript: reado
   const current = (): DraftTest => ({ ...test, parts: test.parts.map(p => (p.id === partId ? { ...part, entry_ids: [...part.entry_ids] } : p)) });
   const turns: PartTurn[] = transcript.filter(e => part.entry_ids.includes(e.id)).flatMap(e => (e.metadata?.draft ? [e.metadata.draft as PartTurn] : []));
 
-  for (let round = 1; round <= (part.fixed ? MAX_ROUNDS_FIXED : MAX_ROUNDS); round++) {
+  const max = part.fixed ? MAX_ROUNDS_FIXED : MAX_ROUNDS;
+  for (let round = 1; round <= max; round++) {
     // Taken once per round, so the order of the camps cannot change what any of them sees (t/3792#4 term 1).
     const snapshot = listing(turns.filter(t => t.round < round));
     for (const camp of deps.camps) {
@@ -67,6 +70,7 @@ export async function runPart(test: DraftTest, partId: string, transcript: reado
     // Nobody answered: stop, so the part is not left looking unopposed, and Continue asks those camps again.
     if (dropRoundNobodyAnswered(part, round, turns, [...transcript, ...added])) return stop();
     if (roundEnds(round, turns)) break;
+    if (cutShort(round, max, deps.rounds)) return stop();
   }
   part.state = 'done';
   await deps.save(current());
@@ -77,6 +81,11 @@ export async function runPart(test: DraftTest, partId: string, transcript: reado
     await deps.save(current());
     return { test: current(), added };
   }
+}
+
+/** Whether the host's round limit stops a part that had rounds left. */
+function cutShort(round: number, max: number, limit: number | undefined): boolean {
+  return round === limit && round < max;
 }
 
 /** A stopped part continues, unless its text or its "can't change" mark differs from what was debated. */

@@ -6,6 +6,7 @@
 //   npx tsx lib/debate/draftTest/run.ts --draft policy.txt --ids P2 --match draft --out <dir> --model <id> [--fixed]
 // --print writes the first-reading prompts and sends nothing. Without it, the draft text goes to the model's company.
 // --cap <usd> refuses any call that could take the ledger (--ledger, default <out>/ledger.jsonl) past it.
+// --rounds 1 stops after the first reading.
 // --run <n> keeps a repeat of the same part in its own folder. A planted part is a --parts file with the planted text in `text`.
 
 import { randomUUID } from 'node:crypto';
@@ -40,6 +41,13 @@ function usage(problem: string): never {
     goal: 'Run parts of a draft', problem, location: 'lib/debate/draftTest/run.ts',
     nextSteps: ['--parts <parts.json> or --draft <text file>, --ids <a,b>, --match part|draft, --out <dir>, then --print or --model <id>.'],
   });
+}
+
+/** An optional number above zero; anything else is refused, so a mistyped limit never means no limit. */
+function positive(name: string): number | undefined {
+  if (!process.argv.includes(`--${name}`)) return undefined;
+  const value = Number(arg(name));
+  return value > 0 ? value : usage(`--${name} must be a number above zero.`);
 }
 
 /** A draft per document: from a list of {doc, id, text} parts, or from a text file cut by the app's own splitter. */
@@ -89,8 +97,8 @@ async function main(): Promise<void> {
   const model = print ? undefined : arg('model') ?? usage('A run needs --model.');
 
   const run = arg('run');
-  const cap = arg('cap') === undefined ? undefined : Number(arg('cap'));
-  if (cap !== undefined && !(cap > 0)) usage('--cap must be a number of dollars.');
+  const cap = positive('cap');
+  const rounds = positive('rounds');
 
   const repoRoot = resolveRepoRoot(path.dirname(fileURLToPath(import.meta.url)));
   const taxonomy = loadTaxonomyIn(topic, repoRoot);
@@ -103,7 +111,7 @@ async function main(): Promise<void> {
     model ? estimateCost(loadModelRegistry(repoRoot), model, { promptTokens: tokensIn, completionTokens: tokensOut }) ?? undefined : undefined);
   const stop = new AbortController();
 
-  const setup: Setup = { out, match, run, model, repoRoot, camps, grounding, known, adapter, ledger, stop };
+  const setup: Setup = { out, match, run, model, repoRoot, camps, grounding, known, adapter, ledger, stop, rounds };
   for (const draft of drafts(ids)) {
     await runDraft(draft, setup);
     if (stop.signal.aborted) {
@@ -126,6 +134,7 @@ interface Setup {
   adapter: ReturnType<typeof createCLIAdapter> | undefined;
   ledger: ReturnType<typeof spendLedger>;
   stop: AbortController;
+  rounds: number | undefined;
 }
 
 /** One part, with its prompts, replies and session in a folder of its own. Without a model nothing is sent. */
@@ -138,7 +147,7 @@ async function runDraft({ name, partId, test }: ReturnType<typeof drafts>[number
   const transcript: TranscriptEntry[] = [];
   const calls = new Map<string, number>();
   const result = await runPart(test, partId, transcript, {
-    camps: s.camps, grounding: s.grounding, matchAgainst: match, signal: s.stop.signal, knownTaxonomyId: id => s.known.has(id),
+    camps: s.camps, grounding: s.grounding, matchAgainst: match, signal: s.stop.signal, rounds: s.rounds, knownTaxonomyId: id => s.known.has(id),
     newId: () => randomUUID(), now: () => new Date().toISOString(),
     ask: async (prompt, camp) => {
       const n = (calls.get(camp) ?? 0) + 1;
