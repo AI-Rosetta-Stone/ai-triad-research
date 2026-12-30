@@ -83,3 +83,35 @@ describe('setDraftAgenda and setDraftProblemFields', () => {
     expect('priority' in problem()).toBe(false);
   });
 });
+
+describe('grouping, splitting and marking parts (t/3815)', () => {
+  const parts = () => store().activeDebate!.draft_test!.parts;
+  const notStarted = () => {
+    useDebateStore.getState().activeDebate!.draft_test!.parts[0].state = 'not_started';
+  };
+
+  it('splits a part and groups it again, keeping the agenda in step', () => {
+    notStarted();
+    expect(store().splitDraftPart('P1', 'Intro. '.length)).toBe(true);
+    expect(parts().map(p => p.id)).toEqual(['P1', 'P3', 'P2']);
+    expect(store().activeDebate!.draft_test!.agenda).toEqual(['P1', 'P3', 'P2']);
+    expect(store().mergeDraftPart('P1')).toBe(true);
+    expect(parts().map(p => p.id)).toEqual(['P1', 'P2']);
+  });
+
+  it('refuses a debated part or an empty half, changing and saving nothing', () => {
+    expect(store().splitDraftPart('P1', 3)).toBe(false);
+    expect(store().mergeDraftPart('P1')).toBe(false);
+    expect(store().splitDraftPart('P2', 0)).toBe(false);
+    expect(parts()).toHaveLength(2);
+    expect(mockApi.saveDebateSession).not.toHaveBeenCalled();
+  });
+
+  it('marks a part fixed and unmarks it', () => {
+    store().setDraftPartFixed('P2', true);
+    expect(parts()[1].fixed).toBe(true);
+    store().setDraftPartFixed('P2', false);
+    expect('fixed' in parts()[1]).toBe(false);
+  });
+});
+

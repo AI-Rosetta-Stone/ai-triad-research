@@ -6,6 +6,7 @@
 // and is not logged.
 
 import type { StateCreator } from 'zustand';
+import { mergeWithNext, splitPartAt } from '@lib/debate/draftTest/parts';
 import type { DraftAnswer, DraftPart, DraftProblem, DraftTest } from '@lib/debate/draftTest/types';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { nowISO } from '@lib/debate/helpers';
@@ -22,6 +23,12 @@ export interface DraftSlice {
   setDraftAgenda: (partIds: string[]) => void;
   /** Merges the given keys into the problem; a key given as `undefined` is cleared. */
   setDraftProblemFields: (partId: string, problemId: string, fields: DraftProblemFields) => void;
+  /** t/3815: groups a part with the one after it. False = refused (no next part, one already debated) and nothing changed. */
+  mergeDraftPart: (partId: string) => boolean;
+  /** t/3815: splits a part at a character offset in its text. False = refused (debated, or a half would be empty). */
+  splitDraftPart: (partId: string, offset: number) => boolean;
+  /** t/3815: marks a part as fixed, or unmarks it. The flag only, never the reason (t/3770#3). */
+  setDraftPartFixed: (partId: string, fixed: boolean) => void;
 }
 
 /** `text` with its one occurrence of `find` replaced, or null when there is none or more than one. */
@@ -63,7 +70,30 @@ export const createDraftSlice: StateCreator<DebateStore, [], [], DraftSlice> = (
     return false;
   };
 
+  /** Groups or splits; the library throws on what it refuses, which is a `false` here. */
+  const reshape = (action: string, partId: string, change: (draft: DraftTest) => DraftTest): boolean => {
+    const draft = openDraft();
+    if (!draft) return false;
+    try {
+      save(change(draft), action);
+      return true;
+    } catch (err) {
+      getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-store', level: 'warn', debate_id: get().activeDebate?.id, message: `WARN: ${action} refused for part ${partId}`, error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
+      return false;
+    }
+  };
+
   return {
+    mergeDraftPart: (partId) => reshape('mergeDraftPart', partId, draft => mergeWithNext(draft, partId)),
+    splitDraftPart: (partId, offset) => reshape('splitDraftPart', partId, draft => splitPartAt(draft, partId, offset)),
+    setDraftPartFixed: (partId, fixed) => {
+      const draft = openDraft();
+      const found = draft?.parts.find(p => p.id === partId);
+      if (!draft || !found) return;
+      const { fixed: _was, ...rest } = found;
+      save(withPart(draft, fixed ? { ...rest, fixed: true } : rest), 'setDraftPartFixed');
+    },
+
     setDraftAnswer: (partId, problemId, answer) => {
       const found = find(partId, problemId);
       const text = found && answeredText(found.part, found.problem, answer);
