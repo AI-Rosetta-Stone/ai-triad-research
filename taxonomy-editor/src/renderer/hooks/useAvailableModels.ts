@@ -107,7 +107,7 @@ async function readLive(host: string): Promise<Cached> {
     const res = await api.listOllamaModels();
     if (res.error) return { entries: [], error: plainOllamaError(res.error), host: hostOf(host) };
     const base = res.models[0]?.baseUrl ?? host;
-    registerDynamicModels('ollama', res.models.map((m) => ({ name: m.apiModelId, num_ctx: m.contextWindow })), { baseUrl: base });
+    registerDynamicModels('ollama', res.models.map((m) => ({ name: m.apiModelId, num_ctx: m.contextWindow, thinking: m.thinks_by_default })), { baseUrl: base }); // t/3763: a thinking model has the longer time floor
     return { entries: res.models, host: hostOf(base) };
   } catch (err) {
     getGlobalRecorder()?.record({ type: 'system.error', component: 'useAvailableModels', level: 'warn', message: 'Listing Ollama models failed', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });

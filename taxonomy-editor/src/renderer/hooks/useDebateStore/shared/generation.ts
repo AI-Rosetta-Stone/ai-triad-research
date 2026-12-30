@@ -10,7 +10,7 @@ import { parseAIJson } from '@lib/debate/helpers';
 import { parseEntrySummaries } from '@lib/debate/entrySummaries';
 import { entrySummarizationPrompt } from '../../../prompts/debate';
 import { storeTopic } from './storeTopic';
-import { stageJsonMode } from './stageJsonMode';
+import { stageJsonMode, ollamaListing } from './stageJsonMode';
 import { findNodeMetaInStore } from './taxonomyContext';
 import { _abortController, isCancellationError, isBillingFailure, isFreePoolSpent, pauseMessageFor } from './guards';
 import { BillingFailureError, detectBillingFailure, isBillingFailureError } from '@lib/debate/billingFailure';
@@ -81,6 +81,8 @@ export async function generateTextWithProgress(
     // the currently-active controller is the one owning this call at await time.
     // t/916: a short 429 from our server's per-minute limiter is waited out and retried (max 2), with the
     // activity line saying so; each attempt reads the live abort signal, as before.
+    const listing = ollamaListing(model);
+    if (listing) await listing;
     const result = await withShort429Retry(() => {
       set({ debateActivity: activity });
       return trackDebateCall(model, () => api.generateText(prompt, model, timeoutMs, undefined, { signal: _abortController?.signal, purpose: activity, ...(maxTokens ? { maxTokens } : {}), ...stageJsonMode(model) }));
@@ -281,6 +283,8 @@ export function makeStageGenerate(
     try {
       // Thread the live debate abort signal (t/2508) — see generateTextWithProgress.
       // t/916: short 429s are waited out and retried (max 2) with a visible retrying state; see rateLimitRetry.ts.
+      const listing = ollamaListing(callModel || model);
+      if (listing) await listing;
       const result = await withShort429Retry(() => {
         set({ debateActivity: label });
         return trackDebateCall(callModel || model, () => api.generateText(prompt, callModel || model, options.timeoutMs, options.temperature, { signal: _abortController?.signal, purpose: label, maxTokens: options.maxTokens, ...stageJsonMode(callModel || model) }));
