@@ -22,6 +22,9 @@
 .dp-link { border: 0; padding: 0; background: transparent; color: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; min-height: 24px; font-size: var(--text-sm); }
 .dp-error:empty { position: absolute; }
 .dp-error { color: var(--color-danger, var(--text-primary)); font-weight: 600; }
+.dp-notes ul { display: flex; flex-direction: column; gap: var(--sp-3); margin: var(--sp-2) 0 0; padding: 0; list-style: none; }
+.dp-notes li { display: flex; flex-direction: column; gap: var(--sp-1); }
+.dp-table .dp-chip { white-space: nowrap; }
 .dp-aside { align-self: flex-end; }
 .dp-set-aside li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--sp-2); }
 .dp-switch button:focus-visible, .dp-link:focus-visible { outline: 2px solid var(--text-primary); outline-offset: 2px; }

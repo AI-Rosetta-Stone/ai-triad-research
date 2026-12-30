@@ -28,6 +28,9 @@ describe('first reading', () => {
       'First reading, before any debate:', '2 of 3 viewpoints oppose it as written.', 'Ann opposes it.', 'Bo opposes it as written and asks for a change.',
     ]);
   });
+  it('says what a condition needs when the sort saved it', () => {
+    expect(firstReading(part('P', { sort: { a: 'condition' }, sort_needs: { a: 'time to check each refusal.' } }), CAMPS)).toContain('Ann opposes it as written. Needs: time to check each refusal.');
+  });
   it('never calls a part safe, and never reads a missing answer as no objection', () => {
     expect(read({ a: 'none', b: 'none', c: 'none' })).toEqual(['First reading, before any debate:', NOTHING_OPPOSES]);
     expect(read({ a: 'none', b: 'none' })).toEqual(['First reading, before any debate:', 'No answer from Cy.']);

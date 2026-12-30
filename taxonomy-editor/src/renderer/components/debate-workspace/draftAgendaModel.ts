@@ -36,7 +36,11 @@ export function firstReading(part: DraftPart, camps: readonly Camp[]): string[] 
   if (!sort) return [];
   const opposing = camps.filter(c => sort[c.id] === 'objection' || sort[c.id] === 'condition');
   const silent = camps.filter(c => !sort[c.id]);
-  const lines = opposing.map(c => (sort[c.id] === 'objection' ? `${c.label} opposes it.` : `${c.label} opposes it as written and asks for a change.`));
+  const condition = (c: Camp) => {
+    const needs = part.sort_needs?.[c.id]?.trim();
+    return needs ? `${c.label} opposes it as written. Needs: ${needs}` : `${c.label} opposes it as written and asks for a change.`;
+  };
+  const lines = opposing.map(c => (sort[c.id] === 'objection' ? `${c.label} opposes it.` : condition(c)));
   lines.push(...silent.map(c => `No answer from ${c.label}.`));
   if (opposing.length > 0) lines.unshift(`${opposing.length} of ${camps.length} viewpoints oppose it as written.`);
   else if (silent.length === 0) lines.push(NOTHING_OPPOSES);
