@@ -322,10 +322,10 @@ export const api: AppAPI = {
   setDebateTemperature: (temp) => window.electronAPI.setDebateTemperature(temp),
 
   // Embeddings & NLI — local WebNN/WASM first, IPC fallback
-  computeEmbeddings: async (texts, ids) => {
+  computeEmbeddings: async (texts, ids, options) => {
     // When IDs are provided, local cache in main process is likely faster
     if (ids || !isLocalEmbeddingReady()) {
-      return window.electronAPI.computeEmbeddings(texts, ids);
+      return window.electronAPI.computeEmbeddings(texts, ids, options);
     }
     try {
       const vectors = await localComputeEmbeddings(texts);
@@ -338,7 +338,7 @@ export const api: AppAPI = {
         message: 'Local batch embedding failed, falling back to IPC',
         error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
       });
-      return window.electronAPI.computeEmbeddings(texts, ids);
+      return window.electronAPI.computeEmbeddings(texts, ids, options);
     }
   },
   updateNodeEmbeddings: (nodes) => window.electronAPI.updateNodeEmbeddings(nodes),
@@ -368,7 +368,7 @@ export const api: AppAPI = {
     }
     return answer;
   },
-  computeQueryEmbedding: async (text) => {
+  computeQueryEmbedding: async (text, options) => {
     if (isLocalEmbeddingReady()) {
       try {
         const vector = await localComputeEmbedding(text);
@@ -381,10 +381,10 @@ export const api: AppAPI = {
           message: 'Local query embedding failed, falling back to IPC',
           error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
         });
-        return window.electronAPI.computeQueryEmbedding(text);
+        return window.electronAPI.computeQueryEmbedding(text, options);
       }
     }
-    return window.electronAPI.computeQueryEmbedding(text);
+    return window.electronAPI.computeQueryEmbedding(text, options);
   },
   nliClassify: (pairs) => window.electronAPI.nliClassify(pairs),
   // t/3258 (T3): packaged Electron has no embedded server, so this delegates to a main-process

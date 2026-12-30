@@ -344,7 +344,8 @@ async function embedNewAnNodes(newNodes: NewAnNode[], debate: DebateSession): Pr
 
 async function computeTaxonomyAttribution(newNodes: NewAnNode[], speaker: SpeakerId, extractionTrace: ClaimExtractionTrace, debate: DebateSession): Promise<void> {
     // Per-claim taxonomy attribution (t/110): compare AN embeddings against same-POV nodes (all BDI categories)
-    if (newNodes.length > 0) {
+    // t/3818: the attribution route embeds text and takes no localOnly, so a draft debate never calls it.
+    if (newNodes.length > 0 && debate.use !== 'test_draft') {
       const speakerPov = seatInfoFor(storeTopic())[speaker]?.pov;
       if (speakerPov) {
         try {
