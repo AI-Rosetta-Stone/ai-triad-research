@@ -507,4 +507,28 @@ describe('editMeta', () => {
       warn.mockRestore();
     });
   });
+
+  describe('changes inside nested fields (t/3576)', () => {
+    const sit = (belief: string, extra?: Record<string, unknown>) =>
+      makeNode('sit-001', 'S', { interpretations: { accelerationist: { belief, desire: 'd' } }, ...extra });
+
+    it('counts a change at any depth as a change', () => {
+      expect(diffNodes([sit('one')], [sit('two')]).modified).toEqual(['sit-001']);
+      const tagged = (n: number) => makeNode('a-1', 'A', { graph_attributes: { debate_tested: { attacks: [{ n }] } } });
+      expect(diffNodes([tagged(1)], [tagged(2)]).modified).toEqual(['a-1']);
+    });
+
+    it('does not count a different key order as a change', () => {
+      const a = sit('one');
+      const b = { interpretations: { accelerationist: { desire: 'd', belief: 'one' } }, description: a.description, label: 'S', id: 'sit-001' };
+      expect(diffNodes([a], [b])).toEqual({ added: [], modified: [], deleted: [] });
+      expect(changedFields(a, b)).toEqual([]);
+    });
+
+    it('stamps the item and names the field', () => {
+      const [out] = stampNodeAuthorship([sit('one')], [sit('two')]) as Array<{ _edit_meta?: unknown; _edit_history?: Array<{ fields_changed: string[] }> }>;
+      expect(out._edit_meta).toBeDefined();
+      expect(out._edit_history?.at(-1)?.fields_changed).toEqual(['interpretations']);
+    });
+  });
 });

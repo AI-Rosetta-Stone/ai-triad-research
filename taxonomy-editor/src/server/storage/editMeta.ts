@@ -87,13 +87,20 @@ function safeHistory(history: unknown): EditHistoryEntry[] {
 
 const HASH_EXCLUDE = new Set(['_edit_meta', '_edit_history', 'confidence_history', 'priority_history', 'concession_history', 'description_history', 'label_history']);
 
+/** JSON with object keys sorted at every depth: the same content gives the same text, and a change at any depth changes it (t/3576). */
+function stableJson(value: unknown): string | undefined {
+  return JSON.stringify(value, (_key, v: unknown) =>
+    v !== null && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v,
+  );
+}
+
 export function nodeContentHash(node: NodeWithMeta): string {
   const filtered: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(node)) {
     if (!HASH_EXCLUDE.has(k)) filtered[k] = v;
   }
   return createHash('sha256')
-    .update(JSON.stringify(filtered, Object.keys(filtered).sort()))
+    .update(stableJson(filtered)!)
     .digest('hex')
     .slice(0, 16);
 }
@@ -129,7 +136,7 @@ export function changedFields(oldNode: NodeWithMeta, newNode: NodeWithMeta): str
   const allKeys = new Set([...Object.keys(oldNode), ...Object.keys(newNode)]);
   for (const k of allKeys) {
     if (HASH_EXCLUDE.has(k)) continue;
-    if (JSON.stringify(oldNode[k]) !== JSON.stringify(newNode[k])) {
+    if (stableJson(oldNode[k]) !== stableJson(newNode[k])) {
       fields.push(k);
     }
   }
@@ -169,8 +176,8 @@ function withCurrentTestingFigures(node: NodeWithMeta, now: Date): NodeWithMeta 
   }
 }
 
-/** t/3574: the diff does not see inside `graph_attributes`, so a client holding a copy from before the last save would erase the figures of an item it did
- *  not change. The stored figures are carried forward while they still match the item. */
+/** t/3574: a client holding a copy from before the last save lacks the figures that save wrote. The stored figures are carried forward while they
+ *  still match the item. This runs before the diff, so a copy that only lacks them is not counted as an edit (t/3576). */
 function keepStoredTestingFigures(node: NodeWithMeta, old: NodeWithMeta | undefined): NodeWithMeta {
   const stored = (old?.graph_attributes as PovNode['graph_attributes'])?.testing_figures;
   const incoming = node.graph_attributes as PovNode['graph_attributes'];
@@ -222,15 +229,16 @@ export function stampNodeAuthorship(
   const oldMap: NodesById = {};
   for (const n of oldNodes) oldMap[n.id] = n;
 
-  const { added, modified } = diffNodes(oldNodes, newNodes);
+  const incoming = newNodes.map(node => keepStoredTestingFigures(node, oldMap[node.id]));
+  const { added, modified } = diffNodes(oldNodes, incoming);
   const changedIds = new Set([...added, ...modified]);
 
-  return newNodes.map(node => {
+  return incoming.map(node => {
     // Unchanged node: carry forward the stored authorship metadata, whether the
     // incoming payload dropped it (t/828) or holds an older copy (t/3711).
     // Metadata is excluded from the content diff, so the node is genuinely
     // unchanged — this only restores stamps, never content.
-    if (!changedIds.has(node.id)) return keepStoredTestingFigures(restoreUnchangedStamps(node, oldMap[node.id]), oldMap[node.id]);
+    if (!changedIds.has(node.id)) return restoreUnchangedStamps(node, oldMap[node.id]);
 
     // t/3711: for an item already on disk the stored stamps win; the payload's are used only for one that is not there under this id (new, or moved).
     const existing = safeMeta(oldMap[node.id]?._edit_meta ?? node._edit_meta);
