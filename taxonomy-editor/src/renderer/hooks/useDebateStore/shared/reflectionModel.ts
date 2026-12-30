@@ -61,8 +61,10 @@ export async function writeReflection(
   debateModel: string,
   generate: Generate,
   debateId: string,
+  /** t/3828: the model the person picked for this run. It replaces the debate's model and the Flash-Lite writer. */
+  chosen?: string,
 ): Promise<WrittenReflection> {
-  const writer = reflectionWriterModel(debateModel);
+  const writer = chosen || reflectionWriterModel(debateModel);
   if (writer === debateModel) return writeWith(generate, debateModel, true);
   try {
     return await writeWith(generate, writer, false, writerMaxTokens());
