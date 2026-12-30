@@ -2,3 +2,5 @@
 .debate-run-activity { min-width: 0; color: var(--text-secondary); }
 .debate-run-stop { flex-shrink: 0; margin-left: auto; }
 @media (max-width: 639px) { .debate-run-stop { min-height: 44px; } }
+/* The empty status element stays in the accessibility tree but takes no space, so the activity text is not indented. */
+.debate-run-row > [role="status"]:empty { position: absolute; }

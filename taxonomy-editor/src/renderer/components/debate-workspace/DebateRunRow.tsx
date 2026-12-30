@@ -20,12 +20,15 @@ export function DebateRunRow({ running, stop, activity, onStop }: {
   onStop: () => void;
 }) {
   const stopping = !!stop?.stopping;
-  if (stop && !stopping) return <div className="debate-run-row"><span role="status">{STOPPED_TEXT}</span></div>;
-  if (!running && !stopping) return null;
+  // A run in progress wins over a stale stop, so Stop is never hidden.
+  const stopped = !!stop && !stopping && !running;
+  const busy = running || stopping;
+  // The status element stays mounted and only its text changes: a live region that arrives already filled is often not announced.
   return (
-    <div className="debate-run-row">
-      <span className="debate-run-activity">{activity}</span>
-      <button type="button" className="btn btn-sm debate-run-stop" disabled={stopping} onClick={onStop}>{stopping ? 'Stopping…' : 'Stop'}</button>
+    <div className={busy || stopped ? 'debate-run-row' : undefined}>
+      <span role="status">{stopped ? STOPPED_TEXT : ''}</span>
+      {busy && <span className="debate-run-activity">{activity}</span>}
+      {busy && <button type="button" className="btn btn-sm debate-run-stop" disabled={stopping} onClick={onStop}>{stopping ? 'Stopping…' : 'Stop'}</button>}
     </div>
   );
 }
@@ -40,7 +43,8 @@ export function DebateRunRowForDebate({ debateId }: { debateId: string }) {
   })));
   const inProgress = useSyncExternalStore(subscribeRunning, () => isRunning('debate', debateId));
   const stop = runStop?.debateId === debateId ? runStop : null;
-  const stopped = !!stop && !stop.stopping;
+  const running = inProgress || !!debateGenerating;
+  const stopped = !!stop && !stop.stopping && !running;
   const anchor = useRef<HTMLSpanElement>(null);
   const pressed = useRef(false);
   useEffect(() => {
@@ -48,14 +52,14 @@ export function DebateRunRowForDebate({ debateId }: { debateId: string }) {
     pressed.current = false;
     for (let el = anchor.current?.nextElementSibling; el; el = el.nextElementSibling) {
       const target = el.querySelector<HTMLElement>(NEXT_ACTION);
-      if (target) { target.focus(); return; }
+      if (target) { target.focus({ preventScroll: true }); return; }
     }
   }, [stopped]);
   return (
     <>
       <span ref={anchor} hidden />
       <DebateRunRow
-        running={inProgress || !!debateGenerating}
+        running={running}
         stop={stop}
         activity={debateGenerating ? `${speakerLabel(debateGenerating)} is responding...` : debateActivity}
         onStop={() => { pressed.current = true; stopDebateRun(); }}

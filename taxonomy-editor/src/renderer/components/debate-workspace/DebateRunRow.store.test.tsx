@@ -36,6 +36,6 @@ describe('DebateRunRowForDebate', () => {
   it('ignores a stop of another debate', () => {
     Object.assign(h.state, { runStop: { debateId: 'other', stopping: false }, debateGenerating: null });
     render(tree());
-    expect(screen.queryByRole('status')).toBeNull();
+    expect(screen.getByRole('status').textContent).toBe('');
   });
 });

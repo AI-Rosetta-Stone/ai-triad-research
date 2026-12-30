@@ -11,7 +11,8 @@ afterEach(cleanup);
 describe('DebateRunRow', () => {
   it('shows nothing with no run and no stop', () => {
     const { container } = render(<DebateRunRow running={false} stop={null} activity={null} onStop={() => {}} />);
-    expect(container.innerHTML).toBe('');
+    expect(container.textContent).toBe('');
+    expect(container.querySelector('.debate-run-row, button')).toBeNull();
   });
   it('shows the activity and Stop while running', () => {
     const onStop = vi.fn();
@@ -23,6 +24,18 @@ describe('DebateRunRow', () => {
   it('reads Stopping… and is disabled while the run is ending', () => {
     render(<DebateRunRow running stop={{ stopping: true }} activity={null} onStop={() => {}} />);
     expect((screen.getByRole('button', { name: 'Stopping…' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+  it('keeps one status element and changes its text, so Stopped is announced', () => {
+    const r = render(<DebateRunRow running stop={null} activity={null} onStop={() => {}} />);
+    const status = screen.getByRole('status');
+    r.rerender(<DebateRunRow running={false} stop={{ stopping: false }} activity={null} onStop={() => {}} />);
+    expect(screen.getByRole('status')).toBe(status);
+    expect(status.textContent).toBe(STOPPED_TEXT);
+  });
+  it('a run in progress wins over a stale stop: Stop shows, "Stopped" does not', () => {
+    render(<DebateRunRow running stop={{ stopping: false }} activity={null} onStop={() => {}} />);
+    expect(screen.getByRole('button', { name: 'Stop' })).toBeTruthy();
+    expect(screen.getByRole('status').textContent).toBe('');
   });
   it('says it stopped, as a status, with no button', () => {
     render(<DebateRunRow running={false} stop={{ stopping: false }} activity={null} onStop={() => {}} />);
