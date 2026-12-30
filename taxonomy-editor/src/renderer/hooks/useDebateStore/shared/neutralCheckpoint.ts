@@ -17,12 +17,16 @@ import { debateGenerateText } from './rateLimitRetry'; // t/916: short-429 retry
 let _neutralMapping: SpeakerMapping | null = null;
 export function resetNeutralMapping(): void { _neutralMapping = null; }
 
+const checkpointModel = (synthesisModel: string | undefined): string => synthesisModel ?? getConfiguredModel();
+
 /** Fire-and-forget neutral evaluation at a checkpoint. Non-blocking, never throws. */
 export async function runNeutralCheckpoint(
   checkpoint: 'baseline' | 'midpoint' | 'final',
   get: () => DebateStore,
   set: (partial: Partial<DebateStore>) => void,
   addTranscriptEntry: (entry: { type: string; speaker: string; content: string; taxonomy_refs: TaxonomyRef[]; metadata?: Record<string, unknown> }) => string,
+  /** t/3745: the model of the synthesis this checkpoint follows, when it is not the debate's. */
+  synthesisModel?: string,
 ): Promise<void> {
   try {
     const debate = get().activeDebate;
@@ -32,7 +36,7 @@ export async function runNeutralCheckpoint(
       _neutralMapping = buildSpeakerMapping(debate.active_povers);
     }
 
-    const model = getConfiguredModel();
+    const model = checkpointModel(synthesisModel);
     const adapter = {
       generateText: async (prompt: string, m: string, opts?: { temperature?: number; maxTokens?: number; timeoutMs?: number }) => {
         // t/3545: forward the cap runNeutralEvaluation already sets (EVALUATOR_MAX_TOKENS,

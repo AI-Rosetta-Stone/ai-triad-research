@@ -15,6 +15,7 @@ import { SynthesisPanelView, type PanelFind } from './SynthesisPanel';
 import { researchPlansOf } from './researchPlan';
 import { DebateLeadImage, leadImageSourceOf } from './DebateLeadImage';
 import { SynthesisStaleNotice } from './SynthesisStaleNotice';
+import { SynthesisWriterLine } from './SynthesisWriterLine';
 import { scrollWithin } from '../../utils/scrollWithin';
 import { useTopic } from '../../topic/TopicProvider'; // t/2778: the view's camps come from this document's topic
 
@@ -97,7 +98,7 @@ export function SynthesisTop({ top, debateId, transcript, findQuery, findCurrent
         onDebateTopic={onDebateTopic}
         why={whyState}
         plans={plans}
-        notice={debate ? <SynthesisStaleNotice debate={debate} /> : undefined}
+        notice={<><SynthesisWriterLine metadata={top.entry.metadata} />{debate && <SynthesisStaleNotice debate={debate} />}</>}
         lead={debate ? <DebateLeadImage debateId={debate.id} leadImage={debate.lead_image} source={leadImageSourceOf(debate)} /> : undefined}
       />
     </div>
