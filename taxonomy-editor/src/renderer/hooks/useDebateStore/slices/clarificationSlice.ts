@@ -882,7 +882,8 @@ async function runSpeakerOpening(
   );
   if (!isStillValid()) {
     console.warn(`[debate-store] Debate state changed after ${info.label} opening pipeline — remaining speakers will be skipped.`);
-    addTranscriptEntry({ type: 'system', speaker: 'system', content: `Opening generation interrupted after ${info.label} — superseded by a model switch or a debate change.`, taxonomy_refs: [] });
+    // t/3774: the user's own Stop is not an interruption to report.
+    if (get().runStop?.debateId !== activeDebate.id) addTranscriptEntry({ type: 'system', speaker: 'system', content: `Opening generation interrupted after ${info.label} — superseded by a model switch or a debate change.`, taxonomy_refs: [] });
     getGlobalRecorder()?.record({ type: 'debate.lifecycle', component: 'debate-store', level: 'info', debate_id: activeDebate?.id, message: 'runOpeningStatements aborted post-pipeline', data: { speaker: info.label } });
     return { kind: 'aborted' };
   }
