@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 // What the author typed on a problem card reaches no AI (t/3790#4). Exports keep it: the author's replies are part of the document they hand on. Browser-safe.
+// Before a Test my draft debate can be shared, every share copy goes through this (t/3800).
 
 import type { DebateSession } from '../types/session.js';
 import type { DraftPart, DraftProblem } from './types.js';

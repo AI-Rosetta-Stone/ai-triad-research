@@ -81,6 +81,23 @@ function positionFault(reply: DraftReply): string | undefined {
   return reply.problems.length === 0 ? 'opposes but names no problem' : undefined;
 }
 
+/**
+ * The reply's fixes, each naming a problem on the list or one of the reply's new ones (`N1`, `N2`). Small models write `1`
+ * for `N1`, or repeat the problem's words (t/3821, seen on Flash-Lite in the t/3810 trial): a number is read as that new
+ * problem, and a lone fix beside a lone new problem belongs to it. A fix that still names nothing is dropped by itself.
+ */
+function matchedFixes(reply: DraftReply, ctx: ReplyContext): ReplyFix[] {
+  const named = new Set([...ctx.problemIds, ...reply.problems.map((_, i) => `N${i + 1}`)]);
+  const lone = reply.problems.length === 1 && reply.fixes.length === 1;
+  const kept = reply.fixes.flatMap(f => {
+    const numbered = `N${/^n?\s*(\d+)\.?$/i.exec(f.problem)?.[1]}`;
+    const problem = [f.problem, numbered, ...(lone ? ['N1'] : [])].find(id => named.has(id));
+    return problem ? [{ ...f, problem }] : [];
+  });
+  if (kept.length < reply.fixes.length) console.warn(`[draftTest] WARN: dropped ${reply.fixes.length - kept.length} fix(es) that name no listed problem.`);
+  return kept;
+}
+
 /** Why the reply cannot be used, or nothing. The reason is logged and saved, so it never carries words of the draft. */
 function fault(reply: DraftReply, ctx: ReplyContext): string | undefined {
   const wrong = ctx.kind === 'first' || ctx.kind === 'firstFixed' ? positionFault(reply) : undefined;
@@ -89,9 +106,9 @@ function fault(reply: DraftReply, ctx: ReplyContext): string | undefined {
   if (badQuote) return "a problem's quote is not in the part word for word, or it says nothing";
   const fixedKind = ctx.kind === 'firstFixed' || ctx.kind === 'laterFixed';
   if (fixedKind && reply.problems.some(p => !p.reply || !p.unanswered)) return 'a problem with no honest reply, or nothing on what it leaves unanswered';
-  const named = new Set([...ctx.problemIds, ...reply.problems.map((_, i) => `N${i + 1}`)]);
-  const badFix = reply.fixes.find(f => !f.change || !named.has(f.problem));
-  if (badFix) return 'a fix that names no listed problem, or says nothing';
+  // After the position check: dropping a fix must never turn a 'none' with a fix into a clean 'none'.
+  reply.fixes = matchedFixes(reply, ctx);
+  if (reply.fixes.some(f => !f.change)) return 'a fix that says nothing';
   const judged = new Set(reply.verdicts.map(v => v.on));
   const missing = ctx.toJudge.filter(id => !judged.has(id));
   if (missing.length > 0) return `no answer on ${missing.join(', ')}`;

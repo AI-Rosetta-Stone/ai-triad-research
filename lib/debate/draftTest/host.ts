@@ -1,0 +1,79 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// What a host gives the per-part debate (t/3806): each debater's viewpoint, soul and taxonomy material, and which AI
+// company may be sent the draft. Browser-safe: the app and the command-line run build their RunPartDeps with these.
+
+import { ActionableError } from '../errors.js';
+import { domainPhraseOf } from '../prompts/shared-helpers.js';
+import { formatTaxonomyContext, type TaxonomyContext } from '../taxonomyContext.js';
+import type { TopicContext } from '../../topic/browser.js';
+import type { BackendId } from '../../ai-client/types.js';
+import type { PovInfo } from '../types.js';
+import type { RunPartDeps } from './runPart.js';
+import type { DraftTest } from './types.js';
+
+/** The debaters, in the topic's camp order, each opening as in an ordinary debate. `soulFor` is the host's resolved soul for a camp. */
+export function draftCamps(topic: TopicContext, soulFor: (camp: string) => PovInfo): RunPartDeps['camps'] {
+  return topic.camps.map(c => {
+    const soul = soulFor(c.key);
+    return {
+      id: c.key as RunPartDeps['camps'][number]['id'],
+      viewpoint: `You are ${soul.label}, an AI debater representing the ${soul.pov} perspective on ${domainPhraseOf(topic.domainPhrase)}.`,
+      soul,
+    };
+  });
+}
+
+/**
+ * The opening's block speaks of fields a draft reply does not have and stars policy actions that no one ranked. The reply
+ * has one id field, taxonomy_ids (t/3810).
+ */
+function forDraftReply(block: string): string {
+  const at = block.indexOf('=== POLICY ACTIONS');
+  const body = (at < 0 ? block : block.slice(0, at)).replaceAll('taxonomy_refs', 'taxonomy_ids');
+  if (at < 0) return body;
+  const policies = block.slice(at)
+    .replace(/^=== POLICY ACTIONS[^\n]*===/, '=== POLICY ACTIONS ===')
+    .replace(/ When your argument supports[^\n]*policy_refs\./, '')
+    .replace(/^\(★ = [^\n]*\)\n/m, '')
+    .replace(/^★ /gm, '  ');
+  return body + policies;
+}
+
+/** A retired node or situation can still be in the taxonomy, marked at the start of its description. */
+function current(ctx: TaxonomyContext): TaxonomyContext {
+  const live = (n: { description: string }): boolean => !n.description.startsWith('[DEPRECATED');
+  return { ...ctx, povNodes: ctx.povNodes.filter(live), situationNodes: ctx.situationNodes.filter(live) };
+}
+
+/**
+ * The taxonomy block, laid out as in an ordinary opening. `select` is the host's own node selection for one camp,
+ * matched against the text it is given (the part or the whole draft). Selected once per camp and text.
+ */
+export function draftGrounding(topic: TopicContext, select: (camp: string, matchText: string) => Promise<TaxonomyContext>): RunPartDeps['grounding'] {
+  const seen = new Map<string, Promise<string>>();
+  return (camp, matchText) => {
+    const key = `${camp}\u0000${matchText}`;
+    let block = seen.get(key);
+    if (!block) {
+      block = select(camp, matchText).then(ctx => forDraftReply(formatTaxonomyContext(current(ctx), camp, undefined, { camps: topic })));
+      block.catch(() => seen.delete(key));
+      seen.set(key, block);
+    }
+    return block;
+  };
+}
+
+/** Draft text goes only to the company the author kept for the debate (t/3809). Call before the first AI call. */
+export function assertDraftCompany(test: DraftTest, backend: BackendId): void {
+  const allowed = test.ai_companies?.run;
+  if (allowed && allowed !== backend) {
+    throw new ActionableError({
+      goal: 'Debate a part of the draft',
+      problem: `The model is served by ${backend}, and the author kept only ${allowed} for this draft.`,
+      location: 'lib/debate/draftTest/host.ts',
+      nextSteps: [`Pick a ${allowed} model, or ask the author to confirm the company again.`],
+    });
+  }
+}

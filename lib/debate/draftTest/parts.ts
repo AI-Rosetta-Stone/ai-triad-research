@@ -6,8 +6,6 @@
 import { ActionableError } from '../errors.js';
 import type { DraftPart, DraftTest } from './types.js';
 
-/** Above this many parts, neighbours are grouped (spec 4.2). */
-export const MAX_PARTS = 8;
 const TITLE_WORDS = 8;
 const HEADING_MAX_CHARS = 80;
 
@@ -63,7 +61,7 @@ function unitStarts(draft: string): number[] {
   return [...starts].filter(s => s < draft.length && draft.slice(s).trim() !== '').sort((a, b) => a - b);
 }
 
-/** Slices of the draft, each with its headings, before grouping. Leading blank space stays with the first. */
+/** Slices of the draft, each with its headings. Leading blank space stays with the first. */
 function units(draft: string): string[] {
   const starts = unitStarts(draft);
   const slices = starts.map((s, i) => draft.slice(s, starts[i + 1]));
@@ -83,26 +81,6 @@ function units(draft: string): string[] {
   return out;
 }
 
-/** Joins the shortest neighbouring pair until there are at most `max`, keeping a headed section's start where it can. */
-function group(slices: string[], max: number): string[] {
-  const out = [...slices];
-  const headed = (s: string): boolean => {
-    const [first, ...rest] = s.trim().split('\n');
-    return rest.length > 0 && (first.startsWith('#') || isShortLine(first));
-  };
-  while (out.length > max) {
-    let best = -1;
-    let bestScore = Infinity;
-    for (let i = 0; i + 1 < out.length; i++) {
-      // A pair that would swallow a heading loses to every pair that would not.
-      const score = out[i].length + out[i + 1].length + (headed(out[i + 1]) ? Number.MAX_SAFE_INTEGER / 2 : 0);
-      if (score < bestScore) { best = i; bestScore = score; }
-    }
-    out.splice(best, 2, out[best] + out[best + 1]);
-  }
-  return out;
-}
-
 /** The first line's first words, without heading or list markers. */
 export function partTitle(text: string): string {
   const line = (text.trim().split('\n')[0] ?? '').replace(/^#+\s*/, '').replace(LIST_ITEM, '').trim();
@@ -115,9 +93,28 @@ function makePart(id: string, slice: string): DraftPart {
   return { id, title: partTitle(text), text, after: slice.slice(text.length), state: 'not_started', entry_ids: [] };
 }
 
-/** The parts of a draft. Joined by {@link joinDraft} they are the draft again, character for character. An empty draft has none. */
-export function splitDraft(draft: string, max: number = MAX_PARTS): DraftPart[] {
-  return group(units(draft), max).map((slice, i) => makePart(`P${i + 1}`, slice));
+/**
+ * The parts of a draft. Joined by {@link joinDraft} they are the draft again, character for character. An empty draft has
+ * none. Short parts are never merged and there is no limit on their number: only the author groups them (t/3770#9).
+ */
+export function splitDraft(draft: string): DraftPart[] {
+  return units(draft).map((slice, i) => makePart(`P${i + 1}`, slice));
+}
+
+/** A line that names a section: Markdown, "Section 4", "§ 6", or a short numbered line. */
+const SECTION_LINE = new RegExp(String.raw`^(?:#{1,6}[ \t]|(?:Section|SECTION|Sec\.|Article|ARTICLE)[ \t]+\d|§[ \t]*\d|\d+(?:\.\d+)*\.?[ \t]+[A-Z])`);
+
+/**
+ * What a part's nodes are matched against (t/3770#9 point 8): the part, under the nearest section heading before it when
+ * the part does not open with one of its own.
+ */
+export function withSectionHeading(parts: readonly DraftPart[], id: string): string {
+  const i = indexOfPart(parts, id, 'Match a part to the taxonomy');
+  const isSection = (line: string): boolean => SECTION_LINE.test(line.trim()) && isShortLine(line);
+  const { text } = parts[i];
+  if (isSection(text.trim().split('\n')[0])) return text;
+  const heading = joinDraft(parts.slice(0, i)).split('\n').reverse().find(isSection);
+  return heading ? `${heading.trim()}\n${text}` : text;
 }
 
 export function joinDraft(parts: readonly DraftPart[]): string {

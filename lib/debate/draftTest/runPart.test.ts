@@ -10,7 +10,7 @@ import { parseDraftReply } from './reply.js';
 import { draftCallCounts, draftFirstLookCounts } from './callCount.js';
 import { withoutAuthorWords } from './authorWords.js';
 import { setGlobalRecorder, clearGlobalRecorder } from '../../flight-recorder/index.js';
-import { draftTurnPrompt, draftSoulBlock, type SoulValues } from '../prompts/draftTest.js';
+import { draftTurnPrompt, draftFirstLookPrompt, draftSoulBlock, type SoulValues } from '../prompts/draftTest.js';
 import { NO_ANECDOTE_RULE, PROMPT_WORD_LIMIT, MUST_CORE_BEHAVIORS } from '../prompts/shared-instructions.js';
 import type { SpeakerId } from '../types/phase.js';
 import type { TranscriptEntry } from '../types/session.js';
@@ -69,6 +69,16 @@ describe('runPart', () => {
     }
   });
 
+  it("matches a part's nodes under its section heading", async () => {
+    const { deps } = setup(() => none);
+    const seen: string[] = [];
+    deps.grounding = async (_camp, matchText) => { seen.push(matchText); return ''; };
+    const test: DraftTest = { parts: splitDraft('# Records\n\nThe vendor keeps records.\n\nThe agency reads them.'), agenda: ['P1', 'P2'] };
+    await runPart(test, 'P2', [], deps);
+    expect(test.parts[1].text).toBe('The agency reads them.');
+    expect(seen[0]).toBe('# Records\nThe agency reads them.');
+  });
+
   it('shows every camp in a round the same list, and ends when a round adds nothing', async () => {
     const { deps, prompts } = setup((camp, call) => (call <= 3 ? (camp === 'safetyist' ? object : none) : camp === 'safetyist' ? agree() : agree('F1')));
     const { added } = await runPart(test_(), 'P1', [], deps);
@@ -86,6 +96,16 @@ describe('runPart', () => {
     const { added } = await runPart(test_(), 'P1', [], deps);
     expect(added[2]).toMatchObject({ type: 'system', metadata: { draft: { camp: 'skeptic', round: 1, failed: 'not a JSON object' } } });
     expect(prompts.length).toBe(4 + 3);   // round 1 with a retry, then round 2 although nobody objected
+  });
+
+  it('stops after the rounds it was limited to, and calls the part stopped when there was more to say', async () => {
+    const limited = setup(camp => (camp === 'safetyist' ? object : none));
+    const result = await runPart(test_(), 'P1', [], { ...limited.deps, rounds: 1 });
+    expect(limited.prompts).toHaveLength(3);
+    expect(result.test.parts[0].state).toBe('stopped');
+
+    const passed = setup(() => none);
+    expect((await runPart(test_(), 'P1', [], { ...passed.deps, rounds: 1 })).test.parts[0].state).toBe('done');
   });
 
   it('stops between replies and continues with only the camps that have not answered', async () => {
@@ -224,6 +244,15 @@ describe('runPart', () => {
   });
 });
 
+describe('a later turn with nothing to add', () => {
+  it('is saved as a turn, but never as an empty statement', async () => {
+    const { deps } = setup((camp, call) => (call <= 3 ? (camp === 'safetyist' ? object : none) : camp === 'safetyist' ? agree() : agree('F1')));
+    const { added } = await runPart(test_(), 'P1', [], deps);
+    expect(added.map(e => e.content)).toContain('Nothing to add.');
+    expect(added.every(e => e.content.length > 0)).toBe(true);
+  });
+});
+
 describe('a part debated again', () => {
   const answered = { id: 'X1', title: 't', quote: 'q', what: 'Seen before.', raised_by: [], entry_ids: [], fixes: [], answer: { kind: 'kept' as const, reply: 'ZZREPLY' }, owner: 'ZZOWNER' };
   const done = (over: object): DraftTest => {
@@ -324,7 +353,8 @@ describe('draftTurnPrompt', () => {
     const page = readFileSync(path.join(__dirname, 'approvedWording.md'), 'utf8').replace(/\r\n/g, '\n');
     const blocks = [...page.matchAll(/```\n([\s\S]*?)\n```/g)].map(m => m[1]);
     const kinds = ['first', 'firstFixed', 'later', 'laterFixed'] as const;
-    expect(blocks).toHaveLength(kinds.length + 1);
+    expect(blocks).toHaveLength(kinds.length + 2);
+    expect(draftFirstLookPrompt({ viewpoint: 'v', soul: SOUL, grounding: 'g', numberedParts: 'PART 1' })).toContain(blocks[kinds.length + 1]);
     // The soul block: the page shows placeholders and an ellipsis where a list runs on.
     expect(draftSoulBlock(SOUL)).toBe(blocks[kinds.length].replace(/\n…/g, ''));
     kinds.forEach((kind, i) => {

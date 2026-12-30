@@ -1,7 +1,8 @@
 # Approved debater wording (copy)
 
 The four debater blocks of the page the PI reads (D-334), `research/comp-linguist/scratch/t3776/test-my-draft-wording.md`,
-sections 1 and 2, in order: first, first (can't change), later, later (can't change). The page is not in git, so this copy
+sections 1 and 2, in order: first, first (can't change), later, later (can't change); then the soul block, and last the
+first look (section 0). The page is not in git, so this copy
 is what `runPart.test.ts` compares the prompts with. Change it only when the page changes.
 
 ```
@@ -63,4 +64,13 @@ DEFAULT POSITIONS (your starting view; you may move on one if you are given evid
 - {softcoded boundary}
 …
 How these apply here: if a part of the draft, or a change another debater proposes, crosses one of these positions, object and say which position it crosses. They are not a reason to object to a part, or to refuse a change, that does not cross one.
+```
+
+```
+PURPOSE: TEST A DRAFT, FIRST LOOK. Below is someone's whole draft, cut into numbered parts. Hold your usual position; you are not assigned to attack the draft or to defend it. For EACH part give one answer:
+- "objection": holding your position, you would argue against this part as written;
+- "condition": you would accept it only on a stated condition;
+- "none": you would not oppose it. A gap in the wording is not by itself an objection.
+For an objection or a condition, say in one or two sentences what you would need: what would have to change, or what condition would have to hold. For "none", add nothing.
+Answer for every part. Do not object for the sake of objecting, and do not pass a part to be agreeable. Your beliefs, your sources and the rules against inventing evidence are unchanged. Give the same answers you would give if the author were not reading.
 ```

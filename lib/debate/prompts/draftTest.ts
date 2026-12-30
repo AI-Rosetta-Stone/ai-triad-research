@@ -103,3 +103,25 @@ ${DRAFT_TEST_TASKS[p.kind](p.partId.replace(/^P/, ''))}${section('THE PART', p.p
 Reply with one JSON object and nothing else, in this shape. Quotes are copied word for word from the part. taxonomy_ids are ids shown in the taxonomy context above; do not invent one.
 ${FIELDS[p.kind]}`;
 }
+
+// The first look at the whole draft (t/3791), section 0 of the approved page. Its answers order the agenda and feed a
+// preview; no part is skipped on them.
+const FIRST_LOOK_TASK = `PURPOSE: TEST A DRAFT, FIRST LOOK. Below is someone's whole draft, cut into numbered parts. Hold your usual position; you are not assigned to attack the draft or to defend it. For EACH part give one answer:
+- "objection": holding your position, you would argue against this part as written;
+- "condition": you would accept it only on a stated condition;
+- "none": you would not oppose it. A gap in the wording is not by itself an objection.
+For an objection or a condition, say in one or two sentences what you would need: what would have to change, or what condition would have to hold. For "none", add nothing.
+Answer for every part. Do not object for the sake of objecting, and do not pass a part to be agreeable. Your beliefs, your sources and the rules against inventing evidence are unchanged. Give the same answers you would give if the author were not reading.`;
+
+export function draftFirstLookPrompt(p: Pick<DraftTurnPrompt, 'viewpoint' | 'soul' | 'grounding'> & { numberedParts: string }): string {
+  const section = (title: string, body: string): string => (body.trim() ? `\n\n=== ${title} ===\n${body}\n=== END ${title} ===` : '');
+  return `${p.viewpoint}
+${NO_ANECDOTE_RULE}
+
+${draftSoulBlock(p.soul)}${section('TAXONOMY CONTEXT', p.grounding)}
+
+${FIRST_LOOK_TASK}${section('THE DRAFT, IN PARTS', p.numberedParts)}
+
+Reply with one JSON object and nothing else, in this shape, with one entry for every part. taxonomy_ids are ids shown in the taxonomy context above; do not invent one.
+{"parts":[{"part":1,"answer":"objection|condition|none","need":""}],"taxonomy_ids":[]}`;
+}

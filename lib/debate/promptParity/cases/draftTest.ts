@@ -3,7 +3,7 @@
 
 // t/3792: parity cases for draftTest (see ../harness.ts, ../registry.ts).
 import type { CaseMap } from '../harness.js';
-import { draftTurnPrompt, draftSoulBlock, type DraftTurnKind, type SoulValues } from '../../prompts/draftTest.js';
+import { draftTurnPrompt, draftSoulBlock, draftFirstLookPrompt, type DraftTurnKind, type SoulValues } from '../../prompts/draftTest.js';
 
 const SOUL: SoulValues = { value_hierarchy: ['Safety before speed'], epistemic_stance: ['Treat absence of proof as open'], boundaries: { hardcoded: ['No irreversible deployment'], softcoded: ['Licensing is needed'] } };
 
@@ -14,6 +14,10 @@ const turn = (kind: DraftTurnKind, list?: string): string => draftTurnPrompt({
 
 export const cases: CaseMap = {
   'draftTest.draftSoulBlock': () => draftSoulBlock(SOUL),
+  'draftTest.draftFirstLookPrompt': () => draftFirstLookPrompt({
+    viewpoint: 'You argue as the safetyist.', soul: SOUL, grounding: '[saf-beliefs-001] Oversight decays.',
+    numberedParts: 'PART 1\nA caseworker reviews every refusal.\n\nPART 2\nThe vendor keeps records.',
+  }),
   'draftTest.draftTurnPrompt@first': () => turn('first'),
   'draftTest.draftTurnPrompt@firstFixed': () => turn('firstFixed'),
   'draftTest.draftTurnPrompt@later': () => turn('later', 'X1. On "keeps records": Nobody reads them. (raised by skeptic)'),

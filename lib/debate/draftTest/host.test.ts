@@ -1,0 +1,101 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { describe, expect, it, vi } from 'vitest';
+
+vi.mock('../../embeddings/onnxEmbedding.js', () => ({ computeEmbeddings: vi.fn(async (texts: string[]) => texts.map(() => [1, 0])) }));
+
+import { BUILTIN_AI_CONTEXT } from '../../topic/builtinContext.js';
+import { POVER_INFO } from '../poverInfo.js';
+import type { TopicTaxonomy } from '../taxonomyLoader.js';
+import { assertDraftCompany, draftCamps, draftGrounding } from './host.js';
+import { localNodeSelection } from './nodeSelection.js';
+import { splitDraft, withSectionHeading } from './parts.js';
+import { spendLedger } from './spendLedger.js';
+
+const soulFor = (camp: string) => POVER_INFO[camp as keyof typeof POVER_INFO];
+const node = (id: string, label: string) => ({ id, label, category: 'Beliefs', description: `About ${label}.`, parent_id: null, children: [] });
+
+describe('draft host', () => {
+  it('gives each camp of the topic the ordinary opening line and its soul', () => {
+    const camps = draftCamps(BUILTIN_AI_CONTEXT, soulFor);
+    expect(camps.map(c => c.id)).toEqual(['accelerationist', 'safetyist', 'skeptic']);
+    expect(camps[1].viewpoint).toBe(`You are ${POVER_INFO.safetyist.label}, an AI debater representing the ${POVER_INFO.safetyist.pov} perspective on ${BUILTIN_AI_CONTEXT.domainPhrase}.`);
+    expect(camps[1].soul.value_hierarchy).toBe(POVER_INFO.safetyist.value_hierarchy);
+  });
+
+  it('selects once per camp and text, lays the nodes out, and retries a selection that failed', async () => {
+    let fail = true;
+    const select = vi.fn(async () => {
+      if (fail) { fail = false; throw new Error('down'); }
+      return { povNodes: [node('saf-beliefs-001', 'Oversight')], situationNodes: [] } as never;
+    });
+    const grounding = draftGrounding(BUILTIN_AI_CONTEXT, select);
+    await expect(grounding('safetyist', 'a part')).rejects.toThrow('down');
+    expect(await grounding('safetyist', 'a part')).toContain('saf-beliefs-001');
+    await grounding('safetyist', 'a part');
+    await grounding('safetyist', 'another part');
+    expect(select).toHaveBeenCalledTimes(3);
+  });
+
+  it('drops retired situations and the fields a draft reply does not have, and stars no policy', async () => {
+    const situation = (id: string, description: string) => ({ id, label: id, description, parent_id: null });
+    const block = await draftGrounding(BUILTIN_AI_CONTEXT, async () => ({
+      povNodes: [node('saf-beliefs-001', 'Oversight'), { ...node('saf-beliefs-009', 'Gone'), description: '[DEPRECATED] Old.' }],
+      situationNodes: [situation('sit-001', 'Live.'), situation('sit-154', '[DEPRECATED] Old.')],
+      policyRegistry: [{ id: 'pol-001', action: 'Fund retraining.', source_povs: ['skeptic'] }],
+      nodeScores: new Map([['saf-beliefs-001', 0.9]]),
+    }) as never)('safetyist', 'a part');
+    expect(block).toContain('sit-001');
+    expect(block).not.toContain('sit-154');
+    expect(block).not.toContain('saf-beliefs-009');
+    expect(block).not.toContain('_refs');
+    expect(block).toContain('  [pol-001]');
+    expect(block).not.toContain('★ [pol-');
+  });
+
+  it('matches a part under the section heading it sits below', () => {
+    const parts = splitDraft('# Appeals\n\nA refusal can be appealed.\n\nThe appeal is free.');
+    expect(withSectionHeading(parts, 'P1')).toBe(parts[0].text);
+    expect(withSectionHeading(parts, 'P2')).toBe('# Appeals\nThe appeal is free.');
+  });
+
+  it('keeps a ledger and refuses a call that could pass the cap', () => {
+    const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'draft-ledger-')), 'ledger.jsonl');
+    const price = (tokensIn: number, tokensOut: number) => (tokensIn + tokensOut) / 20_000;
+    const first = spendLedger(file, 1, price);
+    expect(first.refuses('x'.repeat(2500))).toBeUndefined(); // 1000 in + 16384 worst out = $0.87
+    first.record({}, 'x', { inputTokens: 5000, outputTokens: 1000 });
+    const later = spendLedger(file, 1, price);
+    expect(later.spent()).toBeCloseTo(0.3);
+    expect(later.refuses('x'.repeat(2500))).toMatch(/past the cap/);
+    later.record({}, 'x'.repeat(2500), undefined); // a failed call is charged the worst case
+    expect(later.spent()).toBeCloseTo(1.169);
+    expect(spendLedger(file, 9, () => undefined).refuses('x')).toMatch(/no price/);
+    // A call allowed a longer reply is weighed at that length: 100,000 out is $5 here.
+    expect(spendLedger(path.join(path.dirname(file), 'long.jsonl'), 1, price).refuses('x', 100_000)).toMatch(/past the cap/);
+  });
+
+  it('refuses a company the author did not keep', () => {
+    const test = { parts: [], agenda: [], ai_companies: { run: 'gemini' as const, check: 'claude' as const } };
+    expect(() => assertDraftCompany(test, 'gemini')).not.toThrow();
+    expect(() => assertDraftCompany(test, 'claude')).toThrow(/kept only gemini/);
+    expect(() => assertDraftCompany({ parts: [], agenda: [] }, 'claude')).not.toThrow();
+  });
+
+  it('picks the camp\'s own nodes with embeddings made on this machine', async () => {
+    const taxonomy = {
+      safetyist: { nodes: [node('saf-beliefs-001', 'Oversight')] },
+      accelerationist: { nodes: [node('acc-beliefs-001', 'Speed')] },
+      situations: { nodes: [] },
+      policyRegistry: [{ id: 'pol-001', action: 'Old', status: 'merged' }],
+      embeddings: {},
+    } as unknown as TopicTaxonomy;
+    const ctx = await localNodeSelection(BUILTIN_AI_CONTEXT, taxonomy, soulFor)('safetyist', 'a part');
+    expect(ctx.povNodes.map(n => n.id)).toEqual(['saf-beliefs-001']);
+    expect(ctx.policyRegistry).toEqual([]);
+  });
+});

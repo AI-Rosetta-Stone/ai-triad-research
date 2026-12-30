@@ -12,7 +12,7 @@ import { checkFigures } from '../unsupportedFigures.js';
 import { draftTurnPrompt, type DraftTurnKind, type SoulValues } from '../prompts/draftTest.js';
 import type { SpeakerId } from '../types/phase.js';
 import type { TranscriptEntry } from '../types/session.js';
-import { joinDraft } from './parts.js';
+import { joinDraft, withSectionHeading } from './parts.js';
 import { parseDraftReply, renderStatement, type DraftReply } from './reply.js';
 import { listing, type Listing, type PartTurn } from './listing.js';
 import type { DraftPart, DraftTest } from './types.js';
@@ -24,7 +24,8 @@ export const ATTEMPTS = 2;
 export interface RunPartDeps {
   camps: { id: SpeakerId; viewpoint: string; soul: SoulValues }[];
   /** One AI call. Throws on a failed call. */
-  ask: (prompt: string, camp: SpeakerId) => Promise<string>;
+  /** `maxTokens` is set when the reply may run longer than a provider's default; the host keeps it within the model's limit. */
+  ask: (prompt: string, camp: SpeakerId, maxTokens?: number) => Promise<string>;
   /** The camp's taxonomy context, with its nodes chosen for how well they match `matchText`. */
   grounding: (camp: SpeakerId, matchText: string) => Promise<string>;
   /** What the camp's nodes are matched against: the part under debate, or the whole draft. The trial compares the two. */
@@ -35,6 +36,8 @@ export interface RunPartDeps {
   /** Called after each reply, so stopping loses nothing already said. */
   save: (test: DraftTest, added?: TranscriptEntry) => Promise<void>;
   signal?: AbortSignal;
+  /** Stop after this many rounds, leaving an unfinished part `stopped`. The trial runs the first reading only (t/3810). */
+  rounds?: number;
 }
 
 /**
@@ -51,7 +54,8 @@ export async function runPart(test: DraftTest, partId: string, transcript: reado
   const current = (): DraftTest => ({ ...test, parts: test.parts.map(p => (p.id === partId ? { ...part, entry_ids: [...part.entry_ids] } : p)) });
   const turns: PartTurn[] = transcript.filter(e => part.entry_ids.includes(e.id)).flatMap(e => (e.metadata?.draft ? [e.metadata.draft as PartTurn] : []));
 
-  for (let round = 1; round <= (part.fixed ? MAX_ROUNDS_FIXED : MAX_ROUNDS); round++) {
+  const max = part.fixed ? MAX_ROUNDS_FIXED : MAX_ROUNDS;
+  for (let round = 1; round <= max; round++) {
     // Taken once per round, so the order of the camps cannot change what any of them sees (t/3792#4 term 1).
     const snapshot = listing(turns.filter(t => t.round < round));
     for (const camp of deps.camps) {
@@ -67,6 +71,7 @@ export async function runPart(test: DraftTest, partId: string, transcript: reado
     // Nobody answered: stop, so the part is not left looking unopposed, and Continue asks those camps again.
     if (dropRoundNobodyAnswered(part, round, turns, [...transcript, ...added])) return stop();
     if (roundEnds(round, turns)) break;
+    if (cutShort(round, max, deps.rounds)) return stop();
   }
   part.state = 'done';
   await deps.save(current());
@@ -77,6 +82,11 @@ export async function runPart(test: DraftTest, partId: string, transcript: reado
     await deps.save(current());
     return { test: current(), added };
   }
+}
+
+/** Whether the host's round limit stops a part that had rounds left. */
+function cutShort(round: number, max: number, limit: number | undefined): boolean {
+  return round === limit && round < max;
 }
 
 /** A stopped part continues, unless its text or its "can't change" mark differs from what was debated. */
@@ -119,7 +129,7 @@ export function roundEnds(round: number, turns: readonly PartTurn[]): boolean {
 async function takeTurn(test: DraftTest, part: DraftPart, camp: RunPartDeps['camps'][number], round: number, list: Listing, deps: RunPartDeps): Promise<TranscriptEntry | undefined> {
   const kind: DraftTurnKind = round === 1 ? (part.fixed ? 'firstFixed' : 'first') : (part.fixed ? 'laterFixed' : 'later');
   const draft = joinDraft(test.parts);
-  const grounding = await deps.grounding(camp.id, deps.matchAgainst === 'draft' ? draft : part.text);
+  const grounding = await deps.grounding(camp.id, deps.matchAgainst === 'draft' ? draft : withSectionHeading(test.parts, part.id));
   const prompt = draftTurnPrompt({ kind, partId: part.id, viewpoint: camp.viewpoint, soul: camp.soul, draft, part: part.text, grounding, earlier: earlierParts(test, part.id), list: round === 1 ? undefined : list.text(part.fixed === true) });
   const others = (items: { id: string; by: string }[]): string[] => items.filter(i => i.by !== camp.id).map(i => i.id);
   const context = { kind, part: part.text, toJudge: round === 1 ? [] : others(part.fixed ? list.problems : list.fixes), problemIds: list.problems.map(p => p.id), ownIds: list.problems.filter(p => p.by === camp.id).map(p => p.id), knownTaxonomyId: deps.knownTaxonomyId };
@@ -152,7 +162,8 @@ async function takeTurn(test: DraftTest, part: DraftPart, camp: RunPartDeps['cam
 }
 
 function replyEntry(partId: string, round: number, camp: SpeakerId, reply: DraftReply, list: Listing, given: string[], deps: RunPartDeps): TranscriptEntry {
-  const content = renderStatement(reply, list.words);
+  // A later round may add nothing; the turn is still saved, so it is not asked again, but never as an empty statement.
+  const content = renderStatement(reply, list.words) || 'Nothing to add.';
   const citations = validateCitationsAgainstBank(content, []).filter(c => !given.some(g => g.includes(c.citation)));
   const figures = checkFigures(content, given).unsupported;
   return {

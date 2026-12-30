@@ -2,7 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { describe, it, expect } from 'vitest';
-import { splitDraft, joinDraft, mergeWithNext, splitPartAt, partTitle, MAX_PARTS } from './parts.js';
+import { splitDraft, joinDraft, mergeWithNext, splitPartAt, partTitle } from './parts.js';
 import { initialAgenda } from './agenda.js';
 import { withoutAuthorWords } from './authorWords.js';
 import type { DraftPart, DraftSortAnswer, DraftTest } from './types.js';
@@ -40,11 +40,11 @@ describe('splitDraft', () => {
     expect(joinDraft(parts)).toBe(crlf);
   });
 
-  it('groups neighbours down to the limit and does not merge across a heading while it can avoid it', () => {
+  it('never groups parts, short clauses included', () => {
     const items = Array.from({ length: 12 }, (_, i) => `${i + 1}. Rule number ${i + 1} applies to everyone.`).join('\n');
     const draft = `${items}\n\n## Penalties\nA fine applies.`;
     const parts = splitDraft(draft);
-    expect(parts).toHaveLength(MAX_PARTS);
+    expect(parts).toHaveLength(13);
     expect(parts.at(-1)!.text).toBe('## Penalties\nA fine applies.');
     expect(joinDraft(parts)).toBe(draft);
   });
