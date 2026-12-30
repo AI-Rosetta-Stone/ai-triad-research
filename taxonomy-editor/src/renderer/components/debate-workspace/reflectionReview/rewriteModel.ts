@@ -11,7 +11,9 @@ import type { PovNode } from '@lib/debate/taxonomyTypes';
 import type { ReflectionEdit } from '../../../hooks/useDebateStore/types';
 
 /** A change to an idea that exists: picked change by change, never approved whole or in bulk. */
-export const isRewrite = (edit: ReflectionEdit): boolean => (edit.edit_type === 'revise' || edit.edit_type === 'qualify') && !!edit.node_id;
+// t/3826: the type is whatever the model wrote (a local model wrote `QUALIFY`). Anything on an existing idea that is not an
+// addition or a retirement counts as a rewrite, so an unexpected word can never fall back to replacing the whole text.
+export const isRewrite = (edit: ReflectionEdit): boolean => !!edit.node_id && !['add', 'deprecate'].includes(String(edit.edit_type).trim().toLowerCase());
 
 export const proposedText = (edit: ReflectionEdit): IdeaText => ({ label: edit.proposed_label, description: edit.proposed_description });
 
