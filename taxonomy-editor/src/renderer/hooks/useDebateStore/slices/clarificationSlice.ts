@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-import { storeSeatLabel } from '../shared/storeSeatLabel';
+import { loggable } from '../shared/loggable'; import { storeSeatLabel } from '../shared/storeSeatLabel';
 import type { StateCreator } from 'zustand';
 import type { DebateStore } from '../types';
 import { buildClarificationPrompt, buildSynthesisPrompt } from '../shared/prompts';
@@ -113,7 +113,7 @@ async function applyExtractedTopicScope(get: () => DebateStore, set: (partial: a
     await get().saveDebate('extractTopicScope');
   }
   getGlobalRecorder()?.record({ type: 'topic_scope_extracted', debate_id: activeDebate?.id, component: 'debate-store', level: 'info', message: `Topic scope extracted (${scope.constraint_confidence})`,
-    data: { core_proposition: scope.core_proposition, risk_level: scope.risk_level, off_scope_count: scope.off_scope_topics.length } });
+    data: { core_proposition: loggable(activeDebate, scope.core_proposition), risk_level: scope.risk_level, off_scope_count: scope.off_scope_topics.length } });
 }
 
 async function processOneOpeningEmbedding(

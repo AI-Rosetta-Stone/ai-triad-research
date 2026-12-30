@@ -78,6 +78,14 @@ describe('runOpeningStatements: topic scope extraction (t/1035)', () => {
     expect(rec('Topic scope extracted (explicit)')).toMatchObject({ type: 'topic_scope_extracted', debate_id: 'session-1', component: 'debate-store', level: 'info', data: { core_proposition: 'Core', risk_level: 'high', off_scope_count: 2 } });
   });
 
+  it('keeps a draft debate\'s proposition out of the record (t/3809)', async () => {
+    arrange(JSON.stringify({ core_proposition: 'My unpublished claim' }));
+    setActive({ use: 'test_draft' });
+    await s().runOpeningStatements();
+    expect(s().activeDebate!.topic.scope!.core_proposition).toBe('My unpublished claim');
+    expect(rec('Topic scope extracted (inferred)')!.data.core_proposition).toBe('Test my draft');
+  });
+
   it('missing or mistyped fields get their defaults and any other confidence is inferred', async () => {
     arrange(JSON.stringify({ core_proposition: 5, relevant_disciplines: 'no', risk_level: 'bogus', domain: 3, product_type: 4, time_horizon: 5, example_ceiling: 6, constraint_confidence: 'maybe' }));
     setActive();
