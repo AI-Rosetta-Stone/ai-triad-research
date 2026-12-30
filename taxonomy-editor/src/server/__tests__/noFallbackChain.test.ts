@@ -7,6 +7,12 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
+const log = vi.hoisted(() => ({ on: false }));
+vi.mock('../ai/aiCallLog.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../ai/aiCallLog.js')>()),
+  isAICallLogEnabled: () => log.on,
+  writeAICallLogEntry: () => {},
+}));
 vi.mock('../config.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../config.js')>()),
   getApiKey: async () => 'test-key',
@@ -21,7 +27,7 @@ beforeEach(() => {
   hosts.length = 0;
   vi.stubGlobal('fetch', vi.fn(async (url: string | URL) => { hosts.push(new URL(String(url)).host); return new Response('{"error":{"message":"refused"}}', { status: 400 }); }));
 });
-afterEach(() => { vi.unstubAllGlobals(); });
+afterEach(() => { vi.unstubAllGlobals(); log.on = false; });
 
 const registry = getModelRegistry();
 const companyOf = (m: string) => resolveBackend(m, registry);
@@ -39,7 +45,8 @@ describe('noFallback and the failure chain (t/3819)', () => {
     expect(new Set(hosts).size).toBe(companyOf(model) === 'azure' ? 0 : 1); // Azure has no endpoint here, so its call stops before the network
   });
 
-  it('the by-usage wrapper the route calls passes the flag through', async () => {
+  it.each([false, true])('the by-usage wrapper the route calls passes the flag through (call log on: %s)', async (on) => {
+    log.on = on;
     const model = claudeModel();
     await expect(generateTextByUsage('server.chat-response', { prompt: 'SECRET-DRAFT' }, { model }, undefined, undefined, undefined, true)).rejects.toThrow();
     expect(new Set(hosts).size).toBe(1);

@@ -49,6 +49,7 @@ S.byUsage = vi.fn(); S.searchByUsage = vi.fn();
 vi.mock('../ai/aiBackends.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../ai/aiBackends.js')>()),
   resolveBackend: (m: string) => (m.startsWith('claude') ? 'claude' : 'gemini'),
+  getModelRegistry: () => ({ models: [{ id: 'claude-sonnet-5' }, { id: 'gemini-3.5-flash-lite' }] }),
   generateTextByUsage: (...a: unknown[]) => S.byUsage(...a),
   generateTextWithSearchByUsage: (...a: unknown[]) => S.searchByUsage(...a),
   is429Error: (e: unknown) => S.is429 && (e as { is429?: boolean })?.is429 === true,
@@ -183,6 +184,19 @@ describe('noFallback on /api/ai/generate (t/3819)', () => {
     S.tier = { ...FREE, pinnedModel: GEMINI };
     expect((await call(draft({ model: GEMINI }))).statusCode).toBe(200);
     expect(S.byUsage.mock.calls[0][6]).toBe(true);
+  });
+
+  it('the paid-key retry after a free-pool 429 is marked too', async () => {
+    vi.useFakeTimers();
+    S.tier = { ...FREE, pinnedModel: GEMINI }; S.is429 = true; S.paidKey = 'paid-1';
+    S.byUsage.mockReset().mockRejectedValueOnce(Object.assign(new Error('429'), { is429: true })).mockResolvedValue({ text: 'hello', servedModel: GEMINI });
+    const res = mockRes();
+    const done = asUser(() => handler()(mockReq(), res, draft({ model: GEMINI })));
+    await vi.advanceTimersByTimeAsync(3000);
+    await done;
+    vi.useRealTimers();
+    expect(res.statusCode).toBe(200);
+    expect(S.byUsage.mock.calls.map((c: unknown[]) => [c[4], c[6]])).toEqual([['pool-1', true], ['paid-1', true]]);
   });
 
   it('a search call is refused: no web search company sees the text', async () => {
