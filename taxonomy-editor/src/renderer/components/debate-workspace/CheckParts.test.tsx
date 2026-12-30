@@ -79,7 +79,7 @@ describe('who receives the draft (t/3809)', () => {
     [{ run: 'Google', check: 'Anthropic' }, 'Continuing sends your draft to Google and Anthropic, under their terms.'],
     [{ run: 'Google' }, 'Continuing sends your draft to Google, under its terms.'],
     [{ run: null }, 'Continuing sends your draft to your Ollama server.'],
-    [{ run: null, check: 'Google' }, 'Continuing sends your draft to your Ollama server and Google, under their terms.'],
+    [{ run: null, check: 'Google' }, 'Continuing sends your draft to your Ollama server, and to Google under its terms.'],
   ])('%j', (recipients, line) => {
     render(<CheckParts draft={DRAFT} sentBefore={false} recipients={recipients} calls={{ fewest: 1, most: 1, ceiling: 1 }} actions={spies()} />);
     expect(screen.getByText(line)).toBeTruthy();
