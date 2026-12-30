@@ -52,6 +52,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
 
 export const NOTICE_MINUTES = 5;
 export const WRITERS_WINDOW_MS = 2 * 60 * 60 * 1000;
@@ -484,6 +485,29 @@ export function describeState(git) {
 /** t/3740: files whose change means the folder also needs a package install after it moves. */
 export const INSTALL_FILE = /(^|\/)(package\.json|pnpm-lock\.yaml|package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-workspace\.yaml|\.npmrc)$/;
 
+/** t/3802: the `scripts` entries an install runs, so a change to one of them still needs one. */
+export const INSTALL_SCRIPTS = Object.freeze(['preinstall', 'install', 'postinstall', 'preprepare', 'prepare', 'postprepare', 'prepublish', 'pnpm:devPreinstall']);
+
+/** t/3802: an install script that runs another script (`npm run x`), so a change to ANY script may change what an install does. */
+const RUNS_A_SCRIPT = /\b(npm|pnpm|yarn|run-s|run-p|npm-run-all)\b|--run\b/;
+
+/** PURE. t/3802: do two package.json texts differ only in `scripts` entries an install doesn't run? Throws on text that isn't a JSON object with an object (or no) `scripts`. */
+export function onlyScriptLinesChanged(before, after) {
+  const read = (text) => {
+    const plain = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+    const pkg = JSON.parse(text);
+    if (!plain(pkg)) throw new Error('package.json is not an object');
+    const { scripts = {}, ...rest } = pkg;
+    if (!plain(scripts)) throw new Error('package.json `scripts` is not an object');
+    const run = INSTALL_SCRIPTS.map((n) => scripts[n] ?? null);
+    return { rest, run, scripts, chains: run.some((c) => c !== null && RUNS_A_SCRIPT.test(String(c))) };
+  };
+  const a = read(before);
+  const b = read(after);
+  const same = (key) => isDeepStrictEqual(a[key], b[key]);
+  return same('rest') && same(a.chains || b.chains ? 'scripts' : 'run');
+}
+
 /** PURE. The fast-forward's argv: hooks disabled via an empty core.hooksPath, merge to the exact SHA. */
 export function ffArgv(hooksDir, target) {
   return ['-c', `core.hooksPath=${hooksDir}`, 'merge', '--ff-only', '-q', target];
@@ -550,6 +574,16 @@ async function runUnlocked({ root, sender, lead, noticeMinutes = NOTICE_MINUTES,
       console.warn(`WARN: shared-checkout-ff: the incoming files could not be read, so the folder is not moved: ${err.message}`);
       return ['needs-install: the incoming files could not be read'];
     }
+    // t/3802: a package.json present on both sides with only script lines changed needs no install. Anything that can't be compared counts.
+    files = files.filter((p) => {
+      if (path.posix.basename(p) !== 'package.json') return true;
+      try {
+        return !onlyScriptLinesChanged(String(git(['cat-file', 'blob', `${from}:${p}`])), String(git(['cat-file', 'blob', `${to}:${p}`])));
+      } catch (err) {
+        console.warn(`WARN: shared-checkout-ff: ${p} could not be compared (added, deleted or unreadable), so it counts as needing an install: ${String(err.message).split('\n')[0]}`);
+        return true;
+      }
+    });
     return files.length ? [`needs-install: ${capList(files, 8)}`] : null;
   };
 
