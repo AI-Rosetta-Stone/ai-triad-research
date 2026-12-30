@@ -13,6 +13,7 @@ import { synthesisFindOffsets } from './synthesisFind';
 import { useWhyCamps, type WhyState } from './whyGrounding';
 import { SynthesisPanelView, type PanelFind } from './SynthesisPanel';
 import { researchPlansOf } from './researchPlan';
+import { notRaisedItems, type NotRaisedItem } from './notRaised';
 import { DebateLeadImage, leadImageSourceOf } from './DebateLeadImage';
 import { SynthesisStaleNotice } from './SynthesisStaleNotice';
 import { SynthesisWriterLine } from './SynthesisWriterLine';
@@ -30,9 +31,11 @@ interface DebateLike {
   argument_network?: { nodes?: unknown; edges?: unknown } | null;
   /** t/2243: the stored lead image (absent = none). */
   lead_image?: import('@lib/debate/leadImageCredit').LeadImage;
+  /** t/3775: arguments nobody raised, written after the synthesis. */
+  missing_arguments?: unknown;
 }
 
-export interface SynthesisTopData { entry: TranscriptEntry; view: SynthesisView }
+export interface SynthesisTopData { entry: TranscriptEntry; view: SynthesisView; notRaised?: readonly NotRaisedItem[] }
 
 /** The structured synthesis of a debate that has concluded. Null otherwise
  *  (a running or failed synthesis reserves nothing). */
@@ -45,7 +48,9 @@ export function useSynthesisTop(debate: DebateLike | null | undefined): Synthesi
   // t/848: a dispute position links to its statement only when that entry is in this debate.
   const transcriptIds = debate?.transcript.map(e => e.id).join('|') ?? '';
   const camps = useTopic();
-  return useMemo(
+  const missing = debate?.missing_arguments;
+  const notRaised = useMemo(() => notRaisedItems(missing, camps.camps), [missing, camps]);
+  const built = useMemo(
     () => (entry && synthesis
       ? { entry, view: buildSynthesisView({ synthesis, debaters: povers ? povers.split('|') : [], topic, argumentNetwork, transcriptIds: transcriptIds ? transcriptIds.split('|') : [], camps }) }
       : null),
@@ -53,6 +58,7 @@ export function useSynthesisTop(debate: DebateLike | null | undefined): Synthesi
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [synthesis, povers, topic, argumentNetwork, transcriptIds, camps],
   );
+  return useMemo(() => (built ? { ...built, notRaised } : null), [built, notRaised]);
 }
 
 export function findSynthesisEntry(transcript: readonly TranscriptEntry[]): TranscriptEntry | null {
@@ -67,7 +73,7 @@ export function findSynthesisEntry(transcript: readonly TranscriptEntry[]): Tran
 
 /** Find matches in the panel come first (it sits above the transcript). */
 export function panelFindOffsets(top: SynthesisTopData | null, query: string, why?: WhyState): { total: number; offsets: Map<string, number> } {
-  return top ? synthesisFindOffsets(top.view, query, why) : { total: 0, offsets: new Map() };
+  return top ? synthesisFindOffsets(top.view, query, why, top.notRaised) : { total: 0, offsets: new Map() };
 }
 
 /** The Report view's body (t/1768): the flat synthesis sections. Find matches inside it count from 0 (the Report is the only thing on the page). */
@@ -84,7 +90,7 @@ export function SynthesisTop({ top, debateId, transcript, findQuery, findCurrent
 }) {
   const ownWhy = useWhyCamps(why ? undefined : transcript);
   const whyState = why ?? ownWhy;
-  const { offsets } = useMemo(() => synthesisFindOffsets(top.view, findQuery, whyState), [top.view, findQuery, whyState]);
+  const { offsets } = useMemo(() => synthesisFindOffsets(top.view, findQuery, whyState, top.notRaised), [top.view, findQuery, whyState, top.notRaised]);
   const topic = useTopic();
   const plans = useMemo(() => researchPlansOf(top.entry.metadata?.synthesis, top.view.cruxes.length, topic), [top.entry, top.view, topic]);
   const find: PanelFind | null = findQuery ? { query: findQuery, current: findCurrentIndex, offsets } : null;
@@ -92,6 +98,7 @@ export function SynthesisTop({ top, debateId, transcript, findQuery, findCurrent
     <div id={TOP_ID} tabIndex={-1} className="syn-top">
       <SynthesisPanelView
         view={top.view}
+        notRaised={top.notRaised}
         debateId={debateId}
         transcript={transcript}
         find={find}

@@ -11,12 +11,13 @@ import { strongerLine } from './disputeReasonText';
 import type { SynthesisView } from '@lib/debate/synthesisView';
 import { whyFindTexts } from './whyFind';
 import type { WhyState } from './whyGrounding';
+import { notRaisedKeys, type NotRaisedItem } from './notRaised';
 
 /** The panes of the tab bar (t/1154), in tab order. Everything above the tab bar (bottom line, disputes) is not a tab. */
-export type SynthesisTab = 'common-ground' | 'strongest-arguments' | 'why' | 'cruxes' | 'open-questions' | 'next-moves';
+export type SynthesisTab = 'common-ground' | 'strongest-arguments' | 'why' | 'cruxes' | 'open-questions' | 'not-raised' | 'next-moves';
 
 /** Keyed text in render order, with the tab it sits in (null: above the tab bar). Keys are what the panel passes to its highlighter. */
-function keyedTexts(view: SynthesisView, why?: WhyState): [string, string, SynthesisTab | null][] {
+function keyedTexts(view: SynthesisView, why?: WhyState, notRaised: readonly NotRaisedItem[] = []): [string, string, SynthesisTab | null][] {
   const out: [string, string, SynthesisTab | null][] = [];
   const bl = view.bottomLine;
   if (bl.paragraph) out.push(['bl', bl.paragraph, null]);
@@ -37,6 +38,10 @@ function keyedTexts(view: SynthesisView, why?: WhyState): [string, string, Synth
   }
   // Render order: themed groups can reorder the questions.
   view.openQuestionGroups.forEach(g => g.questions.forEach(q => out.push([q.id, q.text, 'open-questions'])));
+  notRaised.forEach((m, i) => {
+    out.push([notRaisedKeys(i).argument, m.argument, 'not-raised']);
+    if (m.why) out.push([notRaisedKeys(i).why, m.why, 'not-raised']);
+  });
   view.nextMoves.forEach((m, i) => {
     out.push([`move${i}.title`, m.title, 'next-moves']);
     if (m.context) out.push([`move${i}.ctx`, m.context, 'next-moves']);
@@ -46,15 +51,15 @@ function keyedTexts(view: SynthesisView, why?: WhyState): [string, string, Synth
 }
 
 /** Keyed text in render order. */
-export function synthesisFindTexts(view: SynthesisView, why?: WhyState): [string, string][] {
-  return keyedTexts(view, why).map(([k, t]) => [k, t]);
+export function synthesisFindTexts(view: SynthesisView, why?: WhyState, notRaised?: readonly NotRaisedItem[]): [string, string][] {
+  return keyedTexts(view, why, notRaised).map(([k, t]) => [k, t]);
 }
 
-export function synthesisFindOffsets(view: SynthesisView, query: string, why?: WhyState): { total: number; offsets: Map<string, number> } {
+export function synthesisFindOffsets(view: SynthesisView, query: string, why?: WhyState, notRaised?: readonly NotRaisedItem[]): { total: number; offsets: Map<string, number> } {
   const offsets = new Map<string, number>();
   let total = 0;
   if (!query) return { total, offsets };
-  for (const [key, text] of synthesisFindTexts(view, why)) {
+  for (const [key, text] of synthesisFindTexts(view, why, notRaised)) {
     const n = countOccurrences(text, query);
     if (n > 0) { offsets.set(key, total); total += n; }
   }
