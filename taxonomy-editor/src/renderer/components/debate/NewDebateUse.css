@@ -4,7 +4,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--sp-1);
-  padding: var(--sp-2) var(--sp-4) 0;
+  padding: var(--sp-1) var(--sp-4) var(--sp-3);
 }
 
 .ndd-use-btn {
@@ -34,4 +34,8 @@
 
 .ndd-draft-fields > .ndd-source-link {
   align-self: flex-start;
+}
+
+.ndd-draft-fixed {
+  font-family: inherit;
 }

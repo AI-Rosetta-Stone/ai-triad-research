@@ -5,18 +5,20 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { HOME_PERSONAS } from '@lib/electron-shared/introCopy';
+import { builtinAiIntroFields } from '@lib/electron-shared/introCopyFor';
 
 const { requestNewDebate, setActiveTab } = vi.hoisted(() => ({ requestNewDebate: vi.fn(), setActiveTab: vi.fn() }));
 vi.mock('../../hooks/useDebateStore', () => ({ useDebateStore: { getState: () => ({ requestNewDebate }) } }));
 vi.mock('../../hooks/useTaxonomyStore', () => ({ useTaxonomyStore: { getState: () => ({ setActiveTab }) } }));
-vi.mock('../../topic/useIntroCopy', () => ({ useIntroCopy: () => ({ fields: { audiences: HOME_PERSONAS } }) }));
+// The real fields the AI topic resolves to: they carry no `use`, which a hand-written mock would hide.
+let isAiTopic = true;
+vi.mock('../../topic/useIntroCopy', () => ({ useIntroCopy: () => ({ fields: builtinAiIntroFields(), isAiTopic }) }));
 
 const { HomePersonas } = await import('./HomeSections');
 
 describe('the home persona buttons (t/3772)', () => {
   const onDebate = vi.fn();
-  beforeEach(() => { vi.clearAllMocks(); render(<HomePersonas onDebate={onDebate} />); });
+  beforeEach(() => { vi.clearAllMocks(); isAiTopic = true; render(<HomePersonas onDebate={onDebate} />); });
   const choose = (label: string, cta: string) => {
     fireEvent.click(screen.getByRole('button', { name: label }));
     fireEvent.click(screen.getByRole('button', { name: cta }));
@@ -29,6 +31,13 @@ describe('the home persona buttons (t/3772)', () => {
       expect(setActiveTab).toHaveBeenCalledWith('debate');
       expect(onDebate).not.toHaveBeenCalled();
     });
+
+  it('another topic\'s buttons go to the debate box, even under the same label', () => {
+    isAiTopic = false;
+    choose('Educators', 'Debate a class topic');
+    expect(onDebate).toHaveBeenCalled();
+    expect(requestNewDebate).not.toHaveBeenCalled();
+  });
 
   it('a button with no use goes to the debate box', () => {
     choose('Researchers', 'Debate a claim');

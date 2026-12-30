@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { api, isElectronMode } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import {
-  INTRO_CODA, HOME_CODA_BDI, HOME_MORE_WAYS, type HomePersona,
+  INTRO_CODA, HOME_CODA_BDI, HOME_MORE_WAYS, HOME_PERSONAS,
 } from '@lib/electron-shared/introCopy';
 import { goToPath } from '../../navigation/restore';
 import { pageAddress } from '../../lib/siteAddress'; // t/2177: a copied or ctrl-clicked link keeps the page's topic prefix
@@ -155,12 +155,13 @@ export function HomeMoreWays() {
 
 export function HomePersonas({ onDebate }: { onDebate: () => void }) {
   const [selected, setSelected] = useState(0);
-  const audiences = useIntroCopy().fields.audiences;
+  const { fields: { audiences }, isAiTopic } = useIntroCopy();
   if (!audiences) return null;
   const persona = audiences[selected] ?? audiences[0];
   // t/3772: a button that names a use opens New debate with it chosen; the others go to the debate box.
   const start = () => {
-    const use = 'use' in persona ? (persona as HomePersona).use : undefined; // another topic's buttons name none
+    // The topic's copy carries no use (the intro file has no such field), so the AI topic's buttons are matched to their constants; another topic's name none.
+    const use = isAiTopic ? HOME_PERSONAS.find(p => p.label === persona.label)?.use : undefined;
     if (!use) { onDebate(); return; }
     useDebateStore.getState().requestNewDebate({ use });
     useTaxonomyStore.getState().setActiveTab('debate');
