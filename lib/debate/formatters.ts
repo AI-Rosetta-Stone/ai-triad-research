@@ -14,6 +14,7 @@ import { orderSynthesisLists } from './synthesisOrder.js';
 import { stripRestorePoint } from './restorePoint.js';
 import { assertExportTopic } from './sessionTopic.js';
 import { synthesisBrief, hasStructuredSynthesis } from './synthesisBrief.js';
+import { synthesisWriterLine } from './synthesisWriterLine.js';
 import { factCheckExportView, factCheckSummaryText, searchNote } from './factCheckExport.js';
 import type { CampSlice } from './campSlice.js';
 import {
@@ -187,6 +188,8 @@ function pushSynthesisSection(lines: string[], session: DebateSession, camps: Ca
   if (!synthesis) return;
   lines.push('## Synthesis');
   lines.push('');
+  const writer = synthesisWriterLine(synthesis);
+  if (writer) lines.push(writer, '');
 
   // Use the structured synthesis data if available for proper markdown formatting
   const rawSynth = (synthesis.metadata as Record<string, unknown>)?.synthesis as Record<string, unknown> | undefined;
