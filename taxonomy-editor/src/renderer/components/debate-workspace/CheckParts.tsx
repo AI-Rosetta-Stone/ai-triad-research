@@ -108,8 +108,10 @@ function Footer({ parts, kept, providers, calls, onBack, onContinue }: { parts: 
   );
 }
 
-export function CheckParts({ draft, fixedNote, providers, calls, actions }: {
+export function CheckParts({ draft, sentBefore, fixedNote, providers, calls, actions }: {
   draft: DraftTest;
+  /** The author is back from the agenda, so the draft has already gone to the AI. */
+  sentBefore: boolean;
   /** What the author typed in "What is fixed"; shown here and nowhere else. */
   fixedNote?: string;
   /** Who receives the draft on Continue, as the author should read it. */
@@ -139,7 +141,7 @@ export function CheckParts({ draft, fixedNote, providers, calls, actions }: {
   return (
     <div className="cp-screen" ref={root}>
       <h3>Check the parts</h3>
-      <p><strong>Nothing has been sent to the AI yet.</strong> This is your draft, word for word, cut into {parts.length} {parts.length === 1 ? 'part' : 'parts'}. Fix any cut that is wrong.</p>
+      <p>{!sentBefore && <><strong>Nothing has been sent to the AI yet.</strong> </>}This is your draft, word for word, cut into {parts.length} {parts.length === 1 ? 'part' : 'parts'}. Fix any cut that is wrong.</p>
       <p className="cp-said" role="status">{said}</p>
       <div className="cp-columns">
         {fixedNote?.trim() && (

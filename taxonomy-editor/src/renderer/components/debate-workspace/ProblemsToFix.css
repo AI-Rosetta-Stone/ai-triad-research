@@ -21,7 +21,7 @@
 .dp-answered-text { white-space: pre-wrap; }
 .dp-link { text-align: left; border: 0; padding: 0; background: transparent; color: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; min-height: 24px; font-size: var(--text-sm); }
 .dp-error:empty { position: absolute; }
-.dp-error { color: var(--color-danger, var(--text-primary)); font-weight: 600; }
+.dp-error { color: var(--error-color); font-weight: 600; }
 .dp-table .dp-chip { white-space: nowrap; }
 .dp-table-notes summary { cursor: pointer; font-size: var(--text-sm); color: var(--text-secondary); min-height: 24px; }
 .dp-aside { align-self: flex-end; }
