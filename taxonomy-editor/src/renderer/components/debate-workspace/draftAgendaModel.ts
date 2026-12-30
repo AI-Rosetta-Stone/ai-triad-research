@@ -11,6 +11,8 @@ export interface AgendaLine {
   /** The part's number in the draft (1-based). */
   number: number;
   status: string;
+  /** Lines of the first reading; shown until the part is debated. */
+  reading: string[];
   textChanged: boolean;
   /** Problems still listed (set-aside ones not counted); shown only for a finished part. */
   problems: number;
@@ -23,17 +25,22 @@ export interface AgendaView {
   notStarted: string[];
 }
 
-/** The first reading of a part not yet debated; null when it was not sorted. */
-export function firstReading(part: DraftPart): string | null {
-  const answers = Object.values(part.sort ?? {});
-  if (answers.length === 0) return null;
-  const objecting = answers.filter(a => a === 'objection').length;
-  const asking = answers.filter(a => a === 'condition').length;
-  const said = [
-    objecting > 0 ? `${objecting} ${objecting === 1 ? 'viewpoint objects' : 'viewpoints object'}` : '',
-    asking > 0 ? `${asking} ${asking === 1 ? 'asks' : 'ask'} a condition` : '',
-  ].filter(Boolean).join(', ');
-  return `First reading, before any debate: ${said || 'no objection raised yet. That does not show the part is safe'}.`;
+export interface Camp { id: string; label: string }
+
+export const NOTHING_OPPOSES = 'No objection raised yet. That does not show the part is safe.';
+
+/** The first reading of a part not yet debated, in Design's words (t/3797, p/14#877): a condition is opposition to the part as written, and a
+ *  viewpoint with no answer is said so, never counted as no objection. Empty when the part was not sorted. */
+export function firstReading(part: DraftPart, camps: readonly Camp[]): string[] {
+  const sort = part.sort;
+  if (!sort) return [];
+  const opposing = camps.filter(c => sort[c.id] === 'objection' || sort[c.id] === 'condition');
+  const silent = camps.filter(c => !sort[c.id]);
+  const lines = opposing.map(c => (sort[c.id] === 'objection' ? `${c.label} opposes it.` : `${c.label} opposes it as written and asks for a change.`));
+  lines.push(...silent.map(c => `No answer from ${c.label}.`));
+  if (opposing.length > 0) lines.unshift(`${opposing.length} of ${camps.length} viewpoints oppose it as written.`);
+  else if (silent.length === 0) lines.push(NOTHING_OPPOSES);
+  return ['First reading, before any debate:', ...lines];
 }
 
 function statusOf(part: DraftPart, problems: number, textChanged: boolean): string {
@@ -43,15 +50,14 @@ function statusOf(part: DraftPart, problems: number, textChanged: boolean): stri
     const done = `Done · ${problems} ${problems === 1 ? 'problem' : 'problems'}`;
     return textChanged ? `${done} · Text changed since debated` : done;
   }
-  const reading = firstReading(part);
-  return reading ? `Not started. ${reading}` : 'Not started';
+  return 'Not started';
 }
 
-export function agendaViewOf(draft: DraftTest): AgendaView {
+export function agendaViewOf(draft: DraftTest, camps: readonly Camp[]): AgendaView {
   const lines = new Map(draft.parts.map((part, i) => {
     const textChanged = part.debated_text !== undefined && part.debated_text !== part.text;
     const problems = (part.problems ?? []).filter(p => p.answer?.kind !== 'not_a_problem').length;
-    return [part.id, { part, number: i + 1, textChanged, problems, status: statusOf(part, problems, textChanged) }];
+    return [part.id, { part, number: i + 1, textChanged, problems, status: statusOf(part, problems, textChanged), reading: part.state === 'not_started' ? firstReading(part, camps) : [] }];
   }));
   const onAgenda = draft.agenda.map(id => lines.get(id)).filter((l): l is AgendaLine => !!l);
   return {

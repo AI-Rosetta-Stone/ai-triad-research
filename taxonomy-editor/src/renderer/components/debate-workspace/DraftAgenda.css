@@ -5,6 +5,7 @@
 .da-list { display: flex; flex-direction: column; gap: var(--sp-2); margin: 0; padding: 0; list-style: none; }
 .da-part { display: flex; flex-direction: column; gap: var(--sp-1); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--bg-primary); }
 .da-status, .da-calls { font-size: var(--text-sm); color: var(--text-secondary); }
+.da-reading { display: block; }
 .da-fixed { margin-left: var(--sp-2); font-size: var(--text-sm); color: var(--text-secondary); }
 .da-run { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--sp-2); margin-left: auto; }
 .da-icon { min-width: 28px; min-height: 28px; border: 1px solid var(--border-color); border-radius: var(--radius-md); background: transparent; color: var(--text-primary); cursor: pointer; }
