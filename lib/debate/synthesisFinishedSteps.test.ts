@@ -73,6 +73,6 @@ describe('finished synthesis steps (t/3728)', () => {
   it('names a model found on an Ollama server by its own name, and says to run again', async () => {
     const [found] = registerDynamicModels('ollama', [{ name: 'made-up:7b' }], { baseUrl: 'http://localhost:11434' });
     await expect(runSynthesisPhases(input({ model: found.id }), model({}, 'extract').generate))
-      .rejects.toThrow(/reply from made-up:7b was cut off.*Run the synthesis again/);
+      .rejects.toMatchObject({ problem: expect.stringMatching(/^The reply from made-up:7b was cut off.*Run it again.*for your next debate\.$/) });
   });
 });

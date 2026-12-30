@@ -93,15 +93,13 @@ export interface PhaseOutcome {
 
 const normalise = (r: string | PhaseReply): PhaseReply => (typeof r === 'string' ? { text: r } : r);
 
-/** The app shows only `problem`, so it names the model and says what can be done (t/3728). */
+/** The app shows only `problem`: Design's wording (t/3734), with no step name. The step and the budgets tried stay in `goal`. */
 function cutOffError(label: string, budgets: number[], model: string | undefined): ActionableError {
-  const from = model ? ` from ${ollamaName(model) ?? model}` : '';
-  const limit = budgets.length === 0
-    ? `at the model's output limit and no larger budget is known for this model`
-    : `at the output limit after ${budgets.join(' and ')} tokens`;
+  const name = model ? ollamaName(model) ?? model : 'the model';
+  const tried = budgets.length ? ` within ${budgets.join(' and ')} output tokens` : '';
   return new ActionableError({
-    goal: `Run ${label}`,
-    problem: `${label}: the reply${from} was cut off ${limit}, so the data after the cut is missing. Run the synthesis again: steps that finished are kept while the app stays open and the debate is unchanged.`,
+    goal: `Run ${label}${tried}`,
+    problem: `The reply from ${name} was cut off at its output limit, so the synthesis is incomplete. Run it again: finished steps are kept while the app stays open and the debate is unchanged. If it is cut off again, this model may be too small for this debate; choose a model with a higher output limit for your next debate.`,
     location: 'synthesisBudget.callWithTruncationRetry',
     nextSteps: ['Run the synthesis again', 'A truncated list is never passed on to the next phase'],
   });

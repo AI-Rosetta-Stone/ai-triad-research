@@ -128,7 +128,7 @@ describe('callWithTruncationRetry', () => {
     await callWithTruncationRetry(ok, 'p', 'Phase 1', null);
     expect(ok).toHaveBeenCalledWith('p', 'Phase 1', undefined);
     const cut = vi.fn(async () => ({ text: 'x', stopReason: 'max_tokens' }));
-    await expect(callWithTruncationRetry(cut, 'p', 'Phase 1', null)).rejects.toThrow(/no larger budget is known/);
+    await expect(callWithTruncationRetry(cut, 'p', 'Phase 1', null)).rejects.toMatchObject({ problem: expect.stringMatching(/^The reply from the model was cut off at its output limit/) });
     expect(cut).toHaveBeenCalledTimes(1);
   });
 
