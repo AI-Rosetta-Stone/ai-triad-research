@@ -12,7 +12,7 @@ import { checkFigures } from '../unsupportedFigures.js';
 import { draftTurnPrompt, type DraftTurnKind, type SoulValues } from '../prompts/draftTest.js';
 import type { SpeakerId } from '../types/phase.js';
 import type { TranscriptEntry } from '../types/session.js';
-import { joinDraft } from './parts.js';
+import { joinDraft, withSectionHeading } from './parts.js';
 import { parseDraftReply, renderStatement, type DraftReply } from './reply.js';
 import { listing, type Listing, type PartTurn } from './listing.js';
 import type { DraftPart, DraftTest } from './types.js';
@@ -119,7 +119,7 @@ export function roundEnds(round: number, turns: readonly PartTurn[]): boolean {
 async function takeTurn(test: DraftTest, part: DraftPart, camp: RunPartDeps['camps'][number], round: number, list: Listing, deps: RunPartDeps): Promise<TranscriptEntry | undefined> {
   const kind: DraftTurnKind = round === 1 ? (part.fixed ? 'firstFixed' : 'first') : (part.fixed ? 'laterFixed' : 'later');
   const draft = joinDraft(test.parts);
-  const grounding = await deps.grounding(camp.id, deps.matchAgainst === 'draft' ? draft : part.text);
+  const grounding = await deps.grounding(camp.id, deps.matchAgainst === 'draft' ? draft : withSectionHeading(test.parts, part.id));
   const prompt = draftTurnPrompt({ kind, partId: part.id, viewpoint: camp.viewpoint, soul: camp.soul, draft, part: part.text, grounding, earlier: earlierParts(test, part.id), list: round === 1 ? undefined : list.text(part.fixed === true) });
   const others = (items: { id: string; by: string }[]): string[] => items.filter(i => i.by !== camp.id).map(i => i.id);
   const context = { kind, part: part.text, toJudge: round === 1 ? [] : others(part.fixed ? list.problems : list.fixes), problemIds: list.problems.map(p => p.id), ownIds: list.problems.filter(p => p.by === camp.id).map(p => p.id), knownTaxonomyId: deps.knownTaxonomyId };

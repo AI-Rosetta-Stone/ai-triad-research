@@ -5,12 +5,14 @@
 //   npx tsx lib/debate/draftTest/run.ts --parts parts.json --ids ga-17 --match part --out <dir> [--print]
 //   npx tsx lib/debate/draftTest/run.ts --draft policy.txt --ids P2 --match draft --out <dir> --model <id> [--fixed]
 // --print writes the first-reading prompts and sends nothing. Without it, the draft text goes to the model's company.
+// --cap <usd> refuses any call that could take the ledger (--ledger, default <out>/ledger.jsonl) past it.
+// --run <n> keeps a repeat of the same part in its own folder. A planted part is a --parts file with the planted text in `text`.
 
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadModelRegistry, resolveBackend } from '../../ai-client/index.js';
+import { estimateCost, loadModelRegistry, resolveBackend } from '../../ai-client/index.js';
 import { BUILTIN_AI_CONTEXT as topic } from '../../topic/builtinContext.js';
 import { createCLIAdapter } from '../aiAdapter.js';
 import { allCampNodes } from '../campAccessors.js';
@@ -23,6 +25,7 @@ import { assertDraftCompany, draftCamps, draftGrounding } from './host.js';
 import { localNodeSelection } from './nodeSelection.js';
 import { splitDraft } from './parts.js';
 import { runPart } from './runPart.js';
+import { spendLedger } from './spendLedger.js';
 import type { DraftPart, DraftTest } from './types.js';
 
 const NO_OBJECTION = '{"position":"none","problems":[],"taxonomy_ids":[]}';
@@ -57,6 +60,26 @@ function drafts(ids: string[]): { test: DraftTest; partId: string; name: string 
   });
 }
 
+/** One call, refused if it could pass the cap, and written to the ledger whether it succeeds or not. */
+async function paidReply(
+  prompt: string, model: string, adapter: ReturnType<typeof createCLIAdapter>, ledger: ReturnType<typeof spendLedger>,
+  stop: AbortController, call: object,
+): Promise<string> {
+  const refusal = ledger.refuses(prompt);
+  if (refusal) {
+    console.error(refusal);
+    stop.abort();
+    throw new ActionableError({ goal: 'Run parts of a draft', problem: refusal, location: 'lib/debate/draftTest/run.ts', nextSteps: ['Raise --cap or run fewer parts.'] });
+  }
+  let used: { inputTokens: number; outputTokens: number } | undefined;
+  try {
+    // Only the named model: a fallback model may belong to a company the author did not keep.
+    return await adapter.generateText(prompt, model, { noFallback: true, onUsage: u => { used = u; } });
+  } finally {
+    ledger.record(call, prompt, used);
+  }
+}
+
 async function main(): Promise<void> {
   const out = arg('out') ?? usage('No output folder was given.');
   const match = arg('match');
@@ -65,6 +88,10 @@ async function main(): Promise<void> {
   const print = process.argv.includes('--print');
   const model = print ? undefined : arg('model') ?? usage('A run needs --model.');
 
+  const run = arg('run');
+  const cap = arg('cap') === undefined ? undefined : Number(arg('cap'));
+  if (cap !== undefined && !(cap > 0)) usage('--cap must be a number of dollars.');
+
   const repoRoot = resolveRepoRoot(path.dirname(fileURLToPath(import.meta.url)));
   const taxonomy = loadTaxonomyIn(topic, repoRoot);
   const soulFor = (camp: string) => resolvePoverInfo(camp as Parameters<typeof resolvePoverInfo>[0]).soul;
@@ -72,34 +99,63 @@ async function main(): Promise<void> {
   const camps = draftCamps(topic, soulFor);
   const grounding = draftGrounding(topic, localNodeSelection(topic, taxonomy, soulFor));
   const adapter = model ? createCLIAdapter(repoRoot) : undefined;
+  const ledger = spendLedger(arg('ledger') ?? path.join(out, 'ledger.jsonl'), cap, (tokensIn, tokensOut) =>
+    model ? estimateCost(loadModelRegistry(repoRoot), model, { promptTokens: tokensIn, completionTokens: tokensOut }) ?? undefined : undefined);
+  const stop = new AbortController();
 
-  for (const { name, partId, test } of drafts(ids)) {
-    if (process.argv.includes('--fixed')) test.parts.find(p => p.id === partId)!.fixed = true;
-    if (model) assertDraftCompany(test, resolveBackend(model, loadModelRegistry(repoRoot)));
-    const dir = path.join(out, `${name}-${match}`);
-    fs.mkdirSync(dir, { recursive: true });
-    const transcript: TranscriptEntry[] = [];
-    const calls = new Map<string, number>();
-    const result = await runPart(test, partId, transcript, {
-      camps, grounding, matchAgainst: match, knownTaxonomyId: id => known.has(id),
-      newId: () => randomUUID(), now: () => new Date().toISOString(),
-      ask: async (prompt, camp) => {
-        const n = (calls.get(camp) ?? 0) + 1;
-        calls.set(camp, n);
-        fs.writeFileSync(path.join(dir, `${camp}-${n}.prompt.txt`), prompt);
-        if (!model) return NO_OBJECTION;
-        // Only the named model: a fallback model may belong to a company the author did not keep.
-        const reply = await adapter!.generateText(prompt, model, { noFallback: true });
-        fs.writeFileSync(path.join(dir, `${camp}-${n}.reply.txt`), reply);
-        return reply;
-      },
-      save: async (saved, added) => {
-        if (added) transcript.push(added);
-        if (model) fs.writeFileSync(path.join(dir, 'session.json'), JSON.stringify({ model, draft_test: saved, transcript }, null, 2));
-      },
-    });
-    console.log(`${name}: ${model ? result.test.parts.find(p => p.id === partId)!.state : 'printed'}, ${[...calls.values()].reduce((a, b) => a + b, 0)} prompts in ${dir}`);
+  const setup: Setup = { out, match, run, model, repoRoot, camps, grounding, known, adapter, ledger, stop };
+  for (const draft of drafts(ids)) {
+    await runDraft(draft, setup);
+    if (stop.signal.aborted) {
+      console.error('Stopped at the cap.');
+      process.exitCode = 1;
+      break;
+    }
   }
+}
+
+interface Setup {
+  out: string;
+  match: 'part' | 'draft';
+  run: string | undefined;
+  model: string | undefined;
+  repoRoot: string;
+  camps: ReturnType<typeof draftCamps>;
+  grounding: ReturnType<typeof draftGrounding>;
+  known: Set<string>;
+  adapter: ReturnType<typeof createCLIAdapter> | undefined;
+  ledger: ReturnType<typeof spendLedger>;
+  stop: AbortController;
+}
+
+/** One part, with its prompts, replies and session in a folder of its own. Without a model nothing is sent. */
+async function runDraft({ name, partId, test }: ReturnType<typeof drafts>[number], s: Setup): Promise<void> {
+  const { match, run, model } = s;
+  if (process.argv.includes('--fixed')) test.parts.find(p => p.id === partId)!.fixed = true;
+  if (model) assertDraftCompany(test, resolveBackend(model, loadModelRegistry(s.repoRoot)));
+  const dir = path.join(s.out, `${name}-${match}${run ? `-r${run}` : ''}`);
+  fs.mkdirSync(dir, { recursive: true });
+  const transcript: TranscriptEntry[] = [];
+  const calls = new Map<string, number>();
+  const result = await runPart(test, partId, transcript, {
+    camps: s.camps, grounding: s.grounding, matchAgainst: match, signal: s.stop.signal, knownTaxonomyId: id => s.known.has(id),
+    newId: () => randomUUID(), now: () => new Date().toISOString(),
+    ask: async (prompt, camp) => {
+      const n = (calls.get(camp) ?? 0) + 1;
+      calls.set(camp, n);
+      fs.writeFileSync(path.join(dir, `${camp}-${n}.prompt.txt`), prompt);
+      if (!model) return NO_OBJECTION;
+      const reply = await paidReply(prompt, model, s.adapter!, s.ledger, s.stop, { name, match, run, camp, n, model });
+      fs.writeFileSync(path.join(dir, `${camp}-${n}.reply.txt`), reply);
+      return reply;
+    },
+    save: async (saved, added) => {
+      if (added) transcript.push(added);
+      if (model) fs.writeFileSync(path.join(dir, 'session.json'), JSON.stringify({ model, draft_test: saved, transcript }, null, 2));
+    },
+  });
+  console.log(`${name}: ${model ? result.test.parts.find(p => p.id === partId)!.state : 'printed'}, ${[...calls.values()].reduce((a, b) => a + b, 0)} prompts in ${dir}`);
+  if (model) console.log(`spent so far: $${s.ledger.spent().toFixed(4)}`);
 }
 
 main().catch(err => { console.error(err instanceof Error ? err.message : err); process.exitCode = 1; });

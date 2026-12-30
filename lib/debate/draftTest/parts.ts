@@ -120,6 +120,22 @@ export function splitDraft(draft: string, max: number = MAX_PARTS): DraftPart[] 
   return group(units(draft), max).map((slice, i) => makePart(`P${i + 1}`, slice));
 }
 
+/** A line that names a section: Markdown, "Section 4", "§ 6", or a short numbered line. */
+const SECTION_LINE = new RegExp(String.raw`^(?:#{1,6}[ \t]|(?:Section|SECTION|Sec\.|Article|ARTICLE)[ \t]+\d|§[ \t]*\d|\d+(?:\.\d+)*\.?[ \t]+[A-Z])`);
+
+/**
+ * What a part's nodes are matched against (t/3770#9 point 8): the part, under the nearest section heading before it when
+ * the part does not open with one of its own.
+ */
+export function withSectionHeading(parts: readonly DraftPart[], id: string): string {
+  const i = indexOfPart(parts, id, 'Match a part to the taxonomy');
+  const isSection = (line: string): boolean => SECTION_LINE.test(line.trim()) && isShortLine(line);
+  const { text } = parts[i];
+  if (isSection(text.trim().split('\n')[0])) return text;
+  const heading = joinDraft(parts.slice(0, i)).split('\n').reverse().find(isSection);
+  return heading ? `${heading.trim()}\n${text}` : text;
+}
+
 export function joinDraft(parts: readonly DraftPart[]): string {
   return parts.map(p => p.text + p.after).join('');
 }
