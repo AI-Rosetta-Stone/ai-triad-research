@@ -39,7 +39,7 @@ There is no condition for an outside event (TL ruling, t/2349#42). Write a line 
 
 1. **An outside event** (for example, a visitor publishing a debate): `Waits-on: at <date>`, with one sentence saying what to look at that day. Then look, and either act or move the date.
 2. **A commit or a train:** `pr#N merged` once the PR exists. Until then, a date.
-3. **Closing needs judgment:** `Done-when: none`, a sentence saying what finished means, and a `Waits-on:` date. The owner closes the ticket by hand.
+3. **Closing needs judgment:** write a sentence saying what finished means, then two separate lines: `Waits-on: at 2027-01-04 08:45 EST` and `Done-when: none`. Put nothing after `none`; the date goes only on the `Waits-on:` line. The owner closes the ticket by hand.
 
 Each line starts its own line in the comment, as in [The line](#the-line).
 
