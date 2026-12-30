@@ -132,3 +132,10 @@ describe('DebateHeader: a policy debate names its source (t/3325)', () => {
     expect(document.querySelector('.debate-hdr-source')?.textContent).toBe('pol-099');
   });
 });
+
+describe('AI notice (t/3774)', () => {
+  it.each([false, true])('sits under the title in the full and slim header (slim: %s)', slim => {
+    show({ final: 'Should towns add benches?' }, slim);
+    expect(screen.getByText('The debaters are AI. This is not advice or reporting.')).toBeInTheDocument();
+  });
+});
