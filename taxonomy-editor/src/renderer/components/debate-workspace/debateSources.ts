@@ -9,6 +9,7 @@
 import type { TranscriptEntry } from '@lib/debate/types';
 import { storedCheckOf, uncheckedTagOf } from './factCheckView';
 import { citedDocIds, offeredDocsOf, type DocMetaLike, type OfferedDoc } from './sourcesOfferedCited';
+import { linkedSourcesOf } from '@lib/debate/sourcesCited';
 
 export interface DebateSource {
   doc: OfferedDoc;
@@ -46,18 +47,6 @@ interface DebateLike {
   doc_meta?: Record<string, DocMetaLike | string>;
   diagnostics?: { entries?: Record<string, { stage_diagnostics?: unknown } | undefined> };
   argument_network?: { nodes?: ReadonlyArray<{ id: string; source_entry_id?: string }> };
-}
-
-const MD_LINK = /\[([^\]\n]+)\]\((https?:\/\/[^)\s]+)\)/g;
-
-/** The sources a statement links as markdown, one per URL: the only trace left when the debate has no evidence stage. A link's text is its title. */
-export function linkedSourcesOf(content: string): OfferedDoc[] {
-  const out = new Map<string, OfferedDoc>();
-  for (const m of content.matchAll(MD_LINK)) {
-    const url = m[2];
-    if (!out.has(url)) out.set(url, { docId: url, title: m[1].trim(), titleSource: 'doc_meta', idLike: false, url, year: null });
-  }
-  return [...out.values()];
 }
 
 function cardVerdictOf(metadata: Record<string, unknown> | undefined): CardVerdict & { claimId?: string } {
