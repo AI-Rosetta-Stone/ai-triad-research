@@ -10,7 +10,6 @@ import { problemsViewOf, type ProblemEntry } from './draftProblemsModel';
 import { ProblemCard, type ProblemActions } from './ProblemCard';
 import { ProblemsTable, type ProblemFields } from './ProblemsTable';
 import { DraftExportButtons } from './DraftExportButtons';
-import { DraftingNotes } from './DraftingNotes';
 import './ProblemsToFix.css';
 
 const keyOf = (e: ProblemEntry): string => `${e.part.id}/${e.problem.id}`;
@@ -81,7 +80,6 @@ export function ProblemsToFix({ draft, campLabel, actions, onFields, title = 'Pr
       {running.length > 0 && (
         <p className="dp-note">{running.length === 1 ? `Part ${running[0]} is still running. Its` : `Parts ${running.join(', ')} are still running. Their`} problems appear here when {running.length === 1 ? 'it finishes' : 'they finish'}.</p>
       )}
-      <DraftingNotes draft={draft} campLabel={campLabel} />
       <SetAside entries={view.setAside} actions={actions} />
     </section>
   );

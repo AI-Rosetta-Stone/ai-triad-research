@@ -7,6 +7,7 @@
 import { useMemo } from 'react';
 import type { DraftTest } from '@lib/debate/draftTest/types';
 import { agendaViewOf, type AgendaLine, type Camp } from './draftAgendaModel';
+import { DraftingNotes } from './DraftingNotes';
 import './DraftAgenda.css';
 
 export interface AgendaActions {
@@ -19,6 +20,7 @@ export interface AgendaActions {
 }
 
 interface Shared {
+  campLabel: (id: string) => string;
   actions: AgendaActions;
   /** AI calls for debating these parts. */
   callsFor: (partIds: readonly string[]) => number;
@@ -54,6 +56,7 @@ function Line({ line, order, index, ...shared }: { line: AgendaLine; order: read
     <li className="da-part">
       <p className="da-title"><strong>Part {number}.</strong> {part.title}{part.fixed && <span className="da-fixed">Marked as fixed</span>}</p>
       <Status line={line} activity={part.state === 'running' ? activity : null} />
+      <DraftingNotes part={part} campLabel={shared.campLabel} />
       <div className="da-controls">
         <button type="button" className="da-icon" aria-label={`Move Part ${number} up`} disabled={index === 0} onClick={() => move(-1)}>↑</button>
         <button type="button" className="da-icon" aria-label={`Move Part ${number} down`} disabled={index === order.length - 1} onClick={() => move(1)}>↓</button>
@@ -76,7 +79,8 @@ function Status({ line, activity }: { line: AgendaLine; activity?: string | null
   );
 }
 
-export function DraftAgenda({ draft, camps, ...shared }: { draft: DraftTest; camps: readonly Camp[] } & Shared) {
+export function DraftAgenda({ draft, camps, ...props }: { draft: DraftTest; camps: readonly Camp[] } & Omit<Shared, 'campLabel'>) {
+  const shared: Shared = { ...props, campLabel: id => camps.find(c => c.id === id)?.label ?? id };
   const view = useMemo(() => agendaViewOf(draft, camps), [draft, camps]);
   const order = view.onAgenda.map(l => l.part.id);
   const waiting = view.notStarted.length;
@@ -101,6 +105,7 @@ export function DraftAgenda({ draft, camps, ...shared }: { draft: DraftTest; cam
               <li key={l.part.id} className="da-part">
                 <p className="da-title"><strong>Part {l.number}.</strong> {l.part.title}</p>
                 <Status line={l} />
+                <DraftingNotes part={l.part} campLabel={shared.campLabel} />
                 <div className="da-controls">
                   <button type="button" className="da-link" aria-label={`Add Part ${l.number} to the agenda`} onClick={() => shared.actions.onSetAgenda([...order, l.part.id])}>Add to agenda</button>
                 </div>
