@@ -5,6 +5,7 @@
 //   npx tsx lib/debate/draftTest/run.ts --parts parts.json --ids ga-17 --match part --out <dir> [--print]
 //   npx tsx lib/debate/draftTest/run.ts --draft policy.txt --ids P2 --match draft --out <dir> --model <id> [--fixed]
 // --print writes the first-reading prompts and sends nothing. Without it, the draft text goes to the model's company.
+// Add --model to --print to print what that model would be sent: on Gemini Flash-Lite the taxonomy block is left out (t/3834).
 // --cap <usd> refuses any call that could take the ledger (--ledger, default <out>/ledger.jsonl) past it.
 //   npx tsx lib/debate/draftTest/run.ts --first-look --draft policy.txt --out <dir> [--print | --model <id>]
 // --first-look reads the whole draft once per viewpoint (t/3791); nodes are always matched against the whole draft.
@@ -27,7 +28,7 @@ import { loadTaxonomyIn, resolveRepoRoot } from '../taxonomyLoader.js';
 import type { TranscriptEntry } from '../types/session.js';
 import { initialAgenda } from './agenda.js';
 import { draftFirstLook } from './firstLook.js';
-import { assertDraftCompany, draftCamps, draftGrounding } from './host.js';
+import { assertDraftCompany, draftCamps, draftGrounding, draftUsesTaxonomy } from './host.js';
 import { localNodeSelection } from './nodeSelection.js';
 import { splitDraft } from './parts.js';
 import { runPart } from './runPart.js';
@@ -124,7 +125,9 @@ async function main(): Promise<void> {
     model ? estimateCost(loadModelRegistry(repoRoot), model, { promptTokens: tokensIn, completionTokens: tokensOut }) ?? undefined : undefined);
   const stop = new AbortController();
 
-  const setup: Setup = { out, match, run, model, repoRoot, camps, grounding, known, adapter, ledger, stop, rounds };
+  const named = arg('model');
+  const ideas = named ? draftUsesTaxonomy(named, loadModelRegistry(repoRoot)) : true;
+  const setup: Setup = { out, match, run, model, repoRoot, ideas, camps, grounding, known, adapter, ledger, stop, rounds };
   if (firstLook) await runFirstLook(setup);
   else await runParts(ids, setup);
   if (stop.signal.aborted) {
@@ -165,7 +168,7 @@ async function runFirstLook(s: Setup): Promise<void> {
   const unsent = JSON.stringify({ parts: parts.map(p => ({ part: p.id, answer: 'none' })) });
   const calls = new Map<string, number>();
   const result = await draftFirstLook(test, {
-    camps: s.camps, grounding: s.grounding, signal: s.stop.signal,
+    camps: s.camps, grounding: s.grounding, taxonomy: s.ideas, signal: s.stop.signal,
     ask: async (prompt, camp, maxTokens) => {
       const n = (calls.get(camp) ?? 0) + 1;
       calls.set(camp, n);
@@ -190,6 +193,8 @@ interface Setup {
   match: 'part' | 'draft';
   run: string | undefined;
   model: string | undefined;
+  /** Whether the debaters are given their taxonomy ideas. */
+  ideas: boolean;
   repoRoot: string;
   camps: ReturnType<typeof draftCamps>;
   grounding: ReturnType<typeof draftGrounding>;
@@ -235,7 +240,7 @@ async function runDraft({ name, partId, test }: ReturnType<typeof drafts>[number
   const transcript: TranscriptEntry[] = [];
   const calls = new Map<string, number>();
   const result = await runPart(test, partId, transcript, {
-    camps: s.camps, grounding: s.grounding, matchAgainst: match, signal: s.stop.signal, rounds: s.rounds, knownTaxonomyId: id => s.known.has(id),
+    camps: s.camps, grounding: s.grounding, taxonomy: s.ideas, matchAgainst: match, signal: s.stop.signal, rounds: s.rounds, knownTaxonomyId: id => s.known.has(id),
     newId: () => randomUUID(), now: () => new Date().toISOString(),
     ask: async (prompt, camp) => {
       const n = (calls.get(camp) ?? 0) + 1;

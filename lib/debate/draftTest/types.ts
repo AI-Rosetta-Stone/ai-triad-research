@@ -110,6 +110,8 @@ export interface DraftTest {
   highest_part?: number;
   /** Part ids in the order to debate them. Starts with every part; only the author reorders or removes. */
   agenda: string[];
+  /** Whether the first look's prompts held the debaters' taxonomy ideas (t/3834). Absent = no first look. */
+  first_look_ideas?: boolean;
   /** Kinds of critic the debaters do not speak for (model's reading). */
   not_represented?: string[];
 }

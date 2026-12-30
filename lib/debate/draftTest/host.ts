@@ -5,10 +5,12 @@
 // company may be sent the draft. Browser-safe: the app and the command-line run build their RunPartDeps with these.
 
 import { ActionableError } from '../errors.js';
+import { isGeminiFlashLite } from '../flashLite.js';
 import { domainPhraseOf } from '../prompts/shared-helpers.js';
 import { formatTaxonomyContext, type TaxonomyContext } from '../taxonomyContext.js';
 import type { TopicContext } from '../../topic/browser.js';
 import type { BackendId } from '../../ai-client/types.js';
+import type { ModelRegistry } from '../../ai-client/registry.js';
 import type { PovInfo } from '../types.js';
 import type { RunPartDeps } from './runPart.js';
 import type { DraftTest } from './types.js';
@@ -39,6 +41,15 @@ function forDraftReply(block: string): string {
     .replace(/^\(★ = [^\n]*\)\n/m, '')
     .replace(/^★ /gm, '  ');
   return body + policies;
+}
+
+/**
+ * Whether the debaters are given their matched taxonomy ideas, from the model that will run them (t/3834, PI D-337): on
+ * Gemini Flash-Lite they made the debaters object to nearly every harmless provision. The value of `taxonomy` in
+ * RunPartDeps and FirstLookDeps.
+ */
+export function draftUsesTaxonomy(model: string, registry: Pick<ModelRegistry, 'models'> | null): boolean {
+  return !isGeminiFlashLite(model, registry);
 }
 
 /** A retired node or situation can still be in the taxonomy, marked at the start of its description. */

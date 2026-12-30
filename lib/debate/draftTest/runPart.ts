@@ -26,6 +26,8 @@ export interface RunPartDeps {
   /** One AI call. Throws on a failed call. */
   /** `maxTokens` is set when the reply may run longer than a provider's default; the host keeps it within the model's limit. */
   ask: (prompt: string, camp: SpeakerId, maxTokens?: number) => Promise<string>;
+  /** Whether the debaters are given taxonomy ideas: `draftUsesTaxonomy` for the model that runs them (t/3834). */
+  taxonomy: boolean;
   /** The camp's taxonomy context, with its nodes chosen for how well they match `matchText`. */
   grounding: (camp: SpeakerId, matchText: string) => Promise<string>;
   /** What the camp's nodes are matched against: the part under debate, or the whole draft. The trial compares the two. */
@@ -129,10 +131,10 @@ export function roundEnds(round: number, turns: readonly PartTurn[]): boolean {
 async function takeTurn(test: DraftTest, part: DraftPart, camp: RunPartDeps['camps'][number], round: number, list: Listing, deps: RunPartDeps): Promise<TranscriptEntry | undefined> {
   const kind: DraftTurnKind = round === 1 ? (part.fixed ? 'firstFixed' : 'first') : (part.fixed ? 'laterFixed' : 'later');
   const draft = joinDraft(test.parts);
-  const grounding = await deps.grounding(camp.id, deps.matchAgainst === 'draft' ? draft : withSectionHeading(test.parts, part.id));
+  const grounding = await ideasFor(camp.id, deps, () => (deps.matchAgainst === 'draft' ? draft : withSectionHeading(test.parts, part.id)));
   const prompt = draftTurnPrompt({ kind, partId: part.id, viewpoint: camp.viewpoint, soul: camp.soul, draft, part: part.text, grounding, earlier: earlierParts(test, part.id), list: round === 1 ? undefined : list.text(part.fixed === true) });
   const others = (items: { id: string; by: string }[]): string[] => items.filter(i => i.by !== camp.id).map(i => i.id);
-  const context = { kind, part: part.text, toJudge: round === 1 ? [] : others(part.fixed ? list.problems : list.fixes), problemIds: list.problems.map(p => p.id), ownIds: list.problems.filter(p => p.by === camp.id).map(p => p.id), knownTaxonomyId: deps.knownTaxonomyId };
+  const context = { kind, part: part.text, toJudge: round === 1 ? [] : others(part.fixed ? list.problems : list.fixes), problemIds: list.problems.map(p => p.id), ownIds: list.problems.filter(p => p.by === camp.id).map(p => p.id), knownTaxonomyId: deps.taxonomy ? deps.knownTaxonomyId : () => true };
 
   let why = '';
   for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
@@ -161,7 +163,17 @@ async function takeTurn(test: DraftTest, part: DraftPart, camp: RunPartDeps['cam
   };
 }
 
-function replyEntry(partId: string, round: number, camp: SpeakerId, reply: DraftReply, list: Listing, given: string[], deps: RunPartDeps): TranscriptEntry {
+/** The camp's taxonomy block. Without it no node is selected or embedded at all (t/3834). */
+function ideasFor(camp: SpeakerId, deps: RunPartDeps, matchText: () => string): Promise<string> {
+  return deps.taxonomy ? deps.grounding(camp, matchText()) : Promise.resolve('');
+}
+
+function replyEntry(partId: string, round: number, camp: SpeakerId, parsed: DraftReply, list: Listing, given: string[], deps: RunPartDeps): TranscriptEntry {
+  const reply = deps.taxonomy ? parsed : { ...parsed, taxonomy_ids: [] };
+  if (!deps.taxonomy && parsed.taxonomy_ids.length > 0) {
+    // The count only: an invented id can hold words of the draft.
+    console.warn(`[draftTest] WARN: ${partId} round ${round} ${camp}: dropped ${parsed.taxonomy_ids.length} taxonomy id(s) cited with no taxonomy ideas given.`);
+  }
   // A later round may add nothing; the turn is still saved, so it is not asked again, but never as an empty statement.
   const content = renderStatement(reply, list.words) || 'Nothing to add.';
   const citations = validateCitationsAgainstBank(content, []).filter(c => !given.some(g => g.includes(c.citation)));
@@ -170,7 +182,7 @@ function replyEntry(partId: string, round: number, camp: SpeakerId, reply: Draft
     id: deps.newId(), timestamp: deps.now(), type: 'statement', speaker: camp, content,
     taxonomy_refs: reply.taxonomy_ids.map(node_id => ({ node_id, relevance: '' })),
     metadata: {
-      draft: { part: partId, round, camp, reply, matched: deps.matchAgainst } satisfies PartTurn,
+      draft: { part: partId, round, camp, reply, matched: deps.matchAgainst, ideas_given: deps.taxonomy } satisfies PartTurn,
       ...(citations.length > 0 ? { citation_warnings: citations } : {}),
       ...(figures.length > 0 ? { unsupported_figures: figures } : {}),
     },
