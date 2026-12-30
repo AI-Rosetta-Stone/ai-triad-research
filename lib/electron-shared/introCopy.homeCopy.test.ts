@@ -61,12 +61,12 @@ describe('New home page copy (t/1488): matches the spec character for character'
 
   it('the seven personas, in order, with the spec sentence and call to action; the first is the default', () => {
     expect(HOME_PERSONAS).toEqual([
-      { label: 'Policy staff', sentence: 'Steelman a draft policy from three adversarial viewpoints before it is introduced.', cta: 'Debate my draft' },
-      { label: 'Journalists', sentence: 'Get balanced framing for a story, with sourced claims for each point of view.', cta: 'Debate my story' },
+      { label: 'Policy staff', sentence: 'Steelman a draft policy from three adversarial viewpoints before it is introduced.', cta: 'Debate my draft', use: 'test_draft' },
+      { label: 'Journalists', sentence: 'Get balanced framing for a story, with sourced claims for each point of view.', cta: 'Debate my story', use: 'research_story' },
       { label: 'Researchers', sentence: 'Trace a claim across all three camps back to its source documents, or download the raw data.', cta: 'Debate a claim' },
       { label: 'Think tanks', sentence: 'Stress-test a position paper against the debate engine before it is published.', cta: 'Debate my paper' },
-      { label: 'AI lab policy teams', sentence: 'Pressure-test a governance proposal against external critique before it reaches legal or comms.', cta: 'Debate my proposal' },
-      { label: 'Educators', sentence: 'Teach structured argument with positions grounded in the literature, not invented pro and con lists.', cta: 'Debate a class topic' },
+      { label: 'AI lab policy teams', sentence: 'Pressure-test a governance proposal against external critique before it reaches legal or comms.', cta: 'Debate my proposal', use: 'test_draft' },
+      { label: 'Educators', sentence: 'Teach structured argument with positions grounded in the literature, not invented pro and con lists.', cta: 'Debate a class topic', use: 'teach_argument' },
       { label: 'Grant-makers', sentence: 'Evaluate a funding thesis against the strongest counterarguments in the field.', cta: 'Debate my thesis' },
     ]);
     expect(HOME_PERSONAS[0].label).toBe('Policy staff'); // the default selection is the first row, without the spec's "(default)" note
