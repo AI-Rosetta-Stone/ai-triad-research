@@ -72,7 +72,7 @@ describe('ProblemsToFix', () => {
     const onAnswer = setup(draft([part('P1', { problems: [problem('a')] })]));
     onAnswer.mockReturnValue(false);
     fireEvent.click(screen.getByRole('button', { name: 'Not a problem' }));
-    expect(screen.getByRole('alert').textContent).toBe('Not saved: that sentence is no longer in your draft.');
+    expect(screen.getByRole('alert').textContent).toBe('Not saved: that sentence is no longer in your draft, or it appears more than once.');
   });
   it('starts a fixed part on the reply, marks an AI draft, and saves it', () => {
     const onAnswer = setup(draft([part('P1', { fixed: true, problems: [problem('a', { reply_draft: { text: 'Review is one safeguard.', does_not_answer: 'No set time.', entry_ids: ['e1'] } })] })]));

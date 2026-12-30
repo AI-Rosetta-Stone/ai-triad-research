@@ -102,7 +102,7 @@ function Answered({ entry, actions }: { entry: ProblemEntry; actions: ProblemAct
   );
 }
 
-export const NOT_SAVED = 'Not saved: that sentence is no longer in your draft.';
+export const NOT_SAVED = 'Not saved: that sentence is no longer in your draft, or it appears more than once.';
 
 function ProblemDetail({ entry, actions: given, campLabel }: { entry: ProblemEntry; actions: ProblemActions; campLabel: CampLabel }) {
   const { problem, part } = entry;
