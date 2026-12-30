@@ -93,6 +93,19 @@ export function isolationViolations(text) {
 
 // ── the heal workflow ──
 
+const HEALED = ['summary-viewer/THIRD-PARTY-NOTICES.txt', 'taxonomy-editor/THIRD-PARTY-NOTICES.txt', 'taxonomy-editor/pnpm-lock.yaml', 'taxonomy-editor/src/renderer/data/oss-licenses.json'];
+
+test('t/3705: every list of healed files names the same four, and both apps\' notices are regenerated and in scope', () => {
+  const code = codeOnly(read('dependabot-lockfile-heal.yml'));
+  const sorted = (text) => text.split(/\s+/).filter((w) => /^(summary-viewer|taxonomy-editor)\//.test(w)).map((w) => w.replace(/\)?"?;?$/, '')).sort();
+  const loops = [...code.matchAll(/for f in ([^\n]*); do/g)].map((m) => sorted(m[1]));
+  assert.deepEqual(loops, [HEALED, HEALED], 'the stage loop and the commit loop');
+  assert.deepEqual(sorted(code.match(/CHANGED="\$\(git status --porcelain -- \\\r?\n([\s\S]*?)\)"/)[1].replace(/\\/g, ' ')), HEALED, 'the drift check');
+  assert.equal(code.match(/EXPECTED_FILES=\$'([^']*)'/)[1], HEALED.join('\\n'), 'the push job\'s expected files, in sort order');
+  for (const app of ['taxonomy-editor', 'summary-viewer']) assert.match(code, new RegExp(`working-directory: ${app}\\r?\\n\\s+run: [\\s\\S]*?npm run licenses`), app);
+  assert.ok(code.includes("grep -qxE '(taxonomy-editor|summary-viewer)/package\\.json'"), 'scope guard');
+});
+
 test('t/799: dependabot-lockfile-heal.yml has no job that both checks out PR content and has a secret', () => {
   assert.deepEqual(isolationViolations(read('dependabot-lockfile-heal.yml')), []);
 });
@@ -127,8 +140,8 @@ test('t/799: the push job validates the artifact shape and that the PR head is u
   const { jobs } = splitWorkflow(read('dependabot-lockfile-heal.yml'));
   const push = codeOnly(jobs.find((j) => j.name === 'push').text);
   assert.ok(push.indexOf('Validate the artifact') < push.indexOf('Mint the heal App token'), 'validation precedes the credential');
-  for (const f of ['taxonomy-editor/THIRD-PARTY-NOTICES.txt', 'taxonomy-editor/pnpm-lock.yaml', 'taxonomy-editor/src/renderer/data/oss-licenses.json']) assert.ok(push.includes(f), f);
-  assert.match(push, /\$ACTUAL_FILES" != "\$EXPECTED_FILES"/, 'exactly the three paths');
+  for (const f of HEALED) assert.ok(push.includes(f), f);
+  assert.match(push, /\$ACTUAL_FILES" != "\$EXPECTED_FILES"/, 'exactly the four paths');
   assert.match(push, /find "\$HEAL" ! -type f ! -type d/, 'regular files only');
   assert.match(push, /-size \+25M/);
   assert.match(push, /\$NOW_HEAD" != "\$EXPECTED_HEAD"/, 'the PR head must still be the SHA this run was started for');
