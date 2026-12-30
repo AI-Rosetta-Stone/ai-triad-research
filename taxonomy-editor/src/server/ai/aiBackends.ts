@@ -544,6 +544,7 @@ export async function generateTextByUsage(
   onRetry?: (p: GenerateTextProgress) => void,
   explicitApiKey?: string | string[],
   signal?: AbortSignal, // t/2510: caller cancellation (client disconnect) → provider fetch
+  noFallback?: boolean, // t/3819: only the asked model, never another company's
 ): Promise<GenerateResult> {
   const repoRoot = getProjectRoot();
   const config = getUsage(usageId, repoRoot);
@@ -564,13 +565,13 @@ export async function generateTextByUsage(
   // Flag off → the onRetry wrap and the write are both skipped (zero overhead). Scenario defaults to
   // usageId, mirroring the PS -Scenario default.
   if (!isAICallLogEnabled()) {
-    return generateText(prompt, merged.model, onRetry, merged.timeoutMs, explicitApiKey, { temperature: merged.temperature, signal, ...explicitMaxTokens(overrides) });
+    return generateText(prompt, merged.model, onRetry, merged.timeoutMs, explicitApiKey, { temperature: merged.temperature, signal, noFallback, ...explicitMaxTokens(overrides) });
   }
   // t/4088: per-chain-link logging via onChainLinkComplete — model/backend/keySource captured per link.
   // countingOnRetry replaced: retry count is now tracked inside generateText per link (t/4088).
   return generateText(prompt, merged.model, onRetry, merged.timeoutMs, explicitApiKey, {
     temperature: merged.temperature,
-    signal, ...explicitMaxTokens(overrides),
+    signal, noFallback, ...explicitMaxTokens(overrides),
     onChainLinkComplete: ({ model, backend, keySource, retryCount, status }) => {
       writeAICallLogEntry({ scenario: usageId, promptId: usageId, promptStart: prompt, model, backend, keySource, retryCount, status });
     },

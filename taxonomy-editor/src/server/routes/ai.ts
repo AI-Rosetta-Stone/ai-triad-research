@@ -41,6 +41,7 @@ import { resolveGenerationContext, enforceBackendAllowed, enforceAnonDebateGate 
 import { limitFreeKeyUser, allowlistedPaidKey, freeKeyTierAnswer } from './freeKeyUser.js';
 import { warnModelSubstitution } from '../ai/modelSubstitution.js';
 import { enforceFreePoolSearchBlock } from './freePoolSearchBlock.js';
+import { refuseCompanySwitch } from './noFallback.js';
 import { getFreePoolKeys } from '../ai/freePoolKeyAccess.js';
 import {
   reserveFreePoolCall, commitFreePoolCall, releaseFreePoolCall, getFreePoolHeadroomSnapshot,
@@ -350,17 +351,18 @@ export async function generateWithPaidFallback(
   prompt: string,
   usageOverrides: Record<string, unknown>,
   explicitKey: string | string[] | undefined,
-  ctx: { isFree: boolean; backend: AIBackend; requestModel: string; t0: number; onRetry?: (p: GenerateTextProgress) => void; signal?: AbortSignal },
+  ctx: { isFree: boolean; backend: AIBackend; requestModel: string; t0: number; onRetry?: (p: GenerateTextProgress) => void; signal?: AbortSignal; noFallback?: boolean },
 ): Promise<Awaited<ReturnType<typeof ai.generateText>>> {
   const { isFree, backend, requestModel, t0, onRetry, signal } = ctx;
+  const only: [noFallback?: boolean] = ctx.noFallback ? [true] : []; // t/3819: passed only when asked, so other calls are unchanged
   try {
-    return await ai.generateTextByUsage('server.chat-response', { prompt }, usageOverrides, onRetry, explicitKey, signal);
+    return await ai.generateTextByUsage('server.chat-response', { prompt }, usageOverrides, onRetry, explicitKey, signal, ...only);
   } catch (genErr) {
     const paidKey = (ai.is429Error(genErr) && isFree) ? await getPaidGeminiFallbackKey() : null;
     if (!paidKey) throw genErr; // non-free, non-429, or no paid key → outer 429 mapping records it
     const paidReservation = await beginPaidFallback(prompt, genErr, backend, requestModel);
     try {
-      const result = await ai.generateTextByUsage('server.chat-response:paid-fallback', { prompt }, usageOverrides, onRetry, paidKey, signal);
+      const result = await ai.generateTextByUsage('server.chat-response:paid-fallback', { prompt }, usageOverrides, onRetry, paidKey, signal, ...only);
       await settleDailyTokens(paidReservation.hold, result.tokenUsage ?? estimateUsage(Buffer.byteLength(prompt, 'utf8'), result.text));
       recordPaidFallbackSuccess(result, backend, requestModel, t0);
       return result;
@@ -595,7 +597,7 @@ function generateUsageOverrides(effectiveModel: string | undefined, timeout: num
 }
 
 /** t/1631: the generate body as an object. A body that is not one (malformed JSON arrives as a raw string, or null) is treated as empty. */
-function generateBodyOf(body: unknown): { prompt?: unknown; model?: string; timeout?: number; apiKey?: string; search?: boolean; searchQuery?: unknown; debateId?: string; maxTokens?: unknown } {
+function generateBodyOf(body: unknown): { noFallback?: unknown; prompt?: unknown; model?: string; timeout?: number; apiKey?: string; search?: boolean; searchQuery?: unknown; debateId?: string; maxTokens?: unknown } {
   return body !== null && typeof body === 'object' ? body as Record<string, never> : {};
 }
 
@@ -761,9 +763,11 @@ interface GenerateCall {
   requestModel: string;
   usageOverrides: Record<string, unknown>;
   promptBytes: number;
+  /** t/3819: only the asked model may serve this call. */
+  noFallback?: boolean;
 }
 
-interface GenerateInput { prompt: string; model: string | undefined; timeout: number | undefined; clientKey: string | undefined; search: boolean; debateId: string | undefined; maxTokens?: unknown }
+interface GenerateInput { prompt: string; model: string | undefined; timeout: number | undefined; clientKey: string | undefined; search: boolean; debateId: string | undefined; maxTokens?: unknown; noFallback?: boolean }
 
 interface GenerateDeps {
   applyGeminiAllowlistFallback: (backend: AIBackend, explicitKey: string | string[] | undefined, effectiveModel: string | undefined) => Promise<string | string[] | undefined>;
@@ -839,6 +843,7 @@ async function admitGenerateCall(req: http.IncomingMessage, res: http.ServerResp
   const { prompt, timeout, debateId, maxTokens } = input;
   const generation = await admitGenerateAccess(req, res, input, deps);
   if (!generation) return null;
+  if (refuseCompanySwitch(res, input, generation.effectiveModel, BACKEND_DISPLAY)) return null; // t/3819: before any key or pool reservation
   const keyed = await admitGenerateKey(req, res, input, generation, run, deps);
   if (!keyed) return null;
   const promptBytes = Buffer.byteLength(String(prompt ?? ''), 'utf8');
@@ -849,7 +854,7 @@ async function admitGenerateCall(req: http.IncomingMessage, res: http.ServerResp
   const requestModel = deps.recordGenerateRequest(backend, effectiveModel, prompt, tier, debateId);
 
   const usageOverrides = generateUsageOverrides(effectiveModel, timeout, maxTokens);
-  return { prompt, tier, isFree, limitKey, effectiveModel, backend, explicitKey: keyed.explicitKey, requestModel, usageOverrides, promptBytes };
+  return { prompt, tier, isFree, limitKey, effectiveModel, backend, explicitKey: keyed.explicitKey, requestModel, usageOverrides, promptBytes, noFallback: input.noFallback };
 }
 
 /** POST /api/ai/generate with search: the grounded call, the pool commit and the answer. */
@@ -870,6 +875,7 @@ async function generateChatResponse(res: http.ServerResponse, call: GenerateCall
     isFree, backend, requestModel, t0,
     onRetry: hooks.onRetry,
     signal: hooks.signal,
+    noFallback: call.noFallback,
   });
 
   getGlobalRecorder()?.record({
@@ -982,7 +988,7 @@ export function registerAiRoutes(r: Router, ctx: ServerCtx): void {
   // ── AI generation ──
 
   post('/api/ai/generate', async (req, res, body) => {
-    const { prompt, model, timeout, apiKey: clientKey, search, searchQuery, debateId, maxTokens } = generateBodyOf(body);
+    const { prompt, model, timeout, apiKey: clientKey, search, searchQuery, debateId, maxTokens, noFallback } = generateBodyOf(body);
     // t/1631: reject a missing, non-string or blank prompt BEFORE any access check, key choice, reservation or provider call, so an empty
     // request can never spend the free pool. The auth and anonymous-route gates run before this handler, so the gate order is unchanged.
     if (!isUsablePrompt(prompt)) { rejectGenerateInput(res); return; }
@@ -1013,7 +1019,7 @@ export function registerAiRoutes(r: Router, ctx: ServerCtx): void {
     const run = newGenerateRun();
     res.on('close', () => { if (shouldAbortOnClientClose(run.finished, res.writableEnded)) abort.abort(); });
     try {
-      const call = await admitGenerateCall(req, res, { prompt, model, timeout, clientKey, search: search === true, debateId, maxTokens }, run, { applyGeminiAllowlistFallback, recordGenerateRequest, topic: () => ctx.topic.current() });
+      const call = await admitGenerateCall(req, res, { prompt, model, timeout, clientKey, search: search === true, debateId, maxTokens, noFallback: noFallback === true }, run, { applyGeminiAllowlistFallback, recordGenerateRequest, topic: () => ctx.topic.current() });
       if (!call) return;
       if (search) await generateSearchResponse(res, call, run, t0, searchQueryOf(searchQuery));
       else await generateChatResponse(res, call, run, t0, { onRetry: (p) => ctx.emitToUser(userId, 'generate-text-progress', p), signal: abort.signal /* t/2510: client disconnect → abort the provider fetch */ });

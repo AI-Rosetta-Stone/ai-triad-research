@@ -1,0 +1,33 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// t/3819 (PI D-335): a call with `noFallback: true` (Test my draft) reaches only the company of the model asked for, or is refused. The draft's author was told about
+// that company and no other. Closed here: a tier that pins another company's model, and web search (Tavily). The failure chain is closed in generateText
+// (`noFallback`: the asked model only). A missing key keeps its usual 422 (enforceKeyPresent).
+
+import type http from 'http';
+import { log } from '../logger.js';
+import * as ai from '../ai/aiBackends.js';
+import { missingApiKeyError } from '../security/accessControl.js';
+import type { AIBackend } from '../config.js';
+
+export interface NoFallbackRequest { noFallback?: boolean; model: string | undefined; search: boolean }
+
+/** True after writing a refusal. Call before any key is chosen, so nothing is taken from the free pool's budget. No prompt text is logged. */
+export function refuseCompanySwitch(res: http.ServerResponse, req: NoFallbackRequest, effectiveModel: string | undefined, names: Record<AIBackend, string>): boolean {
+  if (!req.noFallback) return false;
+  if (typeof req.model !== 'string' || !req.model) return refuse(res, 400, { error: 'model_required', message: 'Choose an AI model for this call.' });
+  if (req.search) return refuse(res, 400, { error: 'search_not_allowed', message: 'Web search is not available for this call.' });
+  const registry = ai.getModelRegistry();
+  const asked = ai.resolveBackend(req.model, registry);
+  if (ai.resolveBackend(effectiveModel ?? req.model, registry) === asked) return false;
+  // The tier would run another company's model: to this caller the chosen company has no usable key.
+  return refuse(res, 422, missingApiKeyError({ backend: asked, displayName: names[asked] ?? asked, serverProvidedKey: false, haveExplicitKey: false, hasResolvedKey: false }));
+}
+
+function refuse(res: http.ServerResponse, status: number, body: { error: string; message?: string } | null): true {
+  log.api.warn({ component: 'ai-generate', status, reason: body?.error }, 'noFallback call refused (t/3819)');
+  res.writeHead(status, { 'Content-Type': 'application/json' });
+  res.end(JSON.stringify(body));
+  return true;
+}
