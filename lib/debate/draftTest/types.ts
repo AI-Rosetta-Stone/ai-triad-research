@@ -11,6 +11,8 @@ export interface DraftFix {
   id: string;
   text: string;
   ai_drafted: boolean;
+  /** The problem's quoted sentence with this fix applied, for the author to edit. Absent: start from the quote. */
+  revised?: string;
   entry_ids: string[];
   cost?: { text: string; entry_ids: string[] };
   objection?: { by: string; text: string; entry_ids: string[] };
