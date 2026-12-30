@@ -88,6 +88,8 @@ describe('debateDraftPart and debateDraftAgenda', () => {
     expect(parts()[1].sort).toEqual({ accelerationist: 'objection', safetyist: 'objection' });
     expect(store().activeDebate!.draft_test!.agenda).toEqual(['P2', 'P1']);
     expect(mockApi.generateText.mock.calls[0][4]).toMatchObject({ noFallback: true });
+    // The first look's reply grows with the draft, so it states a limit.
+    expect(mockApi.generateText.mock.calls[0][4].maxTokens).toBeGreaterThan(0);
   });
 
   it('a first look that was stopped changes nothing', async () => {

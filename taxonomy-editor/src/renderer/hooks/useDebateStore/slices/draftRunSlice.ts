@@ -16,10 +16,12 @@ import { assertDraftCompany, draftCamps, draftGrounding } from '@lib/debate/draf
 import { runPart, type RunPartDeps } from '@lib/debate/draftTest/runPart';
 import type { DraftPart, DraftTest } from '@lib/debate/draftTest/types';
 import { generateId, nowISO } from '@lib/debate/helpers';
+import { getModelCapabilities } from '@lib/ai-client/registry';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { backendForModelWithFallback, useTaxonomyStore } from '../../useTaxonomyStore';
 import type { RunLease } from '../shared/debateRunLease';
 import { newAbortController } from '../shared/guards';
+import { getModelRegistry } from '../shared/modelConfig';
 import { seatSouls } from '../shared/seatSouls';
 import { storeTopic } from '../shared/storeTopic';
 import { getAllKnownNodeIds, getRelevantTaxonomyContext } from '../shared/taxonomyContext';
@@ -47,6 +49,12 @@ function withFirstLook(latest: DraftTest, looked: DraftTest): DraftTest {
   return { ...latest, parts, agenda: [...ordered, ...latest.agenda.filter(id => !ordered.includes(id))] };
 }
 
+/** The reply limit the engine asks for, kept within what the model can write. */
+function withinModel(model: string, maxTokens: number | undefined): number | undefined {
+  const most = getModelCapabilities(getModelRegistry(), model).maxOutputTokens;
+  return maxTokens === undefined || most === undefined ? maxTokens : Math.min(maxTokens, most);
+}
+
 /** What the run owns on a part. Everything else (the text, the mark, the sorting) is the author's and may change meanwhile. */
 function withRunResult(latest: DraftPart, ran: DraftPart): DraftPart {
   return { ...ran, title: latest.title, text: latest.text, after: latest.after, fixed: latest.fixed, sort: latest.sort };
@@ -70,10 +78,10 @@ export const createDraftRunSlice: StateCreator<DebateStore, [], [], DraftRunSlic
       newId: generateId,
       now: nowISO,
       signal,
-      ask: async (prompt, camp) => {
+      ask: async (prompt, camp, maxTokens) => {
         assertDraftCompany(get().activeDebate!.draft_test!, backendForModelWithFallback(model()));
         set({ debateGenerating: camp, debateGeneratingStartedAt: Date.now() });
-        const reply = await api.generateText(prompt, model(), undefined, get().debateTemperature ?? undefined, { signal, noFallback: true, purpose: 'draft-part' });
+        const reply = await api.generateText(prompt, model(), undefined, get().debateTemperature ?? undefined, { signal, noFallback: true, purpose: 'draft-part', maxTokens: withinModel(model(), maxTokens) });
         return reply.text;
       },
       save: async (test, added) => {
