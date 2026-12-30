@@ -639,11 +639,12 @@ export const createTaxonomyDataSlice: StateCreator<TaxonomyStore, [], [], Taxono
   loadAll: async (force = false, options) => {
     const state = get();
     if (state.loading) return;
-    if (force && state.dirty.size > 0 && !options?.discardEdits) return reloadWithNotice(get, set); // t/3707
     const camps = requireCampFields(state, documentTopic()); // t/2674: the initialized store's camps, checked before any bridge call
     const first = camps[0], firstLoaded = campFile(state, first.key);
     if (!force && firstLoaded) return;
     await inTurn(async () => {
+    // t/3707: asked in the turn, not before it: an edit can arrive while the reload waits for a running save.
+    if (force && get().dirty.size > 0 && !options?.discardEdits) return reloadWithNotice(() => runReloadKeepingEdits(get, set), set);
     const steps = [...camps.map(c => c.label), 'Situations', 'Policy Registry'];
     set({ loading: true, backgroundLoading: false, loadError: null, loadingProgress: { completed: [], total: steps.length } });
 

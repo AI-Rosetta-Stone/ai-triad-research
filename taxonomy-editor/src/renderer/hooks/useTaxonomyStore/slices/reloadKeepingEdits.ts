@@ -187,12 +187,11 @@ export async function runReloadKeepingEdits<S extends ReloadState>(
 
 /**
  * t/3707 (Design): a reload the person didn't ask to lose work by. Merge instead of replacing, and say in the save bar what
- * changed on both sides or could not be read. The policy registry is re-read too: a data update can change it.
+ * changed on both sides or could not be read, or that the edits are still unsaved. The policy registry is re-read too: a
+ * data update can change it. `reload` runs in the caller's turn.
  */
-export async function reloadWithNotice<S extends { reloadKeepingEdits: () => Promise<ReloadReport> }>(
-  get: () => S, set: (patch: Partial<S>) => void,
-): Promise<void> {
-  const report = await get().reloadKeepingEdits();
+export async function reloadWithNotice<S>(reload: () => Promise<ReloadReport>, set: (patch: Partial<S>) => void): Promise<void> {
+  const report = await reload();
   try {
     const registry = await api.loadPolicyRegistry() as { policies: unknown[] } | null;
     set({ embeddingCache: new Map(), loadError: null, ...(registry ? { policyRegistry: registry.policies } : {}) } as unknown as Partial<S>);
@@ -202,7 +201,7 @@ export async function reloadWithNotice<S extends { reloadKeepingEdits: () => Pro
       error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
     });
   }
-  if (report.error || report.names.length > 0) useDiskReloadStore.setState({ notice: { error: report.error ?? null, names: report.names } });
+  useDiskReloadStore.setState({ notice: { error: report.ok ? null : report.error ?? '', names: report.names } }); // Design: always, or the button looks dead
 }
 
 /**

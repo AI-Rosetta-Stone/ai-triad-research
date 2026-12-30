@@ -44,7 +44,8 @@ type S = Record<string, any>;
 function makeSlice(): S {
   const s: S = {};
   const set = (u: unknown) => { Object.assign(s, typeof u === 'function' ? (u as (x: S) => S)(s) : u); };
-  Object.assign(s, createTaxonomyDataSlice(set as never, (() => s) as never, {} as never));
+  // A copy, as zustand gives: a save's snapshot must not change under it.
+  Object.assign(s, createTaxonomyDataSlice(set as never, (() => ({ ...s })) as never, {} as never));
   return s;
 }
 
@@ -167,6 +168,29 @@ describe('save and reload take turns (t/3706)', () => {
     expect(labelIn(campFile(s as never, 'accelerationist')!.nodes, 'acc-beliefs-001')).toBe('mine, not saved');
     expect([...s.dirty]).toContain('accelerationist');
     expect(useDiskReloadStore.getState().notice).toEqual({ error: null, names: ['mine, not saved'] });
+  });
+
+  it('a reload with nothing changed on disk says the edits are still unsaved (t/3707)', async () => {
+    const s = await loaded();
+    useDiskReloadStore.setState({ notice: null });
+    edit(s, 'accelerationist', 'acc-beliefs-001', 'mine, not saved');
+    await s.loadAll(true);
+    expect(useDiskReloadStore.getState().notice).toEqual({ error: null, names: [] });
+  });
+
+  it('keeps an edit made while the reload waits for a running save (t/3707)', async () => {
+    const s = await loaded();
+    disk.delay.save = 500;
+    edit(s, 'accelerationist', 'acc-beliefs-001', 'being saved');
+    const saving = s.save();
+    await vi.advanceTimersByTimeAsync(100);
+    useDiskReloadStore.setState({ notice: null });
+    const reloading = s.loadAll(true); // asked for while the save is writing: nothing else is unsaved yet
+    edit(s, 'safetyist', 'saf-beliefs-001', 'typed while waiting');
+    await vi.advanceTimersByTimeAsync(2000);
+    await Promise.all([saving, reloading]);
+    expect(labelIn(campFile(s as never, 'safetyist')!.nodes, 'saf-beliefs-001')).toBe('typed while waiting');
+    expect([...s.dirty]).toContain('safetyist');
   });
 
   it('Use theirs drops the unsaved edit (t/3707)', async () => {
