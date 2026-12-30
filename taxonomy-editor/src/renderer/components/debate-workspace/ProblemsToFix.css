@@ -1,0 +1,26 @@
+.dp-panel { display: flex; flex-direction: column; gap: var(--sp-3); min-width: 0; }
+.dp-panel p { margin: 0; }
+.dp-summary { font-size: var(--text-sm); color: var(--text-secondary); }
+.dp-card { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-2); padding: var(--sp-4); border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--bg-secondary); }
+.dp-label, .dp-note { font-size: var(--text-sm); color: var(--text-secondary); }
+.dp-title { margin: 0; font-size: var(--text-md); }
+.dp-quote { margin: 0; padding: var(--sp-1) var(--sp-3); border-left: 3px solid var(--border-color); align-self: stretch; }
+.dp-chip { display: inline-block; padding: 0 var(--sp-2); border: 1px solid var(--border-color); border-radius: 999px; font-size: var(--text-sm); color: var(--text-secondary); }
+.dp-switch { display: flex; flex-wrap: wrap; align-self: stretch; gap: var(--sp-1); }
+.dp-switch button { flex: 1 1 12rem; min-height: 32px; border: 1px solid var(--border-color); border-radius: var(--radius-md); background: transparent; color: var(--text-primary); cursor: pointer; }
+.dp-switch button[aria-pressed="true"] { font-weight: 600; border-color: var(--focus-ring); }
+.dp-fixes { display: flex; flex-direction: column; gap: var(--sp-2); margin: 0; padding: 0; border: 0; align-self: stretch; }
+.dp-fixes legend { font-weight: 600; padding: 0 0 var(--sp-1); }
+.dp-fix { display: flex; gap: var(--sp-2); align-items: flex-start; padding: var(--sp-2); border: 1px solid var(--border-color); border-radius: var(--radius-md); }
+.dp-fix:has(input:checked) { border-color: var(--focus-ring); }
+.dp-fix-body { display: flex; flex-direction: column; gap: 2px; }
+.dp-fix-note { font-size: var(--text-sm); color: var(--text-secondary); }
+.dp-edit { display: flex; flex-direction: column; gap: var(--sp-1); align-self: stretch; font-size: var(--text-sm); }
+.dp-edit textarea { width: 100%; font: inherit; font-size: var(--text-md); color: var(--text-primary); background: var(--bg-primary); border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: var(--sp-2); }
+.dp-answered { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-1); }
+.dp-answered-text { white-space: pre-wrap; }
+.dp-link { border: 0; padding: 0; background: transparent; color: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; min-height: 24px; font-size: var(--text-sm); }
+.dp-aside { align-self: flex-end; }
+.dp-set-aside li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--sp-2); }
+.dp-switch button:focus-visible, .dp-link:focus-visible { outline: 2px solid var(--text-primary); outline-offset: 2px; }
+@media (max-width: 639px) { .dp-switch button, .dp-card .btn { min-height: 44px; } }
