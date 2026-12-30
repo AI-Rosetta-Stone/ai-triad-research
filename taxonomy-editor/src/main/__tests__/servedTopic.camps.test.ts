@@ -16,7 +16,7 @@ vi.mock('electron', () => ({
   BrowserWindow: { getAllWindows: () => [], fromWebContents: () => null },
   dialog: {}, shell: {}, net: {}, safeStorage: {},
 }));
-vi.mock('../embeddings.js', () => ({ computeEmbeddings: vi.fn(async () => []), computeQueryEmbedding: vi.fn(async () => []) }));
+vi.mock('../embeddings.js', () => ({ ensureModelListed: vi.fn(), computeEmbeddings: vi.fn(async () => []), computeQueryEmbedding: vi.fn(async () => []) }));
 vi.mock('../../../../lib/flight-recorder/index.js', () => ({ getGlobalRecorder: () => null }));
 
 const PACK_A = path.join(__dirname, '../../../../lib/topic/__fixtures__/two-pack/pack-a');

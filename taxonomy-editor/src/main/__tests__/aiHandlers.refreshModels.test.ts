@@ -18,7 +18,7 @@ const mockGenerateText = vi.hoisted(() => vi.fn());
 const mockRefreshAIModels = vi.hoisted(() => vi.fn(async () => ({ proposal: null, updated: false })));
 const mockRecord = vi.hoisted(() => vi.fn());
 
-vi.mock('../embeddings.js', () => ({
+vi.mock('../embeddings.js', () => ({ ensureModelListed: vi.fn(),
   generateText: mockGenerateText,
   generateChatStream: vi.fn(),
   generateTextWithSearch: vi.fn(),

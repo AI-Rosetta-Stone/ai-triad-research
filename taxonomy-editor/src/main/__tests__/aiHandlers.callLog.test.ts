@@ -18,7 +18,7 @@ const mockGenerateText = vi.hoisted(() => vi.fn());
 // t/4088: Model/Backend/KeySource context, computed once per call and reused for success/failure.
 const mockResolveAiCallLogContext = vi.hoisted(() => vi.fn(() => ({ model: 'gemini-2.0-flash', backend: 'gemini', keySource: 'store' })));
 
-vi.mock('../embeddings.js', () => ({
+vi.mock('../embeddings.js', () => ({ ensureModelListed: vi.fn(),
   generateText: mockGenerateText,
   generateChatStream: vi.fn(),
   generateTextWithSearch: vi.fn(),

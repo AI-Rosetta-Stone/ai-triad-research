@@ -13,7 +13,7 @@ const mockWriteAICallLogEntry = vi.hoisted(() => vi.fn());
 const mockResolveAiCallLogContext = vi.hoisted(() => vi.fn(() => ({ model: 'gemini-2.0-flash', backend: 'gemini', keySource: 'store' })));
 const mockComputeQueryEmbedding = vi.hoisted(() => vi.fn());
 
-vi.mock('../embeddings.js', () => ({ generateText: mockGenerateText, resolveAiCallLogContext: mockResolveAiCallLogContext, computeQueryEmbedding: mockComputeQueryEmbedding }));
+vi.mock('../embeddings.js', () => ({ ensureModelListed: vi.fn(), generateText: mockGenerateText, resolveAiCallLogContext: mockResolveAiCallLogContext, computeQueryEmbedding: mockComputeQueryEmbedding }));
 vi.mock('../aiCallLog.js', () => ({ writeAICallLogEntry: mockWriteAICallLogEntry }));
 vi.mock('../../../../lib/flight-recorder/index.js', () => ({ getGlobalRecorder: vi.fn(() => null) }));
 // t/3614: electronAIAdapter now reads PROJECT_ROOT + a cached registry to satisfy AIAdapter's

@@ -30,7 +30,7 @@ vi.mock('electron', () => ({
   app: { getAppPath: () => process.cwd(), isPackaged: false },
 }));
 
-vi.mock('../embeddings.js', () => ({ computeEmbeddings: vi.fn(), computeQueryEmbedding: vi.fn() }));
+vi.mock('../embeddings.js', () => ({ ensureModelListed: vi.fn(), computeEmbeddings: vi.fn(), computeQueryEmbedding: vi.fn() }));
 
 // Imported AFTER the hoisted env + electron mock so activeTaxonomyDir/fileIO resolve into the
 // temp root, and taxonomyHandlers binds the real (unmocked) fileIO + editMeta modules.

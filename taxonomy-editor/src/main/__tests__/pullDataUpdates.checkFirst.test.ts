@@ -46,7 +46,7 @@ vi.mock('child_process', async (actual) => {
       : real.execFile(file, args, options, done));
   return { ...real, default: { ...real, execFile }, execFile };
 });
-vi.mock('../embeddings.js', () => ({ embedItems: (items: { id: string; text: string }[]) => hoisted.embed!(items) }));
+vi.mock('../embeddings.js', () => ({ ensureModelListed: vi.fn(), embedItems: (items: { id: string; text: string }[]) => hoisted.embed!(items) }));
 vi.mock('../dataUpdatePrecheck.js', async (actual) => {
   const real = await actual<typeof import('../dataUpdatePrecheck.js')>();
   return {

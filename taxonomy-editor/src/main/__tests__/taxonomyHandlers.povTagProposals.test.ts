@@ -61,7 +61,7 @@ vi.mock('../fileIO.js', () => {
 });
 
 vi.mock('../../server/storage/editMeta.js', () => ({ stampNodeAuthorship: (_old: unknown, next: unknown) => next }));
-vi.mock('../embeddings.js', () => ({ computeEmbeddings: vi.fn(async () => []), computeQueryEmbedding: vi.fn(async () => []) }));
+vi.mock('../embeddings.js', () => ({ ensureModelListed: vi.fn(), computeEmbeddings: vi.fn(async () => []), computeQueryEmbedding: vi.fn(async () => []) }));
 
 // Imported AFTER the mocks so taxonomyHandlers binds the mocked deps.
 import { registerTaxonomyHandlers } from '../ipc/taxonomyHandlers.js';

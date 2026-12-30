@@ -24,7 +24,7 @@ vi.mock('electron', () => ({
   BrowserWindow: { getAllWindows: () => [] },
   app: { getAppPath: () => process.cwd(), isPackaged: false },
 }));
-vi.mock('../embeddings.js', () => ({ computeEmbeddings: vi.fn(), computeQueryEmbedding: vi.fn() }));
+vi.mock('../embeddings.js', () => ({ ensureModelListed: vi.fn(), computeEmbeddings: vi.fn(), computeQueryEmbedding: vi.fn() }));
 
 import fs from 'fs';
 import { registerTaxonomyHandlers } from '../ipc/taxonomyHandlers.js';

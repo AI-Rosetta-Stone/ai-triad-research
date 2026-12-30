@@ -42,7 +42,7 @@ vi.mock('../fileIO.js', () => {
 });
 
 vi.mock('../../server/storage/editMeta.js', () => ({ stampNodeAuthorship: (_old: unknown, next: unknown) => next }));
-vi.mock('../embeddings.js', () => ({ computeEmbeddings: vi.fn(async () => []), computeQueryEmbedding: vi.fn(async () => []) }));
+vi.mock('../embeddings.js', () => ({ ensureModelListed: vi.fn(), computeEmbeddings: vi.fn(async () => []), computeQueryEmbedding: vi.fn(async () => []) }));
 
 // Mocked so the handler's actual embedding/scoring logic doesn't run — only doctrinalBoundaries
 // routing is under test. POVER_INFO/getPovDoctrinalBoundaries are NOT mocked (real soul data).

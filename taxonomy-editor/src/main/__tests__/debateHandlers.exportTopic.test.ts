@@ -32,7 +32,7 @@ vi.mock('../debateExport.js', () => ({
   debateToPackage: vi.fn(async (_s: unknown, o?: Record<string, unknown>) => { h.options.push({ format: 'package', options: o }); return new Uint8Array([1]); }),
 }));
 vi.mock('../fileIO.js', () => ({ getDataRootPath: vi.fn(() => '/fake/data'), loadDataConfig: vi.fn(() => ({ taxonomy_dir: 'taxonomy' })), getSourcesDir: vi.fn(() => null) }));
-vi.mock('../embeddings.js', () => ({ generateText: vi.fn() }));
+vi.mock('../embeddings.js', () => ({ ensureModelListed: vi.fn(), generateText: vi.fn() }));
 vi.mock('../ipcSchemas.js', () => ({ VALID_POV: { parse: vi.fn() }, NodeId: { parse: vi.fn() } }));
 vi.mock('../../../../lib/debate/errors.js', () => ({ ActionableError: class ActionableError extends Error { constructor(a: { problem: string }) { super(a.problem); } } }));
 vi.mock('../../../../lib/debate/persistence.js', () => ({ renameSyncWithRetry: vi.fn() }));
