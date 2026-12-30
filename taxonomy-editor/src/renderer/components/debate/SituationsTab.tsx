@@ -31,7 +31,7 @@ import { PROMPT_CATALOG } from '../../data/promptCatalog';
 import { api } from '@bridge';
 import { sortSituationNodes, type SitSortMode } from './situationSort';
 import { SituationListItem } from './SituationListItem';
-import { subscribeToSituationDebateStart } from './waitForSituationDebateStart';
+import { useQuickSituationDebate } from './useQuickSituationDebate';
 import { Term } from '../shared/Term';
 import { useEdgeWording } from '../shared/edgeWording';
 import { useTopic } from '../../topic/TopicProvider';
@@ -238,6 +238,7 @@ interface SituationsNormalDetailProps {
   handlePin: () => void;
   handleRelated: () => void;
   handleDebate: () => void;
+  debateNotice: ReactNode;
   pinnedStack: readonly unknown[];
   hasToolbarPane: boolean;
 }
@@ -245,7 +246,7 @@ interface SituationsNormalDetailProps {
 // Pane 2, final branch: the normal detail panel (+ pinned stack).
 function SituationsNormalDetail({
   detailCollapsed, setDetailCollapsed, isPhone, selectedNodeId, setSelectedNodeId,
-  selectedNode, supersededPovNode, handlePin, handleRelated, handleDebate, pinnedStack, hasToolbarPane,
+  selectedNode, supersededPovNode, handlePin, handleRelated, handleDebate, debateNotice, pinnedStack, hasToolbarPane,
 }: SituationsNormalDetailProps) {
   const offersEdit = useTopicOffers('edit');
   return (
@@ -267,6 +268,7 @@ function SituationsNormalDetail({
               <button className="pane-collapse-btn" onClick={() => setDetailCollapsed(true)} title="Collapse" aria-label="Collapse panel">&lsaquo;</button>
             </div>
           )}
+          {debateNotice}
           {selectedNode ? (
             <SituationDetail node={selectedNode} onPin={handlePin} onRelated={handleRelated} onDebate={handleDebate} />
           ) : supersededPovNode ? (
@@ -427,7 +429,6 @@ export function SituationsTab() {
   const [selectedFallacyKey, setSelectedFallacyKey] = useState<string | null>(null);
   const [selectedPromptEntry, setSelectedPromptEntry] = useState<PromptCatalogEntry | null>(PROMPT_CATALOG[0]);
   const [promptInspectorActive, setPromptInspectorActive] = useState(false);
-  const [debateLaunching, setDebateLaunching] = useState(false);
   const { width, onMouseDown } = useResizablePanel();
   const breakpoint = useBreakpoint();
   const isPhone = breakpoint === 'phone' || breakpoint === 'phone-lg';
@@ -570,34 +571,8 @@ export function SituationsTab() {
     }
   }, [setActiveTab, setSelectedNodeId, topic]);
 
-  const createSituationDebate = useDebateStore(s => s.createSituationDebate);
-  const handleDebate = useCallback(() => {
-    if (!selectedNode || debateLaunching) return;
-    setDebateLaunching(true);
-    const nodeId = selectedNode.id;
-
-    // Mirrors SituationDebatePanel.handleLaunch's fix (t/3752): open the popout
-    // (t/3749 — setActiveTab alone lands on the summary card, not the live debate)
-    // as soon as the record exists, instead of blocking on createSituationDebate's
-    // full watch-only opening round (enterClarificationOrBegin, t/3629 — don't touch).
-    const unsubscribe = subscribeToSituationDebateStart(nodeId, (id) => {
-      unsubscribe();
-      void api.openDebateWindow(id).catch((openErr: Error) => {
-        getGlobalRecorder()?.record({ type: 'system.error', component: 'situations-tab', level: 'warn', debate_id: id, message: 'Failed to open debate popout window after situation debate launch', error: { name: openErr.name ?? 'Error', message: String(openErr), stack: openErr.stack } });
-      });
-      setActiveTab('debate');
-      setDebateLaunching(false);
-    });
-
-    createSituationDebate(nodeId)
-      .catch((err) => {
-        getGlobalRecorder()?.record({ type: 'system.error', component: 'situations-tab', level: 'error', message: 'Failed to create situation debate', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
-        setDebateLaunching(false);
-      })
-      .finally(() => {
-        unsubscribe();
-      });
-  }, [selectedNode, debateLaunching, createSituationDebate, setActiveTab]);
+  // t/3721: a Quick take where that is all that runs, and a line saying why when it can't start.
+  const { start: handleDebate, notice: debateNotice } = useQuickSituationDebate(selectedNode?.id ?? null);
 
   if (!situations) {
     return <div className="detail-panel-empty">No situations data loaded</div>;
@@ -765,6 +740,7 @@ export function SituationsTab() {
             handlePin={handlePin}
             handleRelated={handleRelated}
             handleDebate={handleDebate}
+            debateNotice={debateNotice}
             pinnedStack={pinnedStack}
             hasToolbarPane={hasToolbarPane}
           />
