@@ -1,9 +1,13 @@
 // @vitest-environment node
 // t/2429: the startup wiring of the site-state stores.
-import { describe, it, expect, afterEach } from 'vitest';
-import { wireSiteState, WIRED_STORES } from '../storage/siteStateWiring.js';
+import { describe, it, expect, afterEach, vi } from 'vitest';
+import { wireSiteState, WIRED_STORES, EVIDENCE_READ_DELAY_MS, EVIDENCE_READ_INTERVAL_MS } from '../storage/siteStateWiring.js';
 import { configureAllowlistState, isAllowlisted, _resetAllowlistCache } from '../storage/allowlistStore.js';
 import type { StateBlobPort } from '../storage/siteStatePort.js';
+
+/** The port the environment would give, for the tests that wire the way server.ts does (no port passed). */
+const envPort = vi.hoisted(() => ({ current: null as unknown }));
+vi.mock('../storage/siteStatePort.js', async (load) => ({ ...(await load<object>()), azureStatePortFromEnv: () => envPort.current }));
 
 const port: StateBlobPort = { read: async () => null, readIfChanged: async () => null, write: async () => ({ etag: 'e' }) } as unknown as StateBlobPort;
 afterEach(() => configureAllowlistState(null));
@@ -32,5 +36,39 @@ describe('wireSiteState', () => {
   });
   it('an unknown store or a bad phase is still refused before anything is read', () => {
     expect(() => wireSiteState({ SITE_STATE_PHASES: 'admin-allowlist=3,nope=1' }, port)).toThrow(/unknown store/);
+  });
+});
+
+describe('t/2429#125: a server that wires at phase 2 or above reads the list on its own', () => {
+  afterEach(() => { vi.useRealTimers(); envPort.current = null; });
+
+  const reads = async (phase: number, explicit: boolean): Promise<number[]> => {
+    vi.useFakeTimers();
+    const read = vi.fn(async () => null);
+    const p = { ...port, read } as unknown as StateBlobPort;
+    envPort.current = p;
+    const env = { SITE_STATE_PHASES: `admin-allowlist=${phase}` };
+    if (explicit) wireSiteState(env, p); else wireSiteState(env);
+    const seen = [read.mock.calls.length];
+    await vi.advanceTimersByTimeAsync(EVIDENCE_READ_DELAY_MS);
+    seen.push(read.mock.calls.length);
+    await vi.advanceTimersByTimeAsync(EVIDENCE_READ_INTERVAL_MS);
+    seen.push(read.mock.calls.length);
+    return seen;
+  };
+
+  it.each([2, 3])('phase %i: once shortly after start and again each interval', async (phase) => {
+    const [atStart, afterDelay, afterInterval] = await reads(phase, false);
+    expect(atStart).toBe(0);
+    expect(afterDelay).toBeGreaterThan(0);
+    expect(afterInterval).toBeGreaterThan(afterDelay!);
+  });
+
+  it('phase 1 reads nothing on its own', async () => {
+    expect(await reads(1, false)).toEqual([0, 0, 0]);
+  });
+
+  it('an operator script that passes its own port gets no timers', async () => {
+    expect(await reads(3, true)).toEqual([0, 0, 0]);
   });
 });

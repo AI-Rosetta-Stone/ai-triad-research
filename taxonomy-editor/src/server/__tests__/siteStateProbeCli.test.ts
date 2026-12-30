@@ -90,7 +90,7 @@ describe('writes', () => {
     expect(port.blobs.get(name)!.etag).toBe('e0');
   });
 
-  it('refuses outside phase 2, and over a list that has entries', async () => {
+  it('refuses outside phases 2 and 3, and over a list that has entries', async () => {
     await expect(runSiteStateProbe(['writes'], { env: env({ SITE_STATE_PHASES: 'admin-allowlist=1' }), port: fakePort() })).resolves.toMatchObject({ line: 'REFUSED phase' });
     fs.mkdirSync(path.dirname(file()), { recursive: true });
     const real = JSON.stringify({ version: 1, entries: [{ userId: 'u1', email: 'e', addedAt: 'x' }] });
@@ -99,6 +99,41 @@ describe('writes', () => {
     await expect(runSiteStateProbe(['writes'], { env: env(), port })).resolves.toMatchObject({ line: 'REFUSED not-empty' });
     expect(fs.readFileSync(file(), 'utf8')).toBe(real);
     expect(port.blobs.size).toBe(0);
+  });
+});
+
+describe('writes at phase 3 (t/2429#125 term 6)', () => {
+  const NAME = 'site-state/admin-allowlist/current.json';
+  const at3 = () => env({ SITE_STATE_PHASES: 'admin-allowlist=3' });
+  const EMPTY = JSON.stringify({ version: 1, entries: [] }, null, 2);
+  const ONE = JSON.stringify({ version: 1, entries: [{ userId: 'u1', email: 'e', addedAt: 'x' }] });
+  const seed = (fileText: string | null, blobText: string | null) => {
+    const port = fakePort();
+    if (fileText !== null) { fs.mkdirSync(path.dirname(file()), { recursive: true }); fs.writeFileSync(file(), fileText); }
+    if (blobText !== null) port.blobs.set(NAME, { text: blobText, etag: 'e0' });
+    return port;
+  };
+
+  it('three blob-first writes reach the blob, the copies stay equal and the list ends empty', async () => {
+    const port = seed(EMPTY, EMPTY);
+    await expect(runSiteStateProbe(['writes'], { env: at3(), port })).resolves.toEqual({ line: 'OK writes=3 reached-blob=yes file-write-errors=0 mismatches=0 identical=yes entries=0', code: 0 });
+    expect(port.blobs.get(NAME)!.text).toBe(fs.readFileSync(file(), 'utf8'));
+    expect(port.blobs.get(NAME)!.text).not.toContain(PROBE_USER_ID);
+  });
+
+  it.each([['the file has entries', ONE, EMPTY, 'not-empty'], ['the blob has entries', EMPTY, ONE, 'not-empty'], ['the two differ', EMPTY, null, 'differs']])(
+    'refuses when %s, writing nothing', async (_why, fileText, blobText, code) => {
+      const port = seed(fileText, blobText);
+      await expect(runSiteStateProbe(['writes'], { env: at3(), port })).resolves.toEqual({ line: `REFUSED ${code}`, code: 1 });
+      expect(fs.readFileSync(file(), 'utf8')).toBe(fileText);
+      expect(port.blobs.get(NAME)?.text ?? null).toBe(blobText);
+    });
+
+  it('a blob that cannot be written is reported, and the file is left as it was', async () => {
+    const port = seed(EMPTY, EMPTY);
+    port.write = async () => { throw new Error('blob down'); };
+    await expect(runSiteStateProbe(['writes'], { env: at3(), port })).resolves.toEqual({ line: 'REFUSED writes-failed', code: 1 });
+    expect(fs.readFileSync(file(), 'utf8')).toBe(EMPTY);
   });
 });
 
