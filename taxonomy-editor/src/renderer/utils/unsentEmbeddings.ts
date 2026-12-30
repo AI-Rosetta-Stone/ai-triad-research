@@ -6,13 +6,13 @@
 
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 
-const KEY = 'aitriad.unsentEmbeddings';
+const UNSENT_EMBEDDINGS_KEY = 'aitriad.unsentEmbeddings';
 
 const errorOf = (err: unknown) => ({ name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack });
 
 export function unsentEmbeddings(): string[] {
   try {
-    const ids: unknown = JSON.parse(localStorage.getItem(KEY) ?? '[]');
+    const ids: unknown = JSON.parse(localStorage.getItem(UNSENT_EMBEDDINGS_KEY) ?? '[]');
     return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string') : [];
   } catch (err) {
     getGlobalRecorder()?.record({ type: 'system.error', component: 'unsent-embeddings', level: 'warn', message: 'Reading the unsent search data list failed; nothing will be retried', error: errorOf(err) });
@@ -22,7 +22,7 @@ export function unsentEmbeddings(): string[] {
 
 function store(ids: Iterable<string>): void {
   try {
-    localStorage.setItem(KEY, JSON.stringify([...ids]));
+    localStorage.setItem(UNSENT_EMBEDDINGS_KEY, JSON.stringify([...ids]));
   } catch (err) {
     getGlobalRecorder()?.record({ type: 'system.error', component: 'unsent-embeddings', level: 'warn', message: 'Saving the unsent search data list failed; a restart will not retry it', error: errorOf(err) });
   }
