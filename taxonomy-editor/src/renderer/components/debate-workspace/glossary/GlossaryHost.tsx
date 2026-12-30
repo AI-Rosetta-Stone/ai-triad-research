@@ -49,7 +49,10 @@ function GlossaryHost({ children }: { children: ReactNode }) {
   const glossary = useGlossary();
   // An admin can define terms on a community debate too (t/1567): the server returns the admin the unmerged layers and the save goes to the community route.
   // A non-admin never reaches the editor: no Define this term, no Terms list, no Edit.
-  const isAdmin = useIsAdmin();
+  // t/3818: defining a term sends the transcript to the glossary model and searches by embedding, past a draft author's chosen company.
+  const admin = useIsAdmin();
+  const draftDebate = useDebateStore(s => !!s.activeDebate?.draft_test);
+  const isAdmin = admin && !draftDebate;
   const transcript = useDebateStore(s => s.activeDebate?.transcript);
   const synthesis = useMemo(() => synthesisOf(transcript as never), [transcript]);
   const [editor, setEditor] = useState<Editor>(null);
