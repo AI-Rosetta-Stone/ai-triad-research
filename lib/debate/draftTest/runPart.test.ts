@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { runPart, type RunPartDeps } from './runPart.js';
 import { splitDraft } from './parts.js';
@@ -110,7 +111,7 @@ describe('runPart', () => {
 
 describe('draftTurnPrompt', () => {
   it('carries the approved blocks word for word, and one length limit', () => {
-    const page = readFileSync(new URL('./approvedWording.md', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+    const page = readFileSync(path.join(__dirname, 'approvedWording.md'), 'utf8').replace(/\r\n/g, '\n');
     const blocks = [...page.matchAll(/```\n([\s\S]*?)\n```/g)].map(m => m[1]);
     const kinds = ['first', 'firstFixed', 'later', 'laterFixed'] as const;
     expect(blocks).toHaveLength(kinds.length);
