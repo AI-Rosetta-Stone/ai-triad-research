@@ -19,6 +19,7 @@ import { createTaxonomyVersions } from './taxonomyVersions';
 import { exportInquiryToFileWeb } from './inquiryExportWeb';
 import { instrumentBridge } from './instrumentBridge'; import { makeCancellationError } from './cancellation';
 import { parseRetryAfterS, rethrowIfRateLimited } from './retryAfter';
+import { anonRefusalFromBody } from './anonLimit';
 import { ActionableError } from '@lib/debate/errors';
 import { briefExportOptions } from './webExportCamps'; import { withSourceMarks } from './exportSourceMarks'; // t/2778: the web export's camps check; t/3305
 import { desktopOnlyError } from './desktopOnly';
@@ -348,7 +349,7 @@ async function handleRateLimitResponse(res: Response, budgetWarning: string | nu
     location: 'web-bridge.post',
     nextSteps: data.rate_limit_source === 'per_user_rpm' ? ['Wait for the rate limit to reset'] : ['Wait for the rate limit to reset', 'Use your own API key to avoid shared limits'], // t/916: a per-user 429 is already on its own key
   });
-  Object.assign(err, { limitType: String(data.limitType ?? ''), retryAfterS: Math.ceil((data.retryAfterMs as number || 60000) / 1000), rateLimitSource: data.rate_limit_source, limit: data.limit, current: data.current }); // 429 retry_after_s (t/3054) + rate_limit_source/limit/current for anon client-only FR (t/3107)
+  Object.assign(err, { limitType: String(data.limitType ?? ''), retryAfterS: Math.ceil((data.retryAfterMs as number || 60000) / 1000), rateLimitSource: data.rate_limit_source, limit: data.limit, current: data.current, anonRefusal: anonRefusalFromBody(429, data) ?? undefined, resetsAt: data.resetsAt }); // t/3730: a spent free pool keeps its code; 429 retry_after_s (t/3054) + rate_limit_source/limit/current for anon client-only FR (t/3107)
   throwHttpError(429, err);
 }
 

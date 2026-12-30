@@ -1,8 +1,8 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-// t/3709: the read, merge and write of embeddings.json (about 69 MB). Runs in embeddingsWriteWorker.ts, so it may
-// not import Electron. The main process hands it the vectors; it hands back the entries it wrote.
+// t/3709: the read, merge and write of embeddings.json (about 69 MB), and the lookup of stored vectors (t/3713).
+// Runs in embeddingsWriteWorker.ts, so it may not import Electron.
 
 import fs from 'fs';
 import path from 'path';
@@ -30,8 +30,6 @@ export interface EmbeddingsWriteResult {
   written: string[];
   changed: number;
   nodeCount: number;
-  /** The entries now stored for the written nodes, for the main process's cache. */
-  entries: Record<string, EmbeddingNode>;
   /** The file's stamp before the read and after the write. */
   before: string | null;
   after: string | null;
@@ -78,7 +76,22 @@ export function writeEmbeddings(job: EmbeddingsWriteJob): EmbeddingsWriteResult 
       (from, to) => renameSyncWithRetry(from, to, undefined, RENAME_RETRY_MS, recordLockHolder));
   }
 
-  const entries: Record<string, EmbeddingNode> = {};
-  for (const id of written) entries[id] = data.nodes[id];
-  return { written: [...written], changed, nodeCount: data.node_count, entries, before, after: fileStamp(job.filePath) };
+  return { written: [...written], changed, nodeCount: data.node_count, before, after: fileStamp(job.filePath) };
+}
+
+export interface EmbeddingsReadJob {
+  kind: 'read';
+  root: string;
+  isPack: boolean;
+  filePath: string;
+  ids: string[];
+}
+
+/** The stored entries for those of `ids` the file has; null when there is no file. A refused link throws. */
+export function readStoredVectors(job: EmbeddingsReadJob): Record<string, EmbeddingNode> | null {
+  const files = createDataFiles({ root: () => job.root, isPack: () => job.isPack });
+  if (!files.exists(job.filePath)) return null;
+  const { nodes } = JSON.parse(files.read(job.filePath).toString('utf-8')) as EmbeddingsFile;
+  // Own keys only, and fromEntries: an id such as '__proto__' must stay an ordinary entry (t/2782).
+  return Object.fromEntries(job.ids.filter((id) => Object.hasOwn(nodes, id) && nodes[id]).map((id) => [id, nodes[id]]));
 }

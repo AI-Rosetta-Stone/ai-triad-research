@@ -42,7 +42,7 @@ const KEYS: Record<string, Class> = {
   "components/settings/GeminiOnboardingModal.tsx | DISMISS_KEY": 'user',
   "components/settings/WhatsNewToast.tsx | STORAGE_KEY": 'user',
   "components/shared/DescriptionToggle.tsx | STORAGE_KEY": 'user',
-  "components/shared/FreeTierDisclosure.tsx | FREE_TIER_DISCLOSURE_STORAGE_KEY": 'user',
+  "components/shared/FreeTierDisclosure.tsx | key": 'user',
   "components/shared/LibraryGettingStarted.tsx | storageKey": 'user',
   "components/shared/useResizableColumns.ts | storageKey(pageId, columnId)": 'user',
   "components/taxonomy/NodeTree.tsx | key": 'session',
@@ -71,6 +71,7 @@ const KEYS: Record<string, Class> = {
   "navigation/toolMemory.ts | STORAGE_KEY": 'session',
   "topic/rememberedState.ts | RECENT_TOPICS_KEY": 'user',
   "utils/retiredModelNotice.ts | RETIRED_MODEL_ACK_KEY": 'user',
+  "utils/unsentEmbeddings.ts | UNSENT_EMBEDDINGS_KEY": 'user',
 };
 
 const RENDERER = resolve(__dirname, '..');

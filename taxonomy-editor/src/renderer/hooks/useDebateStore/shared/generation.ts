@@ -12,7 +12,7 @@ import { entrySummarizationPrompt } from '../../../prompts/debate';
 import { storeTopic } from './storeTopic';
 import { stageJsonMode } from './stageJsonMode';
 import { findNodeMetaInStore } from './taxonomyContext';
-import { _abortController, isCancellationError, isBillingFailure, pauseMessageFor } from './guards';
+import { _abortController, isCancellationError, isBillingFailure, isFreePoolSpent, pauseMessageFor } from './guards';
 import { BillingFailureError, detectBillingFailure, isBillingFailureError } from '@lib/debate/billingFailure';
 import { ActionableError } from '@lib/debate/errors';
 import { withShort429Retry } from './rateLimitRetry';
@@ -93,6 +93,7 @@ export async function generateTextWithProgress(
       getGlobalRecorder()?.record({ type: 'debate.lifecycle', component: 'debate-store', level: 'info', message: `AI generation cancelled: ${activity}` });
     }
     // t/1560: debateLoopSlice (answering the user) and debateReflectionSlice call this, not makeStageGenerate: a billing failure pauses the debate there too.
+    if (isFreePoolSpent(err)) throw pauseForSpentPool(set, err);
     if (pauseOnBilling && isBillingFailure(err)) throw pauseForBilling(set, err, activity);
     throw err;
   } finally {
@@ -259,6 +260,13 @@ function pauseForBilling(set: (partial: Record<string, unknown>) => void, err: u
   return isBillingFailureError(err) && !(err instanceof BillingFailureError) ? err : billing;
 }
 
+/** t/3730: a spent free pool pauses the debate the same way, so no Retry is offered that can't work before it resets. */
+function pauseForSpentPool(set: (partial: Record<string, unknown>) => void, err: unknown): unknown {
+  set({ debateError: pauseMessageFor(err), dailyLimitPaused: true, debateGenerating: null });
+  getGlobalRecorder()?.record({ type: 'debate.lifecycle', component: 'debate-store', level: 'warn', debate_id: useDebateStore.getState().activeDebate?.id, message: 'debate.paused', data: { reason: 'free_pool_exhausted' } });
+  return err;
+}
+
 export function makeStageGenerate(
   set: (partial: Record<string, unknown>) => void,
   model: string,
@@ -302,6 +310,7 @@ export function makeStageGenerate(
       if (isCancellationError(err)) {
         getGlobalRecorder()?.record({ type: 'debate.lifecycle', component: 'debate-store', level: 'info', message: `AI generation cancelled: ${label}` });
       }
+      if (isFreePoolSpent(err)) throw pauseForSpentPool(set, err);
       if (isBillingFailure(err)) throw pauseForBilling(set, err, label);
       throw err;
     } finally {

@@ -10,6 +10,7 @@ import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { makeCancellationError } from '../../../bridge/cancellation';
 import { api } from '@bridge';
 import { getDebateAbortSignal } from './debateAbortSignal'; // not guards.ts: that would close an import cycle via the store
+import { stageJsonMode } from './stageJsonMode';
 
 /** Longest server-requested wait we sit through (seconds). */
 export const SHORT_429_MAX_WAIT_S = 10;
@@ -75,9 +76,17 @@ export async function withShort429Retry<T>(call: () => Promise<T>, opts: Short42
 
 const noop = (): void => { /* no visible state for background calls */ };
 
+/** t/3729: every caller of `debateGenerateText` parses a JSON object, so an Ollama model is asked for JSON; other requests are unchanged. */
+function askingForJson(args: Parameters<typeof api.generateText>): Parameters<typeof api.generateText> {
+  const [prompt, model, timeoutMs, temperature, options] = args;
+  const json = model ? stageJsonMode(model) : {};
+  return json.jsonMode ? [prompt, model, timeoutMs, temperature, { ...options, ...json }] : args;
+}
+
 /** `api.generateText` with the short-429 retry. `label` names the call in the WARN. */
 export function debateGenerateText(label: string, ...args: Parameters<typeof api.generateText>): ReturnType<typeof api.generateText> {
-  return withShort429Retry(() => trackDebateCall(args[1], () => api.generateText(...args)), { label, onRetrying: noop, signal: getDebateAbortSignal() });
+  const sent = askingForJson(args);
+  return withShort429Retry(() => trackDebateCall(args[1], () => api.generateText(...sent)), { label, onRetrying: noop, signal: getDebateAbortSignal() });
 }
 
 /** `api.generateTextWithSearch` with the short-429 retry. */

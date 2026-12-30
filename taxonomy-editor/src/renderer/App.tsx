@@ -42,7 +42,7 @@ import { QuotaBanner } from './components/shared/QuotaBanner';
 import { EmbeddingsStaleBanner } from './components/shared/EmbeddingsStaleBanner';
 import { OrphanedTagsBanner } from './components/shared/OrphanedTagsBanner';
 import { RetiredModelBanner } from './components/shared/RetiredModelBanner';
-import { FreeTierDisclosure } from './components/shared/FreeTierDisclosure';
+import { FreeTierDisclosure, HelperStepsDisclosure } from './components/shared/FreeTierDisclosure';
 import { useFeatureFlagStore, useFlag } from './hooks/useFeatureFlags';
 import { useTheoryLinkHotkey } from './hooks/useTheoryLinkHotkey';
 import { PrecacheToast } from './components/shared/PrecacheToast';
@@ -405,7 +405,7 @@ function AppBanners({ updates }: { updates: DataUpdates }) {
       <EmbeddingsStaleBanner />
       <OrphanedTagsBanner />
       <RetiredModelBanner />
-      <HideOnHome><FreeTierDisclosure /></HideOnHome>
+      <HideOnHome><FreeTierDisclosure /></HideOnHome><HelperStepsDisclosure />
       <DataUpdateBanner updates={updates} />
     </>
   );

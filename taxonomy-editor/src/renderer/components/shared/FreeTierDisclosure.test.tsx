@@ -15,8 +15,8 @@ vi.mock('../../hooks/useSettingsDialog', () => ({
 }));
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record }) }));
 
-const { FreeTierDisclosure, FreeTierSettingsNote, FREE_TIER_DISCLOSURE_STORAGE_KEY } = await import('./FreeTierDisclosure');
-const { FREE_TIER_NOTICE, FREE_TIER_SETTINGS_LINE, GEMINI_TERMS_URL } = await import('./freeTierDisclosureCopy');
+const { FreeTierDisclosure, FreeTierSettingsNote, HelperStepsDisclosure, FREE_TIER_DISCLOSURE_STORAGE_KEY, HELPER_STEPS_DISCLOSURE_STORAGE_KEY } = await import('./FreeTierDisclosure');
+const { FREE_TIER_NOTICE, FREE_TIER_SETTINGS_LINE, GEMINI_TERMS_URL, HELPER_STEPS_NOTICE_BODY, HELPER_STEPS_SETTINGS_LINE } = await import('./freeTierDisclosureCopy');
 
 const FREE = { level: 'free', serverProvidedKey: true, limits: { requestsPerMinute: 1, tokensPerDay: 1 }, allowedBackends: ['gemini'], principalName: null };
 
@@ -122,5 +122,39 @@ describe('FreeTierSettingsNote (key-settings line)', () => {
     const { container } = render(<FreeTierSettingsNote />);
     await waitFor(() => expect(bridgeGet).toHaveBeenCalled());
     expect(container.firstChild).toBeNull();
+  });
+});
+
+// t/3699: a signed-in user with their own key for another provider, whose helper steps still run on the free key.
+describe('HelperStepsDisclosure (t/3699)', () => {
+  const HELPERS = { ...FREE, level: 'byok', serverProvidedKey: false, helperStepsUseFreeKey: true };
+
+  it('shows its own notice, and the free-pool one stays away', async () => {
+    bridgeGet.mockResolvedValue(HELPERS);
+    render(<><FreeTierDisclosure /><HelperStepsDisclosure /></>);
+    const bar = await screen.findByRole('region', { name: FREE_TIER_NOTICE.title });
+    expect(screen.getAllByRole('region')).toHaveLength(1);
+    expect(bar).toHaveTextContent(HELPER_STEPS_NOTICE_BODY);
+  });
+
+  it('is acknowledged apart from the free-pool notice', async () => {
+    localStorage.setItem(FREE_TIER_DISCLOSURE_STORAGE_KEY, 'ack');
+    bridgeGet.mockResolvedValue(HELPERS);
+    render(<HelperStepsDisclosure />);
+    fireEvent.click(await screen.findByRole('button', { name: FREE_TIER_NOTICE.acknowledge }));
+    expect(localStorage.getItem(HELPER_STEPS_DISCLOSURE_STORAGE_KEY)).toBe('ack');
+  });
+
+  it('does not show to a free-pool user, who has the other notice', async () => {
+    bridgeGet.mockResolvedValue({ ...FREE, helperStepsUseFreeKey: true });
+    const { container } = render(<HelperStepsDisclosure />);
+    await waitFor(() => expect(bridgeGet).toHaveBeenCalled());
+    expect(container.firstChild).toBeNull();
+  });
+
+  it('gives Settings its own line', async () => {
+    bridgeGet.mockResolvedValue(HELPERS);
+    render(<FreeTierSettingsNote />);
+    expect(await screen.findByText(new RegExp('even though you use your own key'))).toHaveTextContent(HELPER_STEPS_SETTINGS_LINE);
   });
 });

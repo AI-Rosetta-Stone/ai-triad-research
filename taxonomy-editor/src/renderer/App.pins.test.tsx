@@ -99,7 +99,7 @@ vi.mock('./components/shared/QuotaBanner', () => ({ QuotaBanner: () => null }));
 vi.mock('./components/shared/EmbeddingsStaleBanner', () => ({ EmbeddingsStaleBanner: () => null }));
 vi.mock('./components/shared/OrphanedTagsBanner', () => ({ OrphanedTagsBanner: () => null }));
 vi.mock('./components/shared/RetiredModelBanner', () => ({ RetiredModelBanner: () => null }));
-vi.mock('./components/shared/FreeTierDisclosure', () => ({ FreeTierDisclosure: () => null }));
+vi.mock('./components/shared/FreeTierDisclosure', () => ({ FreeTierDisclosure: () => null, HelperStepsDisclosure: () => null }));
 vi.mock('./components/shared/PrecacheToast', () => ({ PrecacheToast: () => null }));
 vi.mock('./components/navigation/RunToastHost', () => ({ RunToastHost: () => null }));
 vi.mock('./components/shared/DiagnosticsDrawer', () => ({ DiagnosticsDrawer: () => null }));

@@ -49,7 +49,7 @@ import { mapErrorToUserMessage } from '../../../utils/errorMessages';
 import { stopLineOr } from '../shared/structuredStop';
 import { getConfiguredModel, getModelRegistry } from '../shared/modelConfig';
 import { generateTextWithProgress, phaseGuardedSet } from '../shared/generation';
-import { createDebateGuard, newAbortController, _abortController, isPauseError, pauseMessageFor, isCancellationError } from '../shared/guards';
+import { createDebateGuard, newAbortController, _abortController, isPauseError, isFreePoolSpent, pauseMessageFor, isCancellationError } from '../shared/guards';
 import { pushWarning, recordDiagnostic } from '../shared/diagnostics';
 import { SYNTHESIS_OUTPUT_TOKENS } from '@lib/debate/synthesisBudget';
 import { runNeutralCheckpoint } from '../shared/neutralCheckpoint';
@@ -886,7 +886,7 @@ async function recoverFromCompressionFailure(
 /** The pause-or-retry branch every action's catch ends with: a daily limit or billing failure pauses (t/1554), anything else offers a retry. */
 function setAiFailure(set: (partial: any) => void, err: unknown, stopSubject: string, userMessage: string, retryAction: 'synthesis' | 'probing' | 'factCheck'): void {
   if (isPauseError(err)) { // the daily limit or a billing failure (t/1554)
-    set({ debateError: pauseMessageFor(err), dailyLimitPaused: true });
+    set({ debateError: pauseMessageFor(err), dailyLimitPaused: true, ...(isFreePoolSpent(err) ? { debateRetryAction: retryAction } : {}) }); // t/3730: a spent pool's Retry redoes this step
   } else {
     set({ debateError: stopLineOr(err, stopSubject, userMessage), debateRetryAction: retryAction });
   }

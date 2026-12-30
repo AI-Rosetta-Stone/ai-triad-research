@@ -5,7 +5,7 @@
 // (already in the loaded session); the admin layer comes from the bridge (`loadDebateGlossary`, Rosetta Stone t/1531).
 // A failed load leaves the text unmarked and shows the reader nothing (WARN logged, spec §2). No provider = no marks.
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, startTransition, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { mergeGlossaryLayers } from './matcher';
 import { glossaryBridge } from './glossaryBridge';
@@ -69,7 +69,8 @@ function useOrganizations(debateId: string | undefined, enabled: boolean): Organ
         const caps = await bridge.getLinkCapabilities();
         if (!live || !caps.nonEntityLinks) { if (live) setOrgs(null); return; }
         const rows = await loadOrganizations();
-        if (live) setOrgs(rows);
+        // t/3719: a new list re-marks every turn, so React may break that work up and stay responsive.
+        if (live) startTransition(() => setOrgs(rows));
       } catch (err) {
         if (!live) return;
         const e = err instanceof Error ? err : new Error(String(err));
@@ -102,7 +103,8 @@ function useEntityRegistry(debateId: string | undefined, enabled: boolean): Enti
   useEffect(() => {
     if (!debateId || !enabled) { setRows(null); return; }
     let live = true;
-    loadRegistry().then(r => { if (live) setRows(r); }).catch((err: unknown) => {
+    // t/3719: a new list re-marks every turn, so React may break that work up and stay responsive.
+    loadRegistry().then(r => { if (live) startTransition(() => setRows(r)); }).catch((err: unknown) => {
       if (!live) return;
       const e = err instanceof Error ? err : new Error(String(err));
       getGlobalRecorder()?.record({

@@ -22,6 +22,8 @@ import { triggerManualDump } from '../../lib/flightRecorderInit';
 import { bandColor, BUDGET_BANDS } from '../../lib/bandColor';
 import { useSettingsDialog } from '../../hooks/useSettingsDialog';
 import { ANON_SAVE_FAILED_LINE } from '../../bridge/anonLimit';
+import { spentPoolNotice } from '../../utils/freePoolNotice';
+import { SpentPoolActions } from './SpentPoolActions';
 import { ExportMenuButton } from './ExportMenuButton';
 import { shortReason, SHORT_REASON_FALLBACK } from './SynthesisStaleNotice';
 import './DebateActionBar.css';
@@ -363,6 +365,7 @@ function DebateErrorBanner({
   onExport?: (format: string) => void;
 }) {
   const openSettings = useSettingsDialog(s => s.open);
+  const spent = spentPoolNotice(debateError); // t/3730
   // t/1013: an anonymous visitor whose save was refused has no key or account to check; they can export or sign in.
   if (debateError === ANON_SAVE_FAILED_LINE && !dailyLimitPaused) {
     return (
@@ -381,7 +384,9 @@ function DebateErrorBanner({
   return (
     <div className={dailyLimitPaused ? 'debate-daily-limit' : 'debate-error'}>
       <span className={dailyLimitPaused ? 'debate-daily-limit-text' : 'debate-error-text'} title={debateError}>{readableDebateError(debateError)}</span>
-      {dailyLimitPaused ? (
+      {dailyLimitPaused && spent ? (
+        <SpentPoolActions {...spent} disabled={disableAnalysis} onRetry={onRetry} />
+      ) : dailyLimitPaused ? (
         // "Continue now" path for the daily cap is registering a BYOK key (t/3190).
         <button className="debate-daily-limit-action" onClick={() => openSettings('apiKeys')}>Add API key</button>
       ) : (

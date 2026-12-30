@@ -5,6 +5,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { screen, fireEvent } from '@testing-library/react';
 import { renderWithTopic as render } from '../../topic/testing';
 import { OpeningActions } from './OpeningPanel';
+import { freePoolSpentLine } from '../../utils/freePoolNotice';
 
 // ── Mocks ────────────────────────────────────────────────────
 
@@ -153,5 +154,31 @@ describe('OpeningActions', () => {
     fireEvent.click(screen.getByTitle('Dismiss'));
     expect(mockStore.setError).toHaveBeenCalledWith(null);
     expect(mockStore.runOpeningStatements).not.toHaveBeenCalled();
+  });
+});
+
+// t/3730: a free debate spends its first calls here, so the spent-pool banner has to work in this phase too.
+describe('OpeningActions with a spent free pool (t/3730)', () => {
+  const debate = { active_povers: ['accelerationist', 'safetyist'], user_is_pover: false, transcript: [] };
+
+  it('offers a guest sign-in, and no Retry or Resume before the reset time', () => {
+    mockStore.activeDebate = debate;
+    mockStore.debateGenerating = null;
+    mockStore.debateError = freePoolSpentLine({ kind: 'free_pool', code: 'free_pool_exhausted' }, new Date(Date.now() + 3_600_000).toISOString());
+    render(<OpeningActions />);
+    expect(screen.getByRole('link', { name: 'Sign in with GitHub' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Sign in with Google' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Retry|Resume/ })).toBeNull();
+    mockStore.debateError = null;
+  });
+
+  it('Retry resumes the openings once the reset time has passed', () => {
+    mockStore.activeDebate = debate;
+    mockStore.debateGenerating = null;
+    mockStore.debateError = freePoolSpentLine({ kind: 'free_pool', code: 'free_pool_exhausted' }, new Date(Date.now() - 1000).toISOString());
+    render(<OpeningActions />);
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(mockStore.runOpeningStatements).toHaveBeenCalledWith('OpeningPanel.retry');
+    mockStore.debateError = null;
   });
 });

@@ -52,7 +52,7 @@ export function FreeKeyStartLine({ free }: { free: FreeDebate | null }) {
 }
 
 /** Call `onClosed` each time the Settings dialog closes: a key may have been added. */
-function useAfterSettings(onClosed: () => void): void {
+export function useAfterSettings(onClosed: () => void): void {
   const open = useSettingsDialog(s => s.isOpen);
   const wasOpen = useRef(open);
   useEffect(() => {

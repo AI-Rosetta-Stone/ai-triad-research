@@ -12,6 +12,7 @@ import { useTaxonomyStore } from '../../useTaxonomyStore';
 import { campFile } from '../../useTaxonomyStore/campFiles';
 import { inTurn } from '../../useTaxonomyStore/slices/fileTurns';
 import { embeddingItem } from '../../useTaxonomyStore/slices/saveEmbeddings';
+import { sendRemembering } from '../../../utils/unsentEmbeddings';
 import { claimPlainDescription } from '../../../utils/plainDescriptionQueue';
 import { writePlainDescription, type PlainDescriptionUpdates } from '../../../utils/regeneratePlainDescription';
 import { enqueueDetails, holdForDetails, type DetailsDeps, type DetailsJob } from '../../../utils/detailsQueue';
@@ -60,7 +61,8 @@ async function askForDetails(job: DetailsJob): Promise<object> {
 }
 
 async function embed(items: Parameters<DetailsDeps['embed']>[0]): Promise<readonly string[]> {
-  const result = await api.updateNodeEmbeddings(items.map(({ job, node }) => embeddingItem(node, job.pov)));
+  const batch = items.map(({ job, node }) => embeddingItem(node, job.pov));
+  const result = await sendRemembering(batch.map(n => n.id), () => api.updateNodeEmbeddings(batch));
   const stale = result?.staleNodeIds ?? [];
   useTaxonomyStore.setState({ embeddingCache: new Map() }); // the next comparison reads the new vectors
   if (stale.length > 0) useTaxonomyStore.setState({ embeddingsStale: true, staleEmbeddingNodeIds: stale });
