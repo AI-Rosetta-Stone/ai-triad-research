@@ -57,7 +57,8 @@ export function useUseFocus(initialUse: DebateUse | undefined): RefObject<HTMLEl
 export function useNewDebateDraft(initialUse: DebateUse = 'explore'): NewDebateDraft {
   const [use, setUse] = useState<DebateUse>(initialUse);
   const [text, setText] = useState('');
-  const [file, setFile] = useState({ path: '', name: '' });
+  // Only the file's name is kept, never its path: the path holds the person's account name and would travel as the title and source.
+  const [fileName, setFileName] = useState('');
   const [linking, setLinking] = useState(false);
   const [link, setLink] = useState('');
   const [decides, setDecides] = useState('');
@@ -67,17 +68,19 @@ export function useNewDebateDraft(initialUse: DebateUse = 'explore'): NewDebateD
   const pickFile = async () => {
     const result = await api.pickDocumentFile();
     if (result.cancelled || !result.filePath || !result.content) return;
-    setFile({ path: result.filePath, name: result.filePath.split('/').pop() || result.filePath });
+    setFileName(result.filePath.split(/[\\/]/).pop() ?? '');
     setText(result.content);
   };
 
   const source: DraftSourceInput = linking
     ? { activeAdder: 'source', sourceType: 'url', sourceRef: link, fileName: '', sourceContent: '', topic: '' }
-    : { activeAdder: 'source', sourceType: 'document', sourceRef: file.path, fileName: file.name || firstLine(text), sourceContent: text, topic: '' };
+    : { activeAdder: 'source', sourceType: 'document', sourceRef: fileName, fileName: fileName || firstLine(text), sourceContent: text, topic: '' };
   const authorPrivate = drafting ? privateAnswers(decides, fixed) : undefined;
 
   return {
-    use, setUse, drafting, text, setText, fileName: file.name, pickFile,
+    use, setUse, drafting, text, fileName, pickFile,
+    // A draft that was typed or pasted over is no longer that file.
+    setText: (v: string) => { setText(v); setFileName(''); },
     linking, setLinking, link, setLink, decides, setDecides, fixed, setFixed,
     input: drafting ? source : null,
     hasDraft: (linking ? link : text).trim().length > 0,

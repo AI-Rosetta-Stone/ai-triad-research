@@ -1146,8 +1146,9 @@ export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialA
     if (result.cancelled || !result.filePath || !result.content) return;
     setSourceRef(result.filePath);
     setSourceContent(result.content);
-    setFileName(result.filePath.split('/').pop() || result.filePath);
-    if (!topic) setTopic(`Discuss: ${result.filePath.split('/').pop()?.replace(/\.[^.]+$/, '') || ''}`);
+    const name = result.filePath.split(/[\\/]/).pop() || result.filePath; // a Windows path too: the whole path must not name the topic
+    setFileName(name);
+    if (!topic) setTopic(`Discuss: ${name.replace(/\.[^.]+$/, '')}`);
   };
 
   const handleRevertToTopic = () => {

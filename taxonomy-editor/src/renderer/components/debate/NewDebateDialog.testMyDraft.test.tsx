@@ -99,6 +99,30 @@ describe('NewDebateDialog, what the debate is for (t/3772)', () => {
     expect(screen.getByLabelText(label)).toHaveFocus();
   });
 
+  it.each([['test_draft', 'Upload a file'], ['explore', 'Attach a document']] as const)('a file from a Windows path names the topic by its file name, not the path (%s)', async (use, button) => {
+    const { api } = await import('@bridge');
+    vi.mocked(api.pickDocumentFile).mockResolvedValue({ cancelled: false, filePath: 'C:\\Users\\someone\\plan.md', content: 'The plan.' });
+    renderWithTopic(<NewDebateDialog onClose={() => {}} initialUse={use} />);
+    press(button);
+    if (use === 'explore') press('Pick file\u2026');
+    await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Start debate' })).toBeEnabled());
+    expect((await started()).topic).toBe(use === 'explore' ? 'Discuss: plan' : 'Discuss: plan.md');
+  });
+
+  it.each([
+    ['kept', null, 'Discuss: Old.md', 'Old.md'],
+    ['typed over', 'A new proposal.', 'Discuss: A new proposal.', ''],
+  ] as const)('a picked file %s: its name is the source only while the draft is still its text', async (_case, typed, topic, sourceRef) => {
+    const { api } = await import('@bridge');
+    vi.mocked(api.pickDocumentFile).mockResolvedValue({ cancelled: false, filePath: 'C:\\Users\\someone\\Old.md', content: 'Old text.' });
+    renderWithTopic(<NewDebateDialog onClose={() => {}} initialUse="test_draft" />);
+    press('Upload a file');
+    await vi.waitFor(() => expect(screen.getByText('Old.md')).toBeInTheDocument());
+    if (typed) type(/Your draft or proposal/, typed);
+    expect((await started()).topic).toBe(topic);
+    expect(mockCreateDebate.mock.calls[0][4]).toBe(sourceRef);
+  });
+
   it('saves the use the reader picks', async () => {
     renderWithTopic(<NewDebateDialog onClose={() => {}} initialTopic="Does X cause Y?" />);
     press('Teach an argument');
