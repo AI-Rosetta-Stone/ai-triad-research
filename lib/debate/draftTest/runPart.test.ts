@@ -7,6 +7,9 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { runPart, type RunPartDeps } from './runPart.js';
 import { splitDraft } from './parts.js';
 import { parseDraftReply } from './reply.js';
+import { draftCallCeiling } from './callCount.js';
+import { withoutAuthorWords } from './authorWords.js';
+import { setGlobalRecorder, clearGlobalRecorder } from '../../flight-recorder/index.js';
 import { draftTurnPrompt, draftSoulBlock, type SoulValues } from '../prompts/draftTest.js';
 import { NO_ANECDOTE_RULE, PROMPT_WORD_LIMIT, MUST_CORE_BEHAVIORS } from '../prompts/shared-instructions.js';
 import type { SpeakerId } from '../types/phase.js';
@@ -221,10 +224,76 @@ describe('runPart', () => {
   });
 });
 
+describe('a part debated again', () => {
+  const answered = { id: 'X1', title: 't', quote: 'q', what: 'Seen before.', raised_by: [], entry_ids: [], fixes: [], answer: { kind: 'kept' as const, reply: 'ZZREPLY' }, owner: 'ZZOWNER' };
+  const done = (over: object): DraftTest => {
+    const test = test_();
+    Object.assign(test.parts[0], { state: 'done', problems: [answered], debated_text: test.parts[0].text, checked_by: { model: 'm', same_family: true }, ...over });
+    return test;
+  };
+
+  it('keeps the old problems, with the author\'s answers and the text they were about, and puts none in a prompt', async () => {
+    const { deps, prompts } = setup(() => none);
+    const { test } = await runPart(done({ debated_text: 'The old words.' }), 'P1', [], deps);
+    expect(test.parts[0].earlier).toEqual([{ text: 'The old words.', problems: [answered] }]);
+    expect(test.parts[0].problems).toBeUndefined();
+    expect(test.parts[0].checked_by).toBeUndefined();
+    expect(prompts.join('')).not.toContain('Seen before.');
+  });
+
+  it('keeps them when only the cannot-change mark changed, and when the new run gets no reply', async () => {
+    const down = setup(() => { throw new Error('down'); });
+    const { test } = await runPart(done({ fixed: true, state: 'stopped' }), 'P1', [], down.deps);
+    expect(test.parts[0]).toMatchObject({ state: 'stopped' });
+    expect(test.parts[0].earlier).toHaveLength(1);
+  });
+
+  it('adds to the list rather than replacing it', async () => {
+    const before = { text: 'Older words.', problems: [answered] };
+    const { deps } = setup(() => none);
+    const { test } = await runPart(done({ earlier: [before] }), 'P1', [], deps);
+    expect(test.parts[0].earlier).toHaveLength(2);
+    expect(test.parts[0].earlier![0]).toBe(before);
+  });
+
+  it('drops what the author typed from the earlier list too, for an AI reader', () => {
+    const test = done({ problems: undefined, earlier: [{ text: 'Old.', problems: [answered] }] });
+    expect(JSON.stringify(withoutAuthorWords({ draft_test: test }))).not.toContain('ZZ');
+  });
+});
+
+describe('draftCallCeiling', () => {
+  it('counts the most calls the named parts can take, retries included', () => {
+    const test = test_();
+    expect(draftCallCeiling(test, ['P1'])).toBe(22);
+    test.parts[1].fixed = true;
+    expect(draftCallCeiling(test, ['P2'])).toBe(16);
+    expect(draftCallCeiling(test, ['P1', 'P2', 'P9'])).toBe(38);
+  });
+
+  it('is never below what a run of the rounds makes', async () => {
+    const { deps, prompts } = setup(() => 'not json');
+    await runPart(test_(), 'P1', [], deps);
+    expect(prompts.length).toBeLessThanOrEqual(draftCallCeiling(test_(), ['P1']));
+  });
+});
+
 describe('parseDraftReply', () => {
   const ctx = { kind: 'later' as const, part: DRAFT, toJudge: ['F1', 'F2'], problemIds: ['X1'], ownIds: ['X1'], knownTaxonomyId: (id: string) => id === 'saf-beliefs-001' };
   const later = (over: object): string => JSON.stringify({ verdicts: [{ fix: 'F1', answer: 'accept' }, { fix: 'F2', answer: 'accept' }], new_problems: [], new_fixes: [], taxonomy_ids: [], ...over });
   const faultOf = (over: object): string | undefined => { const r = parseDraftReply(later(over), ctx); return 'fault' in r ? r.fault : undefined; };
+
+  it('keeps the reply\'s words out of the flight recorder when it cannot be read', () => {
+    const record = vi.fn();
+    setGlobalRecorder({ record } as unknown as Parameters<typeof setGlobalRecorder>[0]);
+    try {
+      expect(parseDraftReply('{"position": ZZDRAFTWORDS and then some trailing text', ctx)).toEqual({ fault: 'not a JSON object' });
+      expect(record).toHaveBeenCalled();
+      expect(JSON.stringify(record.mock.calls)).not.toContain('ZZ');
+    } finally {
+      clearGlobalRecorder();
+    }
+  });
 
   it('takes a reply that passes every check', () => {
     expect(faultOf({})).toBeUndefined();

@@ -3,6 +3,8 @@
 
 // The saved shape of a Test my draft debate (t/3790, agreed with DebateWorkspace in t/3790#2 to #4). Browser-safe: types only.
 
+import type { BackendId } from '../../ai-client/types.js';
+
 /** One viewpoint's first reading of a part, before any debate. It never skips a part or calls one safe (t/3770#6). */
 export type DraftSortAnswer = 'objection' | 'condition' | 'none';
 
@@ -90,9 +92,19 @@ export interface DraftPart {
   /** The model that checked the problems' wording against their statements (t/3777#5). */
   checked_by?: { model: string; same_family: boolean };
   problems?: DraftProblem[];
+  /**
+   * Problems from before the part was last started again, newest last, each with the text they were about (t/3807).
+   * Read-only: they enter no prompt and count in no total. The author's answers stay on them.
+   */
+  earlier?: { text: string; problems: DraftProblem[] }[];
 }
 
 export interface DraftTest {
+  /**
+   * The AI companies the author was shown and kept (t/3809). Without `check`, or without this field, only the company
+   * that runs the debate is used: draft text goes to nothing that is not listed here.
+   */
+  ai_companies?: { run: BackendId; check?: BackendId };
   parts: DraftPart[];
   /** Highest part number used so far; set when the author groups or splits. */
   highest_part?: number;

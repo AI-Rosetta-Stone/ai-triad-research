@@ -3,7 +3,8 @@
 
 // The rounds of one part's debate (t/3792, design t/3792#2 and #4). No moderator: every camp answers every round.
 // Everything is read back from the transcript, so a stopped part continues where it left off. Browser-safe: the host
-// supplies the AI call, the camp grounding and the save. No host calls this yet (the wording needs the PI's yes).
+// supplies the AI call, the camp grounding and the save. No host calls this yet (t/3806), and
+// no user reaches it until the last test passes (t/3810).
 
 import { ActionableError } from '../errors.js';
 import { validateCitationsAgainstBank } from '../citationResolution.js';
@@ -16,9 +17,9 @@ import { parseDraftReply, renderStatement, type DraftReply } from './reply.js';
 import { listing, type Listing, type PartTurn } from './listing.js';
 import type { DraftPart, DraftTest } from './types.js';
 
-const MAX_ROUNDS = 3;
-const MAX_ROUNDS_FIXED = 2;
-const ATTEMPTS = 2;
+export const MAX_ROUNDS = 3;
+export const MAX_ROUNDS_FIXED = 2;
+export const ATTEMPTS = 2;
 
 export interface RunPartDeps {
   camps: { id: SpeakerId; viewpoint: string; soul: SoulValues }[];
@@ -38,14 +39,14 @@ export interface RunPartDeps {
 
 /**
  * Debates one part, or carries on a stopped one. Returns the test with that part updated and the entries added. A part
- * already done, or whose text changed, starts again. Problems are written by the summary step (t/3793), not here.
+ * already done, or whose text changed, starts again and keeps its old problems under `earlier`. Problems are written by the summary step (t/3793), not here.
  */
 export async function runPart(test: DraftTest, partId: string, transcript: readonly TranscriptEntry[], deps: RunPartDeps): Promise<{ test: DraftTest; added: TranscriptEntry[] }> {
   const found = test.parts.find(p => p.id === partId);
   if (!found) throw new ActionableError({ goal: 'Debate a part', problem: `There is no part ${partId}.`, location: 'lib/debate/draftTest/runPart.ts', nextSteps: ['Use an id from draft_test.parts.'] });
   const resume = resumes(found);
   const part: DraftPart = { ...found, state: 'running', debated_text: found.text, debated_fixed: found.fixed === true, entry_ids: resume ? [...found.entry_ids] : [] };
-  if (!resume) delete part.problems;
+  if (!resume) setAsideEarlier(part, found);
   const added: TranscriptEntry[] = [];
   const current = (): DraftTest => ({ ...test, parts: test.parts.map(p => (p.id === partId ? { ...part, entry_ids: [...part.entry_ids] } : p)) });
   const turns: PartTurn[] = transcript.filter(e => part.entry_ids.includes(e.id)).flatMap(e => (e.metadata?.draft ? [e.metadata.draft as PartTurn] : []));
@@ -82,6 +83,14 @@ export async function runPart(test: DraftTest, partId: string, transcript: reado
 function resumes(part: DraftPart): boolean {
   const unfinished = part.state === 'stopped' || part.state === 'running';
   return unfinished && part.debated_text === part.text && (part.debated_fixed === true) === (part.fixed === true);
+}
+
+/** Starting again: the old problems move to the earlier list, with the text they were about, so no answer is lost. */
+function setAsideEarlier(part: DraftPart, before: DraftPart): void {
+  if (before.problems?.length) part.earlier = [...(before.earlier ?? []), { text: before.debated_text ?? before.text, problems: before.problems }];
+  delete part.problems;
+  delete part.checked_by;
+  delete part.notes;
 }
 
 /** When every camp failed a round, takes those turns off the part (the transcript keeps them) and says so. */
