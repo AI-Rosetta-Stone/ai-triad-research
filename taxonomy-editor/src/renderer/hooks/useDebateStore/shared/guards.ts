@@ -74,6 +74,13 @@ export function createDebateGuard(get: () => { activeDebateId: string | null }):
   };
 }
 
+/** t/3774: the guard for a call made outside a run, which Stop must be able to cancel. It shares the live controller when
+ *  there is one, so Stop also reaches a run that is already using it. */
+export function createStoppableDebateGuard(get: () => { activeDebateId: string | null }): () => boolean {
+  if (!_abortController || _abortController.signal.aborted) newAbortController();
+  return createDebateGuard(get);
+}
+
 export function cancelAndResetAbort(): void {
   _abortController?.abort();
   _abortController = null;

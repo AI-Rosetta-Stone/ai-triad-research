@@ -9,7 +9,6 @@ import { DEBATE_AUDIENCES } from '../../types/debate';
 import { useTopicSeats } from '../../topic/seats';
 import type { SpeakerId, DebateAudience } from '../../types/debate';
 import { getCurrentPhase } from '@lib/debate/phaseTransitions';
-import { speakerLabel } from './utils';
 import type { AdaptivePhase } from './utils';
 import { ADAPTIVE_PHASES, ADAPTIVE_PHASE_LABELS, ADAPTIVE_PHASE_COLORS } from './utils';
 import { HarvestDialog } from '../shared/HarvestDialog';
@@ -307,7 +306,7 @@ function deriveAdaptiveState(activeDebate: any): {
 // Adaptive (non-step) cross-respond: run the debate engine to completion with a
 // safety cap, then synthesize once enough statements exist. Runs under the caller's run
 // lease (t/3917) and stops as soon as the lease is lost.
-async function runAdaptiveCrossRespond(
+export async function runAdaptiveCrossRespond(
   activeDebate: any,
   crossRespond: () => Promise<void>,
   requestSynthesis: () => Promise<void>,
@@ -338,7 +337,8 @@ async function runAdaptiveCrossRespond(
   }
   const final = useDebateStore.getState().activeDebate;
   const finalStatements = final?.transcript.filter((e: any) => e.type === 'statement').length ?? 0;
-  if (finalStatements >= 3) {
+  // t/3774: a stopped run (lease gone) does not go on to write a synthesis.
+  if (lease.isValid() && finalStatements >= 3) {
     await requestSynthesis();
   }
 }
@@ -1019,11 +1019,6 @@ export function DebateActions({ showParamHistory, setShowParamHistory, showEvalu
           )}
         </div>
       </div>
-      {isGenerating && (
-        <div className="debate-action-hint">
-          {speakerLabel(debateGenerating)} is responding...
-        </div>
-      )}
       <DebateModals
         showHarvest={showHarvest}
         showReflections={showReflections}

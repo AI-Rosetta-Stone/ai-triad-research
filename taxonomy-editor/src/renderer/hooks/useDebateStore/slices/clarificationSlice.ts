@@ -48,7 +48,7 @@ import { stopLineOr } from '../shared/structuredStop';
 import { isLineageDataLoaded } from '../../../data/lineageCategories';
 import { getConfiguredModel, getSpeakerModel, resolveBriefModel } from '../shared/modelConfig';
 import { generateTextWithProgress, summarizeTranscriptEntry, makeStageGenerate, servedTurnRecorder } from '../shared/generation';
-import { createDebateGuard, newAbortController, _abortController, claimDebateDriver, releaseDebateDriver, isPauseError, pauseMessageFor, isCancellationError, isFreePoolSpent } from '../shared/guards';
+import { createDebateGuard, createStoppableDebateGuard, newAbortController, _abortController, claimDebateDriver, releaseDebateDriver, isPauseError, pauseMessageFor, isCancellationError, isFreePoolSpent } from '../shared/guards';
 import { notePausedReEvaluation } from '../shared/retrySetupStep';
 import type { RunLease } from '../shared/debateRunLease';
 import { isCompressionDue } from '../shared/compressionTrigger';
@@ -839,6 +839,7 @@ async function generateSingleSpeakerOpening(
   const openingSouls = seatSouls(activeDebate, poverId as any);
   const info = openingSouls.soul;
   const slotId = get().upsertTranscriptEntry({ type: 'opening', speaker: poverId as SpeakerId, status: 'generating', content: '', taxonomy_refs: [] });
+  get().updateTranscriptEntry(slotId, { status: 'generating', errorMessage: undefined }); // t/3774: a reused card starts over
 
   try {
     return await runSpeakerOpening(get, set, addTranscriptEntry, saveDebate, activeDebate, slotId, poverId, topic, model, priorStatements, isStillValid, openingSouls);
@@ -882,7 +883,8 @@ async function runSpeakerOpening(
   );
   if (!isStillValid()) {
     console.warn(`[debate-store] Debate state changed after ${info.label} opening pipeline — remaining speakers will be skipped.`);
-    addTranscriptEntry({ type: 'system', speaker: 'system', content: `Opening generation interrupted after ${info.label} — superseded by a model switch or a debate change.`, taxonomy_refs: [] });
+    // t/3774: the user's own Stop is not an interruption to report.
+    if (get().runStop?.debateId !== activeDebate.id) addTranscriptEntry({ type: 'system', speaker: 'system', content: `Opening generation interrupted after ${info.label} — superseded by a model switch or a debate change.`, taxonomy_refs: [] });
     getGlobalRecorder()?.record({ type: 'debate.lifecycle', component: 'debate-store', level: 'info', debate_id: activeDebate?.id, message: 'runOpeningStatements aborted post-pipeline', data: { speaker: info.label } });
     return { kind: 'aborted' };
   }
@@ -1049,7 +1051,7 @@ async function runAdaptiveLoop(
     await compressIfDue(get, lease);
   }
 
-  await finishAdaptiveLoop(get, loopDebateId, loopExitReason, loopIterations, maxRounds);
+  await finishAdaptiveLoop(get, loopDebateId, lease.isValid() ? loopExitReason : 'lease_lost', loopIterations, maxRounds); // t/3774: Stop during the last turn too
 }
 
 function adaptiveLoopPlan(adaptive: Parameters<typeof runAdaptiveLoop>[3], resolvedDebate: DebateSession | null | undefined) {
@@ -1074,7 +1076,7 @@ function recordAdaptiveLoopEnd(loopDebateId: string | undefined, loopExitReason:
 
 async function forceSynthesisIfNeeded(get: () => DebateStore, loopDebateId: string | undefined, loopExitReason: string, loopIterations: number, maxRounds: number, finalDebate: DebateSession | null | undefined, finalPhase: string | undefined): Promise<void> {
   const statementsInTranscript = finalDebate?.transcript.filter(e => e.type === 'statement').length ?? 0;
-  if (finalDebate && statementsInTranscript >= 3 && loopExitReason !== 'daily_token_limit') {
+  if (finalDebate && statementsInTranscript >= 3 && loopExitReason !== 'daily_token_limit' && loopExitReason !== 'lease_lost') { // lease_lost: stopped or replaced
     if (finalPhase !== 'terminated') {
       getGlobalRecorder()?.record({ type: 'debate.lifecycle', component: 'adaptive-loop', level: 'warn', debate_id: loopDebateId, message: `Forcing synthesis: loop exited before termination (${loopExitReason})`, data: { exit_reason: loopExitReason, iterations: loopIterations, maxRounds, final_phase: finalPhase, statements: statementsInTranscript } });
     }
@@ -1200,7 +1202,7 @@ export const createClarificationSlice: StateCreator<DebateStore, [], [], Clarifi
       return;
     }
 
-    const isStillValid = createDebateGuard(get);
+    const isStillValid = createStoppableDebateGuard(get);
     set({ debateError: null, debateWarnings: [] });
     const model = getConfiguredModel();
 

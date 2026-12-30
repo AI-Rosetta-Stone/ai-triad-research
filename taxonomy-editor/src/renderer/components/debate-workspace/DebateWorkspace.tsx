@@ -55,6 +55,7 @@ import { DebateHeader } from './DebateHeader';
 import { DebateSetupDialog, setupNamingFor } from './DebateSetupDialog';
 import { StatementCard, ProbingCard, FactCheckCard, EntryDeleteControls, HighlightedText, PhaseHairline } from './StatementCard';
 import { DebateActions } from './DebateActionBar';
+import { DebateRunRowForDebate } from './DebateRunRow';
 import { CoverageBadge } from './TaxonomyRefs';
 import { EXPORT_FORMATS_INLINE } from './ExportMenuButton';
 import { useDebateUndo, UNDO_SLOT_ID } from './DebateUndo';
@@ -373,6 +374,15 @@ function computeTranscriptHairline(entry: ActiveTranscriptEntry, idx: number, tr
   return null;
 }
 
+/** How an unfinished opening's card reads. A stopped one (t/3774) has nothing moving and nothing saying it is still being written. */
+function openingSlotLook(status: string): { isError: boolean; isStopped: boolean; typeLabel: string; cardClass: string } {
+  const isError = status === 'error';
+  const isStopped = status === 'stopped';
+  const labels: Record<string, string> = { generating: 'thinking…', retrying: 'retrying…', stopped: 'stopped' };
+  const cardClass = `debate-statement${isStopped ? '' : ' debate-generating'}${isError ? ' debate-slot-error' : ''}`;
+  return { isError, isStopped, typeLabel: labels[status] ?? 'failed', cardClass };
+}
+
 function TranscriptEntryRow({
   entry, idx, activeDebate, findOffsets, findQuery, findCurrentIndex,
   diagnosticsEnabled, selectedDiagEntry, roundHeading,
@@ -410,13 +420,12 @@ function TranscriptEntryRow({
   // system retry toasts. 'done' and legacy openings (no status) fall through to the
   // normal StatementCard below.
   if (entry.type === 'opening' && entry.status && entry.status !== 'done') {
-    const isError = entry.status === 'error';
-    const typeLabel = entry.status === 'generating' ? 'thinking…' : entry.status === 'retrying' ? 'retrying…' : 'failed';
+    const { isError, isStopped, typeLabel, cardClass } = openingSlotLook(entry.status);
     return (
       <Fragment>
         {hairline}
         <div id={`debate-entry-${entry.id}`} className="debate-entry-wrapper">
-          <div className={`debate-statement debate-generating${isError ? ' debate-slot-error' : ''}`}>
+          <div className={cardClass}>
             <div className="debate-statement-header">
               <StatementLabel label={statementId} anchor={`stmt-${statementId}`} />
               <span className="debate-statement-speaker" style={{ color: entrySpeakerColor(entry) || undefined }}>
@@ -428,7 +437,7 @@ function TranscriptEntryRow({
               <div className="debate-slot-error-message">
                 {entry.errorMessage ?? 'Opening statement failed.'}
               </div>
-            ) : (
+            ) : !isStopped && (
               <>
                 <StatementProgressIndicator />
                 {entry.errorMessage && <div className="debate-slot-retry-note">{entry.errorMessage}</div>}
@@ -628,6 +637,8 @@ function DebateActionRegion({
       {/* Exploration summary card — shown when exploration debate closes */}
       {isExplorationClosed && explorationSummary && <ExplorationSummaryCard />}
 
+      <DebateRunRowForDebate debateId={activeDebate.id} />
+
       <PhaseActionBar
         showRemoteOverlay={showRemoteOverlay}
         activeDebate={activeDebate}
@@ -692,6 +703,7 @@ function DebateModals({
       <div
         className={geminiToast ? 'debate-gemini-fallback-toast' : 'sr-only'}
         role="status"
+        data-testid="gemini-fallback-status"
         aria-live="polite"
       >
         {geminiToast}

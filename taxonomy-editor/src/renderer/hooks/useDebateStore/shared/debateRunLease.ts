@@ -295,6 +295,19 @@ function makeLease(debateId: string, entry: LocalEntry): RunLease {
   };
 }
 
+/** t/3774, Stop: end this window's own run. Its lease turns invalid, so every loop holding it exits at its next
+ *  check, and its late release() is a no-op. Another window's run is not touched. */
+export function revokeLocalRunLease(debateId: string): void {
+  const entry = _local.get(debateId);
+  if (!entry) return;
+  entry.lost = true;
+  _local.delete(debateId);
+  syncTimer();
+  post({ type: 'release', debateId, windowId: _windowId });
+  getGlobalRecorder()?.record({ type: 'debate.lifecycle', component: 'run-lease', level: 'info', debate_id: debateId, message: 'Adaptive loop lease stopped by the user', data: { window: _windowId, caller: entry.caller, held_ms: Date.now() - entry.startedAt } });
+  emit({ type: 'local-released', debateId });
+}
+
 /** True when THIS window holds a live lease for the debate. */
 export function isRunLeaseHeldLocally(debateId: string | null | undefined): boolean {
   if (!debateId) return false;

@@ -1428,6 +1428,9 @@ describe('selection context menu', () => {
       vi.useRealTimers();
     });
 
+    // t/3774: the run row keeps its own status region mounted too, so name the fallback toast's.
+    const toastStatus = () => screen.getByTestId('gemini-fallback-status');
+
     it('does not open Gemini when the clipboard write fails in the fallback path', async () => {
       mockRequestExplainForSelection.mockReturnValue(false);
       (api.clipboardWriteText as unknown as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error('denied'));
@@ -1437,8 +1440,8 @@ describe('selection context menu', () => {
       fireEvent.click(screen.getByText('Explain…'));
 
       expect(api.clipboardWriteText).toHaveBeenCalledWith('EXPLAIN: hello world');
-      await waitFor(() => expect(screen.getByRole('status')).toBeInTheDocument());
-      expect(screen.getByRole('status').textContent).toMatch(/couldn't copy/i);
+      await waitFor(() => expect(toastStatus()).toBeInTheDocument());
+      expect(toastStatus().textContent).toMatch(/couldn't copy/i);
       expect(api.openExternal).not.toHaveBeenCalled();
     });
 
@@ -1450,18 +1453,19 @@ describe('selection context menu', () => {
 
       // Present before the fallback ever runs — SR tools need the region to already exist,
       // not appear already filled, or they often miss the announcement.
-      const region = screen.getByRole('status');
+      const region = toastStatus();
       expect(region).toBeInTheDocument();
+      expect(region.getAttribute('role')).toBe('status');
       expect(region.textContent).toBe('');
 
       fireEvent.contextMenu(container.querySelector('.debate-scroll-content')!);
       fireEvent.click(screen.getByText('Explain…'));
-      await vi.waitFor(() => expect(screen.getByRole('status').textContent).toBe('Prompt copied. Paste it into Gemini.'));
-      expect(screen.getByRole('status')).toBe(region); // same node — only text/class toggled
+      await vi.waitFor(() => expect(toastStatus().textContent).toBe('Prompt copied. Paste it into Gemini.'));
+      expect(toastStatus()).toBe(region); // same node — only text/class toggled
 
       act(() => { vi.advanceTimersByTime(3000); });
-      expect(screen.getByRole('status')).toBe(region);
-      expect(screen.getByRole('status').textContent).toBe('');
+      expect(toastStatus()).toBe(region);
+      expect(toastStatus().textContent).toBe('');
       vi.useRealTimers();
     });
 

@@ -9,11 +9,11 @@ import { createContext, useContext, useEffect, useId, useRef } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import './ReportSection.css';
 
-export type ReportSectionKey = 'disputes' | 'common-ground' | 'strongest-arguments' | 'why' | 'cruxes' | 'open-questions' | 'next-moves';
+export type ReportSectionKey = 'disputes' | 'common-ground' | 'strongest-arguments' | 'why' | 'cruxes' | 'open-questions' | 'not-raised' | 'next-moves';
 
 export const REPORT_SECTION_LABEL: Record<ReportSectionKey, string> = {
   disputes: 'What is disputed', 'common-ground': 'Common ground', 'strongest-arguments': 'Strongest arguments', why: 'Why',
-  cruxes: 'Cruxes', 'open-questions': 'Open questions', 'next-moves': 'Next moves',
+  cruxes: 'Cruxes', 'open-questions': 'Open questions', 'not-raised': 'Not raised, but expect them', 'next-moves': 'Next moves',
 };
 
 /** The event an outline jump sends to a section row's heading so the section opens before the scroll (the row listens for it). */

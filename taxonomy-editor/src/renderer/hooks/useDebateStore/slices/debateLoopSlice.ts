@@ -7,7 +7,7 @@ import { parseAtMentionIn } from '@lib/debate/helpers';
 import { storeTopic } from '../shared/storeTopic';
 import { api } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
-import { createDebateGuard } from '../shared/guards';
+import { createStoppableDebateGuard } from '../shared/guards';
 import { getConfiguredModel } from '../shared/modelConfig';
 import {
   inactiveTargetError,
@@ -30,7 +30,7 @@ export const createDebateLoopSlice: StateCreator<DebateStore, [], [], DebateLoop
     const { activeDebate, addTranscriptEntry, saveDebate } = get();
     if (!activeDebate || !input.trim()) return;
 
-    const isStillValid = createDebateGuard(get);
+    const isStillValid = createStoppableDebateGuard(get);
     set({ debateError: null, debateWarnings: [] });
 
     // Parse @-mentions to determine targets

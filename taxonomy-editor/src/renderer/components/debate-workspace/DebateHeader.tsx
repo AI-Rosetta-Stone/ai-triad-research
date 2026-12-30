@@ -177,6 +177,8 @@ function useTitleArrivalAnnouncement(debateId: string, generatedTitle: string | 
  *  action controls stay always-visible (no scroll regression). The action cluster and
  *  resolved phase label are passed in to keep this component free of the toolbar/
  *  PHASE_TITLES dependency (no import cycle with DebateWorkspace.tsx). */
+export const AI_DEBATERS_NOTICE = 'The debaters are AI. This is not advice or reporting.';
+
 export function DebateHeader({
   activeDebate, actions, onShowSetup, slim = false,
 }: {
@@ -212,6 +214,8 @@ export function DebateHeader({
             {runningChip && <span className="debate-hdr-state-chip">{runningChip}</span>}
             <span className="debate-hdr-title-status" aria-live="polite" aria-atomic="true">{titleAnnouncement}</span>
           </div>
+          {/* t/3774: on every view of a debate and its result, so it is in both the full and the slim header. */}
+          <p className="debate-hdr-ai-notice">{AI_DEBATERS_NOTICE}</p>
           <HeaderSubtitle generated={generated} topicFinal={activeDebate.topic.final} sourceDisplay={sourceDisplay} sourceRef={activeDebate.source_ref} slim={slim} />
           {!slim && <FromQuestionLink activeDebate={activeDebate} />}
         </div>

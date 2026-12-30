@@ -56,7 +56,7 @@ export function useDebateViewModel(activeDebate: DWStore['activeDebate'], synthT
   // t/1795: the announcement belongs to the view it was made for; Back or Forward to another view leaves it stale, so it is dropped (a live region cleared announces nothing).
   const [announced, setAnnounced] = useState<{ view: DebateView; text: string }>({ view, text: '' });
   const announcement = announced.view === view ? announced.text : '';
-  const sections = useMemo(() => (synthTop ? reportSections(synthTop.view, why) : null), [synthTop, why]);
+  const sections = useMemo(() => (synthTop ? reportSections(synthTop.view, why, synthTop.notRaised?.length) : null), [synthTop, why]);
   const statementCount = activeDebate ? activeDebate.transcript.filter(e => !isHiddenTranscriptType(e.type) && e.id !== synthTop?.entry.id).length : 0;
   // Why the Report is not available: the debate is still running, or it closed without a synthesis (§5).
   const reportState: ReportState = synthTop ? { available: true } : { available: false, hint: activeDebate?.phase === 'closed' ? 'The report could not be written. Open More to retry.' : 'Not ready yet' };

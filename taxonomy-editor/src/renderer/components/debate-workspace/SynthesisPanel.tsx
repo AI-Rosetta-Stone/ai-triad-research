@@ -37,6 +37,7 @@ import { CruxSourcesBlock, CruxSourcesToggle, useCruxSources } from './CruxSourc
 import { DisputeEntriesContext, disputeEntryIds } from './disputeEntries';
 import type { ResearchBriefResult } from '@lib/debate/researchBrief';
 import { commonGroundIntro, warnFewCampsOnce } from './commonGroundPoints';
+import { NOT_RAISED_INTRO, notRaisedKeys, type NotRaisedItem } from './notRaised';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { FindContext, type PanelFind } from './panelFindContext';
 import { rowClickToggles } from './rowToggle';
@@ -82,6 +83,8 @@ function DrewOnLink({ entryId, camp, statementLabel }: { entryId: string; camp: 
 const DebateIdContext = createContext<string | null>(null);
 /** t/2442: the research plan of each crux by its number (C1...); a crux with no plan, or a note instead, has no Research plan button. */
 const NO_PLANS: ReadonlyMap<string, ResearchBriefResult> = new Map();
+const NO_NOT_RAISED: readonly NotRaisedItem[] = [];
+const NotRaisedContext = createContext<readonly NotRaisedItem[]>(NO_NOT_RAISED);
 const ResearchPlansContext = createContext<ReadonlyMap<string, ResearchBriefResult>>(NO_PLANS);
 
 /** t/2586 (Design t/2586#2): the research plan of each open question (keyed by its id, Q1...) and of each next move (keyed by its kind);
@@ -345,7 +348,7 @@ function OpenQuestions({ groups: allGroups }: { groups: SynthesisView['openQuest
   );
 }
 
-export type SectionKey = 'common-ground' | 'disputes' | 'strongest-arguments' | 'why' | 'cruxes' | 'open-questions' | 'next-moves';
+export type SectionKey = 'common-ground' | 'disputes' | 'strongest-arguments' | 'why' | 'cruxes' | 'open-questions' | 'not-raised' | 'next-moves';
 
 function SectionHead({ id, sectionKey, text, intro }: { id: string; sectionKey: SectionKey; text: string; intro: string | null }) {
   return (
@@ -429,6 +432,24 @@ function NextMoveCard({ m, i }: { m: SynthesisView['nextMoves'][number]; i: numb
         </>
       )}
     </div>
+  );
+}
+
+/** t/3775 (Design t/3775#3): camp chip (none for an unrecognised side), the argument, why it is strong. */
+function NotRaised({ items, id }: { items: readonly NotRaisedItem[]; id: string }) {
+  return (
+    <section aria-labelledby={id}>
+      <SectionHead id={id} sectionKey="not-raised" text="Not raised, but expect them" intro={NOT_RAISED_INTRO} />
+      <ul className="syn-not-raised">
+        {items.map((m, i) => (
+          <li key={i} className="syn-not-raised-item">
+            {m.camp && <CampChip camp={m.camp} />}
+            <p><Hl k={notRaisedKeys(i).argument} text={m.argument} /></p>
+            {m.why && <p className="syn-not-raised-why"><Hl k={notRaisedKeys(i).why} text={m.why} /></p>}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -680,7 +701,7 @@ function StrongestArguments({ camps, id }: { camps: SynthesisView['strongestArgu
   );
 }
 
-const TAB_ORDER: SynthesisTab[] = ['common-ground', 'strongest-arguments', 'why', 'cruxes', 'open-questions', 'next-moves'];
+const TAB_ORDER: SynthesisTab[] = ['common-ground', 'strongest-arguments', 'why', 'cruxes', 'open-questions', 'not-raised', 'next-moves'];
 /** `short` is shown under 480px (the tab bar scrolls sideways there). Each tab's aria-label is the full label and the
  *  count at every width: under 480px the full label is display:none, so without it the name would be only the count. */
 const TAB_LABEL: Record<SynthesisTab, { full: string; short: string }> = {
@@ -689,13 +710,14 @@ const TAB_LABEL: Record<SynthesisTab, { full: string; short: string }> = {
   why: { full: 'Why', short: 'Why' },
   cruxes: { full: 'Cruxes', short: 'Cruxes' },
   'open-questions': { full: 'Open questions', short: 'Open' },
+  'not-raised': { full: 'Not raised', short: 'Not raised' },
   'next-moves': { full: 'Next moves', short: 'Next' },
 };
 
 interface TabInfo { key: SynthesisTab; count: number | null }
 
 /** The tabs this synthesis has: a tab with nothing in it is not shown. */
-function tabsOf(view: SynthesisView, filter: string | null, index: DisputeLinkIndex, why: WhyState): TabInfo[] {
+function tabsOf(view: SynthesisView, filter: string | null, index: DisputeLinkIndex, why: WhyState, notRaised: number): TabInfo[] {
   const navCount = (k: string) => view.nav.find(n => n.key === k)?.count ?? null;
   const has: Record<SynthesisTab, [boolean, number | null]> = {
     'common-ground': [view.agreements.items.length > 0 || view.agreements.unreadable, view.agreements.items.length || null],
@@ -704,12 +726,15 @@ function tabsOf(view: SynthesisView, filter: string | null, index: DisputeLinkIn
     why: [why.status === 'loading' || (why.status === 'ready' && why.camps.length > 0), why.status === 'ready' ? why.total : null],
     cruxes: [view.cruxes.length > 0, filter ? view.cruxes.filter(c => index.resolve(c) === filter).length : view.cruxes.length],
     'open-questions': [view.openQuestions.length > 0, filter ? (index.questionsByDispute.get(filter) ?? 0) : view.openQuestions.length],
+    'not-raised': [notRaised > 0, notRaised],
     'next-moves': [view.nextMoves.length > 0, view.nextMoves.length],
   };
   return TAB_ORDER.filter(k => has[k][0]).map(k => ({ key: k, count: has[k][1] }));
 }
 
 function TabPane({ tab, view, ids, debateId }: { tab: SynthesisTab; view: SynthesisView; ids: Record<SectionKey, string>; debateId: string }) {
+  const notRaised = useContext(NotRaisedContext);
+  if (tab === 'not-raised') return <NotRaised items={notRaised} id={ids['not-raised']} />;
   if (tab === 'common-ground') return <CommonGround agreements={view.agreements} id={ids['common-ground']} />;
   if (tab === 'strongest-arguments') return <StrongestArguments camps={view.strongestArguments} id={ids['strongest-arguments']} />;
   if (tab === 'why') return <WhyTab id={ids.why} debateId={debateId} />;
@@ -746,7 +771,8 @@ function ExpandedSections({ view, ids, debateId, closedDisputes, onToggleDispute
 }) {
   const { filter, index } = useContext(DisputeFilterContext);
   const why = useContext(WhyContext);
-  const tabs = useMemo(() => tabsOf(view, filter, index, why), [view, filter, index, why]);
+  const notRaised = useContext(NotRaisedContext).length;
+  const tabs = useMemo(() => tabsOf(view, filter, index, why, notRaised), [view, filter, index, why, notRaised]);
   const keys: ReportSectionKey[] = [...(view.disputes.length > 0 ? ['disputes' as const] : []), ...tabs.map(t => t.key)];
   return (
     <>
@@ -779,6 +805,8 @@ export interface SynthesisPanelViewProps {
   why?: WhyState;
   /** t/2442: the research plan of each crux by its number; absent means no Research plan buttons. */
   plans?: ReadonlyMap<string, ResearchBriefResult>;
+  /** t/3775: arguments nobody raised; absent or empty means no section. */
+  notRaised?: readonly NotRaisedItem[];
 }
 
 /** t/1154: the panel's own state: the tab shown, the open dispute rows, and the jumps (skip links, D# links, find). */
@@ -854,10 +882,10 @@ function useDrewOn(transcript: readonly TranscriptEntry[] | undefined): { api: D
   return { api, drawer: refs ? <SynthesisSourcesDrawer key={refs.entryId} refs={refs} onClose={close} onCloseForProfile={closeForProfile} /> : null };
 }
 
-export function SynthesisPanelView({ view, debateId, transcript, find = null, onDebateTopic, notice, lead, why: whyIn, plans }: SynthesisPanelViewProps) {
+export function SynthesisPanelView({ view, debateId, transcript, find = null, onDebateTopic, notice, lead, why: whyIn, plans, notRaised = NO_NOT_RAISED }: SynthesisPanelViewProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const ids: Record<SectionKey, string> = {
-    'common-ground': useId(), disputes: useId(), 'strongest-arguments': useId(), why: useId(), cruxes: useId(), 'open-questions': useId(), 'next-moves': useId(),
+    'common-ground': useId(), disputes: useId(), 'strongest-arguments': useId(), why: useId(), cruxes: useId(), 'open-questions': useId(), 'not-raised': useId(), 'next-moves': useId(),
   };
   const ownWhy = useWhyGrounding(whyIn ? undefined : transcript);
   const why = whyIn ?? ownWhy;
@@ -883,6 +911,7 @@ export function SynthesisPanelView({ view, debateId, transcript, find = null, on
      <NextMovePlansContext.Provider value={nmPlans}>
      <SettleRowsContext.Provider value={view.bottomLine.settleByLayer}>
      <ReportSectionsContext.Provider value={sectionsApi}>
+     <NotRaisedContext.Provider value={notRaised}>
       <div className="syn-panel" ref={rootRef} data-testid="synthesis-v2">
         {notice}
         {lead}
@@ -893,6 +922,7 @@ export function SynthesisPanelView({ view, debateId, transcript, find = null, on
         </div>
       </div>
       {drewOn.drawer}
+     </NotRaisedContext.Provider>
      </ReportSectionsContext.Provider>
      </SettleRowsContext.Provider>
      </NextMovePlansContext.Provider>

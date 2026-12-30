@@ -10,7 +10,7 @@
 import type { StateCreator } from 'zustand';
 import type { DebateStore } from '../types';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
-import { acquireRunLease, getRunLeaseWindowId, type RunLease } from '../shared/debateRunLease';
+import { acquireRunLease, getRunLeaseWindowId, isRunLeaseHeldLocally, revokeLocalRunLease, type RunLease } from '../shared/debateRunLease';
 import { _abortController } from '../shared/guards';
 // t/4691, per TL p/864#1: registerRun must be called from the store-level run loop itself, never
 // a view effect, so a run survives the view that started it unmounting. Pre-approved call site —
@@ -26,6 +26,12 @@ export interface CrossRespondOpts {
 }
 
 export interface RunLeaseSlice {
+  /** t/3774: Stop. Ends this window's run of the active debate (openings, auto loop, cross-respond batch) and aborts the
+   *  call in flight. What is already in the transcript stays; no error shows. `isRunning('debate', id)`
+   *  (navigation/runningSignal) says whether a run is in progress, between turns too. */
+  stopDebateRun: () => void;
+  /** t/3774: the debate last stopped with Stop, until its next run starts. `stopping` while that run is still ending. */
+  runStop: { debateId: string; stopping: boolean } | null;
   /** One cross-respond turn. Runs only under the debate's run lease: pass the held lease, or the turn acquires one and is refused if another run owns the debate. */
   crossRespond: (opts?: CrossRespondOpts) => Promise<void>;
   /**
@@ -41,18 +47,59 @@ function debateRunTitle(topic: { final?: string | null; refined?: string | null;
   return topic?.final || topic?.refined || topic?.original || debateId;
 }
 
+function refusalLine(holderWindow: string): string {
+  return holderWindow === getRunLeaseWindowId() ? 'This debate is already running.' : 'This debate is already running in another window.';
+}
+
+/** A run of `debateId` that Stop ended, with no newer run holding the debate. */
+function isStoppedRun(runStop: RunLeaseSlice['runStop'], debateId: string): boolean {
+  return runStop?.debateId === debateId && !isRunLeaseHeldLocally(debateId);
+}
+
+/** The indicators belong to the debate on screen, so another debate's are left alone. */
+function stoppedRunState(get: () => DebateStore, debateId: string): Partial<DebateStore> {
+  const runStop = { debateId, stopping: false };
+  if (get().activeDebate?.id !== debateId) return { runStop };
+  return { runStop, debateGenerating: null, debateActivity: null, debateProgress: null, debateGeneratingStartedAt: null, debateStepStartedAt: null };
+}
+
+/** t/3774: an opening Stop left unfinished reads as stopped, not as still being written; saved, so a reload reads the same. */
+function markStoppedOpenings(get: () => DebateStore, debateId: string): void {
+  const debate = get().activeDebate;
+  if (debate?.id !== debateId) return; // switched away: another debate's cards are not this run's
+  const unfinished = debate.transcript.filter(e => e.type === 'opening' && (e.status === 'generating' || e.status === 'retrying'));
+  if (unfinished.length === 0) return;
+  for (const e of unfinished) get().updateTranscriptEntry(e.id, { status: 'stopped', errorMessage: undefined });
+  void get().saveDebate('stopDebateRun');
+}
+
 export const createRunLeaseSlice: StateCreator<DebateStore, [], [], RunLeaseSlice> = (set, get) => ({
+  runStop: null,
+
+  stopDebateRun: () => {
+    const debateId = get().activeDebate?.id;
+    if (debateId) {
+      // Set before the abort, so the run that wakes knows it was stopped. The lease goes first too, so no loop can
+      // start another turn.
+      set({ runStop: { debateId, stopping: isRunLeaseHeldLocally(debateId) } });
+      revokeLocalRunLease(debateId);
+    }
+    get().cancelDebate();
+    if (debateId) markStoppedOpenings(get, debateId);
+  },
+
   runUnderDebateLease: async (caller, fn, opts) => {
     const debateId = get().activeDebate?.id;
     if (!debateId) {
       getGlobalRecorder()?.record({ type: 'debate.lifecycle', component: 'run-lease', level: 'warn', message: 'runUnderDebateLease called with no activeDebate', data: { caller } });
       return false;
     }
+    set({ runStop: null });
     const acquired = await acquireRunLease(debateId, caller, opts);
     if (!acquired.ok) {
-      set({ debateError: acquired.holder.windowId === getRunLeaseWindowId()
-        ? 'This debate is already running.'
-        : 'This debate is already running in another window.' });
+      // Stopped while the lease was still being claimed: not a refusal to show.
+      if (get().runStop?.debateId === debateId) set({ runStop: { debateId, stopping: false } });
+      else set({ debateError: refusalLine(acquired.holder.windowId) });
       return false;
     }
 
@@ -70,7 +117,7 @@ export const createRunLeaseSlice: StateCreator<DebateStore, [], [], RunLeaseSlic
       const runPromise = fn(acquired.lease);
       const capturedAbort = _abortController;
       await runPromise;
-      outcome = capturedAbort?.signal.aborted ? 'aborted' : 'done';
+      outcome = capturedAbort?.signal.aborted || !acquired.lease.isValid() ? 'aborted' : 'done';
     } catch (err) {
       outcome = 'error';
       // Pass-through — fn()'s own slices already record their own errors; this records the
@@ -80,6 +127,11 @@ export const createRunLeaseSlice: StateCreator<DebateStore, [], [], RunLeaseSlic
     } finally {
       finishRun(outcome);
       acquired.lease.release();
+      // The stopped run has ended: clear whatever it set while unwinding, so nothing keeps spinning.
+      if (isStoppedRun(get().runStop, debateId)) {
+        set(stoppedRunState(get, debateId));
+        markStoppedOpenings(get, debateId); // the run may have touched a card again while it unwound
+      }
     }
     return true;
   },

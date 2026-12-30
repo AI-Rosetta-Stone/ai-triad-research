@@ -126,6 +126,10 @@
 @media (prefers-reduced-motion: reduce) { .syn-crux-caret { transition: none; } }
 
 /* Open questions */
+.syn-not-raised { display: flex; flex-direction: column; gap: var(--sp-3); }
+.syn-not-raised-item { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-1); font-size: var(--text-md); }
+.syn-not-raised-item p { margin: 0; }
+.syn-not-raised-why { color: var(--text-secondary); font-size: var(--text-sm); }
 .syn-questions { display: flex; flex-direction: column; gap: var(--sp-1); }
 .syn-question { display: flex; align-items: flex-start; gap: var(--sp-2); min-height: 40px; padding: var(--sp-1) 0; font-size: var(--text-md); }
 .syn-question-groups { display: grid; grid-template-columns: 1fr; gap: var(--sp-3); }
