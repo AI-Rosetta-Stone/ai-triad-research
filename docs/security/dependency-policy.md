@@ -67,6 +67,8 @@ The project is licensed under MIT. All dependencies must be compatible with MIT 
 
 Response time starts when the vulnerability is reported (Dependabot alert, `npm audit`, `pip-audit`, or manual discovery). The clock runs on business days.
 
+> **Is the live site affected?** Read `taxonomy-editor/pnpm-lock.yaml` at the released commit, and the image scan. The image installs from that file, not from the root `pnpm-lock.yaml`.
+
 ### Process
 
 1. **Dependabot** creates PRs automatically for known vulnerabilities (npm, pip, GitHub Actions)
@@ -84,7 +86,7 @@ Hard-won from t/3440, t/3442, and t/3443. For a **transitive** npm dependency (t
 1. Edit `pnpm-workspace.yaml` `overrides:`. Add or raise the floor, **capped to the patched line** (`">=X <next-minor-or-major"`) so root and standalone resolve the SAME version. (A bare `>=` once let the standalone and prod resolve a different version than CI verified; t/3283.)
 2. `pnpm install --lockfile-only` regenerates the root lockfile.
 3. `node scripts/sync-standalone-lockfile.mjs` regenerates the standalone lockfile. `lockfile-overrides-check` reds if it drifts from `pnpm-workspace.yaml`.
-4. `cd taxonomy-editor && npm run licenses` regenerates the SBOM. Any version change shifts `THIRD-PARTY-NOTICES.txt` and `oss-licenses.json`, and the t/2918 staleness gate reds `main` otherwise (t/3443).
+4. `cd taxonomy-editor && npm run licenses` regenerates the SBOM. Any version change shifts `THIRD-PARTY-NOTICES.txt` and `oss-licenses.json`, and the t/2918 staleness gate reds `main` otherwise (t/3443). Also run `cd summary-viewer && npm run licenses` and commit its `THIRD-PARTY-NOTICES.txt` with the rest; no CI check catches a stale Summary Viewer file (t/3705).
 5. Verify that the vulnerable-version grep is **empty on BOTH lockfiles** and `node .github/scripts/check-lockfile-overrides.mjs` is green.
 
 **Before REMOVING an override, audit what it suppresses.** A `>=X` pin is frequently the active fix for a `<X` advisory, so removing it reopens the alert. Check `gh api .../dependabot/alerts` for what closes and reopens first. Keep security-relevant overrides, each with a **co-located comment** stating exactly what it closes and does not. As an example, adm-zip `>=0.6.0` closes the `<0.6.0` HIGH 4GB-alloc DoS, while the `<=0.6.0` symlink-follow MEDIUM has no patch and is accepted non-reachable (t/3442). Removing the pin reopened the HIGH.
