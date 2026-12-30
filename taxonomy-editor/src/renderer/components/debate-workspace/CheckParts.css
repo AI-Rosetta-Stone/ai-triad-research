@@ -1,0 +1,28 @@
+.cp-screen { display: flex; flex-direction: column; gap: var(--sp-3); container-type: inline-size; }
+.cp-screen h3, .cp-screen h4, .cp-screen p { margin: 0; }
+.cp-screen h3, .cp-screen h4 { font-family: var(--font-prose); }
+.cp-said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.cp-columns { display: flex; flex-direction: column; gap: var(--sp-4); }
+.cp-list { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
+.cp-card, .cp-fixed { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4); border: 1px solid var(--border-color); border-radius: var(--radius-md); }
+.cp-fixed { background: var(--bg-secondary); }
+.cp-off { border-style: dashed; }
+.cp-splitting { border: 2px solid var(--focus-ring); }
+.cp-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2); }
+.cp-chip { padding: 0 var(--sp-2); border: 1px solid var(--border-color); border-radius: 999px; font-size: var(--text-sm); color: var(--text-secondary); white-space: nowrap; }
+.cp-text { font-family: var(--font-prose); white-space: pre-wrap; overflow-wrap: anywhere; }
+.cp-note { font-size: var(--text-sm); color: var(--text-secondary); }
+.cp-controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); padding-top: var(--sp-2); border-top: 1px solid var(--border-color); }
+.cp-controls label { display: inline-flex; align-items: center; gap: var(--sp-1); min-height: 28px; }
+.cp-join { align-self: center; }
+.cp-cut { display: flex; justify-content: center; margin: var(--sp-1) 0; border-top: 1px dashed var(--border-color); padding-top: var(--sp-1); }
+.cp-cancel { margin-top: var(--sp-2); }
+.cp-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-3); padding: var(--sp-3) 0; border-top: 1px solid var(--border-color); background: var(--bg-primary); }
+.cp-footer-buttons { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+@container (min-width: 900px) {
+  .cp-columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(14rem, 18rem); align-items: start; }
+  .cp-list { grid-column: 1; grid-row: 1; }
+  .cp-fixed { grid-column: 2; grid-row: 1; }
+}
+@media (min-width: 640px) { .cp-footer { position: sticky; bottom: 0; } }
+@media (max-width: 639px) { .cp-controls label, .cp-screen .btn { min-height: 44px; } }

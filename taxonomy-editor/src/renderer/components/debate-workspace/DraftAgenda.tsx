@@ -17,6 +17,8 @@ export interface AgendaActions {
   onDebateAll: () => void;
   onStop: () => void;
   onShowProblems: (partId: string) => void;
+  /** Back to the check-the-parts step, where parts are grouped (t/3814). */
+  onCheckParts?: () => void;
 }
 
 interface Shared {
@@ -91,7 +93,7 @@ export function DraftAgenda({ draft, camps, ...props }: { draft: DraftTest; camp
     <section className="da" aria-label="Your agenda">
       <h3 className="da-head">Your agenda</h3>
       {view.onAgenda.length > MANY_PARTS && (
-        <p className="da-status">All {view.onAgenda.length} parts can take {calls(shared.callsFor(order))}. Related parts can be grouped when you check the parts.</p>
+        <p className="da-status">All {view.onAgenda.length} parts can take {calls(shared.callsFor(order))}. Related parts can be grouped when you check the parts.{shared.actions.onCheckParts && <> <button type="button" className="da-link" onClick={shared.actions.onCheckParts}>Check the parts</button></>}</p>
       )}
       {waiting > 0 && (
         <div className="da-all">
