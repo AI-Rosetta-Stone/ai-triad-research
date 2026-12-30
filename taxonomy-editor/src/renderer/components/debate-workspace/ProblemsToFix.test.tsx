@@ -45,7 +45,7 @@ describe('problemsViewOf', () => {
 describe('ProblemsToFix', () => {
   const setup = (d: DraftTest) => {
     const onAnswer = vi.fn();
-    render(<ProblemsToFix draft={d} campLabel={camp} actions={{ onAnswer }} />);
+    render(<ProblemsToFix draft={d} campLabel={camp} viewpoints={[]} actions={{ onAnswer }} />);
     return onAnswer;
   };
   it('adds a fix only after it is chosen and the sentence edited', () => {
@@ -114,7 +114,7 @@ describe('table view (t/3798)', () => {
   });
   it('leaves out a column nothing has filled, and saves priority, owner and an edited reading', () => {
     const onFields = vi.fn();
-    render(<ProblemsToFix draft={d()} campLabel={camp} actions={{ onAnswer: () => {} }} onFields={onFields} />);
+    render(<ProblemsToFix draft={d()} campLabel={camp} viewpoints={[]} actions={{ onAnswer: () => {} }} onFields={onFields} />);
     fireEvent.click(screen.getByRole('button', { name: 'Table' }));
     expect(screen.queryByText(/Who might raise it/)).toBeNull();
     fireEvent.change(screen.getByRole('combobox', { name: 'Priority: Title a' }), { target: { value: 'High' } });
@@ -126,7 +126,7 @@ describe('table view (t/3798)', () => {
     expect(onFields).toHaveBeenLastCalledWith('P1', 'b', { kind: { text: 'Practical', edited: true } });
   });
   it('a problem title goes to its card', () => {
-    render(<ProblemsToFix draft={d()} campLabel={camp} actions={{ onAnswer: () => {} }} />);
+    render(<ProblemsToFix draft={d()} campLabel={camp} viewpoints={[]} actions={{ onAnswer: () => {} }} />);
     fireEvent.click(screen.getByRole('button', { name: 'Table' }));
     fireEvent.click(screen.getByRole('button', { name: 'Title b' }));
     expect(within(screen.getByRole('article', { name: 'Title b' })).getByText('Your text')).toBeTruthy();
@@ -135,7 +135,7 @@ describe('table view (t/3798)', () => {
 
 describe('wording problems', () => {
   it('marks a problem found in the wording', () => {
-    render(<ProblemsToFix draft={draft([part('P1', { problems: [problem('a', { from_wording: true })] })])} campLabel={camp} actions={{ onAnswer: () => {} }} />);
+    render(<ProblemsToFix draft={draft([part('P1', { problems: [problem('a', { from_wording: true })] })])} campLabel={camp} viewpoints={[]} actions={{ onAnswer: () => {} }} />);
     expect(screen.getByText(/Found in the wording/)).toBeTruthy();
   });
 });

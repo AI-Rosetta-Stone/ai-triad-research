@@ -31,7 +31,7 @@ function SetAside({ entries, actions }: { entries: readonly ProblemEntry[]; acti
   );
 }
 
-export function ProblemsToFix({ draft, campLabel, actions, onFields, title = 'Problems to fix', sources, show = null, summaryAbove = false }: {
+export function ProblemsToFix({ draft, campLabel, viewpoints, actions, onFields, title = 'Problems to fix', sources, show = null, summaryAbove = false }: {
   /** The screen shows the summary sentence itself, above both its columns. */
   summaryAbove?: boolean;
   /** Ask to see one part's problems: a new object each time it is asked. */
@@ -40,6 +40,8 @@ export function ProblemsToFix({ draft, campLabel, actions, onFields, title = 'Pr
   title?: string;
   sources?: () => readonly string[];
   draft: DraftTest; campLabel: (id: string) => string; actions: ProblemActions;
+  /** Names of the debaters who took part. */
+  viewpoints: readonly string[];
   /** Saves the table's editable cells; without it they are read-only. */
   onFields?: (partId: string, problemId: string, fields: ProblemFields) => void;
 }) {
@@ -74,8 +76,8 @@ export function ProblemsToFix({ draft, campLabel, actions, onFields, title = 'Pr
       {as === 'table'
         ? (
           <>
-            <DraftExportButtons draft={draft} title={title} campLabel={campLabel} sources={sources} />
-            <ProblemsTable draft={draft} open={view.open} campLabel={campLabel} onFields={onFields} onOpen={e => { setOpened(keyOf(e)); setAs('cards'); }} />
+            <DraftExportButtons draft={draft} title={title} campLabel={campLabel} viewpoints={viewpoints} sources={sources} />
+            <ProblemsTable draft={draft} open={view.open} campLabel={campLabel} viewpoints={viewpoints} onFields={onFields} onOpen={e => { setOpened(keyOf(e)); setAs('cards'); }} />
           </>
         )
         : view.open.map(e => <ProblemCard key={keyOf(e)} entry={e} open={keyOf(e) === openKey} onOpen={() => setOpened(keyOf(e))} actions={actions} campLabel={campLabel} />)}

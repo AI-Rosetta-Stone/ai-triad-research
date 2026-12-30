@@ -6,7 +6,7 @@
 
 import JSZip from 'jszip';
 import type { DraftProblem, DraftTest } from '@lib/debate/draftTest/types';
-import { NOTES_HEADER, NOTES_LINE, noteRowsOf, problemsViewOf, untestedLinesOf, type ProblemEntry } from './draftProblemsModel';
+import { NOTES_HEADER, NOTES_LINE, noteRowsOf, onlyViewpointsLine, problemsViewOf, untestedLinesOf, type ProblemEntry } from './draftProblemsModel';
 
 export const EXPORT_NOTICE = 'The debaters are AI. This is not advice or reporting.';
 
@@ -23,13 +23,13 @@ const answerText = (p: DraftProblem): string =>
 const reading = (v: { text: string; edited?: true } | undefined): string => (!v ? '' : v.edited ? v.text : `${v.text} (AI's reading)`);
 
 /** The lines both files open with. */
-function leadLines(draft: DraftTest): string[] {
+function leadLines(draft: DraftTest, viewpoints: readonly string[]): string[] {
   const view = problemsViewOf(draft);
   const lead = untestedLinesOf(draft);
   return [
     EXPORT_NOTICE,
     view.summary,
-    lead.notRepresented ? `Not represented in this debate (AI's reading): ${lead.notRepresented}` : '',
+    lead.notRepresented ? `Not represented in this debate (AI's reading): ${lead.notRepresented}` : onlyViewpointsLine(viewpoints),
     lead.notDebated ? `Not debated yet: ${lead.notDebated}` : '',
     view.setAside.length > 0 ? `${view.setAside.length} set aside as not a problem, not listed below.` : '',
   ].filter(Boolean);
@@ -37,10 +37,10 @@ function leadLines(draft: DraftTest): string[] {
 
 export const SHEET_HEADER = ['Part', 'Problem', 'Your text', 'What is wrong', 'Who might raise it', 'Kind', 'Answer', 'Priority', 'Owner'];
 
-export function sheetRows(draft: DraftTest): string[][] {
+export function sheetRows(draft: DraftTest, viewpoints: readonly string[]): string[][] {
   const rows = problemsViewOf(draft).open.map(({ partNumber, problem: p }) =>
     [String(partNumber), p.from_wording ? `${p.title} (found in the wording)` : p.title, p.quote, p.what, reading(p.who), reading(p.kind), answerText(p), p.priority ?? '', p.owner ?? '']);
-  return [...leadLines(draft).map(l => [l]), [], SHEET_HEADER, ...rows];
+  return [...leadLines(draft, viewpoints).map(l => [l]), [], SHEET_HEADER, ...rows];
 }
 
 const OOXML = 'application/vnd.openxmlformats-officedocument';
@@ -60,10 +60,10 @@ function noteSheet(draft: DraftTest, campLabel: CampLabel): string[][] {
 }
 
 /** Every cell is an inline string, so nothing the author or a model wrote can run as a formula. */
-export async function spreadsheetOf(draft: DraftTest, campLabel: CampLabel): Promise<Uint8Array> {
+export async function spreadsheetOf(draft: DraftTest, campLabel: CampLabel, viewpoints: readonly string[]): Promise<Uint8Array> {
   const cell = (v: string) => `<c t="inlineStr"><is><t xml:space="preserve">${xml(v)}</t></is></c>`;
   const notes = noteSheet(draft, campLabel);
-  const sheets = [{ name: 'Problems', rows: sheetRows(draft) }, ...(notes.length > 0 ? [{ name: 'Drafting notes', rows: notes }] : [])];
+  const sheets = [{ name: 'Problems', rows: sheetRows(draft, viewpoints) }, ...(notes.length > 0 ? [{ name: 'Drafting notes', rows: notes }] : [])];
   const zip = new JSZip();
   zip.file('[Content_Types].xml', types([['/xl/workbook.xml', 'spreadsheetml.sheet.main'], ...sheets.map((_, i): [string, string] => [`/xl/worksheets/sheet${i + 1}.xml`, 'spreadsheetml.worksheet'])]));
   zip.file('_rels/.rels', rels(['officeDocument', 'xl/workbook.xml']));
@@ -89,22 +89,22 @@ function noteLines(draft: DraftTest, campLabel: CampLabel): DocLine[] {
   return rows.length === 0 ? [] : [{ text: 'Drafting notes', bold: true }, { text: NOTES_LINE }, ...rows.map(([n, quote, unclear, by]) => ({ text: `Part ${n} · "${quote}": ${unclear} Noted by ${by}.` }))];
 }
 
-export function documentLines(draft: DraftTest, title: string, campLabel: CampLabel, sources: readonly string[]): DocLine[] {
+export function documentLines(draft: DraftTest, title: string, campLabel: CampLabel, viewpoints: readonly string[], sources: readonly string[]): DocLine[] {
   return [
     { text: title, bold: true },
-    ...leadLines(draft).map(text => ({ text })),
+    ...leadLines(draft, viewpoints).map(text => ({ text })),
     ...problemsViewOf(draft).open.flatMap(problemLines),
     ...noteLines(draft, campLabel),
     ...(sources.length > 0 ? [{ text: 'Sources the debate cited', bold: true }, ...sources.map(text => ({ text }))] : []),
   ];
 }
 
-export async function documentOf(draft: DraftTest, title: string, campLabel: CampLabel, sources: readonly string[] = []): Promise<Uint8Array> {
+export async function documentOf(draft: DraftTest, title: string, campLabel: CampLabel, viewpoints: readonly string[], sources: readonly string[] = []): Promise<Uint8Array> {
   const paragraph = ({ text, bold }: DocLine) => `<w:p><w:r>${bold ? '<w:rPr><w:b/></w:rPr>' : ''}<w:t xml:space="preserve">${xml(text)}</w:t></w:r></w:p>`;
   const zip = new JSZip();
   zip.file('[Content_Types].xml', types([['/word/document.xml', 'wordprocessingml.document.main']]));
   zip.file('_rels/.rels', rels(['officeDocument', 'word/document.xml']));
-  zip.file('word/document.xml', `${DECL}<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${documentLines(draft, title, campLabel, sources).map(paragraph).join('')}</w:body></w:document>`);
+  zip.file('word/document.xml', `${DECL}<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${documentLines(draft, title, campLabel, viewpoints, sources).map(paragraph).join('')}</w:body></w:document>`);
   return zip.generateAsync({ type: 'uint8array' });
 }
 
