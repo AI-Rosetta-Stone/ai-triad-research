@@ -378,7 +378,8 @@ describe('Toolbar — purpose hints, labelled Advanced switch and Help on the ra
     await userEvent.hover(chat);
     await userEvent.unhover(chat);
     await waitFor(() => expect(document.querySelector('.toolbar-hint')).toBeNull());
-    expect(remove.mock.calls.some(c => c[0] === 'scroll')).toBe(true);
+    // The card leaves the DOM before React runs the effect's cleanup, so wait for the cleanup itself (t/3799).
+    await waitFor(() => expect(remove.mock.calls.some(c => c[0] === 'scroll')).toBe(true));
     unmount();
     remove.mockRestore();
   });
