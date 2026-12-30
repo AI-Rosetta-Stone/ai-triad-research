@@ -45,7 +45,7 @@ function Row({ allowedBackends, hasResults, onClose }: { allowedBackends: readon
       )}
       {choice && <p className="rp-order-note">{sentTo(choice.backend)}{hasResults && ' Replaces the suggestions you haven’t applied; applied ones stay in your taxonomy.'}</p>}
       <div className="rp-model-actions">
-        {choice && <button type="button" className="btn rp-btn-sm" disabled={busy} onClick={() => run(choice.value)}>Write with {synthesisModelLabel(choice.value)}</button>}
+        {choice && <button type="button" className="btn btn-primary rp-btn-sm" disabled={busy} onClick={() => run(choice.value)}>Write with {synthesisModelLabel(choice.value)}</button>}
         <button type="button" className="btn rp-btn-sm" onClick={onClose}>Cancel</button>
       </div>
     </div>
