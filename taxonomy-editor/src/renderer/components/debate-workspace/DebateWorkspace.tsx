@@ -695,6 +695,7 @@ function DebateModals({
       <div
         className={geminiToast ? 'debate-gemini-fallback-toast' : 'sr-only'}
         role="status"
+        data-testid="gemini-fallback-status"
         aria-live="polite"
       >
         {geminiToast}
