@@ -77,3 +77,19 @@ export function assertDraftCompany(test: DraftTest, backend: BackendId): void {
     });
   }
 }
+
+/** The second company to offer the author: the other of Claude and Gemini they hold a key for. */
+export function draftCheckCompany(run: BackendId, withKey: readonly BackendId[]): BackendId | undefined {
+  return (['claude', 'gemini'] as const).find(b => b !== run && withKey.includes(b));
+}
+
+/**
+ * The model that does the second reading (t/3793). When the author kept a second company it is that company's basic
+ * model (`debateTiers.basic` of the model registry); otherwise the debate's own model.
+ */
+export function draftCheckModel(
+  run: { model: string; backend: BackendId }, kept: BackendId | undefined, basic: Readonly<Record<string, string>>,
+): { model: string; backend: BackendId; sameFamily: boolean } {
+  const other = kept && kept !== run.backend ? basic[kept] : undefined;
+  return other ? { model: other, backend: kept!, sameFamily: false } : { model: run.model, backend: run.backend, sameFamily: true };
+}
