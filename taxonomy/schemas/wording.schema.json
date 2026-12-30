@@ -491,6 +491,30 @@
               "maxLength": 12000,
               "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u2028\\u2029]+(?![\\s\\S])"
             },
+            "pov-summary-system-depth-length": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 12000,
+              "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u2028\\u2029]+(?![\\s\\S])"
+            },
+            "pov-summary-system-depth-lens": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 12000,
+              "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u2028\\u2029]+(?![\\s\\S])"
+            },
+            "pov-summary-system-camp-bridging": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 12000,
+              "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u2028\\u2029]+(?![\\s\\S])"
+            },
+            "pov-summary-system-reading": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 12000,
+              "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u2028\\u2029]+(?![\\s\\S])"
+            },
             "taxonomy-proposal-canonical-forms-example": {
               "type": "string",
               "minLength": 1,
@@ -576,6 +600,18 @@
               "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u2028\\u2029]+(?![\\s\\S])"
             },
             "pov-summary-chunk-system-node-ids": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 12000,
+              "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u2028\\u2029]+(?![\\s\\S])"
+            },
+            "pov-summary-chunk-system-reading": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 12000,
+              "pattern": "^[^\\u0000-\\u0008\\u000b-\\u001f\\u007f-\\u009f\\u2028\\u2029]+(?![\\s\\S])"
+            },
+            "pov-summary-chunk-system-mechanism-vocabulary": {
               "type": "string",
               "minLength": 1,
               "maxLength": 12000,
