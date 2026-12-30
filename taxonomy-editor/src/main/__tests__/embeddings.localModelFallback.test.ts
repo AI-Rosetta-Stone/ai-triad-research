@@ -11,10 +11,11 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 
-const h = vi.hoisted(() => ({ dir: '', loads: false, python: [] as string[], warnings: [] as string[] }));
+const h = vi.hoisted(() => ({ dir: '', loads: false, pythonFails: false, sent: 0, python: [] as string[], warnings: [] as string[], recorded: [] as unknown[] }));
 
 vi.mock('electron', () => ({
   net: { fetch: vi.fn(async (_url: string, init: { body: Buffer }) => {
+    h.sent++;
     const many = JSON.parse(init.body.toString('utf-8')).requests as unknown[] | undefined;
     const values = [9, 9];
     return new Response(JSON.stringify(many ? { embeddings: many.map(() => ({ values })) } : { embedding: { values } }), { status: 200 });
@@ -36,7 +37,7 @@ vi.mock('../embeddingsWriteRunner.js', async () => {
 });
 vi.mock('../apiKeyStore.js', () => ({ loadApiKey: vi.fn(() => 'unused'), hasApiKey: vi.fn(() => true) }));
 vi.mock('../../../../lib/flight-recorder/index.js', () => ({
-  getGlobalRecorder: () => ({ record: (e: { level: string; message: string }) => { if (e.level === 'warn') h.warnings.push(e.message); } }),
+  getGlobalRecorder: () => ({ record: (e: { level: string; message: string }) => { h.recorded.push(e); if (e.level === 'warn') h.warnings.push(e.message); } }),
 }));
 vi.mock('../modelConfigCache.js', () => ({ resolveModelEntry: vi.fn(), getMainRegistry: vi.fn(), resetModelMapCache: vi.fn(), resolveDebateTierModel: vi.fn() }));
 vi.mock('../../../../lib/search/tavily.js', () => ({ tavilySearch: vi.fn(), buildSearchAugmentedPrompt: vi.fn() }));
@@ -47,11 +48,17 @@ vi.mock('child_process', async (orig) => {
     ...real,
     execFile: (_cmd: string, args: string[], _opts: unknown, cb: (err: Error | null, stdout: string, stderr: string) => void) => {
       h.python.push(args[1]);
-      if (args[1] === 'encode') { cb(null, '[2,2]', ''); return {}; }
+      if (args[1] === 'encode') {
+        // A failed run's real message carries the command line, so the text on it.
+        cb(h.pythonFails ? new Error(`Command failed: python ${args.join(' ')}`) : null, '[2,2]', '');
+        return {};
+      }
       let input = '';
       return { stdin: {
         write: (chunk: string) => { input += chunk; },
-        end: () => cb(null, JSON.stringify(Object.fromEntries((JSON.parse(input) as { id: string }[]).map((i) => [i.id, [2, 2]]))), ''),
+        end: () => (h.pythonFails
+          ? cb(Object.assign(new Error(`Command failed: batch-encode\n${input}`), { code: 1 }), '', input)
+          : cb(null, JSON.stringify(Object.fromEntries((JSON.parse(input) as { id: string }[]).map((i) => [i.id, [2, 2]]))), '')),
       } };
     },
   };
@@ -62,7 +69,7 @@ import { computeEmbeddings, computeQueryEmbedding, embedItems } from '../embeddi
 
 beforeEach(() => {
   h.dir = fs.mkdtempSync(path.join(os.tmpdir(), 'local-model-'));
-  h.loads = false; h.python = []; h.warnings = [];
+  h.loads = false; h.pythonFails = false; h.sent = 0; h.python = []; h.warnings = []; h.recorded = [];
   vi.spyOn(console, 'log').mockImplementation(() => {});
   vi.spyOn(console, 'warn').mockImplementation(() => {});
 });
@@ -115,5 +122,38 @@ describe('stored vectors (t/3713)', () => {
     h.loads = true;
     await expect(computeEmbeddings(['one'], ['acc-goals-001'])).resolves.toEqual([[1, 1]]);
     expect(h.warnings).toContain('No embeddings.json; computing every vector');
+  });
+});
+
+describe('localOnly: the text never leaves this computer (t/3817)', () => {
+  const DRAFT = 'a sentence from my unpublished draft';
+  const calls = {
+    computeQueryEmbedding: () => computeQueryEmbedding(DRAFT, { localOnly: true }),
+    computeEmbeddings: () => computeEmbeddings([DRAFT], undefined, { localOnly: true }),
+  };
+
+  for (const [name, call] of Object.entries(calls)) {
+    it(`${name}: both local ways fail — nothing is sent, and neither the error nor the logs carry the text`, async () => {
+      h.pythonFails = true;
+      const err = await call().then(() => { throw new Error('resolved'); }, (e: Error) => e);
+      expect(err.message).toContain('Your draft was not sent anywhere');
+      expect(err.message).not.toContain('Gemini');
+      expect(h.sent).toBe(0);
+      const logged = JSON.stringify(h.recorded) + JSON.stringify(vi.mocked(console.warn).mock.calls) + err.message + String(err.stack);
+      expect(logged).not.toContain('unpublished');
+    });
+  }
+
+  it('the local model cannot load: Python takes the text on stdin, not the command line', async () => {
+    await expect(calls.computeQueryEmbedding()).resolves.toEqual([2, 2]);
+    await expect(calls.computeEmbeddings()).resolves.toEqual([[2, 2]]);
+    expect(h.python).toEqual(['batch-encode', 'batch-encode']);
+    expect(h.sent).toBe(0);
+  });
+
+  it('without the option a query still ends at Gemini when both local ways fail', async () => {
+    h.pythonFails = true;
+    await expect(computeQueryEmbedding(DRAFT)).resolves.toEqual([9, 9]);
+    expect(h.sent).toBe(1);
   });
 });

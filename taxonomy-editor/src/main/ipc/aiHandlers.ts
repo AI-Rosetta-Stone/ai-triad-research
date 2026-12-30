@@ -10,7 +10,7 @@
 import fs from 'fs';
 import path from 'path';
 import { PROJECT_ROOT, getDataRootPath, dataFiles } from '../fileIO.js';
-import { computeEmbeddings, computeQueryEmbedding, generateText, generateTextWithSearch, generateChatStream, updateNodeEmbeddings, classifyNli, setDebateTemperature, ensureModelListed, getEmbeddingInfo, resolveAiCallLogContext, resolveRegistry } from '../embeddings.js';
+import { computeEmbeddings, computeQueryEmbedding, generateText, generateTextWithSearch, generateChatStream, updateNodeEmbeddings, classifyNli, setDebateTemperature, ensureModelListed, getEmbeddingInfo, resolveAiCallLogContext, resolveRegistry, type EmbeddingOptions } from '../embeddings.js';
 import type { ChatMessage, NodeEmbeddingInput, NliPair } from '../embeddings.js';
 import { refreshAIModels } from '../modelDiscovery.js';
 import type { RefreshResult } from '../modelDiscovery.js';
@@ -202,9 +202,9 @@ export function registerAiHandlers(): void {
     return info;
   });
 
-  trustedHandle('compute-embeddings', async (_event, texts: string[], ids?: string[]) => {
+  trustedHandle('compute-embeddings', async (_event, texts: string[], ids?: string[], options?: EmbeddingOptions) => {
     try {
-      return { vectors: await computeEmbeddings(texts, ids) };
+      return { vectors: await computeEmbeddings(texts, ids, options) };
     } catch (err) {
       getGlobalRecorder()?.record({
         type: 'system.error',
@@ -214,6 +214,7 @@ export function registerAiHandlers(): void {
         error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
       });
       console.error('[IPC] compute-embeddings failed:', err instanceof Error ? err.message : String(err));
+      if (options?.localOnly) throw err; // already says what to do; the advice below is for the usual chain
       throw buildEmbeddingFailureError(
         'Compute text embeddings for taxonomy nodes',
         'ipcHandlers.computeEmbeddings',
@@ -223,9 +224,9 @@ export function registerAiHandlers(): void {
     }
   });
 
-  trustedHandle('compute-query-embedding', async (_event, text: string) => {
+  trustedHandle('compute-query-embedding', async (_event, text: string, options?: EmbeddingOptions) => {
     try {
-      return { vector: await computeQueryEmbedding(text) };
+      return { vector: await computeQueryEmbedding(text, options) };
     } catch (err) {
       getGlobalRecorder()?.record({
         type: 'system.error',
@@ -235,6 +236,7 @@ export function registerAiHandlers(): void {
         error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
       });
       console.error('[IPC] compute-query-embedding failed:', err instanceof Error ? err.message : String(err));
+      if (options?.localOnly) throw err;
       throw buildEmbeddingFailureError(
         'Compute embedding for a search query',
         'ipcHandlers.computeQueryEmbedding',

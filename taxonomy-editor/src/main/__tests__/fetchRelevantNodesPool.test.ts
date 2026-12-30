@@ -17,6 +17,7 @@ const h = vi.hoisted(() => ({
   policies: [] as { id: string; action: string; status?: string }[],
   recorded: [] as unknown[],
   selectResult: { injectionManifest: {} as Record<string, unknown> },
+  embedOptions: [] as unknown[],
 }));
 
 vi.mock('electron', () => ({
@@ -41,7 +42,11 @@ vi.mock('../fileIO.js', () => {
 });
 
 vi.mock('../../server/storage/editMeta.js', () => ({ stampNodeAuthorship: (_old: unknown, next: unknown) => next }));
-vi.mock('../embeddings.js', () => ({ ensureModelListed: vi.fn(), computeEmbeddings: vi.fn(async () => []), computeQueryEmbedding: vi.fn(async () => []) }));
+vi.mock('../embeddings.js', () => ({
+  ensureModelListed: vi.fn(),
+  computeEmbeddings: vi.fn(async (_texts: string[], _ids?: string[], options?: unknown) => { h.embedOptions.push(options); return []; }),
+  computeQueryEmbedding: vi.fn(async (_text: string, options?: unknown) => { h.embedOptions.push(options); return []; }),
+}));
 
 vi.mock('../../../../lib/flight-recorder/index.js', () => ({
   getGlobalRecorder: () => ({ record: (entry: unknown) => { h.recorded.push(entry); } }),
@@ -49,8 +54,8 @@ vi.mock('../../../../lib/flight-recorder/index.js', () => ({
 
 // Mocked so only the handler's label_dedup → WARN routing is under test, not real selection.
 vi.mock('../../../../lib/debate/relevanceSelection.js', () => ({
-  assembleNodeEmbeddings: vi.fn(async () => ({ nodeEmbeddings: {} })),
-  selectRelevantTaxonomy: vi.fn(async (args: { params: { minPerCategory?: number; maxTotal?: number }; policyRegistry?: { id: string }[] }) => { h.offered = (args.policyRegistry ?? []).map((p) => p.id); h.selectCalls.push({ minPerCategory: args.params.minPerCategory, maxTotal: args.params.maxTotal }); return h.selectResult; }),
+  assembleNodeEmbeddings: vi.fn(async (_pov, _povNodes, _sitNodes, embed: (texts: string[]) => Promise<unknown>) => { await embed(['a node']); return { nodeEmbeddings: {} }; }),
+  selectRelevantTaxonomy: vi.fn(async (args: { params: { minPerCategory?: number; maxTotal?: number }; policyRegistry?: { id: string }[]; embed: (texts: string[]) => Promise<unknown> }) => { await args.embed(['the topic']); h.offered = (args.policyRegistry ?? []).map((p) => p.id); h.selectCalls.push({ minPerCategory: args.params.minPerCategory, maxTotal: args.params.maxTotal }); return h.selectResult; }),
 }));
 
 // Imported AFTER the mocks so taxonomyHandlers binds the mocked deps.
@@ -105,5 +110,14 @@ describe('fetch-relevant-nodes IPC: pool sizing (t/424)', () => {
     await expect(fetchRelevantNodes({ pov: 'accelerationist', topic: 't', recentTranscript: 'r', minPerCategory: 11 })).rejects.toThrow(/Invalid minPerCategory/);
     await expect(fetchRelevantNodes({ pov: 'accelerationist', topic: 't', recentTranscript: 'r', maxTotal: 501 })).rejects.toThrow(/Invalid maxTotal/);
     expect(h.selectCalls).toHaveLength(0);
+  });
+
+  it('localOnly reaches both embedding calls; without it they are told false (t/3817)', async () => {
+    h.embedOptions.length = 0;
+    await fetchRelevantNodes({ pov: 'accelerationist', topic: 't', recentTranscript: '', localOnly: true });
+    expect(h.embedOptions).toEqual([{ localOnly: true }, { localOnly: true }]);
+    h.embedOptions.length = 0;
+    await fetchRelevantNodes({ pov: 'accelerationist', topic: 't', recentTranscript: '' });
+    expect(h.embedOptions).toEqual([{ localOnly: false }, { localOnly: false }]);
   });
 });

@@ -375,14 +375,15 @@ function buildElectronApi() {
   chatSyntheticStatements: (payload: { pov: string; queryText: string; nodeIds: string[] }): Promise<Record<string, { text: string; index: number } | null>> =>
     ipcRenderer.invoke('chat-synthetic-statements', payload),
 
-  computeEmbeddings: (texts: string[], ids?: string[]): Promise<{ vectors: number[][] }> =>
-    ipcRenderer.invoke('compute-embeddings', texts, ids),
+  // t/3817: `localOnly` — the text must not leave this computer.
+  computeEmbeddings: (texts: string[], ids?: string[], options?: { localOnly?: boolean }): Promise<{ vectors: number[][] }> =>
+    ipcRenderer.invoke('compute-embeddings', texts, ids, options),
 
   updateNodeEmbeddings: (nodes: { id: string; text: string; pov: string; exclusionText?: string }[]): Promise<{ staleNodeIds: string[] }> =>
     ipcRenderer.invoke('update-node-embeddings', nodes),
 
-  computeQueryEmbedding: (text: string): Promise<{ vector: number[] }> =>
-    ipcRenderer.invoke('compute-query-embedding', text),
+  computeQueryEmbedding: (text: string, options?: { localOnly?: boolean }): Promise<{ vector: number[] }> =>
+    ipcRenderer.invoke('compute-query-embedding', text, options),
 
   // t/3528: single payload object, forwarded unchanged — see aiHandlers.ts's
   // GenerateTextIpcPayload (renderer's electron.d.ts mirrors this shape, Rosetta scope).

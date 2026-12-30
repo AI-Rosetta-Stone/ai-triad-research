@@ -851,6 +851,7 @@ export function registerTaxonomyHandlers(ctx: TopicContext): void {
         greatestHitsList?: string[];
       };
       tagSelection?: TagSelection;
+      localOnly?: boolean; // t/3817
     };
     const { pov, topic, recentTranscript } = b;
     // t/424: a provided pool size must be a positive integer; absent keeps the lib defaults (3 / 35).
@@ -860,11 +861,13 @@ export function registerTaxonomyHandlers(ctx: TopicContext): void {
     if (typeof topic !== 'string' || typeof recentTranscript !== 'string') throw new Error('Missing topic/recentTranscript');
 
     // Corpus embed cb — BATCH, mirrors the client's api.computeEmbeddings (t/3257#22).
+    // t/3817: with `localOnly`, the topic and transcript are embedded on this computer or not at all.
+    const embedding = { localOnly: Boolean(b.localOnly) };
     const corpusEmbed = (texts: string[], ids?: string[]): Promise<number[][]> =>
-      computeEmbeddings(texts, ids);
+      computeEmbeddings(texts, ids, embedding);
     // Boundary + topic-query embed cb — per-text, mirrors the client's api.computeQueryEmbedding.
     const queryEmbed = (texts: string[]): Promise<number[][]> =>
-      Promise.all(texts.map(t => computeQueryEmbedding(t)));
+      Promise.all(texts.map(t => computeQueryEmbedding(t, embedding)));
 
     const povFile = readTaxonomyFileFor(ctx, pov) as { nodes?: SelectRelevantTaxonomyInput['povNodes'] };
     // t/4432: exclude superseded nodes — these are offered to the model as new selection
