@@ -96,6 +96,7 @@ export interface DraftRecipients { run: string | null; check?: string }
 /** Design's wording (t/3809#13). */
 function sentTo({ run, check }: DraftRecipients): string {
   const first = run ?? 'your Ollama server';
+  if (check && run === null) return `Continuing sends your draft to ${first}, and to ${check} under its terms.`;
   if (check) return `Continuing sends your draft to ${first} and ${check}, under their terms.`;
   return run === null ? `Continuing sends your draft to ${first}.` : `Continuing sends your draft to ${first}, under its terms.`;
 }
