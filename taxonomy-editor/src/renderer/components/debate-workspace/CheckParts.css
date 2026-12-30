@@ -15,7 +15,8 @@
 .cp-controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); padding-top: var(--sp-2); border-top: 1px solid var(--border-color); }
 .cp-controls label { display: inline-flex; align-items: center; gap: var(--sp-1); min-height: 28px; }
 .cp-join { align-self: center; }
-.cp-cut { display: flex; justify-content: center; margin: var(--sp-1) 0; border-top: 1px dashed var(--border-color); padding-top: var(--sp-1); }
+.cp-cut { display: flex; justify-content: center; border-top: 1px dashed var(--border-color); padding-top: 6px; }
+.cp-screen .cp-cut { margin: 6px 0; }
 .cp-cancel { margin-top: var(--sp-2); }
 .cp-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-3); padding: var(--sp-3) 0; border-top: 1px solid var(--border-color); background: var(--bg-primary); }
 .cp-footer-buttons { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
