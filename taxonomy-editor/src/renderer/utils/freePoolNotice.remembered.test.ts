@@ -19,8 +19,8 @@ describe('the remembered free-pool pause', () => {
     const resetsAt = inAMinute();
     (await reload()).rememberSpentPool('b', resetsAt.toISOString());
     const after = await reload();
-    expect(after.rememberedSpentPool('a')).toBeNull();
-    const line = after.rememberedSpentPool('b')!;
+    expect(after.rememberedSpentPool('a', true)).toBeNull();
+    const line = after.rememberedSpentPool('b', true)!;
     expect(after.spentPoolNotice(line)).toEqual({ guest: true, resetsAt: resetsAt.getTime() });
   });
 
@@ -28,18 +28,17 @@ describe('the remembered free-pool pause', () => {
     const notice = await reload();
     notice.rememberSpentPool('a', inAMinute().toISOString());
     notice.rememberSpentPool('b', inAMinute().toISOString());
-    expect(notice.rememberedSpentPool('a')).not.toBeNull();
-    expect(notice.rememberedSpentPool('b')).not.toBeNull();
+    expect(notice.rememberedSpentPool('a', true)).not.toBeNull();
+    expect(notice.rememberedSpentPool('b', true)).not.toBeNull();
   });
 
   it('is gone once the pool has reset', async () => {
     (await reload()).rememberSpentPool('a', new Date(Date.now() - 1000).toISOString());
-    expect((await reload()).rememberedSpentPool('a')).toBeNull();
+    expect((await reload()).rememberedSpentPool('a', true)).toBeNull();
   });
 
   it('is not shown to a guest who has signed in since', async () => {
     (await reload()).rememberSpentPool('a', inAMinute().toISOString());
-    anonymity.value = false;
-    expect((await reload()).rememberedSpentPool('a')).toBeNull();
+    expect((await reload()).rememberedSpentPool('a', false)).toBeNull();
   });
 });

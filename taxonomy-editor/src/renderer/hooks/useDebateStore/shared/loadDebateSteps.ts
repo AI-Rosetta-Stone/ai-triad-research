@@ -8,7 +8,7 @@ import { normalizeActivePovers, migrateSpeakerId } from '../../../types/debate';
 import type { DebateSession, SpeakerId } from '../../../types/debate';
 import { isStateAhead } from './phaseOrder';
 import type { DebateStore } from '../types';
-import { rememberedSpentPool, spentPoolNotice } from '../../../utils/freePoolNotice';
+import { rememberedSpentPool } from '../../../utils/freePoolNotice';
 import { api } from '@bridge';
 
 // t/1590 step 3: the steps loadDebate (its runLoad) and loadDebateFromData share or split out, so neither method
@@ -92,12 +92,14 @@ function recordLifecycle(id: string, message: string, data?: Record<string, unkn
  *  pause back until its reset time, unless a signed-in user now has their own key. */
 export async function restoreSpentPoolPause(get: StoreGet, set: StoreSet, session: DebateSession): Promise<void> {
   if (session.phase !== 'opening') return;
-  const line = rememberedSpentPool(session.id);
-  if (!line) return;
+  let line: string | null;
   try {
-    if (!spentPoolNotice(line)?.guest && (await api.getApiKeys('gemini')).length > 0) return;
+    // Asked, not read: a reload loads the debate before the app's bootstrap has noted whether this is a guest.
+    const guest = await api.checkAnonymousSession();
+    line = rememberedSpentPool(session.id, guest);
+    if (!line || (!guest && (await api.getApiKeys('gemini')).length > 0)) return;
   } catch (err) {
-    getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-store', level: 'warn', debate_id: session.id, message: 'Could not check for a Gemini key; the free-pool pause stays off', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
+    getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-store', level: 'warn', debate_id: session.id, message: 'Could not check the session or its Gemini key; the free-pool pause stays off', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
     return;
   }
   if (get().activeDebateId === session.id && !get().debateError) set({ debateError: line, dailyLimitPaused: true });

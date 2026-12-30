@@ -59,9 +59,9 @@ export function rememberSpentPool(debateId: string | undefined, resetsAt: unknow
 
 /** The pause line for a debate that was refused before a reload, built now so 'tomorrow' is right; null once the pool has
  *  reset, or for a different kind of session (a guest who has since signed in). */
-export function rememberedSpentPool(debateId: string): string | null {
+export function rememberedSpentPool(debateId: string, guest: boolean): string | null {
   const entry = readRemembered()[debateId];
-  return entry && entry.guest === isSessionAnonymous() ? spentLine(entry.guest, entry.resetsAt) : null;
+  return entry && entry.guest === guest ? spentLine(entry.guest, entry.resetsAt) : null;
 }
 
 /** Non-null when `message` is a spent-pool pause; `resetsAt` (ms) is null when the server gave no time. */

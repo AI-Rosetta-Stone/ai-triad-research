@@ -37,6 +37,7 @@ describe('reopening a debate after the free pool is spent', () => {
     localStorageMock.getItem.mockImplementation((key: string) => stored.get(key) ?? null);
     localStorageMock.clear.mockImplementation(() => stored.clear());
     Object.assign(mockApi, { getApiKeys: async () => [] });
+    mockApi.checkAnonymousSession.mockResolvedValue(true);
     line = refuse('d-opening'); // a guest's session
   });
 
@@ -45,9 +46,19 @@ describe('reopening a debate after the free pool is spent', () => {
     expect(useDebateStore.getState()).toMatchObject({ debateError: line, dailyLimitPaused: true });
   });
 
+  it("pauses a signed-in user's debate although the app has not yet noted who they are", async () => {
+    setSessionAnonymous(false);
+    refuse('d-opening');
+    setSessionAnonymous(true); // as on a reload: the default until the bootstrap has asked
+    mockApi.checkAnonymousSession.mockResolvedValue(false);
+    await reopen('opening');
+    expect(useDebateStore.getState()).toMatchObject({ dailyLimitPaused: true, debateError: expect.stringContaining('Free AI access is used up') });
+  });
+
   it('leaves it alone for a signed-in user who now has their own key', async () => {
     setSessionAnonymous(false);
     line = refuse('d-opening');
+    mockApi.checkAnonymousSession.mockResolvedValue(false);
     Object.assign(mockApi, { getApiKeys: async () => ['…abcd'] });
     await reopen('opening');
     expect(useDebateStore.getState().debateError).toBeNull();
