@@ -84,7 +84,7 @@ param trafficPinRevisionNameStaging string = ''
 // the deploy re-applies this template's declared (small) values. Defaulting this to false means
 // every normal deploy-staging run (which never sets it) keeps staging small automatically — the
 // resize can never be "left large" by someone forgetting to revert it (t/4203 AC4).
-@description('Temporarily size staging like prod (2 vCPU/4Gi, maxReplicas 3, concurrentRequests scale rule) for a load test (t/4203). Also set MAX_REPLICAS=3 on staging for the run and back to 1 after it (t/3703). Revert to false for the next ordinary deploy.')
+@description('Temporarily size staging like prod (2 vCPU/4Gi, maxReplicas 3, concurrentRequests scale rule) for a load test (t/4203). MAX_REPLICAS follows this flag (t/3717). Revert to false for the next ordinary deploy.')
 param stagingLoadTestSize bool = false
 
 // ── Staging free-pool daily calls cap override (t/4728) ──
@@ -1596,9 +1596,8 @@ var stagingEnvOverrides = [
   // let the heap outgrow staging's 1Gi container into an OOM kill.
   { name: 'NODE_OPTIONS',        value: '--max-old-space-size=640' }
   // t/3703: staging runs at most 1 replica (maxReplicas below); the server splits per-replica AI RPM and rate limits by
-  // this (t/972, t/4177, t/4178), so it MUST equal staging's maxReplicas. A load test (maxReplicas 3) also sets it to 3 on
-  // staging for its own run and puts it back.
-  { name: 'MAX_REPLICAS',          value: '1' }
+  // this (t/972, t/4177, t/4178), so it MUST equal staging's maxReplicas, and follows the same flag (t/3717).
+  { name: 'MAX_REPLICAS',          value: stagingLoadTestSize ? '3' : '1' }
   // t/2429 ruling (c), t/2425: EVERY site-state store's phase, ONE comma-separated list, one entry per store, ALL listed (a store left out is phase 0 and the module does not refuse it).
   // A flip changes exactly one entry by one step, here, in the template (state-store-phase-flip.md); tests/BicepSiteStatePhases.Tests.ps1 pins this exact text, so changing it is a deliberate edit of that test in the same PR.
   // A direct update that changes it is undone by the next release unless this line says the same. STAGING.

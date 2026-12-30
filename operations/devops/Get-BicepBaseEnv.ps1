@@ -20,6 +20,10 @@
     Path to deploy/azure/main.bicep. Defaults to the canonical location
     relative to this script's repo root.
 
+.PARAMETER StagingLoadTest
+    t/3717: whether staging is load-test sized. Needed to resolve a
+    `stagingLoadTestSize ? 'a' : 'b'` override; without it -ForStaging throws on that form.
+
 .PARAMETER ForStaging
     Also parse var stagingEnvOverrides and merge into the result (staging values
     win over baseEnv). Use when syncing or verifying the staging container app.
@@ -40,6 +44,7 @@
 param(
     [string]$BicepPath,
     [switch]$ForStaging,
+    [Nullable[bool]]$StagingLoadTest,   # t/3717: no default, so a caller can't get a size it did not state
     # t/77 Option B: the staging SYNC must refuse to run without the staging App id. Checkers that only
     # read the names or the isolation shape leave it unset, as before.
     [switch]$RequireStagingAppId,
@@ -205,6 +210,17 @@ if ($ForStaging) {
             $name = $Matches[1]
             $rawValue = $Matches[2]
 
+            # t/3717: the one conditional form resolved, and only with the flag stated by the caller.
+            if ($rawValue -cmatch "^stagingLoadTestSize \? '([^'\$\{\}]*)' : '([^'\$\{\}]*)'$") {
+                if ($null -eq $StagingLoadTest) {
+                    throw (New-ActionableError -Goal 'Resolve stagingEnvOverrides for the staging reconcile' `
+                        -Problem "entry '$name' depends on stagingLoadTestSize, and no -StagingLoadTest was given" `
+                        -Location 'Get-BicepBaseEnv.ps1, -ForStaging override walk' `
+                        -NextSteps 'Pass -StagingLoadTest $true or $false, from the size the live staging app has (t/3717).')
+                }
+                $result[$name] = if ($StagingLoadTest) { $Matches[1] } else { $Matches[2] }
+                continue
+            }
             if ($rawValue -match "^'([^'\$\{\}]*)'$") {
                 $result[$name] = $Matches[1]
                 continue

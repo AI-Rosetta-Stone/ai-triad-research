@@ -84,7 +84,7 @@ Describe 'Get-BicepBaseEnv -ForStaging override merge (t/4794 incident regressio
         $realBicep = Join-Path $scriptRoot 'deploy/azure/main.bicep'
         $env:SYNC_GITHUB_APP_ID_STAGING = '5503293'
         try {
-            $env = & $getEnvScript -BicepPath $realBicep -ForStaging
+            $env = & $getEnvScript -BicepPath $realBicep -ForStaging -StagingLoadTest $false
             $env['AZURE_USER_CONTENT_CONTAINER']  | Should -Be 'staging-user-content'
             $env['AZURE_COMMUNITY_CONTAINER']     | Should -Be 'staging-community'
             $env['AZURE_BRIEF_EXPORTS_CONTAINER'] | Should -Be 'staging-brief-exports'
@@ -109,7 +109,7 @@ Describe 'Get-BicepBaseEnv -ForStaging override merge (t/4794 incident regressio
     It 'Real main.bicep: -ForStaging does not throw (every override in production bicep is resolvable or non-shadowing)' {
         $realBicep = Join-Path $scriptRoot 'deploy/azure/main.bicep'
         $env:SYNC_GITHUB_APP_ID_STAGING = '5503293'
-        try { { & $getEnvScript -BicepPath $realBicep -ForStaging } | Should -Not -Throw } finally { Remove-Item Env:SYNC_GITHUB_APP_ID_STAGING -ErrorAction SilentlyContinue }
+        try { { & $getEnvScript -BicepPath $realBicep -ForStaging -StagingLoadTest $false } | Should -Not -Throw } finally { Remove-Item Env:SYNC_GITHUB_APP_ID_STAGING -ErrorAction SilentlyContinue }
     }
 }
 

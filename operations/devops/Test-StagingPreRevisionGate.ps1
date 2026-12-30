@@ -48,7 +48,7 @@ if ([string]::IsNullOrWhiteSpace($ProdRepo) -or [string]::IsNullOrWhiteSpace($Pr
 # Same resolver and input as Sync-StagingEnv.ps1. Throws (fail closed) when the staging App id is unset.
 $resolved = $null
 try {
-    $resolved = & (Join-Path $PSScriptRoot 'Get-BicepBaseEnv.ps1') -BicepPath $BicepPath -ForStaging -RequireStagingAppId
+    $resolved = & (Join-Path $PSScriptRoot 'Get-BicepBaseEnv.ps1') -BicepPath $BicepPath -ForStaging -RequireStagingAppId -StagingLoadTest $false  # t/3717: the GITHUB_* values read here don't depend on the size
 } catch {
     Write-GateRefusal "could not resolve the staging config from ${BicepPath}: $($_.Exception.Message)"
 }
