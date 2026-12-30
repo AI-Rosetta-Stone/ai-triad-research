@@ -1,12 +1,13 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { StageHarness } from './stageHarness.js';
 import type { FaultSpec, StageResult } from './stageHarness.js';
 import type { LifecycleStage } from '../debateEngine.js';
 import type { FixtureName } from './fixtures/index.js';
 import { clearGlobalRecorder } from '../../flight-recorder/index.js';
+import { resetFinishedSteps } from '../synthesisFinishedSteps.js';
 
 // ── Matrix definition ───────────────────────────────────
 
@@ -247,6 +248,9 @@ const MATRIX: MatrixEntry[] = [
 // ── Parameterized test runner ───────────────────────────
 
 describe('Stage × fault matrix', () => {
+  // t/3728: a case that fails partway leaves its finished synthesis steps kept; the next case starts with none.
+  beforeEach(() => resetFinishedSteps());
+
   afterEach(() => {
     clearGlobalRecorder();
   });

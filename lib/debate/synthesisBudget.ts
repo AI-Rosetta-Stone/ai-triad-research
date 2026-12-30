@@ -14,7 +14,7 @@
  */
 
 import { ActionableError } from './errors.js';
-import { getModelCapabilities, type ModelRegistry } from '../ai-client/registry.js';
+import { getDynamicModels, getModelCapabilities, type ModelRegistry } from '../ai-client/registry.js';
 import { getGlobalRecorder } from '../flight-recorder/index.js';
 
 /** Output tokens, thinking included, for each synthesis phase (TL, t/1895). */
@@ -41,6 +41,16 @@ function registryCeiling(model: string, registry: ModelRegistry | undefined): nu
   return typeof ceiling === 'number' && ceiling > 0 ? ceiling : undefined;
 }
 
+/** A model found on an Ollama server is not in ai-models.json, so there is nothing to add there for it (t/3728). */
+const ollamaName = (model: string): string | undefined => getDynamicModels('ollama').find(m => m.id === model)?.apiModelId;
+
+function noLimitMessage(model: string, registry: ModelRegistry | undefined): string {
+  if (ollamaName(model) !== undefined) {
+    return `Synthesis budget: model '${model}' was found on an Ollama server and has no known output limit, so its synthesis phases carry no explicit output budget and the Ollama provider's default applies`;
+  }
+  return `Synthesis budget: model '${model}' has no maxOutputTokens in the registry${registry ? '' : ' (no registry was supplied)'}, so its synthesis phases carry no explicit output budget; add maxOutputTokens to its capabilities in ai-models.json`;
+}
+
 /**
  * The budget for a model, from the registry's per-model output limit (ai-models.json capabilityDefaults / modelCapabilities, t/1899, t/1902), or null
  * when the model has no limit there or no model or registry was given: the call then carries no explicit budget, as before. A model with no
@@ -54,7 +64,7 @@ export function synthesisBudgetFor(model: string | undefined, registry?: ModelRe
       warnedNoLimit.add(model);
       getGlobalRecorder()?.record({
         type: 'system.error', component: 'synthesis-budget', level: 'warn',
-        message: `Synthesis budget: model '${model}' has no maxOutputTokens in the registry${registry ? '' : ' (no registry was supplied)'}, so its synthesis phases carry no explicit output budget; add maxOutputTokens to its capabilities in ai-models.json`,
+        message: noLimitMessage(model, registry),
       });
     }
     return null;
@@ -83,14 +93,17 @@ export interface PhaseOutcome {
 
 const normalise = (r: string | PhaseReply): PhaseReply => (typeof r === 'string' ? { text: r } : r);
 
-function cutOffError(label: string, budgets: number[]): ActionableError {
+/** The app shows only `problem`, so it names the model and says what can be done (t/3728). */
+function cutOffError(label: string, budgets: number[], model: string | undefined): ActionableError {
+  const from = model ? ` from ${ollamaName(model) ?? model}` : '';
+  const limit = budgets.length === 0
+    ? `at the model's output limit and no larger budget is known for this model`
+    : `at the output limit after ${budgets.join(' and ')} tokens`;
   return new ActionableError({
     goal: `Run ${label}`,
-    problem: budgets.length === 0
-      ? `${label}: the reply was cut off at the model's output limit and no larger budget is known for this model, so the data after the cut is missing`
-      : `${label}: the reply was cut off at the output limit after ${budgets.join(' and ')} tokens, so the data after the cut is missing`,
+    problem: `${label}: the reply${from} was cut off ${limit}, so the data after the cut is missing. Run the synthesis again: steps that finished are kept while the app stays open and the debate is unchanged.`,
     location: 'synthesisBudget.callWithTruncationRetry',
-    nextSteps: ['Run the synthesis again', 'Choose a model with a larger output limit', 'A truncated list is never passed on to the next phase'],
+    nextSteps: ['Run the synthesis again', 'A truncated list is never passed on to the next phase'],
   });
 }
 
@@ -98,12 +111,12 @@ function cutOffError(label: string, budgets: number[]): ActionableError {
  * Calls the model with the phase budget. A reply that stops at `max_tokens` is asked again once at the retry budget; a reply that is still cut
  * (or one that is cut when no retry budget exists) throws, so the caller never parses a truncated list as if it were the whole answer.
  */
-export async function callWithTruncationRetry(call: PhaseCall, prompt: string, label: string, budget: SynthesisBudget | null, warn?: PhaseWarn): Promise<PhaseOutcome> {
+export async function callWithTruncationRetry(call: PhaseCall, prompt: string, label: string, budget: SynthesisBudget | null, warn?: PhaseWarn, model?: string): Promise<PhaseOutcome> {
   const first = normalise(await call(prompt, label, budget?.first));
   if (first.stopReason !== 'max_tokens') return { text: first.text, stopReason: first.stopReason, attempts: 1, maxTokens: budget?.first };
-  if (!budget || budget.retry <= budget.first) throw cutOffError(label, budget ? [budget.first] : []);
+  if (!budget || budget.retry <= budget.first) throw cutOffError(label, budget ? [budget.first] : [], model);
   warn?.(label, `the reply was cut off at ${budget.first} output tokens`, `Asking again once with ${budget.retry} tokens`);
   const second = normalise(await call(prompt, `${label} (retry, ${budget.retry} tokens)`, budget.retry));
-  if (second.stopReason === 'max_tokens') throw cutOffError(label, [budget.first, budget.retry]);
+  if (second.stopReason === 'max_tokens') throw cutOffError(label, [budget.first, budget.retry], model);
   return { text: second.text, stopReason: second.stopReason, attempts: 2, maxTokens: budget.retry };
 }
