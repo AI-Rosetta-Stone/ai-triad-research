@@ -33,7 +33,7 @@ describe('draft export', () => {
     expect(rows[6]).toEqual(SHEET_HEADER);
     expect(rows).toHaveLength(8);
     expect(rows[7][4]).toBe("auditors (AI's reading)");
-    expect(rows[7][6]).toBe('Reply prepared: My reply');
+    expect(rows[7][5]).toBe('Reply prepared: My reply');
   });
   it('writes every cell as text, escaped, so nothing runs as a formula', async () => {
     const sheet = await part(await spreadsheetOf(DRAFT, id => id, []), 'xl/worksheets/sheet1.xml');

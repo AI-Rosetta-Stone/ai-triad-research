@@ -35,11 +35,11 @@ function leadLines(draft: DraftTest, viewpoints: readonly string[]): string[] {
   ].filter(Boolean);
 }
 
-export const SHEET_HEADER = ['Part', 'Problem', 'Your text', 'What is wrong', 'Who might raise it', 'Kind', 'Answer', 'Priority', 'Owner'];
+export const SHEET_HEADER = ['Part', 'Problem', 'Your text', 'What is wrong', 'Who might raise it', 'Answer', 'Priority', 'Owner'];
 
 export function sheetRows(draft: DraftTest, viewpoints: readonly string[]): string[][] {
   const rows = problemsViewOf(draft).open.map(({ partNumber, problem: p }) =>
-    [String(partNumber), p.from_wording ? `${p.title} (found in the wording)` : p.title, p.quote, p.what, reading(p.who), reading(p.kind), answerText(p), p.priority ?? '', p.owner ?? '']);
+    [String(partNumber), p.from_wording ? `${p.title} (found in the wording)` : p.title, p.quote, p.what, reading(p.who), answerText(p), p.priority ?? '', p.owner ?? '']);
   return [...leadLines(draft, viewpoints).map(l => [l]), [], SHEET_HEADER, ...rows];
 }
 
@@ -79,7 +79,7 @@ function problemLines({ partNumber, number, of, problem: p }: ProblemEntry): Doc
   const unanswered = p.answer?.kind === 'kept' && p.reply_draft ? `What the AI's draft reply did not answer: ${p.reply_draft.does_not_answer}` : '';
   return [
     { text: `Part ${partNumber} · Problem ${number} of ${of}: ${p.title}`, bold: true },
-    ...[`Your text: "${p.quote}"`, p.what, p.who ? `Who might raise it: ${reading(p.who)}` : '', p.kind ? `Kind: ${reading(p.kind)}` : '', answerText(p), unanswered,
+    ...[`Your text: "${p.quote}"`, p.what, p.who ? `Who might raise it: ${reading(p.who)}` : '', answerText(p), unanswered,
       p.priority ? `Priority: ${p.priority}` : '', p.owner ? `Owner: ${p.owner}` : ''].filter(Boolean).map(text => ({ text })),
   ];
 }

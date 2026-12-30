@@ -101,7 +101,7 @@ describe('ProblemsToFix', () => {
 describe('table view (t/3798)', () => {
   const d = (): DraftTest => ({
     ...draft([
-      part('P1', { problems: [problem('a'), problem('b', { kind: { text: 'Legal' } })] }),
+      part('P1', { problems: [problem('a'), problem('b', { who: { text: 'Legal' } })] }),
       part('P2', { state: 'not_started' }), part('P3', { state: 'not_started' }), part('P4', { state: 'running' }),
     ]),
     not_represented: ['caseworkers', 'the vendor'],
@@ -109,21 +109,21 @@ describe('table view (t/3798)', () => {
   it('leads with who is not represented and what was not debated', () => {
     expect(untestedLinesOf(d())).toEqual({ notRepresented: 'caseworkers, the vendor.', notDebated: 'parts 2 and 3 (not started), part 4 (running).' });
   });
-  it('gathers rows by kind, unlabelled last', () => {
-    expect(groupedRows(problemsViewOf(d()).open, 'kind').map(e => e.problem.id)).toEqual(['b', 'a']);
+  it('gathers rows by who might raise it, unlabelled last', () => {
+    expect(groupedRows(problemsViewOf(d()).open, 'who').map(e => e.problem.id)).toEqual(['b', 'a']);
   });
   it('leaves out a column nothing has filled, and saves priority, owner and an edited reading', () => {
     const onFields = vi.fn();
     render(<ProblemsToFix draft={d()} campLabel={camp} viewpoints={[]} actions={{ onAnswer: () => {} }} onFields={onFields} />);
     fireEvent.click(screen.getByRole('button', { name: 'Table' }));
-    expect(screen.queryByText(/Who might raise it/)).toBeNull();
+    expect(screen.queryByText(/Kind/)).toBeNull();
     fireEvent.change(screen.getByRole('combobox', { name: 'Priority: Title a' }), { target: { value: 'High' } });
     expect(onFields).toHaveBeenLastCalledWith('P1', 'a', { priority: 'High' });
-    fireEvent.click(screen.getByRole('button', { name: 'Kind: Legal. Change' }));
-    const input = screen.getByRole('textbox', { name: 'Kind' });
+    fireEvent.click(screen.getByRole('button', { name: 'Who might raise it: Legal. Change' }));
+    const input = screen.getByRole('textbox', { name: 'Who might raise it' });
     fireEvent.change(input, { target: { value: 'Practical' } });
     fireEvent.keyDown(input, { key: 'Enter' });
-    expect(onFields).toHaveBeenLastCalledWith('P1', 'b', { kind: { text: 'Practical', edited: true } });
+    expect(onFields).toHaveBeenLastCalledWith('P1', 'b', { who: { text: 'Practical', edited: true } });
   });
   it('a problem title goes to its card', () => {
     render(<ProblemsToFix draft={d()} campLabel={camp} viewpoints={[]} actions={{ onAnswer: () => {} }} />);
