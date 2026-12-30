@@ -38,13 +38,15 @@ function ChangeText({ entry, actions, campLabel }: { entry: ProblemEntry; action
   const [pick, setPick] = useState<string | null>(null);
   const [text, setText] = useState(problem.quote);
   const name = useId();
+  // t/3790: the box fills with the sentence as the chosen fix would leave it, when the engine wrote one; else with the author's own.
+  const choose = (id: string) => { setPick(id); setText(problem.fixes.find(f => f.id === id)?.revised ?? problem.quote); };
   const add = () => actions.onAnswer(part.id, problem.id, { kind: 'changed', ...(pick && pick !== OWN ? { fix_id: pick } : {}), text });
   return (
     <>
       <fieldset className="dp-fixes">
         <legend>Ways to fix it</legend>
-        {problem.fixes.map(f => <FixOption key={f.id} fix={f} name={name} checked={pick === f.id} onPick={() => setPick(f.id)} campLabel={campLabel} />)}
-        <label className="dp-fix"><input type="radio" name={name} checked={pick === OWN} onChange={() => setPick(OWN)} /><span className="dp-fix-text">Write my own</span></label>
+        {problem.fixes.map(f => <FixOption key={f.id} fix={f} name={name} checked={pick === f.id} onPick={() => choose(f.id)} campLabel={campLabel} />)}
+        <label className="dp-fix"><input type="radio" name={name} checked={pick === OWN} onChange={() => choose(OWN)} /><span className="dp-fix-text">Write my own</span></label>
       </fieldset>
       {pick && (
         <label className="dp-edit">
