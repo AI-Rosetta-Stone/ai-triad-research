@@ -1305,7 +1305,7 @@ export const createSynthesisSlice: StateCreator<DebateStore, [], [], SynthesisSl
     const toCompress = selectEntriesToCompress(activeDebate);
     if (!toCompress) return;
 
-    const isStillValid = createDebateGuard(get);
+    const isStillValid = createStoppableDebateGuard(get);
     set({ debateError: null, debateWarnings: [], debateGenerating: 'system' as SpeakerId });
 
     const model = getConfiguredModel();

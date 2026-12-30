@@ -15,7 +15,9 @@ type Store = ReturnType<typeof useDebateStore.getState>;
 const statement = (id: string) => ({ id, type: 'statement', speaker: 'skeptic', content: 'A statement about audits.', taxonomy_refs: [], timestamp: '2026-01-01T00:00:00Z' });
 
 function seed() {
-  const session = makeSession({ phase: 'debate', transcript: [statement('e1'), statement('e2'), statement('e3')] as never });
+  // Long enough that there is something to compress.
+  const transcript = Array.from({ length: 30 }, (_, i) => statement(`e${i + 1}`));
+  const session = makeSession({ phase: 'debate', transcript: transcript as never });
   useDebateStore.setState({ activeDebate: session as unknown as Store['activeDebate'], activeDebateId: session.id, debateError: null, runStop: null });
 }
 
@@ -26,6 +28,9 @@ const calls: [string, () => Promise<void>][] = [
   ['fact check', () => s().factCheckSelection('The measure passed in 12 states across the country last year.', 'e1')],
   ['synthesis', () => s().requestSynthesis()],
   ['clarification', () => s().runClarification()],
+  ['question', () => s().askQuestion('What should auditors publish?')],
+  ['reflections', () => s().requestReflections({ caller: 'test' })],
+  ['compression', () => s().compressOldTranscript()],
 ];
 
 describe.each(calls)('Stop during a %s call (t/3774)', (_name, call) => {
@@ -40,13 +45,15 @@ describe.each(calls)('Stop during a %s call (t/3774)', (_name, call) => {
       if (signal?.aborted) throw makeCancellationError();
       return { text: '{"questions":[{"text":"A question?"}]}' };
     });
-    const before = s().activeDebate!.transcript.length;
+    // A question is added by the user before any call, so count only what the calls add.
+    const answered = () => s().activeDebate!.transcript.filter(e => e.type !== 'question').length;
+    const before = answered();
 
     await call();
 
-    expect(mockApi.generateText).toHaveBeenCalled();
+    expect(mockApi.generateText).toHaveBeenCalledTimes(1); // no further debater is asked
     expect(signal?.aborted).toBe(true);
-    expect(s().activeDebate!.transcript.length).toBe(before);
+    expect(answered()).toBe(before);
     expect(s().debateError).toBeNull();
     expect(s().debateGenerating).toBeNull();
   });

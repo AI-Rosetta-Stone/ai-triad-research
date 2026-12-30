@@ -108,7 +108,7 @@ import { usePromptConfigStore } from '../../usePromptConfigStore';
 import { mapErrorToUserMessage } from '../../../utils/errorMessages';
 import { getConfiguredModel, getSpeakerModel } from '../shared/modelConfig';
 import { generateTextWithProgress, phaseGuardedSet, summarizeTranscriptEntry, makeStageGenerate, routeTurnValidatorHintsIntoSuggestions, getSourceEvidenceIndex, getDocTitles } from '../shared/generation';
-import { createDebateGuard, newAbortController, _abortController, claimDebateDriver, releaseDebateDriver, isDailyLimitError, DAILY_LIMIT_MESSAGE, isCancellationError } from '../shared/guards';
+import { createStoppableDebateGuard, newAbortController, _abortController, claimDebateDriver, releaseDebateDriver, isDailyLimitError, DAILY_LIMIT_MESSAGE, isCancellationError } from '../shared/guards';
 import { pushWarning, recordDiagnostic, recordSignalHistory, getSignalValue, movingAverageSignal, incrementGapInjectionCount, _gapInjectionCount } from '../shared/diagnostics';
 import { runNeutralCheckpoint } from '../shared/neutralCheckpoint';
 import { seatSouls } from '../shared/seatSouls';
@@ -1146,7 +1146,7 @@ export const createDebateReflectionSlice: StateCreator<DebateStore, [], [], Deba
       fullTaxonomySweep: options?.fullTaxonomySweep ?? false,
       instructions,
       historyOf: nodeHistoryFor(instructions, get().sessions ?? []),
-      isStillValid: createDebateGuard(get),
+      isStillValid: createStoppableDebateGuard(get),
     };
     set({ debateError: null, debateWarnings: [], reflections: [], newItemProposalStatus: {}, reflectionInstructions: instructions });
 
