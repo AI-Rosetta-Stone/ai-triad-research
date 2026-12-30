@@ -179,6 +179,8 @@ export interface TokenUsage {
   promptTokens?: number;
   completionTokens?: number;
   cachedTokens?: number;
+  /** Input tokens written to the prompt cache, billed above the input rate. Claude only; not in `promptTokens`. */
+  cacheWriteTokens?: number;
   totalTokens?: number;
 }
 
