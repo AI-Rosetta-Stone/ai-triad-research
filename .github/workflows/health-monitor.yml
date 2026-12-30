@@ -29,9 +29,9 @@ name: Health Monitor
 on:
   schedule:
     - cron: '7,37 * * * *'  # t/4501: off round-minute marks, GitHub's congestion peak; t/1981: every 30 min (was 15), the rate-limit check rides this run
-    # t/707: the daily staging role-drift check. Only the staging-role-drift job is tied to this
-    # firing (its `if:` names this exact string, so change both together); the other jobs simply
-    # run once more a day on it.
+    # The daily firing. The staging-role-drift (t/707) and staging-daily-read (t/3803) jobs are tied
+    # to it (their `if:` names this exact string, so change all of them together); the other jobs
+    # simply run once more a day on it.
     - cron: '43 5 * * *'
   workflow_dispatch:
     inputs:
@@ -1040,10 +1040,11 @@ jobs:
           exit 1
 
   staging-daily-read:
-    # t/3803 (t/2429#125 term 5): staging scales to zero, so one request a day wakes it and the server
-    # reads the admin list. Deliberately NOT cold-skipped like the prod probe: waking it is the point.
-    # No Azure login and no secrets: /health is public. Anything but HTTP 200 fails the job, so a day
-    # with no read shows red. A daily firing that GitHub drops means no read that day.
+    # t/3803 (t/2429#125 term 5): staging scales to zero, so one request a day wakes it for the server
+    # to read the admin list. Deliberately NOT cold-skipped like the prod probe: waking it is the point.
+    # A 200 proves staging woke, NOT that the list was read: that evidence is the admin-list store's own
+    # read line in the staging log. No Azure login and no secrets: /health is public. Anything but HTTP
+    # 200 fails the job. A daily firing that GitHub drops means no wake that day.
     if: github.event_name == 'workflow_dispatch' || github.event.schedule == '43 5 * * *'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -1056,7 +1057,7 @@ jobs:
           # A cold start took 27 s on 2026-12-30. Up to two retries cover a slow or failed first start.
           code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 180 --retry 2 --retry-delay 30 --retry-all-errors "${STAGING_URL}/health") || code="${code:-000}"
           if [ "$code" != "200" ]; then
-            echo "::error::t/3803: staging /health answered ${code}, not 200, so today's admin-list read is not proven. Next steps: check the taxonomy-editor-staging container app, then re-run this workflow."
+            echo "::error::t/3803: staging /health answered ${code}, not 200, so staging was not woken today. Next steps: check the taxonomy-editor-staging container app, then re-run this workflow."
             exit 1
           fi
           echo "staging /health 200 at $(date -u +%FT%TZ)"
