@@ -19,7 +19,7 @@ const spies = () => ({ onJoin: vi.fn(), onSplit: vi.fn(), onFixed: vi.fn(), onSe
 /** The screen over a real draft, changed by the engine's own functions. */
 function Live({ actions, start = DRAFT, fixedNote }: { actions: CheckPartsActions; start?: DraftTest; fixedNote?: string }) {
   const [draft, setDraft] = useState(start);
-  return <CheckParts draft={draft} sentBefore={false} fixedNote={fixedNote} providers="Google (Gemini)" calls={{ fewest: 5, most: 5, ceiling: 10 }} actions={{ ...actions,
+  return <CheckParts draft={draft} sentBefore={false} fixedNote={fixedNote} recipients={{ run: 'Google' }} calls={{ fewest: 5, most: 5, ceiling: 10 }} actions={{ ...actions,
     onJoin: id => { actions.onJoin(id); setDraft(d => mergeWithNext(d, id)); },
     onSplit: (id, at) => { actions.onSplit(id, at); setDraft(d => splitPartAt(d, id, at)); },
     onSetAgenda: ids => { actions.onSetAgenda(ids); setDraft(d => ({ ...d, agenda: ids })); } }} />;
@@ -64,12 +64,24 @@ describe('check the parts', () => {
     expect(actions.onContinue).toHaveBeenCalledOnce();
   });
   it('offers no join or split for a debated part, and no Continue with everything left off', () => {
-    render(<CheckParts draft={{ agenda: [], parts: [part('P1', 'A. B.', { state: 'done' }), part('P2', 'C. D.')] }} sentBefore providers="X" calls={{ fewest: 1, most: 1, ceiling: 1 }} actions={spies()} />);
+    render(<CheckParts draft={{ agenda: [], parts: [part('P1', 'A. B.', { state: 'done' }), part('P2', 'C. D.')] }} sentBefore recipients={{ run: 'X' }} calls={{ fewest: 1, most: 1, ceiling: 1 }} actions={spies()} />);
     expect(screen.queryByRole('button', { name: /Join parts/ })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Split part 1' })).toBeNull();
     expect(screen.getByText('Already debated, so it can’t be joined or split.')).toBeTruthy();
     expect(screen.queryByText('Nothing has been sent to the AI yet.')).toBeNull();
     expect(screen.getByText('Keep at least one part.')).toBeTruthy();
     expect(screen.getByRole('button', { name: /Continue to the first look/ })).toHaveProperty('disabled', true);
+  });
+});
+
+describe('who receives the draft (t/3809)', () => {
+  it.each([
+    [{ run: 'Google', check: 'Anthropic' }, 'Continuing sends your draft to Google and Anthropic, under their terms.'],
+    [{ run: 'Google' }, 'Continuing sends your draft to Google, under its terms.'],
+    [{ run: null }, 'Continuing sends your draft to your Ollama server.'],
+    [{ run: null, check: 'Google' }, 'Continuing sends your draft to your Ollama server, and to Google under its terms.'],
+  ])('%j', (recipients, line) => {
+    render(<CheckParts draft={DRAFT} sentBefore={false} recipients={recipients} calls={{ fewest: 1, most: 1, ceiling: 1 }} actions={spies()} />);
+    expect(screen.getByText(line)).toBeTruthy();
   });
 });

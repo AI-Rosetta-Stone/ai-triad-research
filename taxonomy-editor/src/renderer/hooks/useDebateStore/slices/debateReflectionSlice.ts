@@ -125,7 +125,7 @@ export interface DebateReflectionSlice {
    *  because the debate provides no evidence about them. Default: engaged nodes only. */
   /** The instructions of the last run, so a retry uses the same ones (t/3567). */
   reflectionInstructions: ReflectionInstructions;
-  requestReflections: (options?: { fullTaxonomySweep?: boolean; caller?: string; instructions?: ReflectionInstructions }) => Promise<void>;
+  requestReflections: (options?: { fullTaxonomySweep?: boolean; caller?: string; instructions?: ReflectionInstructions; /** This run only (t/3828); not saved. */ writerModel?: string }) => Promise<void>;
   /** `allowUnsupportedEvidence` (t/3512) applies an edit the evidence check flagged — the caller
    *  must be an explicit human override; without it such an edit is refused. */
   /** `allowCrossTag` (t/4214 R-3) applies an edit the tag gate flagged (foreign, conflict, unchecked or a stale
@@ -898,6 +898,7 @@ function activeAiPovers(activeDebate: DebateSession): Exclude<SpeakerId, 'user'>
 interface ReflectionRun {
   activeDebate: DebateSession;
   model: string;
+  writerModel?: string;
   fullTranscript: string;
   fullTaxonomySweep: boolean;
   instructions: ReflectionInstructions;
@@ -1000,14 +1001,14 @@ function parseCampReflection(
 async function reflectOnCamp(
   pover: Exclude<SpeakerId, 'user'>, run: ReflectionRun, results: ReflectionResult[], set: ReflectionSet,
 ): Promise<boolean> {
-  const { activeDebate, model, isStillValid } = run;
+  const { activeDebate, model, writerModel, isStillValid } = run;
   const info = seatSouls(activeDebate, pover).soul; // t/3975
   set({ debateGenerating: pover as SpeakerId, debateStepStartedAt: Date.now() });
   const { prompt, povKey, engagementById } = buildCampReflectionPrompt(run, pover, info, results);
 
   try {
     const { text, ...wroteWith } = await writeReflection(model, (m, pauseOnBilling, maxTokens) =>
-      generateTextWithProgress(prompt, m, `${info.label} is reflecting...`, set, 120_000, maxTokens, pauseOnBilling), activeDebate.id);
+      generateTextWithProgress(prompt, m, `${info.label} is reflecting...`, set, 120_000, maxTokens, pauseOnBilling), activeDebate.id, writerModel);
     if (!isStillValid()) return false;
     const { reflection_summary, edits, newItemProposals, counts } = parseCampReflection(text, run, povKey, pover, engagementById);
 
@@ -1142,6 +1143,7 @@ export const createDebateReflectionSlice: StateCreator<DebateStore, [], [], Deba
     const run: ReflectionRun = {
       activeDebate,
       model: getConfiguredModel(),
+      writerModel: options?.writerModel,
       fullTranscript: formatRecentTranscript(activeDebate.transcript, storeTopic(), 50),
       fullTaxonomySweep: options?.fullTaxonomySweep ?? false,
       instructions,

@@ -148,17 +148,87 @@ async function storedVectors(ids: string[]): Promise<EmbeddingsFile | null> {
   }
 }
 
+export interface EmbeddingOptions {
+  /** t/3817: the text must not leave this computer. The local model, else local Python, else an error. */
+  localOnly?: boolean;
+}
+
+/** What may be logged of a failure on private text: never its message, which can repeat the input. */
+function namesOnly(err: unknown): { errorName: string; code: unknown } {
+  const e = err as { name?: string; code?: unknown };
+  return { errorName: e.name ?? 'Error', code: e.code };
+}
+
+/**
+ * For text that must not be sent anywhere (a Test my draft debate, t/3817): the local model, else local Python.
+ * Logs only names and exit codes, never an error's message, so no draft text reaches them.
+ */
+async function embedOnThisComputer(texts: string[]): Promise<number[][]> {
+  try {
+    return await embedWithLocalModel(texts, 'localOnly');
+  } catch (err) {
+    getGlobalRecorder()?.record({
+      type: 'system.error', component: 'embeddings', level: 'warn', message: 'Local-only embedding: the local model failed, trying Python',
+      data: { texts: texts.length, ...namesOnly(err) },
+    });
+    console.warn('[embeddings] Local-only embedding: the local model failed, trying Python', namesOnly(err));
+  }
+  try {
+    const vectors = await embedViaPythonStdin(texts.map((text, i) => ({ id: String(i), text })));
+    return texts.map((_, i) => {
+      const vector = vectors[String(i)];
+      if (vector?.length) return vector;
+      throw new ActionableError({
+        goal: 'Embed text on this computer',
+        problem: 'Python returned no vector for one of the texts.',
+        location: 'embeddings.embedOnThisComputer',
+        nextSteps: ['Run "pip install --upgrade sentence-transformers", then try again.'],
+      });
+    });
+  } catch (err) {
+    getGlobalRecorder()?.record({
+      type: 'system.error', component: 'embeddings', level: 'warn', message: 'Local-only embedding: Python failed too; nothing was sent',
+      data: { texts: texts.length, ...namesOnly(err) },
+    });
+    console.warn('[embeddings] Local-only embedding: Python failed too; nothing was sent', namesOnly(err));
+    throw new ActionableError({
+      goal: 'Match your draft to the taxonomy on this computer',
+      problem: 'The local embedding model and local Python both failed. Your draft was not sent anywhere.',
+      location: 'embeddings.embedOnThisComputer',
+      nextSteps: [
+        'Restart the app and try again; closing other large programs frees memory for the local model.',
+        'Or install Python and run "pip install sentence-transformers", then try again.',
+      ],
+    });
+  }
+}
+
 /**
  * Compute embeddings for a list of texts.
  * Accepts an optional parallel array of node IDs. For IDs found in
  * the local embeddings.json, the pre-computed vector is returned directly.
- * Any texts without a local match go to the local model, then the Gemini API.
+ * Any texts without a local match go to the local model, then the Gemini API (with `localOnly`, local Python).
  */
 export async function computeEmbeddings(
   texts: string[],
   ids?: string[],
+  options?: EmbeddingOptions,
 ): Promise<number[][]> {
   const localData = ids ? await storedVectors(ids) : null;
+  if (options?.localOnly) {
+    // The resolver's own error advises setting a Gemini key, so the local one is passed on instead.
+    let refusal: unknown;
+    const compute = (t: string[]): Promise<number[][]> => embedOnThisComputer(t).catch((err: unknown) => { refusal = err; throw err; });
+    try {
+      return await resolveEmbeddings(texts, ids, localData, [{ name: 'this-computer', compute }]);
+    } catch (err) {
+      getGlobalRecorder()?.record({
+        type: 'system.error', component: 'embeddings', level: 'warn', message: 'Local-only embedding failed',
+        data: { texts: texts.length },
+      });
+      throw refusal ?? err;
+    }
+  }
   const chain: EmbeddingFallback[] = [
     { name: 'onnx', compute: (t) => embedWithLocalModel(t, 'computeEmbeddings') },
     { name: 'gemini-api', compute: (t) => computeEmbeddingsViaApi(t) },
@@ -168,9 +238,10 @@ export async function computeEmbeddings(
 
 /**
  * Compute a query embedding for a single text.
- * Priority: local model → Python sentence-transformers → Gemini API.
+ * Priority: local model → Python sentence-transformers → Gemini API (never the last with `localOnly`).
  */
-export async function computeQueryEmbedding(text: string): Promise<number[]> {
+export async function computeQueryEmbedding(text: string, options?: EmbeddingOptions): Promise<number[]> {
+  if (options?.localOnly) return (await embedOnThisComputer([text]))[0];
   try {
     const [vector] = await embedWithLocalModel([text], 'computeQueryEmbedding');
     return vector;
@@ -220,6 +291,11 @@ export async function embedItems(items: { id: string; text: string }[]): Promise
     });
     console.warn('[embeddings] embedItems: the local model cannot run, using Python:', err);
   }
+  return embedViaPythonStdin(items);
+}
+
+/** Python sentence-transformers on a batch. The texts go on stdin, so a failed run's message does not repeat them. */
+function embedViaPythonStdin(items: { id: string; text: string }[]): Promise<Record<string, number[]>> {
   return new Promise<Record<string, number[]>>((resolve, reject) => {
     const child = execFile(
       PYTHON,

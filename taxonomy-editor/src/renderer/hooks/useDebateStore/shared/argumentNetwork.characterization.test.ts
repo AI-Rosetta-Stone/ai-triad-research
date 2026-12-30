@@ -186,6 +186,14 @@ describe('computeTaxonomyAttribution (via extraction)', () => {
     expect(diag(s).extraction_trace.attribution_attributed).toBeUndefined();
   });
 
+  it('is never called for a draft debate: the route embeds text and takes no localOnly (t/3818)', async () => {
+    const s = makeStore();
+    s.state.activeDebate.use = 'test_draft';
+    await run(s);
+    expect(s.state.activeDebate.argument_network.nodes).toHaveLength(1);
+    expect(h.api.fetchClaimAttribution).not.toHaveBeenCalled();
+  });
+
   it('is skipped for a speaker with no POV (user)', async () => {
     const s = makeStore();
     await extractClaimsAndUpdateAN(STATEMENT, 'user', 'entry-1', [], s.get, s.set);

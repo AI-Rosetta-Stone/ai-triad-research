@@ -635,12 +635,12 @@ export interface AppAPI {
   getProxyUsage?: () => Promise<{ tier: string; limits: { requestsPerMinute: number; tokensPerDay: number }; usage: { requestsInWindow: number; tokensToday: number } }>;
 
   // --- Embeddings & NLI ---
-  computeEmbeddings: (texts: string[], ids?: string[]) => Promise<{ vectors: number[][] }>;
+  computeEmbeddings: (texts: string[], ids?: string[], options?: { localOnly?: boolean }) => Promise<{ vectors: number[][] }>;
   // Resolves { staleNodeIds } — requested nodes whose embedding couldn't be refreshed (empty =
   // full success). Consumers surface a non-blocking "embeddings stale" warning on non-empty
   // (t/2060). Electron computes it; the web transport returns [] (server backend doesn't DML-OOM).
   updateNodeEmbeddings: (nodes: { id: string; text: string; pov: string; exclusionText?: string }[]) => Promise<{ staleNodeIds: string[] }>;
-  computeQueryEmbedding: (text: string) => Promise<{ vector: number[] }>;
+  computeQueryEmbedding: (text: string, options?: { localOnly?: boolean }) => Promise<{ vector: number[] }>;
   /** t/2749: the open topic's personas, resolved and validated by the host. A resolver failure rejects with its `code`. */
   getTopicPersonas: (topicId: string) => Promise<TopicPersonas>;
   /** t/3048, desktop only: the topic of the pack at the data root (t/3047). The web reads its topic from the page address. */

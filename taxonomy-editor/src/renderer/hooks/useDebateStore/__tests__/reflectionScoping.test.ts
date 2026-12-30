@@ -60,6 +60,17 @@ afterEach(() => {
 });
 
 describe('requestReflections — engaged-node scoping (t/3512)', () => {
+  it('the model chosen for this run writes the reflections (t/3828)', async () => {
+    seedTaxonomy();
+    seedDebate();
+    respondWithEdit({ edit_type: 'revise', node_id: 'acc-beliefs-010', evidence_entries: ['AN-1'] });
+
+    await useDebateStore.getState().requestReflections({ writerModel: 'claude-chosen' });
+
+    expect(mockApi.generateText.mock.calls[0][1]).toBe('claude-chosen');
+    expect(useDebateStore.getState().reflections[0]).toMatchObject({ model: 'claude-chosen' });
+  });
+
   it('passes only the nodes the debate engaged, not the whole camp file', async () => {
     seedTaxonomy();
     seedDebate();

@@ -1144,9 +1144,9 @@ export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialA
   const handlePickFile = async () => {
     const result = await api.pickDocumentFile();
     if (result.cancelled || !result.filePath || !result.content) return;
-    setSourceRef(result.filePath);
     setSourceContent(result.content);
     const name = result.filePath.split(/[\\/]/).pop() || result.filePath; // a Windows path too: the whole path must not name the topic
+    setSourceRef(name); // t/3816: the file name only; the path names the account and is saved and shared with the debate
     setFileName(name);
     if (!topic) setTopic(`Discuss: ${name.replace(/\.[^.]+$/, '')}`);
   };

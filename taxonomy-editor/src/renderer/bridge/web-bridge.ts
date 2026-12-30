@@ -353,9 +353,9 @@ async function handleRateLimitResponse(res: Response, budgetWarning: string | nu
   throwHttpError(429, err);
 }
 
-/** post's 400 interceptor for /api/ai/generate|search: context_too_long / free-tier max_prompt_chars (t/86). */
+/** post's 400 interceptor for /api/ai/generate: context_too_long / free-tier max_prompt_chars (t/86). */
 async function handleGenerateBadRequest(res: Response, path: string): Promise<void> {
-  if (res.status !== 400 || (path !== '/api/ai/generate' && path !== '/api/ai/search')) return;
+  if (res.status !== 400 || path !== '/api/ai/generate') return;
   const data = await res.json().catch(bridgeWarn('Failed to parse 400 response body', {})) as Record<string, unknown>;
   if (data.error === 'context_too_long') {
     const err = new ActionableError({

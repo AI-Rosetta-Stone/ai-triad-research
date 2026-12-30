@@ -686,6 +686,7 @@ function ToolsMenu({
   setShowHarvest,
   setShowReflections,
   setShowNewsReport,
+  draftDebate,
   requestSynthesis,
   requestProbingQuestions,
   requestReflections,
@@ -704,6 +705,8 @@ function ToolsMenu({
   setShowHarvest: (v: boolean) => void;
   setShowReflections: (v: boolean) => void;
   setShowNewsReport: (v: boolean) => void;
+  /** A Test my draft debate: its text goes only to the companies the author chose (t/3818). */
+  draftDebate: boolean;
   requestSynthesis: () => void | Promise<void>;
   requestProbingQuestions: () => void | Promise<void>;
   requestReflections: (options?: { caller?: string; instructions?: 'classic' }) => void | Promise<void>;
@@ -718,7 +721,9 @@ function ToolsMenu({
     items.push({ kind: 'item', key: 'harvest', label: 'Harvest', title: 'Harvest debate findings into the taxonomy', disabled: disableAnalysis || !hasSynthesis, onSelect: () => setShowHarvest(true) });
   }
   items.push({ kind: 'item', key: 'reflections', label: 'Reflections', title: 'Each debater reflects on the debate and proposes taxonomy edits', disabled: disableAnalysis, onSelect: () => { setShowReflections(true); void requestReflections({ caller: 'menu', instructions: 'classic' }); } });
-  items.push({ kind: 'item', key: 'news', label: 'News report', title: hasSynthesis ? 'Generate a news-style article from this debate' : 'Synthesis required before generating news report', disabled: disableAnalysis || !hasSynthesis, onSelect: () => setShowNewsReport(true) });
+  // t/3827: opens the panel without running, so the author can pick the writing model first.
+  items.push({ kind: 'item', key: 'reflections-model', label: 'Choose reflections model…', title: 'Choose which model writes the reflections', disabled: disableAnalysis, onSelect: () => setShowReflections(true) });
+  if (!draftDebate) items.push({ kind: 'item', key: 'news', label: 'News report', title: hasSynthesis ? 'Generate a news-style article from this debate' : 'Synthesis required before generating news report', disabled: disableAnalysis || !hasSynthesis, onSelect: () => setShowNewsReport(true) });
   items.push({ kind: 'item', key: 'evaluation', label: 'Evaluation', title: 'Show/hide independent evaluation of claims and cruxes', disabled: !hasEvaluations, checked: showEvaluation, onSelect: () => setShowEvaluation(!showEvaluation) });
   if (showAdminControls) {
     items.push({ kind: 'item', key: 'calibration', label: 'Calibration', title: 'View calibration parameter history and current values', checked: showParamHistory, onSelect: () => setShowParamHistory(!showParamHistory) });
@@ -986,6 +991,7 @@ export function DebateActions({ showParamHistory, setShowParamHistory, showEvalu
               setShowHarvest={setShowHarvest}
               setShowReflections={setShowReflections}
               setShowNewsReport={setShowNewsReport}
+              draftDebate={!!activeDebate.draft_test}
               requestSynthesis={requestSynthesis}
               requestProbingQuestions={requestProbingQuestions}
               requestReflections={requestReflections}

@@ -1,0 +1,7 @@
+/* t/3827 */
+.rp-model-choice { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-2); margin-bottom: var(--sp-2); }
+.rp-model-choice p { margin: 0; }
+.rp-model-row { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-2); max-width: 100%; }
+.rp-model-label { display: flex; flex-direction: column; gap: var(--sp-1); font-size: var(--text-sm); max-width: 100%; }
+.rp-model-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+@media (max-width: 639px) { .rp-model-choice .btn, .rp-model-choice select { min-height: 44px; } }

@@ -740,17 +740,17 @@ function DebateSideRail({
 }) {
   return (
     <>
-      {/* Debate Chat FAB — bottom-right floating button */}
-      <button
+      {/* Debate Chat FAB — bottom-right floating button. Not for a Test my draft debate: the chat sends its text past the chosen company (t/3818). */}
+      {!activeDebate.draft_test && <button
         className={`debate-chat-fab${debateChatOpen ? ' active' : ''}`}
         onClick={() => setDebateChatOpen(v => !v)}
         title={debateChatOpen ? 'Hide Debate Chat' : 'Open Debate Chat — ask questions about the debate'}
         aria-label="Debate Chat"
       >
         {debateChatOpen ? '✕' : '💬'}
-      </button>
+      </button>}
       {/* Debate Chat sidebar — outside workspace column, inside row */}
-      {debateChatOpen && (
+      {debateChatOpen && !activeDebate.draft_test && (
         <DiagnosticsChatSidebar
           debate={activeDebate}
           selectedEntry={null}

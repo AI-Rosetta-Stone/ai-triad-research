@@ -10,6 +10,7 @@ import { GlossaryProvider, useGlossary } from './GlossaryContext';
 import { GlossaryScope, GlossaryTermsButton } from './GlossaryHost';
 import { CampText } from '../campText';
 import type { DebateGlossaryEntry } from './types';
+import { useDebateStore } from '../../../hooks/useDebateStore';
 
 const { admin } = vi.hoisted(() => ({ admin: { on: true } }));
 const bridge = { loadDebateGlossary: vi.fn(), saveDebateGlossary: vi.fn(), draftGlossaryDefinition: vi.fn(), findSimilarEntities: vi.fn() };
@@ -116,5 +117,21 @@ describe('community marks come from the server layers, not session.glossary', ()
     await act(async () => { await new Promise(r => setTimeout(r, 0)); });
     const marked = [...container.querySelectorAll('button.glossary-term-trigger')].map(b => b.textContent);
     expect(marked).toEqual(['beta', 'gamma']);
+  });
+});
+
+describe('a Test my draft debate (t/3818)', () => {
+  it('offers no term editing, even to an admin: drafting a definition would send the text past the chosen company', async () => {
+    useDebateStore.setState({ activeDebate: { id: 'd1', draft_test: { parts: [], agenda: [] } } as never });
+    bridge.loadDebateGlossary.mockResolvedValue({ admin: { schema_version: 1, debate_id: 'd1', entries: [entry('g-a', 'alpha')] }, version: '' });
+    const { container } = render(
+      <GlossaryScope debate={{ id: 'd1', glossary: { entries: [entry('g-a', 'alpha')] } } as never} community={false}>
+        <GlossaryTermsButton />
+        <p><CampText glossary text="alpha here" /></p>
+      </GlossaryScope>);
+    await act(async () => { await Promise.resolve(); });
+    expect(container.querySelector('button.glossary-term-trigger')).not.toBeNull();
+    expect(screen.queryByRole('button', { name: /^Manage terms/ })).toBeNull();
+    useDebateStore.setState({ activeDebate: null });
   });
 });

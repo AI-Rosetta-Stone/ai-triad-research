@@ -229,9 +229,9 @@ export interface ElectronAPI {
   // uses a renderer-local bus in electron-bridge, not an IPC channel on electronAPI.
 
   // Embeddings & NLI
-  computeEmbeddings: (texts: string[], ids?: string[]) => Promise<{ vectors: number[][] }>;
+  computeEmbeddings: (texts: string[], ids?: string[], options?: { localOnly?: boolean }) => Promise<{ vectors: number[][] }>;
   updateNodeEmbeddings: (nodes: { id: string; text: string; pov: string; exclusionText?: string }[]) => Promise<{ staleNodeIds: string[] }>;
-  computeQueryEmbedding: (text: string) => Promise<{ vector: number[] }>;
+  computeQueryEmbedding: (text: string, options?: { localOnly?: boolean }) => Promise<{ vector: number[] }>;
   // t/3258 (T3): the renderer's view of the main-process handler ElectronMain implements in preload —
   // mirrors routes/relevantNodes.ts via the shared lib (parity by construction). Contract shared with
   // the web transport through bridge/types.ts.
