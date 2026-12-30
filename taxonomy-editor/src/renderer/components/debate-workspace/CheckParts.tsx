@@ -144,7 +144,7 @@ export function CheckParts({ draft, fixedNote, providers, calls, actions }: {
           <aside className="cp-fixed">
             <h4>What you said is fixed</h4>
             <p className="cp-text">{fixedNote}</p>
-            <p className="cp-note">Tick “Can’t change” on the parts this covers.</p>
+            <p className="cp-note">Tick “Can’t change” on the parts this covers. Debaters may still object to them, but are asked not to propose new wording.</p>
           </aside>
         )}
         <div className="cp-list">
