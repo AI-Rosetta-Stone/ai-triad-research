@@ -2,6 +2,8 @@
 
 This document is an audit of AITriad's debate engine prompt construction and a design spec for a backend-neutral prompt caching layer. No code changes accompany this document.
 
+> **Measured 2026-12-30 (t/3746): do not build caching for desktop debates.** Saved prompts of three Opus 5.6 debates: 63-67% of input text had been sent in the 5 minutes before, but only 0.5-2% sat at the start of a prompt, where the cache can match it. Marking it in its present order would save $0.01-0.04 a debate (5-minute cache) or $0.08-0.13 (1-hour), on about $3 of input. Reordering prompts could save at most about $2, but can change what debaters say; not pursued.
+
 ## 1. Inventory of Current State
 
 The debate engine's prompt architecture is richer than a simple five-type model. The core is a **4-stage pipeline** (BRIEF -> PLAN -> DRAFT -> CITE) that runs for both opening statements and cross-respond turns, orchestrated by a **moderator selection** prompt between turns, followed by a **multi-phase synthesis** after all rounds complete. In total, a 3-persona, 3-round debate makes roughly 40 API calls.

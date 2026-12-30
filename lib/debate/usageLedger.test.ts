@@ -104,11 +104,11 @@ describe('createUsageLedger', () => {
 });
 
 describe('cached input has one meaning for every provider', () => {
-  it.each([['claude', 140], ['gemini', 100]])('%s: 100 reported with 40 cached counts %i input', async (backend, input) => {
+  it.each([['claude', 150], ['gemini', 100]])('%s: 100 reported with 40 cached and 10 written counts %i input', async (backend, input) => {
     const ledger = createUsageLedger();
     await ledger.track({ model: 'm', apiModelId: 'a', backend }, (async () => new Response('')) as typeof fetch, async f => {
       await f('http://stub');
-      return { usage: { promptTokens: 100, completionTokens: 5, cachedTokens: 40 } };
+      return { usage: { promptTokens: 100, completionTokens: 5, cachedTokens: 40, cacheWriteTokens: 10 } };
     });
     expect(ledger.totals()[0]).toMatchObject({ inputTokens: input, cachedTokens: 40 });
   });
