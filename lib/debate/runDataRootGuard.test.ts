@@ -28,6 +28,7 @@ const ALLOWED: Record<string, number> = {
   'backfillDebateTested.ts': 1,
   'claimMapping/claimMappingCli.ts': 2,
   'computeInterpretationDivergence.ts': 2,
+  'draftTest/run.ts': 1,         // t/3806 command: works only on the built-in AI topic (BUILTIN_AI_CONTEXT), needs the repo root to load that taxonomy
   'glossaryBackfillCli.ts': 1,
   'reflectionReviewCli.ts': 1,   // t/3563; refuses any topic but the built-in AI one (requireBuiltinAiTopic)
   'modulateEdgeWeights.ts': 2,
