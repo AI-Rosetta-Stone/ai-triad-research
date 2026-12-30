@@ -25,6 +25,7 @@ import type { UsageCallDeps } from '../ai-client/usageRegistry.js';
 import type { ModelRegistry } from '../ai-client/registry.js';
 import { callByUsage, getUsage } from '../ai-client/usageRegistry.js';
 import { callWithTruncationRetry, synthesisBudgetFor, type PhaseReply } from './synthesisBudget.js';
+import { finishedStepsFor, type FinishedSteps } from './synthesisFinishedSteps.js';
 
 // ── Types ────────────────────────────────────────────────
 
@@ -157,6 +158,16 @@ export function markMapDerivedPreferences(data: Record<string, unknown>, warn?: 
 
 // ── Phase runner ─────────────────────────────────────────
 
+const hasItems = (value: unknown): boolean => Array.isArray(value) && value.length > 0;
+
+/** t/3728: keep a step for a rerun only when it gave what it was asked for and its reply parsed whole (a reply cut at the limit has already thrown). */
+function keepWhole(
+  steps: FinishedSteps, step: string, model: string | undefined, prompt: string, text: string,
+  parsed: Record<string, unknown>, stopReasons: Record<string, string>, accepted: boolean,
+): void {
+  if (accepted && !recoveredPayloads.has(parsed)) steps.keep(step, model, prompt, { text, stopReason: stopReasons[step] });
+}
+
 /**
  * t/774: salvage each of the phase's lists element by element. A malformed item is dropped with a
  * WARN naming its index and reason; the rest are kept. A list with every item malformed is named in
@@ -256,8 +267,17 @@ export async function runSynthesisPhases(
   // t/1895: every phase carries an output budget (thinking included); a reply cut off at it is asked again once, then the phase fails visibly,
   // so Phase 3 never runs on a truncated list. The stop reason of each kept reply is recorded.
   const stopReasons: Record<string, string> = {};
+  // t/3728: a step that finished in an earlier, failed run of this synthesis is not asked again.
+  const steps = finishedStepsFor(input.debateId);
+  const modelOf = (usageId: string): string | undefined => (usageDeps ? getUsage(usageId, usageDeps.repoRoot).model : input.model);
   const synthGenerate = async (usageId: string, prompt: string, label: string): Promise<string> => {
-    const budget = synthesisBudgetFor(usageDeps ? getUsage(usageId, usageDeps.repoRoot).model : input.model, input.registry);
+    const model = modelOf(usageId);
+    const earlier = steps.find(usageId, model, prompt);
+    if (earlier) {
+      if (earlier.stopReason) stopReasons[usageId] = earlier.stopReason;
+      return earlier.text;
+    }
+    const budget = synthesisBudgetFor(model, input.registry);
     const outcome = await callWithTruncationRetry(
       usageDeps
         ? async (p, _l, maxTokens) => {
@@ -265,7 +285,7 @@ export async function runSynthesisPhases(
             return { text: r.text, stopReason: r.stopReason };
           }
         : (p, l, maxTokens) => generate(p, l, maxTokens),
-      prompt, label, budget, warn,
+      prompt, label, budget, warn, model,
     );
     if (outcome.stopReason) stopReasons[usageId] = outcome.stopReason;
     return outcome.text;
@@ -280,15 +300,13 @@ export async function runSynthesisPhases(
   const { labelled, text: extractTranscript } = extractTranscriptOf(input);
   checkAborted?.();
   onProgress?.(1, 'Phase 1/3: Extracting agreements and disagreements');
-  const extractRaw = await synthGenerate(
-    'synthesis.extract',
-    synthExtractPrompt(input.camps, input.topic, extractTranscript, input.audience, cruxContext, labelled, formatSynthesisEvidenceBlock(input.evidenceBase)),
-    'Synthesis Phase 1: Extract',
-  );
+  const extractPrompt = synthExtractPrompt(input.camps, input.topic, extractTranscript, input.audience, cruxContext, labelled, formatSynthesisEvidenceBlock(input.evidenceBase));
+  const extractRaw = await synthGenerate('synthesis.extract', extractPrompt, 'Synthesis Phase 1: Extract');
   const extractData = parsePhaseResponse(extractRaw, 'Phase 1', PHASE_KEYS.extract, warn);
   if (Object.keys(extractData).length === 0) {
     warn?.('Synthesis Phase 1', 'AI returned empty or unparseable output — synthesis data will be incomplete', 'Proceeding with partial synthesis');
   }
+  keepWhole(steps, 'synthesis.extract', modelOf('synthesis.extract'), extractPrompt, extractRaw, extractData, stopReasons, PHASE_KEYS.extract.some(k => k in extractData));
   mergePhaseData(data, extractData, PHASE_KEYS.extract);
   // t/808: ids on the disagreements (so Phase 3 can name them) and themes split off the questions.
   assignDisagreementIds(data.areas_of_disagreement);
@@ -298,6 +316,7 @@ export async function runSynthesisPhases(
   noteRecoveredPhase(degradedPhases, extractData, 'extract');
 
   if (maxPhase === 1) {
+    steps.done();
     applyDegradedMarker(data, degradedPhases);
     return {
       data: finishSynthesisData(data, input.camps, input.debateId, warn),
@@ -311,11 +330,9 @@ export async function runSynthesisPhases(
   checkAborted?.();
   onProgress?.(2, 'Phase 2/3: Building argument map');
   const disagreementsSummary = JSON.stringify(data.areas_of_disagreement ?? []);
-  const mapRaw = await synthGenerate(
-    'synthesis.map',
-    synthMapPrompt(input.camps, input.topic, input.transcript, disagreementsSummary, input.hasSourceDoc ?? false, input.audience),
-    'Synthesis Phase 2: Map',
-  );
+  const mapPrompt = synthMapPrompt(input.camps, input.topic, input.transcript, disagreementsSummary, input.hasSourceDoc ?? false, input.audience);
+  const mapRaw = await synthGenerate('synthesis.map', mapPrompt, 'Synthesis Phase 2: Map');
+  let mapReply = mapRaw;
   let mapData = parsePhaseResponse(mapRaw, 'Phase 2', PHASE_KEYS.map, warn);
   if (Object.keys(mapData).length === 0) {
     warn?.('Synthesis Phase 2', 'AI returned empty or unparseable output — argument map will be incomplete', 'Proceeding with partial synthesis');
@@ -324,23 +341,22 @@ export async function runSynthesisPhases(
   if (!Array.isArray(argMapArr) || argMapArr.length === 0) {
     warn?.('Synthesis Phase 2', 'argument_map is empty — retrying with focused extraction', 'One retry attempt');
     checkAborted?.();
-    const retryRaw = await synthGenerate(
-      'synthesis.map',
-      synthMapPrompt(input.camps, input.topic, input.transcript, disagreementsSummary, input.hasSourceDoc ?? false, input.audience),
-      'Synthesis Phase 2: Map (retry)',
-    );
+    const retryRaw = await synthGenerate('synthesis.map', mapPrompt, 'Synthesis Phase 2: Map (retry)');
     const retryData = parsePhaseResponse(retryRaw, 'Phase 2 retry', PHASE_KEYS.map, warn);
     const retryArr = retryData.argument_map;
     if (Array.isArray(retryArr) && retryArr.length > 0) {
       mapData = retryData;
+      mapReply = retryRaw;
     } else {
       warn?.('Synthesis Phase 2', 'argument_map still empty after retry — structured synthesis will be incomplete', 'Proceeding without argument map');
     }
   }
+  keepWhole(steps, 'synthesis.map', modelOf('synthesis.map'), mapPrompt, mapReply, mapData, stopReasons, hasItems(mapData.argument_map));
   mergePhaseData(data, mapData, PHASE_KEYS.map);
   noteRecoveredPhase(degradedPhases, mapData, 'map');
 
   if (maxPhase === 2) {
+    steps.done();
     applyDegradedMarker(data, degradedPhases);
     return {
       data: finishSynthesisData(data, input.camps, input.debateId, warn),
@@ -384,6 +400,7 @@ export async function runSynthesisPhases(
   linkPreferencesToDisagreements(data.preferences, data.areas_of_disagreement, warn);
   noteRecoveredPhase(degradedPhases, evalData, 'evaluate');
   applyDegradedMarker(data, degradedPhases);
+  steps.done();
 
   return {
     // t/775: one ordering source for every caller (engine pipeline and the app's requestSynthesis).
