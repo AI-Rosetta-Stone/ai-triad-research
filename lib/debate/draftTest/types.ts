@@ -1,0 +1,80 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// The saved shape of a Test my draft debate (t/3790, agreed with DebateWorkspace in t/3790#2 to #4). Browser-safe: types only.
+
+/** One viewpoint's first reading of a part, before any debate. It never skips a part or calls one safe (t/3770#6). */
+export type DraftSortAnswer = 'objection' | 'condition' | 'none';
+
+/** A debate-sourced fix points to the statements it came from; an AI-drafted one is marked and may point to none. */
+export interface DraftFix {
+  id: string;
+  text: string;
+  ai_drafted: boolean;
+  entry_ids: string[];
+  cost?: { text: string; entry_ids: string[] };
+  objection?: { by: string; text: string; entry_ids: string[] };
+}
+
+/** What the author did about a problem. `text` and `reply` are the author's own words and reach no prompt. */
+export interface DraftAnswer {
+  kind: 'changed' | 'kept' | 'not_a_problem';
+  fix_id?: string;
+  /** The sentence as the author edited or wrote it. Once added to the draft it is part of the part's text. */
+  text?: string;
+  reply?: string;
+}
+
+export interface DraftProblem {
+  id: string;
+  /** Agenda and table line. */
+  title: string;
+  /** Word for word from the part. */
+  quote: string;
+  what: string;
+  /** Camp ids. */
+  raised_by: string[];
+  /** The statements it came from. A problem with none is not saved. */
+  entry_ids: string[];
+  fixes: DraftFix[];
+  /** Model's reading of who might raise it, editable. Absent until the label is measured. */
+  who?: { text: string; edited?: true };
+  /** Model's reading of its kind (Practical, Legal, Credibility), editable. Absent until the label is measured. */
+  kind?: { text: string; edited?: true };
+  open_question?: string;
+  reply_draft?: { text: string; does_not_answer: string; entry_ids: string[] };
+  answer?: DraftAnswer;
+  /** The author's; the app never fills them, and they reach no prompt. */
+  priority?: string;
+  owner?: string;
+}
+
+export interface DraftPart {
+  /** 'P1'. Stays the same when the text is edited. */
+  id: string;
+  title: string;
+  /** An exact copy of the author's text. */
+  text: string;
+  /** What followed it, so the parts rejoin into the draft. */
+  after: string;
+  /** By camp id. Absent = not sorted yet. */
+  sort?: Record<string, DraftSortAnswer>;
+  /** The author marked it as fixed. The flag only, never the reason (t/3770#3). */
+  fixed?: true;
+  state: 'not_started' | 'running' | 'stopped' | 'done';
+  /** Its transcript entries. */
+  entry_ids: string[];
+  /** The text as last debated; when it differs from `text`, the text changed since. */
+  debated_text?: string;
+  /** The model that checked the problems' wording against their statements (t/3777#5). */
+  checked_by?: { model: string; same_family: boolean };
+  problems?: DraftProblem[];
+}
+
+export interface DraftTest {
+  parts: DraftPart[];
+  /** Part ids in the order to debate them. Starts with every part; only the author reorders or removes. */
+  agenda: string[];
+  /** Kinds of critic the debaters do not speak for (model's reading). */
+  not_represented?: string[];
+}

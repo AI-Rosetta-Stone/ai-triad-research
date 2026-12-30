@@ -354,6 +354,8 @@ export interface DebateSession {
    * every export and share copy drops it (stripRestorePoint). The engine gets only derived facts: the chosen audience, and a flag on a fixed part.
    */
   author_private?: { decides?: string; fixed?: string };
+  /** A Test my draft debate's parts, agenda and problems (t/3790). What the author typed on a problem reaches no prompt (draftTest/authorWords.ts). */
+  draft_test?: import('../draftTest/types.js').DraftTest;
   id: string;
   /** Generated debate glossary: coined terms with definitions (t/1524). Written by the glossary pass and the backfill; the admin layer lives in debate-<id>-glossary.json. */
   glossary?: import('../debateGlossary.js').DebateGlossary;
