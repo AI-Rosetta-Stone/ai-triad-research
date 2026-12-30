@@ -21,6 +21,10 @@
 .sit-debate-format-opt:hover, .sit-debate-pacing-opt:hover { border-color: var(--color-sit); }
 .sit-debate-format-opt.active, .sit-debate-pacing-opt.active { background: color-mix(in srgb, var(--color-sit) 12%, var(--bg-secondary)); border-color: var(--color-sit); font-weight: 600; }
 .sit-debate-format-opt input, .sit-debate-pacing-opt input { display: none; }
+/* t/3698: the radios are hidden, so the label itself has to look locked. */
+:is(.sit-debate-format-opt, .sit-debate-pacing-opt):has(input:disabled) { cursor: default; }
+:is(.sit-debate-format-opt, .sit-debate-pacing-opt):has(input:disabled):not(.active) { opacity: 0.5; border-color: var(--border-color); }
+.sit-debate-desc.sit-debate-locked-note { color: var(--text-secondary); }
 
 .sit-debate-model { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .sit-debate-model-toggle { font-size: var(--text-sm); display: flex; align-items: center; gap: 4px; cursor: pointer; }

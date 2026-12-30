@@ -79,11 +79,27 @@ export function anonRefusalOf(err: unknown): AnonRefusal | null {
   return null;
 }
 
+/** t/3698: the same limits for a signed-in user on our free key, who has nothing to sign in to (Design t/3698#5, #8). */
+export const OWN_KEY_DEBATE_LINES = {
+  kind: 'Add your own key to run Deep dive and Socratic debates.',
+  turns: 'This debate has reached the length limit for free debates. Add your own Gemini key to continue it.',
+  budget: 'This debate has used all the AI calls a free debate allows. Add your own Gemini key to continue it.',
+  daily: 'No free debates left for today. Add your own key, or try again tomorrow.',
+  region: "The free key isn't available where you are. Add your own key to start a debate.",
+  off: 'Free debates are off right now. Add your own key to start a debate.',
+};
+
+const SIGNED_IN_CODE_LINES: Partial<Record<AnonLimitCode, string>> = {
+  anon_debate_kind: OWN_KEY_DEBATE_LINES.kind, anon_debate_turns: OWN_KEY_DEBATE_LINES.turns,
+  anon_debate_budget: OWN_KEY_DEBATE_LINES.budget, anon_debate_daily: OWN_KEY_DEBATE_LINES.daily,
+};
+
 /** True for a refusal whose remedy is signing in. anon_debate_unsaved is not: the debate wasn't saved, and
  *  signing in doesn't fix that (Design p/25#221, item 3). */
 export function refusalOffersSignIn(r: AnonRefusal, anonymous: boolean = isSessionAnonymous()): boolean {
   // A free-pool refusal offers sign-in to a guest only; an outage is retried, not fixed by signing in.
   if (r.kind === 'free_pool') return anonymous && r.code !== 'free_pool_unavailable';
+  if (r.kind === 'limit' && !anonymous && SIGNED_IN_CODE_LINES[r.code]) return false; // t/3698
   return r.kind !== 'limit' || r.code !== 'anon_debate_unsaved';
 }
 
@@ -108,6 +124,8 @@ export function anonRefusalLine(r: AnonRefusal, anonymous: boolean = isSessionAn
   if (r.kind === 'no_session') return 'Your session has ended. Sign in to continue.';
   if (r.kind === 'debates_disabled') return ANON_DEBATES_OFF_LINE;
   if (r.kind === 'free_pool') return (anonymous ? FREE_POOL_DEBATE_LINES : FREE_POOL_DEBATE_LINES_SIGNED_IN)[r.code];
+  const signedIn = anonymous ? undefined : SIGNED_IN_CODE_LINES[r.code];
+  if (signedIn) return signedIn;
   switch (r.code) {
     case 'anon_oped_voices': return 'Sign in to create more than one voice at a time.';
     case 'anon_debate_kind': return 'Sign in to run Deep dive and Socratic debates.';
