@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 // The load_debate tool's output is read by an AI: no private answers (t/3770#2) and no deleted text (t/2471).
+// aipack-exempt: resolveDataRoot is mocked to a temporary folder, so no AI data is read.
 
 import fs from 'node:fs';
 import os from 'node:os';
