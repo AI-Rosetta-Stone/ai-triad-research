@@ -19,6 +19,8 @@ export function refuseCompanySwitch(res: http.ServerResponse, req: NoFallbackReq
   if (typeof req.model !== 'string' || !req.model) return refuse(res, 400, { error: 'model_required', message: 'Choose an AI model for this call.' });
   if (req.search) return refuse(res, 400, { error: 'search_not_allowed', message: 'Web search is not available for this call.' });
   const registry = ai.getModelRegistry();
+  // An unregistered id's company is only guessed from its prefix (and defaults to Gemini), so it cannot be promised.
+  if (!registry.models.some((m) => m.id === req.model)) return refuse(res, 400, { error: 'unknown_model', message: 'Choose an AI model from the list for this call.' });
   const asked = ai.resolveBackend(req.model, registry);
   if (ai.resolveBackend(effectiveModel ?? req.model, registry) === asked) return false;
   // The tier would run another company's model: to this caller the chosen company has no usable key.

@@ -199,6 +199,13 @@ describe('noFallback on /api/ai/generate (t/3819)', () => {
     noCall();
   });
 
+  it('a model the registry does not list is refused: its company would only be a guess', async () => {
+    const res = await call(draft({ model: 'somebodys-new-model' }));
+    expect(res.statusCode).toBe(400);
+    expect(JSON.parse(res.body).error).toBe('unknown_model');
+    noCall();
+  });
+
   it('without the option nothing changes: the free tier still runs its pinned model, and no flag is passed', async () => {
     S.tier = { ...FREE, pinnedModel: GEMINI };
     const res = await call(draft({ noFallback: undefined }));
