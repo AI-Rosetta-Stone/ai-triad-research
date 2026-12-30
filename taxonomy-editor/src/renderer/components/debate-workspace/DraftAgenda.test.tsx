@@ -50,7 +50,8 @@ describe('first reading', () => {
 describe('DraftAgenda', () => {
   it('shows the AI calls before each run', () => {
     const actions = setup();
-    expect(screen.getByRole('button', { name: 'Run the 1 not started' }).nextElementSibling?.textContent).toBe('3 to 11 AI calls, or up to 22 if replies have to be asked for again');
+    expect(screen.getByRole('button', { name: 'Run the 1 not started' }).nextElementSibling?.textContent).toBe('3 to 11 AI calls, at most 22');
+    expect(screen.getAllByText('‘At most’ counts replies that have to be asked for again.')).toHaveLength(1);
     fireEvent.click(screen.getByRole('button', { name: 'Debate again: Part 1' }));
     expect(actions.onDebatePart).toHaveBeenCalledWith('P1');
   });

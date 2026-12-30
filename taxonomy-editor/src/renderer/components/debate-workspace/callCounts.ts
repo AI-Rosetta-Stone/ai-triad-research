@@ -12,7 +12,16 @@ export interface CallCounts {
   ceiling: number;
 }
 
-export function callsText({ fewest, most, ceiling }: CallCounts): string {
-  const range = fewest === most ? `${most} AI ${most === 1 ? 'call' : 'calls'}` : `${fewest} to ${most} AI calls`;
+const rangeText = ({ fewest, most }: CallCounts): string => (fewest === most ? `${most} AI ${most === 1 ? 'call' : 'calls'}` : `${fewest} to ${most} AI calls`);
+
+/** The agenda's short form; the line under its heading says once what "at most" counts. */
+export function shortCallsText(counts: CallCounts): string {
+  return counts.ceiling > counts.most ? `${rangeText(counts)}, at most ${counts.ceiling}` : rangeText(counts);
+}
+
+/** The whole sentence, for a screen that shows the count once. */
+export function callsText(counts: CallCounts): string {
+  const range = rangeText(counts);
+  const { most, ceiling } = counts;
   return ceiling > most ? `${range}, or up to ${ceiling} if replies have to be asked for again` : range;
 }

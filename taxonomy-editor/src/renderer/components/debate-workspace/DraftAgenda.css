@@ -11,6 +11,7 @@
 .da-icon { min-width: 28px; min-height: 28px; border: 1px solid var(--border-color); border-radius: var(--radius-md); background: transparent; color: var(--text-primary); cursor: pointer; }
 .da-icon:disabled { opacity: 0.4; cursor: default; }
 .da-link { border: 0; padding: 0; min-height: 24px; background: transparent; color: inherit; font-size: var(--text-sm); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.da-link-own { display: block; }
 .da-icon:focus-visible, .da-link:focus-visible { outline: 2px solid var(--text-primary); outline-offset: 2px; }
 @media (max-width: 639px) { .da-icon { min-width: 44px; min-height: 44px; } .da-link, .da .btn, .dp-notes summary { min-height: 44px; } }
 .dp-notes summary { font-size: var(--text-sm); color: var(--text-secondary); cursor: pointer; }
