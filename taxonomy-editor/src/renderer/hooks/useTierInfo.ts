@@ -6,7 +6,18 @@ import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { bridgeGet } from '../bridge/web-bridge';
 import { gatedInterval } from '../lib/pollGate';
 
+/** May a signed-in user with no key start a debate on our free key (t/3697#14)? */
+export interface FreeDebate {
+  available: boolean;
+  reason: 'off' | 'region' | 'pool_exhausted' | 'daily_limit' | 'address_limit' | null;
+  model: string;
+  /** Debates left today; null when the server couldn't read the count. */
+  remaining: number | null;
+  quickTakeOnly: boolean;
+}
+
 export interface TierInfo {
+  freeDebate?: FreeDebate;
   level: string;
   limits: { requestsPerMinute: number; tokensPerDay: number };
   allowedBackends: string[];

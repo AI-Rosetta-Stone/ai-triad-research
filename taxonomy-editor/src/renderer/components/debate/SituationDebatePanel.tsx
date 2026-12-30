@@ -18,6 +18,9 @@ import { PRESET_DEFAULTS } from './NewDebateDialog';
 import { useAnonDebatesOff } from '../../hooks/useAnonDebatesOff'; // t/968
 import { AnonStartRefusal } from './NewDebateAnon';
 import { useTopicSeats } from '../../topic/seats';
+import { useTierInfo } from '../../hooks/useTierInfo';
+import { useAuthStatus } from '../../hooks/useAuthStatus';
+import { useFreeKey, FreeKeyStartLine } from './freeKeyDebate';
 
 type DebatePacing = 'tight' | 'moderate' | 'thorough';
 
@@ -50,6 +53,15 @@ const PACING_PRESETS: { id: DebatePacing; label: string; desc: string }[] = [
   { id: 'thorough', label: 'Thorough', desc: `${totalRounds('thorough')} rounds, deep dive, longer exploration.` },
 ];
 
+/** t/3698: on our free key only the Quick take shape runs, so the format and pacing chosen here are overridden. */
+function useFreeKeyShape(chosenProtocolId: string, chosenPacing: DebatePacing) {
+  const { tier, refresh } = useTierInfo();
+  const { freeKey, blocked, quickOnly } = useFreeKey(tier, useAuthStatus()?.anonymous === true, refresh);
+  const onFreeKey = !!freeKey && quickOnly;
+  const pacing: DebatePacing = onFreeKey ? 'tight' : chosenPacing;
+  return { freeKey, blocked, onFreeKey, pacing, protocolId: onFreeKey ? PRESET_DEFAULTS.quick.protocolId : chosenProtocolId };
+}
+
 interface SituationDebatePanelProps {
   node: SituationNode;
 }
@@ -67,8 +79,9 @@ export function SituationDebatePanel({ node }: SituationDebatePanelProps) {
   const [userIsPover, setUserIsPover] = useState(false);
   const [useCustomModel, setUseCustomModel] = useState(false);
   const [customModel, setCustomModel] = useState(geminiModel);
-  const [protocolId, setProtocolId] = useState('structured');
-  const [pacing, setPacing] = useState<DebatePacing>('moderate');
+  const [chosenProtocolId, setProtocolId] = useState('structured');
+  const [chosenPacing, setPacing] = useState<DebatePacing>('moderate');
+  const { freeKey, blocked, onFreeKey, protocolId, pacing } = useFreeKeyShape(chosenProtocolId, chosenPacing); // t/3698
   const [temperature, setTemperature] = useState(0.7);
   const [audience, setAudience] = useState<DebateAudience>(DEFAULT_AUDIENCE);
   // t/3783: always on — matches NewDebateDialog's unconditional useAdaptiveStaging
@@ -85,7 +98,7 @@ export function SituationDebatePanel({ node }: SituationDebatePanelProps) {
     setSelected(next);
   };
 
-  const canStart = selected.size >= 2;
+  const canStart = selected.size >= 2 && !blocked;
 
   const handleLaunch = () => {
     if (!canStart || launching) return;
@@ -204,7 +217,7 @@ export function SituationDebatePanel({ node }: SituationDebatePanelProps) {
         <div className="sit-debate-format-row">
           {DEBATE_PROTOCOLS.map(p => (
             <label key={p.id} className={`sit-debate-format-opt${protocolId === p.id ? ' active' : ''}`}>
-              <input type="radio" name="sit-protocol" value={p.id} checked={protocolId === p.id} onChange={() => setProtocolId(p.id)} />
+              <input type="radio" name="sit-protocol" value={p.id} checked={protocolId === p.id} disabled={onFreeKey} onChange={() => setProtocolId(p.id)} />
               <span>{p.label}</span>
             </label>
           ))}
@@ -215,11 +228,13 @@ export function SituationDebatePanel({ node }: SituationDebatePanelProps) {
         <div className="sit-debate-pacing-row">
           {PACING_PRESETS.map(p => (
             <label key={p.id} className={`sit-debate-pacing-opt${pacing === p.id ? ' active' : ''}`} title={p.desc}>
-              <input type="radio" name="sit-pacing" value={p.id} checked={pacing === p.id} onChange={() => setPacing(p.id)} />
+              <input type="radio" name="sit-pacing" value={p.id} checked={pacing === p.id} disabled={onFreeKey} onChange={() => setPacing(p.id)} />
               <span>{p.label}</span>
             </label>
           ))}
         </div>
+
+        {onFreeKey && <p className="sit-debate-desc">On our free key, debates are Quick take only, so rounds and protocol are fixed.</p>}
 
         {/* Model */}
         <label className="sit-debate-label">Model</label>
@@ -253,6 +268,7 @@ export function SituationDebatePanel({ node }: SituationDebatePanelProps) {
         )}
 
         {/* Launch */}
+        <FreeKeyStartLine free={freeKey} />
         <button
           className="btn btn-primary sit-debate-launch"
           disabled={!canStart || launching || anonDebatesOff}

@@ -119,3 +119,42 @@ describe('NewDebateDialog — free-tier Gemini onboarding (t/1479)', () => {
     await waitFor(() => expect(checkAndShow).toHaveBeenCalledWith({ freeTier: false }));
   });
 });
+
+// t/3698: a signed-in user with no key of their own, on our free key. The server's `freeDebate` decides.
+describe('NewDebateDialog — signed-in user on the free key (t/3698)', () => {
+  beforeEach(() => { vi.clearAllMocks(); });
+  const onFreeKey = (over: Record<string, unknown> = {}) => ({ ...freeTier, serverProvidedKey: true, freeDebate: { available: true, reason: null, model: 'gemini-flash', remaining: 2, quickTakeOnly: true, ...over } });
+  const open = async () => {
+    renderWithTopic(<NewDebateDialog onClose={() => {}} />);
+    fireEvent.change(await screen.findByPlaceholderText(/what should the ai debate/i), { target: { value: 'Should we pause?' } });
+  };
+
+  it('says our key and model will be used, locks the other presets and lets them start', async () => {
+    tierValue = onFreeKey();
+    await open();
+    expect(screen.getByText(/This debate will use our free key and Flash\./)).toBeInTheDocument();
+    expect(screen.getAllByText('Needs your own key')).toHaveLength(2);
+    expect(screen.getByText(/On our free key, you can run Quick take debates\./)).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('button', { name: /start debate/i })).not.toBeDisabled());
+  });
+
+  it.each([
+    ['daily_limit', /No free debates left for today\./],
+    ['address_limit', /No free debates left for today\./],
+    ['region', /isn't available where you are/],
+    ['off', /Free debates are off right now\./],
+  ])('shows the reason and keeps Start off when the server says %s', async (reason, line) => {
+    tierValue = onFreeKey({ available: false, reason });
+    await open();
+    expect(screen.getByText(line)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /start debate/i })).toBeDisabled();
+    expect(screen.queryByText(/No API key/)).not.toBeInTheDocument();
+  });
+
+  it('leaves someone using their own key unlocked', async () => {
+    tierValue = { ...byokTier, freeDebate: onFreeKey().freeDebate };
+    await open();
+    expect(screen.queryByText('Needs your own key')).not.toBeInTheDocument();
+    expect(screen.queryByText(/our free key/)).not.toBeInTheDocument();
+  });
+});

@@ -31,8 +31,9 @@ import { useSelectedModelMissing } from '../../hooks/useAvailableModels';
 import { GeminiOnboardingModal } from '../settings/GeminiOnboardingModal';
 import { buildDebateOptions } from './newDebateOptions';
 import { SettingsToggleRow } from './SettingsToggleRow';
-import { AnonPresetNote, AnonCustomiseNote, AnonStartRefusal, anonLockedProps, isAnonLockedPreset, ANON_PRESET_LOCKED_TIME } from './NewDebateAnon';
-import { anonRefusalOf, type AnonRefusal } from '../../bridge/anonLimit';
+import { AnonPresetNote, AnonCustomiseNote, AnonStartRefusal, anonLockedProps, isAnonLockedPreset, LockedPresetTime } from './NewDebateAnon';
+import { OnFreeKeyContext, OwnKeyLine, FreeKeyStartLine, useFreeKey } from './freeKeyDebate';
+import { anonRefusalOf, OWN_KEY_DEBATE_LINES, type AnonRefusal } from '../../bridge/anonLimit';
 import { useAnonDebatesOff } from '../../hooks/useAnonDebatesOff'; // t/961, t/968
 import { SeatTagPicker, seatTagLabel, seatTagRefusal, seatTagIssueMessage, registryOrNull, useTagRegistry } from './SeatTagPicker';
 import { pageAddress } from '../../lib/siteAddress';
@@ -271,7 +272,7 @@ function PresetCards({ basePreset, isCustom, isAnonymous, onSelect: selectPreset
             </div>
             <span className="ndd-preset-summary">{p.summary}</span>
             {isAnonLockedPreset(isAnonymous, p.id)
-              ? <span className="ndd-preset-time">{ANON_PRESET_LOCKED_TIME}</span>
+              ? <LockedPresetTime />
               : p.estimatedMinutes !== undefined && <span className="ndd-preset-time">~{p.estimatedMinutes} min</span>}
           </div>
         );
@@ -885,6 +886,8 @@ interface DebateBodyContentProps {
   sourceRef: string; setSourceRef: (v: string) => void;
   fileName: string;
   isAnonymous: boolean;
+  /** t/725, t/3698: only Quick take may run (a visitor, or a signed-in user on our free key). */
+  quickOnly: boolean;
   background: string; setBackground: (v: string) => void;
   selected: Set<SpeakerId>; userIsPover: boolean;
   seatTags: Partial<Record<SpeakerId, SeatTag>>; povTagRegistry: ReturnType<typeof registryOrNull>;
@@ -893,7 +896,7 @@ interface DebateBodyContentProps {
   openSettings: (section: SettingsSection) => void;
   handlePickFile: () => void; handleRevertToTopic: () => void; onUrlBlur: () => void;
 }
-function DebateBodyContent({ anonDebatesOff, topic, setTopic, activeAdder, setActiveAdder, sourceType, setSourceType, sourceRef, setSourceRef, fileName, isAnonymous, background, setBackground, selected, userIsPover, seatTags, povTagRegistry, audience, handleAudienceChange, basePreset, isCustom, handlePresetSelect, openSettings, handlePickFile, handleRevertToTopic, onUrlBlur }: DebateBodyContentProps) {
+function DebateBodyContent({ anonDebatesOff, topic, setTopic, activeAdder, setActiveAdder, sourceType, setSourceType, sourceRef, setSourceRef, fileName, isAnonymous, quickOnly, background, setBackground, selected, userIsPover, seatTags, povTagRegistry, audience, handleAudienceChange, basePreset, isCustom, handlePresetSelect, openSettings, handlePickFile, handleRevertToTopic, onUrlBlur }: DebateBodyContentProps) {
   const speakerCamp = useSpeakerCamp();
   const seats = useTopicSeats();
   return (
@@ -946,9 +949,9 @@ function DebateBodyContent({ anonDebatesOff, topic, setTopic, activeAdder, setAc
         </>
       )}
 
-      <PresetCards basePreset={basePreset} isCustom={isCustom} isAnonymous={isAnonymous} onSelect={handlePresetSelect} />
+      <PresetCards basePreset={basePreset} isCustom={isCustom} isAnonymous={quickOnly} onSelect={handlePresetSelect} />
       {/* t/961 (Design p/25#353): with anonymous debates off the off-line is the only message; this note would promise Quick take. */}
-      {isAnonymous && !anonDebatesOff && <AnonPresetNote />}
+      {quickOnly && !anonDebatesOff && <AnonPresetNote />}
 
       <div className="ndd-field-row">
         <label className="ndd-field-label ndd-audience-label" htmlFor="ndd-audience">Written for</label>
@@ -994,9 +997,17 @@ function DebateBodyContent({ anonDebatesOff, topic, setTopic, activeAdder, setAc
   );
 }
 
-function DebateStartHint({ modelMissingLine }: { modelMissingLine?: string }) {
+function DebateStartHint({ show, modelMissingLine, hasKey, tier }: { show: boolean; modelMissingLine?: string; hasKey: boolean; tier: TierInfo | null }) {
+  if (!show) return null;
   if (modelMissingLine) return <p className="ndd-start-hint" role="status">{modelMissingLine}</p>;
+  if (!hasKey && tier?.freeDebate?.reason === 'off') return <p className="ndd-start-hint" role="status"><OwnKeyLine line={OWN_KEY_DEBATE_LINES.off} /></p>; // t/3698
   return <p className="ndd-start-hint" role="status">No API key for this model — <button type="button" className="ndd-start-hint-link" onClick={() => useSettingsDialog.getState().open('apiKeys')}>add one in Settings</button></p>;
+}
+
+/** Why Start is off, on hover. */
+function startTitle(hasSource: boolean, blockedLine: string | null, hasKey: boolean): string | undefined {
+  if (!hasSource) return 'Enter a topic to start';
+  return blockedLine ?? (hasKey ? undefined : 'No API key configured');
 }
 
 // ── Main dialog ───────────────────────────────────────────────────────────────
@@ -1054,7 +1065,7 @@ export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialA
 
   // API key / tier (needed for canStart)
   const [hasApiKey, setHasApiKey] = useState<Record<string, boolean>>({});
-  const { tier: tierInfo } = useTierInfo();
+  const { tier: tierInfo, refresh: refreshTier } = useTierInfo();
   const freeTier = isFreeTier(tierInfo);
   const auth = useAuthStatus();
   const isAnonymous = auth?.anonymous === true;
@@ -1080,6 +1091,7 @@ export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialA
   // Screen A's own Esc would otherwise fire during the keydown's bubble phase first.
   const { dialogRef, titleId } = useDialog({ onCancel: onClose, active: !showSettings });
 
+  const { freeKey, keyCheck, blocked: freeKeyBlocked, quickOnly } = useFreeKey(tierInfo, isAnonymous, refreshTier); // t/3698
   useEffect(() => {
     void Promise.all(
       AI_BACKENDS.map(async (b) => {
@@ -1088,7 +1100,7 @@ export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialA
       }),
     ).then(results => setHasApiKey(Object.fromEntries(results)))
       .catch((err) => { getGlobalRecorder()?.record({ type: 'system.error', component: 'new-debate-dialog', level: 'warn', message: 'hasApiKey check failed', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } }); });
-  }, []);
+  }, [keyCheck]);
 
   const activeModel = computeActiveModel(freeTier, tierInfo, useCustomModel, customModel, globalModel);
   const activeModelBackend = backendForModelWithFallback(activeModel);
@@ -1114,7 +1126,7 @@ export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialA
   }, [activeAdder, sourceType, sourceContent, sourceRef, topic]);
 
   const seatTagIssue = seatKeys.map(id => seatTagRefusal(campFile(useTaxonomyStore.getState(), id)?.nodes ?? [], seatTags[id])).find(Boolean);
-  const canStart = computeCanStart(hasSource, selected.size, activeModelHasKey, seatTagIssue, ollamaGate.missing);
+  const canStart = computeCanStart(hasSource, selected.size, activeModelHasKey && !freeKeyBlocked, seatTagIssue, ollamaGate.missing);
 
   const handlePresetSelect = (id: BuiltInPresetId) => {
     setBasePreset(id);
@@ -1130,7 +1142,7 @@ export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialA
 
   // t/725: an anonymous visitor runs Quick take only (the server refuses the rest). A session that turns out to be
   // anonymous after the dialog opened (or a saved preset) puts the settings back to Quick take.
-  useEffect(() => { if (isAnonymous && (isCustom || basePreset !== 'quick')) handlePresetSelect('quick'); }, [isAnonymous]);
+  useEffect(() => { if (quickOnly && (isCustom || basePreset !== 'quick')) handlePresetSelect('quick'); }, [quickOnly]);
 
   const handleAudienceChange = (val: DebateAudience) => {
     setAudience(val);
@@ -1265,6 +1277,7 @@ export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialA
   };
 
   return (
+    <OnFreeKeyContext.Provider value={!!freeKey}>
     <div className="dialog-overlay" onClick={onClose}>
       {/* Screen A — 560 px single-column dialog (t/2199) */}
       <div
@@ -1288,7 +1301,7 @@ export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialA
           activeAdder={activeAdder} setActiveAdder={setActiveAdder}
           sourceType={sourceType} setSourceType={setSourceType}
           sourceRef={sourceRef} setSourceRef={setSourceRef}
-          fileName={fileName} isAnonymous={isAnonymous}
+          fileName={fileName} isAnonymous={isAnonymous} quickOnly={quickOnly}
           background={background} setBackground={setBackground}
           selected={selected} userIsPover={userIsPover}
           seatTags={seatTags} povTagRegistry={povTagRegistry}
@@ -1329,7 +1342,7 @@ export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialA
                   className="btn btn-primary ndd-start-btn"
                   onClick={handleStart}
                   disabled={!canStart || creating || anonDebatesOff}
-                  title={!hasSource ? 'Enter a topic to start' : ollamaGate.missing ? ollamaGate.line : !activeModelHasKey ? 'No API key configured' : undefined}
+                  title={startTitle(hasSource, ollamaGate.missing ? ollamaGate.line : freeKeyBlocked, activeModelHasKey)}
                 >
                   {creating ? 'Starting…' : 'Start debate'}
                 </button>
@@ -1359,9 +1372,9 @@ export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialA
               </div>
             </div>
           </div>
-          {!canStart && !creating && hasSource && selected.size >= 1 && (
-            <DebateStartHint modelMissingLine={ollamaGate.missing ? ollamaGate.line : undefined} />
-          )}
+          <FreeKeyStartLine free={freeKey} />
+          <DebateStartHint show={!freeKeyBlocked && !canStart && !creating && hasSource && selected.size >= 1}
+            modelMissingLine={ollamaGate.missing ? ollamaGate.line : undefined} hasKey={activeModelHasKey} tier={tierInfo} />
         </div>
       </div>
 
@@ -1369,7 +1382,7 @@ export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialA
       {showSettings && (
         <DebateSettingsDialog
           initialSection={settingsSection}
-          isAnonymous={isAnonymous}
+          isAnonymous={quickOnly}
           basePreset={basePreset}
           selected={selected} seatTags={seatTags}
           userIsPover={userIsPover}
@@ -1396,5 +1409,6 @@ export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialA
       <GeminiOnboardingModal {...geminiModalProps} />
 
     </div>
+    </OnFreeKeyContext.Provider>
   );
 }

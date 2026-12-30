@@ -53,6 +53,9 @@ vi.mock('../../hooks/useTaxonomyStore', () => ({
   useTaxonomyStore: () => ({ geminiModel: 'gemini-flash', setActiveTab: mockSetActiveTab }),
 }));
 
+const tierState = vi.hoisted(() => ({ value: null as unknown }));
+vi.mock('../../hooks/useTierInfo', () => ({ useTierInfo: () => ({ tier: tierState.value, refresh: vi.fn() }) }));
+vi.mock('../../hooks/useAuthStatus', () => ({ useAuthStatus: () => ({ anonymous: false }) }));
 const anon = vi.hoisted(() => ({ off: false }));
 vi.mock('../../hooks/useAnonDebatesOff', () => ({ useAnonDebatesOff: () => anon.off }));
 vi.mock('@bridge', () => ({
@@ -69,6 +72,7 @@ describe('SituationDebatePanel', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     anon.off = false;
+    tierState.value = null;
     mockOpenDebateWindow.mockResolvedValue(undefined);
     fakeStore.activeDebate = null;
     fakeStore.listeners = [];
@@ -209,5 +213,25 @@ describe('SituationDebatePanel', () => {
     });
     expect(mockSetActiveTab).not.toHaveBeenCalled();
     expect(mockOpenDebateWindow).not.toHaveBeenCalled();
+  });
+
+  // t/3698: a signed-in user on our free key: only the Quick take shape runs.
+  const freeKeyTier = (over: Record<string, unknown> = {}) => ({ level: 'free', serverProvidedKey: true, freeDebate: { available: true, reason: null, model: 'gemini-flash', remaining: 2, quickTakeOnly: true, ...over } });
+
+  it('on our free key: says so, fixes format and pacing, and starts a Quick-take-shaped debate (t/3698)', async () => {
+    tierState.value = freeKeyTier();
+    render(<SituationDebatePanel node={mockNode} />, { wrapper: topicWrapper() });
+    expect(screen.getByText(/This debate will use our free key and Gemini Flash\./)).toBeTruthy();
+    expect((screen.getByRole('radio', { name: 'Thorough' }) as HTMLInputElement).disabled).toBe(true);
+    fireEvent.click(screen.getByText('Start Situation Debate'));
+    await waitFor(() => expect(mockCreateSituationDebate).toHaveBeenCalledTimes(1));
+    expect(mockCreateSituationDebate.mock.calls[0][1]).toMatchObject({ pacing: 'tight', protocolId: 'structured' });
+  });
+
+  it('on our free key with no debates left: Start is off and the reason shows (t/3698)', () => {
+    tierState.value = freeKeyTier({ available: false, reason: 'daily_limit' });
+    render(<SituationDebatePanel node={mockNode} />, { wrapper: topicWrapper() });
+    expect(screen.getByText(/No free debates left for today\./)).toBeTruthy();
+    expect((screen.getByText('Start Situation Debate') as HTMLButtonElement).disabled).toBe(true);
   });
 });
