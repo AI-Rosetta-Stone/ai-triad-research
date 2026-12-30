@@ -3,7 +3,7 @@
 
 // t/3792: parity cases for draftTest (see ../harness.ts, ../registry.ts).
 import type { CaseMap } from '../harness.js';
-import { draftTurnPrompt, draftSoulBlock, draftFirstLookPrompt, draftSummaryPrompt, type DraftTurnKind, type SoulValues } from '../../prompts/draftTest.js';
+import { draftTurnPrompt, draftSoulBlock, draftFirstLookPrompt, draftSummaryPrompt, draftCheckPrompt, type DraftTurnKind, type SoulValues } from '../../prompts/draftTest.js';
 
 const SOUL: SoulValues = { value_hierarchy: ['Safety before speed'], epistemic_stance: ['Treat absence of proof as open'], boundaries: { hardcoded: ['No irreversible deployment'], softcoded: ['Licensing is needed'] } };
 
@@ -18,6 +18,11 @@ const summary = (fixed: boolean): string => draftSummaryPrompt({
 });
 
 export const cases: CaseMap = {
+  'draftTest.draftCheckPrompt': () => draftCheckPrompt({
+    part: 'The vendor keeps records.',
+    statements: [{ name: 'S1', view: 'skeptic', round: 1, text: 'Nobody reads them.' }, { name: 'S3', view: 'skeptic', round: 2, text: 'Name a reader.' }],
+    claims: [{ id: 'C1', kind: 'problem', statements: ['S1'], text: 'No one reads the records.' }, { id: 'C2', kind: 'fix', statements: ['S1', 'S3'], text: 'Name a reader.' }],
+  }),
   'draftTest.draftSoulBlock': () => draftSoulBlock(SOUL),
   'draftTest.draftSummaryPrompt': () => summary(false),
   'draftTest.draftSummaryPrompt@fixed': () => summary(true),

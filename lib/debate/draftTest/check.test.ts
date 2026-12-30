@@ -1,0 +1,84 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type { TranscriptEntry } from '../types/session.js';
+import { checkPart, type CheckDeps } from './check.js';
+import type { PartTurn } from './listing.js';
+import { splitDraft } from './parts.js';
+import type { DraftProblem, DraftTest } from './types.js';
+
+const transcript = ['skeptic', 'safetyist', 'accelerationist'].map((camp, i): TranscriptEntry => ({
+  id: `e${i + 1}`, timestamp: 't', type: 'statement', speaker: camp as TranscriptEntry['speaker'], content: '', taxonomy_refs: [],
+  metadata: { draft: { part: 'P1', round: 1, camp: camp as PartTurn['camp'], reply: { position: 'objection', problems: [{ quote: 'Fines apply.', what: `Fault seen by ${camp}.` }], fixes: [], verdicts: [], notes: [], own: [], taxonomy_ids: [] } } satisfies PartTurn },
+}));
+
+const problem = (id: string, over: Partial<DraftProblem> = {}): DraftProblem =>
+  ({ id, title: id, quote: 'Fines apply.', what: `What ${id}`, raised_by: ['skeptic'], entry_ids: ['e1'], fixes: [], ...over });
+const fix = { id: 'F', text: 'Cap the fine.', ai_drafted: false, entry_ids: ['e1'], cost: { text: 'Weaker.', entry_ids: ['e1'] }, objection: { by: 'safetyist', text: 'Gaming.', entry_ids: ['e2'] } };
+
+/** Claims, in order: C1 problem, C2 fix, C3 cost, C4 objection, C5 the second problem. */
+function draft(ai_companies?: DraftTest['ai_companies']): DraftTest {
+  const part = {
+    ...splitDraft('Fines apply.')[0], state: 'done' as const, entry_ids: ['e1', 'e2', 'e3'],
+    problems: [problem('P1-1', { fixes: [fix] }), problem('P1-2', { from_wording: true }), problem('P1-3', { fixes: [fix], entry_ids: ['e2'] })],
+  };
+  return { parts: [part], agenda: ['P1'], ...(ai_companies ? { ai_companies } : {}) };
+}
+
+const verdicts = (no: string[], ids = ['C1', 'C2', 'C3', 'C4', 'C5', 'C6', 'C7', 'C8']): string =>
+  JSON.stringify(ids.map(id => ({ id, supported: !no.includes(id), why: 'Secret words of the draft.' })));
+
+function deps(...answers: string[]): { deps: CheckDeps; prompts: string[] } {
+  const prompts: string[] = [];
+  return { prompts, deps: { model: 'm', backend: 'gemini', sameFamily: true, save: async () => {}, ask: async p => { prompts.push(p); return answers[Math.min(prompts.length, answers.length) - 1]; } } };
+}
+
+describe('checkPart', () => {
+  let warn: ReturnType<typeof vi.spyOn>;
+  beforeEach(() => { warn = vi.spyOn(console, 'warn').mockImplementation(() => {}); });
+  afterEach(() => { vi.restoreAllMocks(); });
+
+  it('asks one claim per item, cites only the named statements and leaves wording problems alone', async () => {
+    const d = deps(verdicts([]));
+    const part = (await checkPart(draft(), 'P1', transcript, d.deps)).parts[0];
+    expect(d.prompts[0]).toContain('C1 (problem), statement S1: What P1-1');
+    expect(d.prompts[0]).toContain('C4 (objection), statement S2: Change: Cap the fine. Objection: Gaming.');
+    expect(d.prompts[0]).toContain('S1 (skeptic, round 1):');
+    expect(d.prompts[0]).not.toContain('accelerationist');
+    expect(d.prompts[0]).not.toContain('P1-2');
+    expect(part.checked_by).toEqual({ model: 'm', same_family: true, dropped: {} });
+    expect(part.problems).toHaveLength(3);
+  });
+
+  it('drops a rejected cost alone, and a rejected problem with its changes, and counts them', async () => {
+    const part = (await checkPart(draft(), 'P1', transcript, deps(verdicts(['C3', 'C5'])).deps)).parts[0];
+    expect(part.problems!.map(p => p.id)).toEqual(['P1-1', 'P1-2']);
+    expect(part.problems![0].fixes[0]).not.toHaveProperty('cost');
+    expect(part.problems![0].fixes[0].objection).toBeDefined();
+    expect(part.checked_by!.dropped).toEqual({ cost: 1, problem: 1, fix: 1 });
+    expect(warn.mock.calls.flat().join(' ')).not.toContain('Secret');
+  });
+
+  it('asks once more for missing ids and takes them', async () => {
+    const d = deps(verdicts(['C1'], ['C1', 'C2', 'C3', 'C4']), verdicts([]));
+    const part = (await checkPart(draft(), 'P1', transcript, d.deps)).parts[0];
+    expect(d.prompts).toHaveLength(2);
+    expect(part.problems!.map(p => p.id)).toEqual(['P1-2', 'P1-3']);
+  });
+
+  it('leaves the part unchecked, with nothing dropped, when an id never gets an answer', async () => {
+    const test = draft();
+    const d = deps(verdicts(['C1', 'C2'], ['C1', 'C2', 'C99']));
+    expect(await checkPart(test, 'P1', transcript, d.deps)).toBe(test);
+    expect(d.prompts).toHaveLength(2);
+  });
+
+  it('refuses a company the author did not keep, and allows the kept second one', async () => {
+    const d = deps(verdicts([]));
+    await expect(checkPart(draft({ run: 'claude' }), 'P1', transcript, d.deps)).rejects.toThrow(/did not keep/);
+    expect(d.prompts).toHaveLength(0);
+    expect((await checkPart(draft({ run: 'claude', check: 'gemini' }), 'P1', transcript, d.deps)).parts[0].checked_by).toBeDefined();
+  });
+});

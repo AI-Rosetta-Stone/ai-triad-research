@@ -3,7 +3,7 @@
 
 // The "Problems to fix" list of one debated part (t/3793): one call over the debaters' statements, then checks in code.
 // Every problem and change kept points to statements that exist and quotes them and the part word for word; anything
-// else is dropped. `checked_by` is left unset: the second reader is a separate step. Browser-safe.
+// else is dropped. `checked_by` is left unset: the second reader is check.ts. Browser-safe.
 
 import { ActionableError } from '../errors.js';
 import { parseAIJson } from '../helpers.js';
@@ -23,7 +23,15 @@ export interface SummaryDeps {
 }
 
 /** One statement of the part's debate, as the summary is shown it. */
-interface Statement { entry: string; camp: string; answer: string; text: string }
+export interface Statement {
+  entry: string;
+  camp: string;
+  round: number;
+  /** The position in that round's own reply, else the camp's first reading, marked as such. */
+  position: string;
+  fromFirst?: true;
+  text: string;
+}
 
 type Row = Record<string, unknown>;
 const rows = (v: unknown): Row[] => (Array.isArray(v) ? v.filter((x): x is Row => !!x && typeof x === 'object') : []);
@@ -31,17 +39,18 @@ const text = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
 const unique = (items: string[]): string[] => [...new Set(items)];
 
 /** The part's usable turns, in order. A note is not opposition, so it is left out of what the summary reads. */
-function turnsOf(part: DraftPart, transcript: readonly TranscriptEntry[]): { entry: TranscriptEntry; turn: PartTurn }[] {
+export function turnsOf(part: DraftPart, transcript: readonly TranscriptEntry[]): { entry: TranscriptEntry; turn: PartTurn }[] {
   return transcript.filter(e => part.entry_ids.includes(e.id))
     .flatMap(entry => { const turn = entry.metadata?.draft as PartTurn | undefined; return turn?.reply ? [{ entry, turn }] : []; });
 }
 
-function statementsOf(turns: ReturnType<typeof turnsOf>): Statement[] {
-  const position = new Map(turns.filter(t => t.turn.reply!.position).map(t => [t.turn.camp, t.turn.reply!.position!]));
+export function statementsOf(turns: ReturnType<typeof turnsOf>): Statement[] {
+  const first = new Map(turns.filter(t => t.turn.round === 1).map(t => [t.turn.camp, t.turn.reply!.position]));
   return turns.map(({ entry, turn }) => {
     // Only a first reading carries notes, and it names no listed item.
     const spoken = turn.round === 1 ? renderStatement({ ...turn.reply!, notes: [] }, id => id) : entry.content;
-    return { entry: entry.id, camp: turn.camp, answer: position.get(turn.camp) ?? 'none', text: spoken };
+    const own = turn.reply!.position;
+    return { entry: entry.id, camp: turn.camp, round: turn.round, position: own ?? first.get(turn.camp) ?? 'none', ...(own ? {} : { fromFirst: true as const }), text: spoken };
   });
 }
 
@@ -113,7 +122,9 @@ function parseSummary(raw: string, part: DraftPart, statements: readonly Stateme
   const listed = rows(json.problems);
   const problems = listed.flatMap(row => readProblem(row, part, statements) ?? []);
   const carried = new Set(problems.flatMap(p => p.raised_by));
-  const lost = unique(statements.filter(s => s.answer !== 'none').map(s => s.camp)).filter(c => !carried.has(c));
+  // A camp's latest statement says where it stands, so one that withdrew its objection is not expected in the list.
+  const stands = new Map(statements.map(s => [s.camp, s.position]));
+  const lost = [...stands].filter(([camp, position]) => position !== 'none' && !carried.has(camp)).map(([camp]) => camp);
   const faults = [
     ...(problems.length < listed.length ? [`${listed.length - problems.length} of ${listed.length} problems failed the checks`] : []),
     ...(lost.length > 0 ? [`no problem carries the opposition of ${lost.join(', ')}`] : []),
@@ -129,7 +140,7 @@ function better(a: Parsed | undefined, b: Parsed): Parsed {
 }
 
 async function askSummary(part: DraftPart, statements: Statement[], deps: SummaryDeps): Promise<Parsed | undefined> {
-  const prompt = draftSummaryPrompt({ partId: part.id, part: part.text, fixed: part.fixed === true, statements: statements.map(s => ({ view: s.camp, answer: s.answer, text: s.text })) });
+  const prompt = draftSummaryPrompt({ partId: part.id, part: part.text, fixed: part.fixed === true, statements: statements.map(s => ({ view: s.camp, answer: s.fromFirst && s.round > 1 ? `${s.position} (first-round answer)` : s.position, text: s.text })) });
   let best: Parsed | undefined;
   for (let attempt = 1; attempt <= ATTEMPTS && !deps.signal?.aborted; attempt++) {
     let why = 'not a JSON object with a list of problems';
@@ -165,7 +176,7 @@ export async function summarizePart(test: DraftTest, partId: string, transcript:
   }
   const turns = turnsOf(found, transcript);
   const statements = statementsOf(turns);
-  const opposed = statements.some(s => s.answer !== 'none');
+  const opposed = statements.some(s => s.position !== 'none');
   const summary = opposed ? await askSummary(found, statements, deps) : { problems: [] };
   if (!summary) return test;
 

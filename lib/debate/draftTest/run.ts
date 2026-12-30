@@ -8,7 +8,8 @@
 // --cap <usd> refuses any call that could take the ledger (--ledger, default <out>/ledger.jsonl) past it.
 //   npx tsx lib/debate/draftTest/run.ts --first-look --draft policy.txt --out <dir> [--print | --model <id>]
 // --first-look reads the whole draft once per viewpoint (t/3791); nodes are always matched against the whole draft.
-// A part that finishes its debate is then summarised; the list is in session.json.
+// A part that finishes its debate is then summarised and the list checked; both are in session.json.
+// --check-model <id> picks another checking model than --model.
 // --rounds 1 stops after the first reading.
 // --run <n> keeps a repeat of the same part in its own folder. A planted part is a --parts file with the planted text in `text`.
 
@@ -30,6 +31,7 @@ import { assertDraftCompany, draftCamps, draftGrounding } from './host.js';
 import { localNodeSelection } from './nodeSelection.js';
 import { splitDraft } from './parts.js';
 import { runPart } from './runPart.js';
+import { checkPart } from './check.js';
 import { summarizePart } from './summary.js';
 import { spendLedger } from './spendLedger.js';
 import type { DraftPart, DraftTest } from './types.js';
@@ -198,21 +200,28 @@ interface Setup {
   rounds: number | undefined;
 }
 
-/** The finished part's list of problems, saved over the session with its own prompt and reply. */
+/** The finished part's list of problems, then the second reader's check, each with its own prompt and reply saved. */
 async function summarize(
   test: DraftTest, partId: string, transcript: TranscriptEntry[], { dir, model, name }: { dir: string; model: string; name: string }, s: Setup,
 ): Promise<void> {
-  let n = 0;
-  await summarizePart(test, partId, transcript, {
-    signal: s.stop.signal,
-    ask: async prompt => {
+  const call = (step: 'summary' | 'check', stepModel: string) => {
+    let n = 0;
+    return async (prompt: string): Promise<string> => {
       n += 1;
-      fs.writeFileSync(path.join(dir, `summary-${n}.prompt.txt`), prompt);
-      const reply = await paidReply(prompt, model, s.adapter!, s.ledger, s.stop, { name, summary: true, run: s.run, n, model });
-      fs.writeFileSync(path.join(dir, `summary-${n}.reply.txt`), reply);
+      fs.writeFileSync(path.join(dir, `${step}-${n}.prompt.txt`), prompt);
+      const reply = await paidReply(prompt, stepModel, s.adapter!, s.ledger, s.stop, { name, step, run: s.run, n, model: stepModel });
+      fs.writeFileSync(path.join(dir, `${step}-${n}.reply.txt`), reply);
       return reply;
-    },
-    save: async saved => { fs.writeFileSync(path.join(dir, 'session.json'), JSON.stringify({ model, draft_test: saved, transcript }, null, 2)); },
+    };
+  };
+  const save = async (saved: DraftTest): Promise<void> => { fs.writeFileSync(path.join(dir, 'session.json'), JSON.stringify({ model, draft_test: saved, transcript }, null, 2)); };
+  const summarised = await summarizePart(test, partId, transcript, { signal: s.stop.signal, ask: call('summary', model), save });
+  if (!summarised.parts.find(p => p.id === partId)!.problems) return;
+  const checkModel = arg('check-model') ?? model;
+  const registry = loadModelRegistry(s.repoRoot);
+  const backend = resolveBackend(checkModel, registry);
+  await checkPart(summarised, partId, transcript, {
+    signal: s.stop.signal, ask: call('check', checkModel), save, model: checkModel, backend, sameFamily: backend === resolveBackend(model, registry),
   });
 }
 
