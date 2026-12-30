@@ -62,7 +62,11 @@ export function makeAliasMatcher(ref: string, surface: string, mode: Exclude<Mat
   const norm = mode === 'insensitive' ? lowerSameLength(surface.normalize('NFC')) : surface.normalize('NFC').trim();
   if (norm === '') return undefined;
   const tokens = norm.split(new RegExp(PINNED_WHITESPACE_CLASS, 'u')).filter((t) => t !== '');
-  const m: AliasMatcher = { ref, surface, mode, regex: new RegExp(patternOf(tokens), 'gu') };
+  const source = patternOf(tokens);
+  let built: RegExp | undefined;
+  // Built on first use (t/3725): the full registry is about 1,900 patterns, about 0.4 s to build, and a caller
+  // that filters by the text first runs only a few of them.
+  const m: AliasMatcher = { ref, surface, mode, get regex() { return (built ??= new RegExp(source, 'gu')); } };
   if (kind) m.kind = kind;
   return m;
 }
