@@ -56,7 +56,10 @@ function normalizeProgress(p: Record<string, unknown>): { attempt: number; maxRe
   return p as { attempt: number; maxRetries: number; backoffSeconds?: number; limitType?: string; limitMessage?: string };
 }
 
-/** Call generateText with progress tracking — subscribes to onGenerateTextProgress */
+/**
+ * Call generateText with progress tracking — subscribes to onGenerateTextProgress.
+ * Every caller parses the reply as JSON, so an Ollama model is asked for JSON (t/3727); a plain-text call needs another route.
+ */
 export async function generateTextWithProgress(
   prompt: string,
   model: string,
@@ -80,7 +83,7 @@ export async function generateTextWithProgress(
     // activity line saying so; each attempt reads the live abort signal, as before.
     const result = await withShort429Retry(() => {
       set({ debateActivity: activity });
-      return trackDebateCall(model, () => api.generateText(prompt, model, timeoutMs, undefined, { signal: _abortController?.signal, purpose: activity, ...(maxTokens ? { maxTokens } : {}) }));
+      return trackDebateCall(model, () => api.generateText(prompt, model, timeoutMs, undefined, { signal: _abortController?.signal, purpose: activity, ...(maxTokens ? { maxTokens } : {}), ...stageJsonMode(model) }));
     }, { label: activity, onRetrying: (message) => set({ debateActivity: message }), signal: _abortController?.signal });
     return result;
   } catch (err) {
