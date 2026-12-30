@@ -291,6 +291,12 @@
   min-width: 0;
 }
 .lib-cell.lib-align-right { justify-content: flex-end; }
+/* t/3752: `.lib-cell` above outranks `.lib-header-cell`, so a header with plain text (Actions) was drawn at the body's size. */
+.lib-cell.lib-header-cell { font-size: 0.6875rem; color: var(--lib-text-faded); }
+/* t/3754: centred columns. The sort caret hangs outside the label, so header and numbers share one middle line. */
+.lib-cell.lib-align-center { justify-content: center; }
+.lib-align-center .lib-header-sort-btn { position: relative; }
+.lib-align-center .lib-sort-caret { position: absolute; left: calc(100% + 2px); }
 .lib-cell.lib-col-title { flex-direction: column; align-items: flex-start; justify-content: center; }
 
 .lib-body-row:hover,
@@ -399,7 +405,7 @@
 
 /* ── §3 row interaction / actions column ── */
 
-.lib-actions-cell { justify-content: flex-end; gap: 4px; }
+.lib-actions-cell { justify-content: flex-start; gap: 4px; } /* t/3752: the buttons start where the header does */
 .lib-actions-compact { display: flex; align-items: center; gap: 4px; } /* t/1764: the ... menu (always visible) beside any admin row actions */
 
 .lib-actions {

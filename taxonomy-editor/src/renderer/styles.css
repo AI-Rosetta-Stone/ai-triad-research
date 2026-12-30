@@ -525,6 +525,8 @@ body {
   justify-content: center;
   height: 100vh;
   height: 100dvh;
+  flex: 1; max-height: 100%; /* t/3751: fill the tab area beside the navigation bar, no taller than it */
+  padding: 0 var(--sp-4); box-sizing: border-box; text-align: center;
   gap: 12px;
   color: var(--text-secondary);
 }
@@ -553,8 +555,6 @@ body {
 }
 
 /* ─── App body (toolbar + tab content) ─────────────────── */
-
-/* ─── Data update banner ─────────────────────────────── */
 
 /* ─── First-run dialog ────────────────────────────────── */
 

@@ -65,7 +65,7 @@ describe('MoreInfoLinkBlock', () => {
     expect((container.querySelector('details') as HTMLDetailsElement).open).toBe(false);
     rerender(<MoreInfoLinkBlock fields={f('https://x.y/z', 'Wiki')} showErrors={false} onChange={() => {}} />);
     expect((container.querySelector('details') as HTMLDetailsElement).open).toBe(true);
-    expect(screen.getByText(/It shows on the term card as More info: Wiki ↗\./)).toBeTruthy();
+    expect(container.querySelector('.glossary-muted')?.textContent).toContain('It shows on the term card as More info: Wiki.');
   });
   it('fills Wikipedia once on blur of a wikipedia URL, and shows an error only after a field is left or a Save was tried', () => {
     const onChange = vi.fn();

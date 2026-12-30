@@ -3,7 +3,7 @@
 /* ─── Edge Browser (full-graph) ───────────────────────── */
 
 .eb-container { display: flex; flex-direction: column; height: 100%; min-height: 0; }
-.eb-loading, .eb-empty { display: flex; align-items: center; justify-content: center; height: 100%; color: var(--text-secondary); font-style: italic; }
+.eb-loading, .eb-empty { flex: 1; padding: 0 var(--sp-4); text-align: center; display: flex; align-items: center; justify-content: center; height: 100%; color: var(--text-secondary); font-style: italic; }
 
 .eb-filters { flex-shrink: 0; padding: 8px 10px; border-bottom: 1px solid var(--border-color); }
 .eb-filter-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 4px; }

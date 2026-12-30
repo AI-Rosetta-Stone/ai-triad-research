@@ -41,7 +41,7 @@ export function LinkedItemPreview({ item, onClose, onOpenInTab }: LinkedItemPrev
         <span className="cd-preview-id">{item.id}</span>
         <div className="cd-preview-actions">
           {item.kind === 'node' && onOpenInTab && (
-            <button type="button" className="cd-preview-open" onClick={onOpenInTab}>Open in tab ↗</button>
+            <button type="button" className="cd-preview-open" onClick={onOpenInTab}>Open in tab</button>
           )}
           <button type="button" className="cd-preview-close" onClick={onClose} aria-label="Close preview" title="Close preview">✕</button>
         </div>

@@ -27,6 +27,7 @@ import { SpentPoolActions } from './SpentPoolActions';
 import { ExportMenuButton } from './ExportMenuButton';
 import { shortReason, SHORT_REASON_FALLBACK } from './SynthesisStaleNotice';
 import './DebateActionBar.css';
+import { SynthesisModelChoice } from './SynthesisModelChoice';
 import { pageAddress } from '../../lib/siteAddress';
 
 export function ProgressIndicator() {
@@ -366,6 +367,8 @@ function DebateErrorBanner({
 }) {
   const openSettings = useSettingsDialog(s => s.open);
   const spent = spentPoolNotice(debateError); // t/3730
+  // t/3745: only when this message is the failed synthesis's own.
+  const synthesisFailure = useDebateStore(s => (s.synthesisFailure && s.synthesisFailure.message === debateError && s.synthesisFailure.debateId === s.activeDebate?.id ? s.synthesisFailure : null));
   // t/1013: an anonymous visitor whose save was refused has no key or account to check; they can export or sign in.
   if (debateError === ANON_SAVE_FAILED_LINE && !dailyLimitPaused) {
     return (
@@ -392,6 +395,7 @@ function DebateErrorBanner({
       ) : (
         <button className="debate-error-retry" onClick={onRetry} disabled={disableAnalysis}>Retry</button>
       )}
+      {synthesisFailure && <SynthesisModelChoice failure={synthesisFailure} paused={dailyLimitPaused} disabled={disableAnalysis} />}
       <button className={dailyLimitPaused ? 'debate-daily-limit-dismiss' : 'debate-error-dismiss'} onClick={onDismiss} title="Dismiss" aria-label="Dismiss">&times;</button>
     </div>
   );
@@ -924,8 +928,9 @@ export function DebateActions({ showParamHistory, setShowParamHistory, showEvalu
 
   const handleRetry = () => {
     const action = debateRetryAction;
+    const failure = useDebateStore.getState().synthesisFailure; // read first: setError(null) forgets it
     setError(null);
-    if (action === 'synthesis') void requestSynthesis();
+    if (action === 'synthesis') void (failure?.chosen ? requestSynthesis({ model: failure.model }) : requestSynthesis());
     else if (action === 'probing') void requestProbingQuestions();
     else if (action === 'reflections') void requestReflections({ caller: 'retry' });
     else void handleCrossRespond();

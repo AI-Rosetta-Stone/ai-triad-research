@@ -48,11 +48,10 @@ describe('TheoryLink', () => {
     expect(link).not.toHaveAttribute('aria-label');
   });
 
-  it('the arrow is decorative: aria-hidden, so it is not read', () => {
+  it('the icon is decorative: aria-hidden, so it is not read', () => {
     render(<TheoryLink url={URL} text="Overview" />);
-    const arrow = screen.getByRole('link').querySelector('.theory-link-arrow');
+    const arrow = screen.getByRole('link').querySelector('.open-window-icon');
     expect(arrow).toHaveAttribute('aria-hidden', 'true');
-    expect(arrow?.textContent).toBe('\u2197');
   });
 
   it('two links to different docs have different names', () => {

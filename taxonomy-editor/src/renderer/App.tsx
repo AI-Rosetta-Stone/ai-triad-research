@@ -386,7 +386,7 @@ function MainTabContent({ activeTab, opedsFlag, summariesFlag }: { activeTab: st
   return (
     <>
       <EagerTabs activeTab={activeTab} />
-      <Suspense fallback={<div className="loading"><div className="loading-title">Loading...</div></div>}>
+      <Suspense fallback={<div className="loading" role="status"><div className="loading-title">Loading...</div></div>}>
         <LazyTabsA activeTab={activeTab} />
         <LazyTabsB activeTab={activeTab} opedsFlag={opedsFlag} summariesFlag={summariesFlag} />
       </Suspense>

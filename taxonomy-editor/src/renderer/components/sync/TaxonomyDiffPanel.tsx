@@ -20,6 +20,7 @@ import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { bridgeGet } from '../../bridge/web-bridge';
 import { createPullRequestTracked, type CreatePrSuccess, type SyncStatus } from '../../utils/syncApi';
 import './TaxonomyDiffPanel.css';
+import { WithOpenWindowIcon } from '../shared/OpenWindowIcon';
 
 // ── Response contract (mirrors GET /api/sync/node-diff) ──────────────────────
 
@@ -363,7 +364,7 @@ function DiffPanelFooter({
         <div className="txdiff-submitted">
           <span className="txdiff-submitted-msg">
             {submitted.created ? 'Opened' : 'Updated'} PR #{submitted.number} ·{' '}
-            <a href={submitted.url} target="_blank" rel="noreferrer noopener">View on GitHub ↗</a>
+            <a href={submitted.url} target="_blank" rel="noreferrer noopener"><WithOpenWindowIcon text="View on GitHub" /></a>
           </span>
           <button className="btn btn-primary btn-sm" onClick={onClose}>Done</button>
         </div>

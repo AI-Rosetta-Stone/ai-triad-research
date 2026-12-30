@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { api } from '@bridge';
 import './ExternalEmbed.css';
+import { WithOpenWindowIcon } from './OpenWindowIcon';
 
 const UNFRAMEABLE_DOMAINS = [
   'wikipedia.org',
@@ -82,7 +83,7 @@ export function ExternalEmbed({ src, className, title, onClose }: ExternalEmbedP
             This site cannot be embedded in a preview frame.
           </div>
           <button className="btn btn-sm" onClick={openInTab}>
-            Open in new tab ↗
+            <WithOpenWindowIcon text="Open in new tab" />
           </button>
           {onClose && (
             <button className="btn btn-sm btn-ghost" onClick={onClose}>
@@ -105,7 +106,7 @@ export function ExternalEmbed({ src, className, title, onClose }: ExternalEmbedP
       />
       <div className="external-embed-toolbar">
         <button className="btn btn-sm btn-ghost" onClick={openInTab}>
-          Open in new tab ↗
+          <WithOpenWindowIcon text="Open in new tab" />
         </button>
         {onClose && (
           <button className="btn btn-sm btn-ghost" onClick={onClose}>

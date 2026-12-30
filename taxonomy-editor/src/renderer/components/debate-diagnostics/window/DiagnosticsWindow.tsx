@@ -28,6 +28,7 @@ import { useTopic } from '../../../topic/TopicProvider';
 import type { TopicContext } from '@lib/topic/browser';
 import { useCampFacts } from '../camps';
 import './DiagnosticsWindow.css';
+import { Copy } from 'lucide-react';
 
 // ---------------------------------------------------------------------------
 // HelpContent — static reference panel
@@ -284,7 +285,7 @@ function DiagnosticsHeader({
             onClick={() => { void api.clipboardWriteText(debate.id); }}
             className="diag-window-id-suffix"
             title={`Copy full debate ID: ${debate.id}`}
-          >…{debate.id.slice(-6)} ⧉</button>
+          >…{debate.id.slice(-6)} <Copy size={12} aria-hidden="true" /></button>
           <span className="diag-window-ts" title={`Session start — matches flight recorder filename`}>
             {new Date(debate.created_at).toISOString().replace(/\.\d{3}Z$/, 'Z')}
           </span>

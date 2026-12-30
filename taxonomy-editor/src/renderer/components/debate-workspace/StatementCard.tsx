@@ -71,6 +71,7 @@ import { useDiagnoseEntry } from './useDiagnoseEntry';
 import { anLabel } from './anLabel';
 import { ConcludingSections } from './SynthesisSections';
 import { rowClickToggles } from './rowToggle';
+import { SynthesisWriterLine } from './SynthesisWriterLine';
 import { useDebateBaseRemarkPlugins, useDebateRemarkPlugins } from './debateRemark';
 
 const SafeLink = ({ node: _, ...props }: AnchorHTMLAttributes<HTMLAnchorElement> & { node?: unknown }) => (
@@ -399,6 +400,7 @@ function StatementCardHeader({
   const identity = (isConcluding ? (
         <span className="concluding-eyebrow" id={statementId ? `stmt-${statementId}` : undefined}>
           Synthesis
+          <SynthesisWriterLine metadata={entry.metadata} />
         </span>
       ) : (
         <>

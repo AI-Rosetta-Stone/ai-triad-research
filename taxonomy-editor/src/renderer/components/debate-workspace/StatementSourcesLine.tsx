@@ -12,6 +12,7 @@ import type { TranscriptEntry } from '@lib/debate/types';
 import { citedDocIds, countsOf, offeredDocsOf, sourcesLineText, type DocMetaLike, type OfferedDoc } from './sourcesOfferedCited';
 import { SourceCardFacts } from './SourceCardDetails';
 import './StatementSourcesLine.css';
+import { WithOpenWindowIcon } from '../shared/OpenWindowIcon';
 
 type StageList = Parameters<typeof offeredDocsOf>[0];
 
@@ -37,8 +38,8 @@ export function SourceDocCard({ doc, id, showOneLiner = true }: { doc: OfferedDo
       <span className="sources-doc-card-title">{doc.title}</span>
       <SourceCardFacts docId={doc.docId} showOneLiner={showOneLiner} />
       {doc.url
-        ? <button type="button" className="sources-doc-btn" onClick={() => { void api.openExternal(doc.url!); }}>Open document <span aria-hidden="true">{'↗'}</span></button>
-        : <button type="button" className="sources-doc-btn" onClick={() => { void api.openExternal(searchUrlFor(v)); }}>Search for it <span aria-hidden="true">{'↗'}</span></button>}
+        ? <button type="button" className="sources-doc-btn" onClick={() => { void api.openExternal(doc.url!); }}><WithOpenWindowIcon text="Open document" /></button>
+        : <button type="button" className="sources-doc-btn" onClick={() => { void api.openExternal(searchUrlFor(v)); }}><WithOpenWindowIcon text="Search for it" /></button>}
       {!doc.url && <span className="sources-doc-note">No link is stored for this document. The search opens in your browser.</span>}
     </span>
   );

@@ -9,6 +9,7 @@ import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { buildFactSourceView, searchUrlFor, authorsLabel, type NodeSourcesData, type FactSourceView } from './factSourceCardModel';
 import { getClientConfig } from '../../lib/clientConfig';
 import './FactSourceCard.css';
+import { WithOpenWindowIcon } from '../shared/OpenWindowIcon';
 
 // One fetch per node, shared by every fact's card.
 const _byNode = new Map<string, Promise<NodeSourcesData>>();
@@ -103,8 +104,8 @@ export function CardActions({ view, noTitleNoLink }: { view: Pick<FactSourceView
       {!noTitleNoLink && (
         <div className="fsc-actions">
           {view.url
-            ? <button type="button" className="fsc-btn" onClick={() => go(view.url!)}>Open document <span aria-hidden="true">{'↗'}</span></button>
-            : <button type="button" className="fsc-btn" onClick={() => go(searchUrlFor(view))}>Search for it <span aria-hidden="true">{'↗'}</span></button>}
+            ? <button type="button" className="fsc-btn" onClick={() => go(view.url!)}><WithOpenWindowIcon text="Open document" /></button>
+            : <button type="button" className="fsc-btn" onClick={() => go(searchUrlFor(view))}><WithOpenWindowIcon text="Search for it" /></button>}
         </div>
       )}
       {!view.url && <div className="fsc-note">{note}</div>}

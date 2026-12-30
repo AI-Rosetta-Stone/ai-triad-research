@@ -169,6 +169,23 @@ beforeEach(() => {
   (globalThis as any).__debateShareFileVersions?.clear();
 });
 
+describe('which model wrote the synthesis stays private (t/3745, TL p/10#2585)', () => {
+  it('the public copy of a shared debate has no model id', async () => {
+    const session = makeSession();
+    const concluding = (session.transcript as Record<string, unknown>[])[2];
+    (concluding.metadata as Record<string, unknown>).synthesis_model = 'claude-sonnet-5-6';
+    h.session = session;
+
+    const { id: shareId } = JSON.parse((await create()).body) as { id: string };
+    const shared = await read(shareId);
+
+    expect(shared.statusCode).toBe(200);
+    expect(shared.body).toContain('Tractability of alignment');
+    expect(shared.body).not.toContain('claude-sonnet-5-6');
+    expect(shared.body).not.toContain('synthesis_model');
+  });
+});
+
 describe('POST /api/debate/:id/share', () => {
   it('refuses anonymous users (401)', async () => {
     h.anonymous = true;

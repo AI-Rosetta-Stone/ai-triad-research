@@ -105,6 +105,7 @@ describe('DebateTab — getting-started chip prefill reaches NewDebateDialog (t/
   beforeEach(() => {
     mockGetDebateQuotaStatus.mockReset();
     mockNewDebateDialog.mockClear();
+    localStorage.setItem('taxonomy-editor-debate-intro-dismissed', '0'); // t/3756: the card starts closed
   });
 
   it('a camp-pairing chip opens NewDebateDialog prefilled with the topic and povers', async () => {

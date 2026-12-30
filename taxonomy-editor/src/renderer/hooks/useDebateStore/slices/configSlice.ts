@@ -250,7 +250,7 @@ export const createConfigSlice: StateCreator<DebateStore, [], [], ConfigSlice> =
       debateStepStartedAt: pover !== null ? (debateStepStartedAt ?? Date.now()) : null,
     });
   },
-  setError: (error) => set({ debateError: error, debateRetryAction: error ? get().debateRetryAction : null, dailyLimitPaused: error ? get().dailyLimitPaused : false }),
+  setError: (error) => set({ debateError: error, debateRetryAction: error ? get().debateRetryAction : null, dailyLimitPaused: error ? get().dailyLimitPaused : false, ...(error ? {} : { synthesisFailure: null }) }),
   setErrorWithRetry: (error, retryAction) => set({ debateError: error, debateRetryAction: retryAction }),
   };
 };

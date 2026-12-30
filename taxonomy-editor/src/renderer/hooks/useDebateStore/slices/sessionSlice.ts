@@ -678,7 +678,7 @@ export const createSessionSlice: StateCreator<DebateStore, [], [], SessionSlice>
       resetSignalHistory();
       resetGapInjectionCount();
       resetNeutralMapping();
-      set({ debateLoading: true, debateError: null, debateWarnings: [], newsReport: null, newsReportLoading: false, newsReportError: null });
+      set({ debateLoading: true, debateError: null, synthesisFailure: null, debateWarnings: [], newsReport: null, newsReportLoading: false, newsReportError: null });
       try {
         const raw = await api.loadDebateSession(id);
         const session = raw as DebateSession;
@@ -741,6 +741,7 @@ export const createSessionSlice: StateCreator<DebateStore, [], [], SessionSlice>
     set({
       ...loadedSessionState(session, session.id),
       debateError: null,
+      synthesisFailure: null,
       debateWarnings: [],
       // Fail-safe default (t/2399 TL#6.3): loadDebateFromData is the raw-data load entry, and its
       // only caller today is the community popout (readOnly:true). A future caller that omits
@@ -816,7 +817,7 @@ export const createSessionSlice: StateCreator<DebateStore, [], [], SessionSlice>
 
   closeDebate: () => {
     const closingId = get().activeDebateId;
-    set({ activeDebateId: null, activeDebate: null, ...PERSONAL_SESSION_RESET, debateError: null, debateWarnings: [], debateGenerating: null, debateModel: null, debateTemperature: null, vocabularyTerms: null });
+    set({ activeDebateId: null, activeDebate: null, ...PERSONAL_SESSION_RESET, debateError: null, synthesisFailure: null, debateWarnings: [], debateGenerating: null, debateModel: null, debateTemperature: null, vocabularyTerms: null });
     setActiveDebateId(null);
     api.setDebateTemperature(null).catch((err: unknown) => { getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-store', level: 'warn', message: 'setDebateTemperature failed (non-critical)', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } }); });
     usePromptConfigStore.getState().resetSession();

@@ -79,7 +79,7 @@ describe('ApiKeyDialog', () => {
     render(<ApiKeyDialog onClose={onClose} />);
     expect(screen.queryByText(/stored encrypted on this machine/)).not.toBeInTheDocument();
 
-    await user.click(screen.getByText('how is my API key protected?'));
+    await user.click(screen.getByRole('link', { name: /how is my API key protected/ }));
     expect(mockApi.openExternal).toHaveBeenCalledWith(
       'https://github.com/AI-Rosetta-Stone/ai-triad-research/blob/main/docs/security/api-key-protection.md',
     );

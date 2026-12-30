@@ -6,6 +6,7 @@
 import { useId, useState } from 'react';
 import { AlertCircle } from 'lucide-react';
 import { labelCountShown, LABEL_MAX, linkProblem, suggestedLabel, type MoreInfoFields } from './moreInfoLinkLogic';
+import { WithOpenWindowIcon } from '../../shared/OpenWindowIcon';
 
 interface Props {
   fields: MoreInfoFields;
@@ -30,7 +31,7 @@ function UrlField({ fields, error, onChange, onLeft }: FieldProps) {
         aria-invalid={!!error || undefined} aria-describedby={error ? `${helpId} ${errId}` : helpId}
         onChange={(e) => onChange({ refUrl: e.target.value })}
         onBlur={() => { onLeft(); const label = suggestedLabel(fields.refUrl, fields.refLabel); if (label) onChange({ refLabel: label }); }} />
-      <span id={helpId} className="glossary-muted">A page where a reader can learn more. It shows on the term card as More info: {fields.refLabel.trim() || '{label}'} ↗.</span>
+      <span id={helpId} className="glossary-muted">A page where a reader can learn more. It shows on the term card as <WithOpenWindowIcon text={`More info: ${fields.refLabel.trim() || '{label}'}`} />.</span>
       <FieldError id={errId} message={error} />
     </div>
   );

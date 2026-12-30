@@ -12,6 +12,7 @@ import { assertExportTopic } from './sessionTopic.js';
 import { debateRoleLabel } from './debateRoleLabel.js';
 import { cleanLegacySynthesis } from './synthesisReaderText.js';
 import { synthesisBrief, hasStructuredSynthesis } from './synthesisBrief.js';
+import { synthesisWriterLine } from './synthesisWriterLine.js';
 import { factCheckExportLines } from './factCheckExport.js';
 import type { CampSlice } from './campSlice.js';
 
@@ -121,6 +122,12 @@ function textEntryBody(entry: TranscriptEntry, session: ExportableDebateSession,
   return synthesisEntryBrief(entry, session, 'text', camps) ?? [entry.content];
 }
 
+/** Under the session-level synthesis heading: who wrote it, when not the debate's own model (t/3745). */
+function pushWriterLine(lines: string[], session: ExportableDebateSession): void {
+  const writer = synthesisWriterLine(session.transcript?.find(e => e.type === 'concluding'));
+  if (writer) lines.push('', writer);
+}
+
 /**
  * t/810: a synthesis entry with structured data exports as the brief, in the synthesis panel's sections and
  * order. An older entry with no structured data, or none the brief can show, keeps its stored content.
@@ -128,9 +135,11 @@ function textEntryBody(entry: TranscriptEntry, session: ExportableDebateSession,
 function synthesisEntryBrief(entry: TranscriptEntry, session: ExportableDebateSession, format: 'markdown' | 'text', camps: CampSlice): string[] | null {
   if (entry.type !== 'concluding') return null; // the engine's synthesis entry (formatters.ts, the panel)
   const raw = (entry.metadata as Record<string, unknown> | undefined)?.synthesis;
-  if (!hasStructuredSynthesis(raw)) return null;
+  const writer = synthesisWriterLine(entry);
+  const under = writer ? [writer, ''] : [];
+  if (!hasStructuredSynthesis(raw)) return writer ? [...under, entry.content] : null;
   const ordered = orderSynthesisLists(raw as Record<string, unknown>);
-  return synthesisBrief(ordered, { debaters: session.active_povers, topic: session.topic.final, argumentNetwork: session.argument_network, transcriptIds: session.transcript?.map(e => e.id), camps }, { level: 4, format });
+  return [...under, ...synthesisBrief(ordered, { debaters: session.active_povers, topic: session.topic.final, argumentNetwork: session.argument_network, transcriptIds: session.transcript?.map(e => e.id), camps }, { level: 4, format })];
 }
 
 /** One transcript entry's body in the Markdown export. A fact check's verdict lives in metadata, not content (t/771). */
@@ -213,6 +222,7 @@ export function debateToText(input: ExportableDebateSession, options: DebateExpo
     lines.push(thinSep);
     lines.push('  SYNTHESIS');
     lines.push(thinSep);
+    pushWriterLine(lines, session);
 
     if (clean.summary) {
       lines.push('');
@@ -307,6 +317,7 @@ export function debateToMarkdown(input: ExportableDebateSession, options: Debate
     lines.push('---');
     lines.push('');
     lines.push('## Synthesis');
+    pushWriterLine(lines, session);
 
     if (clean.summary) {
       lines.push('');

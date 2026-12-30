@@ -6,22 +6,25 @@ import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { pickExamples } from './pickExamples';
 import './LibraryGettingStarted.css';
 
-function readDismissed(storageKey: string): boolean {
+/** '1' is closed and '0' is opened; nothing stored means the card's own first state. */
+function readDismissed(storageKey: string, defaultClosed: boolean): boolean {
   try {
-    return localStorage.getItem(storageKey) === '1';
+    const stored = localStorage.getItem(storageKey);
+    return stored === null ? defaultClosed : stored === '1';
   } catch (err) {
     getGlobalRecorder()?.record({
       type: 'system.error', component: 'library-getting-started', level: 'debug',
       message: 'Failed to read intro dismissal from localStorage',
       error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
     });
-    return false;
+    return defaultClosed;
   }
 }
 
-function writeDismissed(storageKey: string, value: boolean): void {
+function writeDismissed(storageKey: string, value: boolean, defaultClosed: boolean): void {
   try {
     if (value) localStorage.setItem(storageKey, '1');
+    else if (defaultClosed) localStorage.setItem(storageKey, '0'); // t/3756: a card that starts closed has to remember "opened"
     else localStorage.removeItem(storageKey);
   } catch (err) {
     getGlobalRecorder()?.record({
@@ -36,12 +39,12 @@ function writeDismissed(storageKey: string, value: boolean): void {
  *  back to "shown" on any storage failure — a private window, cleared/blocked site data, etc.).
  *  Generalized from Chat's useChatIntroDismissed (t/4536 round 3) for every library-page tool
  *  that wants its own getting-started card (t/4561). */
-export function useLibraryIntroDismissed(storageKey: string): [boolean, (value: boolean) => void] {
-  const [dismissed, setDismissedState] = useState(() => readDismissed(storageKey));
+export function useLibraryIntroDismissed(storageKey: string, defaultClosed = false): [boolean, (value: boolean) => void] {
+  const [dismissed, setDismissedState] = useState(() => readDismissed(storageKey, defaultClosed));
   const setDismissed = useCallback((value: boolean) => {
     setDismissedState(value);
-    writeDismissed(storageKey, value);
-  }, [storageKey]);
+    writeDismissed(storageKey, value, defaultClosed);
+  }, [storageKey, defaultClosed]);
   return [dismissed, setDismissed];
 }
 
@@ -54,8 +57,12 @@ export interface LibraryGettingStartedProps<T> {
   /** Per-tool localStorage key for the collapse persistence — each adopting tool gets its own. */
   storageKey: string;
   heading: string;
-  /** One-line why — what this tool does and where its answers come from. */
-  why: string;
+  /** Why — what this tool does and where its answers come from. One line, or a few paragraphs. */
+  why: ReactNode;
+  /** t/3756: the card starts closed until this viewer opens it. */
+  defaultClosed?: boolean;
+  /** t/3756: the toggle's words, for a card that holds more than examples. */
+  toggleLabels?: { show: string; hide: string };
   /** The chips to show, already picked by the caller. Mutually exclusive with examplePool —
    *  when examplePool is given, chips is ignored. Kept for callers that haven't migrated to
    *  the random-subset pool yet (t/4633 adds examplePool without breaking this). */
@@ -87,18 +94,20 @@ export interface LibraryGettingStartedProps<T> {
   showLinkLabel?: string;
 }
 
+const EXAMPLES_LABELS = { show: 'Show examples', hide: 'Hide examples' };
+
 /** Compact getting-started card for a library-page tool (Chat, Op-Ed Studies, Ask a Question,
  *  Debates — t/4561, generalized from Chat's ChatGettingStarted, t/4536 round 3). Rendered via
  *  LibraryListPage's `intro` slot, between the header row and the My/Community tabs. No entrance
  *  animation — nothing here to gate behind reduced-motion. */
 export function LibraryGettingStarted<T>({
-  storageKey, heading, why, chips, examplePool, exampleCount, onSelectChip, hint, insteadOfChips,
+  storageKey, heading, why, chips, examplePool, exampleCount, onSelectChip, hint, insteadOfChips, defaultClosed, toggleLabels = EXAMPLES_LABELS,
 }: LibraryGettingStartedProps<T>) {
   // t/4639: `dismissed` persistence is unchanged (same storageKey, same '1'/absent values) — it
   // now drives an accordion's collapsed state instead of gating a full unmount. An explicit
   // toggle always wins; there is no hasNoItems override anymore (Design's t/4639#1 spec: "absent
   // → expanded, for every user" already covers the "no items yet" case that override was for).
-  const [dismissed, setDismissed] = useLibraryIntroDismissed(storageKey);
+  const [dismissed, setDismissed] = useLibraryIntroDismissed(storageKey, defaultClosed);
   // t/719: a notice in place of the chips is always shown; the card has no examples to hide, so no toggle.
   const collapsible = insteadOfChips === undefined;
   const expanded = !collapsible || !dismissed;
@@ -128,7 +137,7 @@ export function LibraryGettingStarted<T>({
           >
             <span className="lib-getting-started-title">{heading}</span>
             <span className="lib-getting-started-toggle-label">
-              {expanded ? 'Hide examples' : 'Show examples'}
+              {expanded ? toggleLabels.hide : toggleLabels.show}
               <svg className="lib-getting-started-chevron" width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
                 <path d="M4 6l4 4 4-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
@@ -139,7 +148,7 @@ export function LibraryGettingStarted<T>({
         )}
       </h2>
       <div id={bodyId} className="lib-getting-started-body" hidden={!expanded}>
-        <p className="lib-getting-started-why">{why}</p>
+        <div className="lib-getting-started-why">{why}</div>
         {insteadOfChips ?? (
           <div className="lib-getting-started-chips">
             {visibleChips.map(({ label, value }) => (

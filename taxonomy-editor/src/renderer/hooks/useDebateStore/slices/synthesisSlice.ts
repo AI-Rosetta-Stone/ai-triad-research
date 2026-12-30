@@ -48,6 +48,7 @@ import { useTaxonomyStore } from '../../useTaxonomyStore';
 import { mapErrorToUserMessage } from '../../../utils/errorMessages';
 import { stopLineOr } from '../shared/structuredStop';
 import { getConfiguredModel, getModelRegistry } from '../shared/modelConfig';
+import { synthesisModelLabel } from '../../../utils/synthesisModelLabel';
 import { generateTextWithProgress, phaseGuardedSet } from '../shared/generation';
 import { createDebateGuard, newAbortController, _abortController, isPauseError, isFreePoolSpent, pauseMessageFor, isCancellationError } from '../shared/guards';
 import { pushWarning, recordDiagnostic } from '../shared/diagnostics';
@@ -67,8 +68,22 @@ import {
   type ProbingQuestion,
 } from './synthesisHelpers';
 
+/** t/3745: the last synthesis that failed, so the banner can offer another model. Store only, never saved with the debate. */
+export interface SynthesisFailure {
+  debateId: string;
+  model: string;
+  /** The person picked this model for the run, so Retry runs it again. */
+  chosen: boolean;
+  /** The reply was cut off at the model's output limit. */
+  cutOff: boolean;
+  /** The banner text this belongs to: another action's error never gets the model choice. */
+  message: string;
+}
+
 export interface SynthesisSlice {
-  requestSynthesis: () => Promise<void>;
+  synthesisFailure: SynthesisFailure | null;
+  /** `model` runs this synthesis, and only this one, on a model other than the debate's (t/3745). */
+  requestSynthesis: (opts?: { model?: string }) => Promise<void>;
   requestProbingQuestions: () => Promise<void>;
   factCheckSelection: (selectedText: string, entryId: string) => Promise<void>;
   compressOldTranscript: () => Promise<void>;
@@ -996,7 +1011,8 @@ async function synthesizeAndClose(get: () => DebateStore, set: (partial: any) =>
     speaker: 'system',
     content: lines.join('\n'),
     taxonomy_refs: taxonomyCoverage,
-    metadata: { synthesis },
+    // t/3745: recorded only when another model than the debate's wrote it.
+    metadata: { synthesis, ...(model !== getConfiguredModel() ? { synthesis_model: model } : {}) },
   });
 
   recordDiagnostic(get, set, synthEntryId, {
@@ -1022,20 +1038,20 @@ async function synthesizeAndClose(get: () => DebateStore, set: (partial: any) =>
   // Neutral evaluation: final checkpoint (after synthesis) — awaited to prevent
   // phase regression race (t/301): void-ing this allowed updatePhase('closed')
   // to run before the checkpoint's set() call, which then clobbered 'closed' back to 'debate'.
-  await runNeutralCheckpoint('final', get, set as any, addTranscriptEntry as any);
+  await runNeutralCheckpoint('final', get, set as any, addTranscriptEntry as any, model);
 
   await closeDebateAfterSynthesis(get, set, activeDebate);
 }
 
 /** requestSynthesis, before the try: start a run, announce the phase and finalise the cruxes. */
-async function beginSynthesis(get: () => DebateStore, set: (partial: any) => void, activeDebate: DebateSession): Promise<{ isStillValid: () => boolean; finalCruxTracker: DebateSession['crux_tracker']; model: ReturnType<typeof getConfiguredModel> }> {
+async function beginSynthesis(get: () => DebateStore, set: (partial: any) => void, activeDebate: DebateSession, chosenModel: string | undefined): Promise<{ isStillValid: () => boolean; finalCruxTracker: DebateSession['crux_tracker']; model: ReturnType<typeof getConfiguredModel> }> {
   const { saveDebate } = get();
   newAbortController();
   const isStillValid = createDebateGuard(get);
   set({ debateError: null, debateWarnings: [], debateGenerating: 'system' as SpeakerId });
   getGlobalRecorder()?.record({ type: 'debate.phase', component: 'debate-store', level: 'info', debate_id: activeDebate.id, message: 'Phase: concluding', data: { phase: 'concluding' } });
   // Read before the save await, as before the extraction: the store may change during the save.
-  const model = getConfiguredModel();
+  const model = chosenModel ?? getConfiguredModel();
 
   // t/3226: debate-end finalization sweep — transition unadjudicated `identified` cruxes to the
   // terminal `undecided` state (t/1676) BEFORE synthesis reads crux_tracker, so calibration
@@ -1149,17 +1165,28 @@ async function analyzeFactCheck(
   refreshAnStrengths(get, set, 'manual'); // t/1634: strengths follow the fact check at once, no model call
 }
 
+/** After requestSynthesis's catch has recorded the failure: show it, and keep what the banner needs to offer another model (t/3745). */
+function showSynthesisFailure(get: () => DebateStore, set: (partial: any) => void, err: unknown, debateId: string, model: string, chosen: boolean): void {
+  const lead = chosen ? `Synthesis failed with ${synthesisModelLabel(model)}` : 'Synthesis failed';
+  setAiFailure(set, err, 'synthesis', `${lead}: ${mapErrorToUserMessage(err, { kind: 'ai' })}`, 'synthesis');
+  const cutOff = (err as { location?: unknown }).location === 'synthesisBudget.callWithTruncationRetry';
+  set({ synthesisFailure: { debateId, model, chosen, cutOff, message: get().debateError ?? '' } });
+}
+
 export const createSynthesisSlice: StateCreator<DebateStore, [], [], SynthesisSlice> = (set, get) => ({
-  requestSynthesis: async () => {
+  synthesisFailure: null,
+
+  requestSynthesis: async (opts) => {
     const { activeDebate, saveDebate } = get();
     if (!activeDebate) return;
 
-    const { isStillValid, finalCruxTracker, model } = await beginSynthesis(get, set, activeDebate);
+    const { isStillValid, finalCruxTracker, model } = await beginSynthesis(get, set, activeDebate, opts?.model);
     try {
       // t/3300: the save above takes a while; a debate switched away from must not start a paid call.
       if (!isStillValid()) return;
       const synthInput = buildSynthesisInput(activeDebate, finalCruxTracker, model);
       await synthesizeAndClose(get, set, activeDebate, model, synthInput, isStillValid);
+      set({ synthesisFailure: null });
     } catch (err) {
       // User cancel / model switch (t/2508) — bail quietly, no error toast (helper logged info).
       if (isCancellationError(err)) { set({ debateGenerating: null, debateActivity: null }); return; }
@@ -1170,8 +1197,9 @@ export const createSynthesisSlice: StateCreator<DebateStore, [], [], SynthesisSl
         level: 'error',
         message: 'Synthesis failed',
         error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
+        data: { model, chosen: opts?.model !== undefined },
       });
-      setAiFailure(set, err, 'synthesis', `Synthesis failed: ${mapErrorToUserMessage(err, { kind: 'ai' })}`, 'synthesis');
+      showSynthesisFailure(get, set, err, activeDebate.id, model, opts?.model !== undefined);
     } finally {
       set({ debateGenerating: null });
       await saveDebate('requestSynthesis');

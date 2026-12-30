@@ -39,6 +39,7 @@ import { BdiGroundingView } from '../debate-workspace/TaxonomyRefs';
 import { isAlreadyPublishedError } from '../debate-workspace/useShareToCommunity';
 import { submitErrorText } from '../shared/LibrarySubmitToCommunity';
 import './ChatWorkspace.css';
+import { Copy } from 'lucide-react';
 
 // ── Helpers ──────────────────────────────────────────────
 
@@ -495,7 +496,7 @@ function ChatSessionPanel({ activeChat, open }: { activeChat: ActiveChat; open: 
         <div className="chat-session-id-row">
           <span className="chat-session-id-value">{activeChat.id}</span>
           <button type="button" className="chat-session-copy-btn" onClick={handleCopy} aria-label="Copy session ID" title="Copy session ID">
-            {copied ? '✓' : '⧉'}
+            {copied ? '✓' : <Copy size={14} aria-hidden="true" />}
           </button>
         </div>
       </div>
@@ -735,7 +736,7 @@ export function ChatWorkspace() {
   }, [handleSend]);
 
   if (chatLoading) {
-    return <div className="chat-workspace"><div className="chat-loading">Loading...</div></div>;
+    return <div className="chat-workspace"><div className="chat-loading" role="status">Loading...</div></div>;
   }
 
   if (!activeChat) {

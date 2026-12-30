@@ -68,7 +68,7 @@ describe('Evidence page', () => {
     renderWithTopic(page());
     fireEvent.click(screen.getAllByRole('button', { name: 'd2' })[0]!);
     const card = screen.getByRole('dialog', { name: 'd2' });
-    expect(within(card).getByText(/Search for it/)).toBeInTheDocument();
+    expect(within(card).getByRole('button', { name: /Search for it/ })).toBeInTheDocument();
     expect(within(card).getByText(/No link is stored/)).toBeInTheDocument();
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByRole('dialog')).toBeNull();
