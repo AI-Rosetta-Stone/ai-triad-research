@@ -7,7 +7,8 @@
 #                  the first live run (that run records the baseline).
 #   Data checkouts: check-data-checkout-drift.ps1.
 # While the code checkout is ONLY behind, the safe fast-forward (shared-checkout-ff.mjs) is tried every run; after a try that sent notices it
-# or ended in an error waits 24 h, so nobody is pinged hourly.
+# or ended in an error waits 24 h, so nobody is pinged hourly. It never moves the folder when the incoming commits change the packages, since
+# that needs an install (t/3740): it says so instead.
 # A data checkout whose check timed out is checked once more after TimeoutRetrySeconds (t/3712): a busy computer is not yet something to report.
 # A source that cannot be read is an alert, never a zero. Apart from that fast-forward it changes no checkout (git fetch, status, ls-files).
 # DRY RUN unless -Live: without it the message is printed; nothing is sent, saved or synced. -RehearseTo sends the real result, marked as a
@@ -125,7 +126,7 @@ try {
             if ($record['syncHoldUntil']) { try { $holdUntil = ConvertTo-AlertUtc ([string]$record['syncHoldUntil']) } catch { Log 'WARN: unreadable sync hold time; trying the sync' } }
             if ($holdUntil -and $now -lt $holdUntil) { $why = "sync not tried until $($record['syncHoldUntil']): $($record['syncWhy'])" }
             else {
-                $out = @(& $NodePath $SyncScript --repo $Repo --sender $sender --lead $lead 2>&1 | ForEach-Object { [string]$_ })
+                $out = @(& $NodePath $SyncScript --repo $Repo --sender $sender --lead $lead --refuse-install-changes 2>&1 | ForEach-Object { [string]$_ })
                 $code = $LASTEXITCODE
                 Log "shared-checkout-ff exit=${code}: $(($out -join ' ') -replace '\s+', ' ')"
                 $result = $null
@@ -137,9 +138,12 @@ try {
                     $action = if ($result) { [string]$result.action } else { "exit $code" }
                     $said = if ($result -and $result.PSObject.Properties['reasons']) { @($result.reasons) -join '; ' } else { '' }
                     $why = "$action $said".Trim()
+                    # Its own key, so it is sent at once even while an older "behind" line is still inside its day.
+                    if ($action -eq 'needs-install') { $items.Add((New-Item_ 'code|needs-install' "code checkout: not updated, it needs a package install: $(Format-Plain $said)")) }
                     $noticed = $result -and $result.PSObject.Properties['notices'] -and @($result.notices).Count -gt 0
                     # Only a refusal that pinged nobody is retried next run. An error ends in its own ping and does not say who else was noticed.
-                    if ($noticed -or $action -notin 'app-open', 'busy', 'not-safe') {
+                    # needs-install never holds, notices or not: the next run refuses before any notice, and says it again if this message was lost.
+                    if ($action -ne 'needs-install' -and ($noticed -or $action -notin 'app-open', 'busy', 'not-safe')) {
                         $record['syncHoldUntil'] = $now.AddHours(24).ToString('o'); $record['syncWhy'] = $why
                     }
                 }
