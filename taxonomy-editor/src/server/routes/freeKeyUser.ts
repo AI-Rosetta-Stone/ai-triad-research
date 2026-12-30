@@ -88,12 +88,12 @@ export interface FreeDebateStatus {
   quickTakeOnly: true;
 }
 
-async function freeDebateStatus(req: http.IncomingMessage): Promise<FreeDebateStatus> {
+async function freeDebateStatus(regionAllowed: boolean, req: http.IncomingMessage): Promise<FreeDebateStatus> {
   const model = getConfig().tiers.free.pinnedModel;
   const answer = (reason: FreeDebateReason | null, remaining: number | null): FreeDebateStatus =>
     ({ available: reason === null, reason, model, remaining, quickTakeOnly: true });
   if (!proxyTiers.freeTierEnabled()) return answer('off', 0);
-  if (!(await checkFreePoolGeo(getClientIp(req))).allowed) return answer('region', 0);
+  if (!regionAllowed) return answer('region', 0);
   const pool = await getFreePoolHeadroomSnapshot();
   if (typeof pool === 'object' && pool.callsUsed >= pool.callsCap) return answer('pool_exhausted', 0);
   const { anonDebatesPerDay: perUser, anonDebatesPerIpPerDay: perIp } = getConfig().sessions;
@@ -113,15 +113,26 @@ async function freeDebateStatus(req: http.IncomingMessage): Promise<FreeDebateSt
   }
 }
 
+export type FreeKeyTierAnswer = ResolvedTier & { freeDebate?: FreeDebateStatus; helperStepsUseFreeKey: boolean };
+
 /**
  * What GET /api/proxy/tier tells the page. A signed-in user with no key at all is reported as the visitors' tier (`free`,
  * `serverProvidedKey`: the page's data-use notice keys on both). One with another provider's key stays `byok`. Both get
- * `freeDebate`. Anyone with a Gemini key, or a paid key from an admin, is reported unchanged.
+ * `freeDebate`. Anyone with a Gemini key, or a paid key from an admin, gets neither change.
+ *
+ * t/3700: `helperStepsUseFreeKey` is true when a Gemini call by this signed-in user would use a free key (none of their own
+ * stored, the free keys on and allowed where they are), so the page can show the data-use notice. It chooses no key and no
+ * limit. True for an allowlisted user too: their chat and op-ed calls still use the free keys.
  */
-export async function freeKeyTierAnswer(req: http.IncomingMessage, tier: ResolvedTier): Promise<ResolvedTier & { freeDebate?: FreeDebateStatus }> {
-  if (tier.level !== 'byok') return tier;
-  if ((await getStoredUserKeysBeforeFreePool('gemini')).length > 0 || await allowlistedPaidKey()) return tier;
-  const freeDebate = await freeDebateStatus(req);
-  if (!proxyTiers.freeTierEnabled() || await hasStoredKeyForAnotherProvider()) return { ...tier, freeDebate };
-  return { ...proxyTiers.resolveTier('', ''), readOnly: tier.readOnly, freeDebate };
+export async function freeKeyTierAnswer(req: http.IncomingMessage, tier: ResolvedTier): Promise<FreeKeyTierAnswer> {
+  const unchanged = { ...tier, helperStepsUseFreeKey: false };
+  if (!proxyTiers.byokGeminiFallbackApplies(tier.level, 'gemini', undefined)) return unchanged;
+  if ((await getStoredUserKeysBeforeFreePool('gemini')).length > 0) return unchanged;
+  const enabled = proxyTiers.freeTierEnabled();
+  const regionAllowed = enabled && (await checkFreePoolGeo(getClientIp(req))).allowed;
+  const helperStepsUseFreeKey = regionAllowed;
+  if (await allowlistedPaidKey()) return { ...tier, helperStepsUseFreeKey };
+  const freeDebate = await freeDebateStatus(regionAllowed, req);
+  if (!enabled || await hasStoredKeyForAnotherProvider()) return { ...tier, freeDebate, helperStepsUseFreeKey };
+  return { ...proxyTiers.resolveTier('', ''), readOnly: tier.readOnly, freeDebate, helperStepsUseFreeKey };
 }

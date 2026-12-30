@@ -204,3 +204,30 @@ describe('freeKeyTierAnswer', () => {
     expect(await tierAnswer()).toMatchObject({ level: 'byok', freeDebate: { available: false, reason: 'off' } });
   });
 });
+
+describe('helperStepsUseFreeKey (t/3700)', () => {
+  const flag = async () => (await tierAnswer()).helperStepsUseFreeKey;
+
+  it.each([
+    ['no key at all', () => {}],
+    ['another provider\'s key only', () => { S.keys = { claude: ['sk-test'] }; }],
+    ['a paid key from an admin (chat and op-ed still use the free keys)', () => { S.allowlisted = true; S.paid = 'AIza-paid'; }],
+  ])('true: %s', async (_name, arrange) => {
+    arrange();
+    expect(await flag()).toBe(true);
+  });
+
+  it.each([
+    ['a stored Gemini key', () => { S.keys = { gemini: ['AIza-own'] }; }],
+    ['the free key is not available in their country', () => { S.geo = false; }],
+    ['the free keys are off', () => { delete process.env.FREE_TIER_GEMINI_KEY; }],
+  ])('false: %s', async (_name, arrange) => {
+    arrange();
+    expect(await flag()).toBe(false);
+  });
+
+  it('false for a visitor who is not signed in', async () => {
+    const answer = await freeKeyTierAnswer(req, proxyTiers.resolveTier('', ''));
+    expect(answer.helperStepsUseFreeKey).toBe(false);
+  });
+});
