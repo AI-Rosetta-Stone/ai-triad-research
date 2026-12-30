@@ -176,6 +176,20 @@ describe('phase 3: blob first; the file only as a counted fallback', () => {
     expect(await s.read(new FakeFile('revoked'))).toEqual({ text: 'revoked', source: 'blob', tag: 'e1' });
     expect(s.counters.mismatches).toBe(1);
   });
+  it('t/2429#125: phase 3 and 4 log one compareEqual line when the two copies match, none when they differ', async () => {
+    const info = vi.spyOn(log.server, 'info').mockImplementation(() => undefined as never);
+    const lines = () => info.mock.calls.filter(c => (c[0] as { event?: string }).event === 'compareEqual').length;
+    for (const phase of [3, 4] as Phase[]) {
+      info.mockClear();
+      const port = new FakePort(); port.blobs.set(NAME(SERVER_NOFB), { text: 'a', etag: 'e1' });
+      const s = mk(SERVER_NOFB, phase, port);
+      await s.read(new FakeFile('other'));
+      expect(lines(), `phase ${phase} differing`).toBe(0);
+      await s.read(new FakeFile('a')); await s.read(new FakeFile('a'));
+      expect(lines(), `phase ${phase} equal`).toBe(1);
+    }
+    info.mockRestore();
+  });
   it('a NO-FALLBACK store in phase 3 after a failed file write keeps serving the blob; an unreadable file is only counted; an absent blob with file data still throws', async () => {
     const port = new FakePort(); port.blobs.set(NAME(SERVER_NOFB), { text: 'a', etag: 'e1' });
     const s = mk(SERVER_NOFB, 3, port); const f = new FakeFile('a');
