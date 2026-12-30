@@ -1062,6 +1062,7 @@ export function buildSynthesisInput(activeDebate: DebateSession, finalCruxTracke
   const hasSourceDoc = activeDebate.source_type === 'document' || activeDebate.source_type === 'url';
 
   return {
+    debateId: activeDebate.id, // t/3728: finished steps are kept per debate; without it none are kept
     camps: storeTopic(), // t/2879: reader text names camps by this topic's labels
     topic: activeDebate.topic.final,
     transcript: fullTranscript,
