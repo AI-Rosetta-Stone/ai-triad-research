@@ -7,6 +7,8 @@ import { describe, it, expect } from 'vitest';
 import { citedSourceLines, citedSourcesOfDebate } from './sourcesCited.js';
 import { debateToHtml, debateToMarkdown, debateToText, type ExportableDebateSession } from './debateExport.js';
 import { factCheckExportLines, factCheckExportView } from './factCheckExport.js';
+import { formatDebateMarkdown } from './formatters.js';
+import type { DebateSession } from './types.js';
 import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';
 
 const evidence = (facts: string[], titles: string[]) => [{
@@ -77,5 +79,14 @@ describe('the notice that the debaters are AI (t/3784)', () => {
     expect(debateToText(session(), { camps: BUILTIN_AI_CONTEXT }).split('\n').slice(0, 6)).toContain(line);
     expect(debateToMarkdown(session(), { camps: BUILTIN_AI_CONTEXT }).split('\n').slice(0, 3)).toContain(line);
     expect(debateToHtml(session(), { camps: BUILTIN_AI_CONTEXT })).toContain(`</h1>\n<p>${line}</p>`);
+  });
+});
+
+describe('the command-line Markdown (t/3773, t/3784)', () => {
+  it('says the debaters are AI under the title, and lists the cited sources', () => {
+    const out = formatDebateMarkdown(session() as unknown as DebateSession, BUILTIN_AI_CONTEXT);
+    expect(out.startsWith('# Debate: T\n\nThe debaters are AI. This is not advice or reporting.\n')).toBe(true);
+    expect(out.split('The debaters are AI')).toHaveLength(2);
+    expect(out).toContain('## Sources cited\n\n- Frontier Model Audits | A. One, B. Two | 2025-03-01 | https://example.org/a');
   });
 });

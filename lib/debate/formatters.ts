@@ -17,6 +17,7 @@ import { synthesisBrief, hasStructuredSynthesis } from './synthesisBrief.js';
 import { synthesisWriterLine } from './synthesisWriterLine.js';
 import { factCheckExportView, factCheckSummaryText, searchNote } from './factCheckExport.js';
 import { citedSourceLines } from './sourcesCited.js';
+import { AI_DEBATERS_LINE } from './debateExport.js';
 import type { CampSlice } from './campSlice.js';
 import {
   extractConflictCandidates,
@@ -94,6 +95,7 @@ export function formatDebateMarkdown(input: DebateSession, camps: CampSlice): st
 function pushHeaderBlock(lines: string[], session: DebateSession, camps: CampSlice): void {
   lines.push(`# Debate: ${session.title}`);
   lines.push('');
+  lines.push(AI_DEBATERS_LINE, '');   // t/3784
   lines.push(`**Date:** ${session.created_at.slice(0, 10)} | **Model:** ${session.debate_model ?? 'default'} | **Protocol:** ${session.protocol_id ?? 'structured'}`);
   lines.push(`**Debaters:** ${session.active_povers.filter(p => p !== 'user').map(p => speakerLabel(p, camps)).join(', ')}`);
   lines.push('');
