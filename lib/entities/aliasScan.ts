@@ -52,16 +52,35 @@ const escapeRe = (s: string): string => s.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')
 const BOUNDARY_BEFORE = '(?<![\\p{L}\\p{N}_])';
 const BOUNDARY_AFTER = '(?![\\p{L}\\p{N}_])';
 
+const TOKEN_SPLIT = new RegExp(PINNED_WHITESPACE_CLASS, 'u');
+
+/** The literal words a match must contain, in the case and normal form the pattern looks for them. */
+function tokensOf(surface: string, mode: AliasMatcher['mode']): string[] {
+  // insensitive: NFC and the same per-code-point lowering as the text (t/1763; normalizeName's plain toLowerCase would expand U+0130 and never match); the whitespace runs are collapsed by the token split
+  const norm = mode === 'insensitive' ? lowerSameLength(surface.normalize('NFC')) : surface.normalize('NFC').trim();
+  return norm.split(TOKEN_SPLIT).filter((t) => t !== '');
+}
+
+const tokenCache = new WeakMap<AliasMatcher, string[]>();
+
+/**
+ * False when a word of the surface is absent from the text, so the pattern cannot match and need not run or even be
+ * built (t/3725). Split the same way as the pattern: any other split could drop a real match.
+ */
+function couldMatch(m: AliasMatcher, hay: string): boolean {
+  let tokens = tokenCache.get(m);
+  if (!tokens) { tokens = tokensOf(m.surface, m.mode); tokenCache.set(m, tokens); }
+  return tokens.every((t) => hay.includes(t));
+}
+
 function patternOf(tokens: string[]): string {
   return `${BOUNDARY_BEFORE}${tokens.map(escapeRe).join(`${PINNED_WHITESPACE_CLASS}+`)}${BOUNDARY_AFTER}`;
 }
 
 /** The matcher for one surface in a given mode, or undefined when the surface is blank. `kind` rides along to the hits (t/1920). */
 export function makeAliasMatcher(ref: string, surface: string, mode: Exclude<MatchMode, 'stop'>, kind?: AliasMatcher['kind']): AliasMatcher | undefined {
-  // insensitive: NFC and the same per-code-point lowering as the text (t/1763; normalizeName's plain toLowerCase would expand U+0130 and never match); the whitespace runs are collapsed by the token split below
-  const norm = mode === 'insensitive' ? lowerSameLength(surface.normalize('NFC')) : surface.normalize('NFC').trim();
-  if (norm === '') return undefined;
-  const tokens = norm.split(new RegExp(PINNED_WHITESPACE_CLASS, 'u')).filter((t) => t !== '');
+  const tokens = tokensOf(surface, mode);
+  if (tokens.length === 0) return undefined;
   const source = patternOf(tokens);
   let built: RegExp | undefined;
   // Built on first use (t/3725): the full registry is about 1,900 patterns, about 0.4 s to build, and a caller
@@ -100,6 +119,7 @@ export function scanCandidates(text: string, matchers: readonly AliasMatcher[], 
   const hits: AliasHit[] = [];
   for (const m of matchers) {
     const hay = m.mode === 'insensitive' ? lower : masked;
+    if (!couldMatch(m, hay)) continue;
     m.regex.lastIndex = 0;
     for (const mt of hay.matchAll(m.regex)) {
       const offset = mt.index ?? 0;

@@ -44,3 +44,30 @@ describe('makeAliasMatcher', () => {
     expect(builds()).toBe(1);
   });
 });
+
+describe('scanCandidates word filter', () => {
+  const entity = (name: string, exact = false) => ({ id: 'ent-1', name, status: 'approved', exact_case_aliases: exact ? [name] : [] });
+  const offsets = (text: string, name: string, exact = false) => scanAliases(text, buildAliasMatchers([entity(name, exact)])).map((h) => h.offset);
+
+  it('neither runs nor builds a pattern whose words are not all in the text', () => {
+    const builds = countBuilds();
+    const matchers = buildAliasMatchers([entity('Anthropic'), { id: 'ent-2', name: 'Mistral Anthropic', status: 'approved' }]);
+    expect(scanAliases('Anthropic said so.', matchers).map((h) => h.ref)).toEqual(['ent-1']);
+    expect(builds()).toBe(1);
+  });
+
+  it.each(['\u00a0', '\u2003', '\n\n', '\t', '\u0085', '\ufeff'])('keeps the match across whitespace %j, as the pattern does', (space) => {
+    // the odd character in the text, then inside the registered name itself
+    for (const [text, name] of [[`see Future${space}of Life`, 'Future of Life'], ['see Future of Life', `Future${space}of Life`]]) {
+      const pattern = makeAliasMatcher('ent-1', name, 'insensitive')!.regex;
+      expect(offsets(text, name)).toEqual([...text.toLowerCase().matchAll(pattern)].map((m) => m.index));
+    }
+  });
+
+  it('filters in the case and normal form the pattern uses', () => {
+    expect(offsets('the ANTHROPIC paper', 'Anthropic')).toEqual([4]);
+    expect(offsets('the Cafe\u0301 group', 'CAF\u00c9')).toEqual([4]);
+    expect(offsets('we SAW it', 'SAW', true)).toEqual([3]);
+    expect(offsets('we saw it', 'SAW', true)).toEqual([]);
+  });
+});
