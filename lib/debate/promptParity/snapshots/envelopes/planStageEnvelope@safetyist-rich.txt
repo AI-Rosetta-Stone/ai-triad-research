@@ -115,7 +115,7 @@ Plan your argumentative strategy. Consider:
 6. What taxonomy nodes or policy evidence do you need to cite?
 7. How will you respond to the moderator directive?
 
-LENGTH: the statement will be at most 350 words. Plan your reply to what was said, if anything, plus ONE main point. Plan no other moves or claims: nothing extra that "must appear".
+LENGTH: the statement will be at most 320 words. Plan your reply to what was said, if anything, plus ONE main point. Plan no other moves or claims: nothing extra that "must appear".
 
 Respond ONLY with a JSON object (no markdown, no code fences):
 {

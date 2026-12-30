@@ -68,7 +68,7 @@ Plan your opening statement strategy. This is your first appearance — you need
 3. Decide on the argumentative structure (claim + evidence + warrant for each main point)
 4. Set the terms of debate from your perspective
 
-LENGTH: the statement will be at most 350 words. Plan your reply to what was said, if anything, plus ONE main point. Plan no other moves or claims: nothing extra that "must appear".
+LENGTH: the statement will be at most 320 words. Plan your reply to what was said, if anything, plus ONE main point. Plan no other moves or claims: nothing extra that "must appear".
 
 === FIELD-AWARE STRATEGY ===
 Your taxonomy nodes have epistemic_type, rhetorical_strategy, falsifiability, and assumes fields. Use them in planning:

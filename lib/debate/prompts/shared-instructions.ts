@@ -606,28 +606,36 @@ When you detect one of these patterns, name it briefly in your statement before 
 Naming the tactic neutralizes it by making the rhetorical move visible to the audience.`;
 
 // ── t/3498, t/3503: statements are capped at 350 words for every audience (PI) ──
-// The draft gets the length rule and the plan asks for no more than will fit.
+// The draft gets the length rule and the plan asks for no more than will fit. The prompts name a lower number than the cap because
+// models treat it as a target and overshoot (t/3764: a median of 368 when they said 350).
+const PROMPT_WORD_LIMIT = 320;
 
-/** Whether this turn takes the cap. A moderator move that sets its own form (COMPRESS, SEQUENCE and the rest) keeps it. */
-export function capsLength(pi?: Parameters<typeof limitsParagraphOne>[0]): boolean {
-  return !(pi?.isTargeted && !limitsParagraphOne(pi));
+/** Whether a moderator move sets this turn's form (COMMIT, SEQUENCE and the rest): it keeps that form inside the word limit. */
+export function keepsOwnForm(pi?: Parameters<typeof limitsParagraphOne>[0]): boolean {
+  return Boolean(pi?.isTargeted && !limitsParagraphOne(pi));
 }
 
-const LENGTH_RULE = `LENGTH: at most 350 words, in 3 paragraphs: your reply to what was said; your main argument; one supporting point or a concession. An opening with nothing to reply to states your position first. Make one main point beyond the reply. If you are over, drop your weakest point whole; do not compress sentences. Keep one concrete figure, name or case in each paragraph, and the other side's strongest case in one or two sentences.`;
+const LENGTH_RULE = `LENGTH: at most ${PROMPT_WORD_LIMIT} words, in 3 paragraphs: your reply to what was said; your main argument; one supporting point or a concession. An opening with nothing to reply to states your position first. Make one main point beyond the reply. If you are over, drop your weakest point whole; do not compress sentences. Keep one concrete figure, name or case in each paragraph, and the other side's strongest case in one or two sentences.`;
 
-/** The draft prompt's paragraph rules: STATEMENT_PARAGRAPHS, or with the cap, 3 paragraphs and the length rule. */
+/** The length rule for a turn whose moderator move sets its form (t/3764): the limit without the 3-paragraph shape. */
+const OWN_FORM_LENGTH_RULE = `LENGTH: at most ${PROMPT_WORD_LIMIT} words for the whole statement, the required first paragraph included. Keep the form the directive asks for; where it asks for less, stay shorter. If you are over, drop your weakest point after the required first paragraph whole; do not compress sentences.`;
+
+/** The draft prompt's paragraph rules: the length rule, then STATEMENT_PARAGRAPHS (3 paragraphs, unless a move sets its own form). */
 export function statementParagraphs(pi?: Parameters<typeof limitsParagraphOne>[0]): string {
-  if (!capsLength(pi)) return STATEMENT_PARAGRAPHS;
+  if (keepsOwnForm(pi)) return `${OWN_FORM_LENGTH_RULE}\n\n${STATEMENT_PARAGRAPHS}`;
   return `${LENGTH_RULE}\n\n${STATEMENT_PARAGRAPHS.replace('write it as 3 to 5 paragraphs', 'write it as 3 paragraphs')}`;
 }
 
-/** The plan prompt's line for a capped turn: plan no more than fits. */
-export const PLAN_LENGTH_RULE = `LENGTH: the statement will be at most 350 words. Plan your reply to what was said, if anything, plus ONE main point. Plan no other moves or claims: nothing extra that "must appear".`;
+/** The plan prompt's line: plan no more than fits. */
+export const PLAN_LENGTH_RULE = `LENGTH: the statement will be at most ${PROMPT_WORD_LIMIT} words. Plan your reply to what was said, if anything, plus ONE main point. Plan no other moves or claims: nothing extra that "must appear".`;
 
-/** What a plan prompt asks for: fewer moves and nodes on a capped turn, and the length line with the spacing each prompt needs. */
-export function planLength(capped: boolean): { moves: string; nodes: string; after: string; before: string; line: string } {
-  if (!capped) return { moves: '1-5', nodes: '3-5', after: '', before: '', line: '' };
-  return { moves: '1-2', nodes: '1-3', after: `${PLAN_LENGTH_RULE}\n\n`, before: `\n\n${PLAN_LENGTH_RULE}`, line: `\n${PLAN_LENGTH_RULE}\n` };
+/** The same line for a turn whose moderator move sets its form: the directive decides the shape. */
+const OWN_FORM_PLAN_LENGTH_RULE = `LENGTH: the whole statement will be at most ${PROMPT_WORD_LIMIT} words, the required first paragraph included. Answer the directive, then plan only what fits. Plan nothing extra that "must appear".`;
+
+/** What a plan prompt asks for: the moves and nodes that fit, and the length line with the spacing each prompt needs. */
+export function planLength(ownForm = false): { moves: string; nodes: string; after: string; before: string; line: string } {
+  const rule = ownForm ? OWN_FORM_PLAN_LENGTH_RULE : PLAN_LENGTH_RULE;
+  return { moves: '1-2', nodes: '1-3', after: `${rule}\n\n`, before: `\n\n${rule}`, line: `\n${rule}\n` };
 }
 
 /** The opening draft's rule on the plan's anticipated challenges: the strongest one only. */

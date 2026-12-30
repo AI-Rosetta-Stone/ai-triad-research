@@ -30,7 +30,7 @@ import {
   PHASE_INSTRUCTIONS,
   STATEMENT_PARAGRAPHS,
   statementParagraphs,
-  capsLength,
+  keepsOwnForm,
   planLength,
 } from './shared-instructions.js';
 import { _buildMoveHistoryBlock } from './opening.js';
@@ -336,7 +336,7 @@ Consider how the moderator's point relates to your own position and plan a brief
     ? `\n=== ACTIVE CRUXES ===\n${input.currentCruxContext}\nYour plan MUST engage at least one active crux. Identify which planned move addresses which crux.\n`
     : '';
 
-  const length = planLength(capsLength(pi));
+  const length = planLength(keepsOwnForm(pi));
 
   return `You are ${input.label}, planning your argumentative strategy for your next debate turn.
 ${getCharacterBlock(input.pov, input.soul, true)}

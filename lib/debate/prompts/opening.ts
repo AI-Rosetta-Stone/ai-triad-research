@@ -140,7 +140,7 @@ Plan your opening statement strategy. This is your first appearance — you need
 3. Decide on the argumentative structure (claim + evidence + warrant for each main point)
 ${input.isFirst ? '4. Set the terms of debate from your perspective' : `4. Identify 1-2 specific claims from prior speakers to build on — name the claim and whether you EXTEND it (add supporting evidence), INTEGRATE it with your perspective, or use CONCEDE AND PIVOT (acknowledge its strength, then show where your evidence diverges). Strong openings advance the conversation, not just add to it. Rank your own claims by evidence depth — lead with your most grounded claim.`}
 
-${planLength(true).after}=== FIELD-AWARE STRATEGY ===
+${planLength().after}=== FIELD-AWARE STRATEGY ===
 Your taxonomy nodes have epistemic_type, rhetorical_strategy, falsifiability, and assumes fields. Use them in planning:
 
 EPISTEMIC TYPE — match argument mode to claim type:

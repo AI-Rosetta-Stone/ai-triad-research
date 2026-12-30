@@ -64,7 +64,7 @@ Match your argument mode to each claim's epistemic type and falsifiability level
 
 NODE-ID ACCURACY: Copy taxonomy node IDs exactly as they appear in the situation brief. Do NOT modify, prefix, or "correct" them.
 
-LENGTH: the statement will be at most 350 words. Plan your reply to what was said, if anything, plus ONE main point. Plan no other moves or claims: nothing extra that "must appear".
+LENGTH: the statement will be at most 320 words. Plan your reply to what was said, if anything, plus ONE main point. Plan no other moves or claims: nothing extra that "must appear".
 
 Respond ONLY with a JSON object (no markdown, no code fences):
 {

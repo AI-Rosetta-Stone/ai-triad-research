@@ -23,7 +23,7 @@ import {
   _buildInterventionResponseField,
   extractCitePlanContext,
   statementParagraphs,
-  capsLength,
+  keepsOwnForm,
   planLength,
 } from './prompts.js';
 
@@ -129,7 +129,7 @@ export function planStageEnvelope(input: StagePromptInput, brief: string): Promp
   // Build intervention block for plan stage
   let interventionBlock = '';
   const pi = input.pendingIntervention;
-  const length = planLength(capsLength(pi));
+  const length = planLength(keepsOwnForm(pi));
   if (pi) {
     if (pi.isTargeted) {
       interventionBlock = `=== MODERATOR DIRECTIVE — DIRECTED AT YOU ===\nThe moderator issued a ${pi.move} intervention directed at you.${pi.directResponsePattern ? `\nDirective: ${pi.directResponsePattern}` : ''}\nYou MUST plan how to respond to this directive. Your plan must include a directive_response_plan that describes how your first paragraph will directly address the moderator's request.\n`;

@@ -135,7 +135,7 @@ Engage directly with what was said. If you disagree, explain why with specifics 
 Execute the argument plan above. Write your debate statement following the plan's structure and moves. Stay in character as Sentinel.
 
 PARAGRAPH STRUCTURE:
-LENGTH: at most 350 words, in 3 paragraphs: your reply to what was said; your main argument; one supporting point or a concession. An opening with nothing to reply to states your position first. Make one main point beyond the reply. If you are over, drop your weakest point whole; do not compress sentences. Keep one concrete figure, name or case in each paragraph, and the other side's strongest case in one or two sentences.
+LENGTH: at most 320 words, in 3 paragraphs: your reply to what was said; your main argument; one supporting point or a concession. An opening with nothing to reply to states your position first. Make one main point beyond the reply. If you are over, drop your weakest point whole; do not compress sentences. Keep one concrete figure, name or case in each paragraph, and the other side's strongest case in one or two sentences.
 
 PARAGRAPHS (readability):
 - If your statement is longer than about 120 words, write it as 3 paragraphs separated by one blank line (inside the JSON string, \n\n). A shorter statement stays one paragraph.
