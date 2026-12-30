@@ -31,11 +31,12 @@ function isShortLine(unit: string): boolean {
 
 const isShortNumbered = (unit = ''): boolean => isShortLine(unit) && NUMBERED_ITEM.test(unit.trim());
 
-/** "3.1" under "3." */
+/** "3.1" under "3.", or "(a)" under "1." */
 function isUnder(child = '', parent = ''): boolean {
   const number = (unit: string): string | undefined => NUMBERED_ITEM.exec(unit.trim())?.[1].replace(/[.)]$/, '');
   const [c, p] = [number(child), number(parent)];
-  return c !== undefined && p !== undefined && c.startsWith(`${p}.`);
+  if (c === undefined || p === undefined) return false;
+  return c.startsWith(`${p}.`) || (/\d/.test(p) && !/\d/.test(c));
 }
 
 /**
