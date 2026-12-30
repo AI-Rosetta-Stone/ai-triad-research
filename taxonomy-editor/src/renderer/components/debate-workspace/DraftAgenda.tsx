@@ -22,14 +22,14 @@ export interface AgendaActions {
 interface Shared {
   campLabel: (id: string) => string;
   actions: AgendaActions;
-  /** AI calls for debating these parts. */
+  /** The most AI calls a run of these parts can take (draftCallCeiling, t/3795). */
   callsFor: (partIds: readonly string[]) => number;
   /** A run of this debate is in progress: only one at a time. */
   busy: boolean;
   activity: string | null;
 }
 
-const calls = (n: number): string => `${n} AI ${n === 1 ? 'call' : 'calls'}`;
+const calls = (n: number): string => `up to ${n} AI ${n === 1 ? 'call' : 'calls'}`;
 
 function RunPart({ line, callsFor, actions, busy }: { line: AgendaLine } & Shared) {
   const { part, number } = line;
