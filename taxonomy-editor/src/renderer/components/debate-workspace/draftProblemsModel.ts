@@ -103,3 +103,31 @@ export function groupedRows(open: readonly ProblemEntry[], by: TableGrouping): P
   const order = [...new Set(open.map(label))].sort((a, b) => Number(!a) - Number(!b));
   return order.flatMap(l => open.filter(e => label(e) === l));
 }
+
+/** Drafting notes (D-333): wording gaps, never objections. Only `unclear` ones; the other kinds are problems (t/3778). */
+export interface NoteGroup { key: string; quote: string; notes: { key: string; text: string; by: string[] }[] }
+
+const same = (s: string): string => s.toLowerCase().replace(/\s+/g, ' ').trim();
+
+/** Notes on one quoted passage sit together; only identical notes are merged, so each keeps who said it. */
+export function draftingNotesOf(part: DraftPart): NoteGroup[] {
+  const groups = new Map<string, NoteGroup>();
+  for (const n of part.notes ?? []) {
+    if (n.kind !== 'unclear') continue;
+    const key = same(n.quote);
+    const group = groups.get(key) ?? { key, quote: n.quote, notes: [] };
+    groups.set(key, group);
+    const note = group.notes.find(x => x.key === same(n.note));
+    if (!note) group.notes.push({ key: same(n.note), text: n.note, by: [n.by] });
+    else if (!note.by.includes(n.by)) note.by.push(n.by);
+  }
+  return [...groups.values()];
+}
+
+export const NOTES_LINE = 'Wording gaps, not objections.';
+export const NOTES_HEADER = ['Part', 'Quoted words', 'What is unclear', 'Noted by'];
+
+/** One row per note, every part, for the table and the two exports. */
+export function noteRowsOf(draft: DraftTest, campLabel: (id: string) => string): string[][] {
+  return draft.parts.flatMap((part, i) => draftingNotesOf(part).flatMap(g => g.notes.map(n => [String(i + 1), g.quote, n.text, n.by.map(campLabel).join(' and ')])));
+}

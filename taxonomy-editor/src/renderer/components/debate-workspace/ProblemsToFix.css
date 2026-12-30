@@ -1,14 +1,14 @@
 .dp-panel { display: flex; flex-direction: column; gap: var(--sp-3); min-width: 0; }
 .dp-panel p { margin: 0; }
 .dp-summary { font-size: var(--text-sm); color: var(--text-secondary); }
-.dp-card { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-2); padding: var(--sp-4); border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--bg-secondary); }
+.dp-card { font-size: var(--text-md); display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-2); padding: var(--sp-4); border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--bg-secondary); }
 .dp-label, .dp-note { font-size: var(--text-sm); color: var(--text-secondary); }
-.dp-title { margin: 0; font-size: var(--text-md); }
+.dp-title { margin: 0; font-size: var(--text-lg); }
 .dp-quote { margin: 0; padding: var(--sp-1) var(--sp-3); border-left: 3px solid var(--border-color); align-self: stretch; }
 .dp-chip { display: inline-block; padding: 0 var(--sp-2); border: 1px solid var(--border-color); border-radius: 999px; font-size: var(--text-sm); color: var(--text-secondary); }
 .dp-switch { display: flex; flex-wrap: wrap; align-self: stretch; gap: var(--sp-1); }
 .dp-switch button { flex: 1 1 12rem; min-height: 32px; border: 1px solid var(--border-color); border-radius: var(--radius-md); background: transparent; color: var(--text-primary); cursor: pointer; }
-.dp-switch button[aria-pressed="true"] { font-weight: 600; border-color: var(--focus-ring); }
+.dp-switch button[aria-pressed="true"] { font-weight: 600; border-color: var(--focus-ring); background: var(--bg-tertiary); }
 .dp-fixes { display: flex; flex-direction: column; gap: var(--sp-2); margin: 0; padding: 0; border: 0; align-self: stretch; }
 .dp-fixes legend { font-weight: 600; padding: 0 0 var(--sp-1); }
 .dp-fix { display: flex; gap: var(--sp-2); align-items: flex-start; padding: var(--sp-2); border: 1px solid var(--border-color); border-radius: var(--radius-md); }
@@ -19,10 +19,11 @@
 .dp-edit textarea { width: 100%; font: inherit; font-size: var(--text-md); color: var(--text-primary); background: var(--bg-primary); border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: var(--sp-2); }
 .dp-answered { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-1); }
 .dp-answered-text { white-space: pre-wrap; }
-.dp-link { border: 0; padding: 0; background: transparent; color: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; min-height: 24px; font-size: var(--text-sm); }
+.dp-link { text-align: left; border: 0; padding: 0; background: transparent; color: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; min-height: 24px; font-size: var(--text-sm); }
 .dp-error:empty { position: absolute; }
 .dp-error { color: var(--color-danger, var(--text-primary)); font-weight: 600; }
 .dp-table .dp-chip { white-space: nowrap; }
+.dp-table-notes summary { cursor: pointer; font-size: var(--text-sm); color: var(--text-secondary); min-height: 24px; }
 .dp-aside { align-self: flex-end; }
 .dp-set-aside li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--sp-2); }
 .dp-switch button:focus-visible, .dp-link:focus-visible { outline: 2px solid var(--text-primary); outline-offset: 2px; }
@@ -32,7 +33,7 @@
 .dp-lead { padding: var(--sp-2) var(--sp-3); border-left: 3px solid var(--focus-ring); background: var(--bg-secondary); }
 .dp-views, .dp-grouping { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1); font-size: var(--text-sm); }
 .dp-views button, .dp-grouping button { min-height: 28px; padding: 0 var(--sp-3); border: 1px solid var(--border-color); border-radius: var(--radius-md); background: transparent; color: var(--text-primary); cursor: pointer; }
-.dp-views button[aria-pressed="true"], .dp-grouping button[aria-pressed="true"] { font-weight: 600; border-color: var(--focus-ring); }
+.dp-views button[aria-pressed="true"], .dp-grouping button[aria-pressed="true"] { font-weight: 600; border-color: var(--focus-ring); background: var(--bg-tertiary); }
 .dp-table-scroll { overflow-x: auto; }
 .dp-table { width: 100%; border-collapse: collapse; font-size: var(--text-sm); }
 .dp-table th, .dp-table td { padding: var(--sp-2); border: 1px solid var(--border-color); text-align: left; vertical-align: top; }

@@ -36,13 +36,24 @@ describe('draft export', () => {
     expect(rows[7][6]).toBe('Reply prepared: My reply');
   });
   it('writes every cell as text, escaped, so nothing runs as a formula', async () => {
-    const sheet = await part(await spreadsheetOf(DRAFT), 'xl/worksheets/sheet1.xml');
+    const sheet = await part(await spreadsheetOf(DRAFT, id => id), 'xl/worksheets/sheet1.xml');
     expect(sheet).toContain('=HYPERLINK(&quot;x&quot;) &lt;b&gt;&amp;');
     expect(sheet).not.toContain('<f>');
   });
   it('puts the list and the sources in the document', async () => {
-    const doc = await part(await documentOf(DRAFT, 'My draft', ['- A paper | https://example.org']), 'word/document.xml');
+    const doc = await part(await documentOf(DRAFT, 'My draft', id => id, ['- A paper | https://example.org']), 'word/document.xml');
     for (const text of ['My draft', 'Part 1 · Problem 1 of 2', 'Reply prepared: My reply', 'Sources the debate cited', '- A paper']) expect(doc).toContain(text);
     expect(doc).not.toContain('Set aside one');
+  });
+});
+
+describe('drafting notes in the exports (t/3778#11)', () => {
+  const noted: DraftTest = { ...DRAFT, parts: [{ ...DRAFT.parts[0], notes: [{ by: 'skeptic', quote: 'soon', note: 'By when?', kind: 'unclear', entry_ids: [] }, { by: 'skeptic', quote: 'nobody', note: 'Who?', kind: 'nobody_named', entry_ids: [] }] }] };
+  it('adds a second sheet and a document section, only when there are unclear notes', async () => {
+    const sheet = await part(await spreadsheetOf(noted, () => 'Skeptic'), 'xl/worksheets/sheet2.xml');
+    for (const text of ['Wording gaps, not objections.', 'What is unclear', 'By when?', 'Skeptic']) expect(sheet).toContain(text);
+    expect(sheet).not.toContain('Who?');
+    expect(await part(await documentOf(noted, 'My draft', () => 'Skeptic'), 'word/document.xml')).toContain('Noted by Skeptic.');
+    expect((await JSZip.loadAsync(await spreadsheetOf(DRAFT, id => id))).file('xl/worksheets/sheet2.xml')).toBeNull();
   });
 });

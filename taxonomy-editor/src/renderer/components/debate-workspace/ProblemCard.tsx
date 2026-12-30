@@ -115,7 +115,7 @@ function ProblemDetail({ entry, actions: given, campLabel }: { entry: ProblemEnt
       <blockquote className="dp-quote">{problem.quote}</blockquote>
       <p>{problem.what}</p>
       <p className="dp-note">
-        Raised by {problem.raised_by.map(campLabel).join(' and ')}.
+        {problem.from_wording ? 'Noted by' : 'Raised by'} {problem.raised_by.map(campLabel).join(' and ')}.
         {show && <> <button type="button" className="dp-link" onClick={() => show(problem.entry_ids)}>Show the argument</button></>}
       </p>
       {problem.who && <p className="dp-note">Who might raise it: {problem.who.text} <span className="dp-chip">{problem.who.edited ? 'your wording' : "AI's reading"}</span></p>}
@@ -133,7 +133,7 @@ export function ProblemCard({ entry, open, onOpen, actions, campLabel }: { entry
   const ways = problem.fixes.length;
   return (
     <article className="dp-card" aria-labelledby={titleId} tabIndex={-1} data-problem={`${entry.part.id}/${problem.id}`}>
-      <p className="dp-label">Part {entry.partNumber} · Problem {entry.number} of {entry.of}{problem.from_wording && ' · Found in the wording'}{entry.textChanged && ' · Text changed since debated'}</p>
+      <p className="dp-label">Part {entry.partNumber} · Problem {entry.number} of {entry.of}{problem.from_wording && <> <span className="dp-chip">Found in the wording</span></>}{entry.textChanged && ' · Text changed since debated'}</p>
       <h4 id={titleId} className="dp-title">{problem.title}</h4>
       {open ? <ProblemDetail entry={entry} actions={actions} campLabel={campLabel} /> : (
         <>

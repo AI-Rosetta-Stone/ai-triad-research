@@ -31,7 +31,9 @@ function SetAside({ entries, actions }: { entries: readonly ProblemEntry[]; acti
   );
 }
 
-export function ProblemsToFix({ draft, campLabel, actions, onFields, title = 'Problems to fix', sources, show = null }: {
+export function ProblemsToFix({ draft, campLabel, actions, onFields, title = 'Problems to fix', sources, show = null, summaryAbove = false }: {
+  /** The screen shows the summary sentence itself, above both its columns. */
+  summaryAbove?: boolean;
   /** Ask to see one part's problems: a new object each time it is asked. */
   show?: { partId: string } | null;
   /** The document export's heading, and the lines of the sources the debate cited. */
@@ -64,7 +66,7 @@ export function ProblemsToFix({ draft, campLabel, actions, onFields, title = 'Pr
   }, [show]);
   return (
     <section ref={root} className="dp-panel" aria-label="Problems to fix">
-      <p className="dp-summary" role="status">{view.summary}</p>
+      {!summaryAbove && <p className="dp-summary" role="status">{view.summary}</p>}
       <div className="dp-views" role="group" aria-label="Show as">
         <button type="button" aria-pressed={as === 'cards'} onClick={() => setAs('cards')}>Cards</button>
         <button type="button" aria-pressed={as === 'table'} onClick={() => setAs('table')}>Table</button>
@@ -72,8 +74,8 @@ export function ProblemsToFix({ draft, campLabel, actions, onFields, title = 'Pr
       {as === 'table'
         ? (
           <>
-            <DraftExportButtons draft={draft} title={title} sources={sources} />
-            <ProblemsTable draft={draft} open={view.open} onFields={onFields} onOpen={e => { setOpened(keyOf(e)); setAs('cards'); }} />
+            <DraftExportButtons draft={draft} title={title} campLabel={campLabel} sources={sources} />
+            <ProblemsTable draft={draft} open={view.open} campLabel={campLabel} onFields={onFields} onOpen={e => { setOpened(keyOf(e)); setAs('cards'); }} />
           </>
         )
         : view.open.map(e => <ProblemCard key={keyOf(e)} entry={e} open={keyOf(e) === openKey} onOpen={() => setOpened(keyOf(e))} actions={actions} campLabel={campLabel} />)}

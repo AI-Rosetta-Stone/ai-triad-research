@@ -6,7 +6,7 @@
 
 import JSZip from 'jszip';
 import type { DraftProblem, DraftTest } from '@lib/debate/draftTest/types';
-import { problemsViewOf, untestedLinesOf, type ProblemEntry } from './draftProblemsModel';
+import { NOTES_HEADER, NOTES_LINE, noteRowsOf, problemsViewOf, untestedLinesOf, type ProblemEntry } from './draftProblemsModel';
 
 export const EXPORT_NOTICE = 'The debaters are AI. This is not advice or reporting.';
 
@@ -14,6 +14,8 @@ export const EXPORT_NOTICE = 'The debaters are AI. This is not advice or reporti
 const xml = (s: string): string => s
   .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, '')
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+type CampLabel = (id: string) => string;
 
 const answerText = (p: DraftProblem): string =>
   !p.answer ? 'Not answered yet' : p.answer.kind === 'changed' ? `Change the text: ${p.answer.text ?? ''}` : `Reply prepared: ${p.answer.reply ?? ''}`;
@@ -37,7 +39,7 @@ export const SHEET_HEADER = ['Part', 'Problem', 'Your text', 'What is wrong', 'W
 
 export function sheetRows(draft: DraftTest): string[][] {
   const rows = problemsViewOf(draft).open.map(({ partNumber, problem: p }) =>
-    [String(partNumber), p.title, p.quote, p.what, reading(p.who), reading(p.kind), answerText(p), p.priority ?? '', p.owner ?? '']);
+    [String(partNumber), p.from_wording ? `${p.title} (found in the wording)` : p.title, p.quote, p.what, reading(p.who), reading(p.kind), answerText(p), p.priority ?? '', p.owner ?? '']);
   return [...leadLines(draft).map(l => [l]), [], SHEET_HEADER, ...rows];
 }
 
@@ -46,20 +48,28 @@ const DECL = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
 const RELS_NS = 'http://schemas.openxmlformats.org/package/2006/relationships';
 const OFFICE_REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 
-const rels = (type: string, target: string): string => `${DECL}<Relationships xmlns="${RELS_NS}"><Relationship Id="rId1" Type="${OFFICE_REL}/${type}" Target="${target}"/></Relationships>`;
+const rels = (...links: [type: string, target: string][]): string => `${DECL}<Relationships xmlns="${RELS_NS}">${links.map(([type, target], i) => `<Relationship Id="rId${i + 1}" Type="${OFFICE_REL}/${type}" Target="${target}"/>`).join('')}</Relationships>`;
 const types = (parts: [string, string][]): string => `${DECL}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">`
   + '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'
   + `${parts.map(([name, type]) => `<Override PartName="${name}" ContentType="${OOXML}.${type}+xml"/>`).join('')}</Types>`;
 
+/** The second sheet; none when there are no notes. */
+function noteSheet(draft: DraftTest, campLabel: CampLabel): string[][] {
+  const rows = noteRowsOf(draft, campLabel);
+  return rows.length === 0 ? [] : [[NOTES_LINE], [], NOTES_HEADER, ...rows];
+}
+
 /** Every cell is an inline string, so nothing the author or a model wrote can run as a formula. */
-export async function spreadsheetOf(draft: DraftTest): Promise<Uint8Array> {
+export async function spreadsheetOf(draft: DraftTest, campLabel: CampLabel): Promise<Uint8Array> {
   const cell = (v: string) => `<c t="inlineStr"><is><t xml:space="preserve">${xml(v)}</t></is></c>`;
+  const notes = noteSheet(draft, campLabel);
+  const sheets = [{ name: 'Problems', rows: sheetRows(draft) }, ...(notes.length > 0 ? [{ name: 'Drafting notes', rows: notes }] : [])];
   const zip = new JSZip();
-  zip.file('[Content_Types].xml', types([['/xl/workbook.xml', 'spreadsheetml.sheet.main'], ['/xl/worksheets/sheet1.xml', 'spreadsheetml.worksheet']]));
-  zip.file('_rels/.rels', rels('officeDocument', 'xl/workbook.xml'));
-  zip.file('xl/workbook.xml', `${DECL}<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="${OFFICE_REL}"><sheets><sheet name="Problems" sheetId="1" r:id="rId1"/></sheets></workbook>`);
-  zip.file('xl/_rels/workbook.xml.rels', rels('worksheet', 'worksheets/sheet1.xml'));
-  zip.file('xl/worksheets/sheet1.xml', `${DECL}<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${sheetRows(draft).map(r => `<row>${r.map(cell).join('')}</row>`).join('')}</sheetData></worksheet>`);
+  zip.file('[Content_Types].xml', types([['/xl/workbook.xml', 'spreadsheetml.sheet.main'], ...sheets.map((_, i): [string, string] => [`/xl/worksheets/sheet${i + 1}.xml`, 'spreadsheetml.worksheet'])]));
+  zip.file('_rels/.rels', rels(['officeDocument', 'xl/workbook.xml']));
+  zip.file('xl/workbook.xml', `${DECL}<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="${OFFICE_REL}"><sheets>${sheets.map((s, i) => `<sheet name="${s.name}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets></workbook>`);
+  zip.file('xl/_rels/workbook.xml.rels', rels(...sheets.map((_, i): [string, string] => ['worksheet', `worksheets/sheet${i + 1}.xml`])));
+  sheets.forEach((s, i) => zip.file(`xl/worksheets/sheet${i + 1}.xml`, `${DECL}<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${s.rows.map(r => `<row>${r.map(cell).join('')}</row>`).join('')}</sheetData></worksheet>`));
   return zip.generateAsync({ type: 'uint8array' });
 }
 
@@ -74,21 +84,27 @@ function problemLines({ partNumber, number, of, problem: p }: ProblemEntry): Doc
   ];
 }
 
-export function documentLines(draft: DraftTest, title: string, sources: readonly string[]): DocLine[] {
+function noteLines(draft: DraftTest, campLabel: CampLabel): DocLine[] {
+  const rows = noteRowsOf(draft, campLabel);
+  return rows.length === 0 ? [] : [{ text: 'Drafting notes', bold: true }, { text: NOTES_LINE }, ...rows.map(([n, quote, unclear, by]) => ({ text: `Part ${n} · "${quote}": ${unclear} Noted by ${by}.` }))];
+}
+
+export function documentLines(draft: DraftTest, title: string, campLabel: CampLabel, sources: readonly string[]): DocLine[] {
   return [
     { text: title, bold: true },
     ...leadLines(draft).map(text => ({ text })),
     ...problemsViewOf(draft).open.flatMap(problemLines),
+    ...noteLines(draft, campLabel),
     ...(sources.length > 0 ? [{ text: 'Sources the debate cited', bold: true }, ...sources.map(text => ({ text }))] : []),
   ];
 }
 
-export async function documentOf(draft: DraftTest, title: string, sources: readonly string[] = []): Promise<Uint8Array> {
+export async function documentOf(draft: DraftTest, title: string, campLabel: CampLabel, sources: readonly string[] = []): Promise<Uint8Array> {
   const paragraph = ({ text, bold }: DocLine) => `<w:p><w:r>${bold ? '<w:rPr><w:b/></w:rPr>' : ''}<w:t xml:space="preserve">${xml(text)}</w:t></w:r></w:p>`;
   const zip = new JSZip();
   zip.file('[Content_Types].xml', types([['/word/document.xml', 'wordprocessingml.document.main']]));
-  zip.file('_rels/.rels', rels('officeDocument', 'word/document.xml'));
-  zip.file('word/document.xml', `${DECL}<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${documentLines(draft, title, sources).map(paragraph).join('')}</w:body></w:document>`);
+  zip.file('_rels/.rels', rels(['officeDocument', 'word/document.xml']));
+  zip.file('word/document.xml', `${DECL}<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${documentLines(draft, title, campLabel, sources).map(paragraph).join('')}</w:body></w:document>`);
   return zip.generateAsync({ type: 'uint8array' });
 }
 

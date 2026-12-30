@@ -56,7 +56,6 @@ function Line({ line, order, index, ...shared }: { line: AgendaLine; order: read
     <li className="da-part">
       <p className="da-title"><strong>Part {number}.</strong> {part.title}{part.fixed && <span className="da-fixed">Marked as fixed</span>}</p>
       <Status line={line} activity={part.state === 'running' ? activity : null} />
-      <DraftingNotes part={part} campLabel={shared.campLabel} />
       <div className="da-controls">
         <button type="button" className="da-icon" aria-label={`Move Part ${number} up`} disabled={index === 0} onClick={() => move(-1)}>↑</button>
         <button type="button" className="da-icon" aria-label={`Move Part ${number} down`} disabled={index === order.length - 1} onClick={() => move(1)}>↓</button>
@@ -66,6 +65,7 @@ function Line({ line, order, index, ...shared }: { line: AgendaLine; order: read
           ? <button type="button" className="btn btn-sm da-run" aria-label={`Stop: Part ${number}`} onClick={actions.onStop}>Stop</button>
           : <RunPart line={line} {...shared} />}
       </div>
+      <DraftingNotes part={part} campLabel={shared.campLabel} />
     </li>
   );
 }
@@ -105,10 +105,10 @@ export function DraftAgenda({ draft, camps, ...props }: { draft: DraftTest; camp
               <li key={l.part.id} className="da-part">
                 <p className="da-title"><strong>Part {l.number}.</strong> {l.part.title}</p>
                 <Status line={l} />
-                <DraftingNotes part={l.part} campLabel={shared.campLabel} />
                 <div className="da-controls">
                   <button type="button" className="da-link" aria-label={`Add Part ${l.number} to the agenda`} onClick={() => shared.actions.onSetAgenda([...order, l.part.id])}>Add to agenda</button>
                 </div>
+                <DraftingNotes part={l.part} campLabel={shared.campLabel} />
               </li>
             ))}
           </ul>

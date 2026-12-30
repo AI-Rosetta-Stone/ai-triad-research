@@ -1,4 +1,5 @@
 .dt-screen { display: flex; flex-direction: column; gap: var(--sp-3); container-type: inline-size; }
+.dt-screen > p { margin: 0; }
 .dt-top { display: flex; justify-content: flex-end; }
 .dt-columns { display: grid; grid-template-columns: 1fr; gap: var(--sp-4); align-items: start; }
 @container (min-width: 800px) { .dt-columns { grid-template-columns: minmax(16rem, 1fr) minmax(0, 1.8fr); } }
