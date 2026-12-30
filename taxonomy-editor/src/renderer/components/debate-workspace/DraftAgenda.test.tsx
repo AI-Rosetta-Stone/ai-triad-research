@@ -5,7 +5,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, cleanup, fireEvent } from '@testing-library/react';
 import type { DraftPart, DraftTest } from '@lib/debate/draftTest/types';
-import { agendaViewOf, firstReading } from './draftAgendaModel';
+import { agendaViewOf, firstReading, NOTHING_OPPOSES } from './draftAgendaModel';
 import { DraftAgenda } from './DraftAgenda';
 
 afterEach(cleanup);
@@ -14,20 +14,27 @@ const DRAFT: DraftTest = {
   parts: [part('P1', { state: 'done', debated_text: 'older' }), part('P2', { sort: { a: 'objection', b: 'objection', c: 'condition' } }), part('P3', { sort: { a: 'none', b: 'none', c: 'none' } })],
   agenda: ['P2', 'P1'],
 };
+const CAMPS = [{ id: 'a', label: 'Ann' }, { id: 'b', label: 'Bo' }, { id: 'c', label: 'Cy' }];
 const setup = (busy = false) => {
   const actions = { onSetAgenda: vi.fn(), onDebatePart: vi.fn(), onDebateAll: vi.fn(), onStop: vi.fn(), onShowProblems: vi.fn() };
-  render(<DraftAgenda draft={DRAFT} actions={actions} callsFor={ids => ids.length * 12} busy={busy} activity={null} />);
+  render(<DraftAgenda draft={DRAFT} camps={CAMPS} actions={actions} callsFor={ids => ids.length * 12} busy={busy} activity={null} />);
   return actions;
 };
 
 describe('first reading', () => {
-  it('counts objections and conditions, and never calls a part safe', () => {
-    expect(firstReading(DRAFT.parts[1])).toBe('First reading, before any debate: 2 viewpoints object, 1 asks a condition.');
-    expect(firstReading(DRAFT.parts[2])).toBe('First reading, before any debate: no objection raised yet. That does not show the part is safe.');
-    expect(firstReading(part('P9'))).toBeNull();
+  const read = (sort: DraftPart['sort']) => firstReading(part('P', { sort }), CAMPS);
+  it('counts who opposes it as written, and reads a condition as opposition', () => {
+    expect(read({ a: 'objection', b: 'condition', c: 'none' })).toEqual([
+      'First reading, before any debate:', '2 of 3 viewpoints oppose it as written.', 'Ann opposes it.', 'Bo opposes it as written and asks for a change.',
+    ]);
+  });
+  it('never calls a part safe, and never reads a missing answer as no objection', () => {
+    expect(read({ a: 'none', b: 'none', c: 'none' })).toEqual(['First reading, before any debate:', NOTHING_OPPOSES]);
+    expect(read({ a: 'none', b: 'none' })).toEqual(['First reading, before any debate:', 'No answer from Cy.']);
+    expect(firstReading(part('P'), CAMPS)).toEqual([]);
   });
   it('keeps a part the author took off apart, and runs only agenda parts', () => {
-    const v = agendaViewOf(DRAFT);
+    const v = agendaViewOf(DRAFT, CAMPS);
     expect(v.takenOff.map(l => l.part.id)).toEqual(['P3']);
     expect(v.notStarted).toEqual(['P2']);
   });

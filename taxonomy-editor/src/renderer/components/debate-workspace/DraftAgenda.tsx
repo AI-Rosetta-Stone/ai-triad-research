@@ -6,7 +6,7 @@
 
 import { useMemo } from 'react';
 import type { DraftTest } from '@lib/debate/draftTest/types';
-import { agendaViewOf, type AgendaLine } from './draftAgendaModel';
+import { agendaViewOf, type AgendaLine, type Camp } from './draftAgendaModel';
 import './DraftAgenda.css';
 
 export interface AgendaActions {
@@ -53,7 +53,7 @@ function Line({ line, order, index, ...shared }: { line: AgendaLine; order: read
   return (
     <li className="da-part">
       <p className="da-title"><strong>Part {number}.</strong> {part.title}{part.fixed && <span className="da-fixed">Marked as fixed</span>}</p>
-      <p className="da-status">{line.status}{part.state === 'running' && activity ? ` · ${activity}` : ''}</p>
+      <Status line={line} activity={part.state === 'running' ? activity : null} />
       <div className="da-controls">
         <button type="button" className="da-icon" aria-label={`Move Part ${number} up`} disabled={index === 0} onClick={() => move(-1)}>↑</button>
         <button type="button" className="da-icon" aria-label={`Move Part ${number} down`} disabled={index === order.length - 1} onClick={() => move(1)}>↓</button>
@@ -67,8 +67,17 @@ function Line({ line, order, index, ...shared }: { line: AgendaLine; order: read
   );
 }
 
-export function DraftAgenda({ draft, ...shared }: { draft: DraftTest } & Shared) {
-  const view = useMemo(() => agendaViewOf(draft), [draft]);
+function Status({ line, activity }: { line: AgendaLine; activity?: string | null }) {
+  return (
+    <>
+      <p className="da-status">{line.status}{activity ? ` · ${activity}` : ''}</p>
+      {line.reading.length > 0 && <p className="da-status">{line.reading.map((r, i) => <span key={i} className="da-reading">{r}</span>)}</p>}
+    </>
+  );
+}
+
+export function DraftAgenda({ draft, camps, ...shared }: { draft: DraftTest; camps: readonly Camp[] } & Shared) {
+  const view = useMemo(() => agendaViewOf(draft, camps), [draft, camps]);
   const order = view.onAgenda.map(l => l.part.id);
   const waiting = view.notStarted.length;
   return (
@@ -90,7 +99,7 @@ export function DraftAgenda({ draft, ...shared }: { draft: DraftTest } & Shared)
             {view.takenOff.map(l => (
               <li key={l.part.id} className="da-part">
                 <p className="da-title"><strong>Part {l.number}.</strong> {l.part.title}</p>
-                <p className="da-status">{l.status}</p>
+                <Status line={l} />
                 <div className="da-controls">
                   <button type="button" className="da-link" aria-label={`Add Part ${l.number} to the agenda`} onClick={() => shared.actions.onSetAgenda([...order, l.part.id])}>Add to agenda</button>
                 </div>
