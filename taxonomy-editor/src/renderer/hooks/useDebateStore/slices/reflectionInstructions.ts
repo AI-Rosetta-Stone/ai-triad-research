@@ -7,6 +7,7 @@
 import { readReflectionChange, reflectionEditKind, reflectionNodeHistory, type ReflectionChangeFields } from '@lib/debate/reflectionChange';
 import type { ReflectionInstructions, ReflectionNodeHistory } from '@lib/debate/prompts/reflectionScoped';
 import type { PovNode } from '@lib/debate/taxonomyTypes';
+import { getGlobalRecorder } from '@lib/flight-recorder/index';
 
 /** The extra fields each prompt node carries. The classic instructions add none. */
 export function nodeHistoryFor(
@@ -17,6 +18,8 @@ export function nodeHistoryFor(
   const now = new Date();
   return node => reflectionNodeHistory(node, now, id => titles.get(id));
 }
+
+const KNOWN_EDIT_TYPES = new Set(['add', 'revise', 'qualify', 'deprecate']);
 
 interface RawChangeEdit {
   disposition?: string;
@@ -40,6 +43,14 @@ export function applyReflectionChangeFields<T extends RawChangeEdit>(rawEdits: T
     // t/3826: a model may write `QUALIFY` or `Deprecate`; everything after this compares lower case.
     if (typeof raw.edit_type === 'string') raw.edit_type = raw.edit_type.trim().toLowerCase();
     if (typeof raw.disposition === 'string') raw.disposition = raw.disposition.trim().toLowerCase();
+    // t/3829: a word such as `refine` on an existing idea would otherwise skip the tag check.
+    if (raw.node_id && raw.edit_type && !KNOWN_EDIT_TYPES.has(raw.edit_type)) {
+      getGlobalRecorder()?.record({
+        type: 'system.error', component: 'reflection-edit', level: 'warn',
+        message: `Unknown edit_type "${String(raw.edit_type).slice(0, 24)}" on ${raw.node_id}; reading it as revise`,
+      });
+      raw.edit_type = 'revise';
+    }
     raw.change = readReflectionChange(raw, `${pover} ${raw.node_id || 'new node'}`);
     if (!raw.change.change_kind || raw.disposition || raw.edit_type) continue;
     const kind = reflectionEditKind(raw.change.change_kind);
