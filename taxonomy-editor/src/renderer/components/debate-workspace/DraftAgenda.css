@@ -1,0 +1,22 @@
+.da { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; padding: var(--sp-3); border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--bg-secondary); }
+.da p { margin: 0; }
+.da-head { margin: 0; font-size: var(--text-md); }
+.da-all, .da-controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.da-list { display: flex; flex-direction: column; gap: var(--sp-2); margin: 0; padding: 0; list-style: none; }
+.da-part { font-size: var(--text-md); display: flex; flex-direction: column; gap: var(--sp-1); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--bg-primary); }
+.da-status, .da-calls { font-size: var(--text-sm); color: var(--text-secondary); }
+.da-reading { display: block; }
+.da-fixed { margin-left: var(--sp-2); font-size: var(--text-sm); color: var(--text-secondary); }
+.da-run { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--sp-2); margin-left: auto; }
+.da-icon { min-width: 28px; min-height: 28px; border: 1px solid var(--border-color); border-radius: var(--radius-md); background: transparent; color: var(--text-primary); cursor: pointer; }
+.da-icon:disabled { opacity: 0.4; cursor: default; }
+.da-link { border: 0; padding: 0; min-height: 24px; background: transparent; color: inherit; font-size: var(--text-sm); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.da-link-own { display: block; }
+.da-icon:focus-visible, .da-link:focus-visible { outline: 2px solid var(--text-primary); outline-offset: 2px; }
+@media (max-width: 639px) { .da-icon { min-width: 44px; min-height: 44px; } .da-link, .da .btn, .dp-notes summary { min-height: 44px; } }
+.dp-notes summary { font-size: var(--text-sm); color: var(--text-secondary); cursor: pointer; }
+.dp-notes li + li { padding-top: var(--sp-3); border-top: 1px solid var(--border-color); }
+.dp-notes ul { display: flex; flex-direction: column; gap: var(--sp-3); margin: var(--sp-2) 0 0; padding: 0; list-style: none; }
+.dp-notes li { display: flex; flex-direction: column; gap: var(--sp-1); }
+.dp-notes blockquote { margin: 0; padding-left: var(--sp-2); border-left: 2px solid var(--border-color); overflow-wrap: anywhere; }
+.dp-notes p { margin: 0; }

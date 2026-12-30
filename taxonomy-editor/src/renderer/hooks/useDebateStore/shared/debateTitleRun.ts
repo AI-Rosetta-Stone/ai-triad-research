@@ -65,7 +65,8 @@ function draftInput(debate: any, model: string) {
 export async function runInteractiveTitleDraft(get: () => any, set: (partial: any) => void, model: string, creationTitle: string): Promise<void> {
   try {
     const debate = get().activeDebate;
-    if (get().communityReadOnly || !debate) return;
+    // t/3809: a Test my draft debate sends nothing to a model before the author has checked its parts, so it keeps its creation title.
+    if (get().communityReadOnly || !debate || debate.use === 'test_draft') return;
     // t/1908: a title and a description are short work; the backend's cheap tier (debateTiers.basic, same helper as the topic critique)
     // does it, on a backend the debate already has a key for. The server gates a per-call model by tier (t/1860).
     // A session with no model resolved yet (a test, a very early create) keeps the model it was given: getCritiqueModel reads the id and must not be handed undefined.

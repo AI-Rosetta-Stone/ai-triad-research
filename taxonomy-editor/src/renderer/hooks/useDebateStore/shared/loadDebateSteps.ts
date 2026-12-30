@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { loggable } from './loggable';
 import { storeSeatLabel } from './storeSeatLabel';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { normalizeBdiLayer } from '@lib/debate';
@@ -81,7 +82,7 @@ export function argumentNetworkNodeCount(session: DebateSession): number {
 /** The post-load recorder events of a personal load: state.load, then debate.start with resumed:true. */
 export function recordPersonalLoad(session: DebateSession, id: string, runId: string): void {
   getGlobalRecorder()?.record({ type: 'state.load', component: 'debate-store', level: 'info', debate_id: id, run_id: runId, message: 'Debate loaded', data: { phase: session.phase, transcript_length: session.transcript.length, an_nodes: argumentNetworkNodeCount(session) } });
-  getGlobalRecorder()?.record({ type: 'debate.phase', component: 'debate-store', level: 'info', debate_id: id, run_id: runId, message: 'debate.start', data: { phase: session.phase, topic: session.topic.final, povers: session.active_povers, protocol: session.protocol_id, model: session.debate_model, transcript_length: session.transcript.length, resumed: true } });
+  getGlobalRecorder()?.record({ type: 'debate.phase', component: 'debate-store', level: 'info', debate_id: id, run_id: runId, message: 'debate.start', data: { phase: session.phase, topic: loggable(session, session.topic.final), povers: session.active_povers, protocol: session.protocol_id, model: session.debate_model, transcript_length: session.transcript.length, resumed: true } });
 }
 
 function recordLifecycle(id: string, message: string, data?: Record<string, unknown>): void {

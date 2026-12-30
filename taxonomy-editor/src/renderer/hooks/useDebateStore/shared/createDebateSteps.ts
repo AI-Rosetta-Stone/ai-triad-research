@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { loggable } from './loggable';
 import { api } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { trackDebateStart } from '../../../lib/analyticsEmitter';
@@ -130,8 +131,8 @@ export function newSessionSettings(protocolId: string | undefined, debateTempera
 }
 
 export function trackDebateCreated(session: DebateSession, protocolId: string | undefined): void {
-  api.trackEvent('debate_start', 'debate', { topic: session.title, protocol: protocolId || 'structured' });
-  trackDebateStart(session.id, session.title, protocolId || 'structured');
+  api.trackEvent('debate_start', 'debate', { topic: loggable(session, session.title), protocol: protocolId || 'structured' });
+  trackDebateStart(session.id, loggable(session, session.title), protocolId || 'structured');
 }
 
 /** The AI seats that are in the debate, in a random opening order (Fisher-Yates). */
@@ -152,6 +153,6 @@ export function recordDebateCreated(session: DebateSession, c: { povers: Speaker
   const id = session.id;
   const runId = session.run_id;
   getGlobalRecorder()?.setEventContext({ debate_id: id, run_id: runId });
-  getGlobalRecorder()?.record({ type: 'lifecycle', component: 'debate-store', level: 'info', debate_id: id, run_id: runId, message: 'Debate created', data: { topic: session.title, povers: c.povers, protocol: c.protocolId, model: c.effectiveModel } });
-  getGlobalRecorder()?.record({ type: 'debate.phase', component: 'debate-store', level: 'info', debate_id: id, run_id: runId, message: 'debate.start', data: { phase: 'setup', topic: session.title, povers: c.povers, protocol: c.protocolId, model: c.effectiveModel, audience: session.audience, source_type: c.sourceType, source_ref: c.sourceRef } });
+  getGlobalRecorder()?.record({ type: 'lifecycle', component: 'debate-store', level: 'info', debate_id: id, run_id: runId, message: 'Debate created', data: { topic: loggable(session, session.title), povers: c.povers, protocol: c.protocolId, model: c.effectiveModel } });
+  getGlobalRecorder()?.record({ type: 'debate.phase', component: 'debate-store', level: 'info', debate_id: id, run_id: runId, message: 'debate.start', data: { phase: 'setup', topic: loggable(session, session.title), povers: c.povers, protocol: c.protocolId, model: c.effectiveModel, audience: session.audience, source_type: c.sourceType, source_ref: session.use === 'test_draft' ? '' : c.sourceRef } });
 }
