@@ -99,9 +99,12 @@ export const createDraftRunSlice: StateCreator<DebateStore, [], [], DraftRunSlic
     };
   }
 
-  /** One call of a run: the company is checked first, and there is no fallback to another one. */
+  /** One call of a run: the company is checked first, and there is no fallback to another one. The second company the
+   *  author kept serves the second reading only. */
   async function askModel(useModel: string, prompt: string, signal: AbortSignal, purpose: string, maxTokens?: number): Promise<string> {
-    assertDraftCompany(get().activeDebate!.draft_test!, backendForModelWithFallback(useModel));
+    const draft = get().activeDebate!.draft_test!;
+    const backend = backendForModelWithFallback(useModel);
+    if (!(purpose === 'draft-check' && backend === draft.ai_companies?.check)) assertDraftCompany(draft, backend);
     const reply = await api.generateText(prompt, useModel, undefined, get().debateTemperature ?? undefined, { signal, noFallback: true, purpose, maxTokens });
     return reply.text;
   }
