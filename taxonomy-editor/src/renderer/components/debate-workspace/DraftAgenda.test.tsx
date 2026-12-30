@@ -46,7 +46,7 @@ describe('first reading', () => {
 describe('DraftAgenda', () => {
   it('shows the AI calls before each run', () => {
     const actions = setup();
-    expect(screen.getByRole('button', { name: 'Run the 1 not started' }).nextElementSibling?.textContent).toBe('12 AI calls');
+    expect(screen.getByRole('button', { name: 'Run the 1 not started' }).nextElementSibling?.textContent).toBe('up to 12 AI calls');
     fireEvent.click(screen.getByRole('button', { name: 'Debate again: Part 1' }));
     expect(actions.onDebatePart).toHaveBeenCalledWith('P1');
   });
