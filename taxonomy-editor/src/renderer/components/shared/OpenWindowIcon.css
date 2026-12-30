@@ -1,0 +1,13 @@
+/* t/3757 (Design t/3758#2). The icon takes the text's colour and is not underlined. */
+.open-window-icon {
+  display: inline-block;
+  width: 0.85em;
+  height: 0.85em;
+  margin-left: 0.25em;
+  vertical-align: -0.1em;
+}
+.open-window-icon-only { width: 16px; height: 16px; }
+.open-window-tail { white-space: nowrap; }
+@media (forced-colors: active) {
+  a .open-window-icon { color: LinkText; }
+}

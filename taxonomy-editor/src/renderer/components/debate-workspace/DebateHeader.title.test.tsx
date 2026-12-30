@@ -33,7 +33,7 @@ describe('DebateHeader: the generated title (t/1857)', () => {
     expect(document.querySelector('.debate-hdr-desc')?.textContent).toBe('It argues X. It says Y. Because Z.');
     const link = screen.getByRole('link', { name: 'Source: blogs.microsoft.com (opens in a new window)' }) as HTMLAnchorElement;
     expect(link.href).toBe(URL_);
-    expect([link.target, link.rel, link.textContent]).toEqual(['_blank', 'noopener noreferrer', 'Source: blogs.microsoft.com ↗']);
+    expect([link.target, link.rel, link.textContent]).toEqual(['_blank', 'noopener noreferrer', 'Source: blogs.microsoft.com']);
     expect(document.querySelector('.debate-hdr-source')).toBeNull(); // today's source line is replaced
   });
   it('the chip is text, not a control (no tab stop)', () => {

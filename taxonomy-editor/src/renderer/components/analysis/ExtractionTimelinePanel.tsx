@@ -449,7 +449,7 @@ function SelectedDetail({ selected, selectedIdx, traces, goToIdx, onReveal }: {
             : 'Reveal this statement in the Transcript view and highlight the claim it came from'}
           /* eslint-disable-next-line local/no-inline-style -- dynamic: disabled-state styling + margin */
           style={{ ...navBtn(popout), marginLeft: 'auto' }}
-        >↗ Show in transcript</button>
+        >Show in transcript</button>
       </div>
       {selected.error_message && (
         <div className="etl-error-line">

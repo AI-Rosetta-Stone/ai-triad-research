@@ -39,7 +39,7 @@ describe('EntityMoreInfo', () => {
     expect(a.getAttribute('target')).toBe('_blank');
     expect(a.getAttribute('rel')).toBe('noopener noreferrer');
     expect(a.getAttribute('title')).toBe('Opens en.wikipedia.org');
-    expect(a.textContent).toBe('More info: Wikipedia ↗');
+    expect(a.textContent).toBe('More info: Wikipedia');
     expect(openExternal).not.toHaveBeenCalled();
   });
 
@@ -72,14 +72,14 @@ describe('EntityMoreInfo', () => {
     const label = 'A very long reference label that goes on and on';
     render(<EntityMoreInfo entity={{ external_refs: [{ label, url: 'https://example.org/x' }] }} />);
     const a = screen.getByRole('link');
-    expect(a.textContent).toBe(`More info: ${label.slice(0, 27)}… ↗`);
+    expect(a.textContent).toBe(`More info: ${label.slice(0, 27)}…`);
     expect(a.getAttribute('aria-label')).toBe(`More info: ${label}, opens in a new tab`);
   });
 
   it('keeps a 28-character label whole', () => {
     const label = 'x'.repeat(28);
     render(<EntityMoreInfo entity={{ external_refs: [{ label, url: 'https://example.org/x' }] }} />);
-    expect(screen.getByRole('link').textContent).toBe(`More info: ${label} ↗`);
+    expect(screen.getByRole('link').textContent).toBe(`More info: ${label}`);
   });
 });
 

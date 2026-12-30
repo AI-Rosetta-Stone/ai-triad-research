@@ -105,27 +105,50 @@ div ; od-flex-col-2
 button ; btn-ghost od-ext-link-btn ; title=https://plain.org/ ; aria-label=plain.org, opens plain.org in browser ; style=--cursor: pointer; --opacity: 1;
 img ; od-ext-favicon-img ; src=https://www.google.com/s2/favicons?domain=plain.org&sz=32
 span ; od-ext-label ; style=--label-color: var(--info, #3b82f6); ; plain.org
-span ; od-ext-domain ; ↗
+span ; od-ext-domain
+svg ; [object SVGAnimatedString]
+path ; [object SVGAnimatedString]
+path ; [object SVGAnimatedString]
+path ; [object SVGAnimatedString]
 button ; btn-ghost od-ext-link-btn ; title=https://titled.org/x ; aria-label=Titled, opens titled.org in browser ; style=--cursor: pointer; --opacity: 1;
 img ; od-ext-favicon-img ; src=https://www.google.com/s2/favicons?domain=titled.org&sz=32
 span ; od-ext-label ; style=--label-color: var(--info, #3b82f6); ; Titled
 span ; od-ext-type-badge ; blog
-span ; od-ext-domain ; titled.org ↗
+span ; od-ext-domain
+span ; open-window-tail ; titled.org
+svg ; [object SVGAnimatedString]
+path ; [object SVGAnimatedString]
+path ; [object SVGAnimatedString]
+path ; [object SVGAnimatedString]
 button ; btn-ghost od-ext-link-btn ; title=https://www.ff.org/b ; aria-label=Own site, opens ff.org in browser ; style=--cursor: pointer; --opacity: 1;
 img ; od-ext-favicon-img ; src=https://www.google.com/s2/favicons?domain=www.ff.org&sz=32
 span ; od-ext-label ; style=--label-color: var(--info, #3b82f6); ; Own site
-span ; od-ext-domain ; ff.org ↗
+span ; od-ext-domain
+span ; open-window-tail ; ff.org
+svg ; [object SVGAnimatedString]
+path ; [object SVGAnimatedString]
+path ; [object SVGAnimatedString]
+path ; [object SVGAnimatedString]
 div
 h3 ; od-section-h3 ; Sources
 div ; od-flex-col-2
 button ; btn-ghost od-ext-link-btn ; title=https://titled.org/x ; aria-label=Titled, opens titled.org in browser ; style=--cursor: pointer; --opacity: 1;
 img ; od-ext-favicon-img ; src=https://www.google.com/s2/favicons?domain=titled.org&sz=32
 span ; od-ext-label ; style=--label-color: var(--info, #3b82f6); ; Titled
-span ; od-ext-domain ; titled.org ↗
+span ; od-ext-domain
+span ; open-window-tail ; titled.org
+svg ; [object SVGAnimatedString]
+path ; [object SVGAnimatedString]
+path ; [object SVGAnimatedString]
+path ; [object SVGAnimatedString]
 button ; btn-ghost od-ext-link-btn ; title=HTTPS://other.org/y ; aria-label=other.org / y, opens other.org in browser ; style=--cursor: pointer; --opacity: 1;
 img ; od-ext-favicon-img ; src=https://www.google.com/s2/favicons?domain=other.org&sz=32
 span ; od-ext-label ; style=--label-color: var(--info, #3b82f6); ; other.org / y
-span ; od-ext-domain ; ↗
+span ; od-ext-domain
+svg ; [object SVGAnimatedString]
+path ; [object SVGAnimatedString]
+path ; [object SVGAnimatedString]
+path ; [object SVGAnimatedString]
 span ; od-ref-chip ; title=doc-7 ; doc-7
 div ; od-tags-row
 span ; od-tag-chip ; policy

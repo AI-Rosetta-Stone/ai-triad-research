@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-// t/1695 (parent t/1692; Design docs/ux/entity-more-info-link.md): the one "More info: {label} ↗" link on an entity card and in the
+// t/1695 (parent t/1692; Design docs/ux/entity-more-info-link.md): the one "More info: {label}" link on an entity card and in the
 // entity detail, chosen by Shared Lib's moreInfoRef (valid http/https only). Nothing renders when there is no valid ref.
 // Desktop opens through the scheme-checked bridge openExternal, never a renderer navigation; the web build is a plain
 // <a target="_blank" rel="noopener noreferrer"> (the web bridge's openExternal has no noopener).
@@ -9,6 +9,7 @@
 import { moreInfoRef } from '@lib/entities/externalRefs';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import './EntityMoreInfo.css';
+import { WithOpenWindowIcon } from './OpenWindowIcon';
 
 const LABEL_MAX = 28;
 
@@ -34,7 +35,7 @@ export function EntityMoreInfo({ entity }: { entity: { external_refs?: unknown }
   const shown = ref.label.length > LABEL_MAX ? `${ref.label.slice(0, LABEL_MAX - 1)}…` : ref.label;
   const desktop = isDesktop();
   const name = `More info: ${ref.label}, ${desktop ? 'opens in your browser' : 'opens in a new tab'}`;
-  const text = <>More info: {shown} <span aria-hidden="true">↗</span></>;
+  const text = <WithOpenWindowIcon text={`More info: ${shown}`} />;
   const title = host ? `Opens ${host}` : undefined;
   if (!desktop) {
     return (

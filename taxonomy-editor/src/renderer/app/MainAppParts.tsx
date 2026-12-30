@@ -31,7 +31,7 @@ export function LoadingScreen({ progress }: { progress: { completed: unknown[]; 
   const { completed, total } = progress;
   const pct = loadingPercent(completed.length, total);
   return (
-    <div className="loading">
+    <div className="loading" role="status">
       <div className="loading-title">Loading {firstCamp} Perspective...</div>
       {total > 0 && (
         <>

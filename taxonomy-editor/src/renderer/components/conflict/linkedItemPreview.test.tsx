@@ -41,7 +41,7 @@ describe('LinkedItemPreview', () => {
     const onOpenInTab = vi.fn();
     render(<LinkedItemPreview item={{ kind: 'node', id: 'acc-intentions-052' }} onClose={onClose} onOpenInTab={onOpenInTab} />);
     expect(screen.getByTestId('node-preview')).toHaveTextContent('acc-intentions-052');
-    fireEvent.click(screen.getByText('Open in tab ↗'));
+    fireEvent.click(screen.getByText('Open in tab'));
     expect(onOpenInTab).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByLabelText('Close preview'));
     expect(onClose).toHaveBeenCalledTimes(1);
@@ -51,7 +51,7 @@ describe('LinkedItemPreview', () => {
     render(<LinkedItemPreview item={{ kind: 'policy', id: 'pol-1030', action: 'Establish public-private partnerships' }} onClose={vi.fn()} />);
     expect(screen.getByText('pol-1030')).toBeInTheDocument();
     expect(screen.getByText('Establish public-private partnerships')).toBeInTheDocument();
-    expect(screen.queryByText('Open in tab ↗')).toBeNull();
+    expect(screen.queryByText('Open in tab')).toBeNull();
     expect(screen.queryByTestId('node-preview')).toBeNull();
   });
 });

@@ -27,7 +27,7 @@ export interface LibraryColumn<TMy, TCommunity> {
   /** e.g. '150px' or '90px'. The title column is NEVER declared here — it is always first,
    *  always `minmax(0,1fr)`, and rendered by LibraryListPage itself (see getTitle below). */
   width: string;
-  align?: 'left' | 'right';
+  align?: 'left' | 'right' | 'center';
   /** Phone layout visibility (t/4571): whether to show this column on phone (<768px).
    *  'title' = display on phone's title row; 'meta' = display on phone's meta row;
    *  'hidden' = omit on phone. Default is 'hidden' for non-title columns. No branching
@@ -43,7 +43,7 @@ export interface LibraryColumn<TMy, TCommunity> {
   sortable?: boolean;
   /** Only consulted when `sortable` is true. Defaults to a case-insensitive locale compare on
    *  the column's rendered text if omitted — supply this when the column needs numeric/date
-   *  ordering (e.g. Debates' Turns, right-aligned numeric). */
+   *  ordering (e.g. Debates' Turns, a numeric column). */
   compare?: (a: TMy | TCommunity, b: TMy | TCommunity, variant: LibraryVariant) => number;
   /** t/4830 (TL design, t/4830#2): opt-in drag-to-resize on this column's header edge. Omit it
    *  and the column is completely unaffected — still exactly `width`, no handle rendered. When

@@ -23,7 +23,7 @@ export function PastEditHost({ place, children }: { place: string; children: Rea
 
   if (!open) return <>{children}</>;
   return (
-    <Suspense fallback={<div className="loading"><div className="loading-title">Loading...</div></div>}>
+    <Suspense fallback={<div className="loading" role="status"><div className="loading-title">Loading...</div></div>}>
       <PastEditPage onClose={close} />
     </Suspense>
   );

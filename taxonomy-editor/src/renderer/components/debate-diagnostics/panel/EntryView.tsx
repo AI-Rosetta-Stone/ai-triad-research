@@ -16,6 +16,7 @@ import { ScoreBadge, VerdictChip } from '../window/shared';
 import type { Verdict } from '../window/shared/VerdictChip';
 import { SteelmanBadge } from '../../shared/Steelman';
 import { useCampFacts } from '../camps';
+import { Copy } from 'lucide-react';
 
 // ── Shared derived types ─────────────────────────────────────────────────────
 type ActiveDebate = NonNullable<ReturnType<typeof useDebateStore.getState>['activeDebate']>;
@@ -265,7 +266,7 @@ function EntryHeader({ entry, diag, meta, entryId }: { entry: Entry; diag: Entry
         onClick={() => { void api.clipboardWriteText(entryId); }}
         className="ev-copy-id-btn"
         title={`Copy turn_id for flight recorder correlation: ${entryId}`}
-      >…{entryId.slice(-6)} ⧉</button>
+      >…{entryId.slice(-6)} <Copy size={12} aria-hidden="true" /></button>
       <TopicAlignmentChip diag={diag} meta={meta} entry={entry} />
       <EntailmentRepairsChip diag={diag} />
     </div>

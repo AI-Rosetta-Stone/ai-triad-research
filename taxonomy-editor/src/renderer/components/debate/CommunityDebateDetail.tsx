@@ -13,6 +13,7 @@ import type { DebateSession } from '../../types/debate';
 import { api } from '@bridge';
 import { loadDocument } from '../../utils/loadDocument';
 import { absolutePageAddress } from '../../lib/siteAddress';
+import { WithOpenWindowIcon } from '../shared/OpenWindowIcon';
 
 
 // ── Community Debate Detail ──
@@ -102,7 +103,7 @@ export function CommunityDebateDetail({ debate, onExport, exportStatus }: {
           so it will open here when the run finishes.
         </p>
         <button type="button" className="btn btn-secondary" onClick={handleOpenWindow}>
-          Open in a new window now
+          <WithOpenWindowIcon text="Open in a new window now" />
         </button>
       </div>
     );

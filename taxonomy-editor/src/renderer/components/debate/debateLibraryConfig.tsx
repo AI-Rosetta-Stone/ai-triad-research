@@ -23,6 +23,7 @@ import type { CommunityDebate } from '../../hooks/useCommunityStore';
 import { filterCommunityDebates } from './communityFilter';
 import { matchesDebateId } from './debateIdMatch';
 import { OpEdCampTags } from '../opeds/OpEdCampTags';
+import { useDesktopOrWebAdmin } from '../../hooks/useDesktopOrWebAdmin';
 import './debateLibraryConfig.css';
 
 type DebateRow = SessionRowData | CommunityDebate;
@@ -107,16 +108,22 @@ export function formatDebateDate(iso: string): string {
   return `${day}, ${time}`;
 }
 
-/** Two lines on desktop (CSS stacks them); on phone the CSS puts them on one line as `Dec 10 · 7:53 PM` (the same markup). */
-export function renderDebateDate(iso: string | undefined): import('react').ReactNode {
+/** Two lines on desktop (CSS stacks them); on phone the CSS puts them on one line as `Dec 10 · 7:53 PM` (the same markup).
+ *  Without `showTime` only the date shows (t/3753); the hover text keeps the full date and time. */
+export function renderDebateDate(iso: string | undefined, showTime = true): import('react').ReactNode {
   if (!iso) return <span className="lib-empty-value">—</span>;
   const { day, time, full } = debateDateParts(iso);
   return (
     <span className="debate-lib-date" title={full}>
       <span className="debate-lib-date-day">{day}</span>
-      <span className="debate-lib-date-time">{time}</span>
+      {showTime && <span className="debate-lib-date-time">{time}</span>}
     </span>
   );
+}
+
+/** t/3753 (PI): the time is for admins only; the desktop's person counts as one (t/3569). */
+function DebateDateCell({ iso }: { iso: string | undefined }) {
+  return <>{renderDebateDate(iso, useDesktopOrWebAdmin())}</>;
 }
 
 // ──────────────────────────────────────────────
@@ -163,7 +170,7 @@ export function debateSecondaryLine(row: DebateRow, variant: LibraryVariant): st
 }
 
 // ──────────────────────────────────────────────
-// Columns — Turns (right-aligned) · Model · Date, all sortable. t/1306: Status is no longer a column (see renderDebateBadges).
+// Columns — Turns (centred) · Model · Date, all sortable. t/1306: Status is no longer a column (see renderDebateBadges).
 // ──────────────────────────────────────────────
 
 function localeCompare(a: string, b: string): number {
@@ -195,8 +202,8 @@ export const DEBATE_COLUMNS: LibraryColumn<SessionRowData, CommunityDebate>[] = 
   {
     key: 'turns',
     header: 'Turns',
-    width: '50px',
-    align: 'right',
+    width: '4.5rem', // t/3754 (PI): a little wider than the old 50px, in rem like the Date column
+    align: 'center',
     sortable: true,
     phone: 'meta',
     compare: (a, b) => (a.turn_count ?? 0) - (b.turn_count ?? 0),
@@ -222,7 +229,7 @@ export const DEBATE_COLUMNS: LibraryColumn<SessionRowData, CommunityDebate>[] = 
     sortable: true,
     phone: 'meta',
     compare: (a, b) => new Date(a.updated_at).getTime() - new Date(b.updated_at).getTime(),
-    render: (row) => renderDebateDate(row.updated_at),
+    render: (row) => <DebateDateCell iso={row.updated_at} />,
   },
 ];
 

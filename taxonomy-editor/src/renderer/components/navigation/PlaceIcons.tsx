@@ -15,6 +15,7 @@ import type { WindowAction } from '../../navigation/placeActions';
 import type { PlacePublisher } from '../../navigation/shareProvider';
 import { useCopyWithFeedback } from '../../hooks/useCopyWithFeedback';
 import './PlaceIcons.css';
+import { OpenWindowIcon, openElsewhereName } from '../shared/OpenWindowIcon';
 import { absolutePageAddress } from '../../lib/siteAddress';
 
 type IconComponent = ComponentType<{ 'aria-hidden'?: boolean | 'true' | 'false'; className?: string }>;
@@ -95,7 +96,7 @@ export function PublishShareButton({ publisher }: { publisher: PlacePublisher })
 /** Open in new window: the item place's own target, the current address in a new tab (web), or a disabled icon with the reason. Hidden under 640 px. */
 export function NewWindowIcon({ place, action, desktop }: { place: PlaceInfo; action: WindowAction; desktop: boolean }) {
   if (action.kind === 'hidden') return null;
-  const name = desktop ? 'Open in new window' : 'Open in new tab';
+  const name = openElsewhereName(desktop);
   if (action.kind === 'disabled') return <DisabledPlaceIcon Icon={ExternalLink} name={name} reason={action.reason} className="nav-locbar-newwin" />;
   const open = () => {
     if (action.kind === 'item') openPlaceInNewWindow(action.place);
@@ -103,7 +104,7 @@ export function NewWindowIcon({ place, action, desktop }: { place: PlaceInfo; ac
   };
   return (
     <button type="button" className="nav-locbar-btn nav-locbar-place-icon nav-locbar-newwin" onClick={open} aria-label={name} title={name}>
-      <ExternalLink aria-hidden="true" />
+      <OpenWindowIcon iconOnly />
     </button>
   );
 }

@@ -109,11 +109,11 @@ describe('library table row actions by pane width (t/1764)', () => {
     expect(/\.lib-table-wrap--compact\s*\{\s*overflow:\s*visible;\s*\}/.test(css)).toBe(true);
   });
 
-  it('the menu holds the same items: Open in new window, Export, Submit to Community', () => {
+  it('the menu holds the same items: Open in new tab (website), Export, Submit to Community', () => {
     page(900);
     fireEvent.click(screen.getByRole('button', { name: 'Actions for First' }));
     const menu = screen.getByRole('menu');
-    expect(within(menu).getByRole('menuitem', { name: 'Open in new window' })).toBeTruthy();
+    expect(within(menu).getByRole('menuitem', { name: 'Open in new tab' })).toBeTruthy();
     expect(within(menu).getByRole('menuitem', { name: 'Export' })).toBeTruthy();
     expect(within(menu).getByRole('menuitem', { name: /Submit to Community/ })).toBeTruthy();
   });

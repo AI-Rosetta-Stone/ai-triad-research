@@ -1,5 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
+import { OpenWindowIcon } from '../shared/OpenWindowIcon';
+
 
 /** Banner text for a window whose debate another window drives. The driver is the main
  *  window when this is a pop-out, and a pop-out otherwise (t/3967: the pop-out used to
@@ -20,7 +22,7 @@ export function RemoteDriverOverlay({ show, inPopout }: { show: boolean; inPopou
       border: '1px solid var(--warning-border, rgba(234,179,8,0.3))',
       borderRadius: 6, fontSize: '0.85rem', color: 'var(--text-primary)',
     }}>
-      <span style={{ fontSize: '1.1rem' }}>{inPopout ? '↙' : '↗'}</span>
+      {!inPopout && <OpenWindowIcon />}
       <span>{remoteDriverMessage(inPopout)}</span>
     </div>
   );

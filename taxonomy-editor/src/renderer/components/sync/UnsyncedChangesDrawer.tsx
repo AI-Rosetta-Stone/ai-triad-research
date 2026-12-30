@@ -27,6 +27,7 @@ import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { RebaseConflictModal } from './RebaseConflictModal';
 import { useDialog } from '../shared/useDialog'; // t/4909
 import { GitProgressBanner } from './GitProgressBanner';
+import { WithOpenWindowIcon } from '../shared/OpenWindowIcon';
 
 interface Props {
   open: boolean;
@@ -429,7 +430,7 @@ div{white-space:pre;padding:0 8px}</style></head><body>${lines}</body></html>`);
             }}
             title="Open diff in a new window for easier review"
           >
-            ↗ Popout
+            <WithOpenWindowIcon text="Open in new window" />
           </button>
         )}
         {selected

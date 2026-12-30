@@ -547,7 +547,7 @@ export function EdgeBrowser() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   });
 
-  if (edgesLoading) return <div className="eb-loading">Loading edges...</div>;
+  if (edgesLoading) return <div className="eb-loading" role="status">Loading edges...</div>;
   if (!edgesFile) return <div className="eb-loading">No edges data found</div>;
 
   return (

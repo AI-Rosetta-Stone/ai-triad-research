@@ -199,9 +199,8 @@ describe('DEBATE_COLUMNS', () => {
     expect(DEBATE_COLUMNS.map(c => c.key)).not.toContain('status');
   });
 
-  it('right-aligns Turns and only Turns', () => {
-    const rightAligned = DEBATE_COLUMNS.filter(c => c.align === 'right').map(c => c.key);
-    expect(rightAligned).toEqual(['turns']);
+  it('centres Turns, and only Turns, in a rem column (t/3754)', () => {
+    expect(DEBATE_COLUMNS.filter(c => c.align).map(c => [c.key, c.align, c.width])).toEqual([['turns', 'center', '4.5rem']]);
   });
 
   it('sorts Turns numerically via its comparator, not lexicographically', () => {

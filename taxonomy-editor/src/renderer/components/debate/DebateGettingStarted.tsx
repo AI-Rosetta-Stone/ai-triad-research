@@ -1,12 +1,17 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-import { useState } from 'react';
+import { useState, type MouseEvent } from 'react';
 import type { SpeakerId } from '../../types/debate';
 import { LibraryGettingStarted } from '../shared/LibraryGettingStarted';
 import { pickExamples } from '../shared/pickExamples';
 import { useTopic } from '../../topic/TopicProvider';
 import { useIntroCopy } from '../../topic/useIntroCopy';
+import { TheoryLink } from '../shared/TheoryLink';
+import { useBreakpoint } from '../../hooks/useBreakpoint';
+import { goToPath } from '../../navigation/restore';
+import { defaultCampPrefix } from '../../navigation/campTabs';
+import { pageAddress } from '../../lib/siteAddress';
 
 /** A starter chip's prefill: a motion (all three camps, `povers` omitted) or a camp pairing
  *  (`povers` set to exactly two). Opaque to LibraryGettingStarted — only this wrapper and
@@ -49,6 +54,7 @@ export const DEBATE_STARTERS: readonly { label: string; topic: string; povers?: 
 const campList = (labels: readonly string[]): string => `${labels.slice(0, -1).join(', ')} and ${labels[labels.length - 1]}`;
 
 const DISMISSED_KEY = 'taxonomy-editor-debate-intro-dismissed';
+const TOGGLE_LABELS = { show: 'Show', hide: 'Hide' };
 
 interface DebateGettingStartedProps {
   /** @deprecated t/4639: LibraryGettingStarted no longer branches on this. Kept so DebateTab's
@@ -64,8 +70,7 @@ interface DebateGettingStartedProps {
  *  shared LibraryGettingStarted (t/4561) — mirrors ChatGettingStarted.tsx exactly.
  *
  * t/4636: picks a random 4-of-15 once per mount via the shared pickExamples (t/4633), with
- * mustInclude guaranteeing at least one two-sided starter — the hint line below says "Pick a
- * two-sided starter above", so it must stay true every visit. Computed here (passed through
+ * mustInclude guaranteeing at least one two-sided starter. Computed here (passed through
  * LibraryGettingStarted's `chips`, not `examplePool`/`exampleCount`) because the shared
  * component's pool path doesn't expose a mustInclude passthrough. */
 export function DebateGettingStarted({ hasNoDebates, onPickStarter, rng = Math.random }: DebateGettingStartedProps) {
@@ -73,19 +78,34 @@ export function DebateGettingStarted({ hasNoDebates, onPickStarter, rng = Math.r
   const [aiStarters] = useState(() => pickExamples(DEBATE_STARTERS, 4, rng, s => !!s.povers));
   // t/3130: another topic shows its own starters and camp names, never the AI motions or pairings
   const topic = useTopic();
-  const { fields, neutral, isAiTopic } = useIntroCopy();
+  const { fields, isAiTopic } = useIntroCopy();
+  const breakpoint = useBreakpoint();
+  const isPhone = breakpoint === 'phone' || breakpoint === 'phone-lg';
   const visibleStarters: readonly (typeof DEBATE_STARTERS)[number][] = isAiTopic ? aiStarters : (fields.starters ?? []).slice(0, 3).map((text) => ({ label: text, topic: text }));
   const voices = isAiTopic ? 'Accelerationist, Safetyist and Skeptic' : campList(topic.camps.map((camp) => camp.label));
+  const taxonomyPath = `/taxonomy/${defaultCampPrefix(topic)}`;
+  const openTaxonomy = (e: MouseEvent) => { e.preventDefault(); goToPath(topic, taxonomyPath); };
+  // t/3756: the PI's words for the AI topic; Design's two changes for other topics and the phone layout (t/3756#2).
+  const help = visibleStarters.length > 0 ? 'Click on a starter topic from below or click' : 'Click';
   return (
     <LibraryGettingStarted
       storageKey={DISMISSED_KEY}
-      heading={isAiTopic ? 'Argue it out across three perspectives' : neutral.debateTitle}
-      why={`${voices} AI voices argue a motion you choose, grounded in this project's taxonomy, over structured rounds. Then an independent evaluation weighs the exchange.`}
+      heading="How it works"
+      defaultClosed
+      toggleLabels={TOGGLE_LABELS}
+      why={<>
+        <p>
+          {voices} AI voices argue a motion over structured rounds just like a real-world debate! The arguments are grounded in {isAiTopic ? 'the ' : ''}
+          <a href={pageAddress(taxonomyPath)} onClick={openTaxonomy}>{isAiTopic ? "'Rosetta's Triad Taxonomy'" : "this project's taxonomy"}</a>.
+          Then an independent evaluation weighs the exchange to provide you with an analysis of the debate.
+        </p>
+        <p>
+          Need help getting started? {help} on the &quot;+ New Debate&quot; button {isPhone ? 'at the top of the page' : 'in the top right corner'} to use a topic of your interest and see a debate in action.
+        </p>
+      </>}
       chips={visibleStarters.map((starter) => ({ label: starter.label, value: starter }))}
       onSelectChip={(starter) => onPickStarter(starter.topic, starter.povers)}
-      hint={isAiTopic
-        ? <>Debates use all three perspectives by default. Pick a two-sided starter above, or write your own motion and use <em>Change voices</em>.</>
-        : neutral.debateBody}
+      hint={<TheoryLink docPath="docs/debate-system-overview.md" text="Interested in learning more? You can read a detailed overview of the debate system here." />}
     />
   );
 }

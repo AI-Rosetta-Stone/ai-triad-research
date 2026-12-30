@@ -1075,3 +1075,14 @@
   margin-left: 6px;
   font-variant-numeric: tabular-nums;
 }
+
+/* t/3751: the whole-pane loading line, centred in the pane rather than against the navigation bar. */
+.chat-loading {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 var(--sp-4);
+  text-align: center;
+  color: var(--text-secondary);
+}

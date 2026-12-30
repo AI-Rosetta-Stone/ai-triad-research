@@ -1121,7 +1121,7 @@ export function DebateWorkspace({ onExport, exportStatus, onDebateTopic }: {
   const chatRedesign = useFlag('DEBATE_CHAT_REDESIGN');
 
   if (debateLoading) {
-    return <div className="debate-workspace-loading">Loading debate...</div>;
+    return <div className="debate-workspace-loading" role="status">Loading debate...</div>;
   }
 
   if (!activeDebate) {

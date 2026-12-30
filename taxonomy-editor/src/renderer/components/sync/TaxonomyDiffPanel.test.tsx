@@ -167,7 +167,7 @@ describe('TaxonomyDiffPanel', () => {
     await waitFor(() => expect(screen.getByText(/Opened PR #42/)).toBeInTheDocument());
     expect(createPullRequestTracked).toHaveBeenCalledTimes(1);
     expect(onSubmitted).toHaveBeenCalled();
-    const link = screen.getByText(/View on GitHub/) as HTMLAnchorElement;
+    const link = screen.getByRole('link', { name: /View on GitHub/ });
     expect(link.getAttribute('href')).toBe('https://github.com/x/y/pull/42');
   });
 
@@ -191,6 +191,6 @@ describe('TaxonomyDiffPanel', () => {
     await waitFor(() => expect(screen.getByText('Submit for review')).toBeInTheDocument());
     fireEvent.click(screen.getByText('Submit for review'));
     await waitFor(() => expect(screen.getByText(/rate limited/)).toBeInTheDocument());
-    expect(screen.queryByText(/View on GitHub/)).toBeNull();
+    expect(screen.queryByRole('link', { name: /View on GitHub/ })).toBeNull();
   });
 });

@@ -68,6 +68,9 @@
 }
 
 .debate-workspace-loading {
+  flex: 1; /* t/3751: fill the pane, so the text is centred in it */
+  padding: 0 var(--sp-4);
+  text-align: center;
   display: flex;
   align-items: center;
   justify-content: center;

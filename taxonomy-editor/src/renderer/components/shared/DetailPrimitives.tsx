@@ -11,6 +11,7 @@ import { useState } from 'react';
 import { api } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import './DetailPrimitives.css';
+import { OpenWindowIcon, WithOpenWindowIcon } from './OpenWindowIcon';
 
 /** hostname of a URL, or `null` for an unparseable value (expected data, not an error). */
 export function extractDomain(url: string): string | null {
@@ -98,9 +99,9 @@ export function ExternalLinkRow({ url, title, type, orgUrl }: { url: string; tit
         </span>
       )}
       {showDomain ? (
-        <span className="od-ext-domain">{hostClean} {'↗'}</span>
+        <span className="od-ext-domain"><WithOpenWindowIcon text={hostClean} /></span>
       ) : isValid ? (
-        <span className="od-ext-domain">{'↗'}</span>
+        <span className="od-ext-domain"><OpenWindowIcon /></span>
       ) : null}
     </button>
   );

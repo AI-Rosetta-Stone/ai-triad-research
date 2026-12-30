@@ -11,6 +11,7 @@ import { api } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { CLAUDE_URL, GEMINI_URL } from './researchPlan';
 import './ResearchPlanBlock.css';
+import { WithOpenWindowIcon } from '../shared/OpenWindowIcon';
 
 export const PLAN_NOTICE = "This plan quotes this debate. If you paste it into Gemini or Claude, that text leaves this site and is handled under that service's terms. Nothing is sent until you paste it and send it yourself.";
 export const COPY_FAILED = 'Copy failed. Select the text below and copy it yourself.';
@@ -21,7 +22,7 @@ export const copiedLine = (site: string | null): string => (site
 
 /** The link under the status line: the browser may block a new tab, and the app cannot tell, so the person always has the site's address (a real link, which sends no referrer). */
 function fallbackLink(site: { name: string; url: string }, lead: string) {
-  return <>{lead}{lead ? ' ' : ''}<a className="rpl-open-link" href={site.url} target="_blank" rel="noopener noreferrer">{`Open ${site.name}`} <span aria-hidden="true">{'↗'}</span></a></>;
+  return <>{lead}{lead ? ' ' : ''}<a className="rpl-open-link" href={site.url} target="_blank" rel="noopener noreferrer"><WithOpenWindowIcon text={`Open ${site.name}`} /></a></>;
 }
 
 type Status = { kind: 'idle' } | { kind: 'copied'; site: { name: string; url: string } | null } | { kind: 'failed' } | { kind: 'open-failed'; site: string; url: string };
@@ -82,8 +83,8 @@ export function ResearchPlanBlock({ id, text, purpose }: { id: string; text: str
       <p id={noticeId} className="rpl-notice">{PLAN_NOTICE}</p>
       <div className="rpl-actions">
         <button type="button" className="btn btn-xs rpl-primary" aria-describedby={noticeId} disabled={pending} onClick={() => { void run(null); }}>Copy plan</button>
-        <button type="button" className="btn btn-ghost btn-xs" aria-describedby={noticeId} disabled={pending} onClick={() => { void run({ name: 'Gemini', url: GEMINI_URL }); }}>Copy and open Gemini <span aria-hidden="true">{'↗'}</span></button>
-        <button type="button" className="btn btn-ghost btn-xs" aria-describedby={noticeId} disabled={pending} onClick={() => { void run({ name: 'Claude', url: CLAUDE_URL }); }}>Copy and open Claude <span aria-hidden="true">{'↗'}</span></button>
+        <button type="button" className="btn btn-ghost btn-xs" aria-describedby={noticeId} disabled={pending} onClick={() => { void run({ name: 'Gemini', url: GEMINI_URL }); }}><WithOpenWindowIcon text="Copy and open Gemini" /></button>
+        <button type="button" className="btn btn-ghost btn-xs" aria-describedby={noticeId} disabled={pending} onClick={() => { void run({ name: 'Claude', url: CLAUDE_URL }); }}><WithOpenWindowIcon text="Copy and open Claude" /></button>
       </div>
       <div role="status" aria-live="polite" className="rpl-status">
         {status.kind === 'copied' && <>{copiedLine(status.site?.name ?? null)}{status.site && <> {fallbackLink(status.site, '')}</>}</>}
@@ -94,8 +95,8 @@ export function ResearchPlanBlock({ id, text, purpose }: { id: string; text: str
         <>
           <textarea ref={area} className="rpl-text" readOnly value={text} rows={8} aria-label="Research plan text" />
           <div className="rpl-links">
-            <button type="button" className="btn btn-ghost btn-xs" onClick={() => { void openPlain(GEMINI_URL); }}>Open Gemini <span aria-hidden="true">{'↗'}</span></button>
-            <button type="button" className="btn btn-ghost btn-xs" onClick={() => { void openPlain(CLAUDE_URL); }}>Open Claude <span aria-hidden="true">{'↗'}</span></button>
+            <button type="button" className="btn btn-ghost btn-xs" onClick={() => { void openPlain(GEMINI_URL); }}><WithOpenWindowIcon text="Open Gemini" /></button>
+            <button type="button" className="btn btn-ghost btn-xs" onClick={() => { void openPlain(CLAUDE_URL); }}><WithOpenWindowIcon text="Open Claude" /></button>
           </div>
         </>
       )}

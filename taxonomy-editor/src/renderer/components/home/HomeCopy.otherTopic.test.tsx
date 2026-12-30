@@ -57,7 +57,11 @@ describe('intro copy on another topic (t/3130)', () => {
     const text = container.textContent ?? '';
     expect(text).toContain('Ask anything about Tidal Power');
     expect(text).toContain('Where do the perspectives on Tidal Power disagree most?');
-    expect(text).toContain('Argue it out across two perspectives');
+    // t/3756: the Debates card has one heading for every topic, this topic's camp names, and no name for another project's taxonomy.
+    expect(text).toContain('How it works');
+    expect(text).toContain('Builder and Steward AI voices argue a motion');
+    expect(text).toContain("grounded in this project's taxonomy.");
+    expect(text).not.toContain("Rosetta's"); // the app's own name stays
     expect(text).not.toContain('Meet the perspectives');
     expect(text).not.toContain('What would I use it for?');
     expect(topicWords(text)).not.toMatch(AI_WORDS);

@@ -25,6 +25,8 @@ import type {
 import { SubmitToCommunityProvider, SubmitToCommunityControl, useSubmitToCommunityActive } from './LibrarySubmitToCommunity'; // t/1741
 import { newestFirst } from './libraryDefaultOrder'; // t/1741
 import { actionsColumnWidth, compactClass, useCompactActions } from './libraryCompactActions'; // t/1764
+import { OpenWindowIcon, WithOpenWindowIcon, openElsewhereName } from './OpenWindowIcon';
+import { isElectronMode } from '@bridge';
 import './LibraryListPage.css';
 
 // t/1761: the actions column is at least the spec's 150px and grows to its widest row's buttons (open-in-window, Export, 'Submit to Community', admin
@@ -309,18 +311,18 @@ function RowEditActions({ actions }: { actions: LibraryRowEditAction[] }) {
   );
 }
 
-// ── ⧉ open-in-new-window button (t/4689) — extracted to keep ActionsCell under budget ──
+// ── open-in-new-window button (t/4689) — extracted to keep ActionsCell under budget ──
 
 function OpenInWindowButton({ place, title }: { place: ItemPlace; title: string }) {
   return (
     <button
       type="button"
       className="lib-action-btn lib-action-open-window"
-      title="Open in new window"
-      aria-label={`Open ${title} in a new window`}
+      title={openElsewhereName(isElectronMode())}
+      aria-label={`Open ${title} in a new ${isElectronMode() ? 'window' : 'tab'}`}
       onClick={() => openPlaceInNewWindow(place)}
     >
-      ⧉
+      <OpenWindowIcon iconOnly />
     </button>
   );
 }
@@ -469,6 +471,9 @@ function ActionsCell<TMy extends { id: string }, TCommunity extends { id: string
   return <ActionsCellButtons row={row} variant={variant} config={config} toast={toast} menuOpen={menuOpen} setMenuOpen={setMenuOpen} isAdmin={isAdmin} />;
 }
 
+/** Left is the default and needs no class. */
+const alignClass = (align: 'left' | 'right' | 'center' | undefined): string => (align && align !== 'left' ? ` lib-align-${align}` : '');
+
 // ── Sortable header cell ──
 
 function HeaderCell({
@@ -480,7 +485,7 @@ function HeaderCell({
   sort: SortState;
   onSort: (key: string) => void;
   width: string;
-  align?: 'left' | 'right';
+  align?: LibraryColumn<never, never>['align'];
   /** t/4830: only set for a resizable column \u2014 measures its rendered width on first drag/keypress. */
   cellRef?: (el: HTMLDivElement | null) => void;
   /** t/4830: only set for a resizable column \u2014 renders the drag/keyboard resize handle. */
@@ -493,7 +498,7 @@ function HeaderCell({
       ref={cellRef}
       role="columnheader"
       aria-sort={ariaSortFor(sort, sortKey)}
-      className={`lib-cell lib-header-cell${align === 'right' ? ' lib-align-right' : ''}${isSorted ? ' sorted' : ''}${resizeHandle ? ' lib-header-cell-resizable' : ''}`}
+      className={`lib-cell lib-header-cell${alignClass(align)}${isSorted ? ' sorted' : ''}${resizeHandle ? ' lib-header-cell-resizable' : ''}`}
       // eslint-disable-next-line local/no-inline-style -- per-column width from page config, not a static class
       style={{ width }}
     >
@@ -668,7 +673,7 @@ function GridHeaderRow<TMy extends { id: string }, TCommunity extends { id: stri
         );
       })}
       {/* t/2455 (PI): the trailing column holds the row actions (export, copy, share, edit, delete): its header says so, in the style of the other headers (uppercase via CSS, not sortable), and it is the column's accessible name. */}
-      <div className="lib-cell lib-header-cell lib-align-right" role="columnheader">Actions</div>
+      <div className="lib-cell lib-header-cell" role="columnheader">Actions</div>
     </div>
   );
 }
@@ -734,7 +739,7 @@ function BodyRow<TMy extends { id: string }, TCommunity extends { id: string }>(
         <TitleCell row={row} variant={listView} config={config} />
       </div>
       {config.columns.map(col => (
-        <div key={col.key} className={`lib-cell${col.align === 'right' ? ' lib-align-right' : ''}`} role="cell">
+        <div key={col.key} className={`lib-cell${alignClass(col.align)}`} role="cell">
           {col.render(row, listView)}
         </div>
       ))}
@@ -883,7 +888,7 @@ function PhoneActionsMenu<TMy extends { id: string }, TCommunity extends { id: s
               className="lib-phone-menu-item"
               onClick={() => { close(); openPlaceInNewWindow(place); }}
             >
-              Open in new window
+              <WithOpenWindowIcon text={openElsewhereName(isElectronMode())} />
             </button>
           )}
           <button

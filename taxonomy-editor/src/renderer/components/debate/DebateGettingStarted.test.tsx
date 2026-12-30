@@ -7,6 +7,10 @@ import { renderWithTopic } from '../../topic/testing';
 import userEvent from '@testing-library/user-event';
 
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record: vi.fn() }) }));
+const goToPath = vi.hoisted(() => vi.fn());
+vi.mock('../../navigation/restore', () => ({ goToPath }));
+const breakpoint = vi.hoisted(() => ({ value: 'desktop' }));
+vi.mock('../../hooks/useBreakpoint', () => ({ useBreakpoint: () => breakpoint.value }));
 
 import { DebateGettingStarted, DEBATE_STARTERS } from './DebateGettingStarted';
 
@@ -30,22 +34,24 @@ function renderedStarterLabels(): string[] {
 }
 
 describe('DebateGettingStarted (t/4563, random 4-of-15 per t/4636)', () => {
+  // t/3756: the card starts closed, so the chip tests open it the way a returning reader would have left it.
   beforeEach(() => {
     localStorage.clear();
+    localStorage.setItem(DISMISSED_KEY, '0');
   });
 
-  it('renders exactly 4 chips, each from the 15-item pool, with the hint', () => {
+  it('renders exactly 4 chips, each from the 15-item pool, under the new heading', () => {
     renderWithTopic(<DebateGettingStarted hasNoDebates={false} onPickStarter={vi.fn()} rng={seededRng(1)} />);
     expect(screen.getByRole('region')).toBeInTheDocument();
-    expect(screen.getByText(/Argue it out across three perspectives/)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /How it works/ })).toBeInTheDocument();
     const labels = renderedStarterLabels();
     expect(labels).toHaveLength(4);
     expect(new Set(labels).size).toBe(4); // no duplicates
     for (const label of labels) expect(DEBATE_STARTERS.map(s => s.label)).toContain(label);
-    expect(screen.getByText(/Debates use all three perspectives by default/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /detailed overview of the debate system.*opens on GitHub in your browser/ })).toBeInTheDocument();
   });
 
-  it('always includes at least one two-sided starter (mustInclude — keeps the hint true)', () => {
+  it('always includes at least one two-sided starter (mustInclude)', () => {
     // Several seeds, since mustInclude is the behavior under test, not luck.
     for (const seed of [1, 2, 3, 4, 5, 42, 99, 123456]) {
       const { unmount } = renderWithTopic(<DebateGettingStarted hasNoDebates={false} onPickStarter={vi.fn()} rng={seededRng(seed)} />);
@@ -92,7 +98,7 @@ describe('DebateGettingStarted (t/4563, random 4-of-15 per t/4636)', () => {
   it('the toggle collapses the body and remembers the dismissal, across a remount', async () => {
     const user = userEvent.setup();
     const { unmount } = renderWithTopic(<DebateGettingStarted hasNoDebates={false} onPickStarter={vi.fn()} rng={seededRng(1)} />);
-    const toggle = screen.getByRole('button', { name: /Hide examples/ });
+    const toggle = screen.getByRole('button', { name: /Hide$/ });
 
     await user.click(toggle);
 
@@ -102,21 +108,45 @@ describe('DebateGettingStarted (t/4563, random 4-of-15 per t/4636)', () => {
 
     unmount();
     renderWithTopic(<DebateGettingStarted hasNoDebates={false} onPickStarter={vi.fn()} rng={seededRng(1)} />);
-    expect(screen.getByRole('button', { name: /Show examples/ })).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByRole('button', { name: /Show$/ })).toHaveAttribute('aria-expanded', 'false');
   });
 
   // t/4639 regression: hasNoDebates no longer overrides an explicit collapse.
   it('hasNoDebates=true: an explicit toggle still collapses the card', async () => {
     const user = userEvent.setup();
     renderWithTopic(<DebateGettingStarted hasNoDebates={true} onPickStarter={vi.fn()} rng={seededRng(1)} />);
-    await user.click(screen.getByRole('button', { name: /Hide examples/ }));
+    await user.click(screen.getByRole('button', { name: /Hide$/ }));
     expect(renderedStarterLabels()).toHaveLength(0);
   });
 
-  it('shows the card expanded by default when the user has no debates yet and never dismissed', () => {
+  it('is closed on a first visit, and stays open once it has been opened (t/3756)', async () => {
+    localStorage.clear();
+    const user = userEvent.setup();
+    const { unmount } = renderWithTopic(<DebateGettingStarted hasNoDebates={true} onPickStarter={vi.fn()} rng={seededRng(1)} />);
+    const toggle = screen.getByRole('button', { name: /Show$/ });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await user.click(toggle);
+    expect(localStorage.getItem(DISMISSED_KEY)).toBe('0');
+    unmount();
     renderWithTopic(<DebateGettingStarted hasNoDebates={true} onPickStarter={vi.fn()} rng={seededRng(1)} />);
-    expect(screen.getByRole('region')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Hide examples/ })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('button', { name: /Hide$/ })).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it("uses the PI's words, with the taxonomy link opening inside the app (t/3756)", async () => {
+    const user = userEvent.setup();
+    renderWithTopic(<DebateGettingStarted hasNoDebates={false} onPickStarter={vi.fn()} rng={seededRng(1)} />);
+    const region = screen.getByRole('region');
+    expect(region.textContent).toContain("Accelerationist, Safetyist and Skeptic AI voices argue a motion over structured rounds just like a real-world debate! The arguments are grounded in the 'Rosetta's Triad Taxonomy'.");
+    expect(region.textContent).toContain('Need help getting started? Click on a starter topic from below or click on the "+ New Debate" button in the top right corner');
+    await user.click(screen.getByRole('link', { name: "'Rosetta's Triad Taxonomy'" }));
+    expect(goToPath).toHaveBeenCalledWith(expect.anything(), '/taxonomy/acc');
+  });
+
+  it('says where the button is on a phone (Design, t/3756#2)', () => {
+    breakpoint.value = 'phone';
+    renderWithTopic(<DebateGettingStarted hasNoDebates={false} onPickStarter={vi.fn()} rng={seededRng(1)} />);
+    expect(screen.getByRole('region').textContent).toContain('button at the top of the page');
+    breakpoint.value = 'desktop';
   });
 
   it('the pool has 15 entries, all three pairings, and no label past the 78-char baseline', () => {

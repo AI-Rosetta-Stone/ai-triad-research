@@ -67,7 +67,7 @@ function ModelRow({ choices, disabled, onRun, onCancel, buttonClass }: {
 }) {
   const [picked, setPicked] = useState('');
   const rowRef = useRef<HTMLDivElement>(null);
-  useEffect(() => { rowRef.current?.querySelector('select')?.focus(); }, []);
+  useEffect(() => { rowRef.current?.querySelector('select')?.focus({ preventScroll: true }); }, []);
   const choice = choices.find(c => c.value === picked);
   return (
     <div ref={rowRef} className="synthesis-model-row" onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onCancel(); } }}>
@@ -92,7 +92,7 @@ function OwnKeyChoice({ failure, allowedBackends, disabled, buttonClass }: {
   const choices = useModelChoices(failure.model, allowedBackends);
   if (!choices) return null;
   const offered = choices.length > 0;
-  const close = () => { setOpen(false); opener.current?.focus(); };
+  const close = () => { setOpen(false); opener.current?.focus({ preventScroll: true }); };
   const run = (model: string) => {
     const { setError, requestSynthesis } = useDebateStore.getState();
     setError(null); // also lifts a billing or daily-limit pause, which belonged to the model that failed

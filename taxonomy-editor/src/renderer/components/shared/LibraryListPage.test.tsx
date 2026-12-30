@@ -909,19 +909,19 @@ describe('LibraryListPage — open in new window (t/4689)', () => {
 
   it('no ⧉ button when config has no itemPlace', () => {
     renderPage();
-    expect(screen.queryByRole('button', { name: /Open in a new window/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Open in a new (tab|window)/ })).not.toBeInTheDocument();
   });
 
   it('no ⧉ button when itemPlace is set but canOpenInNewWindow says no', () => {
     canOpenInNewWindowMock.mockReturnValue(false);
     renderPage(WITH_ITEM_PLACE);
-    expect(screen.queryByRole('button', { name: /Open in a new window/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Open in a new (tab|window)/ })).not.toBeInTheDocument();
   });
 
   it('⧉ button opens the place without navigating the row (stopPropagation)', () => {
     const { onOpenMy } = renderPage(WITH_ITEM_PLACE);
     // Rows render in MY_ROWS order (m1 "Zebra topic" first); the first ⧉ button is m1's.
-    const btn = screen.getAllByRole('button', { name: /Open .* in a new window/ })[0];
+    const btn = screen.getAllByRole('button', { name: /Open .* in a new tab/ })[0];
     fireEvent.click(btn);
     expect(openPlaceInNewWindowMock).toHaveBeenCalledWith({ tool: 'chat', id: 'm1', path: '/chat/m1' });
     expect(onOpenMy).not.toHaveBeenCalled();
@@ -963,12 +963,12 @@ describe('LibraryListPage — open in new window (t/4689)', () => {
     expect(onOpenMy).not.toHaveBeenCalled();
   });
 
-  it('phone layout: the actions menu offers "Open in new window" when itemPlace is set', () => {
+  it('phone layout: the actions menu offers "Open in new tab" on the website when itemPlace is set', () => {
     mockBreakpoint = 'phone';
     const { container } = renderPage(WITH_ITEM_PLACE);
     const actionsBtn = container.querySelector('.lib-phone-actions-btn') as HTMLButtonElement;
     fireEvent.click(actionsBtn);
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Open in new window' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Open in new tab' }));
     expect(openPlaceInNewWindowMock).toHaveBeenCalledWith({ tool: 'chat', id: 'm1', path: '/chat/m1' });
     mockBreakpoint = 'desktop';
   });

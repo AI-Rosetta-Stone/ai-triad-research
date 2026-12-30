@@ -3,7 +3,7 @@
 
 /**
  * TheoryLink (t/2343, unified in t/2410, text form in t/2153) — the app's one doc-link affordance: a TEXT link, a visible
- * label with a small ↗ after it, that opens a repo doc on GitHub in the system browser. (Name kept for continuity;
+ * label with the open-window icon after it, that opens a repo doc on GitHub in the system browser. (Name kept for continuity;
  * `DocLink` is exported as a readability alias.) Spec: docs/ux/doc-links.md (Design, t/2152).
  *
  * Accepts either a full `url` or a repo-relative `docPath` (+ optional `anchor`); the latter is built from a single
@@ -26,6 +26,7 @@ import { api } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { useIsOtherTopic } from '../../hooks/useOfferedTools';
 import './TheoryLink.css';
+import { WithOpenWindowIcon } from './OpenWindowIcon';
 
 /** Canonical GitHub repo for doc links — single source of truth (t/2410, TL-confirmed org). */
 const REPO_BLOB_BASE = 'https://github.com/AI-Rosetta-Stone/ai-triad-research/blob/main';
@@ -123,8 +124,7 @@ export function TheoryLink(props: TheoryLinkProps) {
       onClick={handleOpen}
       onAuxClick={handleOpen}
     >
-      {text}
-      <span className="theory-link-arrow" aria-hidden="true">{'\u2197'}</span>
+      <WithOpenWindowIcon text={text} />
       <span className="theory-link-sr">, opens on GitHub in your browser</span>
     </a>
   );

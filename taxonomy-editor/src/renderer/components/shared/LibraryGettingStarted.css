@@ -143,6 +143,22 @@
   margin: 0;
 }
 
+/* t/3756: a card with paragraphs and links. Links take the card's text colour, underlined: the accent fails contrast on this card (Design). */
+.lib-getting-started-why p { margin: 0 0 8px; }
+.lib-getting-started-why p:last-child { margin-bottom: 0; }
+.lib-getting-started .lib-getting-started-why a,
+.lib-getting-started .lib-getting-started-hint a {
+  color: var(--lgs-text);
+  font-size: inherit;
+  text-decoration: underline;
+  white-space: normal;
+}
+.lib-getting-started .lib-getting-started-why a:focus-visible,
+.lib-getting-started .lib-getting-started-hint a:focus-visible {
+  outline: 2px solid var(--lgs-accent);
+  outline-offset: 2px;
+}
+
 .lib-getting-started-chips {
   display: flex;
   flex-wrap: wrap;
