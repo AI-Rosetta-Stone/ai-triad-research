@@ -55,6 +55,7 @@ import { DebateHeader } from './DebateHeader';
 import { DebateSetupDialog, setupNamingFor } from './DebateSetupDialog';
 import { StatementCard, ProbingCard, FactCheckCard, EntryDeleteControls, HighlightedText, PhaseHairline } from './StatementCard';
 import { DebateActions } from './DebateActionBar';
+import { DebateRunRowForDebate } from './DebateRunRow';
 import { CoverageBadge } from './TaxonomyRefs';
 import { EXPORT_FORMATS_INLINE } from './ExportMenuButton';
 import { useDebateUndo, UNDO_SLOT_ID } from './DebateUndo';
@@ -627,6 +628,8 @@ function DebateActionRegion({
     <>
       {/* Exploration summary card — shown when exploration debate closes */}
       {isExplorationClosed && explorationSummary && <ExplorationSummaryCard />}
+
+      <DebateRunRowForDebate debateId={activeDebate.id} />
 
       <PhaseActionBar
         showRemoteOverlay={showRemoteOverlay}

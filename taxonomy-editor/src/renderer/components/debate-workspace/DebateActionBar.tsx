@@ -9,7 +9,6 @@ import { DEBATE_AUDIENCES } from '../../types/debate';
 import { useTopicSeats } from '../../topic/seats';
 import type { SpeakerId, DebateAudience } from '../../types/debate';
 import { getCurrentPhase } from '@lib/debate/phaseTransitions';
-import { speakerLabel } from './utils';
 import type { AdaptivePhase } from './utils';
 import { ADAPTIVE_PHASES, ADAPTIVE_PHASE_LABELS, ADAPTIVE_PHASE_COLORS } from './utils';
 import { HarvestDialog } from '../shared/HarvestDialog';
@@ -1020,11 +1019,6 @@ export function DebateActions({ showParamHistory, setShowParamHistory, showEvalu
           )}
         </div>
       </div>
-      {isGenerating && (
-        <div className="debate-action-hint">
-          {speakerLabel(debateGenerating)} is responding...
-        </div>
-      )}
       <DebateModals
         showHarvest={showHarvest}
         showReflections={showReflections}
