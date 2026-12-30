@@ -24,8 +24,10 @@ export interface RunPartDeps {
   camps: { id: SpeakerId; viewpoint: string; soul: SoulValues }[];
   /** One AI call. Throws on a failed call. */
   ask: (prompt: string, camp: SpeakerId) => Promise<string>;
-  /** The camp's taxonomy context for this part. */
-  grounding: (camp: SpeakerId, part: DraftPart) => Promise<string>;
+  /** The camp's taxonomy context, with its nodes chosen for how well they match `matchText`. */
+  grounding: (camp: SpeakerId, matchText: string) => Promise<string>;
+  /** What the camp's nodes are matched against: the part under debate, or the whole draft. The trial compares the two. */
+  matchAgainst: 'part' | 'draft';
   knownTaxonomyId: (id: string) => boolean;
   newId: () => string;
   now: () => string;
@@ -91,7 +93,7 @@ export function roundEnds(round: number, turns: readonly PartTurn[]): boolean {
 async function takeTurn(test: DraftTest, part: DraftPart, camp: RunPartDeps['camps'][number], round: number, list: Listing, deps: RunPartDeps): Promise<TranscriptEntry | undefined> {
   const kind: DraftTurnKind = round === 1 ? (part.fixed ? 'firstFixed' : 'first') : (part.fixed ? 'laterFixed' : 'later');
   const draft = joinDraft(test.parts);
-  const grounding = await deps.grounding(camp.id, part);
+  const grounding = await deps.grounding(camp.id, deps.matchAgainst === 'draft' ? draft : part.text);
   const prompt = draftTurnPrompt({ kind, partId: part.id, viewpoint: camp.viewpoint, soul: camp.soul, draft, part: part.text, grounding, earlier: earlierParts(test, part.id), list: round === 1 ? undefined : list.text(part.fixed === true) });
   const others = (items: { id: string; by: string }[]): string[] => items.filter(i => i.by !== camp.id).map(i => i.id);
   const context = { kind, part: part.text, toJudge: round === 1 ? [] : others(part.fixed ? list.problems : list.fixes), problemIds: list.problems.map(p => p.id), knownTaxonomyId: deps.knownTaxonomyId };
@@ -130,7 +132,7 @@ function replyEntry(partId: string, round: number, camp: SpeakerId, reply: Draft
     id: deps.newId(), timestamp: deps.now(), type: 'statement', speaker: camp, content,
     taxonomy_refs: reply.taxonomy_ids.map(node_id => ({ node_id, relevance: '' })),
     metadata: {
-      draft: { part: partId, round, camp, reply } satisfies PartTurn,
+      draft: { part: partId, round, camp, reply, matched: deps.matchAgainst } satisfies PartTurn,
       ...(citations.length > 0 ? { citation_warnings: citations } : {}),
       ...(figures.length > 0 ? { unsupported_figures: figures } : {}),
     },

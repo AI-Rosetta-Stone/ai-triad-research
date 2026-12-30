@@ -29,6 +29,7 @@ function setup(answer: (camp: SpeakerId, call: number) => string, signal?: Abort
     camps: CAMPS.map(id => ({ id, viewpoint: `You argue as ${id}.`, soul: SOUL })),
     ask: async (prompt, camp) => { prompts.push(prompt); return answer(camp, prompts.length); },
     grounding: async () => '[saf-beliefs-001] Oversight decays.',
+    matchAgainst: 'part',
     knownTaxonomyId: id => id === 'saf-beliefs-001',
     newId: () => `e${++ids}`,
     now: () => '2026-12-30T00:00:00Z',
@@ -50,6 +51,18 @@ describe('runPart', () => {
     expect(test.parts[0]).toMatchObject({ state: 'done', entry_ids: ['e1', 'e2', 'e3'], debated_text: test.parts[0].text });
     expect(added.every(e => e.content === 'No objection to this part.')).toBe(true);
     expect(test.parts[1].state).toBe('not_started');
+  });
+
+  it('matches the nodes against the part or the draft, and saves which', async () => {
+    for (const matchAgainst of ['part', 'draft'] as const) {
+      const seen: string[] = [];
+      const { deps } = setup(() => none);
+      deps.matchAgainst = matchAgainst;
+      deps.grounding = async (_camp, text) => { seen.push(text); return ''; };
+      const { added } = await runPart(test_(), 'P2', [], deps);
+      expect(seen[0]).toBe(matchAgainst === 'part' ? 'The vendor keeps records.' : DRAFT);
+      expect(added[0].metadata).toMatchObject({ draft: { matched: matchAgainst } });
+    }
   });
 
   it('shows every camp in a round the same list, and ends when a round adds nothing', async () => {

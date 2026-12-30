@@ -13,6 +13,8 @@ export interface PartTurn {
   camp: SpeakerId;
   reply?: DraftReply;
   failed?: string;
+  /** What the camp's taxonomy nodes were matched against for this reply. */
+  matched?: 'part' | 'draft';
 }
 
 export interface ListedProblem { id: string; by: SpeakerId; quote: string; what: string; reply?: string }
