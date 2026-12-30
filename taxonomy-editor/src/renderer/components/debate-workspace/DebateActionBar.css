@@ -917,5 +917,6 @@
 /* t/3761, t/3765: the Debate Chat button floats over the bottom right of the debate; keep the composer's controls and its
    banners clear of it. On a phone it sits at the top instead (DebateWorkspace.css). */
 @media (min-width: 768px) {
-  .debate-workspace-row:has(> .debate-chat-fab) .debate-action-bar { padding-right: 80px; }
+  .debate-workspace-row:has(> .debate-chat-fab) .debate-action-bar,
+  .debate-workspace-row:has(> .debate-chat-fab) .debate-run-row { padding-right: 80px; } /* the Stop row (t/3774) */
 }
