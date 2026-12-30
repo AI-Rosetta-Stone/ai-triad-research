@@ -3,6 +3,7 @@
 
 import { OllamaServerRow } from './OllamaServerRow';
 import { SettingsModelRow } from './SettingsModelRow';
+import { refreshSessionEndedLine } from '../../hooks/useRefreshModelsOffered';
 import { useState, useEffect, useCallback, useRef, useContext, createContext } from 'react';
 import { ModelChangeLists, hasModelChanges, headlineFor, savedSummary, providerName, type ModelChanges } from './ModelChanges';
 import { api, isElectronMode } from '@bridge';
@@ -958,7 +959,7 @@ export function SettingsDialog({ onClose }: SettingsDialogProps) {
         message: 'Failed to refresh AI models',
         error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
       });
-      setRefreshError(err instanceof Error ? err.message : String(err));
+      setRefreshError(refreshSessionEndedLine(err) ?? (err instanceof Error ? err.message : String(err)));
     } finally {
       setRefreshing(false);
     }
