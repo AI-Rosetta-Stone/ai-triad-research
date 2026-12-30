@@ -1688,7 +1688,7 @@ test('t/3740: with refuseInstallChanges, incoming package files stop the run bef
     const app = fakeApp();
     const { out } = await go(w, app, { refuseInstallChanges: true });
     assert.deepEqual([out.exit, out.action], [3, 'needs-install'], file);
-    assert.match(out.reasons[0], new RegExp(file.replace(/\./g, '\\.')));
+    assert.ok(out.reasons[0].includes(file), out.reasons[0]);
     assert.equal(sends(app).length, 0, 'nobody is noticed');
     assert.equal(merged(w), false);
   }
