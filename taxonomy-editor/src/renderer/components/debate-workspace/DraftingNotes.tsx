@@ -1,31 +1,31 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-// t/3796 (D-333): small wording gaps in their own folded list, so they do not bury the problems a critic would fight over. One entry per quoted
-// passage of a part, however many viewpoints noted it; a note repeated word for word is listed once.
+// t/3797 (D-333, t/3778#10): small wording gaps, folded under their part, so they do not bury the problems a critic would fight over. One entry
+// per quoted passage, however many viewpoints noted it. Contradictions and impossible asks are problems (from_wording), so never listed here.
+// Notes never count as opposition.
 
-import type { DraftTest } from '@lib/debate/draftTest/types';
+import type { DraftPart } from '@lib/debate/draftTest/types';
 
-export interface NoteEntry { key: string; partNumber: number; quote: string; notes: string[]; by: string[] }
+export interface NoteEntry { key: string; quote: string; notes: string[]; by: string[] }
 
 const same = (s: string): string => s.toLowerCase().replace(/\s+/g, ' ').trim();
 
-export function draftingNotesOf(draft: DraftTest): NoteEntry[] {
-  return draft.parts.flatMap((part, i) => {
-    const byQuote = new Map<string, NoteEntry>();
-    for (const n of part.notes ?? []) {
-      const key = same(n.quote);
-      const entry = byQuote.get(key) ?? { key: `${part.id}/${key}`, partNumber: i + 1, quote: n.quote, notes: [], by: [] };
-      if (!entry.notes.some(x => same(x) === same(n.note))) entry.notes.push(n.note);
-      if (!entry.by.includes(n.by)) entry.by.push(n.by);
-      byQuote.set(key, entry);
-    }
-    return [...byQuote.values()];
-  });
+export function draftingNotesOf(part: DraftPart): NoteEntry[] {
+  const byQuote = new Map<string, NoteEntry>();
+  for (const n of part.notes ?? []) {
+    if (n.kind === 'contradiction' || n.kind === 'impossible') continue;
+    const key = same(n.quote);
+    const entry = byQuote.get(key) ?? { key, quote: n.quote, notes: [], by: [] };
+    if (!entry.notes.some(x => same(x) === same(n.note))) entry.notes.push(n.note);
+    if (!entry.by.includes(n.by)) entry.by.push(n.by);
+    byQuote.set(key, entry);
+  }
+  return [...byQuote.values()];
 }
 
-export function DraftingNotes({ draft, campLabel }: { draft: DraftTest; campLabel: (id: string) => string }) {
-  const entries = draftingNotesOf(draft);
+export function DraftingNotes({ part, campLabel }: { part: DraftPart; campLabel: (id: string) => string }) {
+  const entries = draftingNotesOf(part);
   if (entries.length === 0) return null;
   return (
     <details className="dp-notes">
@@ -33,9 +33,9 @@ export function DraftingNotes({ draft, campLabel }: { draft: DraftTest; campLabe
       <ul>
         {entries.map(e => (
           <li key={e.key}>
-            <p className="dp-label">Part {e.partNumber} · Noted by {e.by.map(campLabel).join(' and ')}</p>
-            <blockquote className="dp-quote">{e.quote}</blockquote>
+            <blockquote>{e.quote}</blockquote>
             {e.notes.map(n => <p key={n}>{n}</p>)}
+            <p className="da-calls">Noted by {e.by.map(campLabel).join(' and ')}</p>
           </li>
         ))}
       </ul>

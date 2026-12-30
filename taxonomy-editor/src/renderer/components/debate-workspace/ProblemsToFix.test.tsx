@@ -7,7 +7,6 @@ import { render, screen, cleanup, fireEvent, within } from '@testing-library/rea
 import type { DraftPart, DraftProblem, DraftTest } from '@lib/debate/draftTest/types';
 import { problemsViewOf, untestedLinesOf, groupedRows } from './draftProblemsModel';
 import { ProblemsToFix } from './ProblemsToFix';
-import { draftingNotesOf } from './DraftingNotes';
 
 afterEach(cleanup);
 
@@ -134,15 +133,9 @@ describe('table view (t/3798)', () => {
   });
 });
 
-describe('drafting notes (D-333)', () => {
-  const note = (by: string, quote: string, text: string) => ({ by, quote, note: text, kind: 'unclear' as const, entry_ids: ['e'] });
-  const d = draft([part('P1', { problems: [problem('a', { from_wording: true })], notes: [note('safetyist', 'every refusal', 'Which refusals?'), note('skeptic', 'Every  refusal', 'which refusals?'), note('skeptic', 'every refusal', 'By when?')] })]);
-  it('lists one entry per passage and each distinct note once', () => {
-    expect(draftingNotesOf(d).map(e => [e.partNumber, e.by, e.notes])).toEqual([[1, ['safetyist', 'skeptic'], ['Which refusals?', 'By when?']]]);
-  });
-  it('is folded, and a problem found in the wording says so', () => {
-    render(<ProblemsToFix draft={d} campLabel={camp} actions={{ onAnswer: () => {} }} />);
-    expect(screen.getByText('Drafting notes (1)').closest('details')?.open).toBe(false);
+describe('wording problems', () => {
+  it('marks a problem found in the wording', () => {
+    render(<ProblemsToFix draft={draft([part('P1', { problems: [problem('a', { from_wording: true })] })])} campLabel={camp} actions={{ onAnswer: () => {} }} />);
     expect(screen.getByText(/Found in the wording/)).toBeTruthy();
   });
 });

@@ -13,3 +13,7 @@
 .da-link { border: 0; padding: 0; min-height: 24px; background: transparent; color: inherit; font-size: var(--text-sm); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .da-icon:focus-visible, .da-link:focus-visible { outline: 2px solid var(--text-primary); outline-offset: 2px; }
 @media (max-width: 639px) { .da-icon { min-width: 44px; min-height: 44px; } .da-link, .da .btn { min-height: 44px; } }
+.dp-notes ul { display: flex; flex-direction: column; gap: var(--sp-3); margin: var(--sp-2) 0 0; padding: 0; list-style: none; }
+.dp-notes li { display: flex; flex-direction: column; gap: var(--sp-1); }
+.dp-notes blockquote { margin: 0; padding-left: var(--sp-2); border-left: 2px solid var(--border-color); overflow-wrap: anywhere; }
+.dp-notes p { margin: 0; }
