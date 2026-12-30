@@ -123,6 +123,17 @@ describe('NewDebateDialog, what the debate is for (t/3772)', () => {
     expect(mockCreateDebate.mock.calls[0][4]).toBe(sourceRef);
   });
 
+  it('an ordinary document debate saves the picked file\u2019s name, never its path (t/3816)', async () => {
+    const { api } = await import('@bridge');
+    vi.mocked(api.pickDocumentFile).mockResolvedValue({ cancelled: false, filePath: 'C:\\Users\\someone\\plan.md', content: 'The plan.' });
+    renderWithTopic(<NewDebateDialog onClose={() => {}} />);
+    press('Attach a document');
+    press('Pick file\u2026');
+    await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Start debate' })).toBeEnabled());
+    await started();
+    expect(mockCreateDebate.mock.calls[0][4]).toBe('plan.md');
+  });
+
   it('saves the use the reader picks', async () => {
     renderWithTopic(<NewDebateDialog onClose={() => {}} initialTopic="Does X cause Y?" />);
     press('Teach an argument');
