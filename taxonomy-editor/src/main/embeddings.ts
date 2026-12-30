@@ -12,7 +12,7 @@ import { assertTopicServed, servedTopic } from './servedTopic.js';
 import { isPackPathRefusal } from './packDataFiles.js';
 import { mergedUpdate } from './embeddingsQueue.js';
 import { runEmbeddingsRead, runEmbeddingsWrite } from './embeddingsWriteRunner.js';
-import { embedWithLocalModel, localModelInfo, stopLocalModel } from './embeddingModel.js';
+import { embedWithLocalModel, localModelInfo } from './embeddingModel.js';
 import { createHash } from 'node:crypto';
 import { ActionableError } from '../../../lib/debate/errors.js';
 import { createEmbeddingIO, fileStamp, type EmbeddingsFile } from '../../../lib/electron-shared/embeddingIO.js';
@@ -104,11 +104,6 @@ function recordFallback(message: string, err: unknown): void {
     error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
   });
   console.warn(`[embeddings] ${message}:`, err instanceof Error ? err.message : String(err));
-}
-
-/** Stop the model's worker on app shutdown. */
-export async function disposeEmbeddingModel(): Promise<void> {
-  stopLocalModel();
 }
 
 export function getEmbeddingInfo(): { backend: string; execution_provider?: string } {

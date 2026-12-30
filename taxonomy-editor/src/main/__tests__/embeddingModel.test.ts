@@ -5,7 +5,7 @@
  * t/3713: the desktop's local model in its worker. The real lib/embeddings manager runs; only the thread is faked.
  */
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 type Reply = 'ok' | 'fail' | 'crash';
 
@@ -48,7 +48,6 @@ beforeEach(async () => {
   vi.resetModules();
   model = await import('../embeddingModel.js');
 });
-afterEach(() => model.stopLocalModel());
 
 const numbers = (count: number): string[] => Array.from({ length: count }, (_, i) => String(i));
 
@@ -96,5 +95,25 @@ describe('the desktop local model (t/3713)', () => {
     const second = model.embedWithLocalModel(['2'], 'test');
     await expect(first).rejects.toThrow();
     await expect(second).resolves.toEqual([[2, 0]]);
+  });
+
+  it('a quit while the model is loading waits for that request, and starts no other', async () => {
+    let done = false;
+    const first = model.embedWithLocalModel(['1'], 'test');
+    let second: unknown = 'no answer';
+    void model.embedWithLocalModel(['2'], 'test').then((v) => { second = v; }, (e) => { second = e; });
+    await Promise.resolve(); // the first request's turn
+    expect(model.holdQuitForModel(() => { done = true; })).toBe(true);
+    await first;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(done).toBe(true);
+    expect(h.requests).toEqual([['1']]);
+    expect(second).toBe('no answer');
+    expect(model.holdQuitForModel(() => {})).toBe(false); // the quit that follows goes through
+  });
+
+  it('a quit with the worker idle is not held', async () => {
+    await model.embedWithLocalModel(['1'], 'test');
+    expect(model.holdQuitForModel(() => {})).toBe(false);
   });
 });

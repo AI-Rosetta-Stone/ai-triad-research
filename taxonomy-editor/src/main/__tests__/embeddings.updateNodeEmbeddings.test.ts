@@ -34,7 +34,7 @@ vi.mock('../../../../lib/debate/persistence.js', async (orig) => {
 });
 vi.mock('../apiKeyStore.js', () => ({ loadApiKey: vi.fn(() => 'unused'), hasApiKey: vi.fn(() => false) }));
 // No local model, so the update takes the Python path stubbed below (t/3713).
-vi.mock('../embeddingModel.js', () => ({ embedWithLocalModel: async () => { throw new Error('no model'); }, localModelInfo: () => ({ backend: 'python' }), stopLocalModel: () => {} }));
+vi.mock('../embeddingModel.js', () => ({ embedWithLocalModel: async () => { throw new Error('no model'); }, localModelInfo: () => ({ backend: 'python' }) }));
 vi.mock('../../../../lib/embeddings/embeddingResolver.js', () => ({ resolveEmbeddings: vi.fn() }));
 vi.mock('../../../../lib/search/tavily.js', () => ({ tavilySearch: vi.fn(), buildSearchAugmentedPrompt: vi.fn() }));
 vi.mock('../modelConfigCache.js', () => ({ resolveModelEntry: vi.fn(), getMainRegistry: vi.fn(), resetModelMapCache: vi.fn(), resolveDebateTierModel: vi.fn() }));

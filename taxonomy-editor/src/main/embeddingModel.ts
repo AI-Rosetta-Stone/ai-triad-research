@@ -11,7 +11,6 @@ import {
   configureEmbeddingWorkerPool,
   getWorkerExecutionProvider,
   isWorkerPoolShedError,
-  shutdownEmbeddingWorker,
   __setEmbeddingWorkerFactory,
   type EmbeddingWorkerData,
   type EmbeddingWorkerLike,
@@ -26,11 +25,16 @@ const RETRY_FIRST_MS = 250;
 const RETRY_MAX_MS = 5_000;
 /** How long a worker that keeps refusing work (restarting) is waited for. */
 const MAX_BUSY_WAIT_MS = 60_000;
+/** How long a quit waits for the request in progress. */
+const MAX_QUIT_WAIT_MS = 20_000;
 
 let configured = false;
 /** True after the model last failed, until it next succeeds. */
 let failed = false;
 let tail: Promise<unknown> = Promise.resolve();
+/** The request the worker is on. */
+let current: Promise<unknown> | null = null;
+let quitting = false;
 
 function configure(): void {
   if (configured) return;
@@ -80,7 +84,13 @@ export async function embedWithLocalModel(texts: string[], requester: string): P
   const vectors: number[][] = [];
   for (let start = 0; start < texts.length; start += BATCH_SIZE) {
     const batch = texts.slice(start, start + BATCH_SIZE);
-    const turn = tail.then(() => ask(batch, requester));
+    const turn = tail.then(() => {
+      // Nothing starts once the app is quitting; an answer nobody reads is never given, so no fallback starts either.
+      if (quitting) return new Promise<never>(() => {});
+      const running = ask(batch, requester);
+      current = running;
+      return running.finally(() => { if (current === running) current = null; });
+    });
     tail = turn.catch(() => undefined); // the caller gets the failure from `turn`
     vectors.push(...await turn);
   }
@@ -93,6 +103,21 @@ export function localModelInfo(): { backend: string; execution_provider?: string
   return { backend: failed ? 'python' : 'unknown' };
 }
 
-export function stopLocalModel(): void {
-  shutdownEmbeddingWorker();
+/**
+ * For quitting. Ending the process while the worker is loading the model ends it with an error (t/3713), so: false
+ * when the worker is idle, otherwise true, and `done` is called when the request in progress ends.
+ */
+export function holdQuitForModel(done: () => void): boolean {
+  const already = quitting;
+  quitting = true;
+  if (already || !current) return false;
+  const limit = new Promise<void>((resolve) => setTimeout(() => {
+    getGlobalRecorder()?.record({
+      type: 'system.error', component: 'embedding-model', level: 'warn',
+      message: `Quitting without waiting further: the model had not answered after ${MAX_QUIT_WAIT_MS / 1000} s`,
+    });
+    resolve();
+  }, MAX_QUIT_WAIT_MS).unref());
+  void Promise.race([current.then(() => undefined, () => undefined), limit]).then(done);
+  return true;
 }

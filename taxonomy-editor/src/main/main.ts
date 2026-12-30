@@ -30,6 +30,7 @@ console.log('[main] ipcHandlers import OK');
 import { registerTerminalHandlers, cleanupTerminal } from './terminal.js';
 console.log('[main] terminal import OK');
 import { warmupEmbeddingModel } from './embeddings.js';
+import { holdQuitForModel } from './embeddingModel.js';
 console.log('[main] embeddings import OK');
 import { PROJECT_ROOT, validateDataRoot, getDataRootPath } from './fileIO.js';
 import { rendererIndexPath } from './rendererIndex.js';
@@ -786,7 +787,8 @@ app.on('window-all-closed', () => {
   app.quit();
 });
 
-app.on('will-quit', () => {
+app.on('will-quit', (event) => {
+  if (holdQuitForModel(() => app.quit())) { event.preventDefault(); return; }
   cleanupTerminal();
   if (focusServer) {
     focusServer.close();

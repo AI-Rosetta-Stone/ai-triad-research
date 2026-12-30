@@ -29,7 +29,6 @@ vi.mock('../embeddingModel.js', () => ({
     return texts.map(() => [1, 1]);
   },
   localModelInfo: () => ({ backend: 'python' }),
-  stopLocalModel: () => {},
 }));
 vi.mock('../embeddingsWriteRunner.js', async () => {
   const { readStoredVectors } = await import('../embeddingsWrite.js');
