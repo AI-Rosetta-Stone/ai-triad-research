@@ -95,6 +95,7 @@ export const WORKFLOW_RUN_SCRIPTS = [
   'operations/devops/fold-checks-verdict.mjs',   // t/704: the last step of ci.yml's fast-checks and advisory-checks (the per-check table and verdict)
   'operations/devops/GateVerdict.ps1',
   'operations/devops/Get-BicepBaseEnv.ps1',
+  'operations/devops/Get-StagingLoadTestFlag.ps1',
   'operations/devops/Get-PesterExcludePaths.ps1',
   'operations/devops/Get-TestPowerShellAbnormalEndVerdict.ps1',
   'operations/devops/Invoke-ContainerSmoke.ps1', // t/611: decides test-container's container-smoke step

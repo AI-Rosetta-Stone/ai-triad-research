@@ -943,7 +943,8 @@ jobs:
         run: |
           Set-StrictMode -Version Latest
           $ErrorActionPreference = 'Stop'
-          $BicepEnv = & ./operations/devops/Get-BicepBaseEnv.ps1 -BicepPath deploy/azure/main.bicep -ForStaging
+          $loadTest = & ./operations/devops/Get-StagingLoadTestFlag.ps1 -AppName '${{ env.CONTAINER_APP_NAME }}' -ResourceGroup '${{ env.RESOURCE_GROUP }}'
+          $BicepEnv = & ./operations/devops/Get-BicepBaseEnv.ps1 -BicepPath deploy/azure/main.bicep -ForStaging -StagingLoadTest $loadTest
           $RevEnvJson = az containerapp revision show `
             --name '${{ env.CONTAINER_APP_NAME }}' `
             -g '${{ env.RESOURCE_GROUP }}' `

@@ -11,6 +11,10 @@
     Testing only: path to a JSON file whose content replaces the az containerapp
     show query. Eliminates the real Azure call so tests run without credentials.
 
+.PARAMETER StagingLoadTest
+    t/3717: whether staging is load-test sized. When not given, read from the live app's maxReplicas
+    (3 = load test, 1 = ordinary, anything else fails); with -MockCurrentEnvPath it is ordinary.
+
 .PARAMETER DryRun
     Testing only: skip the az containerapp update calls. Exits 2 if drift OR an orphan removal would
     occur, 0 if in sync, 1 if a fail-closed guard trips. Proves the plan without touching Azure.
@@ -21,6 +25,7 @@ Param(
     [string] $AppName         = 'taxonomy-editor-staging',
     [string] $ResourceGroup   = 'ai-triad',
     [string] $MockCurrentEnvPath,
+    [Nullable[bool]] $StagingLoadTest,
     [switch] $DryRun
 )
 
@@ -33,7 +38,15 @@ if (-not $BicepPath) {
 
 $isStaging = $AppName -like '*-staging*'
 $getEnvArgs = @{ BicepPath = $BicepPath }
-if ($isStaging) { $getEnvArgs['ForStaging'] = $true; $getEnvArgs['RequireStagingAppId'] = $true }  # t/77 Option B
+if ($isStaging) {
+    $getEnvArgs['ForStaging'] = $true; $getEnvArgs['RequireStagingAppId'] = $true  # t/77 Option B
+    if ($null -eq $StagingLoadTest) {
+        $StagingLoadTest = if ($MockCurrentEnvPath) { $false } else {
+            & (Join-Path $PSScriptRoot 'Get-StagingLoadTestFlag.ps1') -AppName $AppName -ResourceGroup $ResourceGroup
+        }
+    }
+    $getEnvArgs['StagingLoadTest'] = $StagingLoadTest
+}
 $BicepEnv = & (Join-Path $PSScriptRoot 'Get-BicepBaseEnv.ps1') @getEnvArgs
 if ($BicepEnv.Count -eq 0) {
     Write-Error "Get-BicepBaseEnv.ps1 returned 0 entries — Bicep parse failed or baseEnv block is empty"

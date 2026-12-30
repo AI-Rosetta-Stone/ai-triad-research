@@ -114,7 +114,7 @@ Write-Host "Test-ContainerVarIsolation: server code reads $($fromCode.Count) *_C
 $bicepParser = Join-Path $PSScriptRoot 'Get-BicepBaseEnv.ps1'
 try {
     $baseOnly    = & $bicepParser -BicepPath $BicepPath
-    $staging     = & $bicepParser -BicepPath $BicepPath -ForStaging
+    $staging     = & $bicepParser -BicepPath $BicepPath -ForStaging -StagingLoadTest $false   # t/3717: *_CONTAINER values don't depend on the size
     $bicepNames  = @(& $bicepParser -BicepPath $BicepPath -ForStaging -NamesOnly)
 } catch {
     Write-Host "::error::Test-ContainerVarIsolation: could not parse $BicepPath"
