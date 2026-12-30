@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-// t/3498, t/3503: plan and draft prompts cap a statement at 320 words for every audience; own-form moves do not.
+// t/3498, t/3503, t/3764: plan and draft prompts limit a statement to 320 words for every audience, own-form moves included.
 
 import { describe, it, expect } from 'vitest';
 import { keepsOwnForm, statementParagraphs, STATEMENT_PARAGRAPHS } from './shared-instructions.js';
