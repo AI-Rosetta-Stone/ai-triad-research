@@ -22,6 +22,7 @@ import { ActionableError } from '../../../../lib/debate/errors.js';
 import { resolvePricingKey, type ModelRegistry } from '../../../../lib/ai-client/registry.js';
 import { isFreePoolBudgetEnforced } from '../featureFlags.js';
 import { getFreePoolBudget } from '../storage/freePoolBudget.js';
+import { noteFreePoolExhausted } from './freePoolExhaustedLog.js';
 import { ANON_OPED_PER_RUN_CAP_USD } from '../storage/anonOpEdSpend.js';
 import {
   FREE_POOL_CALL_TOKEN_ESTIMATE, FREE_POOL_EXHAUSTED_MESSAGE, FREE_POOL_UNAVAILABLE_MESSAGE, DEBATE_OVERDRAFT_MULTIPLIER,
@@ -115,6 +116,7 @@ export async function admitOpEdRun(
     });
     if (r.ok) return { ok: true, reservationId: r.reservationId };
     if (r.reason === 'daily_cap') {
+      void noteFreePoolExhausted(store, estimate, r.resetsAt); // t/3737
       log.api.info({ component: 'free-pool-budget', calls: estimate.calls, tokens: estimate.tokens }, 'Op-ed run refused before the stream: admission exceeds the remaining free pool (t/616)');
       return refuse(res, 429, { error: 'free_pool_exhausted', message: FREE_POOL_EXHAUSTED_MESSAGE, resetsAt: r.resetsAt });
     }
