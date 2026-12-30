@@ -1,0 +1,94 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type { TranscriptEntry } from '../types/session.js';
+import type { PartTurn } from './listing.js';
+import { splitDraft } from './parts.js';
+import type { DraftReply } from './reply.js';
+import { summarizePart, type SummaryDeps } from './summary.js';
+import type { DraftTest } from './types.js';
+
+const PART = 'The vendor keeps records. Fines apply.';
+const reply = (position: 'objection' | 'none', over: Partial<DraftReply> = {}): DraftReply =>
+  ({ position, problems: [], fixes: [], verdicts: [], notes: [], own: [], taxonomy_ids: [], ...over });
+const objecting = reply('objection', {
+  problems: [{ quote: 'Fines apply.', what: 'No ceiling is set on the fine.' }],
+  fixes: [{ problem: 'N1', change: 'Cap the fine at a share of turnover.' }],
+  notes: [{ quote: 'keeps records', note: 'No one is named to read them.', kind: 'nobody_named' }, { quote: 'Fines apply.', note: 'Vague.', kind: 'unclear' }],
+});
+
+function debated(replies: Record<string, DraftReply | undefined>, fixed = false): { test: DraftTest; transcript: TranscriptEntry[] } {
+  const transcript = Object.entries(replies).map(([camp, r], i): TranscriptEntry => ({
+    id: `e${i + 1}`, timestamp: 't', type: 'statement', speaker: camp as TranscriptEntry['speaker'], content: '', taxonomy_refs: [],
+    metadata: { draft: { part: 'P1', round: 1, camp: camp as PartTurn['camp'], reply: r } satisfies PartTurn },
+  }));
+  const part = { ...splitDraft(PART)[0], state: 'done' as const, entry_ids: transcript.map(e => e.id), ...(fixed ? { fixed: true as const } : {}) };
+  return { test: { parts: [part], agenda: ['P1'] }, transcript };
+}
+
+const source = { statement: 'S1', sentence: 'On "Fines apply.": No ceiling is set on the fine.' };
+const listed = (over: object = {}): object => ({ draft_words: 'Fines apply.', what_goes_wrong: 'The fine has no upper limit.', sources: [source], critic: '', changes: [], to_find_out: '', ...over });
+const answer = (...problems: object[]): string => JSON.stringify({ problems });
+
+function deps(...answers: string[]): { deps: SummaryDeps; prompts: string[] } {
+  const prompts: string[] = [];
+  return { prompts, deps: { ask: async p => { prompts.push(p); return answers[Math.min(prompts.length, answers.length) - 1]; }, save: async () => {} } };
+}
+
+describe('summarizePart', () => {
+  beforeEach(() => { vi.spyOn(console, 'warn').mockImplementation(() => {}); });
+  afterEach(() => { vi.restoreAllMocks(); });
+
+  it('lists a cited problem and change, and adds the wording notes by code', async () => {
+    const { test, transcript } = debated({ skeptic: objecting, safetyist: reply('none') });
+    const d = deps(answer(listed({ changes: [{ change: 'Cap the fine.', cost: 'Weaker deterrence.', objections: [{ statement: 'S2', objection: 'A cap invites gaming.' }], statements: ['S1'] }] })));
+    const part = (await summarizePart(test, 'P1', transcript, d.deps)).parts[0];
+    expect(d.prompts).toHaveLength(1);
+    expect(d.prompts[0]).not.toContain('Drafting note');
+    expect(part.problems![0]).toMatchObject({ id: 'P1-1', quote: 'Fines apply.', raised_by: ['skeptic'], entry_ids: ['e1'] });
+    expect(part.problems![0].fixes[0]).toMatchObject({ id: 'P1-1-F1', text: 'Cap the fine.', ai_drafted: false, entry_ids: ['e1'], cost: { text: 'Weaker deterrence.' }, objection: { by: 'safetyist', entry_ids: ['e2'] } });
+    expect(part.problems![1]).toMatchObject({ id: 'P1-2', quote: 'keeps records', from_wording: true, fixes: [] });
+    expect(part.problems).toHaveLength(2);
+    expect(part.notes).toHaveLength(2);
+    expect(part.checked_by).toBeUndefined();
+  });
+
+  it('drops what does not quote the part and a statement word for word, and asks again', async () => {
+    const { test, transcript } = debated({ skeptic: objecting });
+    const d = deps(answer(listed({ draft_words: 'Fines are large.' }), listed({ sources: [{ statement: 'S1', sentence: 'It said no such thing.' }] }), listed({ sources: [{ ...source, statement: 'S9' }] })));
+    const part = (await summarizePart(test, 'P1', transcript, d.deps)).parts[0];
+    expect(d.prompts).toHaveLength(2);
+    expect(part.problems!.every(p => p.from_wording)).toBe(true);
+  });
+
+  it('never takes a failed summary to mean there is no problem', async () => {
+    const { test, transcript } = debated({ skeptic: objecting });
+    const d = deps('not json');
+    const after = await summarizePart(test, 'P1', transcript, d.deps);
+    expect(after).toBe(test);
+    expect(after.parts[0].problems).toBeUndefined();
+  });
+
+  it('makes no call when nobody opposed the part', async () => {
+    const { test, transcript } = debated({ skeptic: reply('none'), safetyist: reply('none') });
+    const d = deps('unused');
+    expect((await summarizePart(test, 'P1', transcript, d.deps)).parts[0].problems).toEqual([]);
+    expect(d.prompts).toHaveLength(0);
+  });
+
+  it('lists a reply, and no change, for a part that cannot change', async () => {
+    const { test, transcript } = debated({ skeptic: objecting }, true);
+    const d = deps(answer(listed({ changes: [{ change: 'Cap it.', statements: ['S1'] }], replies: [{ reply: 'The court sets it.', unanswered: 'No limit.', statements: ['S1'] }] })));
+    const problem = (await summarizePart(test, 'P1', transcript, d.deps)).parts[0].problems![0];
+    expect(problem.fixes).toEqual([]);
+    expect(problem.reply_draft).toEqual({ text: 'The court sets it.', does_not_answer: 'No limit.', entry_ids: ['e1'] });
+  });
+
+  it('refuses a part that has not finished its debate', async () => {
+    const { test, transcript } = debated({ skeptic: objecting });
+    test.parts[0].state = 'stopped';
+    await expect(summarizePart(test, 'P1', transcript, deps('x').deps)).rejects.toThrow(/not finished/);
+  });
+});

@@ -2,7 +2,7 @@
 
 The four debater blocks of the page the PI reads (D-334), `research/comp-linguist/scratch/t3776/test-my-draft-wording.md`,
 sections 1 and 2, in order: first, first (can't change), later, later (can't change); then the soul block, and last the
-first look (section 0). The page is not in git, so this copy
+first look (section 0), then the two summary blocks (section 3: the block, and the lines for a part that cannot change). The page is not in git, so this copy
 is what `runPart.test.ts` compares the prompts with. Change it only when the page changes.
 
 ```
@@ -73,4 +73,21 @@ PURPOSE: TEST A DRAFT, FIRST LOOK. Below is someone's whole draft, cut into numb
 - "none": you would not oppose it. A gap in the wording is not by itself an objection.
 For an objection or a condition, say in one or two sentences what you would need: what would have to change, or what condition would have to hold. For "none", add nothing.
 Answer for every part. Do not object for the sake of objecting, and do not pass a part to be agreeable. Your beliefs, your sources and the rules against inventing evidence are unchanged. Give the same answers you would give if the author were not reading.
+```
+
+```
+PURPOSE: TEST A DRAFT. Below are part {part_number} of someone's draft and the statements the debaters made about it. List the problems the debaters raised with that part. Report only what was said.
+A debater who answered "none" raised no problem. For each problem give:
+- the words of the draft it concerns, copied exactly from the part;
+- what goes wrong, in one or two sentences, using only details the cited statements contain;
+- the statements it comes from, each with one sentence copied exactly from that statement;
+- the kind of outside critic a debater named for it, if one did;
+- each change a debater proposed or condition a debater set: the change, its cost as stated, and the statements these come from. List an objection to a change only if another debater made one in these statements; otherwise leave that list empty. Do not say that a change works or that nobody objected to it;
+- what a debater said still has to be found out, if anything.
+Every statement that objects or sets a condition must appear under some problem. Put two statements under one problem only if they object to the same thing for the same reason; an objection that the part goes too far and one that it does not go far enough are two problems even when they quote the same words. Do not rank the problems or score how serious they are. Do not add a problem, a change or a detail of your own. If no debater raised a problem with this part, return an empty list.
+```
+
+```
+- each reply a debater offered to the objection: the reply, what the debater said it leaves unanswered, and the statements these come from. The author has said this part cannot change, so list no change to the text. If no reply was offered, leave that list empty;
+One objection is one problem, however many sentences state it.
 ```
