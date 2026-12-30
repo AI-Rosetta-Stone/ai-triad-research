@@ -11,7 +11,7 @@
 #        version healed on EVERY ecosystem and failed without the credential
 #        (t/3134). Fixes here:
 #          1. SCOPE: job runs only on npm_and_yarn Dependabot branches, and heals
-#             only when the PR diff actually touches taxonomy-editor/package.json
+#             only when the PR diff actually touches taxonomy-editor's or summary-viewer's package.json
 #             (the "Scope guard" step). An unrelated PR produces ZERO commits —
 #             this is the GV arm-2 property the prior version failed.
 #          2. CREDENTIAL GUARD: if the heal App's secrets (HEAL_APP_CLIENT_ID,
@@ -50,7 +50,7 @@
 #   only observable once this workflow is on main (a pull_request workflow runs
 #   from the BASE branch) AND the App secrets exist. VERIFY on the FIRST taxonomy-editor-touching Dependabot
 #   npm PR after that: the heal commits as `ai-triad-dependabot-heal[bot]` → checks start on the heal commit → the
-#   token is masked and revoked → no file other than the three allowed ones changed. If it loops/reds (e.g. the push fails to
+#   token is masked and revoked → no file other than the four allowed ones changed. If it loops/reds (e.g. the push fails to
 #   retrigger, or an empty commit), REVERT per #1674 and re-open t/3134.
 
 name: Dependabot Lockfile Heal
@@ -69,7 +69,7 @@ concurrency:
 jobs:
   # t/799 (Security t/799#2): the heal is split in two jobs so that PR-controlled code and the write credential never share a
   # job. `prepare` has NO secret: it checks the PR out by SHA, runs the classifier and the lockfile work, and uploads only the
-  # three allowed files as an artifact. `push` has the credential and NO PR checkout: it downloads the artifact, validates its
+  # four allowed files as an artifact. `push` has the credential and NO PR checkout: it downloads the artifact, validates its
   # shape, and builds the commit with git plumbing (no working tree of the PR, no PR code runs), then pushes.
   prepare:
     # actor + same-repo head + npm-workspace ecosystem only (skips docker/actions/pip).
@@ -97,8 +97,8 @@ jobs:
           fetch-depth: 0            # need base to diff what the PR changed
           persist-credentials: false
 
-      # SCOPE GUARD: heal only when THIS PR changes taxonomy-editor's manifest.
-      # An unrelated npm PR (e.g. a summary-viewer-only bump) leaves this false → the
+      # SCOPE GUARD: heal only when THIS PR changes taxonomy-editor's or summary-viewer's manifest (t/3705).
+      # An unrelated npm PR (e.g. a workflow-app-only bump) leaves this false → the
       # whole heal is skipped → zero commits (GV arm-2). Without this, a branch
       # that is merely behind main would show standalone-lockfile drift and get a
       # spurious heal commit (the #1668 defect).
@@ -111,12 +111,12 @@ jobs:
           # Two-dot (endpoint compare), NOT three-dot: a shallow depth-1 base fetch
           # has no merge-base commit once main moves, so `A...HEAD` errors and the
           # heal never runs (GV blocker B, t/3134).
-          if git diff --name-only "origin/${BASE_REF}" HEAD | grep -qx 'taxonomy-editor/package.json'; then
+          if git diff --name-only "origin/${BASE_REF}" HEAD | grep -qxE '(taxonomy-editor|summary-viewer)/package\.json'; then
             echo "relevant=true" >> "$GITHUB_OUTPUT"
-            echo "PR changes taxonomy-editor/package.json — heal in scope."
+            echo "PR changes taxonomy-editor or summary-viewer package.json — heal in scope."
           else
             echo "relevant=false" >> "$GITHUB_OUTPUT"
-            echo "PR does not touch taxonomy-editor/package.json — nothing to heal."
+            echo "PR touches neither taxonomy-editor nor summary-viewer package.json — nothing to heal."
           fi
 
       - name: Set up pnpm
@@ -142,7 +142,13 @@ jobs:
           pnpm install --frozen-lockfile --ignore-scripts
           npm run licenses
 
-      # Drift = changes to the 3 COMMITTED paths only. Scoping this to exactly
+      # t/3705: the Summary Viewer ships its own notices file. The workspace install above covers its packages.
+      - name: Regenerate Summary Viewer license notices
+        if: steps.scope.outputs.relevant == 'true'
+        working-directory: summary-viewer
+        run: npm run licenses
+
+      # Drift = changes to the 4 COMMITTED paths only. Scoping this to exactly
       # what the push job stages is load-bearing: on the healed-head re-run the
       # files are already in sync, so drift=false and the job no-ops — a whole-tree
       # `git status` would flag unrelated churn and drive an empty commit → red
@@ -154,7 +160,8 @@ jobs:
           CHANGED="$(git status --porcelain -- \
             taxonomy-editor/pnpm-lock.yaml \
             taxonomy-editor/THIRD-PARTY-NOTICES.txt \
-            taxonomy-editor/src/renderer/data/oss-licenses.json)"
+            taxonomy-editor/src/renderer/data/oss-licenses.json \
+            summary-viewer/THIRD-PARTY-NOTICES.txt)"
           if [ -n "$CHANGED" ]; then
             echo "changed=true" >> "$GITHUB_OUTPUT"
             echo "Heal produced changes:"; echo "$CHANGED"
@@ -163,20 +170,20 @@ jobs:
             echo "Already in sync — nothing to heal."
           fi
 
-      # Only the three allowed files leave this job. They are copied into one staging directory first, so the artifact
+      # Only the four allowed files leave this job. They are copied into one staging directory first, so the artifact
       # keeps their repo-relative paths (upload-artifact roots a multi-path upload at the paths' common ancestor).
       # `if-no-files-found: error` makes a missing one a failure, and the push job independently refuses anything
-      # but exactly these three paths.
-      - name: Stage the three healed files
+      # but exactly these four paths.
+      - name: Stage the four healed files
         if: steps.drift.outputs.changed == 'true'
         run: |
           set -euo pipefail
-          for f in taxonomy-editor/pnpm-lock.yaml taxonomy-editor/THIRD-PARTY-NOTICES.txt taxonomy-editor/src/renderer/data/oss-licenses.json; do
+          for f in taxonomy-editor/pnpm-lock.yaml taxonomy-editor/THIRD-PARTY-NOTICES.txt taxonomy-editor/src/renderer/data/oss-licenses.json summary-viewer/THIRD-PARTY-NOTICES.txt; do
             mkdir -p "$RUNNER_TEMP/heal-out/$(dirname "$f")"
             cp -- "$f" "$RUNNER_TEMP/heal-out/$f"
           done
 
-      - name: Upload the three healed files
+      - name: Upload the four healed files
         if: steps.drift.outputs.changed == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7
         with:
@@ -215,7 +222,7 @@ jobs:
           name: heal-files-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
           path: ${{ runner.temp }}/heal
 
-      # Shape check before the credential is touched: exactly the three allowed paths, regular files only, each under a size
+      # Shape check before the credential is touched: exactly the four allowed paths, regular files only, each under a size
       # cap, the JSON one parses, and the PR's head is still the SHA this run was started for (else a newer run owns it).
       - name: Validate the artifact and the PR head
         id: validate
@@ -224,10 +231,10 @@ jobs:
         run: |
           set -euo pipefail
           HEAL="$RUNNER_TEMP/heal"
-          EXPECTED_FILES=$'taxonomy-editor/THIRD-PARTY-NOTICES.txt\ntaxonomy-editor/pnpm-lock.yaml\ntaxonomy-editor/src/renderer/data/oss-licenses.json'
+          EXPECTED_FILES=$'summary-viewer/THIRD-PARTY-NOTICES.txt\ntaxonomy-editor/THIRD-PARTY-NOTICES.txt\ntaxonomy-editor/pnpm-lock.yaml\ntaxonomy-editor/src/renderer/data/oss-licenses.json'
           ACTUAL_FILES="$(cd "$HEAL" && find . -type f | sed 's#^\./##' | LC_ALL=C sort)"
           if [ "$ACTUAL_FILES" != "$EXPECTED_FILES" ]; then
-            echo "::error::t/799: the artifact is not exactly the three allowed files. Found: $(printf '%s' "$ACTUAL_FILES" | tr '\n' ' ')"
+            echo "::error::t/799: the artifact is not exactly the four allowed files. Found: $(printf '%s' "$ACTUAL_FILES" | tr '\n' ' ')"
             exit 1
           fi
           if [ -n "$(find "$HEAL" ! -type f ! -type d)" ]; then
@@ -295,7 +302,7 @@ jobs:
           # The PR head's commit object only, by SHA; read into the INDEX, never checked out (no PR file reaches a working tree).
           git fetch -q --depth=1 origin "$EXPECTED_HEAD"
           git read-tree "$EXPECTED_HEAD"
-          for f in taxonomy-editor/pnpm-lock.yaml taxonomy-editor/THIRD-PARTY-NOTICES.txt taxonomy-editor/src/renderer/data/oss-licenses.json; do
+          for f in taxonomy-editor/pnpm-lock.yaml taxonomy-editor/THIRD-PARTY-NOTICES.txt taxonomy-editor/src/renderer/data/oss-licenses.json summary-viewer/THIRD-PARTY-NOTICES.txt; do
             blob="$(git hash-object -w -- "$HEAL/$f")"
             git update-index --add --cacheinfo "100644,$blob,$f"
           done
