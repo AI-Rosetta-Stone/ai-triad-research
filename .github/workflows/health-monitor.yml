@@ -1038,3 +1038,25 @@ jobs:
         run: |
           echo "::error::Staging role-drift check did not pass (state: ${STATE}). It checks role assignments in resource group ai-triad only. See the job summary."
           exit 1
+
+  staging-daily-read:
+    # t/3803 (t/2429#125 term 5): staging scales to zero, so one request a day wakes it and the server
+    # reads the admin list. Deliberately NOT cold-skipped like the prod probe: waking it is the point.
+    # No Azure login and no secrets: /health is public. Anything but HTTP 200 fails the job, so a day
+    # with no read shows red. A daily firing that GitHub drops means no read that day.
+    if: github.event_name == 'workflow_dispatch' || github.event.schedule == '43 5 * * *'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: {}
+    env:
+      STAGING_URL: https://taxonomy-editor-staging.yellowbush-aeda037d.eastus.azurecontainerapps.io
+    steps:
+      - name: Wake staging with one GET /health
+        run: |
+          # A cold start took 27 s on 2026-12-30. Up to two retries cover a slow or failed first start.
+          code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 180 --retry 2 --retry-delay 30 --retry-all-errors "${STAGING_URL}/health") || code="${code:-000}"
+          if [ "$code" != "200" ]; then
+            echo "::error::t/3803: staging /health answered ${code}, not 200, so today's admin-list read is not proven. Next steps: check the taxonomy-editor-staging container app, then re-run this workflow."
+            exit 1
+          fi
+          echo "staging /health 200 at $(date -u +%FT%TZ)"
