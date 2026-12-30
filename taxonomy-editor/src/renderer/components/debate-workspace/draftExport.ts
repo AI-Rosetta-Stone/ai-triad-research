@@ -12,7 +12,6 @@ export const EXPORT_NOTICE = 'The debaters are AI. This is not advice or reporti
 
 /** Text made safe for XML; characters XML 1.0 cannot hold are dropped. */
 const xml = (s: string): string => s
-  // eslint-disable-next-line no-control-regex
   .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, '')
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
