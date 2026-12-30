@@ -49,3 +49,6 @@
 .sit-debate-history-item { background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: var(--radius-sm); padding: 4px 8px; font-size: var(--text-xs); cursor: pointer; color: var(--text-primary); }
 .sit-debate-history-item:hover { border-color: var(--color-sit); background: color-mix(in srgb, var(--color-sit) 8%, var(--bg-secondary)); }
 .sit-debate-history-id { font-family: var(--font-mono, monospace); }
+
+/* Design (p/25#1893): the sign-in card does not touch what follows it. */
+.sit-debate-visitor-note .source-signin-prompt { margin: 8px 0 12px; }

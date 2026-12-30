@@ -294,7 +294,7 @@ export function SituationDebatePanel({ node }: SituationDebatePanelProps) {
  *  links (t/3721), and nothing while anonymous debates are off (t/961). */
 function LockedNote({ ownKeyUser, debatesOff }: { ownKeyUser: boolean; debatesOff: boolean }) {
   if (ownKeyUser) return <p className="sit-debate-desc sit-debate-locked-note">On our free key, debates are Quick take only, so format and pacing are fixed.</p>;
-  return debatesOff ? null : <AnonPresetNote />;
+  return debatesOff ? null : <div className="sit-debate-visitor-note"><AnonPresetNote /></div>;
 }
 
 /** Shows a past debate linked to this situation */
