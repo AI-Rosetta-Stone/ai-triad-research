@@ -13,6 +13,7 @@ import { assertNotDuplicateSubmission, assertNotCommunityReshare, sourceIdOf } f
 import { loadPublishedTaxonomyIds } from './publishedTaxonomyIds.js';
 import { clearReviewCache } from './admin/reviewCache.js';
 import type { TopicContext } from '../../../../lib/topic/context.js';
+import { stripRestorePoint } from '../../../../lib/debate/restorePoint.js';
 import { warnDegradedApproval } from './debatePublicAdditions.js';
 import { loadInquiryResult, listInquiryResults, saveInquiryResult, type InquiryResultSummary } from '../storage/inquiryResultStore.js';
 import { deriveTruncation, type InquiryResult } from '../../../../lib/inquiry/index.js';
@@ -70,6 +71,8 @@ export async function submitToCommunity(type: 'chat' | 'debate' | 'oped' | 'inqu
   // TrustState/calibration/convergence fields the UI renders as platform-generated authority claims
   // (t/3576 generated-not-hand-applied) — never accept those from the client (TL, t/3621#3).
   let dataToStore = itemData;
+  // t/3789 (t/3770#2): the author's private answers and the restore point never reach the queue, whatever the client sent.
+  if (type === 'debate' && typeof itemData === 'object' && itemData !== null) dataToStore = stripRestorePoint(itemData);
   if (type === 'inquiry') {
     const jobId = (itemData as { id?: unknown })?.id;
     if (typeof jobId !== 'string' || !jobId) {
