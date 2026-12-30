@@ -31,4 +31,4 @@ export const cases: CaseMap = {
   'shared-instructions.sourceReminder@none': () => sourceReminder(undefined),
 };
 
-export const excluded: Record<string, string> = { capsLength: 'a yes/no on the moderator move, not a prompt', planLength: 'the counts and spacing the plan builders insert; its text is PLAN_LENGTH_RULE, snapshotted as a constant' };
+export const excluded: Record<string, string> = { keepsOwnForm: 'a yes/no on the moderator move, not a prompt', planLength: 'the counts and spacing the plan builders insert; its text is PLAN_LENGTH_RULE, snapshotted as a constant' };
