@@ -47,6 +47,17 @@ If this release touches the **serialize path specifically** — the synthetic-em
    gh api orgs/ai-rosetta-stone/packages/container/taxonomy-editor/versions --jq '.[0].metadata.container.tags'
    ```
 
+## Before asking for the go: the settings the deploy will apply (t/2429)
+
+A production deploy applies `deploy/azure/main.bicep` from **main's head at dispatch**, to both the production and staging apps. The release tool dispatches `deploy-azure.yml` with `--ref main`; `sha` picks only the image. So a settings change merged after the released commit still goes out with the release.
+
+1. Read `SITE_STATE_PHASES` in main's `main.bicep` for both apps (`baseEnv` is production, `stagingEnvOverrides` is staging) and compare each with that app's running revision. A difference that is not an approved flip is a stop ([state-store-phase-flip](./state-store-phase-flip.md)).
+2. Run the production what-if against that same main head, and put its full SHA in the go request.
+3. Right before dispatch, compare main's head with that SHA. If `deploy/azure/` or `.github/workflows/deploy-azure.yml` changed in between, repeat 1 and 2:
+   ```bash
+   git fetch origin main && git diff --stat <checked-sha> origin/main -- deploy/azure .github/workflows/deploy-azure.yml
+   ```
+
 ## Step 3: Deploy to Azure
 
 1. Trigger the deploy workflow (**once only** — duplicate dispatches are queued, not cancelled; the deploy concurrency group has `cancel-in-progress: false`). Pass the **commit SHA** you built in Step 2 — the deploy resolves its permanent `sha-<commit>` tag to an immutable `@sha256` digest and pins the revision to it (deploy-by-digest, t/3679). There is **no `image_tag`/`:latest` path** — an empty/missing `sha` aborts with an actionable message:
