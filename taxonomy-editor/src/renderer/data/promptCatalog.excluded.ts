@@ -80,4 +80,5 @@ export const PROMPT_CATALOG_EXCLUDED: PromptExclusion[] = [
   // Test my draft (t/3805): engine-only until a screen can run a part; catalog entry due with t/3793.
   { name: 'draftTurnPrompt', reason: 'Test my draft turn prompt (t/3805); no taxonomy-editor entry point runs it yet. Replace with a catalog entry when the run actions ship.' },
   { name: 'draftFirstLookPrompt', reason: 'Test my draft first look (t/3791); no screen runs it yet. Replace with a catalog entry when the run actions ship.' },
+  { name: 'draftSummaryPrompt', reason: 'Test my draft part summary (t/3793); no screen runs it yet. Replace with a catalog entry when the run actions ship.' },
 ];

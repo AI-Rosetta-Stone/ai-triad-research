@@ -92,3 +92,20 @@ describe('summarizePart', () => {
     await expect(summarizePart(test, 'P1', transcript, deps('x').deps)).rejects.toThrow(/not finished/);
   });
 });
+
+describe('summarizePart, later rounds', () => {
+  beforeEach(() => { vi.spyOn(console, 'warn').mockImplementation(() => {}); });
+  afterEach(() => { vi.restoreAllMocks(); });
+
+  it('shows a later round its own answer, or the first one marked as such, and expects no withdrawn objection', async () => {
+    const { test, transcript } = debated({ skeptic: objecting, safetyist: objecting });
+    const later = (id: string, camp: PartTurn['camp'], r: DraftReply): TranscriptEntry => ({ ...transcript[0], id, speaker: camp, content: `${id} says`, metadata: { draft: { part: 'P1', round: 2, camp, reply: r } satisfies PartTurn } });
+    transcript.push(later('e3', 'skeptic', reply('none')), later('e4', 'safetyist', { ...reply('none'), position: undefined }));
+    test.parts[0].entry_ids.push('e3', 'e4');
+    const d = deps(answer(listed({ sources: [{ ...source, statement: 'S2' }] })));
+    await summarizePart(test, 'P1', transcript, d.deps);
+    expect(d.prompts[0]).toContain('[S3] skeptic, answer: none\n');
+    expect(d.prompts[0]).toContain('[S4] safetyist, answer: objection (first-round answer)');
+    expect(d.prompts).toHaveLength(1);
+  });
+});
