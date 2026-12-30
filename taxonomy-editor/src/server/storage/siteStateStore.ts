@@ -243,6 +243,7 @@ export class SiteStateStore {
     try { fileText = await file.read(); } catch (err) { /* telemetry — silent by design: the comparison is advisory, counted and WARNed by this.event (ADR-003) */ this.event('fileWriteErrors', 'the file could not be read for the advisory comparison', err); return; }
     this.tally('compares');
     if (fileText !== blobText) this.event('mismatches', 'the blob differs from the file (the blob was served)');
+    else this.noteCompareEqual(); // t/2429#125: without the line, a matching week in phase 3 looks like a week nothing was read
   }
 
   /** The blob could not give an answer. Phase 3 of a store that may fall back reads the file (counted, WARNed); everything else is the store's "unreadable". */
