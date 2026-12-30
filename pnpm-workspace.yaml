@@ -63,7 +63,8 @@ overrides:
   # and joi (18.2.6); each graph already sat on that major, so the caps cost no major jump. undici
   # is a SELECTOR override because 6.x, 7.x and 8.x coexist and only the 7.x line is affected (<7.29.1);
   # a plain key would collapse every consumer onto one major. Colon-space-free per t/3440.
-  "@grpc/grpc-js": ">=1.14.5 <2"
+  # t/3813 (Dependabot #567). grpc-js 1.14.6 closes the LOW advisory on 1.14.0 to 1.14.5.
+  "@grpc/grpc-js": ">=1.14.6 <2"
   moment: ">=2.31.0 <3"
   # Raised again at t/34 (Dependabot #429-436/#439-442/#448/#452-456/#459-462/#467). fast-uri to 3.1.9,
   # joi to 18.3.1, and the undici 7.x selector to 7.30.1; the 6.x and 8.x lines stay outside every range.
@@ -91,7 +92,8 @@ overrides:
   # (@electron/universal) and the 10.x copies (eslint, typescript-estree, app-builder-lib) move to 11.
   # t/1540 (Dependabot #531, minimatch 11.0.6 to 11.0.9 fixed in 11.0.10). The selector and the floor were raised from 11.0.8 to 11.0.10;
   # the capped range keeps the 11 line and the 3.x and 5.x copies stay put.
-  "minimatch@>=7.0.0 <11.0.10": ">=11.0.10 <12"
+  # t/3813 (Dependabot #562/#569). Selector and floor raised again to 11.0.25.
+  "minimatch@>=7.0.0 <11.0.25": ">=11.0.25 <12"
   # glob closes #465 (GHSA-3g3m-2fjr-6pw4, AbortSignal bypass, vulnerable >=9.0.0 <=14.0.1). Selector so
   # glob 7.x stays put; the 11.x copy under workbox-build moves to 14.
   "glob@>=9.0.0 <14.0.6": ">=14.0.6 <15"
@@ -111,7 +113,8 @@ overrides:
   # copies that node-gyp and the electron rebuild chain asked for. terser 5.51.3 closes #491/#494. minimatch 11.0.8 closes
   # #490/#493 and glob 14.0.6 closes #485/#486 (the two selectors above were raised to those floors). Colon-space-free per t/3440.
   cross-spawn: ">=7.1.0 <8"
-  tar: ">=8.0.2 <9"
+  # t/3813 (Dependabot #551-#553 HIGH, #555-#561, #563-#566, #568). tar 8.2.1 is the first release past them all.
+  tar: ">=8.2.1 <9"
   terser: ">=5.51.3 <6"
   # t/2337 (Dependabot #535/#536 and #537-#539, 2026-12-16). tedious 20.4.1 closes GHSA-2mw9-3rwf-qwcg (HIGH,
   # an infinite loop on an ENVCHANGE PACKET_SIZE token); it arrives through sequelize and sat at 20.4.0 on both
