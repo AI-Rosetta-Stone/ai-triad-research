@@ -132,7 +132,7 @@ export function ProblemCard({ entry, open, onOpen, actions, campLabel }: { entry
   const { problem } = entry;
   const ways = problem.fixes.length;
   return (
-    <article className="dp-card" aria-labelledby={titleId}>
+    <article className="dp-card" aria-labelledby={titleId} tabIndex={-1} data-problem={`${entry.part.id}/${problem.id}`}>
       <p className="dp-label">Part {entry.partNumber} · Problem {entry.number} of {entry.of}{entry.textChanged && ' · Text changed since debated'}</p>
       <h4 id={titleId} className="dp-title">{problem.title}</h4>
       {open ? <ProblemDetail entry={entry} actions={actions} campLabel={campLabel} /> : (

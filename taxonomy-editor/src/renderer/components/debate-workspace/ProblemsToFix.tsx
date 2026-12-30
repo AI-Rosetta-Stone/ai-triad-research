@@ -3,7 +3,8 @@
 
 // t/3796 (spec 4.2): the Problems to fix list of a Test my draft debate. Presentational: the saved parts come in, what the author did goes out.
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { scrollWithin } from '../../utils/scrollWithin';
 import type { DraftTest } from '@lib/debate/draftTest/types';
 import { problemsViewOf, type ProblemEntry } from './draftProblemsModel';
 import { ProblemCard, type ProblemActions } from './ProblemCard';
@@ -30,7 +31,9 @@ function SetAside({ entries, actions }: { entries: readonly ProblemEntry[]; acti
   );
 }
 
-export function ProblemsToFix({ draft, campLabel, actions, onFields, title = 'Problems to fix', sources }: {
+export function ProblemsToFix({ draft, campLabel, actions, onFields, title = 'Problems to fix', sources, show = null }: {
+  /** Ask to see one part's problems: a new object each time it is asked. */
+  show?: { partId: string } | null;
   /** The document export's heading, and the lines of the sources the debate cited. */
   title?: string;
   sources?: () => readonly string[];
@@ -44,8 +47,23 @@ export function ProblemsToFix({ draft, campLabel, actions, onFields, title = 'Pr
   // One card is open: the one the author opened, else the first still unanswered.
   const openKey = view.open.some(e => keyOf(e) === opened) ? opened : keyOf(view.open.find(e => !e.problem.answer) ?? view.open[0] ?? { part: { id: '' }, problem: { id: '' } } as ProblemEntry);
   const running = view.running;
+  const root = useRef<HTMLElement>(null);
+  const viewRef = useRef(view);
+  viewRef.current = view;
+  useEffect(() => {
+    const first = show && viewRef.current.open.find(e => e.part.id === show.partId);
+    if (!first) return;
+    setAs('cards');
+    setOpened(keyOf(first));
+    const frame = window.requestAnimationFrame(() => {
+      const card = root.current?.querySelector<HTMLElement>(`[data-problem="${CSS.escape(keyOf(first))}"]`);
+      scrollWithin(card, { block: 'start' });
+      card?.focus({ preventScroll: true });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [show]);
   return (
-    <section className="dp-panel" aria-label="Problems to fix">
+    <section ref={root} className="dp-panel" aria-label="Problems to fix">
       <p className="dp-summary" role="status">{view.summary}</p>
       <div className="dp-views" role="group" aria-label="Show as">
         <button type="button" aria-pressed={as === 'cards'} onClick={() => setAs('cards')}>Cards</button>
