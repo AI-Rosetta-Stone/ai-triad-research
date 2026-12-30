@@ -20,7 +20,32 @@
 .dp-answered { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-1); }
 .dp-answered-text { white-space: pre-wrap; }
 .dp-link { border: 0; padding: 0; background: transparent; color: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; min-height: 24px; font-size: var(--text-sm); }
+.dp-error:empty { position: absolute; }
+.dp-error { color: var(--color-danger, var(--text-primary)); font-weight: 600; }
 .dp-aside { align-self: flex-end; }
 .dp-set-aside li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--sp-2); }
 .dp-switch button:focus-visible, .dp-link:focus-visible { outline: 2px solid var(--text-primary); outline-offset: 2px; }
 @media (max-width: 639px) { .dp-switch button, .dp-card .btn { min-height: 44px; } }
+
+/* t/3798: the table view. */
+.dp-lead { padding: var(--sp-2) var(--sp-3); border-left: 3px solid var(--focus-ring); background: var(--bg-secondary); }
+.dp-views, .dp-grouping { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1); font-size: var(--text-sm); }
+.dp-views button, .dp-grouping button { min-height: 28px; padding: 0 var(--sp-3); border: 1px solid var(--border-color); border-radius: var(--radius-md); background: transparent; color: var(--text-primary); cursor: pointer; }
+.dp-views button[aria-pressed="true"], .dp-grouping button[aria-pressed="true"] { font-weight: 600; border-color: var(--focus-ring); }
+.dp-table-scroll { overflow-x: auto; }
+.dp-table { width: 100%; border-collapse: collapse; font-size: var(--text-sm); }
+.dp-table th, .dp-table td { padding: var(--sp-2); border: 1px solid var(--border-color); text-align: left; vertical-align: top; }
+.dp-table th { background: var(--bg-secondary); }
+.dp-cell-note { display: block; color: var(--text-secondary); margin-top: 2px; }
+.dp-muted { color: var(--text-secondary); }
+.dp-cell-edit { border: 0; padding: 0; background: transparent; color: inherit; text-align: left; min-height: 24px; min-width: 3rem; cursor: pointer; }
+.dp-cell-input, .dp-table select { font: inherit; color: var(--text-primary); background: var(--bg-primary); border: 1px solid var(--border-color); border-radius: var(--radius-md); max-width: 100%; }
+/* A phone shows each row as a block, each cell with its column name. */
+@media (max-width: 639px) {
+  .dp-table, .dp-table tbody, .dp-table tr, .dp-table td { display: block; }
+  .dp-table thead { display: none; }
+  .dp-table tr { border: 1px solid var(--border-color); border-radius: var(--radius-md); margin-bottom: var(--sp-2); padding: var(--sp-2); }
+  .dp-table td { border: 0; padding: var(--sp-1) 0; }
+  .dp-table td::before { content: attr(data-label); display: block; color: var(--text-secondary); }
+  .dp-views button, .dp-grouping button, .dp-cell-edit, .dp-table select { min-height: 44px; }
+}

@@ -5,7 +5,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, cleanup, fireEvent, within } from '@testing-library/react';
 import type { DraftPart, DraftProblem, DraftTest } from '@lib/debate/draftTest/types';
-import { problemsViewOf } from './draftProblemsModel';
+import { problemsViewOf, untestedLinesOf, groupedRows } from './draftProblemsModel';
 import { ProblemsToFix } from './ProblemsToFix';
 
 afterEach(cleanup);
@@ -59,6 +59,12 @@ describe('ProblemsToFix', () => {
     expect(onAnswer).toHaveBeenCalledWith('P1', 'a', { kind: 'changed', fix_id: 'A', text: 'A caseworker with authority reviews every refusal.' });
     expect(screen.getByText(/No debater objected; that is not a test of it\./)).toBeTruthy();
   });
+  it('says when the sentence could not be saved', () => {
+    const onAnswer = setup(draft([part('P1', { problems: [problem('a')] })]));
+    onAnswer.mockReturnValue(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Not a problem' }));
+    expect(screen.getByRole('alert').textContent).toBe('Not saved: that sentence is no longer in your draft.');
+  });
   it('starts a fixed part on the reply, marks an AI draft, and saves it', () => {
     const onAnswer = setup(draft([part('P1', { fixed: true, problems: [problem('a', { reply_draft: { text: 'Review is one safeguard.', does_not_answer: 'No set time.', entry_ids: ['e1'] } })] })]));
     expect(screen.getByText('AI draft · edit before use')).toBeTruthy();
@@ -80,5 +86,40 @@ describe('ProblemsToFix', () => {
     expect(onAnswer).toHaveBeenCalledWith('P1', 'b', { kind: 'not_a_problem' });
     fireEvent.click(screen.getByRole('button', { name: 'Bring back: Title c' }));
     expect(onAnswer).toHaveBeenCalledWith('P1', 'c', undefined);
+  });
+});
+
+describe('table view (t/3798)', () => {
+  const d = (): DraftTest => ({
+    ...draft([
+      part('P1', { problems: [problem('a'), problem('b', { kind: { text: 'Legal' } })] }),
+      part('P2', { state: 'not_started' }), part('P3', { state: 'not_started' }), part('P4', { state: 'running' }),
+    ]),
+    not_represented: ['caseworkers', 'the vendor'],
+  });
+  it('leads with who is not represented and what was not debated', () => {
+    expect(untestedLinesOf(d())).toEqual({ notRepresented: 'caseworkers, the vendor.', notDebated: 'parts 2 and 3 (not started), part 4 (running).' });
+  });
+  it('gathers rows by kind, unlabelled last', () => {
+    expect(groupedRows(problemsViewOf(d()).open, 'kind').map(e => e.problem.id)).toEqual(['b', 'a']);
+  });
+  it('leaves out a column nothing has filled, and saves priority, owner and an edited reading', () => {
+    const onFields = vi.fn();
+    render(<ProblemsToFix draft={d()} campLabel={camp} actions={{ onAnswer: () => {} }} onFields={onFields} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Table' }));
+    expect(screen.queryByText(/Who might raise it/)).toBeNull();
+    fireEvent.change(screen.getByRole('combobox', { name: 'Priority: Title a' }), { target: { value: 'High' } });
+    expect(onFields).toHaveBeenLastCalledWith('P1', 'a', { priority: 'High' });
+    fireEvent.click(screen.getByRole('button', { name: 'Kind: Legal. Change' }));
+    const input = screen.getByRole('textbox', { name: 'Kind' });
+    fireEvent.change(input, { target: { value: 'Practical' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onFields).toHaveBeenLastCalledWith('P1', 'b', { kind: { text: 'Practical', edited: true } });
+  });
+  it('a problem title goes to its card', () => {
+    render(<ProblemsToFix draft={d()} campLabel={camp} actions={{ onAnswer: () => {} }} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Table' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Title b' }));
+    expect(within(screen.getByRole('article', { name: 'Title b' })).getByText('Your text')).toBeTruthy();
   });
 });

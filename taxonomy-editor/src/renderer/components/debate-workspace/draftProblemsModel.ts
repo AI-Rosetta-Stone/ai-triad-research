@@ -71,3 +71,35 @@ export function problemsViewOf(draft: DraftTest): ProblemsView {
     summary: summaryOf(draft, open),
   };
 }
+
+/** t/3798: what the table and its exports lead with, so a handed-on list cannot read as a clean draft. Null line = nothing to say. */
+export function untestedLinesOf(draft: DraftTest): { notRepresented: string | null; notDebated: string | null } {
+  const numberOf = new Map(draft.parts.map((p, i) => [p.id, i + 1]));
+  const groups: [string, (p: DraftPart) => boolean][] = [
+    ['not started', p => p.state === 'not_started' && draft.agenda.includes(p.id)],
+    ['running', p => p.state === 'running'],
+    ['stopped before the end', p => p.state === 'stopped'],
+    ['taken off the agenda', p => p.state === 'not_started' && !draft.agenda.includes(p.id)],
+    ['changed since debated', p => p.state === 'done' && textChanged(p)],
+  ];
+  const listed = groups.flatMap(([what, is]) => {
+    const numbers = draft.parts.filter(is).map(p => numberOf.get(p.id) ?? 0);
+    if (numbers.length === 0) return [];
+    const names = numbers.length === 1 ? `part ${numbers[0]}` : `parts ${numbers.slice(0, -1).join(', ')} and ${numbers[numbers.length - 1]}`;
+    return [`${names} (${what})`];
+  });
+  return {
+    notRepresented: draft.not_represented?.length ? `${draft.not_represented.join(', ')}.` : null,
+    notDebated: listed.length > 0 ? `${listed.join(', ')}.` : null,
+  };
+}
+
+export type TableGrouping = 'part' | 'kind' | 'who';
+
+/** Rows in the list's order, gathered by the chosen column; rows with no label go last. */
+export function groupedRows(open: readonly ProblemEntry[], by: TableGrouping): ProblemEntry[] {
+  if (by === 'part') return [...open];
+  const label = (e: ProblemEntry) => (by === 'kind' ? e.problem.kind : e.problem.who)?.text ?? '';
+  const order = [...new Set(open.map(label))].sort((a, b) => Number(!a) - Number(!b));
+  return order.flatMap(l => open.filter(e => label(e) === l));
+}

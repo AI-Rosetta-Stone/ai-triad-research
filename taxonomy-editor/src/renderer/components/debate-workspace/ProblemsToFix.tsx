@@ -7,6 +7,7 @@ import { useMemo, useState } from 'react';
 import type { DraftTest } from '@lib/debate/draftTest/types';
 import { problemsViewOf, type ProblemEntry } from './draftProblemsModel';
 import { ProblemCard, type ProblemActions } from './ProblemCard';
+import { ProblemsTable, type ProblemFields } from './ProblemsTable';
 import './ProblemsToFix.css';
 
 const keyOf = (e: ProblemEntry): string => `${e.part.id}/${e.problem.id}`;
@@ -28,7 +29,12 @@ function SetAside({ entries, actions }: { entries: readonly ProblemEntry[]; acti
   );
 }
 
-export function ProblemsToFix({ draft, campLabel, actions }: { draft: DraftTest; campLabel: (id: string) => string; actions: ProblemActions }) {
+export function ProblemsToFix({ draft, campLabel, actions, onFields }: {
+  draft: DraftTest; campLabel: (id: string) => string; actions: ProblemActions;
+  /** Saves the table's editable cells; without it they are read-only. */
+  onFields?: (partId: string, problemId: string, fields: ProblemFields) => void;
+}) {
+  const [as, setAs] = useState<'cards' | 'table'>('cards');
   const view = useMemo(() => problemsViewOf(draft), [draft]);
   const [opened, setOpened] = useState<string | null>(null);
   // One card is open: the one the author opened, else the first still unanswered.
@@ -37,7 +43,13 @@ export function ProblemsToFix({ draft, campLabel, actions }: { draft: DraftTest;
   return (
     <section className="dp-panel" aria-label="Problems to fix">
       <p className="dp-summary" role="status">{view.summary}</p>
-      {view.open.map(e => <ProblemCard key={keyOf(e)} entry={e} open={keyOf(e) === openKey} onOpen={() => setOpened(keyOf(e))} actions={actions} campLabel={campLabel} />)}
+      <div className="dp-views" role="group" aria-label="Show as">
+        <button type="button" aria-pressed={as === 'cards'} onClick={() => setAs('cards')}>Cards</button>
+        <button type="button" aria-pressed={as === 'table'} onClick={() => setAs('table')}>Table</button>
+      </div>
+      {as === 'table'
+        ? <ProblemsTable draft={draft} open={view.open} onFields={onFields} onOpen={e => { setOpened(keyOf(e)); setAs('cards'); }} />
+        : view.open.map(e => <ProblemCard key={keyOf(e)} entry={e} open={keyOf(e) === openKey} onOpen={() => setOpened(keyOf(e))} actions={actions} campLabel={campLabel} />)}
       {running.length > 0 && (
         <p className="dp-note">{running.length === 1 ? `Part ${running[0]} is still running. Its` : `Parts ${running.join(', ')} are still running. Their`} problems appear here when {running.length === 1 ? 'it finishes' : 'they finish'}.</p>
       )}
