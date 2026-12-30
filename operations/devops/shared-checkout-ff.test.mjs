@@ -16,7 +16,7 @@ import os from 'node:os';
 import { execFileSync, spawnSync } from 'node:child_process';
 import net from 'node:net';
 import { fileURLToPath } from 'node:url';
-import { acquireFfLock, releaseFfLock, ffLockFile, isNotice, FF_LOCK_TTL_MS, FF_MERGE_ALLOWANCE_MS, FF_CLOCK_SKEW_MS, appRun, describeFetchFailure, collectFacts, ffArgv, findHolds, isIdenticalUntrackedFile, moveAside, realFsx, run, safeCaseVerdict, appOpenVerdict, probeDevApp, namesCheckoutOutsideWorktrees, DEV_APP_PORT, writersSince, NOTICE_TEXT, TICKET, FF_ENV, makeGit, capList, lastRefusalLine, writeMovedList, reportCrash } from './shared-checkout-ff.mjs';
+import { acquireFfLock, releaseFfLock, ffLockFile, isNotice, FF_LOCK_TTL_MS, FF_MERGE_ALLOWANCE_MS, FF_CLOCK_SKEW_MS, appRun, describeFetchFailure, collectFacts, ffArgv, findHolds, isIdenticalUntrackedFile, moveAside, realFsx, run, safeCaseVerdict, appOpenVerdict, probeDevApp, namesCheckoutOutsideWorktrees, DEV_APP_PORT, writersSince, NOTICE_TEXT, TICKET, FF_ENV, makeGit, capList, lastRefusalLine, writeMovedList, reportCrash, INSTALL_SCRIPTS } from './shared-checkout-ff.mjs';
 
 const ROOT = path.resolve('/repo');
 const SENDER = 'worker-id';
@@ -64,6 +64,7 @@ function world(o = {}) {
     if (args[0] === 'diff' && args.includes('--name-only') && !args.includes('--diff-filter=A')) return (args.includes('--cached') ? w.idxDiff : w.wtDiff).map((p) => `${p}\0`).join('');
     if (args[0] === 'diff') return w.added.map((p) => `${p}\0`).join('');
     if (args[0] === 'diff-tree') { if (w.incomingFails) throw new Error('fatal: bad object'); return (w.incoming ?? ['lib/new.ts']).map((p) => `${p}\0`).join(''); }
+    if (args[0] === 'cat-file' && args[1] === 'blob') { const text = w.contents?.[args[2]]; if (text === undefined) throw new Error('fatal: path does not exist'); return text; }
     if (args[0] === 'ls-files') { const i = args.indexOf('--'); const only = i >= 0 ? args[i + 1] : null; return w.others.filter((p) => !only || p === only).map((p) => `${p}\0`).join(''); }
     if (args[0] === 'rev-parse' && /^[^:-][^:]*:./.test(args[1])) { w.blobRevs.push(args[1].split(':')[0]); const p = args[1].slice(args[1].indexOf(':') + 1); if (!(p in w.blobs)) throw new Error('fatal: path does not exist'); return `${w.blobs[p]}\n`; }
     if (args[0] === 'hash-object') { const p = args.at(-1); if (w.hashSeq?.length) return `${w.hashSeq.shift()}\n`; if (!(p in w.disk)) throw new Error('fatal: cannot open'); return `${w.disk[p]}\n`; }
@@ -1710,6 +1711,29 @@ test('t/3740: unreadable incoming files, or a package change that arrives during
   assert.equal(out.action, 'needs-install');
   assert.ok(out.notices.length > 0);
   assert.equal(merged(late), false);
+});
+
+test('t/3802: a package.json whose only change is a script an install does not run does not stop the move', async () => {
+  const base = { name: 'x', scripts: { build: 'a', licenses: 'old' }, dependencies: { a: '1' } };
+  const attempt = async (before, after) => {
+    const w = world({ incoming: ['app/package.json'] });
+    const text = (v) => (typeof v === 'string' ? v : JSON.stringify(v));
+    w.contents = {};
+    if (before !== undefined) w.contents[`${w.head}:app/package.json`] = text(before);
+    if (after !== undefined) w.contents[`${w.target}:app/package.json`] = text(after);
+    return (await go(w, fakeApp(), { refuseInstallChanges: true })).out.action;
+  };
+  const scripts = (o) => ({ ...base, scripts: { ...base.scripts, ...o } });
+  assert.equal(await attempt(base, scripts({ licenses: 'new', added: 'z' })), 'fast-forwarded');
+  assert.equal(await attempt(base, { name: 'x', dependencies: { a: '1' } }), 'fast-forwarded', 'the whole scripts block removed');
+  for (const name of INSTALL_SCRIPTS) assert.equal(await attempt(base, scripts({ [name]: 'node x.js' })), 'needs-install', name);
+  assert.equal(await attempt(base, { ...base, dependencies: { a: '2' } }), 'needs-install', 'dependency');
+  assert.equal(await attempt(base, { ...base, pnpm: {} }), 'needs-install', 'another field');
+  assert.equal(await attempt(undefined, base), 'needs-install', 'added');
+  assert.equal(await attempt(base, undefined), 'needs-install', 'deleted');
+  assert.equal(await attempt(base, '{not json'), 'needs-install', 'unreadable JSON');
+  assert.equal(await attempt('[]', '[]'), 'needs-install', 'not an object');
+  assert.equal(await attempt(base, { ...base, scripts: 'x' }), 'needs-install', 'scripts is not an object');
 });
 
 test('t/3401: a run REFUSES while the dev app is open: no notice, nothing merged, before any chat call', async () => {
