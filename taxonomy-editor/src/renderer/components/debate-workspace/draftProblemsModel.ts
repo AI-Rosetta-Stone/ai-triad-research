@@ -94,12 +94,12 @@ export function untestedLinesOf(draft: DraftTest): { notRepresented: string | nu
   };
 }
 
-export type TableGrouping = 'part' | 'kind' | 'who';
+export type TableGrouping = 'part' | 'who';
 
 /** Rows in the list's order, gathered by the chosen column; rows with no label go last. */
 export function groupedRows(open: readonly ProblemEntry[], by: TableGrouping): ProblemEntry[] {
   if (by === 'part') return [...open];
-  const label = (e: ProblemEntry) => (by === 'kind' ? e.problem.kind : e.problem.who)?.text ?? '';
+  const label = (e: ProblemEntry) => e.problem.who?.text ?? '';
   const order = [...new Set(open.map(label))].sort((a, b) => Number(!a) - Number(!b));
   return order.flatMap(l => open.filter(e => label(e) === l));
 }

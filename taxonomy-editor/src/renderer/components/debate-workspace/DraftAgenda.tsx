@@ -29,6 +29,9 @@ interface Shared {
   activity: string | null;
 }
 
+/** Above this the agenda says what debating everything would take (t/3778#17). */
+const MANY_PARTS = 8;
+
 const calls = (n: number): string => `up to ${n} AI ${n === 1 ? 'call' : 'calls'}`;
 
 function RunPart({ line, callsFor, actions, busy }: { line: AgendaLine } & Shared) {
@@ -87,6 +90,9 @@ export function DraftAgenda({ draft, camps, ...props }: { draft: DraftTest; camp
   return (
     <section className="da" aria-label="Your agenda">
       <h3 className="da-head">Your agenda</h3>
+      {view.onAgenda.length > MANY_PARTS && (
+        <p className="da-status">All {view.onAgenda.length} parts can take {calls(shared.callsFor(order))}. Related parts can be grouped when you check the parts.</p>
+      )}
       {waiting > 0 && (
         <div className="da-all">
           <button type="button" className="btn btn-sm" disabled={shared.busy} onClick={shared.actions.onDebateAll}>Run the {waiting} not started</button>

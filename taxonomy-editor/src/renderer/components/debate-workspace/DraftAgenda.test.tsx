@@ -31,6 +31,10 @@ describe('first reading', () => {
   it('says what a condition needs when the sort saved it', () => {
     expect(firstReading(part('P', { sort: { a: 'condition' }, sort_needs: { a: 'time to check each refusal.' } }), CAMPS)).toContain('Ann opposes it as written. Needs: time to check each refusal.');
   });
+  it('never says Done for a part whose text changed', () => {
+    const changed = { agenda: ['P1'], parts: [part('P1', { state: 'done', text: 'new', debated_text: 'old' })] };
+    expect(agendaViewOf(changed, CAMPS).onAgenda[0].status).toBe('Text changed since debated · 0 problems in the earlier text');
+  });
   it('never calls a part safe, and never reads a missing answer as no objection', () => {
     expect(read({ a: 'none', b: 'none', c: 'none' })).toEqual(['First reading, before any debate:', NOTHING_OPPOSES]);
     expect(read({ a: 'none', b: 'none' })).toEqual(['First reading, before any debate:', 'No answer from Cy.']);

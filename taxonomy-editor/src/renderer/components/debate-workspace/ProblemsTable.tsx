@@ -2,13 +2,13 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 // t/3798 (spec 4.2, mock-up 2-table): the same problems as a table to hand on. It leads with who is not represented and which parts were not debated.
-// "Who might raise it" and "Kind" are the model's reading, editable; Priority and Owner are the author's and start blank. A column nothing has filled is left out.
+// "Who might raise it" is the model's reading, editable; Priority and Owner are the author's and start blank. A column nothing has filled is left out.
 
 import { useState } from 'react';
 import type { DraftProblem, DraftTest } from '@lib/debate/draftTest/types';
 import { NOTES_HEADER, NOTES_LINE, noteRowsOf, onlyViewpointsLine, groupedRows, untestedLinesOf, type ProblemEntry, type TableGrouping } from './draftProblemsModel';
 
-export type ProblemFields = Partial<Pick<DraftProblem, 'who' | 'kind' | 'priority' | 'owner'>>;
+export type ProblemFields = Partial<Pick<DraftProblem, 'who' | 'priority' | 'owner'>>;
 type OnFields = (partId: string, problemId: string, fields: ProblemFields) => void;
 
 const PRIORITIES = ['High', 'Medium', 'Low'];
@@ -33,12 +33,9 @@ function AnswerCell({ problem }: { problem: DraftProblem }) {
   return <><span className="dp-chip">{a.kind === 'changed' ? 'Change the text' : 'Reply prepared'}</span>{note && <span className="dp-cell-note">{note}</span>}</>;
 }
 
-function Row({ entry, columns, onFields, onOpen }: { entry: ProblemEntry; columns: { who: boolean; kind: boolean }; onFields?: OnFields; onOpen: () => void }) {
+function Row({ entry, columns, onFields, onOpen }: { entry: ProblemEntry; columns: { who: boolean }; onFields?: OnFields; onOpen: () => void }) {
   const { problem, part } = entry;
   const save = onFields && ((fields: ProblemFields) => onFields(part.id, problem.id, fields));
-  const reading = (key: 'who' | 'kind', label: string) => (
-    <td data-label={label}><Editable value={problem[key]?.text ?? ''} empty="Add" label={label} onSave={save && (text => save({ [key]: { text, edited: true } }))} /></td>
-  );
   return (
     <tr>
       <td data-label="Part">{entry.partNumber}</td>
@@ -47,8 +44,7 @@ function Row({ entry, columns, onFields, onOpen }: { entry: ProblemEntry; column
         <span className="dp-cell-note">"{problem.quote}"</span>
         {problem.from_wording && <span className="dp-chip">Found in the wording</span>}
       </td>
-      {columns.who && reading('who', 'Who might raise it')}
-      {columns.kind && reading('kind', 'Kind')}
+      {columns.who && <td data-label="Who might raise it"><Editable value={problem.who?.text ?? ''} empty="Add" label="Who might raise it" onSave={save && (text => save({ who: { text, edited: true } }))} /></td>}
       <td data-label="Answer chosen"><AnswerCell problem={problem} /></td>
       <td data-label="Priority">
         <select aria-label={`Priority: ${problem.title}`} value={problem.priority ?? ''} disabled={!save} onChange={e => save?.({ priority: e.target.value || undefined })}>
@@ -80,10 +76,10 @@ function NotesTable({ rows }: { rows: string[][] }) {
 
 export function ProblemsTable({ draft, open, campLabel, viewpoints, onFields, onOpen }: { viewpoints: readonly string[]; draft: DraftTest; open: readonly ProblemEntry[]; campLabel: (id: string) => string; onFields?: OnFields; onOpen: (entry: ProblemEntry) => void }) {
   const [by, setBy] = useState<TableGrouping>('part');
-  const columns = { who: open.some(e => e.problem.who), kind: open.some(e => e.problem.kind) };
+  const columns = { who: open.some(e => e.problem.who) };
   const lead = untestedLinesOf(draft);
   const only = lead.notRepresented ? '' : onlyViewpointsLine(viewpoints);
-  const groupings: [TableGrouping, string, boolean][] = [['part', 'Part of the text', true], ['kind', 'Kind', columns.kind], ['who', 'Who might raise it', columns.who]];
+  const groupings: [TableGrouping, string][] = [['part', 'Part of the text'], ['who', 'Who might raise it']];
   return (
     <>
       {(lead.notRepresented || only || lead.notDebated) && (
@@ -93,10 +89,10 @@ export function ProblemsTable({ draft, open, campLabel, viewpoints, onFields, on
           {lead.notDebated && <p><strong>Not debated yet:</strong> {lead.notDebated}</p>}
         </div>
       )}
-      {(columns.who || columns.kind) && (
+      {columns.who && (
         <div className="dp-grouping" role="group" aria-label="Group by">
           <span>Group by</span>
-          {groupings.filter(([, , shown]) => shown).map(([key, label]) => <button key={key} type="button" aria-pressed={by === key} onClick={() => setBy(key)}>{label}</button>)}
+          {groupings.map(([key, label]) => <button key={key} type="button" aria-pressed={by === key} onClick={() => setBy(key)}>{label}</button>)}
         </div>
       )}
       <div className="dp-table-scroll">
@@ -105,7 +101,6 @@ export function ProblemsTable({ draft, open, campLabel, viewpoints, onFields, on
             <tr>
               <th>Part</th><th>Problem</th>
               {columns.who && <th>Who might raise it<br />(AI's reading)</th>}
-              {columns.kind && <th>Kind<br />(AI's reading)</th>}
               <th>Answer chosen</th><th>Priority</th><th>Owner</th>
             </tr>
           </thead>
@@ -114,7 +109,7 @@ export function ProblemsTable({ draft, open, campLabel, viewpoints, onFields, on
           </tbody>
         </table>
       </div>
-      <p className="dp-note">{(columns.who || columns.kind) && "Press an AI's reading to change it before you export. "}Priority and Owner are yours; the app does not fill them in.</p>
+      <p className="dp-note">{columns.who && "Press an AI's reading to change it before you export. "}Priority and Owner are yours; the app does not fill them in.</p>
       <NotesTable rows={noteRowsOf(draft, campLabel)} />
     </>
   );

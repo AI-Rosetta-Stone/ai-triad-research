@@ -51,8 +51,9 @@ function statusOf(part: DraftPart, problems: number, textChanged: boolean): stri
   if (part.state === 'running') return 'Running';
   if (part.state === 'stopped') return 'Stopped before the end';
   if (part.state === 'done') {
-    const done = `Done · ${problems} ${problems === 1 ? 'problem' : 'problems'}`;
-    return textChanged ? `${done} · Text changed since debated` : done;
+    const found = `${problems} ${problems === 1 ? 'problem' : 'problems'}`;
+    // Never "Done" once the text has changed: what was debated is no longer what is there.
+    return textChanged ? `Text changed since debated · ${found} in the earlier text` : `Done · ${found}`;
   }
   return 'Not started';
 }
