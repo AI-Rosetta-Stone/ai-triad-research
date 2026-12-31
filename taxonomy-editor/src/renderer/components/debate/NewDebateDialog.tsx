@@ -1235,7 +1235,7 @@ export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialA
     if (anonDebatesOff) { setStartRefusal({ kind: 'debates_disabled' }); return; }
     const input = draft.input ?? { activeAdder, sourceType, sourceRef, fileName, sourceContent, topic }; // t/3772: a draft is a source
     const guard = validateDebateStart(canStart, creating, isAnonymous, input.activeAdder, input.sourceType);
-    const refused = await startRefusedLine(guard, draft.drafting);
+    const refused = await startRefusedLine(guard, draft.drafting, activeModelBackend);
     if (refused !== null) { if (refused) { setStartError(refused); refreshTier(); } return; }
     await checkGeminiOnboarding({ freeTier, geminiAllowlisted: userProfile?.geminiAllowlisted });
     setCreating(true);

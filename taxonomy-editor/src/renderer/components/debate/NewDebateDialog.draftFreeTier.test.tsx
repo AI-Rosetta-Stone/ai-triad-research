@@ -140,6 +140,14 @@ describe('Test my draft on the website without your own key (t/3859)', () => {
       expect(mockCreateDebate).not.toHaveBeenCalled();
     });
 
+  it('does not send to Google when only the free service would take it, whatever other key the reader has', async () => {
+    server.now.mockResolvedValue({ level: 'byok', helperStepsUseFreeKey: true });
+    openDraft();
+    fireEvent.click(start());
+    await vi.waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(DRAFT_NEEDS_KEY));
+    expect(mockCreateDebate).not.toHaveBeenCalled();
+  });
+
   it('leaves the desktop app alone', async () => {
     vi.stubEnv('VITE_TARGET', 'electron');
     Object.assign(server, { shown: null });

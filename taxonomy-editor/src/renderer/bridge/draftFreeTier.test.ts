@@ -5,7 +5,7 @@
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { confineDraftCalls, setDraftConfinement } from './draftConfinement';
-import { DRAFT_NEEDS_KEY_TO_RUN } from './draftFreeTier';
+import { DRAFT_NEEDS_KEY_TO_RUN, draftTierCheck } from './draftFreeTier';
 import type { AppAPI } from './types';
 
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record: vi.fn() }) }));
@@ -34,5 +34,19 @@ describe('a draft debate on the website', () => {
     setDraftConfinement(() => ({ id: 'e' }));
     await bridge(false).generateText('p', 'gemini-3.5-flash-lite');
     expect(generateText).toHaveBeenCalledOnce();
+  });
+});
+
+describe('who may send to which company', () => {
+  afterEach(() => vi.unstubAllEnvs());
+  it.each([
+    ['gemini', { level: 'byok', helperStepsUseFreeKey: true }, false],
+    ['claude', { level: 'byok', helperStepsUseFreeKey: true }, true],
+    ['gemini', { level: 'byok', helperStepsUseFreeKey: false }, true],
+    ['claude', { level: 'free' }, false],
+    ['claude', { level: 'anonymous' }, false],
+  ])('%s with %o: %s', async (company, tier, allowed) => {
+    vi.stubEnv('VITE_TARGET', 'web');
+    expect(await draftTierCheck(async () => tier)(company)).toBe(allowed);
   });
 });

@@ -25,11 +25,16 @@ export function draftAccess(tier: TierInfo | null, loading: boolean): DraftAcces
   return ownKey(tier) ? 'open' : 'closed';
 }
 
-/** Ask again, at the moment of sending: a sign-out or a removed key since the page loaded counts. A failed check is a no. */
-export function draftTierCheck(fetchTier: () => Promise<unknown>): () => Promise<boolean> {
-  return async () => {
+/** Ask again, at the moment of sending: a sign-out or a removed key since the page loaded counts. A failed check is a no.
+ *  `company` is the one that would receive the text: a person with another company's key only still reaches Google on the
+ *  free service, which the server reports as `helperStepsUseFreeKey`. */
+export function draftTierCheck(fetchTier: () => Promise<unknown>): (company?: string) => Promise<boolean> {
+  return async company => {
     if (import.meta.env.VITE_TARGET !== 'web') return true;
-    try { return ownKey(await fetchTier() as TierInfo | null); } catch (err) {
+    try {
+      const tier = await fetchTier() as TierInfo | null;
+      return ownKey(tier) && !(company === 'gemini' && tier?.helperStepsUseFreeKey);
+    } catch (err) {
       getGlobalRecorder()?.record({ type: 'system.error', component: 'draft-free-tier', level: 'warn', message: 'Could not check the tier; Test my draft stays closed', error: { name: (err as Error).name, message: String(err), stack: (err as Error).stack } });
       return false;
     }

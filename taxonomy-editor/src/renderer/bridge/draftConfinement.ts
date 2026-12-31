@@ -124,14 +124,14 @@ function refuseFreeTier(): Promise<never> {
 
 /** `alsoOff`: further calls this build sends to another company (the website's claim-relation check).
  *  `mayGenerate`: the website's check that the reader has a key of their own (t/3859). */
-export function confineDraftCalls(api: AppAPI, alsoOff: readonly (keyof AppAPI)[] = [], mayGenerate?: () => Promise<boolean>): AppAPI {
+export function confineDraftCalls(api: AppAPI, alsoOff: readonly (keyof AppAPI)[] = [], mayGenerate?: (company?: string) => Promise<boolean>): AppAPI {
   const confined: AppAPI = {
     ...api,
     generateText: (prompt, model, timeoutMs, temperature, opts) => {
       if (!isDraftConfined()) return api.generateText(prompt, model, timeoutMs, temperature, opts);
       if (!draftMayCall(model)) return refuse(`generateText with ${model ?? 'no model named'}`);
       const send = () => api.generateText(prompt, model, timeoutMs, temperature, { ...opts, noFallback: true });
-      return mayGenerate ? mayGenerate().then(ok => (ok ? send() : refuseFreeTier())) : send();
+      return mayGenerate ? mayGenerate(companyOf(model)).then(ok => (ok ? send() : refuseFreeTier())) : send();
     },
     computeEmbeddings: (texts, ids, options) => isDraftConfined()
       ? api.computeEmbeddings(texts, ids, { ...options, localOnly: true })

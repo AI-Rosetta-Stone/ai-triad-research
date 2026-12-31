@@ -21,10 +21,10 @@ export const sendableSource = (hasSource: boolean, drafting: boolean, access: Dr
 
 /** Why Start does nothing: '' says nothing (the button already shows why), null lets it go on.
  *  t/3859: for a draft the server is asked again here, at the moment of sending. */
-export async function startRefusedLine(guard: 'blocked' | 'sign-in' | null, drafting: boolean): Promise<string | null> {
+export async function startRefusedLine(guard: 'blocked' | 'sign-in' | null, drafting: boolean, company: string): Promise<string | null> {
   if (guard === 'blocked') return '';
   if (guard === 'sign-in') return 'Sign in to use URL sources.';
-  return drafting && !(await draftAllowedNow()) ? DRAFT_NEEDS_KEY : null;
+  return drafting && !(await draftAllowedNow(company)) ? DRAFT_NEEDS_KEY : null;
 }
 
 /** The line, then what the reader can do about it: add a key, or for a visitor, sign in. */
