@@ -4,7 +4,7 @@
 // t/3778, t/3814: a Test my draft debate's page. It wires the store to the two screens: the check of the parts, which sends nothing, and after
 // Continue the agenda and problems. It only reads and calls the store; it sends nothing itself.
 
-import { useState, useSyncExternalStore } from 'react';
+import { useState, useSyncExternalStore, type ReactNode } from 'react';
 import { draftCallCounts, draftFirstLookCounts } from '@lib/debate/draftTest/callCount';
 import type { DraftTest } from '@lib/debate/draftTest/types';
 import { POVER_INFO } from '@lib/debate/poverInfo';
@@ -13,6 +13,7 @@ import { useDebateStore } from '../../hooks/useDebateStore';
 import { getModelRegistry } from '../../hooks/useDebateStore/shared/modelConfig';
 import { backendForModelWithFallback, useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import { isRunning, subscribeRunning } from '../../navigation/runningSignal';
+import { recipientWarnings } from '../debate/draftRecipients';
 import { CheckParts, type DraftRecipients } from './CheckParts';
 import { DraftTestScreen } from './DraftTestScreen';
 
@@ -29,6 +30,13 @@ function recipientsOf(draft: DraftTest, model: string): DraftRecipients {
   return check ? { run, check: companyName(check) ?? 'your Ollama server' } : { run };
 }
 
+/** The warnings about those companies (t/3858). A saved second company is one the author kept. */
+function warningsOf(draft: DraftTest, model: string): string[] {
+  const run = draft.ai_companies?.run ?? backendForModelWithFallback(model);
+  const check = draft.ai_companies?.check;
+  return recipientWarnings({ run, check }, !!check);
+}
+
 /** Anything already read or debated: then "nothing has been sent" is untrue, after a restart too. */
 const sentBeforeOf = (draft: DraftTest): boolean => draft.parts.some(p => p.sort !== undefined || p.state !== 'not_started');
 const unread = (draft: DraftTest): boolean => draft.parts.some(p => p.state === 'not_started' && !p.sort && draft.agenda.includes(p.id));
@@ -37,7 +45,7 @@ export function DraftTestHost({ debate, draft, runOff }: {
   debate: DebateSession;
   draft: DraftTest;
   /** t/3871: why this reader may not run the draft (free tier, or a model not allowed). Set = every run button is off. */
-  runOff?: string;
+  runOff?: ReactNode;
 }) {
   const [checking, setChecking] = useState(!sentBeforeOf(draft));
   const busy = useSyncExternalStore(subscribeRunning, () => isRunning('debate', debate.id));
@@ -55,7 +63,7 @@ export function DraftTestHost({ debate, draft, runOff }: {
       {checking ? (
         <CheckParts
           draft={draft} sentBefore={sent} fixedNote={debate.author_private?.fixed}
-          recipients={recipientsOf(draft, model)} calls={draftFirstLookCounts(camps.length)} runOff={runOff}
+          recipients={recipientsOf(draft, model)} calls={draftFirstLookCounts(camps.length)} warnings={warningsOf(draft, model)} runOff={runOff}
           actions={{
             onJoin: id => store().mergeDraftPart(id),
             onSplit: (id, at) => store().splitDraftPart(id, at),

@@ -4,7 +4,7 @@
 // t/3797 (spec 4.2, mock-up 1-agenda-part-way): the draft's parts in the author's order, each with its state and its run button.
 // The number of AI calls shows before every run (t/3770#6). Reordering needs no dragging. Presentational: the store actions come in as callbacks.
 
-import { useMemo } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import type { DraftTest } from '@lib/debate/draftTest/types';
 import { agendaViewOf, type AgendaLine, type Camp } from './draftAgendaModel';
 import { DraftingNotes } from './DraftingNotes';
@@ -32,7 +32,7 @@ interface Shared {
   busy: boolean;
   activity: string | null;
   /** t/3871: why this reader may not run the draft. Set = no run button works, and this line says why. */
-  runOff?: string;
+  runOff?: ReactNode;
 }
 
 /** Above this the agenda says what debating everything would take (t/3778#17). */
@@ -96,7 +96,7 @@ export function DraftAgenda({ draft, camps, ...props }: { draft: DraftTest; camp
   return (
     <section className="da" aria-label="Your agenda">
       <h3 className="da-head">Your agenda</h3>
-      {shared.runOff && <p className="da-status">{shared.runOff}</p>}
+      {shared.runOff && <div className="da-status">{shared.runOff}</div>}
       {hasRetries && <p className="da-status">&lsquo;At most&rsquo; counts replies that have to be asked for again.</p>}
       {view.onAgenda.length > MANY_PARTS && (
         <p className="da-status">All {view.onAgenda.length} parts: {shortCallsText(whole)}. You can group related parts.{shared.actions.onCheckParts && <button type="button" className="da-link da-link-own" onClick={shared.actions.onCheckParts}>Check the parts</button>}</p>

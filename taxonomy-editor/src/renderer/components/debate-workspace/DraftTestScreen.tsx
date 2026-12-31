@@ -4,7 +4,7 @@
 // t/3778 (spec 4.2): the screen the draft's author works on: the agenda beside the problems, and the revised draft with the chosen fixes and prepared
 // replies. Presentational: everything that saves or runs comes in as a callback, so mounting it is only wiring.
 
-import { useState, type ComponentProps } from 'react';
+import { useState, type ComponentProps, type ReactNode } from 'react';
 import { joinDraft } from '@lib/debate/draftTest/parts';
 import type { DraftTest } from '@lib/debate/draftTest/types';
 import { DraftAgenda, type AgendaActions } from './DraftAgenda';
@@ -25,7 +25,7 @@ export interface DraftTestScreenProps {
   busy: boolean;
   activity: string | null;
   /** t/3871: why this reader may not run the draft. */
-  runOff?: string;
+  runOff?: ReactNode;
   problems: ProblemProps['actions'];
   onFields?: ProblemProps['onFields'];
   sources?: ProblemProps['sources'];

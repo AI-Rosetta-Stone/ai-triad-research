@@ -104,3 +104,14 @@ describe('a reader who may not run the draft (t/3871)', () => {
     expect(screen.getByRole('button', { name: 'Back to my debates' })).toHaveProperty('disabled', false);
   });
 });
+
+describe('above Continue (t/3871)', () => {
+  it('shows the warnings and a reason that can hold a button', () => {
+    const add = vi.fn();
+    render(<CheckParts draft={DRAFT} sentBefore={false} recipients={{ run: 'Google' }} calls={{ fewest: 1, most: 1, ceiling: 1 }} actions={spies()}
+      warnings={['Google may read it.']} runOff={<p>Needs a key. <button type="button" onClick={add}>Add a key</button></p>} />);
+    expect(screen.getByText('Google may read it.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Add a key' }));
+    expect(add).toHaveBeenCalled();
+  });
+});
