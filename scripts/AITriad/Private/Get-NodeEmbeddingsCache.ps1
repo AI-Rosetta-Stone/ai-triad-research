@@ -28,6 +28,10 @@ function Get-NodeEmbeddingsCache {
         Write-Warning "Get-NodeEmbeddingsCache: could not parse '$EmbPath': $($_.Exception.Message)"
         return $null
     }
+    if ($null -eq $EmbData) {
+        Write-Warning "Get-NodeEmbeddingsCache: '$EmbPath' contains JSON null; the meaning search is unavailable."
+        return $null
+    }
     $EmbNodes = if ($EmbData.PSObject.Properties['nodes']) { $EmbData.nodes } else { $null }
     if (-not $EmbNodes) {
         Write-Warning "Get-NodeEmbeddingsCache: '$EmbPath' has no nodes field; the meaning search is unavailable."

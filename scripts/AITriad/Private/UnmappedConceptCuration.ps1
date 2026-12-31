@@ -115,6 +115,21 @@ function Read-CurationRunHistory {
     return $Records.ToArray()
 }
 
+function Get-CurationNonNegativeNumber {
+    [CmdletBinding()]
+    [OutputType([double])]
+    param($Value, [Parameter(Mandatory)][string]$Field, [Parameter(Mandatory)][string]$RecordId)
+    [double]$Number = 0.0
+    $Text = if ($null -eq $Value) { '0' } else { [string]$Value }
+    if (-not [double]::TryParse($Text, [System.Globalization.NumberStyles]::Float, [System.Globalization.CultureInfo]::InvariantCulture, [ref]$Number) -or $Number -lt 0 -or [double]::IsNaN($Number) -or [double]::IsInfinity($Number)) {
+        throw (New-ActionableError -AsErrorRecord -Goal 'Read the curation run history' `
+            -Problem "Run record '$RecordId' has a nonnumeric or negative '$Field'." `
+            -Location 'UnmappedConceptCuration.ps1' `
+            -NextSteps @('Correct or quarantine the identified run record before running curation again.'))
+    }
+    return $Number
+}
+
 function Get-CurationWeeklyUsage {
     [CmdletBinding()]
     [OutputType([pscustomobject])]
@@ -130,7 +145,10 @@ function Get-CurationWeeklyUsage {
     foreach ($Record in @($History | Where-Object { (Get-CurationValue -InputObject $_ -Name 'week_id' -Default '') -eq $Window.WeekId })) {
         foreach ($Id in @(Get-CurationValue -InputObject $Record -Name 'new_group_ids' -Default @())) { [void]$GroupIds.Add([string]$Id) }
         $Mode = [string](Get-CurationValue -InputObject $Record -Name 'mode' -Default '')
-        if ($Mode -in @('Evaluate', 'Apply')) { $Cost += [double](Get-CurationValue -InputObject $Record -Name 'measured_cost_usd' -Default 0.0) }
+        if ($Mode -in @('Evaluate', 'Apply')) {
+            $RecordId = [string](Get-CurationValue -InputObject $Record -Name 'run_id' -Default '(unknown run)')
+            $Cost += Get-CurationNonNegativeNumber -Value (Get-CurationValue -InputObject $Record -Name 'measured_cost_usd' -Default 0.0) -Field 'measured_cost_usd' -RecordId $RecordId
+        }
         $Undone = Get-CurationValue -InputObject $Record -Name 'undone_at'
         if ($Mode -eq 'Apply' -and $null -eq $Undone) {
             foreach ($Id in @(Get-CurationValue -InputObject $Record -Name 'added_ids' -Default @())) { [void]$AddedIds.Add([string]$Id) }
@@ -351,6 +369,7 @@ function Find-CurationCachedResult {
                 (Get-CurationValue -InputObject $Result -Name 'group_fingerprint' -Default '') -eq $GroupFingerprint -and
                 (Get-CurationValue -InputObject $Result -Name 'nearest_fingerprint' -Default '') -eq $NearestFingerprint -and
                 (Get-CurationValue -InputObject $Record -Name 'settings_sha256' -Default '') -eq $SettingsHash) {
+                $Result | Add-Member -NotePropertyName 'source_run_id' -NotePropertyValue ([string](Get-CurationValue -InputObject $Record -Name 'run_id' -Default '(unknown run)')) -Force
                 return $Result
             }
         }

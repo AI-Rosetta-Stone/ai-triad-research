@@ -187,13 +187,23 @@ function Invoke-UnmappedConceptCuration {
         Write-Warning 'Invoke-UnmappedConceptCuration: taxonomy embeddings are unavailable; nearest-idea results are incomplete.'
     }
     $TaxonomyFingerprints = Get-CurationTaxonomyFingerprints -DataRoot $DataRoot -CampNames $CampNames
+    $DimensionWarningSent = $false
     $GroupVectors = @{}
     for ($I = 0; $I -lt $Candidates.Count; $I++) {
         $C = $Candidates[$I]
         $ConceptKey = '{0}|{1}|{2}|{3}|{4}|{5}' -f $C.Concept, $C.Label, $C.Description, $C.SuggestedPov, $C.SuggestedCategory, $C.Source.ContentHash
         $C.ConceptFingerprint = Get-CurationHash -Text $ConceptKey
         $NodeVector = $Embeddings["node-$I"]
-        $C.MeaningSearchAvailable = $null -ne $NodeVector -and $NodeEmbeddings.Count -gt 0
+        $C.MeaningSearchAvailable = $false
+        if ($NodeVector -and $NodeEmbeddings.Count -gt 0) {
+            $Comparable = @($NodeEmbeddings.GetEnumerator() | Where-Object { $_.Value.Count -eq $NodeVector.Count })
+            $MismatchCount = $NodeEmbeddings.Count - $Comparable.Count
+            if ($MismatchCount -gt 0 -and -not $DimensionWarningSent) {
+                Write-Warning "Invoke-UnmappedConceptCuration: $MismatchCount cached taxonomy vector(s) have a different dimension from the claim embedding and are not compared."
+                $DimensionWarningSent = $true
+            }
+            $C.MeaningSearchAvailable = $Comparable.Count -gt 0
+        }
         $C.WordSearchAvailable = @(Get-WordTokens -Text $C.MaskedNodeText).Count -gt 0
         if ($C.MeaningSearchAvailable) {
             $Match = Find-NearestNodeForConcept -ConceptVector ([double[]]$NodeVector) -NodeEmbeddings $NodeEmbeddings -Count ([int]$Settings.duplicate_search_count)
@@ -288,6 +298,9 @@ function Invoke-UnmappedConceptCuration {
             elseif (-not $Embeddings["node-$($Member.InputIndex)"]) {
                 $Row.ReasonCode = 'embeddings_unavailable'; $Row.Reason = 'The local claim embedding is unavailable.'
             }
+            elseif (-not $Member.MeaningSearchAvailable) {
+                $Row.ReasonCode = 'meaning_search_unavailable'; $Row.Reason = 'No cached taxonomy vector has the claim embedding dimension, so no semantic comparison ran.'
+            }
             elseif ($null -ne $Member.Cached) {
                 $Cached = $Member.Cached
                 $Row.CacheHit = $true
@@ -297,7 +310,7 @@ function Invoke-UnmappedConceptCuration {
                 $Row.Reason = [string](Get-CurationValue -InputObject $Cached -Name 'reason' -Default 'A matching final result was reused.')
                 $Row.NodeId = [string](Get-CurationValue -InputObject $Cached -Name 'node_id' -Default '')
                 $Row.Models = @((Get-CurationValue -InputObject $Cached -Name 'models' -Default @()) | ForEach-Object { [string]$_ })
-                $Row.CostUsd = [double](Get-CurationValue -InputObject $Cached -Name 'cost_usd' -Default 0.0)
+                $Row.CostUsd = Get-CurationNonNegativeNumber -Value (Get-CurationValue -InputObject $Cached -Name 'cost_usd' -Default 0.0) -Field 'cost_usd' -RecordId ([string](Get-CurationValue -InputObject $Cached -Name 'source_run_id' -Default '(unknown run)'))
                 $CachedChecks = @(Get-CurationValue -InputObject $Cached -Name 'checks' -Default @())
                 if ($CachedChecks.Count -gt 0) { $Checks = [System.Collections.Generic.List[PSObject]]::new([PSObject[]]$CachedChecks) }
                 if ($Row.Decision -eq 'add' -and -not $AdditionAllowed) {
