@@ -48,19 +48,23 @@ function assertCheckCompany(test: DraftTest, { backend, sameFamily }: CheckDeps)
   }
 }
 
-/** The words each statement raises a problem on, and the changes its own reply proposes. */
-interface Said { raises: string[]; proposes: string[] }
+/** Share of words in common between a listed problem and a statement's own for them to be the same one. Stipulated. */
+const SAME_PROBLEM = 0.6;
+
+/** The problems each statement raises, and the changes its own reply proposes. */
+interface Said { raises: { quote: string; what: string }[]; proposes: string[] }
 
 function saidBy(turns: ReturnType<typeof turnsOf>): Map<string, Said> {
-  return new Map(turns.map(({ entry, turn }) => [entry.id, { raises: turn.reply!.problems.map(p => p.quote), proposes: turn.reply!.fixes.map(f => f.change) }]));
+  return new Map(turns.map(({ entry, turn }) => [entry.id, { raises: turn.reply!.problems.map(p => ({ quote: p.quote, what: p.what })), proposes: turn.reply!.fixes.map(f => f.change) }]));
 }
 
 /**
- * Of the cited statements, those that raise a problem on these words; when none does, those that raise one at all. A
- * statement that only accepts, objects or says 'my point' raises none (t/3867).
+ * Of the cited statements, those that raise a problem on these words, or raise this problem in nearly its words on
+ * other words: whoever said it first may have quoted the draft differently (t/3878). When none does, those that raise
+ * one at all. A statement that only accepts, objects or says 'my point' raises none (t/3867).
  */
-function raisersOf(entries: readonly string[], said: ReadonlyMap<string, Said>, quote: string): string[] {
-  const same = entries.filter(e => said.get(e)?.raises.some(q => q !== '' && (q.includes(quote) || quote.includes(q))));
+function raisersOf(entries: readonly string[], said: ReadonlyMap<string, Said>, quote: string, what: string): string[] {
+  const same = entries.filter(e => said.get(e)?.raises.some(r => (r.quote !== '' && (r.quote.includes(quote) || quote.includes(r.quote))) || sharedWords(r.what, what) >= SAME_PROBLEM));
   return same.length > 0 ? same : entries.filter(e => (said.get(e)?.raises.length ?? 0) > 0);
 }
 
@@ -98,7 +102,7 @@ function claimsOf(problems: readonly DraftProblem[], turns: ReturnType<typeof tu
   };
   problems.forEach((p, problem) => {
     if (p.from_wording) return;
-    const raisers = raisersOf(p.entry_ids, said, p.quote);
+    const raisers = raisersOf(p.entry_ids, said, p.quote, p.what);
     // A problem cited to no statement that raises one keeps what it cited, for the reader to judge.
     add('problem', raisers.length > 0 ? raisers : p.entry_ids, p.what, { problem });
     p.fixes.forEach((f, fix) => {

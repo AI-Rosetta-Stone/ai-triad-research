@@ -92,9 +92,24 @@ export function fromWording(notes: readonly DraftNote[], debated: readonly { quo
 const cited = (names: unknown, statements: readonly Statement[]): Statement[] =>
   (Array.isArray(names) ? names : []).flatMap(n => { const s = statements[Number(/^\[?S(\d+)\]?$/i.exec(String(n).trim())?.[1]) - 1]; return s ? [s] : []; });
 
+/** A sentence that opens with statement names and says what they did: `S1 accepts ...; S5 and S8 also ...`. */
+const NOTE_ON_STATEMENTS = /(?<=[.!?"”'])\s+S\d+(?:(?:,\s*and|,|\s+and)\s+S\d+)*\s+(?:also\s+)?(?:accepts?|proposes?|puts?|supports?|offers?|agrees?|objects?|raises?|suggests?)\b.*$/s;
+
+/**
+ * The change without the summary's note on who else said it (t/3878): the second reader takes the note for part of
+ * the change and drops a sound one. Cut only outside quotes, so words of the draft stay.
+ */
+function withoutNote(change: string): string {
+  const note = NOTE_ON_STATEMENTS.exec(change);
+  if (!note) return change;
+  const kept = change.slice(0, note.index);
+  const open = (kept.match(/"/g)?.length ?? 0) % 2 === 1 || (kept.match(/“/g)?.length ?? 0) > (kept.match(/”/g)?.length ?? 0);
+  return open ? change : kept;
+}
+
 function readFix(row: Row, statements: readonly Statement[]): Omit<DraftFix, 'id'> | undefined {
   const sources = cited(row.statements, statements);
-  const change = text(row.change);
+  const change = withoutNote(text(row.change));
   if (!change || sources.length === 0) return undefined;
   const entry_ids = unique(sources.map(s => s.entry));
   const proposers = new Set(sources.map(s => s.camp));

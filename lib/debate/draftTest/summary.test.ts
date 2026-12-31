@@ -74,6 +74,23 @@ describe('summarizePart', () => {
     expect(part.notes).toHaveLength(1);
   });
 
+  const changeListedAs = async (change: string): Promise<string> => {
+    const { test, transcript } = debated({ skeptic: objecting, safetyist: reply('none') });
+    const d = deps(answer(listed({ changes: [{ change, statements: ['S1'] }] })));
+    return (await summarizePart(test, 'P1', transcript, d.deps)).parts[0].problems![0].fixes[0].text;
+  };
+
+  it('cuts the summary\'s note on who else said it from a change (t/3878)', async () => {
+    expect(await changeListedAs('Add: "Cap the fine." S1 accepts the part on this condition; S5 and S8 also put this wording forward.')).toBe('Add: "Cap the fine."');
+    expect(await changeListedAs('Cap the fine. S5, S6 and S8 also propose this.')).toBe('Cap the fine.');
+  });
+
+  it('keeps statement names that belong to the change or sit inside quoted words', async () => {
+    for (const change of ['Adopt the S1 replacement, adding a ceiling.', 'Add: "Records are kept. S3 supports exports." Then cap the fine.', 'Add: “Records are kept. S3 supports exports.”', 'S1 accepts a cap.']) {
+      expect(await changeListedAs(change)).toBe(change);
+    }
+  });
+
   it('takes no objection to a change from the debater who proposed it', async () => {
     const { test, transcript } = debated({ skeptic: objecting, safetyist: reply('none') });
     const d = deps(answer(listed({ changes: [{ change: 'Cap the fine.', objections: [{ statement: 'S1', objection: 'A cap invites gaming.' }], statements: ['S1'] }] })));

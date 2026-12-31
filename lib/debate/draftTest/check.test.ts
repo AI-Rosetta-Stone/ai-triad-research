@@ -158,6 +158,15 @@ describe('checkPart', () => {
     expect(none.prompts[0]).toContain('C1 (problem), statement S1:');
   });
 
+  it('also names whoever raised this problem on other words, not one who raised another there (t/3878)', async () => {
+    const test = draft();
+    test.parts[0].problems = [problem('P1-1', { quote: 'at once', what: 'Fault seen by safetyist.', entry_ids: ['e1', 'e2'] })];
+    const { deps: d, prompts } = deps(verdicts([]));
+    await checkPart(test, 'P1', raising('e1', ['at once']), d);
+    // e1 quotes these words for another fault; e2 raised this one on other words.
+    expect(prompts[0]).toContain('C1 (problem), statements S1, S2:');
+  });
+
   /** The transcript with one statement's own change replaced. */
   const proposing = (id: string, change: string): TranscriptEntry[] => transcript.map(e => {
     if (e.id !== id) return e;
