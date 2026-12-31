@@ -1,0 +1,156 @@
+# Tag: enrichment (t/3905)
+# Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+# Licensed under the MIT License. See LICENSE file in the project root.
+
+#Requires -Module Pester
+
+<#
+.SYNOPSIS
+    The spending limit (AITRIAD_AI_SPEND_FILE): no request is sent that could take the recorded spend past the
+    limit, it fails closed, and it holds in parallel runspaces, jobs and child processes (t/3905, ruling t/3905#5).
+    Replies are mocked; the out-of-session cases use a limit of 0, so nothing is ever sent.
+#>
+
+BeforeAll {
+    $Script:SavedSpendFile = $env:AITRIAD_AI_SPEND_FILE
+    $Script:SavedKey = $env:GEMINI_API_KEY
+    $env:GEMINI_API_KEY = 'fake-key-for-tests'
+    $Script:ModulePath = (Resolve-Path (Join-Path $PSScriptRoot '..' 'scripts' 'AIEnrich.psm1')).Path
+    $Script:Model = 'gemini-3.5-flash-lite'   # 0.3 in, 2.5 out per 1M tokens
+
+    function Script:Set-Spend([double]$Limit, [double]$Spent = 0) {
+        $env:AITRIAD_AI_SPEND_FILE = Join-Path $TestDrive "spend-$([guid]::NewGuid()).json"
+        @{ limitUsd = $Limit; spentUsd = $Spent; note = 'kept' } | ConvertTo-Json | Set-Content $env:AITRIAD_AI_SPEND_FILE
+    }
+    function Script:Get-Spent { (Get-Content -Raw $env:AITRIAD_AI_SPEND_FILE | ConvertFrom-Json).spentUsd }
+    function Script:New-Reply([int]$In = 1000, [int]$Out = 2000, [switch]$NoUsage) {
+        $r = [ordered]@{ candidates = @([pscustomobject]@{ content = [pscustomobject]@{ parts = @([pscustomobject]@{ text = 'ok' }) }; finishReason = 'STOP' }) }
+        if (-not $NoUsage) { $r.usageMetadata = [pscustomobject]@{ promptTokenCount = $In; candidatesTokenCount = $Out; thoughtsTokenCount = 500 } }
+        [pscustomobject]$r
+    }
+    function Script:Invoke-Model([string]$Model = $Script:Model) {
+        Invoke-AIApi -Prompt 'a short prompt' -Model $Model -MaxTokens 4000 -MaxRetries 2 -RetryDelays 0 3>$null
+    }
+    # The same call from a session that only imports the module: returns 'refused' or what else happened.
+    $Script:Probe = {
+        param($ModulePath, $Model)
+        Import-Module $ModulePath -Force -WarningAction SilentlyContinue
+        Set-AIDefaultCallLogger -Logger { param($RetryCount, $Status, $Context) }
+        try { $null = Invoke-AIApi -Prompt 'p' -Model $Model -MaxTokens 100 -MaxRetries 1 3>$null 6>$null; 'sent' }
+        catch { if ($_.Exception.Data['AISpendRefused']) { 'refused' } else { "other: $($_.Exception.Message)" } }
+    }
+}
+
+AfterAll {
+    $env:AITRIAD_AI_SPEND_FILE = $Script:SavedSpendFile
+    $env:GEMINI_API_KEY = $Script:SavedKey
+}
+
+Describe 'The spending limit (t/3905)' -Tag 'enrichment' {
+    BeforeEach {
+        Import-Module $Script:ModulePath -Force -WarningAction SilentlyContinue
+        Set-AIDefaultCallLogger -Logger { param($RetryCount, $Status, $Context) }
+        $env:AITRIAD_AI_SPEND_FILE = $null
+        $Script:Reply = { New-Reply }
+        Mock Invoke-RestMethod -ModuleName AIEnrich { & $Script:Reply }
+    }
+
+    It 'changes nothing when no spend file is named' {
+        (Invoke-Model).Text | Should -BeExactly 'ok'
+        Should -Invoke -ModuleName AIEnrich Invoke-RestMethod -Times 1 -Exactly
+    }
+
+    It 'replaces the reservation with the reported cost, thinking tokens included, and keeps other fields' {
+        Set-Spend -Limit 1 -Spent 0.25
+        $null = Invoke-Model
+        Get-Spent | Should -BeGreaterThan 0.25
+        [math]::Round((Get-Spent) - 0.25, 9) | Should -Be ([math]::Round((1000 * 0.3 + 2500 * 2.5) / 1e6, 9))
+        (Get-Content -Raw $env:AITRIAD_AI_SPEND_FILE | ConvertFrom-Json).note | Should -BeExactly 'kept'
+    }
+
+    It 'sends nothing when the highest cost would pass the limit' {
+        Set-Spend -Limit 1 -Spent 0.999   # 4000 output tokens at 2.5 per 1M is 0.01
+        { Invoke-Model } | Should -Throw '*USD limit*'
+        Should -Invoke -ModuleName AIEnrich Invoke-RestMethod -Times 0 -Exactly
+        Get-Spent | Should -Be 0.999
+    }
+
+    It 'sends nothing when <Name>' -ForEach @(
+        @{ Name = 'the spend file is missing'; Break = { Remove-Item $env:AITRIAD_AI_SPEND_FILE } }
+        @{ Name = 'the spend file is not JSON'; Break = { Set-Content $env:AITRIAD_AI_SPEND_FILE '{ half' } }
+        @{ Name = 'the spend file is empty'; Break = { Set-Content $env:AITRIAD_AI_SPEND_FILE '' } }
+        @{ Name = 'it has no limit'; Break = { Set-Content $env:AITRIAD_AI_SPEND_FILE '{"spentUsd":0}' } }
+        @{ Name = 'the file cannot be written'; Break = { Set-ItemProperty $env:AITRIAD_AI_SPEND_FILE IsReadOnly $true } }
+    ) {
+        Set-Spend -Limit 1
+        & $Break
+        { Invoke-Model } | Should -Throw '*spend file*'
+        Should -Invoke -ModuleName AIEnrich Invoke-RestMethod -Times 0 -Exactly
+    }
+
+    It 'sends nothing to a model that has no price' {
+        Set-Spend -Limit 100
+        InModuleScope AIEnrich { $script:ModelPricing.PSObject.Properties.Remove('gemini-3.5-flash-lite') }
+        { Invoke-Model } | Should -Throw '*no price*'
+        Should -Invoke -ModuleName AIEnrich Invoke-RestMethod -Times 0 -Exactly
+    }
+
+    It 'keeps the highest price when the reply reports no token counts' {
+        Set-Spend -Limit 1
+        $Script:Reply = { New-Reply -NoUsage }
+        $null = Invoke-Model
+        Get-Spent | Should -BeGreaterThan 0.01
+    }
+
+    It 'releases the reservation for an error reply, on every attempt' {
+        Set-Spend -Limit 1
+        $Script:Reply = {
+            $Response = [System.Net.Http.HttpResponseMessage]::new([System.Net.HttpStatusCode]503)
+            throw [Microsoft.PowerShell.Commands.HttpResponseException]::new('HTTP 503', $Response)
+        }
+        Invoke-Model | Should -BeNullOrEmpty
+        Should -Invoke -ModuleName AIEnrich Invoke-RestMethod -Times 2 -Exactly
+        Get-Spent | Should -Be 0
+    }
+
+    It 'keeps the highest price when the request timed out, once for each send' {
+        Set-Spend -Limit 1
+        $Script:Reply = { throw [System.Threading.Tasks.TaskCanceledException]::new('The request was canceled due to the configured HttpClient.Timeout') }
+        Invoke-Model | Should -BeNullOrEmpty
+        Get-Spent | Should -BeGreaterThan 0.019   # two sends
+    }
+
+    It 'holds in parallel runspaces' {
+        Set-Spend -Limit 0
+        $probe = $Script:Probe.ToString(); $module = $Script:ModulePath; $model = $Script:Model
+        $out = 1..3 | ForEach-Object -Parallel { & ([scriptblock]::Create($using:probe)) $using:module $using:model } -ThrottleLimit 3
+        $out | Should -Be @('refused', 'refused', 'refused')
+    }
+
+    It 'holds in a background job' {
+        Set-Spend -Limit 0
+        Start-Job -ScriptBlock ([scriptblock]::Create($Script:Probe.ToString())) -ArgumentList $Script:ModulePath, $Script:Model |
+            Receive-Job -Wait -AutoRemoveJob | Should -BeExactly 'refused'
+    }
+
+    It 'holds in a child PowerShell process' {
+        Set-Spend -Limit 0
+        $file = Join-Path $TestDrive 'probe.ps1'
+        Set-Content $file $Script:Probe.ToString()
+        & (Join-Path $PSHOME 'pwsh') -NoProfile -NonInteractive -File $file $Script:ModulePath $Script:Model | Should -BeExactly 'refused'
+    }
+
+    It 'never counts past the limit when callers reserve at the same time' {
+        Set-Spend -Limit 0.05   # each reservation is just over 0.01, so four fit
+        $module = $Script:ModulePath; $model = $Script:Model
+        $out = 1..12 | ForEach-Object -Parallel {
+            Import-Module $using:module -Force -WarningAction SilentlyContinue
+            & (Get-Module AIEnrich) {
+                param($m)
+                try { $null = Request-AISpend -Backend 'gemini' -Model $m -Body '{"maxOutputTokens":4000}'; 'reserved' } catch { 'refused' }
+            } $using:model
+        } -ThrottleLimit 12
+        @($out | Where-Object { $_ -eq 'reserved' }).Count | Should -Be 4
+        Get-Spent | Should -BeLessOrEqual 0.05
+    }
+}
