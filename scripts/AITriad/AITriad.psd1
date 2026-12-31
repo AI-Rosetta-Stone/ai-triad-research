@@ -155,6 +155,7 @@
         'Get-AITClaim'
         'Invoke-ClaimPilotRun'
         'Invoke-ConceptProposalRun'
+        'Invoke-UnmappedConceptCuration'
         'Publish-ClaimRunStore'
         'Test-ClaimSnapshotTrace'
         'Export-ClaimJudgeItems'

@@ -187,6 +187,56 @@ class TaxonomyNode {
 }
 
 # ─────────────────────────────────────────────────────────────────────────────
+# Unmapped-concept curation — typed Preview/Evaluate/Apply output (t/3908)
+# ─────────────────────────────────────────────────────────────────────────────
+class UnmappedConceptCurationResult {
+    [string]$RunId
+    [string]$Revision
+    [string]$DocId
+    [int]$ConceptIndex
+    [string]$GroupId
+    [string]$Decision
+    [string]$ReasonCode
+    [string]$Reason
+    [string]$NodeId
+    [string]$Concept
+    [PSObject[]]$Checks = [PSObject[]]::new(0)
+    [string[]]$Models = [string[]]::new(0)
+    [double]$CostUsd
+    [bool]$CacheHit
+    [string]$ConceptFingerprint
+    [string]$GroupFingerprint
+    [string]$NearestFingerprint
+}
+
+class UnmappedConceptCurationRun {
+    [string]$RunId
+    [string]$Mode
+    [string]$DataRoot
+    [string]$WeekId
+    [datetimeoffset]$WeekStartUtc
+    [datetimeoffset]$WeekEndUtc
+    [string]$SettingsHash
+    [int]$DiscoveredCount
+    [int]$ResolvedSkippedCount
+    [int]$NullSkippedCount
+    [int]$UnreadableFileCount
+    [int]$SelectedGroupCount
+    [int]$NewGroupCount
+    [int]$CandidateRemaining
+    [int]$AdditionRemaining
+    [double]$WeeklyCostUsd
+    [double]$WeeklyCostRemainingUsd
+    [double]$MeasuredCostUsd
+    [int]$PaidCallCount
+    [int]$CacheHitCount
+    [string[]]$NewGroupIds = [string[]]::new(0)
+    [string[]]$AddedIds = [string[]]::new(0)
+    [string]$PersonReviewList
+    [UnmappedConceptCurationResult[]]$Results = [UnmappedConceptCurationResult[]]::new(0)
+}
+
+# ─────────────────────────────────────────────────────────────────────────────
 # AITClaim — typed representation of an extracted claim (factual or key point)
 # ─────────────────────────────────────────────────────────────────────────────
 class AITClaim {
@@ -1025,6 +1075,8 @@ Export-ModuleMember -Function @(
     # t/1412 step D: the multi-document pilot driver
     'Invoke-ClaimPilotRun'
     'Invoke-ConceptProposalRun'
+    # t/3908 — read-only discovery, free checks and grouped Preview for waiting ideas
+    'Invoke-UnmappedConceptCuration'
     'Publish-ClaimRunStore'
     'Test-ClaimSnapshotTrace'
     'Export-ClaimJudgeItems'
