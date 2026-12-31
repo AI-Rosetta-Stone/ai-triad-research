@@ -7,8 +7,16 @@
 # this file checks the other side: rendered for a fixture topic, they name its camps and none of the AI camps.
 
 BeforeAll {
+    # t/3840: the tests that expect the AI names must not take the topic of whatever data root the job sets.
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')
+    $script:IsoRootDir = Enter-IsolatedDataRoot
     Import-Module (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1') -Force -WarningAction SilentlyContinue
+    Assert-DataRootIsolated -Root $script:IsoRootDir
     $script:Pack = Join-Path $PSScriptRoot '..' 'lib' 'topic' '__fixtures__' 'two-pack' 'pack-a'
+}
+
+AfterAll {
+    Exit-IsolatedDataRoot
 }
 
 Describe 'Converted prompts render for a fixture topic (t/2755)' {
