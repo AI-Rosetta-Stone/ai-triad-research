@@ -9,6 +9,8 @@ import { lockChanges, manifestReasons, packageChanges, parseYaml } from './pi-pa
 import { applyProblems, busyWorktrees, checkInstalled, inventory, main, parseArgs, renameAll, sharingWorktrees } from './pi-package-install.mjs';
 import { copyData, deleteLeftovers, MARKER, newRunId, parentProblem, RUN_ID, withDataCopy } from './pi-package-test-start.mjs';
 import { makeGit, onlyScriptLinesChanged, realFsx, run as fastForward } from './shared-checkout-ff.mjs';
+import { unfinishedRuns } from './pi-package-state.mjs';
+import startScenario from './pi-package-start-scenario.mjs';
 
 const BASE = fs.mkdtempSync(path.join(os.tmpdir(), 't3857-'));
 after(() => fs.rmSync(BASE, { recursive: true, force: true }));
@@ -130,14 +132,7 @@ function context(f, o = {}) {
     deps: {
       appOpen: appState,
       processes: () => o.processes ?? [],
-      move: async (pin) => {
-        const quiet = mock.method(console, 'log', () => {});
-        try {
-          const out = await fastForward({ root: f.root, sender: 'worker', lead: 'lead', pin, deps: { git, fsx: realFsx(), app: chat, sleep: async () => {}, now: () => NOW, stamp: () => 'S', quarantineDir: path.join(f.base, 'q'), hooks: { make: () => fresh('hooks'), remove: (d) => fs.rmdirSync(d) } } });
-          o.afterMove?.(w);
-          return out;
-        } finally { quiet.mock.restore(); }
-      },
+      move: async (pin, run) => { const out = await ff({ pin, ownRun: run }); o.afterMove?.(w); return out; },
       install: (run) => { w.installs += 1; o.duringInstall?.(w, run); installFake(f.root, '1.1.0'); if (o.installFails) throw new Error('the install failed'); },
       checkInstalled: () => checkInstalled(f.root),
       smoke: () => { if (o.smokeFails) throw new Error('native module'); },
@@ -150,6 +145,14 @@ function context(f, o = {}) {
       stamp: () => 'run1',
     },
   };
+  // The fast-forward as the tool runs it (with a pin and its own run) and as the hourly task runs it (neither).
+  async function ff(more = {}) {
+    const quiet = mock.method(console, 'log', () => {});
+    try {
+      return await fastForward({ root: f.root, sender: 'worker', lead: 'lead', ...more, deps: { git, fsx: realFsx(), app: chat, sleep: async () => {}, now: () => NOW, stamp: () => 'S', quarantineDir: path.join(f.base, 'q'), unfinished: () => unfinishedRuns(f.root, w.recovery), hooks: { make: () => fresh('hooks'), remove: (d) => fs.rmdirSync(d) } } });
+    } finally { quiet.mock.restore(); }
+  }
+  w.hourly = () => ff();
   return w;
 }
 
@@ -185,6 +188,7 @@ test('--apply moves to the target, installs, checks, test-starts and keeps the o
   assert.deepEqual(w.starts, ['start']);
   assert.ok(fs.existsSync(path.join(out.run, 'old', 'node_modules', '.pnpm', 'builder@1.0.0')), 'the old packages are kept');
   assert.equal(w.pings.length, 2, 'the Tech Lead at the rename and at the end');
+  assert.deepEqual(unfinishedRuns(f.root, w.recovery), [], 'allowed again after kept');
   assert.match(w.pings[1], new RegExp(`${f.target.slice(0, 9)}; test start passed`));
 });
 
@@ -229,6 +233,9 @@ test('the app opened after the move and before the rename: stop, and touch no pa
   assert.deepEqual(await inventory(f.root, ['node_modules']), before);
   assert.match(w.pings.at(-1), /before any package was touched.*--resume-back/);
   const later = context(f);
+  const refused = await later.hourly();
+  assert.equal(refused.action, 'install-unfinished', 'the hourly task leaves a moved, uninstalled folder alone');
+  assert.match(refused.reasons[0], /run1/);
   assert.equal((await main({ resumeBack: true, recovery: out.run }, later.ctx)).exit, 20, 'once the app is closed it goes back');
   await untouched(f, before);
 });
@@ -291,10 +298,51 @@ test('a run that was killed is taken back with --resume-back, and blocks a new r
   const second = context(f);
   const blocked = await main(APPLY(f, { changes }), second.ctx);
   assert.match(blocked.reasons.join(), /did not finish: --resume-back/);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(second.recovery, 'run1', 'state.json'), 'utf8')).phase, 'installing');
+  assert.equal((await second.hourly()).action, 'install-unfinished');
   const out = await main({ resumeBack: true, recovery: path.join(second.recovery, 'run1') }, second.ctx);
   assert.equal(out.exit, 20, JSON.stringify(out));
   await untouched(f, before);
+  assert.notEqual((await second.hourly()).action, 'install-unfinished', 'allowed again after back-done');
   assert.equal((await main({ resumeBack: true, recovery: path.join(second.recovery, 'run1') }, second.ctx)).exit, 2, 'a finished run is not taken back twice');
+});
+
+test('a data copy that cannot be deleted does not stop --resume-back: it goes back, then fails', async () => {
+  const f = folder(); let moved = false;
+  const { out, w, before } = await apply(f, { afterMove: () => { moved = true; }, appOpen: () => moved });
+  const later = context(f);
+  later.ctx.deps.leftovers = () => ({ deleted: [], kept: [], failed: [{ name: 'run-x', why: 'EPERM' }] });
+  const back = await main({ resumeBack: true, recovery: out.run }, later.ctx);
+  assert.equal(back.exit, 21);
+  assert.equal(back.action, 'went-back');
+  assert.match(back.reasons.join(), /run-x \(EPERM\)/);
+  assert.match(later.pings.at(-1), /could not be deleted/);
+  await untouched(f, before);
+  assert.ok(w);
+});
+
+test('a run record that cannot be read refuses the hourly move', async () => {
+  const f = folder(); const w = context(f);
+  write(w.recovery, 'broken/state.json', '{ not json');
+  const out = await w.hourly();
+  assert.equal(out.action, 'install-unfinished');
+  assert.match(out.reasons[0], /could not be read/);
+  assert.equal(f.g('rev-parse', 'HEAD'), f.start);
+});
+
+test('the code folder\'s own copy of the tool is refused', async () => {
+  const f = folder(); const w = context(f); w.ctx.here = path.join(f.root, 'operations', 'devops');
+  const out = await main({ repo: f.root }, w.ctx);
+  assert.match(out.reasons[0], /run it from a worktree/);
+});
+
+test('the test start fails on a page error, and passes without one', async () => {
+  const page = (errors) => {
+    let onError;
+    return { win: { on: (_, fn) => { onError = fn; }, waitForFunction: async () => { for (const e of errors) onError(e); }, waitForTimeout: async () => {}, evaluate: async () => ({ title: 't', chars: 900, buttons: 3 }) }, shot: async () => {}, note: () => {} };
+  };
+  await startScenario(page([]));
+  await assert.rejects(startScenario(page([new Error('boom')])), /1 error.*boom/);
 });
 
 test('which worktrees share the packages, and which are in use', () => {

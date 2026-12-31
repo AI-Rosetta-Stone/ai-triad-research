@@ -283,6 +283,14 @@ if (-not `$second) { `$other = New-Result 'data-fine' `$null; `$other.Alarm = `$
         Get-SyncCount | Should -Be 3
     }
 
+    It 'does not hold the sync for a day while a package install is unfinished (t/3857)' {
+        Set-Drift -Reasons 'behind-too-long' -Behind 3
+        Set-Sync 3 @{ exit = 3; action = 'install-unfinished'; reasons = @('install-unfinished: run1') }
+        Invoke-Alerts | Should -Be 0 -Because $script:Output
+        Invoke-Alerts | Should -Be 0 -Because $script:Output
+        Get-SyncCount | Should -Be 2
+    }
+
     It 'exits 1 and sends again next run when chat does not deliver' {
         Set-Drift -Reasons 'not-on-main'
         $script:Mode['all'] = 'failed'

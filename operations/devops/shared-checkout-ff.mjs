@@ -53,6 +53,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
+import { unfinishedRuns } from './pi-package-state.mjs';
 
 export const NOTICE_MINUTES = 5;
 export const WRITERS_WINDOW_MS = 2 * 60 * 60 * 1000;
@@ -547,7 +548,7 @@ export async function run(opts) {
   try { return await runUnlocked(opts); } finally { releaseFfLock(deps.lock.file, deps.lock); }
 }
 
-async function runUnlocked({ root, sender, lead, noticeMinutes = NOTICE_MINUTES, dryRun = false, refuseInstallChanges = false, pin, deps }) {
+async function runUnlocked({ root, sender, lead, noticeMinutes = NOTICE_MINUTES, dryRun = false, refuseInstallChanges = false, pin, ownRun, deps }) {
   const targetName = pin === undefined ? 'origin/main' : 'the pinned commit';
   const { git, fsx, app, sleep, now, hooks } = deps;
   const log = (m) => console.log(m);
@@ -592,6 +593,22 @@ async function runUnlocked({ root, sender, lead, noticeMinutes = NOTICE_MINUTES,
     });
     return files.length ? [`needs-install: ${capList(files, 8)}`] : null;
   };
+
+  // t/3857: a package install that has not finished owns the folder; moving it would leave that run unable to go back. Only the run's own move (ownRun) passes.
+  const openInstall = () => {
+    if (!deps.unfinished) return null;
+    try {
+      const open = deps.unfinished().filter((run) => run !== ownRun);
+      return open.length ? [`install-unfinished: ${capList(open, 3)} (finish it with pi-package-install.mjs --resume-back)`] : null;
+    } catch (err) {
+      return [`install-unfinished: the install tool's run records could not be read: ${String(err?.message ?? err).split('\n')[0]}`];
+    }
+  };
+  const install0 = openInstall();
+  if (install0) {
+    log(`REFUSED: ${install0[0]}. This run sent no notice and moved nothing.`);
+    return { exit: 3, action: 'install-unfinished', reasons: install0 };
+  }
 
   const facts = collectFacts(root, { git, fsx, pin });
   const v = safeCaseVerdict(facts);
@@ -673,6 +690,13 @@ async function runUnlocked({ root, sender, lead, noticeMinutes = NOTICE_MINUTES,
       : !v.heal ? 'repair-now-needed: the checkout changed during the wait; run again' : `heal-target-changed: ${short(facts.healAt)} → ${short(again.healAt)}`;
     await pingLead(`Shared-checkout fast-forward (t/604) STOPPED at the re-check: ${why}. The notice described ${v.heal ? 'a repair only' : 'a plain fast-forward'}. Not fast-forwarding.`);
     return { exit: 3, action: 'stopped', reasons: [why], notices };
+  }
+
+  // t/3857: an install may have started during the wait.
+  const install3 = openInstall();
+  if (install3) {
+    await pingLead(`Shared-checkout fast-forward (t/3857) STOPPED at the re-check: ${install3[0]}. Not fast-forwarding.`);
+    return { exit: 3, action: 'install-unfinished', reasons: install3, notices };
   }
 
   // t/3740: origin/main may have moved during the wait.
@@ -799,6 +823,7 @@ export function realDeps(root, { quarantineDir, lockFile = ffLockFile() } = {}) 
     lastRefusal: (nowMs) => { try { return lastRefusalLine(fs.readFileSync(path.join(root, '.git', 'shared-checkout-guard.log'), 'utf8'), nowMs); } catch { return null; } },
     // t/3401: refuse while the dev app runs from the checkout (the PI's app screens reloading mid-move).
     appProbe: () => probeDevApp(root),
+    unfinished: () => unfinishedRuns(root),   // t/3857
     ...(lockFile ? { lock: { file: lockFile } } : {}),   // t/2147: one ff run at a time; no temp-dir fallback (Security p/131#420 (2))
     hooks: {
       make: () => fs.mkdtempSync(path.join(os.tmpdir(), 'aitriad-nohooks-')),

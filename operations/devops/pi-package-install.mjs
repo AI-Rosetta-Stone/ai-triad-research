@@ -16,20 +16,17 @@ import { fileURLToPath } from 'node:url';
 import { appOpenVerdict, appRun, FF_ENV, INSTALL_FILE, makeGit, NOTICE_MINUTES, onlyScriptLinesChanged, probeDevApp, realDeps, run as fastForward } from './shared-checkout-ff.mjs';
 import { packageChanges, parseYaml } from './pi-package-changes.mjs';
 import { deleteLeftovers, smoke, startCheck, testStartParent } from './pi-package-test-start.mjs';
+import { defaultRecoveryBase, FINISHED, STATE_FILE as STATE, unfinishedRuns } from './pi-package-state.mjs';
 import { withHeavyLock } from './heavy-lock.mjs';
 
 export const TECH_LEAD = 'ad4e628f-977f-474e-ae78-f0600f1b1066';
 export const NOTICE_WAIT_MS = 5 * 60 * 1000;
 export const NOTICE_OLDEST_MS = 24 * 60 * 60 * 1000;   // an older message no longer warns the PI about this run
-const FINISHED = ['stopped', 'kept', 'back-done'];
-const STATE = 'state.json';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
 const first = (err) => String(err?.stderr || err?.message || err).trim().split('\n')[0];
 const slug = (p) => p.replaceAll('/', '__');
 const nodeModulesOf = (importer) => (importer === '.' ? 'node_modules' : `${importer}/node_modules`);
-
-export const defaultRecoveryBase = () => path.join(os.homedir(), '.interweave-daemon', 'devops-recovery', 'pi-package-install');
 
 // ---------------------------------------------------------------- what is there
 
@@ -121,10 +118,7 @@ export function survey(ctx, { target: asked } = {}) {
   attempt('the recovery folder', () => {
     fs.mkdirSync(ctx.recoveryBase, { recursive: true });
     if (fs.statSync(ctx.recoveryBase).dev !== fs.statSync(root).dev) stops.push('the recovery folder is on another drive, so packages cannot be renamed into it');
-    for (const name of fs.readdirSync(ctx.recoveryBase)) {
-      const file = path.join(ctx.recoveryBase, name, STATE);
-      if (fs.existsSync(file) && !FINISHED.includes(JSON.parse(fs.readFileSync(file, 'utf8')).phase)) stops.push(`an earlier run did not finish: --resume-back --recovery ${path.join(ctx.recoveryBase, name)}`);
-    }
+    for (const run of unfinishedRuns(root, ctx.recoveryBase)) stops.push(`an earlier run did not finish: --resume-back --recovery ${run}`);
   });
   return { start, target, changes, stops };
 }
@@ -265,7 +259,7 @@ async function applyUnderLock(ctx, opts) {
   try {
     fs.writeFileSync(path.join(run, 'before.json'), JSON.stringify(await inventory(root, state.dirs)));
     state.before = 'before.json'; save(run, state);
-    moved = await deps.move(state.target);
+    moved = await deps.move(state.target, run);
   } catch (err) { moved = { action: first(err) }; }
   const head = String(git(['rev-parse', 'HEAD'])).trim();
   if (moved.action !== 'fast-forwarded' || head !== state.target) {
@@ -308,14 +302,22 @@ function clearLeftovers(ctx) {
 
 /** `opts`: the command line. `ctx`: { root, git, log, recoveryBase, deps: { appOpen, processes, move, install, checkInstalled, smoke, startCheck, ping, rename, leftovers, lock, now, stamp } }. */
 export async function main(opts, ctx) {
-  clearLeftovers(ctx);
+  // Moving or going back would change the tool's own files under it.
+  if (path.resolve(ctx.here ?? HERE) === path.resolve(ctx.root, 'operations', 'devops')) return { exit: 2, action: 'stopped', reasons: ['this is the code folder\'s own copy of the tool: run it from a worktree of current main'] };
   if (opts.resumeBack) {
     const run = path.resolve(opts.recovery ?? '');
     const state = JSON.parse(fs.readFileSync(path.join(run, STATE), 'utf8'));
     if (FINISHED.includes(state.phase)) return { exit: 2, action: 'stopped', reasons: [`that run is finished (${state.phase})`] };
     if (path.resolve(state.root) !== path.resolve(ctx.root)) return { exit: 2, action: 'stopped', reasons: [`that run was for ${state.root}`] };
-    return ctx.deps.lock(() => goBack(ctx, run, state, state.failure ?? 'the run was interrupted'));
+    const out = await ctx.deps.lock(() => goBack(ctx, run, state, state.failure ?? 'the run was interrupted'));
+    // Going back first: a leftover copy that can't be deleted must not leave the folder half-installed. It still ends in an error.
+    try { clearLeftovers(ctx); } catch (err) {
+      await tell(ctx, `t/3857: ${err.message}`);
+      return { ...out, exit: 21, reasons: [...out.reasons, err.message] };
+    }
+    return out;
   }
+  clearLeftovers(ctx);
   if (!opts.apply) {
     const found = survey(ctx, opts);
     const c = found.changes;
@@ -354,7 +356,7 @@ function realContext(opts) {
     deps: {
       appOpen: () => appOpenVerdict(probeDevApp(root)),
       processes: () => listProcesses(),
-      move: (pin) => fastForward({ root, sender: opts.sender, lead: opts.lead, noticeMinutes: NOTICE_MINUTES, pin, deps: realDeps(root) }),
+      move: (pin, run) => fastForward({ root, sender: opts.sender, lead: opts.lead, noticeMinutes: NOTICE_MINUTES, pin, ownRun: run, deps: realDeps(root) }),
       install: (run) => install(root, run),
       checkInstalled: () => checkInstalled(root),
       smoke: () => smoke(root),

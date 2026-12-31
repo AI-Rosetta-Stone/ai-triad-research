@@ -8,4 +8,5 @@ export default async function start(h) {
   await h.shot('main-window');
   h.note('RESULT ' + JSON.stringify({ ...seen, pageErrors: errors }));
   if (!seen.buttons) throw new Error('the window shows no controls');
+  if (errors.length) throw new Error(`the page reported ${errors.length} error(s): ${errors[0]}`);
 }
