@@ -64,6 +64,8 @@ Describe 'Invoke-UnmappedConceptCuration Preview (t/3908)' {
             $h
         }
         Mock -ModuleName AITriad Get-NodeEmbeddingsCache { @{ 'saf-beliefs-001' = [double[]](0.5, 0.5, 0.5, 0.5) } }
+        # A vector is only searched when its id is a camp or situation idea in this data copy.
+        Set-Nodes @(@{ id = 'saf-beliefs-001'; label = 'Unrelated'; description = 'zzz' })
         Mock -ModuleName AITriad Invoke-AIApi { throw 'Preview must not call an AI API' }
     }
 
@@ -83,9 +85,7 @@ Describe 'Invoke-UnmappedConceptCuration Preview (t/3908)' {
         Get-Snapshot | Should -Be $before
         Should -Invoke -ModuleName AITriad Invoke-AIApi -Times 0 -Exactly
         $run.Mode | Should -Be 'Preview'
-        $run.PaidCallCount | Should -Be 0
-        $run.MeasuredCostUsd | Should -Be 0
-        @($run.Results[0].Checks.Name) | Should -Be @('not_already_present', 'source_support', 'second_opinion', 'supported', 'weekly_limit')
+        @($run.Results[0].Checks.Name) | Should -Be @('not_already_present', 'source_support', 'second_opinion', 'supported', 'addition_limit')
         $run.Results[0].Decision | Should -Be 'wait'
     }
 
@@ -94,7 +94,7 @@ Describe 'Invoke-UnmappedConceptCuration Preview (t/3908)' {
         Add-Doc 'doc-b' @('alpha two') @('Bob')
         $run = Invoke-UnmappedConceptCuration -DataRoot $script:Root
         @($run.Results.GroupId | Sort-Object -Unique).Count | Should -Be 1
-        @($run.Results.ReasonCode | Sort-Object -Unique) | Should -Be @('evaluation_required')
+        @($run.Results.ReasonCode | Sort-Object -Unique) | Should -Be @('person_review_required')
     }
 
     It 'says why an idea waits: <Code>' -ForEach @(
@@ -108,27 +108,23 @@ Describe 'Invoke-UnmappedConceptCuration Preview (t/3908)' {
         @($run.Results.ReasonCode | Sort-Object -Unique) | Should -Be @($Code)
     }
 
-    It 'stops at -CandidateLimit, oldest document first, and refuses more than the weekly limit' {
-        Add-Doc 'doc-a' @('alpha one') @('Ann') -Ingested '2026-02-01'
-        Add-Doc 'doc-b' @('beta one') @('Bob') -Ingested '2026-01-01'
+    It 'uses -CandidateLimit only to shorten the printed list, after checking every group, independent ones first' {
+        Add-Doc 'doc-a' @('beta one') @('Zed') -Ingested '2025-01-01'
+        Add-Doc 'doc-b' @('alpha one') @('Ann')
+        Add-Doc 'doc-c' @('alpha two') @('Bob')
         $run = Invoke-UnmappedConceptCuration -DataRoot $script:Root -CandidateLimit 1
-        $run.NewGroupCount | Should -Be 1
-        ($run.Results | Where-Object DocId -EQ 'doc-b').ReasonCode | Should -Be 'insufficient_independent_documents'
-        ($run.Results | Where-Object DocId -EQ 'doc-a').ReasonCode | Should -Be 'weekly_candidate_limit'
-        { Invoke-UnmappedConceptCuration -DataRoot $script:Root -CandidateLimit 76 } | Should -Throw
+        $run.SelectedGroupCount | Should -Be 1
+        $run.Results.Count | Should -Be 3
+        @($run.Results | Where-Object InShortlist | ForEach-Object DocId | Sort-Object) | Should -Be @('doc-b', 'doc-c')
+        ($run.Results | Where-Object DocId -EQ 'doc-a').ReasonCode | Should -Be 'insufficient_independent_documents'
+        $run.PersonReviewList | Should -Not -Match 'doc-a#0'
     }
 
-    It 'counts this week''s earlier run records against both weekly limits' {
+    It 'carries no run-history, cache or weekly-cost fields' {
         Add-Doc 'doc-a' @('alpha one') @('Ann')
-        $week = InModuleScope AITriad { (Get-CurationWeekWindow).WeekId }
-        Set-Json (Join-Path $script:Root 'curation' 'unmapped-concepts' 'runs' 'earlier.json') @{
-            week_id = $week; mode = 'Apply'
-            new_group_ids = @(1..75 | ForEach-Object { "ucg-$_" }); added_ids = @('x-1', 'x-2', 'x-3')
-        }
         $run = Invoke-UnmappedConceptCuration -DataRoot $script:Root
-        $run.CandidateRemaining | Should -Be 0
-        $run.AdditionRemaining | Should -Be 7
-        $run.Results[0].ReasonCode | Should -Be 'weekly_candidate_limit'
+        @($run.PSObject.Properties.Name | Where-Object { $_ -match 'Week|Cost|Cache|Paid|Remaining|NewGroup|AddedIds' }) | Should -BeNullOrEmpty
+        @($run.Results[0].PSObject.Properties.Name | Where-Object { $_ -match 'Cost|Cache|Fingerprint|Revision|Models' }) | Should -BeNullOrEmpty
     }
 
     It 'leaves an idea with no claim sentence waiting instead of failing the run' {
@@ -138,23 +134,6 @@ Describe 'Invoke-UnmappedConceptCuration Preview (t/3908)' {
         $run.DiscoveredCount | Should -Be 2
     }
 
-    It 'reuses a matching final result from an earlier run' {
-        Add-Doc 'doc-a' @('alpha one') @('Ann')
-        Add-Doc 'doc-b' @('alpha two') @('Bob')
-        $first = Invoke-UnmappedConceptCuration -DataRoot $script:Root
-        Set-Json (Join-Path $script:Root 'curation' 'unmapped-concepts' 'runs' 'earlier.json') @{
-            week_id = '2000-01-03'; mode = 'Evaluate'; settings_sha256 = $first.SettingsHash
-            results = @($first.Results | ForEach-Object {
-                @{ is_final = $true; decision = 'attach'; reason_code = 'same_idea'; node_id = 'saf-beliefs-001'
-                    concept_fingerprint = $_.ConceptFingerprint; group_fingerprint = $_.GroupFingerprint; nearest_fingerprint = $_.NearestFingerprint }
-            })
-        }
-        $run = Invoke-UnmappedConceptCuration -DataRoot $script:Root
-        $run.CacheHitCount | Should -Be 2
-        @($run.Results.Decision | Sort-Object -Unique) | Should -Be @('attach')
-        $run.NewGroupCount | Should -Be 0
-    }
-
     It 'joins the 20 nearest by meaning with the 20 nearest by shared words' {
         # 25 nodes near in meaning and unknown to the word search; 22 that share words and have no embedding, except 101, which both searches find.
         Mock -ModuleName AITriad Get-NodeEmbeddingsCache {
@@ -162,7 +141,9 @@ Describe 'Invoke-UnmappedConceptCuration Preview (t/3908)' {
             foreach ($k in 1..25) { $h['saf-beliefs-{0:d3}' -f $k] = [double[]](1, ($k * 0.02), 0, 0) }
             $h
         }
-        Set-Nodes @(foreach ($k in 1..22) {
+        Set-Nodes @(
+            foreach ($k in 1..25) { @{ id = 'saf-beliefs-{0:d3}' -f $k; label = "other $k"; description = 'zzz' } }
+            foreach ($k in 1..22) {
                 @{ id = 'saf-beliefs-{0}' -f (100 + $k); label = "shared $k"; description = 'alpha robots deserve welfare ' + ((1..$k | ForEach-Object { "filler$_" }) -join ' ') }
             })
         Add-Doc 'doc-a' @('alpha robots deserve welfare') @('Ann')
@@ -180,6 +161,25 @@ Describe 'Invoke-UnmappedConceptCuration Preview (t/3908)' {
         $list = (Invoke-UnmappedConceptCuration -DataRoot $script:Root).PersonReviewList
         $list | Should -Match 'Possible duplicate of saf-beliefs-900 Welfare of machines \[shared words\]'
         $list | Should -Not -Match 'safetyist|accelerationist|skeptic|similarity|quote|\d\.\d|"'
+    }
+
+    It 'searches camp and situation ideas by meaning, not policy or conflict vectors' {
+        Mock -ModuleName AITriad Get-NodeEmbeddingsCache {
+            @{ 'pol-001' = [double[]](1, 0, 0, 0); 'conflict-001' = [double[]](1, 0, 0, 0); 'saf-beliefs-001' = [double[]](0, 1, 0, 0) }
+        }
+        Add-Doc 'doc-a' @('alpha one') @('Ann')
+        $run = Invoke-UnmappedConceptCuration -DataRoot $script:Root
+        @($run.Results[0].Checks[0].Evidence.NodeId) | Should -Be @('saf-beliefs-001')
+        $run.PersonReviewList | Should -Not -Match 'pol-001|conflict-001'
+    }
+
+    It 'notes that some ideas may be statistics, and says when a duplicate already lists the document' {
+        Set-Nodes @(@{ id = 'saf-beliefs-001'; label = 'Unrelated'; description = 'zzz'; source_refs = @('doc-a') })
+        Add-Doc 'doc-a' @('alpha one') @('Ann')
+        Add-Doc 'doc-b' @('alpha two') @('Bob')
+        $list = (Invoke-UnmappedConceptCuration -DataRoot $script:Root).PersonReviewList
+        $list | Should -Match 'statistics or definitions'
+        @($list -split "`n" | Where-Object { $_ -match 'already lists that idea as a source' }).Count | Should -Be 1
     }
 
     It 'says exactly that the search found no duplicate' {
@@ -211,33 +211,11 @@ Describe 'Invoke-UnmappedConceptCuration Preview (t/3908)' {
 
     It 'warns once when some cached vectors have another dimension, and compares the rest' {
         Mock -ModuleName AITriad Get-NodeEmbeddingsCache { @{ 'saf-beliefs-001' = [double[]](1, 0, 0, 0); 'saf-beliefs-002' = [double[]](1, 0) } }
+        Set-Nodes @('001', '002' | ForEach-Object { @{ id = "saf-beliefs-$_"; label = 'Unrelated'; description = 'zzz' } })
         Add-Doc 'doc-a' @('alpha one', 'beta one') @('Ann')
         $run = Invoke-UnmappedConceptCuration -DataRoot $script:Root -WarningVariable warned -WarningAction SilentlyContinue
         @($warned | Where-Object { "$_" -match 'different dimension' }).Count | Should -Be 1
         @($run.Results[0].Checks[0].Evidence.NodeId) | Should -Be @('saf-beliefs-001')
-    }
-
-    It 'stops, naming the run, when a run record''s measured cost is not a number' {
-        Add-Doc 'doc-a' @('alpha one') @('Ann')
-        $week = InModuleScope AITriad { (Get-CurationWeekWindow).WeekId }
-        Set-Json (Join-Path $script:Root 'curation' 'unmapped-concepts' 'runs' 'earlier.json') @{
-            run_id = 'ucr-bad-total'; week_id = $week; mode = 'Evaluate'; measured_cost_usd = 'lots'
-        }
-        { Invoke-UnmappedConceptCuration -DataRoot $script:Root } | Should -Throw '*ucr-bad-total*measured_cost_usd*'
-    }
-
-    It 'stops, naming the run, when a cached result''s cost is not a number' {
-        Add-Doc 'doc-a' @('alpha one') @('Ann')
-        Add-Doc 'doc-b' @('alpha two') @('Bob')
-        $first = Invoke-UnmappedConceptCuration -DataRoot $script:Root
-        Set-Json (Join-Path $script:Root 'curation' 'unmapped-concepts' 'runs' 'earlier.json') @{
-            run_id = 'ucr-bad-result'; week_id = '2000-01-03'; mode = 'Evaluate'; settings_sha256 = $first.SettingsHash
-            results = @($first.Results | ForEach-Object {
-                @{ is_final = $true; decision = 'attach'; cost_usd = 'free'
-                    concept_fingerprint = $_.ConceptFingerprint; group_fingerprint = $_.GroupFingerprint; nearest_fingerprint = $_.NearestFingerprint }
-            })
-        }
-        { Invoke-UnmappedConceptCuration -DataRoot $script:Root } | Should -Throw '*ucr-bad-result*cost_usd*'
     }
 
     It 'lists an independently supported group first and marks copies and shared authors' {
@@ -257,12 +235,20 @@ Describe 'Invoke-UnmappedConceptCuration Preview (t/3908)' {
         @($run.Results.ReasonCode | Sort-Object -Unique) | Should -Be @('only_same_organisation_or_news')
     }
 
-    It 'does not count a news story and the paper it reports as independent: <News> first' -ForEach @(
-        @{ News = 'doc-a'; Paper = 'doc-b' }
-        @{ News = 'doc-b'; Paper = 'doc-a' }
+    It 'does not count two documents from one web domain as independent when neither names an organisation' {
+        Add-Doc 'doc-a' @('alpha one') @('Ann') -ExtraMeta @{ url = 'https://www.example.org/a' }
+        Add-Doc 'doc-b' @('alpha two') @('Bob') -ExtraMeta @{ url = 'https://example.org/b' }
+        $run = Invoke-UnmappedConceptCuration -DataRoot $script:Root
+        @($run.Results.ReasonCode | Sort-Object -Unique) | Should -Be @('only_same_organisation_or_news')
+    }
+
+    It 'counts an explicitly related pair as one source, with no news file type: <Field> on <Child>' -ForEach @(
+        @{ Field = 'parent_doc_id'; Child = 'doc-a'; Parent = 'doc-b' }
+        @{ Field = 'parent_doc_id'; Child = 'doc-b'; Parent = 'doc-a' }
+        @{ Field = 'same_as'; Child = 'doc-b'; Parent = 'doc-a' }
     ) {
-        Add-Doc $Paper @('alpha one') @('Ann')
-        Add-Doc $News @('alpha two') @('Bob') -ExtraMeta @{ source_type = 'news'; parent_doc_id = $Paper }
+        Add-Doc $Parent @('alpha one') @('Ann')
+        Add-Doc $Child @('alpha two') @('Bob') -ExtraMeta @{ $Field = $Parent }
         $run = Invoke-UnmappedConceptCuration -DataRoot $script:Root
         @($run.Results.ReasonCode | Sort-Object -Unique) | Should -Be @('only_same_organisation_or_news')
     }
@@ -281,16 +267,6 @@ Describe 'Invoke-UnmappedConceptCuration Preview (t/3908)' {
         $masked | Should -BeExactly 'Machines. robots count'
     }
 
-    It 'starts the week on Monday, US Eastern: <Now> is in week <Week>' -ForEach @(
-        @{ Now = '2026-12-31T15:00:00Z'; Week = '2026-12-28'; Start = '2026-12-28T05:00:00Z' }
-        @{ Now = '2026-12-28T04:59:00Z'; Week = '2026-12-21'; Start = '2026-12-21T05:00:00Z' }
-        @{ Now = '2026-07-15T12:00:00Z'; Week = '2026-07-13'; Start = '2026-07-13T04:00:00Z' }
-    ) {
-        $window = InModuleScope AITriad -Parameters @{ Now = $Now } { Get-CurationWeekWindow -Now ([datetimeoffset]$Now) }
-        $window.WeekId | Should -Be $Week
-        $window.StartUtc.UtcDateTime | Should -Be ([datetimeoffset]$Start).UtcDateTime
-    }
-
     It 'reads sources from an explicit -DataRoot, not from a different AI_TRIAD_SOURCES_ROOT' {
         Add-Doc 'doc-a' @('alpha one') @('Ann')
         Add-Doc 'doc-b' @('alpha two') @('Bob')
@@ -301,7 +277,13 @@ Describe 'Invoke-UnmappedConceptCuration Preview (t/3908)' {
             $run = Invoke-UnmappedConceptCuration -DataRoot $script:Root
         }
         finally { $env:AI_TRIAD_SOURCES_ROOT = $saved }
-        @($run.Results.ReasonCode | Sort-Object -Unique) | Should -Be @('evaluation_required')
+        @($run.Results.ReasonCode | Sort-Object -Unique) | Should -Be @('person_review_required')
+    }
+
+    It 'stops with an actionable error when the sources folder is missing' {
+        Add-Doc 'doc-a' @('alpha one') @('Ann')
+        { Invoke-UnmappedConceptCuration -DataRoot $script:Root -SourcesRoot (Join-Path $script:Root 'no-sources') } |
+            Should -Throw '*no-sources*does not exist*-SourcesRoot*'
     }
 
     It 'refuses a data root that does not exist' {

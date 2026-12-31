@@ -653,22 +653,15 @@
       "kind": "class",
       "bases": [],
       "members": [
-        "prop CacheHit:bool",
         "prop Checks:PSObject[]",
         "prop Concept:string",
-        "prop ConceptFingerprint:string",
         "prop ConceptIndex:int",
-        "prop CostUsd:double",
         "prop Decision:string",
         "prop DocId:string",
-        "prop GroupFingerprint:string",
         "prop GroupId:string",
-        "prop Models:string[]",
-        "prop NearestFingerprint:string",
-        "prop NodeId:string",
+        "prop InShortlist:bool",
         "prop Reason:string",
         "prop ReasonCode:string",
-        "prop Revision:string",
         "prop RunId:string"
       ]
     },
@@ -676,30 +669,17 @@
       "kind": "class",
       "bases": [],
       "members": [
-        "prop AddedIds:string[]",
-        "prop AdditionRemaining:int",
-        "prop CacheHitCount:int",
-        "prop CandidateRemaining:int",
         "prop DataRoot:string",
         "prop DiscoveredCount:int",
-        "prop MeasuredCostUsd:double",
         "prop Mode:string",
-        "prop NewGroupCount:int",
-        "prop NewGroupIds:string[]",
         "prop NullSkippedCount:int",
-        "prop PaidCallCount:int",
         "prop PersonReviewList:string",
         "prop ResolvedSkippedCount:int",
         "prop Results:UnmappedConceptCurationResult[]",
         "prop RunId:string",
         "prop SelectedGroupCount:int",
         "prop SettingsHash:string",
-        "prop UnreadableFileCount:int",
-        "prop WeekEndUtc:datetimeoffset",
-        "prop WeekId:string",
-        "prop WeeklyCostRemainingUsd:double",
-        "prop WeeklyCostUsd:double",
-        "prop WeekStartUtc:datetimeoffset"
+        "prop UnreadableFileCount:int"
       ]
     },
     "ViteDevStatus": {
@@ -4019,7 +3999,7 @@
         "Invoke-UnmappedConceptCuration [[-DataRoot] <string>] [[-SourcesRoot] <string>] [[-DocId] <string>] [[-CandidateLimit] <int>] [<CommonParameters>]"
       ],
       "parameters": [
-        "CandidateLimit:System.Int32 aliases=[] sets=[__AllParameterSets(m=False p=3 pipe=False/False rem=False)] checks=[ValidateRange[1..75]] default=<75>",
+        "CandidateLimit:System.Int32 aliases=[] sets=[__AllParameterSets(m=False p=3 pipe=False/False rem=False)] checks=[ValidateRange[1..1000]] default=<75>",
         "DataRoot:System.String aliases=[] sets=[__AllParameterSets(m=False p=0 pipe=False/False rem=False)] checks=[]",
         "DocId:System.String aliases=[] sets=[__AllParameterSets(m=False p=2 pipe=False/False rem=False)] checks=[] default=<'*'>",
         "SourcesRoot:System.String aliases=[] sets=[__AllParameterSets(m=False p=1 pipe=False/False rem=False)] checks=[]"
@@ -4034,7 +4014,7 @@
       ],
       "error_types": [],
       "default_parameter_set": "",
-      "help_sha256": "10a35d66adc4e090c512ec95a8484e2766ec95ca6093a07f69a3ab994cc5c92e"
+      "help_sha256": "1b51dfb8a02e5ab1ec0264ad4a893654895d6d64e6535c444417454dfe9bf8c1"
     },
     "Invoke-VerifiedMerge": {
       "syntax": [
