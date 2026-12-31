@@ -46,6 +46,7 @@
   "models": [
     {
       "id": "azure-gpt-4o",
+      "shutdown_date": "2027-04-14",
       "minTimeoutMs": 0,
       "apiModelId": "gpt-4o",
       "label": "Azure GPT-4o",
@@ -57,6 +58,7 @@
     },
     {
       "id": "azure-gpt-4o-mini",
+      "shutdown_date": "2027-04-14",
       "minTimeoutMs": 0,
       "apiModelId": "gpt-4o-mini",
       "label": "Azure GPT-4o Mini",
@@ -68,6 +70,7 @@
     },
     {
       "id": "azure-gpt-4.1",
+      "shutdown_date": "2027-04-14",
       "minTimeoutMs": 0,
       "apiModelId": "gpt-4.1",
       "label": "Azure GPT-4.1",
@@ -79,6 +82,7 @@
     },
     {
       "id": "azure-gpt-4.1-mini",
+      "shutdown_date": "2027-04-14",
       "minTimeoutMs": 0,
       "apiModelId": "gpt-4.1-mini",
       "label": "Azure GPT-4.1 Mini",
@@ -153,12 +157,14 @@
     },
     {
       "id": "openai-gpt-4-0613",
+      "shutdown_date": "2026-10-23",
       "apiModelId": "gpt-4-0613",
       "label": "Gpt 4 0613",
       "backend": "openai"
     },
     {
       "id": "openai-gpt-4",
+      "shutdown_date": "2026-10-23",
       "apiModelId": "gpt-4",
       "label": "Gpt 4",
       "backend": "openai"
@@ -201,42 +207,49 @@
     },
     {
       "id": "openai-gpt-4-turbo",
+      "shutdown_date": "2026-10-23",
       "apiModelId": "gpt-4-turbo",
       "label": "Gpt 4 Turbo",
       "backend": "openai"
     },
     {
       "id": "openai-gpt-4-turbo-2024-04-09",
+      "shutdown_date": "2026-10-23",
       "apiModelId": "gpt-4-turbo-2024-04-09",
       "label": "Gpt 4 Turbo 2024 04 09",
       "backend": "openai"
     },
     {
       "id": "openai-gpt-4o",
+      "shutdown_date": "2027-01-14",
       "apiModelId": "gpt-4o",
       "label": "Gpt 4o",
       "backend": "openai"
     },
     {
       "id": "openai-gpt-4o-2024-05-13",
+      "shutdown_date": "2026-10-23",
       "apiModelId": "gpt-4o-2024-05-13",
       "label": "Gpt 4o 2024 05 13",
       "backend": "openai"
     },
     {
       "id": "openai-gpt-4o-mini-2024-07-18",
+      "shutdown_date": "2027-01-14",
       "apiModelId": "gpt-4o-mini-2024-07-18",
       "label": "Gpt 4o Mini 2024 07 18",
       "backend": "openai"
     },
     {
       "id": "openai-gpt-4o-mini",
+      "shutdown_date": "2027-01-14",
       "apiModelId": "gpt-4o-mini",
       "label": "Gpt 4o Mini",
       "backend": "openai"
     },
     {
       "id": "openai-gpt-4o-2024-08-06",
+      "shutdown_date": "2027-01-14",
       "apiModelId": "gpt-4o-2024-08-06",
       "label": "Gpt 4o 2024 08 06",
       "backend": "openai"
@@ -271,12 +284,14 @@
     },
     {
       "id": "openai-gpt-4o-2024-11-20",
+      "shutdown_date": "2027-01-14",
       "apiModelId": "gpt-4o-2024-11-20",
       "label": "Gpt 4o 2024 11 20",
       "backend": "openai"
     },
     {
       "id": "openai-gpt-4o-mini-search-preview-2025-03-11",
+      "shutdown_date": "2026-07-23",
       "apiModelId": "gpt-4o-mini-search-preview-2025-03-11",
       "label": "Gpt 4o Mini Search Preview 2025 03 11",
       "backend": "openai"
@@ -303,6 +318,7 @@
     },
     {
       "id": "openai-gpt-4o-mini-tts",
+      "shutdown_date": "2027-01-06",
       "apiModelId": "gpt-4o-mini-tts",
       "label": "Gpt 4o Mini Tts",
       "backend": "openai"
@@ -337,12 +353,14 @@
     },
     {
       "id": "openai-gpt-4.1-2025-04-14",
+      "shutdown_date": "2027-01-14",
       "apiModelId": "gpt-4.1-2025-04-14",
       "label": "Gpt 4.1 2025 04 14",
       "backend": "openai"
     },
     {
       "id": "openai-gpt-4.1",
+      "shutdown_date": "2027-01-14",
       "minTimeoutMs": 0,
       "apiModelId": "gpt-4.1",
       "label": "Gpt 4.1",
@@ -350,12 +368,14 @@
     },
     {
       "id": "openai-gpt-4.1-mini-2025-04-14",
+      "shutdown_date": "2027-01-14",
       "apiModelId": "gpt-4.1-mini-2025-04-14",
       "label": "Gpt 4.1 Mini 2025 04 14",
       "backend": "openai"
     },
     {
       "id": "openai-gpt-4.1-mini",
+      "shutdown_date": "2027-01-14",
       "minTimeoutMs": 0,
       "apiModelId": "gpt-4.1-mini",
       "label": "Gpt 4.1 Mini",
@@ -363,12 +383,14 @@
     },
     {
       "id": "openai-gpt-4.1-nano-2025-04-14",
+      "shutdown_date": "2026-10-23",
       "apiModelId": "gpt-4.1-nano-2025-04-14",
       "label": "Gpt 4.1 Nano 2025 04 14",
       "backend": "openai"
     },
     {
       "id": "openai-gpt-4.1-nano",
+      "shutdown_date": "2026-10-23",
       "apiModelId": "gpt-4.1-nano",
       "label": "Gpt 4.1 Nano",
       "backend": "openai"
@@ -531,12 +553,14 @@
     },
     {
       "id": "openai-gpt-4o-mini-tts-2025-03-20",
+      "shutdown_date": "2027-01-06",
       "apiModelId": "gpt-4o-mini-tts-2025-03-20",
       "label": "Gpt 4o Mini Tts 2025 03 20",
       "backend": "openai"
     },
     {
       "id": "openai-gpt-4o-mini-tts-2025-12-15",
+      "shutdown_date": "2027-01-06",
       "apiModelId": "gpt-4o-mini-tts-2025-12-15",
       "label": "Gpt 4o Mini Tts 2025 12 15",
       "backend": "openai"
@@ -561,6 +585,7 @@
     },
     {
       "id": "openai-gpt-4o-search-preview-2025-03-11",
+      "shutdown_date": "2026-07-23",
       "apiModelId": "gpt-4o-search-preview-2025-03-11",
       "label": "Gpt 4o Search Preview 2025 03 11",
       "backend": "openai"

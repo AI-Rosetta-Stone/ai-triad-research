@@ -69,6 +69,17 @@ beforeEach(() => {
 });
 afterEach(() => { vi.unstubAllGlobals(); fs.rmSync(repoRoot, { recursive: true, force: true }); });
 
+describe('models:drift shutdown dates (t/3876)', () => {
+  it('a model within 60 days of shutdown: exit 1 and a WARN, even with every backend skipped', async () => {
+    const reg = registry();
+    Object.assign(reg.models[4], { shutdown_date: '2027-01-14' });
+    fs.writeFileSync(path.join(repoRoot, 'ai-models.json'), JSON.stringify(reg));
+    const code = await runModelsDrift({ repoRoot, env: {}, now: new Date('2026-12-31T00:00:00Z'), log: l => out.push(l), warn: l => warns.push(l) });
+    expect(code).toBe(1);
+    expect(warns.some(w => w.includes('shutdown:') && w.includes('2027-01-14') && w.includes('groq-gamma-8b'))).toBe(true);
+  });
+});
+
 describe('models:drift exit-code contract (TL t/4159#10)', () => {
   it('no keys at all: every backend skipped with a WARN, exit 2, no network call', async () => {
     expect(await run({})).toBe(2);

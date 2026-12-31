@@ -8,7 +8,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'fs';
 import { fileURLToPath } from 'url';
 import path from 'path';
-import { findDraftTestViolations, findRetiredModelViolations, currentModelId, resolveModel, findPickerPurposeViolations, PICKER_PURPOSES, type ModelRegistry, type ModelEntry } from './registry.js';
+import { findDraftTestViolations, findRetiredModelViolations, currentModelId, resolveModel, findShutdownDateViolations, findShutdownWarnings, findPickerPurposeViolations, PICKER_PURPOSES, type ModelRegistry, type ModelEntry } from './registry.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '../../');
@@ -148,5 +148,27 @@ describe('retiredModels contract (t/3872)', () => {
     expect(bad({ retiredModels: { 'openai-gpt-4o': 'claude-haiku-4-5' } })[0]).toContain('is claude, not openai');
     expect(bad({ retiredModels: { 'openai-gpt-4o': 'openai-gpt-nope' } })[0]).toContain('not registered');
     expect(bad({ defaults: { openai: 'openai-gpt-4o' } }).join()).toContain('still names it');
+  });
+});
+
+describe('shutdown_date contract (t/3876)', () => {
+  const at = (day: string) => new Date(`${day}T12:00:00Z`);
+  const reg = (date: string, retiredModels?: Record<string, string>) =>
+    ({ models: [{ id: 'openai-x', apiModelId: 'x', label: 'x', backend: 'openai', shutdown_date: date }], retiredModels });
+
+  it('holds for the real registry', () => {
+    expect(findShutdownDateViolations(realRegistry)).toEqual([]);
+  });
+
+  it('refuses a value that is not a real day', () => {
+    for (const bad of ['Jan 14, 2027', '2027-1-4', '2027-02-30', '']) expect(findShutdownDateViolations(reg(bad))).toHaveLength(1);
+    expect(findShutdownDateViolations(reg('2027-01-14'))).toEqual([]);
+  });
+
+  it('warns from 60 days ahead, keeps warning after the day, and stops once a replacement is recorded', () => {
+    expect(findShutdownWarnings(reg('2027-04-14'), at('2027-02-12'))).toEqual([]);
+    expect(findShutdownWarnings(reg('2027-04-14'), at('2027-02-13'))).toEqual(['turns off on 2027-04-14: openai-x']);
+    expect(findShutdownWarnings(reg('2027-04-14'), at('2027-05-01'))).toEqual(['turned off on 2027-04-14: openai-x']);
+    expect(findShutdownWarnings(reg('2027-04-14', { 'openai-x': 'openai-y' }), at('2027-05-01'))).toEqual([]);
   });
 });
