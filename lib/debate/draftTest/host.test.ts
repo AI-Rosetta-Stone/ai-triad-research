@@ -11,7 +11,7 @@ vi.mock('../../embeddings/onnxEmbedding.js', () => ({ computeEmbeddings: vi.fn(a
 import { BUILTIN_AI_CONTEXT } from '../../topic/builtinContext.js';
 import { POVER_INFO } from '../poverInfo.js';
 import type { TopicTaxonomy } from '../taxonomyLoader.js';
-import { assertDraftCompany, draftReadTokens, draftCamps, draftGrounding, draftUsesTaxonomy } from './host.js';
+import { assertDraftCompany, draftModelAccess, draftReadTokens, draftCamps, draftGrounding, draftUsesTaxonomy } from './host.js';
 import { localNodeSelection } from './nodeSelection.js';
 import { splitDraft, withSectionHeading } from './parts.js';
 import { getModelCapabilities, loadModelRegistry } from '../../ai-client/index.js';
@@ -142,6 +142,12 @@ describe('draft host', () => {
     expect(draftReadTokens(128_000)).toBe(65_536);
     expect(draftReadTokens(16_384)).toBe(16_384);
     expect(draftReadTokens(undefined)).toBeUndefined();
+  });
+
+  it('offers Test my draft only on a model the registry marks', () => {
+    const registry = { models: [{ id: 'a', draft_test: 'passed' }, { id: 'b', draft_test: 'untested' }, { id: 'c' }, { id: 'd', draft_test: 'yes' }] };
+    expect(['a', 'b', 'c', 'd', 'discovered'].map(m => draftModelAccess(m, registry))).toEqual(['passed', 'untested', 'off', 'off', 'off']);
+    expect(draftModelAccess('a', null)).toBe('off');
   });
 
   it('refuses a company the author did not keep', () => {

@@ -11,6 +11,7 @@
 // --first-look reads the whole draft once per viewpoint (t/3791); nodes are always matched against the whole draft.
 // A part that finishes its debate is then summarised and the list checked; both are in session.json.
 // --check-model <id> picks another checking model than --model.
+// A model the registry doesn't mark for Test my draft (`draft_test`) is refused; --any-model runs it, to measure it.
 // --rounds 1 stops after the first reading.
 // --from <dir> (the --out of an earlier run of the same part, match and --run) starts at the later rounds from its saved
 // first reading, with no first-reading call; with --print it writes the second round's prompts (t/3854).
@@ -33,7 +34,7 @@ import type { TranscriptEntry } from '../types/session.js';
 import { initialAgenda } from './agenda.js';
 import { loadFirstReading, plantChange, savedModel, type FirstReading, type Plant } from './continueRun.js';
 import { draftFirstLook } from './firstLook.js';
-import { assertDraftCompany, draftCamps, draftGrounding, draftReadTokens, draftUsesTaxonomy } from './host.js';
+import { assertDraftCompany, draftCamps, draftGrounding, draftModelAccess, draftReadTokens, draftUsesTaxonomy } from './host.js';
 import { localNodeSelection } from './nodeSelection.js';
 import { splitDraft } from './parts.js';
 import { runPart } from './runPart.js';
@@ -61,6 +62,15 @@ function positive(name: string): number | undefined {
   if (!process.argv.includes(`--${name}`)) return undefined;
   const value = Number(arg(name));
   return value > 0 ? value : usage(`--${name} must be a number above zero.`);
+}
+
+const here = (): string => resolveRepoRoot(path.dirname(fileURLToPath(import.meta.url)));
+
+/** The debaters' model must be one the app would offer, unless the run is to measure it. */
+function assertDraftModel(model: string): void {
+  const registry = loadModelRegistry(here());
+  if (process.argv.includes('--any-model') || draftModelAccess(model, registry) !== 'off') return;
+  usage(`${model} is not marked for Test my draft in ai-models.json. Add --any-model to run it anyway.`);
 }
 
 /** A draft per document: from a list of {doc, id, text} parts, or from a text file cut by the app's own splitter. */
@@ -95,12 +105,13 @@ async function main(): Promise<void> {
   const model = print ? undefined : arg('model') ?? usage('A run needs --model.');
 
   const run = arg('run');
+  if (model) assertDraftModel(model);
   const cap = positive('cap');
   const rounds = positive('rounds');
   if (rounds !== undefined && !Number.isInteger(rounds)) usage('--rounds must be a whole number.');
   const from = sourceFolder(out, firstLook);
 
-  const repoRoot = resolveRepoRoot(path.dirname(fileURLToPath(import.meta.url)));
+  const repoRoot = here();
   const taxonomy = loadTaxonomyIn(topic, repoRoot);
   const soulFor = (camp: string) => resolvePoverInfo(camp as Parameters<typeof resolvePoverInfo>[0]).soul;
   const known = new Set([...allCampNodes(taxonomy), ...taxonomy.situations.nodes].map(n => n.id));
