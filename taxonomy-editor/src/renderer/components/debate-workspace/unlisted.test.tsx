@@ -23,6 +23,12 @@ const LINE = 'Part 1: No problem listed. Safetyist still opposes this part, but 
 afterEach(cleanup);
 
 describe('unlisted opposition', () => {
+  it('of a part edited since, speaks of the earlier text (t/3839)', () => {
+    const edited = part({ unlisted_opposition: ['saf', 'skp'], debated_text: 'Old.' });
+    expect(unlistedLine(edited, label, 'this part')).toBe('Safetyist and Skeptic opposed the earlier text of this part, and no listed problem said why.');
+    expect(unlistedLine(part({ debated_text: 'Old.' }), label, 'it')).toBe('Safetyist opposed the earlier text of it, and no listed problem said why.');
+  });
+
   it('names one or two viewpoints, and only on a debated part', () => {
     expect(unlistedLine(part({ unlisted_opposition: ['saf', 'skp'] }), label, 'this part')).toBe('Safetyist and Skeptic still oppose this part, but no listed problem says why.');
     expect(unlistedLine(part({ state: 'stopped' }), label, 'it')).toBeNull();

@@ -31,12 +31,14 @@ interface Shared {
   /** A run of this debate is in progress: only one at a time. */
   busy: boolean;
   activity: string | null;
+  /** t/3871: why this reader may not run the draft. Set = no run button works, and this line says why. */
+  runOff?: string;
 }
 
 /** Above this the agenda says what debating everything would take (t/3778#17). */
 const MANY_PARTS = 8;
 
-function RunPart({ line, callsFor, actions, busy }: { line: AgendaLine } & Shared) {
+function RunPart({ line, callsFor, actions, busy, runOff }: { line: AgendaLine } & Shared) {
   const { part, number } = line;
   const again = part.state === 'done';
   if (again && !line.textChanged) return null;
@@ -44,7 +46,7 @@ function RunPart({ line, callsFor, actions, busy }: { line: AgendaLine } & Share
   return (
     <span className="da-run">
       <span className="da-calls">{shortCallsText(callsFor([part.id]))}</span>
-      <button type="button" className="btn btn-sm" disabled={busy} aria-label={`${label}: Part ${number}`} onClick={() => actions.onDebatePart(part.id)}>{label}</button>
+      <button type="button" className="btn btn-sm" disabled={busy || !!runOff} aria-label={`${label}: Part ${number}`} onClick={() => actions.onDebatePart(part.id)}>{label}</button>
     </span>
   );
 }
@@ -94,13 +96,14 @@ export function DraftAgenda({ draft, camps, ...props }: { draft: DraftTest; camp
   return (
     <section className="da" aria-label="Your agenda">
       <h3 className="da-head">Your agenda</h3>
+      {shared.runOff && <p className="da-status">{shared.runOff}</p>}
       {hasRetries && <p className="da-status">&lsquo;At most&rsquo; counts replies that have to be asked for again.</p>}
       {view.onAgenda.length > MANY_PARTS && (
         <p className="da-status">All {view.onAgenda.length} parts: {shortCallsText(whole)}. You can group related parts.{shared.actions.onCheckParts && <button type="button" className="da-link da-link-own" onClick={shared.actions.onCheckParts}>Check the parts</button>}</p>
       )}
       {waiting > 0 && (
         <div className="da-all">
-          <button type="button" className="btn btn-sm" disabled={shared.busy} onClick={shared.actions.onDebateAll}>Run the {waiting} not started</button>
+          <button type="button" className="btn btn-sm" disabled={shared.busy || !!shared.runOff} onClick={shared.actions.onDebateAll}>Run the {waiting} not started</button>
           <span className="da-calls">{shortCallsText(shared.callsFor(view.notStarted))}</span>
         </div>
       )}

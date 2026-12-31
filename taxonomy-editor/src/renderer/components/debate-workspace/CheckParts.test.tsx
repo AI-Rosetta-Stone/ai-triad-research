@@ -94,3 +94,13 @@ describe('the way back says where it goes (Design, t/3778#30)', () => {
     expect(actions.onBack).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('a reader who may not run the draft (t/3871)', () => {
+  it('cannot Continue, is told why, and can still go back', () => {
+    const actions = spies();
+    render(<CheckParts draft={DRAFT} sentBefore={false} recipients={{ run: 'Google' }} calls={{ fewest: 1, most: 1, ceiling: 1 }} runOff="Not on this plan." actions={actions} />);
+    expect(screen.getByText('Not on this plan.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Continue to the first look' })).toHaveProperty('disabled', true);
+    expect(screen.getByRole('button', { name: 'Back to my debates' })).toHaveProperty('disabled', false);
+  });
+});

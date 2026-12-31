@@ -24,6 +24,8 @@ export interface DraftTestScreenProps {
   callsFor: (partIds: readonly string[]) => CallCounts;
   busy: boolean;
   activity: string | null;
+  /** t/3871: why this reader may not run the draft. */
+  runOff?: string;
   problems: ProblemProps['actions'];
   onFields?: ProblemProps['onFields'];
   sources?: ProblemProps['sources'];
@@ -47,7 +49,7 @@ function RevisedDraft({ draft }: { draft: DraftTest }) {
 
 const changesIn = (draft: DraftTest): number => draft.parts.reduce((n, p) => n + (p.problems ?? []).filter(x => x.answer?.kind === 'changed').length, 0);
 
-export function DraftTestScreen({ draft, title, camps, agenda, callsFor, busy, activity, problems, onFields, sources }: DraftTestScreenProps) {
+export function DraftTestScreen({ draft, title, camps, agenda, callsFor, busy, activity, runOff, problems, onFields, sources }: DraftTestScreenProps) {
   const [revised, setRevised] = useState(false);
   const [show, setShow] = useState<{ partId: string } | null>(null);
   const changes = changesIn(draft);
@@ -62,7 +64,7 @@ export function DraftTestScreen({ draft, title, camps, agenda, callsFor, busy, a
       {!revised && <p className="dp-summary" role="status">{problemsViewOf(draft).summary}</p>}
       {revised ? <RevisedDraft draft={draft} /> : (
         <div className="dt-columns">
-          <DraftAgenda draft={draft} camps={camps} actions={{ ...agenda, onShowProblems: partId => setShow({ partId }) }} callsFor={callsFor} busy={busy} activity={activity} />
+          <DraftAgenda draft={draft} camps={camps} actions={{ ...agenda, onShowProblems: partId => setShow({ partId }) }} callsFor={callsFor} busy={busy} activity={activity} runOff={runOff} />
           <ProblemsToFix draft={draft} title={title} campLabel={campLabel} viewpoints={camps.map(c => c.label)} actions={problems} onFields={onFields} sources={sources} show={show} summaryAbove />
         </div>
       )}

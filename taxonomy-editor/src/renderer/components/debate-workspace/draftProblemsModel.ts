@@ -43,6 +43,8 @@ export function unlistedLine(part: DraftPart, campLabel: (id: string) => string,
   const camps = part.state === 'done' ? (part.unlisted_opposition ?? []).map(campLabel) : [];
   if (camps.length === 0) return null;
   const names = camps.length === 1 ? camps[0] : `${camps.slice(0, -1).join(', ')} and ${camps[camps.length - 1]}`;
+  // t/3839: an edited part keeps the objection, said of the text that was debated. Dropping it would read as resolved.
+  if (textChanged(part)) return `${names} opposed the earlier text of ${subject}, and no listed problem said why.`;
   return `${names} still ${camps.length === 1 ? 'opposes' : 'oppose'} ${subject}, but no listed problem says why.`;
 }
 

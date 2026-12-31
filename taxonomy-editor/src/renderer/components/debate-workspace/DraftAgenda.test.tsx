@@ -71,3 +71,14 @@ describe('DraftAgenda', () => {
     expect((screen.getByRole('button', { name: 'Run the 1 not started' }) as HTMLButtonElement).disabled).toBe(true);
   });
 });
+
+describe('a reader who may not run the draft (t/3871)', () => {
+  it('turns every run button off and says why, leaving the order editable', () => {
+    render(<DraftAgenda draft={DRAFT} camps={CAMPS} actions={{ onSetAgenda: vi.fn(), onDebatePart: vi.fn(), onDebateAll: vi.fn(), onStop: vi.fn(), onShowProblems: vi.fn() }} callsFor={() => ({ fewest: 3, most: 11, ceiling: 22 })} busy={false} activity={null} runOff="Not on this plan." />);
+    expect(screen.getByText('Not on this plan.')).toBeTruthy();
+    const runs = screen.getAllByRole('button', { name: /^(Run the|Debate)/ });
+    expect(runs.length).toBeGreaterThan(1);
+    expect(runs.every(b => (b as HTMLButtonElement).disabled)).toBe(true);
+    expect(screen.getAllByRole('button', { name: /^Take Part/ }).every(b => !(b as HTMLButtonElement).disabled)).toBe(true);
+  });
+});

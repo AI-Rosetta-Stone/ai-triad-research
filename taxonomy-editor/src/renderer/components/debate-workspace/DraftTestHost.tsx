@@ -33,7 +33,12 @@ function recipientsOf(draft: DraftTest, model: string): DraftRecipients {
 const sentBeforeOf = (draft: DraftTest): boolean => draft.parts.some(p => p.sort !== undefined || p.state !== 'not_started');
 const unread = (draft: DraftTest): boolean => draft.parts.some(p => p.state === 'not_started' && !p.sort && draft.agenda.includes(p.id));
 
-export function DraftTestHost({ debate, draft }: { debate: DebateSession; draft: DraftTest }) {
+export function DraftTestHost({ debate, draft, runOff }: {
+  debate: DebateSession;
+  draft: DraftTest;
+  /** t/3871: why this reader may not run the draft (free tier, or a model not allowed). Set = every run button is off. */
+  runOff?: string;
+}) {
   const [checking, setChecking] = useState(!sentBeforeOf(draft));
   const busy = useSyncExternalStore(subscribeRunning, () => isRunning('debate', debate.id));
   const activity = useDebateStore(s => s.debateActivity);
@@ -50,7 +55,7 @@ export function DraftTestHost({ debate, draft }: { debate: DebateSession; draft:
       {checking ? (
         <CheckParts
           draft={draft} sentBefore={sent} fixedNote={debate.author_private?.fixed}
-          recipients={recipientsOf(draft, model)} calls={draftFirstLookCounts(camps.length)}
+          recipients={recipientsOf(draft, model)} calls={draftFirstLookCounts(camps.length)} runOff={runOff}
           actions={{
             onJoin: id => store().mergeDraftPart(id),
             onSplit: (id, at) => store().splitDraftPart(id, at),
@@ -62,7 +67,7 @@ export function DraftTestHost({ debate, draft }: { debate: DebateSession; draft:
         />
       ) : (
         <DraftTestScreen
-          draft={draft} title={debate.title} camps={camps} callsFor={callsFor} busy={busy} activity={activity}
+          draft={draft} title={debate.title} camps={camps} callsFor={callsFor} busy={busy} activity={activity} runOff={runOff}
           agenda={{
             onSetAgenda: ids => store().setDraftAgenda(ids),
             onDebatePart: id => void store().debateDraftPart(id),
