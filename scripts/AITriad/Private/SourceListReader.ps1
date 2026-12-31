@@ -15,8 +15,13 @@ function ConvertTo-SafeListText {
     param([AllowNull()][AllowEmptyString()][string]$Text, [int]$Max = 300)
     if ([string]::IsNullOrEmpty($Text)) { return '' }
     if ($Text.Length -gt 4000) { $Text = $Text.Substring(0, 4000) }          # untrusted: bound the pattern work below
-    $t = $Text -replace '[\p{C}]+', ' '
-    $t = $t -replace '[^\s<>()\[\]|,;:"'']+@[^\s<>()\[\]|,;:"'']+\.[A-Za-z]{2,}', '[email removed]'
+    $email = '[^\s<>()\[\]|,;:"'']+@[^\s<>()\[\]|,;:"'']+\.[A-Za-z]{2,}'
+    # An address written percent-encoded ('name%40host', even encoded twice) is still an address.
+    $plain = $Text
+    for ($i = 0; $i -lt 3; $i++) { $plain = [uri]::UnescapeDataString($plain) }
+    $t = if ($plain -match $email) { $plain } else { $Text }
+    $t = $t -replace '[\p{C}]+', ' '
+    $t = $t -replace $email, '[email removed]'
     $t = $t.Trim()
     if ($t.Length -gt $Max) { $t = $t.Substring(0, $Max) }
     $t

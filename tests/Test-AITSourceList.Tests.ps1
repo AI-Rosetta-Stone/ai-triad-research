@@ -114,6 +114,14 @@ Describe 'Test-AITSourceList' {
         Set-Content $p 'no list here'
         { Test-AITSourceList -Path $p } | Should -Throw '*SOURCES*'
     }
+    It 'neither stores nor opens a link that carries a percent-encoded e-mail address' {
+        $p = Join-Path $TestDrive 'encoded.md'
+        Set-Content $p "SOURCES:`n- [Good Paper On Model Oversight](https://arxiv.org/abs/3333.3?u=owner.person%40example.com)`n- [Good Paper On Model Oversight](https://arxiv.org/abs/3333.4?u=owner.person%2540example.com)"
+        $r = Test-AITSourceList -Path $p
+        @($r.sources.status) | Should -Be @('refused', 'refused')
+        Get-Content (Join-Path $TestDrive 'encoded.checked.json') -Raw | Should -Not -Match 'owner\.person'
+        Should -Invoke -ModuleName AITriad Get-UrlViaSharedFetcher -Times 0 -Exactly -ParameterFilter { $Url -match 'owner\.person' }
+    }
     It 'matches a true subdomain only' {
         InModuleScope AITriad {
             $list = Get-SourcePublisherList -Path (Join-Path $script:ModuleRoot 'curation-publishers.json')
