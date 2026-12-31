@@ -6,6 +6,7 @@
 // rejection: the part then stays unchecked and nothing is dropped. Its reasons are never logged, because they can
 // quote the draft. Browser-safe.
 
+import { hasAuthorWork, setEarlier } from './carryOver.js';
 import { ActionableError } from '../errors.js';
 import { parseAIJson } from '../helpers.js';
 import { draftCheckPrompt, type DraftCheckClaim } from '../prompts/draftTest.js';
@@ -136,7 +137,9 @@ export async function checkPart(test: DraftTest, partId: string, transcript: rea
   for (const c of rejected) console.warn(`[draftTest] WARN: ${partId} check: ${c.id} (${c.kind}) is not supported and is dropped`);
   const { problems, dropped } = withoutRejected(found.problems, rejected);
   // A rejected problem can leave a viewpoint that still opposes the part with nothing listed.
-  const part = withUnlisted({ ...found, problems, checked_by: { model: deps.model, same_family: deps.sameFamily, dropped } }, statements);
+  // A rejected problem the author has worked on stays readable on the earlier list (t/3808).
+  const gone = found.problems.filter(p => hasAuthorWork(p) && !problems.some(k => k.id === p.id));
+  const part = withUnlisted({ ...setEarlier(found, gone), problems, checked_by: { model: deps.model, same_family: deps.sameFamily, dropped } }, statements);
   const next = { ...test, parts: test.parts.map(p => (p.id === partId ? part : p)) };
   await deps.save(next);
   return next;

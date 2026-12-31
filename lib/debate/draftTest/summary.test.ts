@@ -93,6 +93,15 @@ describe('summarizePart', () => {
     expect(one.prompts).toHaveLength(2);
   });
 
+  it('keeps what the author put on a problem when the list is rebuilt', async () => {
+    const { test, transcript } = debated({ skeptic: objecting });
+    const first = await summarizePart(test, 'P1', transcript, deps(answer(listed())).deps);
+    first.parts[0].problems![0].answer = { kind: 'kept', reply: 'my reason' };
+    const again = await summarizePart(first, 'P1', transcript, deps(answer(listed({ what_goes_wrong: 'Said another way.' }))).deps);
+    expect(again.parts[0].problems![0]).toMatchObject({ id: 'P1-1', what: 'Said another way.', answer: { kind: 'kept', reply: 'my reason' } });
+    expect(again.parts[0]).not.toHaveProperty('earlier');
+  });
+
   it('saves the viewpoints that still oppose the part but are in no listed problem', async () => {
     const { test, transcript } = debated({ skeptic: objecting, safetyist: objecting, accelerationist: reply('none') });
     const part = (await summarizePart(test, 'P1', transcript, deps(answer(listed())).deps)).parts[0];

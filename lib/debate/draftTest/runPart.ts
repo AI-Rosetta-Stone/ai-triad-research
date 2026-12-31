@@ -56,8 +56,8 @@ export async function runPart(test: DraftTest, partId: string, transcript: reado
   const current = (): DraftTest => ({ ...test, parts: test.parts.map(p => (p.id === partId ? { ...part, entry_ids: [...part.entry_ids] } : p)) });
   const turns: PartTurn[] = transcript.filter(e => part.entry_ids.includes(e.id)).flatMap(e => (e.metadata?.draft ? [e.metadata.draft as PartTurn] : []));
 
-  const max = part.fixed ? MAX_ROUNDS_FIXED : MAX_ROUNDS;
-  for (let round = 1; round <= max; round++) {
+  const [first, max] = roundsToRun(part);
+  for (let round = first; round <= max; round++) {
     // Taken once per round, so the order of the camps cannot change what any of them sees (t/3792#4 term 1).
     const snapshot = listing(turns.filter(t => t.round < round));
     for (const camp of deps.camps) {
@@ -76,6 +76,7 @@ export async function runPart(test: DraftTest, partId: string, transcript: reado
     if (cutShort(round, max, deps.rounds)) return stop();
   }
   part.state = 'done';
+  delete part.further_round;
   await deps.save(current());
   return { test: current(), added };
 
@@ -84,6 +85,12 @@ export async function runPart(test: DraftTest, partId: string, transcript: reado
     await deps.save(current());
     return { test: current(), added };
   }
+}
+
+/** The ordinary rounds, or the single added one (`debateFurther`). */
+function roundsToRun(part: DraftPart): [first: number, last: number] {
+  if (part.further_round) return [part.further_round, part.further_round];
+  return [1, part.fixed ? MAX_ROUNDS_FIXED : MAX_ROUNDS];
 }
 
 /** Whether the host's round limit stops a part that had rounds left. */
@@ -104,6 +111,7 @@ function setAsideEarlier(part: DraftPart, before: DraftPart): void {
   delete part.checked_by;
   delete part.notes;
   delete part.unlisted_opposition;
+  delete part.further_round;
 }
 
 /** When every camp failed a round, takes those turns off the part (the transcript keeps them) and says so. */

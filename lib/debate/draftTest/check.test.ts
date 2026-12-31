@@ -62,6 +62,15 @@ describe('checkPart', () => {
     expect(warn.mock.calls.flat().join(' ')).not.toContain('Secret');
   });
 
+  it('moves a rejected problem the author has worked on to the earlier list', async () => {
+    const test = draft();
+    test.parts[0].problems![0].owner = 'me';
+    const rejected = test.parts[0].problems![0];
+    const part = (await checkPart(test, 'P1', transcript, deps(verdicts(['C1'])).deps)).parts[0];
+    expect(part.problems!.map(p => p.id)).not.toContain(rejected.id);
+    expect(part.earlier![0].problems).toEqual([rejected]);
+  });
+
   it('records a viewpoint left with no listed problem after the rejections; a wording problem does not carry it', async () => {
     const part = (await checkPart(draft(), 'P1', transcript, deps(verdicts(['C1', 'C5'])).deps)).parts[0];
     expect(part.problems!.map(p => p.id)).toEqual(['P1-2']);
