@@ -26,3 +26,12 @@ describe('EarlierProblems', () => {
     expect(screen.queryByRole('button')).toBeNull();
   });
 });
+
+describe('after an added round (t/3874)', () => {
+  it('marks only what is about text the part no longer has', () => {
+    render(<EarlierProblems draft={draftOf([{ text: 'before', problems: [problem('Edited')] }, { text: 'now', problems: [problem('Round')] }])} />);
+    expect(screen.getByText('Earlier problems (2)')).toBeTruthy();
+    const marked = screen.getAllByText('From the earlier text').map(e => e.closest('li')!.querySelector('strong')!.textContent);
+    expect(marked).toEqual(['Part 1: Edited']);
+  });
+});

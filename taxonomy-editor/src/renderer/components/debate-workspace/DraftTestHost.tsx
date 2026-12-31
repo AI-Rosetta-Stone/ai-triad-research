@@ -5,7 +5,8 @@
 // Continue the agenda and problems. It only reads and calls the store; it sends nothing itself.
 
 import { useState, useSyncExternalStore, type ReactNode } from 'react';
-import { draftCallCounts, draftFirstLookCounts } from '@lib/debate/draftTest/callCount';
+import { draftCallCounts, draftFirstLookCounts, draftFurtherCounts } from '@lib/debate/draftTest/callCount';
+import { canDebateFurther } from '@lib/debate/draftTest/further';
 import type { DraftTest } from '@lib/debate/draftTest/types';
 import { POVER_INFO } from '@lib/debate/poverInfo';
 import type { DebateSession } from '@lib/debate/types';
@@ -56,6 +57,11 @@ export function DraftTestHost({ debate, draft, runOff }: {
   const camps = debate.active_povers.filter(id => id !== 'user').map(id => ({ id, label: POVER_INFO[id as keyof typeof POVER_INFO].label }));
   const callsFor = (partIds: readonly string[]) => draftCallCounts(draft, partIds, camps.length);
   const sent = sentBeforeOf(draft);
+  const further = {
+    can: (partId: string) => draft.parts.some(p => p.id === partId && canDebateFurther(p, debate.transcript)),
+    calls: draftFurtherCounts(camps.length),
+    onRun: (partId: string) => void store().debateDraftFurther(partId),
+  };
 
   return (
     <>
@@ -75,7 +81,7 @@ export function DraftTestHost({ debate, draft, runOff }: {
         />
       ) : (
         <DraftTestScreen
-          draft={draft} title={debate.title} camps={camps} callsFor={callsFor} busy={busy} activity={activity} runOff={runOff}
+          draft={draft} title={debate.title} camps={camps} callsFor={callsFor} busy={busy} activity={activity} runOff={runOff} further={further}
           agenda={{
             onSetAgenda: ids => store().setDraftAgenda(ids),
             onDebatePart: id => void store().debateDraftPart(id),

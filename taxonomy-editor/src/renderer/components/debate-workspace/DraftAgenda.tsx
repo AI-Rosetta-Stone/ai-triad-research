@@ -23,7 +23,15 @@ export interface AgendaActions {
   onCheckParts?: () => void;
 }
 
+/** t/3874: one more round on a finished part with something still open. */
+export interface FurtherDebate {
+  can: (partId: string) => boolean;
+  calls: CallCounts;
+  onRun: (partId: string) => void;
+}
+
 interface Shared {
+  further?: FurtherDebate;
   campLabel: (id: string) => string;
   actions: AgendaActions;
   /** AI calls for debating these parts, from the engine's counts (t/3795). */
@@ -38,15 +46,21 @@ interface Shared {
 /** Above this the agenda says what debating everything would take (t/3778#17). */
 const MANY_PARTS = 8;
 
-function RunPart({ line, callsFor, actions, busy, runOff }: { line: AgendaLine } & Shared) {
-  const { part, number } = line;
-  const again = part.state === 'done';
-  if (again && !line.textChanged) return null;
-  const label = again ? 'Debate again' : 'Debate this part';
+/** What this part's run button would do, or `null` for none. */
+function runOf({ part, textChanged }: AgendaLine, { callsFor, actions, further }: Shared) {
+  const whole = (label: string) => ({ label, calls: callsFor([part.id]), run: actions.onDebatePart });
+  if (part.state !== 'done') return whole('Debate this part');
+  if (textChanged) return whole('Debate again');
+  return further?.can(part.id) ? { label: 'Debate this further', calls: further.calls, run: further.onRun } : null;
+}
+
+function RunPart({ line, ...shared }: { line: AgendaLine } & Shared) {
+  const offer = runOf(line, shared);
+  if (!offer) return null;
   return (
     <span className="da-run">
-      <span className="da-calls">{shortCallsText(callsFor([part.id]))}</span>
-      <button type="button" className="btn btn-sm" disabled={busy || !!runOff} aria-label={`${label}: Part ${number}`} onClick={() => actions.onDebatePart(part.id)}>{label}</button>
+      <span className="da-calls">{shortCallsText(offer.calls)}</span>
+      <button type="button" className="btn btn-sm" disabled={shared.busy || !!shared.runOff} aria-label={`${offer.label}: Part ${line.number}`} onClick={() => offer.run(line.part.id)}>{offer.label}</button>
     </span>
   );
 }

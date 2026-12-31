@@ -82,3 +82,28 @@ describe('a reader who may not run the draft (t/3871)', () => {
     expect(screen.getAllByRole('button', { name: /^Take Part/ }).every(b => !(b as HTMLButtonElement).disabled)).toBe(true);
   });
 });
+
+describe('debate a finished part further (t/3874)', () => {
+  const draft: DraftTest = { agenda: ['P1', 'P2'], parts: [part('P1', { state: 'done', debated_text: 'P1' }), part('P2', { state: 'done', debated_text: 'P2' })] };
+  const actions = { onSetAgenda: vi.fn(), onDebatePart: vi.fn(), onDebateAll: vi.fn(), onStop: vi.fn(), onShowProblems: vi.fn() };
+  const show = (runOff?: string) => {
+    const onRun = vi.fn();
+    render(<DraftAgenda draft={draft} camps={CAMPS} actions={actions} callsFor={() => ({ fewest: 9, most: 9, ceiling: 9 })} busy={false} activity={null} runOff={runOff}
+      further={{ can: id => id === 'P1', calls: { fewest: 3, most: 11, ceiling: 22 }, onRun }} />);
+    return onRun;
+  };
+
+  it('is offered only where something is open, with its own call count', () => {
+    const onRun = show();
+    expect(screen.getByText('3 to 11 AI calls, at most 22')).toBeTruthy();
+    expect(screen.queryAllByRole('button', { name: /^Debate this further/ })).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Debate this further: Part 1' }));
+    expect(onRun).toHaveBeenCalledWith('P1');
+    expect(actions.onDebatePart).not.toHaveBeenCalled();
+  });
+
+  it('is off for a reader who may not run the draft', () => {
+    show('Not on this plan.');
+    expect(screen.getByRole('button', { name: 'Debate this further: Part 1' })).toHaveProperty('disabled', true);
+  });
+});
