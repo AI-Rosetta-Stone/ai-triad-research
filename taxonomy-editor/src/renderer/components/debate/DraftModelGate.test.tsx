@@ -6,6 +6,11 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 
+// The registry's marks change as models are added (D-344), so these tests fix their own: Sonnet 5.6 alone.
+vi.mock('@lib/debate/draftTest/host', async importOriginal => ({
+  ...await importOriginal<typeof import('@lib/debate/draftTest/host')>(),
+  draftModelAccess: (model: string) => (model === 'claude-sonnet-5-6' ? 'passed' : 'off'),
+}));
 vi.mock('./draftParts.flag', () => ({ DRAFT_PARTS_ENABLED: true }));
 const server = vi.hoisted(() => ({ level: 'byok' }));
 vi.mock('../../hooks/useTierInfo', () => ({ useTierInfo: () => ({ tier: { level: server.level }, loading: false, refresh: vi.fn() }) }));
