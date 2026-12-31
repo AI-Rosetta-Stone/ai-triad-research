@@ -722,7 +722,7 @@ The plan stage's `planned_claims`, scored by `evaluateLookahead` before the stat
 
 **Provenance: stipulated.** Self-rated strengths, never validated. The validation study stopped on 2026-12-27 as not testable (D-293): too few weak turns to compare. See `analyses/t3057/results.md`.
 
-## 30. Waiting-ideas preview: search size, grouping and list length (t/3908, t/3902, t/3903)
+## 31. Waiting-ideas preview: search size, grouping and list length (t/3908, t/3902, t/3903)
 
 | Parameter | Value | Where | Provenance |
 |---|---|---|---|
