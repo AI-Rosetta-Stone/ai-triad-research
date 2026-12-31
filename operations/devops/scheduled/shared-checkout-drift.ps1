@@ -233,7 +233,9 @@ function Repair-KilledWorktree {
         [string]$Dir,
         [datetime]$KillTime = [datetime]::UtcNow,
         [scriptblock]$GitProcesses = { Get-GitCommandLines },
-        [scriptblock]$HealRunner = { param($d, $a) Invoke-BoundedProcess -File 'git' -ArgumentList (@('-C', $d) + $a) -TimeoutSeconds 60 -Stage ('heal git ' + $a[0]) }
+        [scriptblock]$HealRunner = { param($d, $a) Invoke-BoundedProcess -File 'git' -ArgumentList (@('-C', $d) + $a) -TimeoutSeconds 60 -Stage ('heal git ' + $a[0]) },
+        # t/3066: the lock goes through ONE exclusive handle (Remove-KilledGitLock in Clear-StaleGitLocks.ps1, installed next to this script), never by path.
+        [scriptblock]$LockRemover = { param($file, $killed) if (-not (Get-Command Remove-KilledGitLock -ErrorAction SilentlyContinue)) { . (Join-Path $PSScriptRoot 'Clear-StaleGitLocks.ps1') }; Remove-KilledGitLock -Path $file -KillTime $killed }
     )
     $gitDir = Get-WorktreeGitDir $Dir
     if (-not $gitDir -or -not (Test-Path -LiteralPath $gitDir -PathType Container)) {
@@ -248,10 +250,11 @@ function Repair-KilledWorktree {
     if ($live.Count) { Log ('WARN: not healing after the killed git in {0}: {1} git process(es) still name this worktree on their command line (first: {2}); the lock and the tree are left as they are' -f $Dir, $live.Count, ([string]$live[0]).Substring(0, [Math]::Min(120, ([string]$live[0]).Length))); return 'live-git' }
     $lock = Join-Path $gitDir 'index.lock'
     if (Test-Path -LiteralPath $lock) {
-        $mt = (Get-Item -LiteralPath $lock -Force).LastWriteTimeUtc
-        if ($mt -gt $KillTime.ToUniversalTime()) { Log ('WARN: not healing after the killed git in {0}: {1} is newer than the kill ({2:o} > {3:o}), so it is not the killed git''s; left as it is' -f $Dir, $lock, $mt, $KillTime.ToUniversalTime()); return 'lock-newer' }
-        Remove-Item -LiteralPath $lock -Force
-        Log ('WARN: removed the stale {0} left by the killed git (last written {1:o}; no git process names {2})' -f $lock, $mt, $Dir)
+        try { $did = & $LockRemover $lock $KillTime }
+        catch { Log ('WARN: not healing after the killed git in {0}: {1} could not be removed ({2}); the lock and the tree are left as they are' -f $Dir, $lock, (($_.Exception.Message -split "`n")[0])); return 'lock-kept' }
+        if ($did.Newer) { Log ('WARN: not healing after the killed git in {0}: {1} is newer than the kill ({2:o} > {3:o}), so it is not the killed git''s; left as it is' -f $Dir, $lock, $did.Written, $KillTime.ToUniversalTime()); return 'lock-newer' }
+        if ($did.Why) { Log ('WARN: not healing after the killed git in {0}: {1} was left alone: {2}' -f $Dir, $lock, $did.Why); return 'lock-kept' }
+        Log ('WARN: removed the stale {0} left by the killed git (last written {1:o}; no git process names {2})' -f $lock, $did.Written, $Dir)
     }
     Invoke-StaleLockSweep -Dir $Dir
     $st = & $HealRunner $Dir @('status', '--porcelain', '--untracked-files=no')

@@ -225,6 +225,18 @@ Describe 'the REAL-git cases are isolated from the host git config (Quality p/26
 Describe 'Repair-KilledWorktree and the heal hook in Invoke-WorktreeCheckout (as shipped in <_>.ps1)' -ForEach $script:Names {
     BeforeAll {
         . ([scriptblock]::Create((Get-CheckoutFunction $_)))
+        . (Join-Path $PSScriptRoot '../operations/devops/scheduled/Clear-StaleGitLocks.ps1')
+        # t/3066: the real remover works on Windows only. On Linux CI these tests get a stand-in of the same name, so the rest of the heal
+        # is still run there. ($PSDefaultParameterValues does not apply to the wrapper's function: it is not an advanced function.)
+        if (-not $IsWindows) {
+            function Remove-KilledGitLock {
+                param([string]$Path, [datetime]$KillTime)
+                $written = (Get-Item -LiteralPath $Path -Force).LastWriteTimeUtc
+                if ($written -gt $KillTime.ToUniversalTime()) { return @{ Why = 'newer than the kill'; Newer = $true; Written = $written } }
+                Remove-Item -LiteralPath $Path -Force
+                @{ Written = $written }
+            }
+        }
         $script:RealGit = { param($d, $a) $o = & git -C $d -c core.autocrlf=false @a 2>&1; [pscustomobject]@{ Out = @($o | ForEach-Object { "$_" }); Code = $LASTEXITCODE } }
         $script:NoGit = { ,@() }
         function script:Get-LockPath([string]$Wt) { $g = (Get-Content -LiteralPath (Join-Path $Wt '.git') -TotalCount 1) -replace '^gitdir:\s*', ''; Join-Path $g 'index.lock' }
@@ -302,6 +314,17 @@ Describe 'Repair-KilledWorktree and the heal hook in Invoke-WorktreeCheckout (as
             Test-Path -LiteralPath $r.Lock | Should -BeTrue
             (Repair-KilledWorktree -Dir $r.Wt -KillTime ([datetime]::UtcNow.AddMinutes(10)) -GitProcesses $script:NoGit -HealRunner $script:RealGit) | Should -Be 'healed'
             Test-Path -LiteralPath $r.Lock | Should -BeFalse
+        } finally { Remove-Item $r.Base -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+    It 't/3066: a lock that cannot be removed (the remover refuses, or throws) stops the heal: nothing forced, and the log says why' {
+        $r = New-Killed
+        try {
+            foreach ($remover in @({ param($file, $killed) @{ Why = 'it is a directory or a reparse point' } }, { param($file, $killed) throw 'held by another process' })) {
+                New-Plan @{}
+                (Repair-KilledWorktree -Dir $r.Wt -GitProcesses $script:NoGit -LockRemover $remover -HealRunner { throw 'must not run' }) | Should -Be 'lock-kept'
+                Test-Path -LiteralPath $r.Lock | Should -BeTrue
+                @($script:Logged | Where-Object { $_ -match '^WARN: not healing after the killed git.*(left alone|could not be removed)' }).Count | Should -Be 1
+            }
         } finally { Remove-Item $r.Base -Recurse -Force -ErrorAction SilentlyContinue }
     }
     It 'the SHARED checkout (a .git DIRECTORY) is refused: no lock removed, no force, and the same for a path that is not a worktree at all' {

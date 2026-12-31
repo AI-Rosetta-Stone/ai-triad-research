@@ -16,7 +16,7 @@
 # held nobody can delete, rename or replace the file. The listing checks before it only skip locks that are clearly not stale, so that an active lock is never opened. If the helper cannot be
 # compiled, or any call fails, nothing is removed. LIMITS: Windows only (elsewhere nothing is removed); the repository is ASSUMED to be on a LOCAL NTFS volume, which is not checked, so anyone who moves it to another filesystem re-checks this first (TL ruling t/2971#24); file and process timestamps are trusted; a program other than git that creates a
 # lock, closes it and leaves it empty for 10 minutes is not recognised.
-# This file is installed next to the wrappers (Install-ScheduledTaskScripts.ps1) and dot-sourced by their Invoke-StaleLockSweep.
+# This file is installed next to the wrappers (Install-ScheduledTaskScripts.ps1) and dot-sourced by their Invoke-StaleLockSweep and Repair-KilledWorktree (Remove-KilledGitLock).
 
 function Get-GitProcessStarts {
     # { Start = <utc datetime>; Line = <command line> } per live git process, or $null when they cannot be listed (non-Windows included: a process start time is not read there, so nothing is removed).
@@ -103,6 +103,31 @@ function Remove-StaleLockFile {
         if ($WhileHeld) { & $WhileHeld $Path }
         [AiTriad.StaleLockFile]::MarkForDelete($handle)
         return @{ Why = $null; Written = $written; AgeMinutes = $ageMin }
+    } finally { $handle.Dispose() }
+}
+
+# t/3066: the heal's delete of the index.lock left by a git the wrapper has just killed. The same single exclusive handle as the sweep, but no age or size rule (a git killed mid-write leaves a
+# non-empty lock a moment old): the lock goes only if it is a plain file last written NOT AFTER the kill, judged on the handle that deletes it. The caller has already checked that no git names the
+# worktree. Returns @{ Why; Newer; Written }. Throws when the file cannot be opened exclusively after -Tries (someone holds it) or a call fails; nothing is removed then.
+function Remove-KilledGitLock {
+    param([string]$Path, [datetime]$KillTime, [int]$Tries = 3, [int]$WaitMilliseconds = 500, [scriptblock]$WhileHeld)
+    $kill = $KillTime.ToUniversalTime()
+    # The wrappers are scheduled tasks on Windows. Elsewhere there is no share-mode handle to hold, so nothing is removed.
+    if (-not $IsWindows) { return @{ Why = 'not Windows, so it cannot be held while it is checked and removed' } }
+    Initialize-StaleLockDelete
+    $full = if ($Path -match '^[A-Za-z]:\\') { '\\?\' + $Path } else { $Path }
+    for ($try = 1; ; $try++) {
+        try { $handle = [AiTriad.StaleLockFile]::Open($full); break }
+        catch { if ($try -ge $Tries) { throw }; Start-Sleep -Milliseconds $WaitMilliseconds }   # a process just killed, or a scanner, can hold it for a moment
+    }
+    try {
+        $i = [AiTriad.StaleLockFile]::Read($handle)
+        if ($i.Attributes -band 0x410) { return @{ Why = 'it is a directory or a reparse point' } }
+        $written = [datetime]::FromFileTimeUtc(([long]$i.WrittenHigh -shl 32) -bor [long]$i.WrittenLow)
+        if ($written -gt $kill) { return @{ Why = 'newer than the kill'; Newer = $true; Written = $written } }
+        if ($WhileHeld) { & $WhileHeld $Path }
+        [AiTriad.StaleLockFile]::MarkForDelete($handle)
+        return @{ Why = $null; Written = $written }
     } finally { $handle.Dispose() }
 }
 

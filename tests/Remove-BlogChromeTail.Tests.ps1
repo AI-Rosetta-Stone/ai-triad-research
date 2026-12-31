@@ -92,24 +92,3 @@ Ralph Losey Copyright 2026 -- All Rights Reserved
         Remove-BlogChromeTail -Markdown '' | Should -BeExactly ''
     }
 }
-
-Describe 'Remove-BlogChromeTail corpus prevalence (t/4564 AC)' -Tag 'ingestion', 'ai-pack' {
-    BeforeAll {
-        Import-Module (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1') -Force -WarningAction SilentlyContinue
-    }
-
-    It 'reports how many existing snapshots carry blog-chrome markers (informational, not a pass/fail gate)' {
-        $sourcesDir = $null
-        try { $sourcesDir = InModuleScope AITriad { Get-SourcesDir } } catch { $sourcesDir = $null }
-        if (-not $sourcesDir -or -not (Test-Path $sourcesDir)) {
-            Set-ItResult -Skipped -Because 'no ai-triad-sources checkout available in this environment'
-            return
-        }
-        $markers = 'Share this:', 'Post navigation', 'Leave a Reply', 'Subscribe to Blog Notice'
-        $pattern = ($markers | ForEach-Object { [regex]::Escape($_) }) -join '|'
-        $snapshots = Get-ChildItem -Path $sourcesDir -Filter 'snapshot.md' -Recurse -File
-        $hits = @($snapshots | Where-Object { (Get-Content -Raw -LiteralPath $_.FullName) -match $pattern })
-        Write-Host "Remove-BlogChromeTail corpus prevalence: $($hits.Count) of $($snapshots.Count) snapshots carry a blog-chrome marker." -ForegroundColor Yellow
-        $true | Should -BeTrue
-    }
-}
