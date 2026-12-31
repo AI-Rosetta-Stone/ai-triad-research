@@ -108,6 +108,13 @@ describe('the base URL on the wire', () => {
   });
 });
 
+describe('the cloud flag on a registered model (t/3873)', () => {
+  it('is null when the caller says nothing: not checked must not read as local', () => {
+    const [entry] = registerDynamicModels('ollama', [{ name: 'llama3:8b' }], { baseUrl: REMOTE });
+    expect(entry.remote).toBeNull();
+  });
+});
+
 describe('listOllamaModels and discoverOllamaModels', () => {
   const tags = { models: [
     { name: 'llama3:8b', size: 4_700_000_000, details: { family: 'llama', parameter_size: '8B', quantization_level: 'Q4_0' } },
