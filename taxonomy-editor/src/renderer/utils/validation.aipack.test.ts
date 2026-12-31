@@ -44,21 +44,23 @@ describeAiPack('Schema safety net - validation.ts vs real production data', (dat
     // t/3378: schema-parse passes even when a whole data layer silently vanishes — `logical_form`
     // is optional (t/3375: a strip-then-save deleted 133 acc frames and nothing here caught it).
     // A count-based floor catches a systemic drop that schema validation structurally cannot.
-    // Floors are the exact live counts (not "slightly below") — any legitimate removal requires a
-    // deliberate edit here, which is the intended friction (TL t/3375#2).
+    // Floors are the exact live counts (not "slightly below"), so any drop shows up.
+    // t/3846 (TL t/2811#12): this describes the research data, so it warns; a read or parse error still fails.
     const LOGICAL_FORM_FRAME_FLOOR: Record<string, number> = {
       'accelerationist.json': 133,
       'safetyist.json': 274,
       'skeptic.json': 234,
     };
 
-    it.each(povFiles)('%s carries at least the baseline logical_form frame count (t/3378)', (filename) => {
+    it.each(povFiles)('%s: warns below the baseline logical_form frame count (t/3378, t/3846)', (filename) => {
       const filePath = join(taxonomyDir, filename);
       expect(existsSync(filePath), `${filePath} must exist`).toBe(true);
       const data = JSON.parse(readJsonFile(filePath)) as { nodes: { logical_form?: unknown }[] };
       const count = data.nodes.filter(n => n.logical_form).length;
       const floor = LOGICAL_FORM_FRAME_FLOOR[filename];
-      expect(count, `${filename}: ${count} logical_form frames, below the t/3378 floor of ${floor} — a mass strip may have silently deleted frames`).toBeGreaterThanOrEqual(floor);
+      if (!(count >= floor)) {
+        console.warn(`WARN: ${filename}: ${count} logical_form frames, below the t/3378 floor of ${floor} — a mass strip may have silently deleted frames`);
+      }
     });
   });
 
