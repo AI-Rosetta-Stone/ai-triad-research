@@ -13,6 +13,9 @@ const h = vi.hoisted(() => ({
   tier: null as null | { level: string; serverProvidedKey?: boolean; allowedBackends: string[] },
   keys: ['gemini', 'claude'] as string[],
   local: [] as string[],
+  tierLoading: false,
+  anonymous: false,
+  keysPending: false,
 }));
 
 const reg = vi.hoisted(() => {
@@ -31,7 +34,7 @@ const entry = vi.hoisted(() => (name: string) => ({ id: `ollama:abc:${name}`, ap
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record: vi.fn() }) }));
 vi.mock('@bridge', () => ({ api: {
   openDebateWindow: () => Promise.resolve(undefined),
-  hasApiKey: (b: string) => Promise.resolve(h.keys.includes(b)),
+  hasApiKey: (b: string) => (h.keysPending ? new Promise<boolean>(() => {}) : Promise.resolve(h.keys.includes(b))),
   listOllamaModels: () => Promise.resolve({ models: h.local.map(entry) }),
   getPreferences: () => Promise.resolve({}),
   refreshAIModels: () => Promise.resolve(),
@@ -45,15 +48,15 @@ vi.mock('../../hooks/useDebateStore', () => {
 vi.mock('../../hooks/useTaxonomyStore', () => ({ ...reg, useTaxonomyStore: () => ({ geminiModel: 'claude-haiku', setActiveTab: vi.fn() }) }));
 vi.mock('../../hooks/useTaxonomyStore/slices/settingsSlice', () => reg);
 vi.mock('../../hooks/useSettingsDialog', () => ({ useSettingsDialog: (pick: (s: unknown) => unknown) => pick({ open: vi.fn() }) }));
-vi.mock('../../hooks/useTierInfo', () => ({ useTierInfo: () => ({ tier: h.tier, loading: false, refresh: vi.fn() }) }));
-vi.mock('../../hooks/useAuthStatus', () => ({ useAuthStatus: () => ({ anonymous: false }) }));
+vi.mock('../../hooks/useTierInfo', () => ({ useTierInfo: () => ({ tier: h.tier, loading: h.tierLoading, refresh: vi.fn() }) }));
+vi.mock('../../hooks/useAuthStatus', () => ({ useAuthStatus: () => ({ anonymous: h.anonymous }) }));
 vi.mock('../../hooks/useAnonDebatesOff', () => ({ useAnonDebatesOff: () => false }));
 
 import { clearOllamaModelsCache } from '../../hooks/useAvailableModels';
 import { topicWrapper } from '../../topic/testing';
 import { SituationDebatePanel } from './SituationDebatePanel';
 import { NO_CHOICES } from './SituationModelChoice';
-import { FREE_KEY_LINE_SIGNED_IN } from '../debate-workspace/SynthesisModelChoice';
+import { FREE_KEY_LINE_SIGNED_IN, FREE_KEY_LINE_SIGNED_OUT } from '../debate-workspace/SynthesisModelChoice';
 import type { SituationNode } from '../../types/taxonomy';
 
 const node = { id: 'sit-007', label: 'Test situation', debate_refs: [] } as unknown as SituationNode;
@@ -65,7 +68,7 @@ const start = () => screen.getByRole('button', { name: 'Start Situation Debate' 
 const started = () => waitFor(() => expect(h.create).toHaveBeenCalled()).then(() => h.create.mock.calls.at(-1)![1] as { effectiveModel?: string });
 const open = async () => { show(); fireEvent.click(box()); await screen.findByRole('combobox', { name: 'Company' }); };
 
-beforeEach(() => { h.tier = null; h.keys = ['gemini', 'claude']; h.local = []; h.create.mockReset(); h.create.mockResolvedValue(undefined); clearOllamaModelsCache(); });
+beforeEach(() => { h.tierLoading = false; h.anonymous = false; h.keysPending = false; h.tier = null; h.keys = ['gemini', 'claude']; h.local = []; h.create.mockReset(); h.create.mockResolvedValue(undefined); clearOllamaModelsCache(); });
 afterEach(() => { cleanup(); vi.unstubAllEnvs(); });
 
 describe('SituationDebatePanel custom model (t/3893)', () => {
@@ -133,6 +136,41 @@ describe('SituationDebatePanel custom model (t/3893)', () => {
     fireEvent.click(box());
     expect(screen.getByText((_, el) => el?.tagName === 'P' && !!el.textContent?.includes(FREE_KEY_LINE_SIGNED_IN.split('.')[0]))).toBeTruthy();
     expect(screen.queryByRole('combobox', { name: 'Company' })).toBeNull();
+    fireEvent.click(start());
+    expect((await started()).effectiveModel).toBeUndefined();
+  });
+
+  it('holds Start while the account check is still loading', () => {
+    h.tierLoading = true;
+    show();
+    fireEvent.click(box());
+    expect(screen.queryByRole('combobox', { name: 'Company' })).toBeNull();
+    expect(start()).toBeDisabled();
+  });
+
+  it('holds Start, and says it is checking, while the key check is unanswered', async () => {
+    h.keysPending = true;
+    show();
+    fireEvent.click(box());
+    expect(await screen.findByText('Checking which models you can use…')).toBeTruthy();
+    expect(start()).toBeDisabled();
+    expect(start().getAttribute('aria-describedby')).toBe('sit-debate-model-state');
+  });
+
+  it('does not list a company outside the allowed backends, even with its key saved', async () => {
+    h.keys = ['gemini', 'claude', 'groq'];
+    h.tier = { level: 'byok', allowedBackends: ['claude', 'groq'] };
+    await open();
+    expect([...select('Company').options].map(o => o.value)).toEqual(['claude', 'groq', 'ollama']);
+  });
+
+  it('shows a visitor the signed-out line, and does not hold Start', async () => {
+    h.anonymous = true;
+    show();
+    fireEvent.click(box());
+    expect(screen.getByText((_, el) => el?.tagName === 'P' && !!el.textContent?.includes(FREE_KEY_LINE_SIGNED_OUT.split('.')[0]))).toBeTruthy();
+    expect(screen.queryByRole('combobox', { name: 'Company' })).toBeNull();
+    expect(start()).toBeEnabled();
     fireEvent.click(start());
     expect((await started()).effectiveModel).toBeUndefined();
   });
