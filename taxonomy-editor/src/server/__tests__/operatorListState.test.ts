@@ -238,6 +238,20 @@ describe('phase 3: the blob answers', () => {
     expect(names(m)).toEqual([]);
   });
 
+  // t/3852 + t/2431: the file read behind a missing blob is cut off, and the list still learns that the blob is missing rather than unread.
+  it('a missing blob beside a hung file share denies at once, not after the 90 s', async () => {
+    const { m, b } = await at3(listed);
+    const { default: fsp } = await import('fs/promises');
+    const hung = vi.spyOn(fsp, 'readFile').mockImplementation(() => new Promise<never>(() => undefined));
+    b.set('authorized-users', null);
+    const refreshed = m.auth.authorizedUsersList.refresh();
+    await vi.advanceTimersByTimeAsync(1_000);
+    await refreshed;
+    expect(names(m)).toEqual([]);
+    expect(hung).toHaveBeenCalled();
+    hung.mockRestore();
+  });
+
   it('a blob that does not parse is reported without any of its text', async () => {
     const { m, b, refresh } = await at3(listed);
     const warn = vi.spyOn(m.log.server, 'warn');
