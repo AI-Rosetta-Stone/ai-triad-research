@@ -128,7 +128,7 @@
       "Safetyist Interpretation": "<2-5 sentences in plain language (write for a policy reporter — active voice, concrete examples, quotable sentences): how safetyists would interpret or use this concept>",
       "Skeptic Interpretation": "<2-5 sentences in plain language (write for a policy reporter — active voice, concrete examples, quotable sentences): how skeptics would interpret or use this concept>"
     },
-    { "...": "repeat for ALL unmapped concepts. Include interpretations ONLY for situations concepts." }
+    { "...": "repeat for ALL unmapped concepts. suggested_pov is one of accelerationist | safetyist | skeptic | situations | none. Include interpretations ONLY for situations concepts." }
   ],
   "empty_cells": [
     {

@@ -207,6 +207,20 @@ describe('aiAdapter', () => {
 
   // ── withRetry ─────────────────────────────────────────
 
+  describe('the model that answered (t/3912)', () => {
+    it('is reported with the token counts, so a caller can price the call by it', async () => {
+      process.env.OPENAI_API_KEY = 'test-key';
+      mockReadFileSync.mockReturnValue(JSON.stringify(makeRegistry()));
+      mockFetch.mockImplementation(async () => freshResponse({ ...openaiOkBody(), model: 'gpt-4o-2099-01-01' }, 200));
+
+      const adapter = (await getModule()).createCLIAdapter('/fake/root');
+      const served: (string | undefined)[] = [];
+      await adapter.generateText('test', 'openai-gpt-4o', { onUsage: u => served.push(u.served) });
+
+      expect(served).toEqual(['gpt-4o-2099-01-01']);
+    });
+  });
+
   describe('a retired model id (t/3872)', () => {
     it('runs, reports and records the replacement, on the plain and envelope calls', async () => {
       process.env.OPENAI_API_KEY = 'test-key';

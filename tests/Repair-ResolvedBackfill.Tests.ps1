@@ -102,6 +102,22 @@ Describe 'Repair-ResolvedBackfill (t/3900)' -Tag 'summary' {
         @($result.Skipped | Where-Object { $_.Reason -eq 'dead_node_id' }).Count | Should -Be 1
     }
 
+    It "skips a concept whose suggested_pov is 'none' and leaves the file unchanged (t/3933)" {
+        $docPath = Join-Path $script:summDir 'no-camp-doc.json'
+        @{ doc_id = 'no-camp-doc'
+           unmapped_concepts = @(@{ concept = 'A concept with no camp.'; resolved_node_id = 'skp-intentions-050'; suggested_pov = 'none' })
+           pov_summaries = @{ skeptic = @{ key_points = @() } }
+        } | ConvertTo-Json -Depth 10 | Set-Content -Path $docPath -Encoding utf8
+        $hashBefore = (Get-FileHash -Path $docPath -Algorithm SHA256).Hash
+
+        Mock Get-SummariesDir { $script:summDir } -ModuleName AITriad
+        $result = Repair-ResolvedBackfill -DocId 'no-camp-doc' -Confirm:$false -WarningAction SilentlyContinue
+
+        (Get-FileHash -Path $docPath -Algorithm SHA256).Hash | Should -Be $hashBefore
+        $result.Statistics.TotalBackfilled | Should -Be 0
+        @($result.Skipped | Where-Object { $_.Reason -eq 'no_camp' }).Count | Should -Be 1
+    }
+
     It 'still appends a genuinely NEW resolved concept with a LIVE id' {
         $docPath = Join-Path $script:summDir 'new-concept-doc.json'
         $summary = [ordered]@{

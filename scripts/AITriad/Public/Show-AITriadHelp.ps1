@@ -134,7 +134,7 @@ function Show-AITriadHelp {
 
         # Sources & Ingestion
         'Import-AITriadDocument' = 'Sources & Ingestion'; 'Save-AITSource' = 'Sources & Ingestion'
-        'Find-AITSource' = 'Sources & Ingestion'; 'Get-AITSource' = 'Sources & Ingestion'
+        'Find-AITSource' = 'Sources & Ingestion'; 'Get-AITSource' = 'Sources & Ingestion'; 'Test-AITSourceList' = 'Sources & Ingestion'; 'Invoke-AITWeeklyCuration' = 'Sources & Ingestion'
         'Update-AITSourceIndex' = 'Sources & Ingestion'; 'Get-IntellectualLineage' = 'Sources & Ingestion'
         'Get-PovLineage' = 'Sources & Ingestion'; 'Get-IngestionPriority' = 'Sources & Ingestion'
         'Invoke-AttributeExtraction' = 'Sources & Ingestion'; 'Save-WaybackUrl' = 'Sources & Ingestion'
@@ -184,7 +184,7 @@ function Show-AITriadHelp {
         # Data Repair & Migration
         'Repair-PovAttributes' = 'Data Repair & Migration'; 'Repair-PovDescriptions' = 'Data Repair & Migration'
         'Repair-PovLineage' = 'Data Repair & Migration'; 'Repair-ResolvedBackfill' = 'Data Repair & Migration'
-        'Repair-UnmappedConcepts' = 'Data Repair & Migration'; 'Repair-AITSummaryMappings' = 'Data Repair & Migration'
+        'Repair-UnmappedConcepts' = 'Data Repair & Migration'; 'Invoke-UnmappedConceptCuration' = 'Data Repair & Migration'; 'Repair-AITSummaryMappings' = 'Data Repair & Migration'
         'Invoke-CcToSitMigration' = 'Data Repair & Migration'; 'Invoke-SchemaMigration' = 'Data Repair & Migration'
 
         # Apps & Utilities

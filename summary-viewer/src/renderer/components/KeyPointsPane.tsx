@@ -5,7 +5,7 @@ import { useState, useMemo, useRef, useEffect, useCallback } from 'react';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { useStore } from '../store/useStore';
 import { useTopic } from '../topic/TopicProvider';
-import { initialExpandedPovs, emptyPovGroups, unmappedPovOrder, povView, skepticRolePov } from '../topic/campViews';
+import { initialExpandedPovs, emptyPovGroups, unmappedPovOrder, povView, skepticRolePov, normalizeSuggestedPov } from '../topic/campViews';
 import type { KeyPoint, PipelineSummary, GraphAttributes, TaxonomyNode } from '../types/types';
 import { rankBySimilarity } from '../utils/similarity';
 import type { SemanticResult } from '../utils/similarity';
@@ -347,6 +347,13 @@ Write 3-5 sentences covering:
   );
 }
 
+// t/3947: the camp chip draws only when there is a camp; a no-camp concept must not
+// leave a blank pill where one would sit. Kept at module level so UnmappedCard's
+// complexity stays at its baseline.
+function CampChip({ pov }: { pov: string }) {
+  return pov ? <span className="unmapped-pov">{pov}</span> : null;
+}
+
 function UnmappedCard({ uc, index, onSelect }: { uc: AggregatedUnmapped; index: number; onSelect: () => void }) {
   const topic = useTopic();
   const addToTaxonomyIn = useStore(s => s.addToTaxonomyIn);
@@ -446,6 +453,12 @@ function UnmappedCard({ uc, index, onSelect }: { uc: AggregatedUnmapped; index: 
   }, [menuOpen]);
 
   const handleAdd = useCallback(async () => {
+    // t/3947: a concept with no camp cannot be added to the taxonomy; say so here
+    // instead of sending an empty pov down to the main process.
+    if (!uc.suggested_pov) {
+      setResult({ success: false, error: 'A camp is needed to add this concept to the taxonomy.' });
+      return;
+    }
     setAdding(true);
     setResult(null);
     const label = uc.suggested_label || uc.concept.slice(0, 80);
@@ -582,7 +595,7 @@ function UnmappedCard({ uc, index, onSelect }: { uc: AggregatedUnmapped; index: 
       )}
       <div className="unmapped-meta">
         <span className="unmapped-source">{uc.docTitle}</span>
-        <span className="unmapped-pov">{uc.suggested_pov}</span>
+        <CampChip pov={uc.suggested_pov} />
         <span className="unmapped-category">{uc.suggested_category}</span>
       </div>
       <div className="unmapped-reason">{uc.reason}</div>
@@ -916,7 +929,7 @@ export default function KeyPointsPane() {
         summary.unmapped_concepts.forEach((uc, idx) => {
           // t/2762: the record's per-camp values are read through the topic's reader, so both stored
           // forms — the AI pack's listed names and a camp-map form — arrive as one camp-keyed record.
-          unmapped.push({ docId: sourceId, docTitle, sourceIndex: idx, ...uc, interpretations: readCampRecord(topic, 'summary.unmapped_concept', uc).values as Record<string, string> });
+          unmapped.push({ docId: sourceId, docTitle, sourceIndex: idx, ...uc, suggested_pov: normalizeSuggestedPov(uc.suggested_pov), interpretations: readCampRecord(topic, 'summary.unmapped_concept', uc).values as Record<string, string> });
         });
       }
     }

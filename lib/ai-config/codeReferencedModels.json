@@ -1,6 +1,7 @@
 {
   "generatedBy": "npm run gen:code-referenced-models (lib/ai-config/genCodeReferencedModels.ts)",
   "ids": [
+    "azure-gpt-4o-mini",
     "claude-fable-5",
     "claude-fable-5-1",
     "claude-haiku-4-5",
@@ -31,6 +32,7 @@
   ],
   "bySource": {
     "ps": [
+      "azure-gpt-4o-mini",
       "claude-haiku-4-5",
       "claude-opus-5",
       "claude-opus-5-5",

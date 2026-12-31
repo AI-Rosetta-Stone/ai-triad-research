@@ -27,7 +27,8 @@ vi.mock('../shared/ToolbarPaneRenderer', () => ({
   PhoneToolClose: () => <div data-testid="phone-close" />,
 }));
 vi.mock('./NewDebateDialog', () => ({ NewDebateDialog: (p: Record<string, unknown>) => { h.dialogProps = p; return null; } }));
-vi.mock('../debate-workspace', () => ({ DebateWorkspace: () => <div data-testid="workspace" /> }));
+// t/3929: these panes show a slot for the one kept workspace.
+vi.mock('./KeptWorkspace', () => ({ WorkspaceSlot: () => <div data-testid="workspace" /> }));
 vi.mock('../shared/TheoryLink', () => ({ TheoryLink: ({ docPath, text }: { docPath: string; text: string }) => <a data-testid="theory" data-doc={docPath}>{text}</a> }));
 vi.mock('../shared/LibraryListPage', () => ({
   LibraryListPage: (p: Record<string, unknown>) => { h.listProps = p; return <div data-testid="list">{p.intro as ReactNode}</div>; },

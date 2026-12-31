@@ -21,7 +21,7 @@ function Group-UnmappedConceptsByCluster {
     param(
         [Parameter(Mandatory)][hashtable]$Embeddings,
         [Parameter(Mandatory)][int]$Count,
-        [Parameter(Mandatory)][double]$Threshold
+        [double]$Threshold = 0.75
     )
 
     Set-StrictMode -Version Latest

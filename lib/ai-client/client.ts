@@ -4,7 +4,8 @@
 import { ActionableError } from '../debate/errors.js';
 import type { FetchFn, GenerateOptions, ProviderResult, BackendId } from './types.js';
 import type { ModelRegistry } from './registry.js';
-import { currentModelId, resolveModel, resolveTimeout, estimateCost, withOverlayBaseUrl } from './registry.js';
+import { currentModelId, resolveModel, resolveTimeout, withOverlayBaseUrl } from './registry.js';
+import { priceCall } from './servedPricing.js';
 import { withRetry, type RetryConfig, CLI_RETRY_CONFIG } from './retry.js';
 import { assertKeyForBackend } from './apiKeyFallback.js';
 import { generateViaGemini } from './providers/gemini.js';
@@ -33,6 +34,9 @@ export interface AICostSummary {
   accumulatedCostUsd: number;
   pricedCalls: number;
   unpricedCalls: number;
+  /** What a spending limit compares against: the total plus the worst case for calls of unknown
+   *  cost (t/3875). Not a spend figure; show `accumulatedCostUsd` with `unpricedCalls`. */
+  limitCostUsd: number;
 }
 
 export interface AIClient {
@@ -116,13 +120,14 @@ export function createAIClient(
   let accumulatedCostUsd = 0;
   let pricedCalls = 0;
   let unpricedCalls = 0;
+  let limitCostUsd = 0;
   return {
-    getCostSummary: () => ({ accumulatedCostUsd, pricedCalls, unpricedCalls }),
+    getCostSummary: () => ({ accumulatedCostUsd, pricedCalls, unpricedCalls, limitCostUsd }),
     async generateText(prompt: string, requested: string, opts?: GenerateOptions): Promise<ProviderResult> {
-      if (opts?.maxCostUsd != null && accumulatedCostUsd >= opts.maxCostUsd) {
+      if (opts?.maxCostUsd != null && limitCostUsd >= opts.maxCostUsd) {
         throw new ActionableError({
           goal: 'Generate text via AI',
-          problem: `Budget exceeded: accumulated cost $${accumulatedCostUsd.toFixed(4)} >= cap $${opts.maxCostUsd.toFixed(4)}`,
+          problem: `Budget exceeded: accumulated cost $${limitCostUsd.toFixed(4)} >= cap $${opts.maxCostUsd.toFixed(4)}`,
           location: 'ai-client.createAIClient',
           nextSteps: ['Increase the budget cap', 'Start a new session to reset the budget', 'Switch to a cheaper model'],
         });
@@ -150,7 +155,10 @@ export function createAIClient(
       if (result.usage) {
         // Price by the friendly id the caller invoked, never the apiModelId: pricing is keyed by
         // models[].id, and azure and openai share GPT apiModelIds at different prices (t/3946, SO e/248).
-        result.estimatedCostUsd = estimateCost(registry, model, result.usage);
+        // An Azure reply is priced by the model that answered (t/3875).
+        const cost = priceCall(registry, model, result.providerReportedModel, result.usage);
+        result.estimatedCostUsd = cost.estimatedUsd;
+        limitCostUsd += cost.limitUsd;
         if (result.estimatedCostUsd != null) {
           accumulatedCostUsd += result.estimatedCostUsd;
           pricedCalls++;

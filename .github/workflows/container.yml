@@ -39,7 +39,7 @@ on:
         default: 'true'
         type: boolean
       sha:
-        description: 'Commit SHA to build (must have CI-green status). Full 40-char SHA required — short SHAs are auto-expanded via API. Leave blank to use dispatched ref HEAD — racy at fleet commit rate.'
+        description: 'Commit SHA to build (must have CI-green status). Full 40-char SHA required; anything shorter is refused. Leave blank to use dispatched ref HEAD — racy at fleet commit rate.'
         required: false
         type: string
 
@@ -88,6 +88,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
           DEPLOY_SHA: ${{ inputs.sha || github.sha }}   # read from env by the script, which checks it is hex
           VERIFY_RERUN_WHAT: this job
+          REQUIRE_ON_MAIN: '1'   # t/3931: build only commits already on main
           RL_MAX_WAIT_S: '900'   # t/562: wait for the rate-limit reset once, up to 15 min
         run: bash operations/devops/verify-deploy-ci.sh
 

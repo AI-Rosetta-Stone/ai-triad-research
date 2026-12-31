@@ -11,6 +11,7 @@ import { isGeminiFlashLite } from '@lib/debate/flashLite';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { isCancellationError } from './guards';
 import { getModelRegistry } from './modelConfig';
+import { draftMayCall } from '../../../bridge/draftConfinement';
 
 /** The usage whose model writes reflections after a Flash-Lite debate. */
 export const REFLECTION_USAGE = 'debate.reflection-after-flash-lite';
@@ -63,6 +64,12 @@ export async function writeReflection(
 ): Promise<WrittenReflection> {
   const writer = chosen || reflectionWriterModel(debateModel);
   if (writer === debateModel) return writeWith(generate, debateModel, true);
+  // t/3938: on a draft, a writer from another company would be refused, so it isn't asked.
+  if (!draftMayCall(writer)) {
+    getGlobalRecorder()?.record({ type: 'ai.fallback', component: 'debate-store', level: 'warn', debate_id: debateId, message: `Reflections: ${writer} is not from the company chosen for this draft; ${debateModel} writes them` });
+    console.warn(`[debate] WARN reflections: ${writer} is not from this draft's company, using ${debateModel}`);
+    return { ...await writeWith(generate, debateModel, true), unavailable_model: writer };
+  }
   try {
     return await writeWith(generate, writer, false, writerMaxTokens());
   } catch (err) {

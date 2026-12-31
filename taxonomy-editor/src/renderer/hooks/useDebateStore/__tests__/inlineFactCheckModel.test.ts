@@ -9,7 +9,7 @@ import { makeSession, mockApi } from './storeTestHarness';
 import { useDebateStore } from '../../useDebateStore';
 import { runInlineFactCheck } from '../shared/argumentNetwork';
 import { factCheckUsageModel, isMissingKeyError } from '../shared/factCheckModel';
-import { NOT_SEARCHED, NEEDS_SEARCH_KEY } from '../shared/factCheckUnsearched';
+import { NOT_SEARCHED, NEEDS_SEARCH_KEY, SEARCH_OFF_FOR_DRAFT } from '../shared/factCheckUnsearched';
 
 const recorderMock = vi.hoisted(() => ({ record: vi.fn() }));
 vi.mock('@lib/flight-recorder/index', async (importOriginal) => {
@@ -75,5 +75,15 @@ describe('automatic fact check model (t/3609)', () => {
     expect(isMissingKeyError(desktopNoKey())).toBe(true);
     expect(isMissingKeyError(new Error('No API key configured for gemini.'))).toBe(true);
     expect(isMissingKeyError(new Error('Gemini search grounding error 500'))).toBe(false);
+  });
+});
+
+describe('automatic fact check on the author\'s own draft (t/3938)', () => {
+  it('asks for no search and no verdict, and the card carries the reason', async () => {
+    useDebateStore.setState({ activeDebate: makeSession({ phase: 'debate', transcript: [], use: 'test_draft', debate_model: CLAUDE }) as never });
+    await run();
+    expect(mockApi.generateTextWithSearch).not.toHaveBeenCalled();
+    expect(mockApi.generateText).not.toHaveBeenCalled();
+    expect(check()).toMatchObject({ explanation: `${NOT_SEARCHED} ${SEARCH_OFF_FOR_DRAFT}`, search_off: SEARCH_OFF_FOR_DRAFT });
   });
 });

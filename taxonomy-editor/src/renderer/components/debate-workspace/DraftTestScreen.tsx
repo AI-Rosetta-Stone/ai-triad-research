@@ -4,7 +4,7 @@
 // t/3778 (spec 4.2): the screen the draft's author works on: the agenda beside the problems, and the revised draft with the chosen fixes and prepared
 // replies. Presentational: everything that saves or runs comes in as a callback, so mounting it is only wiring.
 
-import { useState, type ComponentProps, type ReactNode } from 'react';
+import { useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { joinDraft } from '@lib/debate/draftTest/parts';
 import type { DraftTest } from '@lib/debate/draftTest/types';
 import { DraftAgenda, type AgendaActions, type FurtherDebate } from './DraftAgenda';
@@ -12,6 +12,7 @@ import { ProblemsToFix } from './ProblemsToFix';
 import type { CallCounts } from './callCounts';
 import type { Camp } from './draftAgendaModel';
 import { problemsViewOf } from './draftProblemsModel';
+import { scrollWithin } from '../../utils/scrollWithin';
 import './DraftTestScreen.css';
 
 type ProblemProps = ComponentProps<typeof ProblemsToFix>;
@@ -53,7 +54,15 @@ const changesIn = (draft: DraftTest): number => draft.parts.reduce((n, p) => n +
 export function DraftTestScreen({ draft, title, camps, agenda, callsFor, busy, activity, runOff, further, problems, onFields, sources }: DraftTestScreenProps) {
   const [revised, setRevised] = useState(false);
   const [show, setShow] = useState<{ partId: string } | null>(null);
+  const columns = useRef<HTMLDivElement>(null);
+  const view = problemsViewOf(draft);
   const changes = changesIn(draft);
+  // The keyboard goes where the view goes (t/3778, Design).
+  const goToProblems = () => {
+    const panel = columns.current?.querySelector<HTMLElement>('.dp-panel');
+    scrollWithin(panel, { block: 'start' });
+    panel?.focus({ preventScroll: true });
+  };
   const campLabel = (id: string) => camps.find(c => c.id === id)?.label ?? id;
   return (
     <div className="dt-screen">
@@ -62,9 +71,13 @@ export function DraftTestScreen({ draft, title, camps, agenda, callsFor, busy, a
           {revised ? 'Back to the problems' : `See my revised draft (${changes} ${changes === 1 ? 'change' : 'changes'})`}
         </button>
       </div>
-      {!revised && <p className="dp-summary" role="status">{problemsViewOf(draft).summary}</p>}
+      {!revised && <p className="dp-summary" role="status">{view.summary}</p>}
+      {/* On a narrow screen the problems sit below the whole agenda. */}
+      {!revised && view.open.length > 0 && (
+        <button type="button" className="dp-link dt-to-problems" onClick={goToProblems}>Go to problems ({view.open.length})</button>
+      )}
       {revised ? <RevisedDraft draft={draft} /> : (
-        <div className="dt-columns">
+        <div className="dt-columns" ref={columns}>
           <DraftAgenda draft={draft} camps={camps} actions={{ ...agenda, onShowProblems: partId => setShow({ partId }) }} callsFor={callsFor} busy={busy} activity={activity} runOff={runOff} further={further} />
           <ProblemsToFix draft={draft} title={title} campLabel={campLabel} viewpoints={camps.map(c => c.label)} actions={problems} onFields={onFields} sources={sources} show={show} summaryAbove />
         </div>

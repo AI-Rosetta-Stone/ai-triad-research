@@ -11,6 +11,7 @@ import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { ActionableError } from '@lib/debate/errors';
 import { resolveBackend } from '@lib/ai-client/registry';
 import { getModelRegistry } from './modelConfig';
+import { draftMayCall } from '../../../bridge/draftConfinement';
 
 /** The usage whose model the fact check runs on (its tags include `fact-check`; ai-usages.json is the single source of truth). */
 export const FACT_CHECK_USAGE = 'debate.evidence-search';
@@ -24,7 +25,9 @@ export function factCheckUsageModel(): string | undefined {
 /** The models to try, in order: the registry's, then the user's selected one (deduplicated). */
 export function factCheckModelCandidates(selected: string): string[] {
   const usage = factCheckUsageModel();
-  return usage && usage !== selected ? [usage, selected] : [selected];
+  if (!usage || usage === selected) return [selected];
+  // t/3938: on a draft, a model from another company would be refused, and only a missing key moves on to the next one.
+  return draftMayCall(usage) ? [usage, selected] : [selected];
 }
 
 /** A refusal for a missing key: the server says "No API key configured for <backend>"; the desktop says "No <backend> API key configured" (t/3609). */

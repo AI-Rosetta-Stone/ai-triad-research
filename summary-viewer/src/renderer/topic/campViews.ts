@@ -54,3 +54,9 @@ export function povColorVar(topic: TopicContext, tag: string): string {
   const camp = topic.campByKey(tag);
   return camp ? campColorRef(camp.prefix) : 'var(--text-muted)';
 }
+
+/** t/3942: the pipeline marks an unmapped concept with no camp as suggested_pov "none"; consumers
+ *  treat that value exactly as a missing camp (the empty string), never as a camp named "none". */
+export function normalizeSuggestedPov(pov: string): string {
+  return pov === 'none' ? '' : pov;
+}

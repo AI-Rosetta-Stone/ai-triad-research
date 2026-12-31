@@ -9,6 +9,8 @@
 // registered model the vendor no longer lists at all (t/4199), or a new text model a refresh would add (t/3374).
 // Models a refresh would merely curate away (older in their family, or filtered out by type) are info, not drift.
 //
+// A model with a `shutdown_date` within 60 days and no replacement in `retiredModels` is drift too (t/3876).
+//
 // Exit codes: 0 no drift · 1 drift (report printed) · 2 nothing could be checked (every backend skipped).
 // A backend without a key is skipped with a WARN. Keys come from the environment and are never printed: any key
 // value that turns up in an error message is redacted before output.
@@ -20,6 +22,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { refreshAIModels, type RefreshResult } from './modelDiscovery.js';
 import { BACKEND_KEY_ENV_VARS, resolveGenericFallbackKey } from '../ai-client/apiKeyFallback.js';
+import { findShutdownWarnings, loadModelRegistry } from '../ai-client/registry.js';
 
 /** The vendor-catalog backends the refresh discovers. Ollama is local, not a vendor, and is always skipped. */
 export const DRIFT_BACKENDS = ['gemini', 'claude', 'groq', 'openai', 'deepseek', 'moonshot', 'xai'] as const;
@@ -85,6 +88,7 @@ export interface DriftRunDeps {
   env?: Env;
   log?: (line: string) => void;
   warn?: (line: string) => void;
+  now?: Date;
 }
 
 /** Run the check and print the report. Returns the exit code. */
@@ -99,19 +103,22 @@ export async function runModelsDrift(deps: DriftRunDeps): Promise<number> {
     { dryRun: true, catalogOnly: true, skipBackends: ['ollama'] },
   );
   const report = assessDrift(result);
+  // t/3876: from the registry itself, so it is checked even when no catalog can be read.
+  const shutdowns = findShutdownWarnings(loadModelRegistry(deps.repoRoot), deps.now ?? new Date());
+  for (const line of shutdowns) say(warn, `WARN models:drift: shutdown: ${line}`);
   for (const s of report.skipped) say(warn, `WARN models:drift: ${s.backend} not checked: ${s.reason}`);
   if (report.allSkipped) {
     say(warn, 'WARN models:drift: no backend could be checked (no keys, or every catalog read failed); nothing was compared');
-    return 2;
+    return shutdowns.length > 0 ? 1 : 2;
   }
   for (const i of report.info) say(log, `models:drift: info: ${i}`);
   const checked = DRIFT_BACKENDS.filter(b => result[b].ok);
-  if (report.drift.length === 0) {
+  if (report.drift.length === 0 && shutdowns.length === 0) {
     say(log, `models:drift: no drift (${checked.join(', ')} checked against their live catalogs)`);
     return 0;
   }
   say(log, `models:drift: DRIFT found (${checked.join(', ')} checked):`);
-  for (const d of report.drift) say(log, `  - ${d}`);
+  for (const d of [...shutdowns.map(line => `shutdown: ${line}`), ...report.drift]) say(log, `  - ${d}`);
   say(log, 'Run the Settings refresh (or refreshAIModels) to review the proposal, then npm run verify:config.');
   say(log, 'To decline a new model, add {"backend", "apiModelId", "reason"} to `ignoredModels` in ai-models.json.');
   return 1;

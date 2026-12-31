@@ -11,6 +11,7 @@ import './GroundingNotice.css';
 
 export type GroundingKind = 'google' | 'tavily' | 'none';
 
+const NO_WEB_SOURCES_LEAD = 'No web sources for this claim check.';
 export const NO_WEB_SOURCES_TEXT = "No web sources for this claim check. Web search was unavailable, so this result rests on the model's own knowledge.";
 export const FALLBACK_SOURCES_TEXT = 'Sources from fallback search';
 /** t/3411: a check a person asked for with no saved web source. */
@@ -23,10 +24,11 @@ export function groundingOf(value: unknown): GroundingKind | undefined {
   return value === 'google' || value === 'tavily' || value === 'none' ? value : undefined;
 }
 
-export function GroundingNotice({ grounding, advanced = false, unsearchedAuto = false, noRecordedSources = false }: { grounding: GroundingKind | undefined; advanced?: boolean; unsearchedAuto?: boolean; noRecordedSources?: boolean }) {
+export function GroundingNotice({ grounding, advanced = false, unsearchedAuto = false, noRecordedSources = false, searchOff }: { grounding: GroundingKind | undefined; advanced?: boolean; unsearchedAuto?: boolean; noRecordedSources?: boolean; searchOff?: string }) {
   // The 'none' grounding says more (search was unavailable), so it wins over the plain no-sources line.
   const recorded = grounding === 'none' ? NO_WEB_SOURCES_TEXT : noRecordedSources ? NO_RECORDED_SOURCES_TEXT : undefined;
-  const text = unsearchedAuto ? UNSEARCHED_AUTO_TEXT : recorded;
+  // t/3938: a saved reason says more than any of them.
+  const text = searchOff ? `${NO_WEB_SOURCES_LEAD} ${searchOff}` : unsearchedAuto ? UNSEARCHED_AUTO_TEXT : recorded;
   if (text) {
     return (
       <p className="debate-grounding-notice" role="note">

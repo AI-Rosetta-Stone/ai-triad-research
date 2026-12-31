@@ -288,3 +288,36 @@ describe('KeyPointsPane, t/3387: intellectual_lineage in both stored forms', () 
     expect(html.split('<li>').length - 1).toBe(2);
   });
 });
+
+describe('KeyPointsPane: a suggested_pov of "none" is no camp chosen (t/3942)', () => {
+  const addSpy = vi.fn();
+  const NONE_CONCEPT = { concept: 'Weird thing', suggested_pov: 'none', suggested_label: 'Weird thing', suggested_description: 'A description', suggested_category: 'Beliefs', reason: 'No camp fits' };
+
+  beforeEach(() => {
+    addSpy.mockReset();
+    addSpy.mockResolvedValue({ success: false, error: 'nope' });
+    h.state = { ...h.state, addToTaxonomyIn: addSpy };
+  });
+
+  const showUnmapped = (concepts: Record<string, unknown>[]): string => {
+    h.state = { ...h.state, selectedSourceIds: new Set(['doc-1']), summaries: { 'doc-1': { unmapped_concepts: concepts } } };
+    h.slots.set(3, new Set(['doc-1']));
+    return render();
+  };
+
+  it('draws no camp chip at all for a none camp, as it does for a missing one', () => {
+    const html = showUnmapped([NONE_CONCEPT]);
+    expect(html).not.toContain('<span class="unmapped-pov">');
+    expect(html).not.toContain('unmapped-pov">none');
+  });
+
+  it('says a camp is needed instead of adding a no-camp concept', async () => {
+    showUnmapped([NONE_CONCEPT]);
+    fire('unmapped-menu-btn');
+    render();
+    fire('unmapped-popup-item', 0);
+    await Promise.resolve();
+    expect(addSpy).not.toHaveBeenCalled();
+    expect(render()).toContain('A camp is needed to add this concept to the taxonomy.');
+  });
+});

@@ -81,7 +81,6 @@ import { carryApprovals, carryRecordLines, compareViaGh, readPrCommitsViaGh } fr
 import { checkRunningCopy, currencyOkLine, currencyRefusalMessage } from './running-copy-current.mjs';
 import { checkLandingVehicle, vehicleOkLine, vehicleRefusalMessage } from './landing-vehicle.mjs';
 import { pingVehicleRefusal } from './pr-budget-notify.mjs';
-import { readFileCounts, readWasQueued, smallTrainWait } from './small-train.mjs';
 import { recordEnqueueRun } from './enqueue-audit.mjs';
 import { designGateVerdict, shownPaths } from './design-gate.mjs';
 import { fetchDesignGateInputs } from './design-gate-fetch.mjs';
@@ -327,7 +326,7 @@ export async function readMergeable(repo, prNumber, { gh: ghFn = gh, sleepMs = 5
   }
 }
 
-export async function enqueuePR(repo, prNumber, { sleepMs = 5000, gh: ghFn = gh, expectedHeadOid = null, gateChangeReviewId = null, by = null, overrideHold = false, currency = checkRunningCopy, vehicle = checkLandingVehicle, budgetExemptReviewId = null, now = Date.now } = {}) {
+export async function enqueuePR(repo, prNumber, { sleepMs = 5000, gh: ghFn = gh, expectedHeadOid = null, gateChangeReviewId = null, by = null, overrideHold = false, currency = checkRunningCopy, vehicle = checkLandingVehicle, budgetExemptReviewId = null } = {}) {
   // t/3285: refused first, before any read: a refusal needs no current copy of anything.
   if (skippedByDequeue(prNumber)) {
     throw Object.assign(new Error(
@@ -420,20 +419,6 @@ export async function enqueuePR(repo, prNumber, { sleepMs = 5000, gh: ghFn = gh,
     );
   }
   if (hold.warn) console.warn(`WARN: ${hold.warn} (#${prNumber} on ${repo}, head ${headSha})`);
-
-  // t/3162 (PI D-259): a young, one-ticket, small area train waits up to 2 hours so a second small ticket can join. An approval does not lift it.
-  const wait = smallTrainWait({ pr: bv.pr, nowMs: now(), readFiles: () => readFileCounts(repo, prNumber, ghFn), wasQueued: () => readWasQueued(repo, prNumber, ghFn) });
-  for (const line of wait.warns) console.warn(`WARN: enqueue-pr: #${prNumber} on ${repo}: ${line}.`);
-  for (const line of wait.logs) console.log(`enqueue-pr: #${prNumber} on ${repo}: ${line}`);
-  if (wait.hold) {
-    throw new Error(
-      `enqueue-pr: refusing to arm/enqueue #${prNumber} on ${repo} (small_single_ticket_train).\n` +
-      `  Goal:       land #${prNumber} via the merge queue.\n` +
-      `  Problem:    this area train carries one ticket (${wait.ticket}) and ${wait.lines} changed lines, and was opened less than 2 hours ago (D-259: small changes wait to be grouped).\n` +
-      '  Location:   operations/devops/enqueue-pr.mjs (smallTrainWait, t/3162).\n' +
-      `  Next steps: it may enqueue at ${wait.untilText}; until then another small ticket can join this train. If it cannot wait, add an \`Urgency: <why>\` line to the PR body.`,
-    );
-  }
 
   // t/537: a PR that changes a workflow or a gate script is refused, at every tier, unless a
   // Tech Lead or Security reviewer-App approval bound to this head is named. Read from the API;

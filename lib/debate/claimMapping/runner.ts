@@ -15,7 +15,8 @@
 
 import { ActionableError } from '../errors.js';
 import { callByUsage, type UsageCallDeps } from '../../ai-client/usageRegistry.js';
-import { estimateCost, type ModelRegistry } from '../../ai-client/registry.js';
+import type { ModelRegistry } from '../../ai-client/registry.js';
+import { limitCost } from '../servedCost.js';
 import type { RelationCall } from './relation.js';
 import { assertDifferentFamily } from './family.js';
 import type { MappingStats, NodeMapping } from './map.js';
@@ -172,7 +173,7 @@ export function costOfCall(usage: CallUsage | undefined, price: (u: CallUsage) =
 export function makePricedRelationCall(usageId: string, usageDeps: UsageCallDeps, registry: ModelRegistry, model: string, addSpent: (usd: number) => void): RelationCall {
   return async req => {
     const r = await callByUsage(usageId, { system: req.system, user: req.user }, usageDeps);
-    addSpent(costOfCall(r.usage, u => estimateCost(registry, model, u as never), model));
+    addSpent(costOfCall(r.usage, u => limitCost(registry, model, r.providerReportedModel, u as never), model));
     return r.text;
   };
 }

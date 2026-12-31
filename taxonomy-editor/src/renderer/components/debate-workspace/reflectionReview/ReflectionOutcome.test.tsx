@@ -13,6 +13,17 @@ vi.mock('../../../hooks/useTaxonomyStore/slices/settingsSlice', async original =
   ...(await original<Record<string, unknown>>()), MODELS_BY_BACKEND: { gemini: [{ value: 'g-lite', label: 'Gemini Flash-Lite' }], claude: [{ value: 'sonnet', label: 'Claude Sonnet' }] },
 }));
 
+const draft = vi.hoisted(() => ({ use: undefined as string | undefined, refused: [] as string[] }));
+vi.mock('../../../bridge/draftConfinement', async original => ({
+  ...(await original<Record<string, unknown>>()),
+  isDraftDebate: (d: { use?: string } | null) => d?.use === 'test_draft',
+  draftMayCall: (m: string) => !draft.refused.includes(m),
+  isDraftConfined: () => false,
+}));
+vi.mock('../../../hooks/useDebateStore', () => ({
+  useDebateStore: (pick: (s: unknown) => unknown) => pick({ activeDebate: { use: draft.use }, debateGenerating: null }),
+}));
+
 import type { ReflectionResult } from '../../../hooks/useDebateStore';
 import { NoEditsNote, ReflectionModelNote } from './ReflectionOutcome';
 
@@ -60,6 +71,14 @@ describe('the fallback line (t/3634 part 2)', () => {
     expect(line([fell, { ...fell, pover: 'saf', label: 'Saf' }])).toBe("Claude Sonnet couldn't run, so the debate's own model was used.");
     expect(line([result({ model: 'sonnet' }), { ...fell, pover: 'saf', label: 'Saf' }])).toBe("Claude Sonnet couldn't run for Saf, so the debate's own model was used.");
     expect(line([result({ model: 'sonnet' })])).toBeUndefined();
+  });
+
+  it('on a draft, gives the draft rule as the reason only when that model is another company\'s (t/3938)', () => {
+    draft.use = 'test_draft'; draft.refused = ['sonnet'];
+    expect(line([fell])).toBe("Claude Sonnet wasn't used: a debate on your own draft stays with the AI company you chose. The debate's own model was used.");
+    draft.refused = [];
+    expect(line([fell])).toBe("Claude Sonnet couldn't run, so the debate's own model was used.");
+    draft.use = undefined;
   });
 });
 

@@ -1,6 +1,8 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { isDraftDebate } from '../../../bridge/draftConfinement';
+import { SEARCH_OFF_FOR_DRAFT } from '../shared/factCheckUnsearched';
 import { factCheckSearchPrompt } from '@lib/debate/factCheckSearchPrompt';
 import { storeSeatLabel } from '../shared/storeSeatLabel';
 import type { StateCreator } from 'zustand';
@@ -507,6 +509,7 @@ async function scoreBeliefNodesAndCommit(get: () => DebateStore, set: (partial: 
 
 async function runEvidenceQbafPass(get: () => DebateStore, set: (partial: any) => void, activeDebate: DebateSession, model: string, isStillValid: () => boolean): Promise<void> {
       // Evidence QBAF — score Belief nodes against source corpus (t/241)
+      if (isDraftDebate(activeDebate)) return; // t/3938: the draft rule refuses every call of this pass
       try {
         await scoreBeliefNodesAndCommit(get, set, activeDebate, model, isStillValid);
       } catch (eqErr) {
@@ -633,6 +636,8 @@ async function runFactCheckWebSearch(
   let searchQueries: string[] = [];
   let webCitations: import('../../../bridge/types').GroundingCitation[] = [];
   let webGrounding: import('../../../bridge/types').SearchGrounding | undefined;
+  // t/3938: a draft debate never searches, so there is no failure to warn about; the card gets the reason.
+  if (isDraftDebate(get().activeDebate)) return { webContext: '(Web search unavailable)', searchQueries, webCitations };
   try {
     const searchResult = await debateGenerateTextWithSearch('fact check (web search)', 
       `${factCheckSearchPrompt(selectedText, storeTopic().domainPhrase)}\n\nContext: ${statementContext.slice(0, 500)}`,
@@ -670,10 +675,12 @@ function addFactCheckTranscriptEntry(
     searchQueries: string[];
     webCitations: import('../../../bridge/types').GroundingCitation[];
     webGrounding?: import('../../../bridge/types').SearchGrounding;
+    draft?: boolean;
   },
 ): void {
   const { selectedText, validated, result, webContext, searchQueries, webCitations, webGrounding } = params;
   const sources = (Array.isArray(result.sources) ? result.sources : []) as Record<string, unknown>[];
+  const explanation = params.draft ? `${validated.explanation} ${SEARCH_OFF_FOR_DRAFT}` : validated.explanation;
   const sourceRefs = sources
     .filter((s) => s.node_id || s.conflict_id)
     .map((s) => ({
@@ -684,12 +691,13 @@ function addFactCheckTranscriptEntry(
   addTranscriptEntry({
     type: 'fact-check',
     speaker: 'system',
-    content: formatFactCheckContent(selectedText, validated.explanation),
+    content: formatFactCheckContent(selectedText, explanation),
     taxonomy_refs: sourceRefs,
     metadata: {
       fact_check: {
         verdict: validated.verdict,
-        explanation: validated.explanation,
+        explanation,
+        ...(params.draft ? { search_off: SEARCH_OFF_FOR_DRAFT } : {}), // t/3938: the card shows this without 'Show details'
         ...(validated.discrepancy ? { discrepancy: validated.discrepancy } : {}),
         // t/766: the card's finding; absent when it failed validation (the card falls back to the explanation).
         ...(validated.finding
@@ -1124,7 +1132,7 @@ async function prepareFactCheck(
   // Step 1: Run grounded web search for external verification
   // Gemini uses native google_search grounding; non-Gemini backends use
   // Tavily search + LLM when TAVILY_API_KEY is configured (see embeddings.ts).
-  set({ debateActivity: `Searching the web for evidence (${model})` });
+  set({ debateActivity: isDraftDebate(activeDebate) ? `Checking the claim (${model})` : `Searching the web for evidence (${model})` });
   const { webContext, searchQueries, webCitations, webGrounding } = await runFactCheckWebSearch(selectedText, statementContext, model, activeDebate?.id, get, set);
   if (!isStillValid()) return null;
 
@@ -1158,7 +1166,7 @@ async function analyzeFactCheck(
   // (esp. `points`) is still used below for the argument-network synthesis.
   const validated = validateFactCheckResult(result, storeTopic(), get().activeDebate?.id); // t/2778: the topic's node ids stay out of a finding
 
-  addFactCheckTranscriptEntry(addTranscriptEntry, { selectedText, validated, result, webContext, searchQueries, webCitations, webGrounding });
+  addFactCheckTranscriptEntry(addTranscriptEntry, { selectedText, validated, result, webContext, searchQueries, webCitations, webGrounding, draft: isDraftDebate(get().activeDebate) });
 
   // Generate AN nodes and edges from the fact-check points and commit them.
   applyFactCheckToArgumentNetwork(get, set, entryId, selectedText, result, validated);

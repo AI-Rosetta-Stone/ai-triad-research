@@ -119,6 +119,12 @@ describe('argument map support lines', () => {
 });
 
 describe('evidence QBAF pass guard', () => {
+  it('does not run on the author\'s own draft, where every call of it is refused (t/3938)', async () => {
+    seedDebate({ use: 'test_draft', argument_network: { nodes: [anNode('AN-1', 'first')], edges: [] } }); route();
+    await state().requestSynthesis();
+    expect(mockApi.runEvidenceQbaf).not.toHaveBeenCalled();
+  });
+
   it('runs for a network with nodes and not at all for an empty one or none', async () => {
     seedDebate({ argument_network: { nodes: [anNode('AN-1', 'first')], edges: [] } }); route();
     await state().requestSynthesis();

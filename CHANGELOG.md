@@ -7,7 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- A new idea that a summary marks as belonging to no camp (`none`) is no longer treated as a camp by the health report, the width signal or the proposal prompt (t/3947). In Summary Viewer its card draws no empty camp pill, and Add to Taxonomy says a camp is needed (t/3947).
+- `Import-AITriadDocument -NoSummarize` returns the new document id, so the weekly curation run no longer reports each import as left incomplete (t/3905).
+- Metadata for a long document is read from its opening sent whole, followed by the sample. The sample alone cut author names at the end of a window (t/3945).
+- Summary Viewer treats a `suggested_pov` of `none` as no camp chosen (t/3942).
+
+### Changed
+- Document summaries ask for fewer new ideas (t/3933): only a position the document argues and no existing idea states, with `suggested_pov` `none` when the document does not place it in a camp. `Repair-ResolvedBackfill` skips `none`.
+
 ### Added
+- PowerShell prices an Azure reply by the model that answered (t/3916), in the spending limit, the claim-extraction budget and the concept-proposal cost. An answering model with no price row counts at the highest Azure price, with a WARN. The limit reserves the highest Azure price before the call. The usage log and cost report are unchanged: the log does not record the answering model.
+- Desktop app: **Test my draft** now cuts a draft into parts for you to check, then debates each part and lists the problems found, with the changes that would fix them. It runs only on the models allowed for it. The website doesn't offer it yet (t/3885).
+- Every AI request that carries a document's text (metadata, camp classification, summaries) now marks that text as data (t/3923).
+- `Invoke-AITWeeklyCuration` (t/3905): the week's source check, imports and summaries in its own data and sources copies, held to a $5 weekly limit and rerunnable; `-Preview` makes no AI call and writes nothing.
+- A spending limit for PowerShell AI calls (t/3905): with `AITRIAD_AI_SPEND_FILE` naming a `{ "limitUsd", "spentUsd" }` file, no request is sent that could take the spend past the limit, including in parallel runspaces, jobs and child PowerShell processes. Unset, nothing changes.
+- PowerShell: `Test-AITSourceList` checks the SOURCES list of the weekly report (link, title, date, publisher list, duplicates) without any AI call or import. The permitted and refused publishers are in `scripts/AITriad/curation-publishers.json`. A title may match the page's title, `og:title` or `<h1>`; a block or challenge page counts as not opened; a partly matching title needs a look (t/3904).
 - **PowerShell module AITriad 0.9.0 -> 0.10.0** (additive): `Show-WorkflowRunner` and the alias `Workflow` return (t/2183, restored in #7179). **Minimum PowerShell is now 7.4** (was 7.0) for AITriad and RosettaStone, because the topic manifest validator reads the draft 2020-12 schema with `Test-Json`, which supports that draft from 7.4; the modules no longer import on PowerShell 7.0 to 7.3 (t/2130, #7270). A topic schema that cannot be loaded now stops the validator with an error instead of passing the manifest.
 - `Show-WorkflowRunner` and its alias `Workflow` are back, with the `workflow-app` Electron app (PI, 2026-12-14, t/2183: retiring the app under D-138 was a mistake). `Show-POViewer`, the alias `POViewer` and `poviewer` stay retired. The "Removed" entry below was true for 0.9.0 and is superseded for these two names.
 - In-app support ticket filing with file attachments, clipboard paste for screenshots, and one-click flight recorder dump
@@ -29,6 +44,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Floating promise lint error in GeminiOnboardingModal
 - Lineage panel deduplicates casing variants
 - Azure OpenAI in the apps: a deployment that Azure has upgraded to a newer model and that now refuses `max_tokens` or `temperature` is called again in the form it accepts (t/3875). Tested against mocked replies only; we have no Azure resource.
+- Azure OpenAI costs are priced by the model that answered, not the deployment's name; a model with no Azure price shows as unknown cost, and spending caps count it at the highest Azure price (t/3875).
 
 ### Changed
 - Gemini 3.6 Flash and 3.8 Flash prices in `ai-models.json` are now 1.50 input, 7.50 output and 0.15 cached input per 1M tokens (were 0.75 / 3.75 / 0.075): Google’s promotion ended on 2026-12-31. Cost figures and spending limits for these two models change to match (t/3921)

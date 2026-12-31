@@ -7,13 +7,17 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { ActionableError } from '../errors.js';
 import type { ExtendedAIAdapter } from '../aiAdapter.js';
+import { DRAFT_TEMPERATURE } from './host.js';
 
 /** A token is taken as this many characters, fewer than measured (3.1), so an estimate is high. */
 const CHARS_PER_TOKEN = 2.5;
 /** The most output a call is assumed to make when deciding whether to send it, and what a failed call is charged. */
 const WORST_OUTPUT_TOKENS = 16_384;
 
-export function spendLedger(file: string, cap: number | undefined, price: (model: string, tokensIn: number, tokensOut: number) => number | undefined) {
+/** A reply's token counts and, when the provider says, the model that answered. */
+type Used = { inputTokens: number; outputTokens: number; served?: string };
+
+export function spendLedger(file: string, cap: number | undefined, price: (model: string, tokensIn: number, tokensOut: number, served?: string) => number | undefined) {
   let total = fs.existsSync(file)
     ? fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).reduce((sum, line) => sum + (JSON.parse(line) as { usd: number }).usd, 0)
     : 0;
@@ -35,10 +39,10 @@ export function spendLedger(file: string, cap: number | undefined, price: (model
      * it. One that failed before anything was sent (`sent` false) costs nothing.
      */
     record(
-      call: object, model: string, prompt: string, used: { inputTokens: number; outputTokens: number } | undefined,
+      call: object, model: string, prompt: string, used: Used | undefined,
       { maxTokens, sent = true }: { maxTokens?: number; sent?: boolean } = {},
     ): void {
-      const usd = (used ? price(model, used.inputTokens, used.outputTokens) : sent ? worst(model, prompt, maxTokens) : 0) ?? 0;
+      const usd = (used ? price(model, used.inputTokens, used.outputTokens, used.served) : sent ? worst(model, prompt, maxTokens) : 0) ?? 0;
       total += usd;
       fs.mkdirSync(path.dirname(file), { recursive: true });
       fs.appendFileSync(file, `${JSON.stringify({ ...call, model, ...used, usd, failed: used ? undefined : true, sent: sent ? undefined : false, at: new Date().toISOString() })}\n`);
@@ -60,10 +64,10 @@ export async function paidReply(
   // Requests actually made: a call with no key, say, fails without making one.
   const requests = (): number | undefined => adapter.usageTotals?.().reduce((sum, row) => sum + row.calls, 0);
   const before = requests();
-  let used: { inputTokens: number; outputTokens: number } | undefined;
+  let used: Used | undefined;
   try {
     // Only the named model: a fallback model may belong to a company the author did not keep.
-    return await adapter.generateText(prompt, model, { noFallback: true, maxTokens, onUsage: u => { used = u; } });
+    return await adapter.generateText(prompt, model, { noFallback: true, temperature: DRAFT_TEMPERATURE, maxTokens, onUsage: u => { used = u; } });
   } finally {
     ledger.record(call, model, prompt, used, { maxTokens, sent: before === undefined || requests() !== before });
   }

@@ -139,6 +139,14 @@ Describe 'Get-SummaryConceptProp' {
         @($r).Count | Should -Be 0
     }
 
+    It 'keeps no camp for a concept marked none (t/3947)' {
+        $agg = @{}
+        $c = New-Concept -Concept 'x' -SuggestedPov 'none' -SuggestedCategory 'Beliefs'
+        $null = Add-SummaryUnmappedConcepts -Summary (New-Summary -Concepts @($c)) -DocId 'd1' -UnmappedAgg $agg
+        $agg['x'].SuggestedPov | Should -BeNullOrEmpty
+        $agg['x'].SuggestedCategory | Should -Be 'Beliefs'
+    }
+
     It 'returns a scalar property value unchanged' {
         $c = [pscustomobject]@{ concept = 'a plain concept' }
         Get-SummaryConceptProp -Concept $c -Name 'concept' -Default '' | Should -BeExactly 'a plain concept'

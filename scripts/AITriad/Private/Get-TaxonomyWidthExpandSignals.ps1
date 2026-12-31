@@ -24,6 +24,8 @@ function Get-TaxonomyWidthExpandSignals {
 
     $UnmappedByBranch = @{}
     foreach ($UC in $UnmappedConcepts) {
+        # No camp means no branch to widen (t/3947).
+        if ("$($UC.SuggestedPov)" -in '', 'none') { continue }
         $Key = "$($UC.SuggestedPov)|$($UC.SuggestedCategory)"
         if (-not $UnmappedByBranch.ContainsKey($Key)) { $UnmappedByBranch[$Key] = 0 }
         $UnmappedByBranch[$Key] += $UC.Frequency

@@ -35,11 +35,14 @@ function Add-NormalizedUnmappedConcept {
     if ($OncePerDoc -and $UnmappedAgg.ContainsKey($NormKey) -and $DocId -in $UnmappedAgg[$NormKey].ContributingDocs) { return }
 
     if (-not $UnmappedAgg.ContainsKey($NormKey)) {
+        # 'none' is the summary's way of saying the idea belongs to no camp (t/3933): keep no camp, not a camp named none (t/3947).
+        $Pov = Get-SummaryConceptProp -Concept $Concept -Name 'suggested_pov' -Default $null
+        if ($Pov -is [string] -and $Pov -eq 'none') { $Pov = $null }
         $UnmappedAgg[$NormKey] = @{
             Concept           = $ConceptText
             NormalizedKey     = $NormKey
             Frequency         = 0
-            SuggestedPov      = Get-SummaryConceptProp -Concept $Concept -Name 'suggested_pov' -Default $null
+            SuggestedPov      = $Pov
             SuggestedCategory = Get-SummaryConceptProp -Concept $Concept -Name 'suggested_category' -Default $null
             ContributingDocs  = [System.Collections.Generic.List[string]]::new()
             Reasons           = [System.Collections.Generic.List[string]]::new()

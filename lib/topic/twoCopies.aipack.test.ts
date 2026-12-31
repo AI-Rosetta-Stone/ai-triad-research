@@ -58,7 +58,7 @@ function codeCopy(): CodeCopy {
   const fallback = powerShellFallback();
   // The chat page's ask line is a literal in its component.
   const chat = fs.readFileSync(path.join(REPO, 'taxonomy-editor', 'src', 'renderer', 'components', 'chat', 'ChatGettingStarted.tsx'), 'utf8');
-  const askLine = /heading="(Ask anything about AI[^"]*)"/.exec(chat)?.[1];
+  const askLine = /["'](Ask anything about AI[^"'\n]*)["']/.exec(chat)?.[1];
   return {
     personas,
     partial: fallback === undefined,
@@ -114,6 +114,10 @@ describe('t/3106: the comparison, on a temporary copy of the code', () => {
   };
   const persona = 'personas/safetyist.soul.json';
 
+  it('reads the ask line from the chat page', () => {
+    expect(code.intro.askLine).toBeDefined();
+  });
+
   it('a pack without the files is "not written yet", not equal', () => {
     const report = compareCopies(root, code);
     expect(report).toContain(`${persona}: not written yet`);
@@ -148,6 +152,6 @@ describe('t/3106: the code\'s copy of the slots PowerShell does not hold (t/3103
 
 describeAiPack('t/3106: the AI pack and the code hold the same personas, intro and wording (report only)', (root) => {
   it('warns once per file that differs', () => {
-    for (const line of compareCopies(root, code)) console.warn(`WARN two copies: ${line}`);
+    for (const line of compareCopies(root, code)) process.stderr.write(`WARN two copies: ${line}\n`); // console.warn is hidden without --reporter=verbose
   });
 });

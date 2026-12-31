@@ -12,7 +12,7 @@ import { usePolicySourceName } from '../policy/usePolicySourceName';
 import type { CommunityDebate } from '../../hooks/useCommunityStore';
 import { useResizablePanel } from '../../hooks/useResizablePanel';
 import { useMobileNav } from '../../hooks/useMobileNav';
-import { DebateWorkspace } from '../debate-workspace';
+import { WorkspaceSlot } from './KeptWorkspace';
 import { ExportDropdown } from './ExportDropdown';
 import { useDebateBriefExports } from './DebateBriefExports';
 import { useFlag } from '../../hooks/useFeatureFlags';
@@ -126,7 +126,7 @@ function DebateDetailPane(props: DebateRightPaneProps) {
           </>
         ) : activeDebate ? (
           isPhone ? (
-            <><HomeExampleBar search={window.location.search} onAsk={() => useTaxonomyStore.getState().setActiveTab('inquiry')} /><DebateWorkspace onExport={handleExport} exportStatus={exportStatus} onDebateTopic={handleDebateTopic} /></>
+            <><HomeExampleBar search={window.location.search} onAsk={() => useTaxonomyStore.getState().setActiveTab('inquiry')} /><WorkspaceSlot /></>
           ) : (
             <>
             <HomeExampleBar search={window.location.search} onAsk={() => useTaxonomyStore.getState().setActiveTab('inquiry')} />

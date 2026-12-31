@@ -29,6 +29,7 @@ function Repair-ResolvedBackfill {
           - suggested_pov "safetyist"       -> pov_summaries.safetyist.key_points
           - suggested_pov "skeptic"         -> pov_summaries.skeptic.key_points
           - suggested_pov "situations"      -> SKIPPED (no key_points section)
+          - suggested_pov "none"            -> SKIPPED (the summary named no camp)
           - suggested_pov "cross_cutting"   -> SKIPPED (no pov_summaries section)
 
         Also scans factual_claims to identify candidates whose
@@ -175,6 +176,14 @@ function Repair-ResolvedBackfill {
                     Reason    = 'situations_pov'
                 })
                 Write-Info "$DocName — SKIP '$Label' ($NodeId): suggested_pov is 'situations' (no key_points section)"
+                continue
+            }
+
+            # t/3933: the summary may name no camp; there is no section to put the link in.
+            if ($SuggestedPov -eq 'none') {
+                $TotalSkippedPov++
+                $null = $AllSkipped.Add([PSCustomObject]@{ DocId = $DocName; NodeId = $NodeId; Pov = $SuggestedPov; Label = $Label; Reason = 'no_camp' })
+                Write-Info "$DocName — SKIP '$Label' ($NodeId): suggested_pov is 'none'"
                 continue
             }
 
@@ -354,7 +363,7 @@ function Repair-ResolvedBackfill {
         Write-Info "$TotalAlreadyLinked resolved concept(s) already had key_points — no action needed"
     }
     if ($TotalSkippedPov -gt 0) {
-        Write-Info "$TotalSkippedPov concept(s) skipped — suggested_pov was 'situations' or 'cross_cutting' (no key_points section)"
+        Write-Info "$TotalSkippedPov concept(s) skipped — suggested_pov was 'situations', 'cross_cutting' or 'none' (no key_points section)"
     }
     if ($TotalSkippedNoPov -gt 0) {
         Write-Warn "$TotalSkippedNoPov concept(s) skipped — POV section missing or unrecognized"

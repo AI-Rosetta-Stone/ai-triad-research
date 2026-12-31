@@ -3,7 +3,7 @@
 .debate-daily-limit:has(.synthesis-model-opener, .synthesis-model-line, .synthesis-model-row) { flex-wrap: wrap; }
 .synthesis-model-line,
 .synthesis-model-row { order: 1; flex-basis: 100%; margin: 0; }
-.synthesis-model-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.synthesis-model-row { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; } /* t/3889: the label heads the two controls (Design) */
 .synthesis-model-label { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .synthesis-model-note { color: var(--text-secondary); }
 .synthesis-model-actions { display: flex; flex-wrap: wrap; gap: 8px; }

@@ -199,6 +199,17 @@ Describe 'Get-ClaimModelPrice (t/1268, TL p/37#682)' -Tag 'ingestion' {
     }
 }
 
+Describe 'The claim budget prices an Azure reply by the model that answered (t/3916)' -Tag 'ingestion' {
+    It 'counts the answering model''s price, not the invoked one''s' {
+        & (Get-Module AITriad) {
+            $caller = { param($p, $s, $sc) [pscustomobject]@{ Text = '{}'; FinishedByLength = $false; ReportedModel = 'gpt-4.1'; Usage = [pscustomobject]@{ InputTokens = 1000; OutputTokens = 1000 } } }
+            $b = New-ClaimBudgetedInvoke -Caller $caller -MaxCalls 1 -CapUsd 10 -Model 'azure-gpt-4o-mini' -PriceTable @{ 'azure-gpt-4o-mini' = @{ inputPer1M = 0.15; outputPer1M = 0.6 } }
+            & $b.Invoke 'p' 's' @{} | Out-Null
+            [math]::Round($b.Tally.Usd, 8) | Should -Be 0.01   # gpt-4.1: 2 in and 8 out per 1M
+        }
+    }
+}
+
 Describe 'New-ClaimBudgetedInvoke' -Tag 'ingestion' {
     It 'tallies tokens and cost, and aborts at the call limit and at the cap' {
         & (Get-Module AITriad) {

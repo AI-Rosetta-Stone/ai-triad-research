@@ -20,6 +20,9 @@ import type { DraftPart, DraftTest } from './types.js';
 export const MAX_ROUNDS = 3;
 export const MAX_ROUNDS_FIXED = 2;
 export const ATTEMPTS = 2;
+/** The longest EARLIER PARTS block: the t/3894 test used at most 18 lines and 7,913 characters. */
+export const EARLIER_MAX_LINES = 18;
+export const EARLIER_MAX_CHARS = 8000;
 
 export interface RunPartDeps {
   camps: { id: SpeakerId; viewpoint: string; soul: SoulValues }[];
@@ -53,6 +56,8 @@ export async function runPart(test: DraftTest, partId: string, transcript: reado
   const part: DraftPart = { ...found, state: 'running', debated_text: found.text, debated_fixed: found.fixed === true, entry_ids: resume ? [...found.entry_ids] : [] };
   if (!resume) setAsideEarlier(part, found);
   const added: TranscriptEntry[] = [];
+  const { leftOut } = earlierParts(test, partId);
+  if (leftOut > 0) console.warn(`[draftTest] WARN: ${partId}: ${leftOut} line(s) from earlier parts not sent; the list is limited to what was tested (t/3911).`);
   const current = (): DraftTest => ({ ...test, parts: test.parts.map(p => (p.id === partId ? { ...part, entry_ids: [...part.entry_ids] } : p)) });
   const turns: PartTurn[] = transcript.filter(e => part.entry_ids.includes(e.id)).flatMap(e => (e.metadata?.draft ? [e.metadata.draft as PartTurn] : []));
 
@@ -150,7 +155,7 @@ async function takeTurn(test: DraftTest, part: DraftPart, camp: RunPartDeps['cam
   const kind: DraftTurnKind = round === 1 ? (part.fixed ? 'firstFixed' : 'first') : (part.fixed ? 'laterFixed' : 'later');
   const draft = joinDraft(test.parts);
   const grounding = await ideasFor(camp.id, deps, () => (deps.matchAgainst === 'draft' ? draft : withSectionHeading(test.parts, part.id)));
-  const prompt = draftTurnPrompt({ kind, partId: part.id, viewpoint: camp.viewpoint, soul: camp.soul, draft, part: part.text, grounding, earlier: earlierParts(test, part.id), list: round === 1 ? undefined : list.text(part.fixed === true) });
+  const prompt = draftTurnPrompt({ kind, partId: part.id, viewpoint: camp.viewpoint, soul: camp.soul, draft, part: part.text, grounding, earlier: earlierParts(test, part.id).text, list: round === 1 ? undefined : list.text(part.fixed === true) });
   const others = (items: { id: string; by: string }[]): string[] => items.filter(i => i.by !== camp.id).map(i => i.id);
   const context = { kind, part: part.text, toJudge: round === 1 ? [] : others(part.fixed ? list.problems : list.fixes), problemIds: list.problems.map(p => p.id), ownIds: list.problems.filter(p => p.by === camp.id).map(p => p.id), knownTaxonomyId: citable(deps, grounding) };
 
@@ -208,11 +213,21 @@ function replyEntry(partId: string, round: number, camp: SpeakerId, parsed: Draf
   };
 }
 
-/** What earlier parts on the agenda raised, in code (no AI call). Nothing the author typed is read. */
-function earlierParts(test: DraftTest, partId: string): string {
+/**
+ * What earlier parts on the agenda raised, in code (no AI call). Nothing the author typed is read. No more is sent
+ * than was tested (t/3911): whole lines, taken from the nearest parts backwards until the next one does not fit,
+ * and printed in agenda order. `leftOut` is how many earlier lines were not sent.
+ */
+export function earlierParts(test: DraftTest, partId: string): { text: string; leftOut: number } {
   const before = test.agenda.slice(0, Math.max(0, test.agenda.indexOf(partId)));
-  return before.flatMap(id => {
+  const lines = before.flatMap(id => {
     const part = test.parts.find(p => p.id === id);
     return (part?.problems ?? []).map(p => `${part!.title}: ${p.what}${p.fixes.map(f => ` Proposed change: ${f.text}`).join('')}`);
-  }).join('\n');
+  });
+  let first = lines.length;
+  let size = -1; // the joining newline is not counted before the first line taken
+  while (first > 0 && lines.length - first < EARLIER_MAX_LINES && size + 1 + lines[first - 1].length <= EARLIER_MAX_CHARS) {
+    size += 1 + lines[--first].length;
+  }
+  return { text: lines.slice(first).join('\n'), leftOut: first };
 }

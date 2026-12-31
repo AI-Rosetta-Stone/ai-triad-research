@@ -11,7 +11,8 @@
  *    never counted as free. The run's total is the sum of both kinds.
  */
 
-import { estimateCost, resolvePricingKey, type ModelRegistry } from '../../ai-client/registry.js';
+import { resolvePricingKey, type ModelRegistry } from '../../ai-client/registry.js';
+import { replyCost } from '../servedCost.js';
 
 type Warn = (message: string) => void;
 
@@ -19,6 +20,7 @@ type Warn = (message: string) => void;
 export interface MeterableResult {
   usage?: { promptTokens?: number; completionTokens?: number; cachedTokens?: number };
   diagnostics?: { thoughtsTokenCount?: number };
+  providerReportedModel?: string;
 }
 
 export interface CallUsage {
@@ -49,9 +51,15 @@ export function meterCall(registry: ModelRegistry, model: string, label: string,
   const thinkingTokens = count(res.diagnostics?.thoughtsTokenCount);
   const cachedTokens = count(res.usage?.cachedTokens);
   const base = { phase: phaseOf(label), label, promptTokens, completionTokens, thinkingTokens, cachedTokens };
-  const metered = promptTokens !== null && completionTokens !== null
-    ? estimateCost(registry, model, { promptTokens, completionTokens, ...(cachedTokens !== null ? { cachedTokens } : {}) })
+  const priced = promptTokens !== null && completionTokens !== null
+    ? replyCost(registry, model, res.providerReportedModel, { promptTokens, completionTokens, ...(cachedTokens !== null ? { cachedTokens } : {}) })
     : undefined;
+  const metered = priced?.estimatedUsd;
+  // An Azure reply from a model with no price (t/3912): not metered, and counted at the highest Azure price.
+  if (metered === undefined && priced && priced.limitUsd > 0) {
+    warn(`${label}: answered by ${res.providerReportedModel}, which has no price; this call is counted at the highest Azure price ($${priced.limitUsd.toFixed(5)})`);
+    return { ...base, costUsd: priced.limitUsd, source: 'worst-case' };
+  }
   if (metered === undefined) {
     warn(`${label}: the provider reported no usable usage or the model has no pricing entry; this call is counted at its worst case ($${worstCaseUsd.toFixed(5)})`);
     return { ...base, costUsd: worstCaseUsd, source: 'worst-case' };
