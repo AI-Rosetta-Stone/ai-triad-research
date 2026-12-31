@@ -177,11 +177,17 @@ function withCurrentTestingFigures(node: NodeWithMeta, now: Date): NodeWithMeta 
 }
 
 /** t/3574: a client holding a copy from before the last save lacks the figures that save wrote. The stored figures are carried forward while they
- *  still match the item. This runs before the diff, so a copy that only lacks them is not counted as an edit (t/3576). */
+ *  still match the item. This runs before the diff, so a copy that only lacks them is not counted as an edit (t/3576).
+ *  The same goes for a copy whose figures differ only in when they were computed (a description typed, then reverted). */
 function keepStoredTestingFigures(node: NodeWithMeta, old: NodeWithMeta | undefined): NodeWithMeta {
   const stored = (old?.graph_attributes as PovNode['graph_attributes'])?.testing_figures;
   const incoming = node.graph_attributes as PovNode['graph_attributes'];
-  if (!stored || incoming?.testing_figures) return node;
+  if (!stored) return node;
+  const sent = incoming?.testing_figures;
+  if (sent) {
+    const onlyStampDiffers = stableJson({ ...sent, computed_at: stored.computed_at }) === stableJson(stored);
+    return onlyStampDiffers ? { ...node, graph_attributes: { ...incoming, testing_figures: stored } } : node;
+  }
   const restored = { ...node, graph_attributes: { ...incoming, testing_figures: stored } };
   try {
     return testingFiguresAreStale(restored as unknown as PovNode) ? node : restored;

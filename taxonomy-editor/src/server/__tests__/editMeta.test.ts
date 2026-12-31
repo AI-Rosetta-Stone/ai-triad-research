@@ -509,6 +509,20 @@ describe('editMeta', () => {
   });
 
   describe('changes inside nested fields (t/3576)', () => {
+    it('does not count a new computed_at on otherwise identical testing figures, and keeps the stored one', () => {
+      const figures = (computed_at: string, entries_counted = 0) => ({
+        graph_attributes: { testing_figures: { computed_at, entries_counted, description_hash: testingDescriptionHash('') } },
+      });
+      const old = [makeNode('a', 'A', figures('2026-01-01T00:00:00.000Z'))];
+
+      const same = stampNodeAuthorship(old, [makeNode('a', 'A', figures('2026-02-02T00:00:00.000Z'))]);
+      expect(same[0]._edit_meta).toBeUndefined();
+      expect(same[0]).toMatchObject(figures('2026-01-01T00:00:00.000Z'));
+
+      const changed = stampNodeAuthorship(old, [makeNode('a', 'A', figures('2026-02-02T00:00:00.000Z', 1))]);
+      expect(changed[0]._edit_meta).toBeDefined();
+    });
+
     const sit = (belief: string, extra?: Record<string, unknown>) =>
       makeNode('sit-001', 'S', { interpretations: { accelerationist: { belief, desire: 'd' } }, ...extra });
 
