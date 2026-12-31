@@ -122,6 +122,45 @@ describe('saving a key over a removed one (t/3881)', () => {
     expect(mockBeginDeleteSecret).toHaveBeenCalledTimes(2);
   });
 
+  it('says so when the removal never succeeds', async () => {
+    mockSetSecret.mockRejectedValueOnce(vaultError(409)).mockRejectedValue(vaultError(500));
+    mockBeginRecover.mockResolvedValue(recovery());
+    mockBeginDeleteSecret.mockRejectedValue(vaultError(409));
+
+    expect(String(await save())).toContain('may be in use again');
+    expect(mockBeginDeleteSecret).toHaveBeenCalledTimes(6);
+  });
+
+  it('stops waiting on a recovery that never finishes, and removes the secret', async () => {
+    mockSetSecret.mockRejectedValueOnce(vaultError(409));
+    mockBeginRecover.mockResolvedValue({ pollUntilDone: () => new Promise(() => {}) });
+
+    expect(String(await save())).toContain('did not finish within');
+    expect(mockBeginDeleteSecret).toHaveBeenCalledTimes(1);
+  });
+
+  it('writes the key when another writer recovered the name first (404)', async () => {
+    mockSetSecret.mockRejectedValueOnce(vaultError(409)).mockResolvedValue({});
+    mockBeginRecover.mockRejectedValue(vaultError(404));
+
+    expect(await save()).toBe('saved');
+    expect(mockBeginDeleteSecret).not.toHaveBeenCalled();
+  });
+
+  it('serves the new key after saving over a removed one, not a value cached meanwhile', async () => {
+    mockSetSecret.mockRejectedValueOnce(vaultError(409)).mockResolvedValue({});
+    let finishRecovery = () => {};
+    mockBeginRecover.mockResolvedValue({ pollUntilDone: () => new Promise<void>(done => { finishRecovery = done; }) });
+    mockGetSecret.mockResolvedValueOnce({ value: 'removed-key' }).mockResolvedValue({ value: 'new-key' });
+
+    const outcome = store.set(BACKEND, USER, 'new-key');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(await store.get(BACKEND, USER)).toBe('removed-key');
+    finishRecovery();
+    await outcome;
+    expect(await store.get(BACKEND, USER)).toBe('new-key');
+  });
+
   it('does not serve the old key from cache after removing it', async () => {
     mockSetSecret.mockRejectedValueOnce(vaultError(409)).mockRejectedValue(vaultError(500));
     mockBeginRecover.mockResolvedValue(recovery());
