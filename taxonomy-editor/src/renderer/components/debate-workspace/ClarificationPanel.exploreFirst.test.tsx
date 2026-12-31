@@ -16,6 +16,7 @@ vi.mock('remark-gfm', () => ({ default: {} }));
 vi.mock('./utils', () => ({ speakerLabel: (s: string) => s, fixMarkdownLinks: (s: string) => s }));
 vi.mock('./TopicCritique', () => ({ TopicCritiqueCard: () => null, DIMENSION_LABELS: {}, RATING_COLORS: {} }));
 vi.mock('../../utils/lineageMatcher', () => ({ lineageMarkdownComponents: {} }));
+vi.mock('../../topic/seats', () => ({ useTopicSeats: () => [] }));
 vi.mock('zustand/react/shallow', () => ({ useShallow: (fn: unknown) => fn }));
 vi.mock('../../hooks/useTaxonomyStore', () => ({
   MODELS_BY_BACKEND: { gemini: [{ value: 'gemini-flash', label: 'Flash' }] },
@@ -135,6 +136,11 @@ describe('Explore first on a draft debate', () => {
     setDraftConfinement(() => debate);
     try {
       render(<ClarificationActions />);
+      // Design p/25#1931: the screen names the model that will be used, in the options summary and under the picker.
+      const options = screen.getByRole('button', { name: /Debate options/ });
+      expect(options.textContent).toContain('· claude-picked');
+      fireEvent.click(options);
+      expect(screen.getByText('Explore First will use claude-picked: a debate on your own draft stays with the company you chose.')).toBeTruthy();
       fireEvent.click(exploreBtn());
       await waitFor(() => expect(h.createDebate).toHaveBeenCalled());
       const args = h.createDebate.mock.calls[0];

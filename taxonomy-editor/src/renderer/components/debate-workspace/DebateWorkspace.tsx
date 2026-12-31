@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { DraftTestHost } from './DraftTestHost';
 import { useState, useRef, useEffect, useCallback, useMemo, Fragment } from 'react';
 import { HowView } from './HowView';
 import { api } from '@bridge';
@@ -740,17 +741,17 @@ function DebateSideRail({
 }) {
   return (
     <>
-      {/* Debate Chat FAB — bottom-right floating button. Not for a Test my draft debate: the chat sends its text past the chosen company (t/3818). */}
-      {!activeDebate.draft_test && <button
+      {/* Debate Chat FAB — bottom-right floating button. */}
+      <button
         className={`debate-chat-fab${debateChatOpen ? ' active' : ''}`}
         onClick={() => setDebateChatOpen(v => !v)}
         title={debateChatOpen ? 'Hide Debate Chat' : 'Open Debate Chat — ask questions about the debate'}
         aria-label="Debate Chat"
       >
         {debateChatOpen ? '✕' : '💬'}
-      </button>}
+      </button>
       {/* Debate Chat sidebar — outside workspace column, inside row */}
-      {debateChatOpen && !activeDebate.draft_test && (
+      {debateChatOpen && (
         <DiagnosticsChatSidebar
           debate={activeDebate}
           selectedEntry={null}
@@ -1041,12 +1042,22 @@ function phaseFlags(activeDebate: ActiveDebateSession) {
   };
 }
 
-export function DebateWorkspace({ onExport, exportStatus, onDebateTopic }: {
+interface DebateWorkspaceProps {
   onExport?: (format: string) => void;
   /** Opens the New Debate dialog with a topic prefilled (t/824); the panel's buttons are hidden without it. */
   onDebateTopic?: (topic: string) => void;
   exportStatus?: string | null;
-} = {}) {
+}
+
+/** t/3778: a Test my draft debate has its own page (keyed, so one debate’s step never carries to the next); the debate page never mounts for it,
+ *  so it offers no chat, news report or term drafting (t/3818). */
+export function DebateWorkspace(props: DebateWorkspaceProps = {}) {
+  const draftDebate = useDebateStore(s => (s.activeDebate?.draft_test && !s.debateLoading ? s.activeDebate : null));
+  if (!draftDebate) return <DebatePage {...props} />;
+  return <div className="debate-workspace"><div className="debate-scroll-content"><DraftTestHost key={draftDebate.id} debate={draftDebate} draft={draftDebate.draft_test!} /></div></div>;
+}
+
+function DebatePage({ onExport, exportStatus, onDebateTopic }: DebateWorkspaceProps) {
   const {
     activeDebate, debateLoading, debateError, debateGenerating,
     runClarification, runOpeningStatements, saveDebate, compressOldTranscript,

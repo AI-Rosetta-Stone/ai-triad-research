@@ -27,6 +27,7 @@
 .dp-aside { align-self: flex-end; }
 .dp-set-aside li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--sp-2); }
 .dp-set-aside li.dp-earlier { flex-direction: column; justify-content: flex-start; padding-block: var(--sp-2); }
+.dp-set-aside li.dp-earlier + li.dp-earlier { border-top: 1px solid var(--border-color); }
 .dp-switch button:focus-visible, .dp-link:focus-visible { outline: 2px solid var(--text-primary); outline-offset: 2px; }
 @media (max-width: 639px) { .dp-switch button, .dp-card .btn { min-height: 44px; } }
 

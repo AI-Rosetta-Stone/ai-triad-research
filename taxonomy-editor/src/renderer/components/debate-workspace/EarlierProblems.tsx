@@ -23,7 +23,7 @@ export function EarlierProblems({ draft }: { draft: DraftTest }) {
       <ul>
         {items.map(({ key, number, problem }) => (
           <li key={key} className="dp-earlier">
-            <span>Part {number}: {problem.title}</span>
+            <strong>Part {number}: {problem.title}</strong>
             <blockquote className="dp-quote">{problem.quote}</blockquote>
             <span>{problem.what}</span>
             {answerLine(problem) && <span className="dp-note">{answerLine(problem)}</span>}

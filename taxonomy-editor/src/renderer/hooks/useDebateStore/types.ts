@@ -13,6 +13,7 @@ import type { RunLeaseSlice } from './slices/runLeaseSlice';
 import type { DebateReflectionSlice } from './slices/debateReflectionSlice';
 import type { ExplorationSlice } from './slices/explorationSlice';
 import type { DraftSlice } from './slices/draftSlice';
+import type { DraftRunSlice } from './slices/draftRunSlice';
 import type { NewPovItemProposal } from '@lib/debate/types/session';
 import type { ReflectionChangeFields } from '@lib/debate/reflectionChange';
 
@@ -28,7 +29,8 @@ export type DebateStore =
   RunLeaseSlice &
   DebateReflectionSlice &
   ExplorationSlice &
-  DraftSlice;
+  DraftSlice &
+  DraftRunSlice;
 
 // ── Shared types used across slices ──────────────────────────
 

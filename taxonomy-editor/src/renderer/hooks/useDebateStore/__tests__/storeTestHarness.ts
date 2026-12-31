@@ -80,6 +80,7 @@ const { mockApi, mockTaxonomyState, mockPromptConfigState, mockBriefEmitters } =
 vi.mock('@bridge', () => ({ api: mockApi, setActiveDebateId: vi.fn(), isElectronMode: () => true, ...mockBriefEmitters }));
 
 vi.mock('../../useTaxonomyStore', () => ({
+  backendForModelWithFallback: (m: string) => (m.startsWith('claude') ? 'claude' : 'gemini'),
   useTaxonomyStore: {
     getState: () => mockTaxonomyState,
     setState: vi.fn(),
