@@ -36,7 +36,7 @@ describe('problemsViewOf', () => {
   it('counts everything untested in the summary', () => {
     const d = draft([
       part('P1', { problems: [problem('a')] }), part('P2', { state: 'running' }), part('P3', { state: 'not_started' }),
-      part('P4', { state: 'stopped' }), part('P5', { state: 'not_started' }), part('P6', { debated_text: 'older' }),
+      part('P4', { state: 'stopped' }), part('P5', { state: 'not_started' }), part('P6', { debated_text: 'older', problems: [] }),
     ], ['P1', 'P2', 'P3', 'P4', 'P6']);
     expect(problemsViewOf(d).summary).toBe('So far: 1 problem in 1 part. 1 part running, 1 part not started, 1 part stopped before the end, 1 part taken off the agenda and not debated, 1 part changed since debated. AI debate; not advice.');
   });

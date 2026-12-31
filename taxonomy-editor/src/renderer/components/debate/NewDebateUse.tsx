@@ -21,17 +21,19 @@ const USES: ReadonlyArray<{ id: DebateUse; label: string }> = [
 
 /** t/3859: `draftAccess` other than open leaves Test my draft visible but off, with the reason under the choices. */
 export function DebateUseSwitch({ use, onChange, draftAccess = 'open' }: { use: DebateUse; onChange: (use: DebateUse) => void; draftAccess?: DraftAccess }) {
+  // t/3831: the website doesn't list Test my draft at all while its switch is off; the model rule (t/3868) isn't built.
+  const listed = DRAFT_PARTS_ENABLED || import.meta.env.VITE_TARGET !== 'web';
   const off = (id: DebateUse) => id === 'test_draft' && draftAccess !== 'open';
   return (
     <>
       <div className="ndd-use-switch" role="group" aria-label="What this debate is for">
-        {USES.map(u => (
+        {USES.filter(u => listed || u.id !== 'test_draft').map(u => (
           <button key={u.id} type="button" className="ndd-use-btn" aria-pressed={u.id === use}
             aria-disabled={off(u.id) || undefined} aria-describedby={off(u.id) ? 'ndd-draft-off' : undefined}
             onClick={() => { if (!off(u.id)) onChange(u.id); }}>{u.label}</button>
         ))}
       </div>
-      <DraftTierLine access={draftAccess} line={DRAFT_NEEDS_KEY} id="ndd-draft-off" />
+      {listed && <DraftTierLine access={draftAccess} line={DRAFT_NEEDS_KEY} id="ndd-draft-off" />}
     </>
   );
 }

@@ -13,6 +13,7 @@ import { api } from '@bridge';
 import { ActionableError } from '@lib/debate/errors';
 import { checkPart } from '@lib/debate/draftTest/check';
 import { draftFirstLook } from '@lib/debate/draftTest/firstLook';
+import { debateFurther } from '@lib/debate/draftTest/further';
 import { assertDraftCompany, draftCamps, draftCheckModel, draftGrounding, draftUsesTaxonomy } from '@lib/debate/draftTest/host';
 import { runPart, type RunPartDeps } from '@lib/debate/draftTest/runPart';
 import { summarizePart } from '@lib/debate/draftTest/summary';
@@ -22,6 +23,7 @@ import { getModelCapabilities } from '@lib/ai-client/registry';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { backendForModelWithFallback, useTaxonomyStore } from '../../useTaxonomyStore';
 import type { RunLease } from '../shared/debateRunLease';
+import { listShortfall } from '../shared/draftList';
 import { newAbortController } from '../shared/guards';
 import { getModelRegistry } from '../shared/modelConfig';
 import { seatSouls } from '../shared/seatSouls';
@@ -33,7 +35,9 @@ import type { TranscriptEntry } from '@lib/debate/types';
 export interface DraftRunSlice {
   /** Debates one part, or carries on a stopped one. Stop is `stopDebateRun()`; `isRunning('debate', id)` says it is running. */
   debateDraftPart: (partId: string) => Promise<void>;
-  /** Debates, in agenda order, every part that is not done or has no list of problems yet. */
+  /** t/3808: one more round on a finished part, then its list is rebuilt. Offered when `canDebateFurther` says so. */
+  debateDraftFurther: (partId: string) => Promise<void>;
+  /** Debates, in agenda order, every part that is not done or has no up-to-date list of problems yet. */
   debateDraftAgenda: () => Promise<void>;
   /** Reads the whole draft once per debater and orders the agenda. Returns the debaters that gave no usable answer:
    *  they are absent from each part's `sort`, so don't show them as 'none'. */
@@ -77,11 +81,6 @@ function withRunResult(latest: DraftPart, ran: DraftPart): DraftPart {
 /** The part was debated as it now reads, so a run carries on from that debate instead of paying for another. */
 function debatedAsItIs(part: DraftPart): boolean {
   return part.state === 'done' && part.debated_text === part.text && (part.debated_fixed === true) === (part.fixed === true);
-}
-
-/** A list is missing, or has problems nobody has checked. A problem taken from the wording needs no check. */
-function listUnfinished(part: DraftPart): boolean {
-  return !part.problems || (!part.checked_by && part.problems.some(p => !p.from_wording));
 }
 
 /** What one run keeps from its start: the debate it was started on, and the model every one of its calls uses. */
@@ -165,10 +164,12 @@ export const createDraftRunSlice: StateCreator<DebateStore, [], [], DraftRunSlic
     const part = () => open()?.parts.find(p => p.id === partId);
     if (part()?.state !== 'done') return;
     set({ debateGenerating: null, debateActivity: `Listing the problems in part ${partId}` });
-    if (!part()!.problems) {
-      await summarizePart(open()!, partId, get().activeDebate!.transcript, {
+    if (!part()!.problems || part()!.list_stale) {
+      // Given as `before`, so what the author puts on the old list while the new one is written is kept.
+      const listed = open()!;
+      await summarizePart(listed, partId, get().activeDebate!.transcript, {
         ask: prompt => askModel(run, useModel, prompt, 'draft-summary'),
-        save: test => saveRun(run, partId, test),
+        save: test => saveRun(run, partId, test, undefined, listed),
         signal,
       });
     }
@@ -216,12 +217,21 @@ export const createDraftRunSlice: StateCreator<DebateStore, [], [], DraftRunSlic
         if (!run.lease.isValid() || current?.id !== run.debateId) break;
         const part = current.draft_test!.parts.find(p => p.id === partId);
         // A finished debate whose list or second reading is missing is not debated again.
-        if (!part || !debatedAsItIs(part) || !listUnfinished(part)) {
+        if (!part || !debatedAsItIs(part) || !listShortfall(part)) {
           set({ debateActivity: `Debating part ${partId}` });
           await runPart(current.draft_test!, partId, current.transcript, depsFor(run, partId));
         }
         await listProblems(run, partId);
       }
+    });
+  }
+
+  async function debateDraftFurther(partId: string): Promise<void> {
+    await underRun('debateDraftFurther', async (run) => {
+      const { draft_test: draft, transcript } = get().activeDebate!;
+      set({ debateActivity: `Debating part ${partId}` });
+      await debateFurther(draft!, partId, transcript, depsFor(run, partId));
+      await listProblems(run, partId);
     });
   }
 
@@ -242,11 +252,12 @@ export const createDraftRunSlice: StateCreator<DebateStore, [], [], DraftRunSlic
 
   return {
     lookAtDraft,
+    debateDraftFurther,
     debateDraftPart: (partId) => runParts([partId], 'debateDraftPart'),
     debateDraftAgenda: () => {
       const draft = get().activeDebate?.draft_test;
       // A listed part whose words have changed since its debate is left for the author to run by hand.
-      const done = new Set(draft?.parts.filter(p => p.state === 'done' && p.problems && !(listUnfinished(p) && debatedAsItIs(p))).map(p => p.id));
+      const done = new Set(draft?.parts.filter(p => p.state === 'done' && p.problems && !(listShortfall(p) && debatedAsItIs(p))).map(p => p.id));
       return runParts((draft?.agenda ?? []).filter(id => !done.has(id)), 'debateDraftAgenda');
     },
   };

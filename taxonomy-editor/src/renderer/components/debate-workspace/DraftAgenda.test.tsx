@@ -32,7 +32,7 @@ describe('first reading', () => {
     expect(firstReading(part('P', { sort: { a: 'condition' }, sort_needs: { a: 'time to check each refusal.' } }), CAMPS)).toContain('Ann opposes it as written. Needs: time to check each refusal.');
   });
   it('never says Done for a part whose text changed', () => {
-    const changed = { agenda: ['P1'], parts: [part('P1', { state: 'done', text: 'new', debated_text: 'old' })] };
+    const changed = { agenda: ['P1'], parts: [part('P1', { state: 'done', text: 'new', debated_text: 'old', problems: [] })] };
     expect(agendaViewOf(changed, CAMPS).onAgenda[0].status).toBe('Text changed since debated · 0 problems in the earlier text');
   });
   it('never calls a part safe, and never reads a missing answer as no objection', () => {
@@ -69,5 +69,41 @@ describe('DraftAgenda', () => {
     expect(screen.getByText(/^One run at a time/)).toBeTruthy();
     expect((screen.getByRole('button', { name: 'Debate this part: Part 2' }) as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByRole('button', { name: 'Run the 1 not started' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
+describe('a reader who may not run the draft (t/3871)', () => {
+  it('turns every run button off and says why, leaving the order editable', () => {
+    render(<DraftAgenda draft={DRAFT} camps={CAMPS} actions={{ onSetAgenda: vi.fn(), onDebatePart: vi.fn(), onDebateAll: vi.fn(), onStop: vi.fn(), onShowProblems: vi.fn() }} callsFor={() => ({ fewest: 3, most: 11, ceiling: 22 })} busy={false} activity={null} runOff="Not on this plan." />);
+    expect(screen.getByText('Not on this plan.')).toBeTruthy();
+    const runs = screen.getAllByRole('button', { name: /^(Run the|Debate)/ });
+    expect(runs.length).toBeGreaterThan(1);
+    expect(runs.every(b => (b as HTMLButtonElement).disabled)).toBe(true);
+    expect(screen.getAllByRole('button', { name: /^Take Part/ }).every(b => !(b as HTMLButtonElement).disabled)).toBe(true);
+  });
+});
+
+describe('debate a finished part further (t/3874)', () => {
+  const draft: DraftTest = { agenda: ['P1', 'P2'], parts: [part('P1', { state: 'done', debated_text: 'P1', problems: [] }), part('P2', { state: 'done', debated_text: 'P2', problems: [] })] };
+  const actions = { onSetAgenda: vi.fn(), onDebatePart: vi.fn(), onDebateAll: vi.fn(), onStop: vi.fn(), onShowProblems: vi.fn() };
+  const show = (runOff?: string) => {
+    const onRun = vi.fn();
+    render(<DraftAgenda draft={draft} camps={CAMPS} actions={actions} callsFor={() => ({ fewest: 9, most: 9, ceiling: 9 })} busy={false} activity={null} runOff={runOff}
+      further={{ can: id => id === 'P1', calls: { fewest: 3, most: 11, ceiling: 22 }, onRun }} />);
+    return onRun;
+  };
+
+  it('is offered only where something is open, with its own call count', () => {
+    const onRun = show();
+    expect(screen.getByText('3 to 11 AI calls, at most 22')).toBeTruthy();
+    expect(screen.queryAllByRole('button', { name: /^Debate this further/ })).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Debate this further: Part 1' }));
+    expect(onRun).toHaveBeenCalledWith('P1');
+    expect(actions.onDebatePart).not.toHaveBeenCalled();
+  });
+
+  it('is off for a reader who may not run the draft', () => {
+    show('Not on this plan.');
+    expect(screen.getByRole('button', { name: 'Debate this further: Part 1' })).toHaveProperty('disabled', true);
   });
 });

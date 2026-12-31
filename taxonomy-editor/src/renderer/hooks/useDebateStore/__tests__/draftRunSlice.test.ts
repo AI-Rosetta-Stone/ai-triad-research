@@ -40,7 +40,7 @@ beforeEach(() => {
   // The summary lists one problem; the second reading keeps it and says who read it.
   summarizePart.mockReset().mockImplementation(async (test, partId, _transcript, deps) => {
     await deps.ask('summary prompt');
-    const next = { ...test, parts: test.parts.map((p: { id: string }) => (p.id === partId ? { ...p, problems: [{ id: `${partId}-1`, title: 'x', what: 'x', quote: 'x', raised_by: [], entry_ids: [], fixes: [] }] } : p)) };
+    const next = { ...test, parts: test.parts.map((p: { id: string }) => (p.id === partId ? { ...p, checked_by: undefined, list_stale: undefined, problems: [{ id: `${partId}-1`, title: 'x', what: 'x', quote: 'x', raised_by: [], entry_ids: [], fixes: [] }] } : p)) };
     await deps.save(next);
     return next;
   });
@@ -249,5 +249,63 @@ describe('debateDraftPart and debateDraftAgenda', () => {
   it('is not reachable yet: creating a Test my draft debate makes no draft_test (t/3810)', async () => {
     await store().createDebate('Discuss: x', ['accelerationist', 'safetyist'], false, 'document', '', 'The draft.', undefined, undefined, undefined, undefined, { use: 'test_draft' });
     expect((mockApi.saveDebateSession.mock.calls.at(-1)![0] as DebateSession).draft_test).toBeUndefined();
+  });
+});
+
+describe('debateDraftFurther and a list older than its debate (t/3808)', () => {
+  const debated = async () => {
+    // Every reply is 'no objection', so nothing is left open.
+    await store().debateDraftPart('P1');
+    mockApi.generateText.mockClear();
+  };
+  const stale = () => useDebateStore.setState({ activeDebate: { ...store().activeDebate!, draft_test: { ...store().activeDebate!.draft_test!, parts: parts().map(p => (p.id === 'P1' ? { ...p, list_stale: true as const } : p)) } } });
+  const asked = () => mockApi.generateText.mock.calls.map(c => c[0]).filter(c => c.endsWith(' prompt'));
+
+  it.each([['the run of the part', () => store().debateDraftPart('P1')], ['Debate all', () => store().debateDraftAgenda()]])(
+    '%s rebuilds a stale list and checks it again, without debating the part again', async (_how, run) => {
+      await debated();
+      stale();
+      const said = [...parts()[0].entry_ids];
+      summarizePart.mockClear();
+      checkPart.mockClear();
+      await run();
+      expect(summarizePart.mock.calls.filter(c => c[1] === 'P1')).toHaveLength(1);
+      expect(parts()[0].entry_ids).toEqual(said);
+    });
+
+  it('keeps what the author put on a problem while the list was being rebuilt', async () => {
+    await debated();
+    stale();
+    summarizePart.mockImplementationOnce(async (test, _partId, _transcript, deps) => {
+      store().setDraftProblemFields('P1', 'P1-1', { priority: 'high' as never });
+      await deps.save(test);
+      return test;
+    });
+    await store().debateDraftPart('P1');
+    expect(parts()[0].problems![0]).toMatchObject({ priority: 'high' });
+  });
+
+  it('runs one more round on an open change, then rebuilds the list and checks it', async () => {
+    const OPPOSED = '{"position":"objection","problems":[{"quote":"First part","what_goes_wrong":"Too much work."}],"fixes":[{"problem":"N1","change":"Log weekly."}],"taxonomy_ids":[]}';
+    const OBJECTS = '{"verdicts":[{"fix":"F1","answer":"object","reason":"r"}],"new_problems":[],"new_fixes":[],"own":[],"taxonomy_ids":[]}';
+    mockApi.generateText.mockImplementation(async (prompt: string) => ({ text: prompt.includes('LATER ROUND') ? OBJECTS : OPPOSED }));
+    await store().debateDraftPart('P1');
+    const before = parts()[0].entry_ids.length;
+    summarizePart.mockClear();
+    checkPart.mockClear();
+    await store().debateDraftFurther('P1');
+    expect(store().debateError).toBeNull();
+    expect(parts()[0]).toMatchObject({ state: 'done' });
+    expect(parts()[0].entry_ids.length).toBeGreaterThan(before);
+    expect(summarizePart).toHaveBeenCalledTimes(1);
+    expect(checkPart).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses a part with nothing left open, and says why', async () => {
+    await store().debateDraftPart('P1');
+    mockApi.generateText.mockClear();
+    await store().debateDraftFurther('P1');
+    expect(mockApi.generateText).not.toHaveBeenCalled();
+    expect(store().debateError).toContain('anything left open');
   });
 });

@@ -56,3 +56,6 @@
 .dp-export { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
 .dp-export .dp-error:empty { position: absolute; }
 @media (max-width: 639px) { .dp-export .btn { min-height: 44px; } }
+
+/* t/3862: an unchecked list is a warning, not a footnote. */
+.dp-warning { font-size: var(--text-sm); color: var(--warning-text); background: var(--warning-bg); border-left: 3px solid var(--warning-border); padding: var(--sp-1) var(--sp-2); }

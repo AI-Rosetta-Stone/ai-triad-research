@@ -6,7 +6,7 @@
 
 import JSZip from 'jszip';
 import type { DraftProblem, DraftTest } from '@lib/debate/draftTest/types';
-import { NOTES_HEADER, NOTES_LINE, noteRowsOf, onlyViewpointsLine, problemsViewOf, untestedLinesOf, type ProblemEntry, unlistedLines } from './draftProblemsModel';
+import { NOTES_HEADER, NOTES_LINE, noteRowsOf, onlyViewpointsLine, problemsViewOf, untestedLinesOf, type ProblemEntry, partWarnings } from './draftProblemsModel';
 
 export const EXPORT_NOTICE = 'The debaters are AI. This is not advice or reporting.';
 
@@ -31,7 +31,7 @@ function leadLines(draft: DraftTest, viewpoints: readonly string[], campLabel: C
     view.summary,
     lead.notRepresented ? `Not represented in this debate (AI's reading): ${lead.notRepresented}` : onlyViewpointsLine(viewpoints),
     lead.notDebated ? `Not debated yet: ${lead.notDebated}` : '',
-    ...unlistedLines(draft, view.open, campLabel, 'it'),
+    ...partWarnings(draft, view.open, campLabel, 'it'),
     view.setAside.length > 0 ? `${view.setAside.length} set aside as not a problem, not listed below.` : '',
   ].filter(Boolean);
 }
