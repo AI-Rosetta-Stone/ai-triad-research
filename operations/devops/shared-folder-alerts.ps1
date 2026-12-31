@@ -143,7 +143,7 @@ try {
                     $noticed = $result -and $result.PSObject.Properties['notices'] -and @($result.notices).Count -gt 0
                     # Only a refusal that pinged nobody is retried next run. An error ends in its own ping and does not say who else was noticed.
                     # needs-install never holds, notices or not: the next run refuses before any notice, and says it again if this message was lost.
-                    if ($action -ne 'needs-install' -and ($noticed -or $action -notin 'app-open', 'busy', 'not-safe')) {
+                    if ($action -ne 'needs-install' -and ($noticed -or $action -notin 'app-open', 'busy', 'not-safe', 'install-unfinished')) {
                         $record['syncHoldUntil'] = $now.AddHours(24).ToString('o'); $record['syncWhy'] = $why
                     }
                 }

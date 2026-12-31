@@ -12,7 +12,7 @@ const DRAFT: DraftTest = {
   not_represented: ['the vendor'],
   parts: [
     {
-      id: 'P1', title: 't', text: 'x', after: '', state: 'done', entry_ids: [],
+      id: 'P1', title: 't', text: 'x', after: '', state: 'done', entry_ids: [], checked_by: 'gemini',
       problems: [
         { id: 'a', title: '=HYPERLINK("x") <b>&', quote: 'Q', what: 'W', raised_by: [], entry_ids: ['e'], fixes: [], who: { text: 'auditors' }, answer: { kind: 'kept', reply: 'My reply' } },
         { id: 'b', title: 'Set aside one', quote: 'Q', what: 'W', raised_by: [], entry_ids: ['e'], fixes: [], answer: { kind: 'not_a_problem' } },

@@ -824,6 +824,7 @@
       "backend": "claude",
       "minTimeoutMs": 300000,
       "thinks_by_default": true,
+      "draft_test": "passed",
       "picker": {
         "label": "Sonnet 5.6",
         "order": 1,

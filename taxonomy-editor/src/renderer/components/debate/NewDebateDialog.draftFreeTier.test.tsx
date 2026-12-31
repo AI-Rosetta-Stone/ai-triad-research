@@ -22,6 +22,9 @@ vi.mock('../../hooks/useTierInfo', () => ({
 }));
 vi.mock('../../bridge/web-bridge', () => ({ bridgeGet: server.now }));
 
+const parts = vi.hoisted(() => ({ on: true }));
+vi.mock('./draftParts.flag', () => ({ get DRAFT_PARTS_ENABLED() { return parts.on; } }));
+
 const mockCreateDebate = vi.hoisted(() => vi.fn().mockResolvedValue('deb-1'));
 
 vi.mock('../../hooks/useDebateStore', () => {
@@ -87,6 +90,7 @@ const choice = () => screen.getByRole('button', { name: 'Test my draft' });
 beforeEach(() => {
   vi.clearAllMocks();
   vi.stubEnv('VITE_TARGET', 'web');
+  parts.on = true;
   Object.assign(server, { shown: { level: 'byok' }, loading: false, anonymous: false });
   server.now.mockResolvedValue({ level: 'byok' });
 });
@@ -158,6 +162,21 @@ describe('Test my draft on the website without your own key (t/3859)', () => {
     await vi.waitFor(() => expect(mockCreateDebate).toHaveBeenCalled());
     expect(server.now).toHaveBeenCalledOnce();
     expect(mockCreateDebate).toHaveBeenCalledOnce();
+  });
+
+  it('is not listed on the website while the switch is off (t/3831)', () => {
+    parts.on = false;
+    server.shown = { level: 'free' };
+    renderWithTopic(<NewDebateDialog onClose={() => {}} />);
+    expect(screen.queryByRole('button', { name: 'Test my draft' })).toBeNull();
+    expect(screen.queryByText(DRAFT_NEEDS_KEY, { exact: false })).toBeNull();
+  });
+
+  it('stays in the desktop app while the switch is off', () => {
+    parts.on = false;
+    vi.stubEnv('VITE_TARGET', 'electron');
+    renderWithTopic(<NewDebateDialog onClose={() => {}} />);
+    expect(screen.getByRole('button', { name: 'Test my draft' })).toBeTruthy();
   });
 
   it('leaves the desktop app alone', async () => {

@@ -111,7 +111,7 @@ function Get-CiAlertItem {
 function Get-TodaysPlan([object[]]$Items) { @(Get-AlertSummaryPlan -Items $Items -State @{} -Now ([datetime]::UtcNow) -ResendHours $ResendHours) }
 
 if (-not $Live) {
-    $plans = Get-TodaysPlan @(Get-CiAlertItem)
+    $plans = @(Get-TodaysPlan @(Get-CiAlertItem))
     if (-not $plans.Count) { Write-Output 'ci-alert-notify (dry run): nothing open.' }
     $failed = 0
     foreach ($plan in $plans) {

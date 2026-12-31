@@ -52,6 +52,19 @@ export function draftUsesTaxonomy(model: string, registry: Pick<ModelRegistry, '
   return !isGeminiFlashLite(model, registry);
 }
 
+/** More than any summary or check reply needs; a model that can write less is held to its own limit. */
+const READ_MAX_TOKENS = 65_536;
+
+/**
+ * The output limit for the two calls that read a part's debate: the summary and the second reader's check (t/3862).
+ * `most` is the model's `maxOutputTokens` in the registry. Without one, a thinking model can spend the provider's
+ * default on thinking and be cut off; thinking counts as output. A model with no listed limit keeps the default, since
+ * asking for more than it allows is refused by its provider.
+ */
+export function draftReadTokens(most: number | undefined): number | undefined {
+  return most === undefined ? undefined : Math.min(most, READ_MAX_TOKENS);
+}
+
 /** Whether a model may run Test my draft: it passed the last test, it is offered but untested, or it is off. */
 export type DraftModelAccess = 'passed' | 'untested' | 'off';
 

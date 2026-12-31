@@ -176,7 +176,7 @@ vi.mock('../shared/EmptyState', () => ({
   EmptyState: ({ headline }: any) => <div data-testid="empty-state">{headline}</div>,
 }));
 const chatNav = vi.hoisted(() => ({ onNavigate: null as null | ((cmd: { entry?: string }) => void) }));
-vi.mock('./DraftTestHost', () => ({ DraftTestHost: () => <div data-testid="draft-page" /> }));
+vi.mock('./DraftTestHost', () => ({ DraftTestHost: ({ runOff }: any) => <div data-testid="draft-page">{runOff}</div> }));
 vi.mock('../debate-diagnostics/chat', () => ({
   DiagnosticsChatSidebar: ({ onNavigate }: { onNavigate: (cmd: { entry?: string }) => void }) => { chatNav.onNavigate = onNavigate; return <div data-testid="diag-chat" />; },
 }));
@@ -1601,6 +1601,12 @@ describe('a draft debate on the website without your own key (t/3859)', () => {
     render(<DebateWorkspace />);
     expect(screen.queryByTestId('debate-actions')).toBeNull();
     expect(screen.getByText(/To run this draft, add your own AI key/)).toBeInTheDocument();
+  });
+
+  it('gives the draft page the reason, which turns its run buttons off', () => {
+    mockStore.activeDebate = { ...makeDebate({ use: 'test_draft' }), draft_test: { parts: [], agenda: [] } };
+    render(<DebateWorkspace />);
+    expect(screen.getByTestId('draft-page').textContent).toMatch(/To run this draft, add your own AI key/);
   });
 
   it('keeps the run controls of any other debate', () => {

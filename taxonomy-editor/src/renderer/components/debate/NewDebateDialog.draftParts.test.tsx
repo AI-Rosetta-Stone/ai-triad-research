@@ -3,6 +3,7 @@
 
 // t/3809, t/3839: with the switch on, Start names who receives the draft, and saves its parts with that choice.
 
+import type { BackendId } from '@lib/ai-client/types';
 import { renderWithTopic } from '../../topic/testing';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, screen, fireEvent } from '@testing-library/react';
@@ -160,5 +161,19 @@ describe('the words for a local model (t/3809#13)', () => {
 
   it('uses the two-company words when a company checks', () => {
     expect(show('claude', true)).toMatch(/^Your Ollama server runs the debate and .+ checks the list of problems\./);
+  });
+});
+
+describe('the Google key warning (t/3858)', () => {
+  const shown = (companies: { run: BackendId; check?: BackendId }, useBoth: boolean) =>
+    renderWithTopic(<DraftRecipientsNotice companies={companies} useBoth={useBoth} onUseBoth={() => {}} />).container.textContent ?? '';
+
+  it.each([
+    ['Google runs the debate', { run: 'gemini' as const }, false, true],
+    ['Google is the second reader', { run: 'claude' as const, check: 'gemini' as const }, true, true],
+    ['the second reader was turned down', { run: 'claude' as const, check: 'gemini' as const }, false, false],
+    ['no Google', { run: 'claude' as const }, false, false],
+  ])('%s', (_case, companies, useBoth, warned) => {
+    expect(shown(companies, useBoth).includes('Note: if your Google key has no billing')).toBe(warned);
   });
 });

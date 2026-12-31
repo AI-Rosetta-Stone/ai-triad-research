@@ -94,3 +94,24 @@ describe('the way back says where it goes (Design, t/3778#30)', () => {
     expect(actions.onBack).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('a reader who may not run the draft (t/3871)', () => {
+  it('cannot Continue, is told why, and can still go back', () => {
+    const actions = spies();
+    render(<CheckParts draft={DRAFT} sentBefore={false} recipients={{ run: 'Google' }} calls={{ fewest: 1, most: 1, ceiling: 1 }} runOff="Not on this plan." actions={actions} />);
+    expect(screen.getByText('Not on this plan.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Continue to the first look' })).toHaveProperty('disabled', true);
+    expect(screen.getByRole('button', { name: 'Back to my debates' })).toHaveProperty('disabled', false);
+  });
+});
+
+describe('above Continue (t/3871)', () => {
+  it('shows the warnings and a reason that can hold a button', () => {
+    const add = vi.fn();
+    render(<CheckParts draft={DRAFT} sentBefore={false} recipients={{ run: 'Google' }} calls={{ fewest: 1, most: 1, ceiling: 1 }} actions={spies()}
+      warnings={['Google may read it.']} runOff={<p>Needs a key. <button type="button" onClick={add}>Add a key</button></p>} />);
+    expect(screen.getByText('Google may read it.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Add a key' }));
+    expect(add).toHaveBeenCalled();
+  });
+});

@@ -27,3 +27,4 @@
 }
 @media (min-width: 640px) { .cp-footer { position: sticky; bottom: 0; } }
 @media (max-width: 639px) { .cp-controls label, .cp-screen .btn { min-height: 44px; } }
+.cp-warning { color: var(--warning-text); background: var(--warning-bg); border-left: 3px solid var(--warning-border); padding: var(--sp-1) var(--sp-2); }

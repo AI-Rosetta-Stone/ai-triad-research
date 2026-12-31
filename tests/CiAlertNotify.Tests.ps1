@@ -111,6 +111,13 @@ Describe 'CI alert summary (t/3313)' {
         $calls[0].body | Should -Match '2 open'
     }
 
+    It 'says nothing is open in a dry run, and ends without error (t/3855)' {
+        Set-Gh 'escalated' @()
+        Invoke-Notify @() | Should -Be 0 -Because $script:Output
+        $script:Output | Should -Match 'nothing open'
+        @(Get-Call).Count | Should -Be 0
+    }
+
     It 'sends nothing to the human: what is assigned to them goes to the route owner only' {
         Set-Gh 'escalated' @(
             (New-Issue 10 @('alert-escalated', 'scheduled-workflow-alert') -Assignee 'jpsnover'),

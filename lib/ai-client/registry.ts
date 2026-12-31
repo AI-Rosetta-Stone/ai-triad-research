@@ -17,6 +17,9 @@ export type PickerPurpose = (typeof PICKER_PURPOSES)[number];
 /** Where a `picker.purpose` value comes from: a provider's own words and the page they are on (t/1215). */
 export interface PickerPurposeSource { quote: string; url: string }
 
+export const DRAFT_TEST_MARKS = ['passed', 'untested'] as const;
+export type DraftTestMark = (typeof DRAFT_TEST_MARKS)[number];
+
 export interface ModelEntry {
   id: string;
   apiModelId: string;
@@ -40,6 +43,8 @@ export interface ModelEntry {
    *  structured JSON and require a larger output budget for debate openings.
    *  Absent = not a thinking model (registry-authoritative; no substring fallback when present). */
   thinks_by_default?: boolean;
+  /** Whether Test my draft may run on this model (t/3869, ruling t/3868#3): offered only when 'passed'. No field means off. */
+  draft_test?: DraftTestMark;
 }
 
 export interface ModelPricing {
@@ -85,6 +90,8 @@ export interface DynamicModelEntry {
   minTimeoutMs: number;
   /** The server says the model reasons before it answers, so its output allowance must cover both (t/3423). */
   thinks_by_default?: boolean;
+  /** Whether the model runs away from that server, in Ollama's cloud (t/3873). `null`: not checked, so treat it as remote. */
+  remote: boolean | null;
 }
 
 /** Context window assumed for a discovered model when the server did not report one. */
@@ -105,7 +112,7 @@ export function dynamicModelId(baseUrl: string, name: string): string {
 /** Register the models found at `opts.baseUrl`. REPLACES everything previously registered for that host. */
 export function registerDynamicModels(
   backend: 'ollama',
-  models: readonly { name: string; num_ctx?: number; thinking?: boolean }[],
+  models: readonly { name: string; num_ctx?: number; thinking?: boolean; remote?: boolean | null }[],
   opts: { baseUrl: string },
 ): DynamicModelEntry[] {
   const baseUrl = normalizeOllamaBaseUrl(opts.baseUrl);
@@ -122,6 +129,7 @@ export function registerDynamicModels(
     contextWindow: m.num_ctx !== undefined && m.num_ctx > 0 ? m.num_ctx : DYNAMIC_MODEL_DEFAULT_CONTEXT_WINDOW,
     ...(m.num_ctx !== undefined && m.num_ctx > 0 ? { maxContextWindow: m.num_ctx } : {}),
     ...(m.thinking ? { thinks_by_default: true } : {}),
+    remote: m.remote ?? null,
   }));
   for (const e of entries) dynamicModels.set(e.id, e);
   return entries;
@@ -775,6 +783,14 @@ function modelPurposeProblems(m: ModelEntry): { problems: string[]; purpose: Pic
     problems.push(`${m.id}: picker.purpose "${o.purpose}" has no picker.purposeSource {quote, url} (a provider quote and an https link)`);
   }
   return { problems, purpose: o.purpose as PickerPurpose };
+}
+
+/** Model entries whose draft_test is anything but the two marks (t/3869); run by `verify:config`. */
+export function findDraftTestViolations(registry: ModelRegistry): string[] {
+  const marks = DRAFT_TEST_MARKS as readonly unknown[];
+  return registry.models
+    .filter(m => 'draft_test' in m && !marks.includes(m.draft_test))
+    .map(m => `${m.id}: draft_test ${JSON.stringify(m.draft_test)} is not one of ${DRAFT_TEST_MARKS.join(' | ')}`);
 }
 
 export function findPickerPurposeViolations(registry: ModelRegistry): string[] {

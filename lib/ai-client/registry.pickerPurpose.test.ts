@@ -8,7 +8,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'fs';
 import { fileURLToPath } from 'url';
 import path from 'path';
-import { findPickerPurposeViolations, PICKER_PURPOSES, type ModelRegistry, type ModelEntry } from './registry.js';
+import { findDraftTestViolations, findPickerPurposeViolations, PICKER_PURPOSES, type ModelRegistry, type ModelEntry } from './registry.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '../../');
@@ -21,6 +21,21 @@ const reg = (models: ModelEntry[]): ModelRegistry => ({ backends: [], models });
 const SRC = { quote: 'provider words', url: 'https://example.com/models' };
 const pk = (purpose?: unknown, ...rest: unknown[]) =>
   ({ label: 'X', order: 1, ...(purpose === undefined ? {} : { purpose, purposeSource: rest.length ? rest[0] : SRC }) }) as ModelEntry['picker'];
+
+describe('draft_test contract (t/3869)', () => {
+  it('GREEN: the real ai-models.json uses only the two marks', () => {
+    expect(findDraftTestViolations(realRegistry)).toEqual([]);
+  });
+
+  it('GREEN: passed, untested and no field are all allowed', () => {
+    expect(findDraftTestViolations(reg([entry({ id: 'a', draft_test: 'passed' }), entry({ id: 'b', draft_test: 'untested' }), entry({ id: 'c' })]))).toEqual([]);
+  });
+
+  it('RED: any other value is flagged', () => {
+    const bad = ['yes', true, null, '', 'Passed'].map((value, i) => entry({ id: `m${i}`, ...({ draft_test: value } as object) }));
+    expect(findDraftTestViolations(reg(bad))).toHaveLength(bad.length);
+  });
+});
 
 describe('picker.purpose contract (t/1215)', () => {
   it('the enum is exactly fastest | balanced | best quality', () => {

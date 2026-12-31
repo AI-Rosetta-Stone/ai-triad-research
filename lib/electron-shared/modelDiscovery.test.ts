@@ -466,7 +466,7 @@ describe('mergeDiscoveredModels — attribute-preserving refresh (t/3551; guards
   // The registry carries curated fields the live catalog NEVER returns (discovery is {id,apiModelId,
   // label,backend} only). A bare replace wiped these, invisibly to verify:config (they're unreferenced).
   const existing = [
-    { id: 'claude-fable-5',  apiModelId: 'claude-fable-5',  label: 'Claude Fable 5',  backend: 'claude', minTimeoutMs: 300000, picker: { order: 9 } },
+    { id: 'claude-fable-5',  apiModelId: 'claude-fable-5',  label: 'Claude Fable 5',  backend: 'claude', minTimeoutMs: 300000, picker: { order: 9 }, draft_test: 'passed' },
     { id: 'claude-opus-5',   apiModelId: 'claude-opus-5',   label: 'Claude Opus 5',   backend: 'claude', minTimeoutMs: 300000, picker: { order: 5 } },
     { id: 'claude-sonnet-5', apiModelId: 'claude-sonnet-5', label: 'Claude Sonnet 5', backend: 'claude', minTimeoutMs: 300000, picker: { order: 7 } },
     { id: 'claude-retired-4', apiModelId: 'claude-retired-4', label: 'Retired', backend: 'claude' }, // de-listed: absent from discovery below
@@ -492,6 +492,10 @@ describe('mergeDiscoveredModels — attribute-preserving refresh (t/3551; guards
 
   it('picker ordering survives too (all 22 real entries carry it)', () => {
     expect(byId('claude-fable-5')?.picker).toEqual({ order: 9 });
+  });
+
+  it('the draft_test mark survives a refresh (t/3869)', () => {
+    expect(byId('claude-fable-5')?.draft_test).toBe('passed');
   });
 
   it('the live catalog still WINS on core fields (label refreshed from discovery)', () => {

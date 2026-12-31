@@ -50,11 +50,21 @@ export function DraftTierLine({ access, line, id }: { access: DraftAccess; line:
   );
 }
 
-function ClosedToFreeTier({ children }: { children: ReactNode }) {
+/** Why this reader may not run a draft debate (the line, with what to do about it), or undefined when they may. */
+function useDraftRunOff(): ReactNode {
   const { tier, loading, refresh } = useTierInfo();
   useAfterSettings(refresh);
   const access = draftAccess(tier, loading);
-  return access === 'open' ? <>{children}</> : <DraftTierLine access={access} line={DRAFT_NEEDS_KEY_TO_RUN} />;
+  return access === 'open' ? undefined : <DraftTierLine access={access} line={DRAFT_NEEDS_KEY_TO_RUN} />;
+}
+
+/** For the draft debate's own page (t/3871): it shows the reason and turns its run buttons off. */
+export function WithDraftRunOff({ children }: { children: (runOff: ReactNode) => ReactNode }) {
+  return <>{children(useDraftRunOff())}</>;
+}
+
+function ClosedToFreeTier({ children }: { children: ReactNode }) {
+  return <>{useDraftRunOff() ?? children}</>;
 }
 
 /** The controls that run a debate, replaced by the reason when this debate is a draft the reader may not send. */
