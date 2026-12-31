@@ -88,13 +88,52 @@ describe('saving a key over a removed one (t/3881)', () => {
     expect(mockBeginDeleteSecret).toHaveBeenCalledTimes(1);
   });
 
-  it('gives up after its attempts, deleting nothing it did not recover', async () => {
+  it('gives up after its attempts', async () => {
     mockSetSecret.mockRejectedValue(vaultError(409));
     mockBeginRecover.mockRejectedValue(vaultError(409));
+    mockBeginDeleteSecret.mockRejectedValue(vaultError(404));
 
     expect(String(await save())).toContain('could not be reused');
     expect(mockBeginRecover).toHaveBeenCalledTimes(6);
-    expect(mockBeginDeleteSecret).not.toHaveBeenCalled();
+  });
+
+  it.each([429, 500])('removes the secret when the recovery takes effect but its poll throws %i', async status => {
+    mockSetSecret.mockRejectedValueOnce(vaultError(409));
+    mockBeginRecover.mockResolvedValue({ pollUntilDone: () => Promise.reject(vaultError(status)) });
+
+    expect(String(await save())).toContain('could not be reused');
+    expect(mockBeginDeleteSecret).toHaveBeenCalledTimes(1);
+  });
+
+  it('removes the secret when the answer to the recover call is lost', async () => {
+    mockSetSecret.mockRejectedValueOnce(vaultError(409));
+    mockBeginRecover.mockRejectedValue(new Error('socket hang up'));
+
+    await save();
+    expect(mockBeginDeleteSecret).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([409, 404, 500])('tries the removal again after it answers %i', async status => {
+    mockSetSecret.mockRejectedValueOnce(vaultError(409)).mockRejectedValue(vaultError(500));
+    mockBeginRecover.mockResolvedValue(recovery());
+    mockBeginDeleteSecret.mockRejectedValueOnce(vaultError(status)).mockResolvedValue({});
+
+    await save();
+    expect(mockBeginDeleteSecret).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not serve the old key from cache after removing it', async () => {
+    mockSetSecret.mockRejectedValueOnce(vaultError(409)).mockRejectedValue(vaultError(500));
+    mockBeginRecover.mockResolvedValue(recovery());
+    mockBeginDeleteSecret.mockRejectedValueOnce(vaultError(409)).mockResolvedValue({});
+    mockGetSecret.mockResolvedValueOnce({ value: 'removed-key' }).mockRejectedValue(vaultError(404));
+
+    const outcome = store.set(BACKEND, USER, 'new-key').catch(() => {});
+    await vi.advanceTimersByTimeAsync(0);
+    expect(await store.get(BACKEND, USER)).toBe('removed-key');
+    await vi.runAllTimersAsync();
+    await outcome;
+    expect(await store.get(BACKEND, USER)).toBeNull();
   });
 
   it('does not recover on any other write failure', async () => {

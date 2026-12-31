@@ -438,18 +438,19 @@ class AzureKeyVaultKeyStore extends BaseKeyStore {
     this.cache.delete(name);
   }
 
-  /** Recover the removed secret and write the new key over it (t/3881). If the write
-   *  never succeeds, a recovered secret is removed again: recovery makes the OLD key
-   *  current, and a key the user removed must not come back. */
+  /** Recover the removed secret and write the new key over it (t/3881). Recovery makes
+   *  the OLD key current, so once one has been ASKED for, every exit without a
+   *  successful write removes the secret: a call that threw may still have taken effect.
+   *  Not covered: a restart between recover and write (the caller's WARN records it). */
   private async setOverRemoved(client: AzureSecretClient, backend: AIBackend, userId: string, key: string): Promise<void> {
     const name = this.secretName(backend, userId);
-    let recovered = false;
+    let recoveryAsked = false;
     let lastError: unknown;
     for (let attempt = 0; attempt < RECOVER_ATTEMPTS; attempt++) {
       if (attempt > 0) await new Promise(resolve => setTimeout(resolve, RECOVER_RETRY_MS));
       try {
+        recoveryAsked = true;
         await (await client.beginRecoverDeletedSecret(name)).pollUntilDone();
-        recovered = true;
       } catch (err: unknown) {
         // 409: the delete is still running. 404: nothing left to recover. Both: try the write.
         lastError = err;
@@ -465,7 +466,7 @@ class AzureKeyVaultKeyStore extends BaseKeyStore {
         if (!isConflict(err)) break;
       }
     }
-    if (recovered) await this.delete(backend, userId);
+    if (recoveryAsked) await this.removeRecovered(client, backend, name);
     const failure = new ActionableError({
       goal: `Save the ${backend} API key`,
       problem: `The name held by a previously removed key could not be reused: ${String(lastError)}`,
@@ -479,6 +480,33 @@ class AzureKeyVaultKeyStore extends BaseKeyStore {
       error: { name: failure.name, message: failure.message, stack: failure.stack },
     });
     throw failure;
+  }
+
+  /** Put a removed key back out of use after a failed save. Unlike delete() it retries:
+   *  409 while the recovery is still running, 404 before it has taken effect. A 404 on
+   *  every try means there is nothing to remove. */
+  private async removeRecovered(client: AzureSecretClient, backend: AIBackend, name: string): Promise<void> {
+    let lastError: unknown;
+    for (let attempt = 0; attempt < RECOVER_ATTEMPTS; attempt++) {
+      if (attempt > 0) await new Promise(resolve => setTimeout(resolve, RECOVER_RETRY_MS));
+      try {
+        await client.beginDeleteSecret(name);
+        this.cache.delete(name);
+        return;
+      } catch (err: unknown) {
+        lastError = err;
+        log.server.warn({ secretName: name, attempt, err }, 'Key Vault removal after a failed save did not succeed yet (t/3881)');
+      }
+    }
+    // A get() during the window may have cached the old value.
+    this.cache.delete(name);
+    if (AzureKeyVaultKeyStore.isSecretNotFoundError(lastError)) return;
+    getGlobalRecorder()?.record({
+      type: 'system.error', component: 'key-store', level: 'error',
+      message: `A removed ${backend} key may be current again: removal after a failed save did not succeed (${name})`,
+      error: { name: (lastError as Error).name ?? 'Error', message: String(lastError), stack: (lastError as Error).stack },
+    });
+    log.server.error({ secretName: name, err: lastError }, 'A removed key may be current again; remove it in the key vault (t/3881)');
   }
 
   async delete(backend: AIBackend, userId: string): Promise<void> {
