@@ -34,6 +34,8 @@ import { AutoGrowTextarea } from './AutoGrowTextarea';
 import { DebateUseSwitch, DraftFields } from './NewDebateUse';
 import { sendableSource, startRefusedLine, useOneAtATime } from './DraftTierGate';
 import { draftAccess } from '../../bridge/draftFreeTier';
+import { draftModelOff, draftUntestedNote } from '../../bridge/draftModel';
+import { DraftModelLine } from './DraftModelLine';
 import { draftSetup, type DraftCompanies } from './draftRecipients';
 import { useNewDebateDraft, useUseFocus, type DebateUse, type NewDebateDraft } from './newDebateDraft';
 import { SettingsToggleRow } from './SettingsToggleRow';
@@ -1123,8 +1125,12 @@ export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialA
   const hasSource = draft.drafting ? draft.hasDraft : hasTopicOrSource;
   const setup = draftSetup(draft, activeModel, activeModelBackend, hasApiKey, freeTier); // t/3809, t/3839
 
+  // t/3868: the free-tier line (t/3859), when it applies, is the only one shown.
+  const modelOff = draft.drafting && access === 'open' && draftModelOff(activeModel);
+  const untested = draft.drafting && access === 'open' ? draftUntestedNote(activeModel) : undefined;
+
   const seatTagIssue = seatKeys.map(id => seatTagRefusal(campFile(useTaxonomyStore.getState(), id)?.nodes ?? [], seatTags[id])).find(Boolean);
-  const canStart = computeCanStart(sendableSource(hasSource, draft.drafting, access), selected.size, activeModelHasKey && !freeKeyBlocked, seatTagIssue, ollamaGate.missing);
+  const canStart = computeCanStart(sendableSource(hasSource, draft.drafting, access), selected.size, activeModelHasKey && !freeKeyBlocked && !modelOff, seatTagIssue, ollamaGate.missing);
 
   const handlePresetSelect = (id: BuiltInPresetId) => {
     setBasePreset(id);
@@ -1345,7 +1351,9 @@ export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialA
                   type="button"
                   className="btn btn-primary ndd-start-btn"
                   onClick={handleStart}
-                  disabled={!canStart || creating || anonDebatesOff}
+                  disabled={(!canStart && !modelOff) || creating || anonDebatesOff}
+                  aria-disabled={modelOff || undefined}
+                  aria-describedby={modelOff ? 'ndd-draft-model-off' : undefined}
                   title={startTitle(hasSource, ollamaGate.missing ? ollamaGate.line : freeKeyBlocked, activeModelHasKey, draft.drafting)}
                 >
                   {creating ? 'Starting…' : 'Start debate'}
@@ -1377,7 +1385,10 @@ export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialA
             </div>
           </div>
           <FreeKeyStartLine free={freeKey} />
-          <DebateStartHint show={!freeKeyBlocked && !canStart && !creating && hasSource && selected.size >= 1}
+          {modelOff && <DraftModelLine id="ndd-draft-model-off" model={activeModel} hasKey={Object.keys(hasApiKey).length ? hasApiKey : null}
+            onSwitch={model => { setUseCustomModel(true); setCustomModel(model); }} />}
+          {untested && <p className="ndd-settings-field-hint">{untested}</p>}
+          <DebateStartHint show={!freeKeyBlocked && !modelOff && !canStart && !creating && hasSource && selected.size >= 1}
             modelMissingLine={ollamaGate.missing ? ollamaGate.line : undefined} hasKey={activeModelHasKey} tier={tierInfo} />
         </div>
       </div>

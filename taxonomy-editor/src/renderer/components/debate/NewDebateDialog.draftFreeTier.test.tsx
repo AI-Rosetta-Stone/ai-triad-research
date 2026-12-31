@@ -25,6 +25,9 @@ vi.mock('../../bridge/web-bridge', () => ({ bridgeGet: server.now }));
 const parts = vi.hoisted(() => ({ on: true }));
 vi.mock('./draftParts.flag', () => ({ get DRAFT_PARTS_ENABLED() { return parts.on; } }));
 
+// These tests are about something else, on made-up model ids: the model rule (t/3868) has its own.
+vi.mock('@lib/debate/draftTest/host', async importOriginal => ({ ...await importOriginal<typeof import('@lib/debate/draftTest/host')>(), draftModelAccess: () => 'passed' }));
+
 const mockCreateDebate = vi.hoisted(() => vi.fn().mockResolvedValue('deb-1'));
 
 vi.mock('../../hooks/useDebateStore', () => {
