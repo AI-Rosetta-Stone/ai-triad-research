@@ -114,7 +114,7 @@ describe('Per-speaker model routing', () => {
 
     expect(resumed.speaker_model_failovers).toMatchObject({ debate_model: 'openai-gpt-5.5', skeptic: 'openai-gpt-5.5' });
     expect({ debate: resumed.debate_model, speakers: resumed.speaker_models, pool: resumed.model_pool, api: resumed.model_api_id }).toEqual(before);
-    expect(extractCalibrationData({ ...resumed, neutral_evaluations: undefined }, 'test', config).speaker_model_failovers).toEqual(resumed.speaker_model_failovers);
+    expect(extractCalibrationData(resumed, 'test', config).speaker_model_failovers).toEqual(resumed.speaker_model_failovers);
   });
 
   it('leaves a resume with no retired model unmarked (t/3882)', async () => {
