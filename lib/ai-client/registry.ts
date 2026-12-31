@@ -53,6 +53,11 @@ export interface ModelPricing {
   inputPer1M: number;
   outputPer1M: number;
   cachedInputPer1M?: number;
+  /** t/3922: the vendor charges this many times the input price to write the cache and reports no write
+   *  count, so all non-cached input is priced at it (never under-count). Applies from `cacheWriteFrom`. */
+  uncountedCacheWriteMultiplier?: number;
+  /** First UTC day (YYYY-MM-DD) the write charge applies. */
+  cacheWriteFrom?: string;
 }
 
 export interface ModelRegistry {
@@ -1033,6 +1038,23 @@ function warnFullRateCachedTokens(apiModelId: string, cachedTokens: number): voi
   });
 }
 
+function cacheWriteFactor(p: ModelPricing, at: Date): number {
+  const { uncountedCacheWriteMultiplier: factor, cacheWriteFrom: from } = p;
+  return factor != null && from != null && at.getTime() >= Date.parse(`${from}T00:00:00Z`) ? factor : 1;
+}
+
+/** Rows whose cache-write fields would be silently ignored or would lower a cost (t/3922). */
+export function findCacheWritePricingViolations(registry: ModelRegistry): string[] {
+  return Object.entries(registry.pricing ?? {}).flatMap(([key, p]) => {
+    if (key.startsWith('_') || typeof p !== 'object' || p === null) return [];
+    const { uncountedCacheWriteMultiplier: factor, cacheWriteFrom: from } = p;
+    if (factor === undefined && from === undefined) return [];
+    const factorOk = typeof factor === 'number' && Number.isFinite(factor) && factor >= 1;
+    const fromOk = typeof from === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(from) && !Number.isNaN(Date.parse(`${from}T00:00:00Z`));
+    return factorOk && fromOk ? [] : [`Pricing "${key}": uncountedCacheWriteMultiplier (a number >= 1) and cacheWriteFrom (YYYY-MM-DD) must both be set and valid (t/3922).`];
+  });
+}
+
 /**
  * Estimated USD cost of one call. `modelId` is the friendly `models[].id` (or alias) the caller
  * invoked, NOT the apiModelId: pricing is keyed by id (t/3946), and an apiModelId can be shared by
@@ -1043,6 +1065,7 @@ export function estimateCost(
   registry: ModelRegistry,
   modelId: string,
   usage: TokenUsage,
+  at: Date = new Date(),
 ): number | undefined {
   const key = resolvePricingKey(registry, modelId);
   if (!key) return undefined;
@@ -1055,7 +1078,7 @@ export function estimateCost(
   const cachedCost = p.cachedInputPer1M != null
     ? (cachedTokens / 1_000_000) * p.cachedInputPer1M
     : (cachedTokens / 1_000_000) * p.inputPer1M;
-  const inputCost = (nonCachedInput / 1_000_000) * p.inputPer1M;
+  const inputCost = (nonCachedInput / 1_000_000) * p.inputPer1M * cacheWriteFactor(p, at);
   const outputCost = (outputTokens / 1_000_000) * p.outputPer1M;
   return inputCost + cachedCost + outputCost;
 }
