@@ -12,7 +12,7 @@ import { draftCheckPrompt, type DraftCheckClaim } from '../prompts/draftTest.js'
 import type { BackendId } from '../../ai-client/types.js';
 import type { TranscriptEntry } from '../types/session.js';
 import { ATTEMPTS } from './runPart.js';
-import { statementsOf, turnsOf, type Statement } from './summary.js';
+import { statementsOf, turnsOf, withUnlisted, type Statement } from './summary.js';
 import type { DraftCheckKind, DraftFix, DraftProblem, DraftTest } from './types.js';
 
 export interface CheckDeps {
@@ -135,7 +135,8 @@ export async function checkPart(test: DraftTest, partId: string, transcript: rea
   const rejected = claims.filter(c => !verdicts.get(c.id));
   for (const c of rejected) console.warn(`[draftTest] WARN: ${partId} check: ${c.id} (${c.kind}) is not supported and is dropped`);
   const { problems, dropped } = withoutRejected(found.problems, rejected);
-  const part = { ...found, problems, checked_by: { model: deps.model, same_family: deps.sameFamily, dropped } };
+  // A rejected problem can leave a viewpoint that still opposes the part with nothing listed.
+  const part = withUnlisted({ ...found, problems, checked_by: { model: deps.model, same_family: deps.sameFamily, dropped } }, statements);
   const next = { ...test, parts: test.parts.map(p => (p.id === partId ? part : p)) };
   await deps.save(next);
   return next;

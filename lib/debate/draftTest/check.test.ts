@@ -62,6 +62,12 @@ describe('checkPart', () => {
     expect(warn.mock.calls.flat().join(' ')).not.toContain('Secret');
   });
 
+  it('records a viewpoint left with no listed problem after the rejections; a wording problem does not carry it', async () => {
+    const part = (await checkPart(draft(), 'P1', transcript, deps(verdicts(['C1', 'C5'])).deps)).parts[0];
+    expect(part.problems!.map(p => p.id)).toEqual(['P1-2']);
+    expect(part.unlisted_opposition).toEqual(['skeptic', 'safetyist', 'accelerationist']);
+  });
+
   it('asks once more for missing ids and takes them', async () => {
     const d = deps(verdicts(['C1'], ['C1', 'C2', 'C3', 'C4']), verdicts([]));
     const part = (await checkPart(draft(), 'P1', transcript, d.deps)).parts[0];

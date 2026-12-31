@@ -120,6 +120,15 @@ function stillOpposed(statements: readonly Statement[]): string[] {
   return [...stands].filter(([, position]) => position !== 'none').map(([camp]) => camp);
 }
 
+/** The part with `unlisted_opposition` set from the list it now has. */
+export function withUnlisted(part: DraftPart, statements: readonly Statement[]): DraftPart {
+  const carried = new Set((part.problems ?? []).filter(p => !p.from_wording).flatMap(p => p.raised_by));
+  const unlisted = stillOpposed(statements).filter(camp => !carried.has(camp));
+  const next: DraftPart = { ...part, unlisted_opposition: unlisted };
+  if (unlisted.length === 0) delete next.unlisted_opposition;
+  return next;
+}
+
 interface Parsed { problems: Omit<DraftProblem, 'id'>[]; /** Logged, so it never carries words of the draft. */ fault?: string }
 
 function parseSummary(raw: string, part: DraftPart, statements: readonly Statement[]): Parsed | undefined {
@@ -190,7 +199,7 @@ export async function summarizePart(test: DraftTest, partId: string, transcript:
   }
 
   const notes = notesOf(turns);
-  const part: DraftPart = { ...found, notes, problems: numbered(partId, [...summary.problems, ...fromWording(notes)]) };
+  const part = withUnlisted({ ...found, notes, problems: numbered(partId, [...summary.problems, ...fromWording(notes)]) }, statements);
   delete part.checked_by;
   const next = { ...test, parts: test.parts.map(p => (p.id === partId ? part : p)) };
   await deps.save(next);

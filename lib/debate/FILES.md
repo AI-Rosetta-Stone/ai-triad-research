@@ -57,5 +57,6 @@ Reference index of the key modules in `lib/debate/` (the debate engine core). **
 - `parts.ts` splits a draft into exact slices; `agenda.ts` orders them; `types.ts` is the saved shape.
 - `runPart.ts` runs one part's rounds (no moderator); `reply.ts` owns the reply shape; `listing.ts` numbers problems and fixes; `callCount.ts` gives the most calls a run can take.
 - `host.ts` (viewpoints, soul, grounding, company check) is shared by the app and `run.ts`, the command that runs or prints a part (`nodeSelection.ts` picks its nodes on this machine).
+- `run.ts` runs parts from the command line; `continueRun.ts` carries on from a saved first reading and plants a change for the last test (command line only, t/3854).
 - `authorWords.ts` drops what the author typed. Prompts: `prompts/draftTest.ts` (wording approved, D-334; not reachable by users until the last test passes, t/3810).
 - Gemini Flash-Lite debaters get no taxonomy block (t/3834): `draftUsesTaxonomy` in `host.ts`, on the shared `../flashLite.ts` test. A host sets `taxonomy` in the run and first-look deps from it.
