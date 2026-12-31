@@ -1,0 +1,32 @@
+{
+  "_note": "t/3904 (Tech Lead ruling t/3904#2, from the PI's weekly prompt). A link is matched by its web domain (the domain itself or a true subdomain; the most specific entry wins), never by the publisher name in the report. 'names' are the names a report may give for that entry (none: any name). Paywalled publishers are listed in the result, never fetched.",
+  "kinds": ["journal", "lab", "law", "government", "press"],
+  "permitted": [
+    { "name": "Nature", "kind": "journal", "domains": ["nature.com"], "names": ["Nature"] },
+    { "name": "Science", "kind": "journal", "domains": ["science.org"], "names": ["Science", "AAAS"] },
+    { "name": "arXiv", "kind": "journal", "domains": ["arxiv.org"], "names": ["arXiv"] },
+    { "name": "IEEE", "kind": "journal", "domains": ["ieee.org"], "names": ["IEEE"] },
+    { "name": "ACM", "kind": "journal", "domains": ["acm.org"], "names": ["ACM", "Association for Computing Machinery"] },
+    { "name": "PubMed", "kind": "journal", "domains": ["pubmed.ncbi.nlm.nih.gov", "pmc.ncbi.nlm.nih.gov"], "names": ["PubMed"] },
+    { "name": "OpenAI", "kind": "lab", "domains": ["openai.com"], "names": ["OpenAI"] },
+    { "name": "Anthropic", "kind": "lab", "domains": ["anthropic.com"], "names": ["Anthropic"] },
+    { "name": "Google DeepMind", "kind": "lab", "domains": ["deepmind.google"], "names": ["DeepMind"] },
+    { "name": "Sakana AI", "kind": "lab", "domains": ["sakana.ai"], "names": ["Sakana"] },
+    { "name": "Harvard Law Review", "kind": "law", "domains": ["harvardlawreview.org"], "names": ["Harvard Law Review"] },
+    { "name": "Lawfare", "kind": "law", "domains": ["lawfaremedia.org"], "names": ["Lawfare"] },
+    { "name": "SCOTUSblog", "kind": "law", "domains": ["scotusblog.com"], "names": ["SCOTUSblog"] },
+    { "name": "CourtListener", "kind": "law", "domains": ["courtlistener.com"] },
+    { "name": "PACER", "kind": "law", "domains": ["pacer.gov", "pacer.uscourts.gov"] },
+    { "name": "Justia", "kind": "law", "domains": ["justia.com"] },
+    { "name": "Government", "kind": "government", "domains": ["gov", "europa.eu"] },
+    { "name": "Financial Times", "kind": "press", "domains": ["ft.com"], "names": ["Financial Times", "FT"], "paywalled": true },
+    { "name": "Reuters", "kind": "press", "domains": ["reuters.com"], "names": ["Reuters"], "paywalled": true },
+    { "name": "Bloomberg", "kind": "press", "domains": ["bloomberg.com"], "names": ["Bloomberg"], "paywalled": true },
+    { "name": "The Wall Street Journal", "kind": "press", "domains": ["wsj.com"], "names": ["Wall Street Journal", "WSJ"], "paywalled": true }
+  ],
+  "refused": [
+    { "name": "AIToolsRecap", "domains": ["aitoolsrecap.com"], "why": "content mill or aggregator" },
+    { "name": "Beam AI", "domains": ["beam.ai"], "why": "marketing summaries" },
+    { "name": "MarketScale", "domains": ["marketscale.com"], "why": "marketing summaries" }
+  ]
+}
