@@ -90,6 +90,8 @@ export interface DynamicModelEntry {
   minTimeoutMs: number;
   /** The server says the model reasons before it answers, so its output allowance must cover both (t/3423). */
   thinks_by_default?: boolean;
+  /** Whether the model runs away from that server, in Ollama's cloud (t/3873). `null`: not checked, so treat it as remote. */
+  remote: boolean | null;
 }
 
 /** Context window assumed for a discovered model when the server did not report one. */
@@ -110,7 +112,7 @@ export function dynamicModelId(baseUrl: string, name: string): string {
 /** Register the models found at `opts.baseUrl`. REPLACES everything previously registered for that host. */
 export function registerDynamicModels(
   backend: 'ollama',
-  models: readonly { name: string; num_ctx?: number; thinking?: boolean }[],
+  models: readonly { name: string; num_ctx?: number; thinking?: boolean; remote?: boolean | null }[],
   opts: { baseUrl: string },
 ): DynamicModelEntry[] {
   const baseUrl = normalizeOllamaBaseUrl(opts.baseUrl);
@@ -127,6 +129,7 @@ export function registerDynamicModels(
     contextWindow: m.num_ctx !== undefined && m.num_ctx > 0 ? m.num_ctx : DYNAMIC_MODEL_DEFAULT_CONTEXT_WINDOW,
     ...(m.num_ctx !== undefined && m.num_ctx > 0 ? { maxContextWindow: m.num_ctx } : {}),
     ...(m.thinking ? { thinks_by_default: true } : {}),
+    remote: m.remote ?? null,
   }));
   for (const e of entries) dynamicModels.set(e.id, e);
   return entries;
