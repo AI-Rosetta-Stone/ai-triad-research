@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { embedNewAnNodes } from './embedAnNodes';
 import { holdingDraftWork } from '../../../bridge/draftConfinement';
 import { seatInfoFor } from '@lib/debate/seatInfo';
 import { storeSeatLabel } from './storeSeatLabel';
@@ -323,26 +324,6 @@ type PriorClaimList = Parameters<typeof extractClaimsPrompt>[2];
 type ClaimExtractionResult = { claims?: { text: string; bdi_category?: string; base_strength?: number; bdi_sub_scores?: Record<string, number>; specificity?: string; steelman_of?: string | null; responds_to?: { prior_claim_id: string; relationship: string; attack_type?: string; weight?: number; scheme?: string; argumentation_scheme?: string; warrant?: string }[] }[] };
 
 /** One embedding call; a failure is a WARN with `failMessage` and leaves the vector unset. */
-async function embedTextOrWarn(text: string, debateId: string, failMessage: string): Promise<number[] | undefined> {
-  try {
-    const { vector } = await api.computeQueryEmbedding(text.slice(0, 300));
-    if (vector && vector.length > 0) return vector;
-  } catch (e) { getGlobalRecorder()?.record({ type: 'system.error', debate_id: debateId, component: 'debate-store', level: 'warn', message: failMessage, error: { name: (e as Error).name ?? 'Error', message: String(e), stack: (e as Error).stack } }); }
-  return undefined;
-}
-
-async function embedNewAnNodes(newNodes: NewAnNode[], debate: DebateSession): Promise<void> {
-    // Embed new AN nodes for AN-based taxonomy relevance scoring (non-blocking)
-    for (const node of newNodes) {
-      const vector = await embedTextOrWarn(node.text, debate.id, 'AN node embedding failed');
-      if (vector) node.embedding = vector;
-      if (node.attribution_text_genus) {
-        const genusVector = await embedTextOrWarn(node.attribution_text_genus, debate.id, 'AN node genus embedding failed');
-        if (genusVector) node.attribution_embedding = genusVector;
-      }
-    }
-}
-
 async function computeTaxonomyAttribution(newNodes: NewAnNode[], speaker: SpeakerId, extractionTrace: ClaimExtractionTrace, debate: DebateSession): Promise<void> {
     // Per-claim taxonomy attribution (t/110): compare AN embeddings against same-POV nodes (all BDI categories)
     // t/3818: the attribution route embeds text and takes no localOnly, so a draft debate never calls it.

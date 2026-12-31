@@ -32,14 +32,14 @@ export function setDraftConfinement(debate: () => ConfinableDebate | null): void
   openDebate = debate;
 }
 
+/** True for a debate made from the author's own draft. */
+export const isDraftDebate = (debate: ConfinableDebate | null | undefined): boolean =>
+  !!debate && (debate.use === 'test_draft' || !!debate.draft_test);
+
 const openDraft = (): ConfinableDebate | null => {
   const debate = openDebate();
   return debate && isDraftDebate(debate) ? debate : null;
 };
-
-/** True for a debate made from the author's own draft. */
-export const isDraftDebate = (debate: ConfinableDebate | null | undefined): boolean =>
-  !!debate && (debate.use === 'test_draft' || !!debate.draft_test);
 
 /** Draft debates whose work is still running, though the author may have opened something else. */
 const running = new Set<{ debate: ConfinableDebate }>();
