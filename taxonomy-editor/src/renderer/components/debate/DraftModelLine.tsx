@@ -6,6 +6,7 @@
 import { draftModelOff, draftModelRemedy, draftOffLine, draftUntestedNote, existingDraftRemedy } from '../../bridge/draftModel';
 import type { DraftAccess } from '../../bridge/draftFreeTier';
 import { useSettingsDialog } from '../../hooks/useSettingsDialog';
+import './DraftModelLine.css';
 
 /** What the model rule says about starting a new debate with `model`. */
 export interface DraftStartGate {
@@ -53,13 +54,18 @@ export interface DraftModelLineProps {
   existing?: boolean;
 }
 
+/** What to add: one company's key, or one of several (Design, t/3887). No company name holds " or ". */
+const keyWanted = (companies: string): string => (companies.includes(' or ')
+  ? `a key for one of these: ${companies}`
+  : `${/^[AEIOU]/.test(companies) ? 'an' : 'a'} ${companies} key`);
+
 export function DraftModelLine({ model, hasKey, id, onSwitch, existing }: DraftModelLineProps) {
   const remedy = existing ? existingDraftRemedy(model, hasKey) : hasKey ? draftModelRemedy(model, hasKey) : undefined;
   return (
     <div id={id} role="status" className="ndd-draft-off">
       <p className="ndd-start-hint">
         {draftOffLine(model)}
-        {remedy?.kind === 'key' && <> To use it, add {/^[AEIOU]/.test(remedy.companies) ? 'an' : 'a'} {remedy.companies} key. <button type="button" className="ndd-start-hint-link" onClick={() => useSettingsDialog.getState().open('apiKeys')}>Add a key</button></>}
+        {remedy?.kind === 'key' && <> To use it, add {keyWanted(remedy.companies)}. <button type="button" className="ndd-start-hint-link ndd-draft-add-key" onClick={() => useSettingsDialog.getState().open('apiKeys')}>Add a key</button></>}
         {remedy?.kind === 'new-debate' && <> To run this draft with {remedy.companies}, start a new Test my draft debate.</>}
         {remedy?.kind === 'switch' && onSwitch && <> <button type="button" className="ndd-start-hint-link" onClick={() => onSwitch(remedy.model)}>Switch to {remedy.label}</button>
           {remedy.company && <> Switching sends your draft to {remedy.company} instead.</>}</>}

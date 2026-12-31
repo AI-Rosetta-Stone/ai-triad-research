@@ -1,0 +1,4 @@
+/* t/3887 (Design): on a narrow screen the key button takes its own line, under the wrapped list of companies. */
+@media (max-width: 639px) {
+  .ndd-draft-add-key { display: block; }
+}

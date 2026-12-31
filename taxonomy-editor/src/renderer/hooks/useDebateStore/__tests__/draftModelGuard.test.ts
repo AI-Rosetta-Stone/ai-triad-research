@@ -55,6 +55,20 @@ describe('the model rule at the start of a run (t/3868)', () => {
     expect(useDebateStore.getState().debateError).toMatch(OFF_LINE);
   });
 
+  it('refuses a copy that names no model when the app\u2019s is off', async () => {
+    useTaxonomyStore.setState({ geminiModel: 'gemini-3.5-flash-lite' as never });
+    mockApi.saveDebateSession.mockClear();
+    await expect(useDebateStore.getState().createDebate('Discuss: x', ['accelerationist', 'safetyist'], false, 'document', '', 'The draft.', undefined, 'exploration', undefined, undefined, { use: 'test_draft' }))
+      .rejects.toThrow(OFF_LINE);
+    expect(mockApi.saveDebateSession).not.toHaveBeenCalled();
+  });
+
+  it('creates another kind of debate on the same model', async () => {
+    mockApi.saveDebateSession.mockClear();
+    await useDebateStore.getState().createDebate('Discuss: x', ['accelerationist', 'safetyist'], false, 'document', '', 'The text.', 'gemini-3.5-flash-lite', 'exploration', undefined, undefined, { use: 'explore' });
+    expect(mockApi.saveDebateSession).toHaveBeenCalled();
+  });
+
   it.each([
     ['a draft on an allowed model', { use: 'test_draft' }, 'claude-sonnet-5-6'],
     ['another kind of debate', { use: 'explore' }, 'gemini-3.5-flash-lite'],
