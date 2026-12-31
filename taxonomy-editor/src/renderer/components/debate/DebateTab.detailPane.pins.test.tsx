@@ -39,7 +39,8 @@ vi.mock('../edge-browser/SearchPreview', () => ({ SearchPreview: ({ onClear }: {
 vi.mock('../chat/PromptsPanel', () => ({ PromptDetailPanel: () => <div data-testid="prompt-detail" /> }));
 vi.mock('../shared/LineageDetailView', () => ({ LineageDetailView: ({ value }: { value: string | null }) => <div data-testid="lineage">{value}</div> }));
 vi.mock('../analysis/ParameterHistoryPanel', () => ({ ParameterHistoryPanel: () => <div data-testid="calibration-panel" /> }));
-vi.mock('../debate-workspace', () => ({ DebateWorkspace: () => <div data-testid="workspace" /> }));
+// t/3929: these panes show a slot for the one kept workspace.
+vi.mock('./KeptWorkspace', () => ({ WorkspaceSlot: () => <div data-testid="workspace" /> }));
 vi.mock('./ExportDropdown', () => ({ ExportDropdown: () => <div data-testid="export-dropdown" /> }));
 vi.mock('./DebateBriefExports', () => ({ useDebateBriefExports: () => ({ openBrief: vi.fn(), node: <div data-testid="brief-node" /> }) }));
 vi.mock('./HomeExampleBar', () => ({ HomeExampleBar: ({ onAsk }: { onAsk: () => void }) => <button type="button" data-testid="example-bar" onClick={onAsk}>ask</button> }));

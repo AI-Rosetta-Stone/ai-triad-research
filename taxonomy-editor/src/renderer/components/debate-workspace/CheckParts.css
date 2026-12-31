@@ -25,6 +25,7 @@
   .cp-list { grid-column: 1; grid-row: 1; }
   .cp-fixed { grid-column: 2; grid-row: 1; }
 }
-@media (min-width: 640px) { .cp-footer { position: sticky; bottom: 0; } }
+/* The scroller pads its bottom by 16px and sticky stops above padding, so the next part showed under the footer (t/3778). */
+@media (min-width: 640px) { .cp-footer { position: sticky; bottom: -16px; } }
 @media (max-width: 639px) { .cp-controls label, .cp-screen .btn { min-height: 44px; } }
 .cp-warning { color: var(--warning-text); background: var(--warning-bg); border-left: 3px solid var(--warning-border); padding: var(--sp-1) var(--sp-2); }

@@ -40,7 +40,7 @@ describe('check the parts', () => {
   it('splits at a chosen boundary and joins, focusing the result and saying so', () => {
     const actions = spies();
     render(<Live actions={actions} />);
-    expect(screen.getByRole('button', { name: 'Split part 1' })).toHaveProperty('disabled', true);
+    expect(screen.queryByRole('button', { name: 'Split part 1' })).toBeNull(); // one sentence: nothing to split
     fireEvent.click(screen.getByRole('button', { name: 'Split part 2' }));
     fireEvent.click(screen.getByRole('button', { name: 'Split here, before: The agency answers within 60 days;' }));
     expect(screen.getByRole('status').textContent).toBe('Part 2 split into parts 2 and 3.');
