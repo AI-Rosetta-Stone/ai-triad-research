@@ -33,7 +33,7 @@ export function recordUnsearched(
     content: formatFactCheckContent(claim.text, explanation),
     taxonomy_refs: [],
     metadata: {
-      fact_check: { verdict: 'unverifiable', explanation, checked_text: claim.text, model_answer: modelAnswer, web_search_used: false, target_an_id: claim.id },
+      fact_check: { verdict: 'unverifiable', explanation, checked_text: claim.text, model_answer: modelAnswer, web_search_used: false, target_an_id: claim.id, ...(why === SEARCH_OFF_FOR_DRAFT ? { search_off: why } : {}) },
     },
   });
   return true;

@@ -697,6 +697,7 @@ function addFactCheckTranscriptEntry(
       fact_check: {
         verdict: validated.verdict,
         explanation,
+        ...(params.draft ? { search_off: SEARCH_OFF_FOR_DRAFT } : {}), // t/3938: the card shows this without 'Show details'
         ...(validated.discrepancy ? { discrepancy: validated.discrepancy } : {}),
         // t/766: the card's finding; absent when it failed validation (the card falls back to the explanation).
         ...(validated.finding
@@ -1131,7 +1132,7 @@ async function prepareFactCheck(
   // Step 1: Run grounded web search for external verification
   // Gemini uses native google_search grounding; non-Gemini backends use
   // Tavily search + LLM when TAVILY_API_KEY is configured (see embeddings.ts).
-  set({ debateActivity: `Searching the web for evidence (${model})` });
+  set({ debateActivity: isDraftDebate(activeDebate) ? `Checking the claim (${model})` : `Searching the web for evidence (${model})` });
   const { webContext, searchQueries, webCitations, webGrounding } = await runFactCheckWebSearch(selectedText, statementContext, model, activeDebate?.id, get, set);
   if (!isStillValid()) return null;
 
