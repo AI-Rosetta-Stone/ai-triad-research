@@ -22,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fault-injection tests for community submit/approve GitHub API failures
 
 ### Fixed
+- PowerShell: an Azure deployment that has been upgraded to a reasoning model and refuses `max_tokens` or `temperature` is now re-sent once with `max_completion_tokens` (at least 16384) and no temperature, and an answer used up by reasoning is an error rather than empty text (t/3884). **Tested against mocked replies only: we have no Azure resource.**
 - Debate markdown links now open in new tab instead of navigating away
 - Free-tier exemption for `/api/embeddings/query` so anonymous semantic search completes
 - Health probe false degradation alerts and stale THROTTLED state recovery
