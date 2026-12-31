@@ -131,4 +131,77 @@ Describe 'Test-AITSourceList' {
             Find-SourcePublisher -List $list -Url 'https://notarxiv.org/x' | Should -BeNullOrEmpty
         }
     }
+
+    # One case each for the behaviours Quality could break with everything else still passing (PR #9254).
+    Context 'single cases' {
+        BeforeAll {
+            $script:Row = { param($url, $title = 'Good Paper On Model Oversight') "$title | A | arXiv | 2026-12-20 | $url | none | safetyist | paper" }
+            $script:Check = {
+                param([string[]]$Lines, [int]$MaxSources = 60)
+                $p = Join-Path $TestDrive "case-$([guid]::NewGuid().ToString('n')).md"
+                Set-Content $p ($Lines -join "`n")
+                Test-AITSourceList -Path $p -MaxSources $MaxSources -WhatIf
+            }
+        }
+        BeforeEach {
+            $script:Reply = @{ Status = 200; Error = $null; Final = $null; Title = 'Good Paper on Model Oversight' }
+            Mock -ModuleName AITriad Get-UrlViaSharedFetcher {
+                $out = Join-Path $TestDrive ([guid]::NewGuid().ToString('n'))
+                Set-Content -LiteralPath $out "<html><head><meta name=`"citation_title`" content=`"$($script:Reply.Title)`"><meta name=`"citation_date`" content=`"2026/12/20`"></head></html>"
+                [pscustomobject]@{ Status = $script:Reply.Status; ContentType = 'text/html'; FinalUrl = $(if ($script:Reply.Final) { $script:Reply.Final } else { $Url })
+                    Error = $script:Reply.Error; BodySnippet = ''; OutPath = $out; ExitCode = 0 }
+            }
+        }
+        It 'refuses a link the fetcher blocks as <Why>' -ForEach @(@{ Why = 'ssrf-blocked' }, @{ Why = 'protocol' }) {
+            $script:Reply.Status = 0; $script:Reply.Error = $Why
+            $v = (& $script:Check 'SOURCES', (& $script:Row 'https://arxiv.org/abs/5555.1')).sources[0]
+            $v.status | Should -BeExactly 'refused'
+            $v.reason | Should -BeExactly "the link does not open ($Why)"
+        }
+        It 'refuses a link that redirects to a source we already have' {
+            $script:Reply.Final = 'https://arxiv.org/abs/1111.0001'
+            $v = (& $script:Check 'SOURCES', (& $script:Row 'https://arxiv.org/abs/5555.2')).sources[0]
+            $v.status | Should -BeExactly 'refused'
+            $v.reason | Should -BeExactly "already in our sources as 'held-paper'"
+        }
+        It 'calls a link that redirects to a paywalled publisher paywalled' {
+            $script:Reply.Final = 'https://www.ft.com/content/xyz'
+            (& $script:Check 'SOURCES', (& $script:Row 'https://arxiv.org/abs/5555.3')).sources[0].status | Should -BeExactly 'paywalled'
+        }
+        It 'refuses a link with user information and does not fetch it' {
+            $v = InModuleScope AITriad {
+                $list = Get-SourcePublisherList -Path (Join-Path $script:ModuleRoot 'curation-publishers.json')
+                $entry = [pscustomobject]@{ Line = 1; Title = 'x'; Publisher = 'arXiv'; Date = '2026-12-20'; Url = 'https://user@arxiv.org/abs/5555.4' }
+                Test-SourceListEntry -Entry $entry -Index ([pscustomobject]@{}) -Publishers $list
+            }
+            $v.Status | Should -BeExactly 'refused'
+            Should -Invoke -ModuleName AITriad Get-UrlViaSharedFetcher -Times 0 -Exactly
+        }
+        It 'refuses a title that shares only some words with the page' {
+            $v = (& $script:Check 'SOURCES', (& $script:Row 'https://arxiv.org/abs/5555.5' 'Good Paper On Robot Gardening')).sources[0]
+            $v.status | Should -BeExactly 'refused'
+            $v.reason | Should -BeExactly 'the title does not match the page'
+        }
+        It 'asks for a look at the same title as one of ours under another address' {
+            $script:Reply.Title = 'A paper we already hold'
+            $v = (& $script:Check 'SOURCES', (& $script:Row 'https://arxiv.org/abs/5555.6' 'A paper we already hold')).sources[0]
+            $v.status | Should -BeExactly 'needs_look'
+            $v.reason | Should -BeLike "same title as 'held-paper'*"
+        }
+        It 'reads only the list after the last SOURCES line' {
+            $r = & $script:Check 'SOURCES', (& $script:Row 'https://arxiv.org/abs/5555.7'), 'SOURCES', (& $script:Row 'https://arxiv.org/abs/5555.8')
+            @($r.sources.url) | Should -Be @('https://arxiv.org/abs/5555.8')
+        }
+        It 'ends the list at the next heading' {
+            $r = & $script:Check 'SOURCES', (& $script:Row 'https://arxiv.org/abs/5555.9'), '## Notes', (& $script:Row 'https://arxiv.org/abs/5555.10'), 'private remark'
+            @($r.sources.url) | Should -Be @('https://arxiv.org/abs/5555.9')
+            @($r.unread).Count | Should -Be 0
+        }
+        It 'does not fetch sources over -MaxSources' {
+            $r = & $script:Check -Lines 'SOURCES', (& $script:Row 'https://arxiv.org/abs/5555.11'), (& $script:Row 'https://arxiv.org/abs/5555.12') -MaxSources 1
+            $r.sources[1].status | Should -BeExactly 'needs_look'
+            $r.sources[1].reason | Should -BeLike 'over the limit of 1*'
+            Should -Invoke -ModuleName AITriad Get-UrlViaSharedFetcher -Times 1 -Exactly
+        }
+    }
 }
