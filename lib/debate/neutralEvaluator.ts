@@ -112,7 +112,8 @@ export interface NeutralEvaluation {
    */
   evaluation_invalid?: boolean;
   /** Why the evaluation was marked invalid. */
-  invalid_reason?: 'parse_failed' | 'parse_salvaged';
+  /** `missing_lists`: the reply parsed but had no crux or claim list (t/3901). */
+  invalid_reason?: 'parse_failed' | 'parse_salvaged' | 'missing_lists';
 }
 
 // ── Persona stripping ─────────────────────────────────────
@@ -302,6 +303,24 @@ export interface NeutralEvaluatorConfig {
  * Run a single neutral evaluation at the specified checkpoint.
  * Each checkpoint is independent — no memory of prior checkpoints.
  */
+/**
+ * A reply can parse and still leave out a list; every reader of an evaluation takes both as arrays (t/3901). Such a
+ * reply is marked invalid, so calibration treats it as absent instead of as "no cruxes".
+ */
+function withLists(parsed: NeutralEvaluation, checkpoint: NeutralCheckpoint): NeutralEvaluation {
+  const reply: Partial<NeutralEvaluation> = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+  const missing = (['cruxes', 'claims'] as const).filter(key => !Array.isArray(reply[key]));
+  if (missing.length === 0) return parsed;
+  getGlobalRecorder()?.record({
+    type: 'system.error', component: 'neutral-evaluator', level: 'warn',
+    message: `Neutral evaluation (${checkpoint}) reply had no ${missing.join(' or ')} list — marked evaluation_invalid`,
+  });
+  for (const key of missing) reply[key] = [];
+  reply.evaluation_invalid = true;
+  reply.invalid_reason ??= 'missing_lists';
+  return reply as NeutralEvaluation;
+}
+
 export async function runNeutralEvaluation(
   checkpoint: NeutralCheckpoint,
   config: NeutralEvaluatorConfig,
@@ -442,6 +461,8 @@ export async function runNeutralEvaluation(
       }
     }
   }
+
+  parsed = withLists(parsed, checkpoint);
 
   // Empty-cruxes retry (t/2153): a valid-JSON response with cruxes:[] is a model
   // capacity saturation signal on long debates — the lite model exhausts its effective
