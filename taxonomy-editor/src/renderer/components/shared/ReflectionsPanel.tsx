@@ -1415,9 +1415,13 @@ export function ReflectionsPanel({ onClose }: { onClose: () => void }) {
           {totalApproved > 0 && (
             <span className="rp-total-applied">{totalApproved} applied</span>
           )}
-          {bulkSummary && <span className="rp-bulk-summary" role="status">{bulkSummary}</span>}
-          {bulkSummary && bulkFlagged && (
-            <button type="button" className="btn rp-btn-sm" onClick={() => scrollWithin(document.getElementById(bulkFlagged))}>Show it</button>
+          {bulkSummary && (
+            <div className="rp-bulk-row">
+              <span className="rp-bulk-summary" role="status">{bulkSummary}</span>
+              {bulkFlagged && (
+                <button type="button" className="btn rp-btn-sm" onClick={() => scrollWithin(document.getElementById(bulkFlagged))}>Show it</button>
+              )}
+            </div>
           )}
           <button
             onClick={onClose}
