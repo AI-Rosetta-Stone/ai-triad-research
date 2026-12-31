@@ -5,6 +5,9 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { generateViaAzure, _resetAzureNewerFormMemoForTests } from './azure.js';
 import type { GenerateOptions } from '../types.js';
 
+const record = vi.fn();
+vi.mock('../../flight-recorder/index.js', () => ({ getGlobalRecorder: () => ({ record }) }));
+
 const OPTS: GenerateOptions = { timeoutMs: 30_000 };
 
 function mockFetch(status: number, body: unknown): ReturnType<typeof vi.fn> {
@@ -156,6 +159,7 @@ describe('generateViaAzure — a deployment upgraded to a newer model (t/3875)',
   beforeEach(() => {
     process.env.AZURE_OPENAI_ENDPOINT = 'https://my-resource.openai.azure.com';
     _resetAzureNewerFormMemoForTests();
+    record.mockClear();
   });
   afterEach(() => {
     if (savedEndpoint !== undefined) process.env.AZURE_OPENAI_ENDPOINT = savedEndpoint;
@@ -222,5 +226,53 @@ describe('generateViaAzure — a deployment upgraded to a newer model (t/3875)',
   it('raises instead of returning empty text when the budget went on reasoning', async () => {
     const f = vi.fn().mockResolvedValueOnce(refusal('max_tokens')).mockResolvedValue(ok('', 'length'));
     await expect(call(f)).rejects.toThrow('spent its whole output budget on reasoning');
+  });
+
+  const warnings = () => record.mock.calls.map(c => c[0]).filter(e => e.component === 'ai-client.azure' && e.level === 'warn');
+
+  it('logs one WARN naming the deployment and the model Azure served', async () => {
+    const f = vi.fn().mockResolvedValueOnce(refusal('max_tokens')).mockResolvedValue(ok());
+    await call(f);
+    await call(f);
+    expect(warnings()).toHaveLength(1);
+    expect(warnings()[0].message).toContain('"gpt-4o" (serving gpt-5.1)');
+  });
+
+  it('logs the WARN even when the re-sent request fails', async () => {
+    const f = vi.fn().mockResolvedValueOnce(refusal('max_tokens')).mockResolvedValue(reply(429, {}));
+    await expect(call(f)).rejects.toThrow('429');
+    expect(warnings()).toHaveLength(1);
+  });
+
+  it('keeps JSON mode in the newer form', async () => {
+    const f = vi.fn().mockResolvedValueOnce(refusal('max_tokens')).mockResolvedValue(ok('{}'));
+    await call(f, { jsonMode: true });
+    expect(sent(f, 1).response_format).toEqual({ type: 'json_object' });
+  });
+
+  it('returns a cut-off answer that has text', async () => {
+    const f = vi.fn().mockResolvedValueOnce(refusal('max_tokens')).mockResolvedValue(ok('partial', 'length'));
+    expect((await call(f)).text).toBe('partial');
+  });
+
+  it('leaves an empty answer alone unless it was cut off in the newer form', async () => {
+    const newer = vi.fn().mockResolvedValueOnce(refusal('max_tokens')).mockResolvedValue(ok('', 'stop'));
+    expect((await call(newer)).text).toBe('');
+    _resetAzureNewerFormMemoForTests();
+    expect((await call(vi.fn().mockResolvedValue(ok('', 'length')))).text).toBe('');
+  });
+
+  it('reads the "does not support" wording', async () => {
+    const f = vi.fn()
+      .mockResolvedValueOnce(reply(400, { error: { message: "'temperature' does not support 0.7 with this model." } }))
+      .mockResolvedValue(ok());
+    await call(f);
+    expect(f).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not resend on another status that names the parameter', async () => {
+    const f = vi.fn().mockResolvedValue(reply(500, { error: { code: 'unsupported_parameter', param: 'max_tokens' } }));
+    await expect(call(f)).rejects.toThrow('500');
+    expect(f).toHaveBeenCalledOnce();
   });
 });
