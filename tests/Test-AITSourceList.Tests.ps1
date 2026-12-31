@@ -144,10 +144,11 @@ Describe 'Test-AITSourceList' {
             }
         }
         BeforeEach {
-            $script:Reply = @{ Status = 200; Error = $null; Final = $null; Title = 'Good Paper on Model Oversight' }
+            $script:Reply = @{ Status = 200; Error = $null; Final = $null; Title = 'Good Paper on Model Oversight'; Html = $null }
             Mock -ModuleName AITriad Get-UrlViaSharedFetcher {
                 $out = Join-Path $TestDrive ([guid]::NewGuid().ToString('n'))
-                Set-Content -LiteralPath $out "<html><head><meta name=`"citation_title`" content=`"$($script:Reply.Title)`"><meta name=`"citation_date`" content=`"2026/12/20`"></head></html>"
+                $html = if ($script:Reply.Html) { $script:Reply.Html } else { "<html><head><meta name=`"citation_title`" content=`"$($script:Reply.Title)`"><meta name=`"citation_date`" content=`"2026/12/20`"></head></html>" }
+                Set-Content -LiteralPath $out $html
                 [pscustomobject]@{ Status = $script:Reply.Status; ContentType = 'text/html'; FinalUrl = $(if ($script:Reply.Final) { $script:Reply.Final } else { $Url })
                     Error = $script:Reply.Error; BodySnippet = ''; OutPath = $out; ExitCode = 0 }
             }
@@ -181,6 +182,34 @@ Describe 'Test-AITSourceList' {
             $v = (& $script:Check 'SOURCES', (& $script:Row 'https://arxiv.org/abs/5555.5' 'Good Paper On Robot Gardening')).sources[0]
             $v.status | Should -BeExactly 'refused'
             $v.reason | Should -BeExactly 'the title does not match the page'
+        }
+        It 'accepts a title that matches the page''s <Where>' -ForEach @(
+            @{ Where = 'title element'; Head = '<title>Robot Gardening at Scale | Some Site</title>'; Body = '' }
+            @{ Where = 'og:title';      Head = '<meta property="og:title" content="Robot Gardening at Scale">'; Body = '' }
+            @{ Where = 'h1, with markup inside'; Head = '<title>Some Site</title>'; Body = "<h1 class=`"t`">Robot <em>Gardening</em>`n at Scale</h1>" }
+        ) {
+            $script:Reply.Html = "<html><head>$Head<meta name=`"citation_date`" content=`"2026/12/20`"></head><body>$Body</body></html>"
+            (& $script:Check 'SOURCES', (& $script:Row 'https://arxiv.org/abs/5555.20' 'Robot Gardening at Scale')).sources[0].status | Should -BeExactly 'accepted'
+        }
+        It 'counts a <What> page as not opened, not as a wrong title' -ForEach @(
+            @{ What = 'challenge title'; Html = '<html><head><title>Just a moment...</title></head></html>' }
+            @{ What = 'access-denied';   Html = '<html><head><title>Access Denied</title></head></html>' }
+            @{ What = 'script-only challenge'; Html = '<html><body><script src="/x/cf_chl_opt.js"></script></body></html>' }
+        ) {
+            $script:Reply.Html = $Html
+            $v = (& $script:Check 'SOURCES', (& $script:Row 'https://arxiv.org/abs/5555.21' 'Robot Gardening at Scale')).sources[0]
+            $v.status | Should -BeExactly 'needs_look'
+            $v.reason | Should -BeLike 'the link could not be opened*'
+        }
+        It 'asks for a look, showing the page title, when most of the words are shared' {
+            $script:Reply.Title = 'Robot Gardening at Scale: Lessons'
+            $v = (& $script:Check 'SOURCES', (& $script:Row 'https://arxiv.org/abs/5555.22' 'Robot Gardening at Scale in Cities')).sources[0]
+            $v.status | Should -BeExactly 'needs_look'
+            $v.reason | Should -BeExactly "the title differs: the page says 'Robot Gardening at Scale: Lessons'"
+        }
+        It 'does not count little words toward a near match' {
+            $script:Reply.Title = 'The State of the Art in the Kitchen'
+            (& $script:Check 'SOURCES', (& $script:Row 'https://arxiv.org/abs/5555.23' 'The Future of the Grid in the West')).sources[0].status | Should -BeExactly 'refused'
         }
         It 'asks for a look at the same title as one of ours under another address' {
             $script:Reply.Title = 'A paper we already hold'
