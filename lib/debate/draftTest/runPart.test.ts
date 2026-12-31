@@ -449,6 +449,10 @@ describe('the length of EARLIER PARTS (t/3911)', () => {
     expect(earlierParts(agenda([10, 10], [10]), 'NOW')).toEqual({ text: 'T0: 0.0 xx\nT0: 0.1 xx\nT1: 1.0 xx', leftOut: 0 });
   });
 
+  it('lists only the parts before this one, not its own or later ones', () => {
+    expect(earlierParts(agenda([10], [10], [10]), 'E1')).toEqual({ text: 'T0: 0.0 xx', leftOut: 0 });
+  });
+
   it('sends exactly the line limit, and one over drops the furthest line', () => {
     const full = sent(agenda(Array(EARLIER_MAX_LINES).fill(20)));
     expect([full.lines.length, full.leftOut]).toEqual([EARLIER_MAX_LINES, 0]);
@@ -469,10 +473,17 @@ describe('the length of EARLIER PARTS (t/3911)', () => {
     vi.mocked(console.warn).mockClear();
     const earlier = agenda(Array(EARLIER_MAX_LINES + 2).fill(20));
     const test = test_();
-    const { deps } = setup(() => none);
+    const { deps, prompts } = setup(() => none);
     await runPart({ parts: [...earlier.parts, ...test.parts], agenda: [...earlier.parts.map(p => p.id), 'P1'] }, 'P1', [], deps);
     const warnings = vi.mocked(console.warn).mock.calls.flat().join(' ');
     expect(warnings).toContain('P1: 2 line(s) from earlier parts not sent');
     expect(warnings).not.toContain('xxx');
+    // What the model is sent is the limited list: the two furthest lines are gone, the next one is there.
+    for (const prompt of prompts) {
+      expect(prompt).not.toContain('T0: 0.0 ');
+      expect(prompt).not.toContain('T0: 0.1 ');
+      expect(prompt).toContain('T0: 0.2 ');
+    }
+    expect(prompts).toHaveLength(3);
   });
 });

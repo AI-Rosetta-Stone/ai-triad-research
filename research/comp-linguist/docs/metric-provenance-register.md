@@ -726,7 +726,7 @@ The plan stage's `planned_claims`, scored by `evaluateLookahead` before the stat
 
 | Value | Class | Notes |
 |---|---|---|
-| `EARLIER_MAX_LINES` = 18, `EARLIER_MAX_CHARS` = 8,000 (`lib/debate/draftTest/runPart.ts`) | derived from one run on four documents | A line is one earlier problem with its proposed changes. The t/3894 test used blocks of at most 18 lines and 7,913 characters; 8,000 is that rounded up. Lines are taken whole, from the nearest parts backwards, and printed in agenda order. **Not tested:** choosing the nearest parts first. The test put lines in document order and dropped none. |
+| `EARLIER_MAX_LINES` = 18, `EARLIER_MAX_CHARS` = 8,000 (`lib/debate/draftTest/runPart.ts`) | derived from one run on four documents | A line is one earlier problem with its proposed changes. The t/3894 test used blocks of at most 18 lines and 7,913 characters; 8,000 is that rounded up. The test was Claude Sonnet 5.6 only: 36 first readings on four documents. Lines are taken whole, from the nearest parts backwards, and printed in agenda order. **Not tested:** choosing the nearest parts first. The test put lines in document order and dropped none. |
 
 ## Maintenance
 
