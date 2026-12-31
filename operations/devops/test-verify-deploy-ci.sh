@@ -301,5 +301,13 @@ for rel in identical behind ahead diverged ""; do
   esac
 done
 
+# 22. t/3931: with REQUIRE_ON_MAIN a short SHA is refused before any API read.
+CASE=t3931-short-sha; setup $CASE
+echo "$SHA" > "$FIX/fullsha"; echo identical > "$FIX/onmain"
+if ON_MAIN=1 RUN_SHA=aaaaaaa run 1; then
+  ok 'echo "$OUT" | grep -q "not a full 40-character commit SHA"' "should refuse a short SHA"
+  ok '[ ! -f "$FIX/.reads" ]' "no API read for a short SHA"
+fi
+
 if [ "$fail" -ne 0 ]; then exit 1; fi
 echo "PASS: trusted green run wins over a newer queued pull_request run (the incident); PR runs never count; rate limit waits once or says 'cannot verify', never 'CI failed'; skipped, docs-only, wait-for-in-progress and fail-closed arms hold."

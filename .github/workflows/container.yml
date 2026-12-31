@@ -39,7 +39,7 @@ on:
         default: 'true'
         type: boolean
       sha:
-        description: 'Commit SHA to build (must have CI-green status). Full 40-char SHA required — short SHAs are auto-expanded via API. Leave blank to use dispatched ref HEAD — racy at fleet commit rate.'
+        description: 'Commit SHA to build (must have CI-green status). Full 40-char SHA required; anything shorter is refused. Leave blank to use dispatched ref HEAD — racy at fleet commit rate.'
         required: false
         type: string
 

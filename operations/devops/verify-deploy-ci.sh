@@ -127,6 +127,11 @@ COMPARE_FILE_CAP=300
 # filter needs all 40 characters). The expansion goes through api(), so a rate limit here is
 # "cannot verify CI" too, not "cannot resolve the SHA".
 [[ "$DEPLOY_SHA" =~ ^[0-9a-fA-F]{7,40}$ ]] || block "'${DEPLOY_SHA}' is not a commit SHA (7 to 40 hex characters)."
+# t/3931: the build job checks out the raw input, and checkout reads anything but 40 hex as a ref NAME, so a
+# shorter value could name one commit here and another there.
+if [ "${REQUIRE_ON_MAIN:-}" = "1" ] && [ "${#DEPLOY_SHA}" -ne 40 ]; then
+  block "'${DEPLOY_SHA}' is not a full 40-character commit SHA. The build needs the full SHA; re-run ${RERUN_WHAT} with it."
+fi
 if [ "${#DEPLOY_SHA}" -lt 40 ]; then
   FULL_SHA=$(api "repos/${GH_REPO}/commits/${DEPLOY_SHA}" --jq '.sha') || exit 1
   [[ "$FULL_SHA" =~ ^[0-9a-f]{40}$ ]] || block "cannot verify CI (expanding the short SHA '${DEPLOY_SHA}' returned '${FULL_SHA:0:60}', not a commit SHA). This is not a CI failure."
