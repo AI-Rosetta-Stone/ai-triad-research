@@ -242,15 +242,28 @@ Describe 'Invoke-UnmappedConceptCuration Preview (t/3908)' {
         @($run.Results.ReasonCode | Sort-Object -Unique) | Should -Be @('only_same_organisation_or_news')
     }
 
-    It 'does not treat a shared publication host as an organisation: <First>' -ForEach @(
-        @{ First = 'https://arxiv.org/abs/2601.00001'; Second = 'https://arxiv.org/abs/2601.00002' }
-        @{ First = 'https://www.arxiv.org/abs/2601.00001'; Second = 'https://arxiv.org/abs/2601.00002' }
-        @{ First = 'https://doi.org/10.1000/a'; Second = 'https://doi.org/10.1000/b' }
+    It 'does not treat a shared publication or social host as an organisation: <_>' -ForEach @(
+        'arxiv.org', 'www.arxiv.org', 'doi.org', 'linkedin.com', 'uk.linkedin.com', 'researchgate.net',
+        'jdsupra.com', 'jstor.org', 'medium.com', 'en.wikipedia.org', 'ssrn.com', 'papers.ssrn.com',
+        'substack.com', 'someone.substack.com', 'github.com', 'youtube.com', 'youtu.be', 'web.archive.org'
     ) {
-        Add-Doc 'doc-a' @('alpha one') @('Ann') -ExtraMeta @{ url = $First }
-        Add-Doc 'doc-b' @('alpha two') @('Bob') -ExtraMeta @{ url = $Second }
+        Add-Doc 'doc-a' @('alpha one') @('Ann') -ExtraMeta @{ url = "https://$_/a" }
+        Add-Doc 'doc-b' @('alpha two') @('Bob') -ExtraMeta @{ url = "https://$_/b" }
         $run = Invoke-UnmappedConceptCuration -DataRoot $script:Root
         @($run.Results.ReasonCode | Sort-Object -Unique) | Should -Be @('person_review_required')
+    }
+
+    It 'still treats a look-alike domain as an organisation' {
+        Add-Doc 'doc-a' @('alpha one') @('Ann') -ExtraMeta @{ url = 'https://notmedium.com/a' }
+        Add-Doc 'doc-b' @('alpha two') @('Bob') -ExtraMeta @{ url = 'https://notmedium.com/b' }
+        $run = Invoke-UnmappedConceptCuration -DataRoot $script:Root
+        @($run.Results.ReasonCode | Sort-Object -Unique) | Should -Be @('only_same_organisation_or_news')
+    }
+
+    It 'says the organisation check does not run without a URL or an organisation' {
+        Add-Doc 'doc-a' @('alpha one') @('Ann')
+        $list = (Invoke-UnmappedConceptCuration -DataRoot $script:Root).PersonReviewList
+        $list | Should -Match 'no URL and no organisation field, the organisation check does not run'
     }
 
     It 'counts an explicitly related pair as one source, with no news file type: <Field> on <Child>' -ForEach @(
