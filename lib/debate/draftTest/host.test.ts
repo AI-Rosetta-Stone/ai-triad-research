@@ -11,10 +11,11 @@ vi.mock('../../embeddings/onnxEmbedding.js', () => ({ computeEmbeddings: vi.fn(a
 import { BUILTIN_AI_CONTEXT } from '../../topic/builtinContext.js';
 import { POVER_INFO } from '../poverInfo.js';
 import type { TopicTaxonomy } from '../taxonomyLoader.js';
-import { assertDraftCompany, draftCamps, draftGrounding, draftUsesTaxonomy } from './host.js';
+import { assertDraftCompany, draftReadTokens, draftCamps, draftGrounding, draftUsesTaxonomy } from './host.js';
 import { localNodeSelection } from './nodeSelection.js';
 import { splitDraft, withSectionHeading } from './parts.js';
-import { spendLedger } from './spendLedger.js';
+import { getModelCapabilities, loadModelRegistry } from '../../ai-client/index.js';
+import { paidReply, spendLedger } from './spendLedger.js';
 
 const soulFor = (camp: string) => POVER_INFO[camp as keyof typeof POVER_INFO];
 const node = (id: string, label: string) => ({ id, label, category: 'Beliefs', description: `About ${label}.`, parent_id: null, children: [] });
@@ -71,18 +72,63 @@ describe('draft host', () => {
 
   it('keeps a ledger and refuses a call that could pass the cap', () => {
     const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'draft-ledger-')), 'ledger.jsonl');
-    const price = (tokensIn: number, tokensOut: number) => (tokensIn + tokensOut) / 20_000;
+    const price = (_model: string, tokensIn: number, tokensOut: number) => (tokensIn + tokensOut) / 20_000;
     const first = spendLedger(file, 1, price);
-    expect(first.refuses('x'.repeat(2500))).toBeUndefined(); // 1000 in + 16384 worst out = $0.87
-    first.record({}, 'x', { inputTokens: 5000, outputTokens: 1000 });
+    expect(first.refuses('m', 'x'.repeat(2500))).toBeUndefined(); // 1000 in + 16384 worst out = $0.87
+    first.record({}, 'm', 'x', { inputTokens: 5000, outputTokens: 1000 });
     const later = spendLedger(file, 1, price);
     expect(later.spent()).toBeCloseTo(0.3);
-    expect(later.refuses('x'.repeat(2500))).toMatch(/past the cap/);
-    later.record({}, 'x'.repeat(2500), undefined); // a failed call is charged the worst case
+    expect(later.refuses('m', 'x'.repeat(2500))).toMatch(/past the cap/);
+    later.record({}, 'm', 'x'.repeat(2500), undefined); // a failed call is charged the worst case
     expect(later.spent()).toBeCloseTo(1.169);
-    expect(spendLedger(file, 9, () => undefined).refuses('x')).toMatch(/no price/);
+    expect(spendLedger(file, 9, () => undefined).refuses('m', 'x')).toMatch(/no price/);
     // A call allowed a longer reply is weighed at that length: 100,000 out is $5 here.
-    expect(spendLedger(path.join(path.dirname(file), 'long.jsonl'), 1, price).refuses('x', 100_000)).toMatch(/past the cap/);
+    expect(spendLedger(path.join(path.dirname(file), 'long.jsonl'), 1, price).refuses('m', 'x', 100_000)).toMatch(/past the cap/);
+  });
+
+  const newLedgerFile = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'draft-ledger-')), 'ledger.jsonl');
+  const perModel = (model: string, tokensIn: number, tokensOut: number) => (tokensIn + tokensOut) / (model === 'cheap' ? 200_000 : 20_000);
+  const sends = (reply: () => Promise<string>, sent = true) => {
+    let calls = 0;
+    return {
+      usageTotals: () => [{ model: 'm', apiModelId: 'm', backend: 'b', calls, callsWithoutUsage: 0, failedCalls: 0, inputTokens: 0, outputTokens: 0, cachedTokens: 0 }],
+      generateText: async (_prompt: string, _model: string, options?: { onUsage?: (u: { inputTokens: number; outputTokens: number; model: string }) => void }) => {
+        if (sent) calls += 1;
+        if (sent && reply !== never) options?.onUsage?.({ inputTokens: 1000, outputTokens: 1000, model: 'm' });
+        return reply();
+      },
+    };
+  };
+  const never = async (): Promise<string> => { throw new Error('no answer'); };
+
+  it('prices each call, and weighs it against the cap, by the model it goes to', async () => {
+    const ledger = spendLedger(newLedgerFile(), 0.5, perModel);
+    expect(ledger.refuses('cheap', 'x')).toBeUndefined();
+    expect(ledger.refuses('dear', 'x')).toMatch(/past the cap/);
+    await paidReply('x', 'cheap', sends(async () => 'ok'), ledger, new AbortController(), {});
+    expect(ledger.spent()).toBeCloseTo(0.01);
+    const stop = new AbortController();
+    await expect(paidReply('x', 'dear', sends(async () => 'ok'), ledger, stop, {})).rejects.toThrow(/past the cap/);
+    expect(stop.signal.aborted).toBe(true);
+  });
+
+  it('charges a cut-off reply what it used, a lost one the worst case, and one never sent nothing', async () => {
+    const ledger = spendLedger(newLedgerFile(), undefined, perModel);
+    const cutOff = async (): Promise<string> => { throw new Error('Response truncated at provider output limit'); };
+    await expect(paidReply('x', 'dear', sends(cutOff), ledger, new AbortController(), {}, 65_536)).rejects.toThrow(/truncated/);
+    expect(ledger.spent()).toBeCloseTo(0.1); // 1000 in + 1000 out
+    await expect(paidReply('x', 'dear', sends(async () => { throw new Error('No API key'); }, false), ledger, new AbortController(), {}, 65_536)).rejects.toThrow(/No API key/);
+    expect(ledger.spent()).toBeCloseTo(0.1);
+    await expect(paidReply('x', 'dear', sends(never), ledger, new AbortController(), {}, 65_536)).rejects.toThrow(/no answer/);
+    expect(ledger.spent()).toBeCloseTo(0.1 + 65_537 / 20_000);
+  });
+
+  it('gives the summary and check calls the model\'s own output room, up to 65,536', () => {
+    const registry = loadModelRegistry(path.resolve(__dirname, '../../..'));
+    expect(draftReadTokens(getModelCapabilities(registry, 'gemini-3.8-flash').maxOutputTokens)).toBe(65_536);
+    expect(draftReadTokens(128_000)).toBe(65_536);
+    expect(draftReadTokens(16_384)).toBe(16_384);
+    expect(draftReadTokens(undefined)).toBeUndefined();
   });
 
   it('refuses a company the author did not keep', () => {
