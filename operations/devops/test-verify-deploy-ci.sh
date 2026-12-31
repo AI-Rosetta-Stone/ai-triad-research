@@ -34,6 +34,7 @@ if [ "$1" = "api" ]; then
     *"/commits/"*) cat "$F/fullsha"; exit 0 ;;   # t/754: the short-SHA expansion
     *"/workflows/ci.yml/runs?head_sha="*) s=${url##*head_sha=}; s=${s%%&*}; cat "$F/runs.$s" 2>/dev/null || true; exit 0 ;;
     *"/actions/runs/"*"/jobs"*) id=${url#*/actions/runs/}; id=${id%%/*}; cat "$F/job.$id" 2>/dev/null || true; exit 0 ;;
+    *"/compare/main..."*) cat "$F/onmain" 2>/dev/null || true; exit 0 ;;
     *"/compare/"*) cat "$F/compare" 2>/dev/null || echo 0; exit 0 ;;
   esac
 fi
@@ -59,7 +60,7 @@ setup() { FIX="$TMP/$1"; mkdir -p "$FIX"; echo "$SHA" > "$FIX/commits"; : > "$FI
 run() { # <expected exit>
   local code=0
   # Per-case overrides (t/754): RUN_SHA (the SHA passed in), WATCH_CMD (the watch stand-in), WHAT (VERIFY_RERUN_WHAT).
-  OUT=$(FIX="$FIX" PATH="$TMP:$PATH" DEPLOY_SHA="${RUN_SHA:-$SHA}" GH_REPO=o/r RL_NOW="$NOW" RL_SLEEP="$TMP/sleeprec" RUN_WATCH="${WATCH_CMD:-$TMP/watch}" VERIFY_RERUN_WHAT="${WHAT:-}" \
+  OUT=$(FIX="$FIX" PATH="$TMP:$PATH" DEPLOY_SHA="${RUN_SHA:-$SHA}" GH_REPO=o/r RL_NOW="$NOW" RL_SLEEP="$TMP/sleeprec" RUN_WATCH="${WATCH_CMD:-$TMP/watch}" REQUIRE_ON_MAIN="${ON_MAIN:-}" VERIFY_RERUN_WHAT="${WHAT:-}" \
         bash "$SCRIPT_DIR/verify-deploy-ci.sh" 2>&1) || code=$?
   SLEEPS=$(tr '\n' ' ' < "$FIX/.sleeps" 2>/dev/null || true)
   if [ "$code" -ne "$1" ]; then echo "FAIL [$CASE]: expected exit $1, got $code. Output: $OUT"; fail=1; return 1; fi
@@ -289,6 +290,24 @@ CASE=t754-default-wording; setup $CASE
 row 990 push completed success main > "$FIX/runs.$SHA"
 printf 'ratelimit\nratelimit\n' > "$FIX/fail"; echo "0 $((NOW + 60))" > "$FIX/probe"
 if run 1; then ok 'echo "$OUT" | grep -q "re-run the deploy after the reset"' "the deploy preflight still says 're-run the deploy'"; fi
+
+# 21. t/3931: with REQUIRE_ON_MAIN only a commit main already contains passes, green CI or not.
+for rel in identical behind ahead diverged ""; do
+  CASE="t3931-${rel:-empty}"; setup "$CASE"
+  row 995 workflow_dispatch completed success feat/x > "$FIX/runs.$SHA"; echo success > "$FIX/job.995"; echo "$rel" > "$FIX/onmain"
+  case "$rel" in
+    identical|behind) if ON_MAIN=1 run 0; then ok 'echo "$OUT" | grep -q "is on main"' "should pass a commit on main"; fi ;;
+    *) if ON_MAIN=1 run 1; then ok 'echo "$OUT" | grep -q "is not on main"' "should refuse a commit main does not contain"; fi ;;
+  esac
+done
+
+# 22. t/3931: with REQUIRE_ON_MAIN a short SHA is refused before any API read.
+CASE=t3931-short-sha; setup $CASE
+echo "$SHA" > "$FIX/fullsha"; echo identical > "$FIX/onmain"
+if ON_MAIN=1 RUN_SHA=aaaaaaa run 1; then
+  ok 'echo "$OUT" | grep -q "not a full 40-character commit SHA"' "should refuse a short SHA"
+  ok '[ ! -f "$FIX/.reads" ]' "no API read for a short SHA"
+fi
 
 if [ "$fail" -ne 0 ]; then exit 1; fi
 echo "PASS: trusted green run wins over a newer queued pull_request run (the incident); PR runs never count; rate limit waits once or says 'cannot verify', never 'CI failed'; skipped, docs-only, wait-for-in-progress and fail-closed arms hold."
