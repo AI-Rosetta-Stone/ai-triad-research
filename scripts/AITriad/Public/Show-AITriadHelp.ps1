@@ -184,7 +184,7 @@ function Show-AITriadHelp {
         # Data Repair & Migration
         'Repair-PovAttributes' = 'Data Repair & Migration'; 'Repair-PovDescriptions' = 'Data Repair & Migration'
         'Repair-PovLineage' = 'Data Repair & Migration'; 'Repair-ResolvedBackfill' = 'Data Repair & Migration'
-        'Repair-UnmappedConcepts' = 'Data Repair & Migration'; 'Repair-AITSummaryMappings' = 'Data Repair & Migration'
+        'Repair-UnmappedConcepts' = 'Data Repair & Migration'; 'Invoke-UnmappedConceptCuration' = 'Data Repair & Migration'; 'Repair-AITSummaryMappings' = 'Data Repair & Migration'
         'Invoke-CcToSitMigration' = 'Data Repair & Migration'; 'Invoke-SchemaMigration' = 'Data Repair & Migration'
 
         # Apps & Utilities

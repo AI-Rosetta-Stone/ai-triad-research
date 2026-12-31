@@ -5,32 +5,53 @@ function Get-NodeEmbeddingsCache {
     <#
     .SYNOPSIS
         Loads the cached node description embeddings from embeddings.json (t/3910 extraction
-        from Get-TaxonomyHealthData). Returns $null (never throws) if the file is absent or
-        fails to parse -- the caller treats $null as "node similarity check unavailable."
+        from Get-TaxonomyHealthData). Returns $null if the file is absent or unreadable.
+        Malformed node entries are skipped with a WARN so valid entries remain usable.
     .OUTPUTS
         [hashtable] node id -> double[] vector, or $null.
+    .PARAMETER DataRoot
+        Optional explicit data copy; defaults to the configured data root.
     #>
     [CmdletBinding()]
     [OutputType([hashtable])]
-    param()
+    param([string]$DataRoot)
 
     Set-StrictMode -Version Latest
 
-    $EmbPath = Join-Path (Get-TaxonomyDir) 'embeddings.json'
+    $EmbPath = Join-Path (Get-TaxonomyDir -DataRoot $DataRoot) 'embeddings.json'
     if (-not (Test-Path $EmbPath)) { return $null }
 
     try {
         $EmbData = Get-Content -Raw -Path $EmbPath | ConvertFrom-Json
-        $NodeEmbeddings = @{}
-        $EmbNodes = if ($EmbData.PSObject.Properties['nodes']) { $EmbData.nodes } else { $null }
-        if (-not $EmbNodes) { throw "embeddings.json has no 'nodes' field" }
-        foreach ($Prop in $EmbNodes.PSObject.Properties) {
-            $NodeEmbeddings[$Prop.Name] = [double[]]@($Prop.Value.vector)
-        }
-        return $NodeEmbeddings
     }
     catch {
-        Write-Verbose "Get-TaxonomyHealthData: failed to load embeddings.json — skipping node similarity check"
+        Write-Warning "Get-NodeEmbeddingsCache: could not parse '$EmbPath': $($_.Exception.Message)"
         return $null
     }
+    if ($null -eq $EmbData) {
+        Write-Warning "Get-NodeEmbeddingsCache: '$EmbPath' contains JSON null; the meaning search is unavailable."
+        return $null
+    }
+    $EmbNodes = if ($EmbData.PSObject.Properties['nodes']) { $EmbData.nodes } else { $null }
+    if (-not $EmbNodes) {
+        Write-Warning "Get-NodeEmbeddingsCache: '$EmbPath' has no nodes field; the meaning search is unavailable."
+        return $null
+    }
+    $NodeEmbeddings = @{}
+    foreach ($Prop in $EmbNodes.PSObject.Properties) {
+        $Value = $Prop.Value
+        if ($null -eq $Value -or -not $Value.PSObject.Properties['vector']) {
+            Write-Warning "Get-NodeEmbeddingsCache: node '$($Prop.Name)' has no vector; it was skipped."
+            continue
+        }
+        try {
+            $Vector = [double[]]@($Value.vector)
+            if ($Vector.Count -eq 0) { Write-Warning "Get-NodeEmbeddingsCache: node '$($Prop.Name)' has an empty vector; it was skipped."; continue }
+            $NodeEmbeddings[$Prop.Name] = $Vector
+        }
+        catch {
+            Write-Warning "Get-NodeEmbeddingsCache: node '$($Prop.Name)' has an invalid vector; it was skipped: $($_.Exception.Message)"
+        }
+    }
+    return $NodeEmbeddings
 }

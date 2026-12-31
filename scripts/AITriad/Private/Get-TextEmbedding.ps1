@@ -28,6 +28,11 @@
 .PARAMETER MaxCharsPerChunk
     Maximum characters per chunk before word-boundary aware splitting.
     Default 900 (safe margin under the 256-token / ~1000-char ceiling).
+.PARAMETER Offline
+    Set the standard Hugging Face/Transformers offline flags and prevent Python bytecode
+    writes for this subprocess. A missing cached model returns $null.
+.PARAMETER WarnOnFailure
+    Emit a WARN with the available path, exit-code or exception detail instead of only Verbose.
 .OUTPUTS
     [hashtable] — keys are IDs (or indices), values are [double[]] vectors.
     Returns $null if Python or sentence-transformers is unavailable.
@@ -47,7 +52,10 @@ function Get-TextEmbedding {
         [string[]]$Ids,
 
         [ValidateRange(200, 1000)]
-        [int]$MaxCharsPerChunk = 900
+        [int]$MaxCharsPerChunk = 900,
+
+        [switch]$Offline,
+        [switch]$WarnOnFailure
     )
 
     Set-StrictMode -Version Latest
@@ -67,7 +75,8 @@ function Get-TextEmbedding {
     $EmbedScript = Join-Path (Join-Path $script:RepoRoot 'scripts') 'embed_taxonomy.py'
     if (-not (Test-Path $EmbedScript)) { $EmbedScript = Join-Path $script:ModuleRoot 'embed_taxonomy.py' }
     if (-not (Test-Path $EmbedScript)) {
-        Write-Verbose "Get-TextEmbedding: embed_taxonomy.py not found at $EmbedScript"
+        $Message = "Get-TextEmbedding: embed_taxonomy.py not found at $EmbedScript"
+        if ($WarnOnFailure) { Write-Warning $Message } else { Write-Verbose $Message }
         return $null
     }
 
@@ -102,13 +111,24 @@ function Get-TextEmbedding {
     # ConvertTo-Json collapses a single-element array to a bare object — force a list.
     if ($Chunks.Count -eq 1) { $InputJson = "[$InputJson]" }
 
+    $PreviousEnvironment = @{}
+    if ($Offline) {
+        foreach ($Name in @('HF_HUB_OFFLINE', 'TRANSFORMERS_OFFLINE', 'PYTHONDONTWRITEBYTECODE')) {
+            $PreviousEnvironment[$Name] = [Environment]::GetEnvironmentVariable($Name)
+        }
+        $env:HF_HUB_OFFLINE = '1'
+        $env:TRANSFORMERS_OFFLINE = '1'
+        $env:PYTHONDONTWRITEBYTECODE = '1'
+    }
+
     try {
         # PS 5.1: native stderr becomes terminating error under $ErrorActionPreference='Stop'
         $PrevEAP = $ErrorActionPreference
         $ErrorActionPreference = 'Continue'
         try { $Output = $InputJson | & $PythonCmd $EmbedScript batch-encode 2>$null } finally { $ErrorActionPreference = $PrevEAP }
         if ($LASTEXITCODE -ne 0) {
-            Write-Verbose "Get-TextEmbedding: batch-encode failed (exit code $LASTEXITCODE)"
+            $Message = "Get-TextEmbedding: batch-encode failed (exit code $LASTEXITCODE)"
+            if ($WarnOnFailure) { Write-Warning $Message } else { Write-Verbose $Message }
             return $null
         }
 
@@ -116,7 +136,15 @@ function Get-TextEmbedding {
         return Merge-EmbeddingChunks -Ids $Ids -ChunkGroups $ChunkGroups -ChunkVectors $Parsed
     }
     catch {
-        Write-Verbose "Get-TextEmbedding: $($_.Exception.Message)"
+        $Message = "Get-TextEmbedding: $($_.Exception.Message)"
+        if ($WarnOnFailure) { Write-Warning $Message } else { Write-Verbose $Message }
         return $null
+    }
+    finally {
+        if ($Offline) {
+            foreach ($Name in $PreviousEnvironment.Keys) {
+                [Environment]::SetEnvironmentVariable($Name, $PreviousEnvironment[$Name])
+            }
+        }
     }
 }

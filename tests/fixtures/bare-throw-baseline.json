@@ -12,7 +12,6 @@
     "scripts/AITriad/Private/CuiTests/UxBrowserHelpers.ps1": 3,
     "scripts/AITriad/Private/Docker-Helpers.ps1": 1,
     "scripts/AITriad/Private/Get-DebateTestedTier.ps1": 1,
-    "scripts/AITriad/Private/Get-NodeEmbeddingsCache.ps1": 1,
     "scripts/AITriad/Private/Get-Prompt.ps1": 1,
     "scripts/AITriad/Private/Invoke-EmbeddingFirstEdgeDiscovery.ps1": 1,
     "scripts/AITriad/Private/InvokePOVSummarySteps.ps1": 2,
