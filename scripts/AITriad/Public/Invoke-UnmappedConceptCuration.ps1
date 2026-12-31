@@ -22,8 +22,10 @@ function Invoke-UnmappedConceptCuration {
         some listed ideas may be statistics or definitions, not real ideas, until t/3919
         lands. 'No duplicate found by the search' never means 'new'. Organisation comparison
         uses source URL domains when no organisation field exists. Explicit related-document
-        links count as one source; news is not inferred from a file's storage type. The
-        primary-source domain list is empty in this slice, so no primary-source path fires.
+        links count as one source; news is not inferred from a file's storage type. Known
+        publication and social hosts are excluded from organisation inference. Without a
+        URL or organisation field, the organisation check does not run. The primary-source
+        domain list is empty in this slice, so no primary-source path fires.
     .PARAMETER DataRoot
         Optional data copy to read. Defaults to Get-DataRoot. An explicit copy reads sources
         from its own sources_dir, not ambient source-root overrides; use -SourcesRoot when
@@ -270,7 +272,7 @@ function Invoke-UnmappedConceptCuration {
     foreach ($Row in $Rows) { $Row.InShortlist = $SelectedIds.Contains($Row.GroupId) }
     $ReviewLines = [System.Collections.Generic.List[string]]::new()
     $ReviewLines.Add('Note: some listed ideas may be statistics or definitions, not real ideas, until t/3919 lands.')
-    $ReviewLines.Add('Organisation comparison uses source URL domains, but publication hosts such as arXiv and DOI are not organisations. Explicit related documents count as one source; news is not inferred from a file storage type. The primary-source domain list is empty in this slice.')
+    $ReviewLines.Add('Organisation comparison uses source URL domains, excluding known publication and social hosts. When a document has no URL and no organisation field, the organisation check does not run. Explicit related documents count as one source; news is not inferred from a file storage type. The primary-source domain list is empty in this slice.')
     $ReviewLines.Add('')
     foreach ($Entry in $SelectedEntries) {
         $FirstClaim = [string]$Entry.Group.Members[0].Concept

@@ -74,6 +74,17 @@ function Normalize-CurationName {
     return (([string]$Value).ToLowerInvariant() -replace '\s+', ' ').Trim()
 }
 
+function Test-CurationPublicationHost {
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([AllowEmptyString()][string]$HostName)
+    $Normalized = Normalize-CurationName $HostName
+    foreach ($Domain in @('arxiv.org', 'doi.org', 'linkedin.com', 'researchgate.net', 'jdsupra.com', 'jstor.org', 'medium.com', 'wikipedia.org', 'ssrn.com', 'substack.com', 'github.com', 'youtube.com', 'youtu.be', 'web.archive.org')) {
+        if ($Normalized -eq $Domain -or $Normalized.EndsWith(".$Domain", [System.StringComparison]::Ordinal)) { return $true }
+    }
+    return $false
+}
+
 function Get-CurationSourceFact {
     [CmdletBinding()]
     [OutputType([pscustomobject])]
@@ -130,7 +141,7 @@ function Get-CurationSourceFact {
     }
     # A publication host is not the organisation that authored the document (PowerShell
     # review of #9260: arXiv and doi.org would otherwise swallow independent papers).
-    $IsPublicationHost = $UrlHost -and [regex]::IsMatch($UrlHost, '(?:^|\.)(?:arxiv\.org|doi\.org)$')
+    $IsPublicationHost = Test-CurationPublicationHost -HostName $UrlHost
     if (-not $Publisher -and $UrlHost -and -not $IsPublicationHost) { $Publisher = $UrlHost -replace '^www\.', '' }
     $SnapshotExists = $SafeId -and (Test-Path -LiteralPath $SnapshotPath -PathType Leaf)
     $ContentHash = [string](Get-CurationValue -InputObject $Metadata -Name 'content_sha256' -Default (Get-CurationValue -InputObject $Metadata -Name 'snapshot_sha256' -Default ''))
