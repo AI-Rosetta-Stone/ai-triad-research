@@ -107,3 +107,19 @@ describe('debate a finished part further (t/3874)', () => {
     expect(screen.getByRole('button', { name: 'Debate this further: Part 1' })).toHaveProperty('disabled', true);
   });
 });
+
+describe('redoing only the list (t/3871)', () => {
+  const offers = (over: Partial<DraftPart>) => {
+    cleanup();
+    const draft: DraftTest = { agenda: ['P1'], parts: [part('P1', { state: 'done', debated_text: 'P1', ...over })] };
+    render(<DraftAgenda draft={draft} camps={CAMPS} actions={{ onSetAgenda: vi.fn(), onDebatePart: vi.fn(), onDebateAll: vi.fn(), onStop: vi.fn(), onShowProblems: vi.fn() }} callsFor={() => ({ fewest: 3, most: 11, ceiling: 22 })} busy={false} activity={null} />);
+    return screen.queryByRole('button', { name: 'Redo the problem list: Part 1' }) !== null;
+  };
+
+  it('is not offered when the “cannot change” mark differs from when the part was debated: the store would debate it again', () => {
+    expect(offers({})).toBe(true);
+    expect(offers({ fixed: true, debated_fixed: true })).toBe(true);
+    expect(offers({ fixed: true })).toBe(false);
+    expect(offers({ debated_fixed: true })).toBe(false);
+  });
+});
