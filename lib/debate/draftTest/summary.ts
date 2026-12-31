@@ -5,6 +5,7 @@
 // Every problem and change kept points to statements that exist and quotes them and the part word for word; anything
 // else is dropped. `checked_by` is left unset: the second reader is check.ts. Browser-safe.
 
+import { carryOver } from './carryOver.js';
 import { ActionableError } from '../errors.js';
 import { parseAIJson } from '../helpers.js';
 import { draftSummaryPrompt } from '../prompts/draftTest.js';
@@ -173,15 +174,11 @@ async function askSummary(part: DraftPart, statements: Statement[], deps: Summar
   return best;
 }
 
-/** `P2-1`, `P2-1-F1`: stable within one debate of the part, and unique in the draft. */
-function numbered(partId: string, problems: readonly Omit<DraftProblem, 'id'>[]): DraftProblem[] {
-  return problems.map((p, i) => ({ ...p, id: `${partId}-${i + 1}`, fixes: p.fixes.map((f, j) => ({ ...f, id: `${partId}-${i + 1}-F${j + 1}` })) }));
-}
-
 /**
  * Writes a debated part's problems and notes. A part nobody opposed gets an empty list without a call. When no usable
  * summary comes back, or it lists no problem while a viewpoint still opposes the part, `problems` stays unset, so the
- * part is never taken to have none; calling again asks again.
+ * part is never taken to have none; calling again asks again. A list that replaces an earlier one keeps what the author
+ * put on each problem it still holds (`carryOver`).
  */
 export async function summarizePart(test: DraftTest, partId: string, transcript: readonly TranscriptEntry[], deps: SummaryDeps): Promise<DraftTest> {
   const found = test.parts.find(p => p.id === partId);
@@ -199,8 +196,9 @@ export async function summarizePart(test: DraftTest, partId: string, transcript:
   }
 
   const notes = notesOf(turns);
-  const part = withUnlisted({ ...found, notes, problems: numbered(partId, [...summary.problems, ...fromWording(notes)]) }, statements);
+  const part = withUnlisted({ ...carryOver(found, [...summary.problems, ...fromWording(notes)]), notes }, statements);
   delete part.checked_by;
+  delete part.list_stale;
   const next = { ...test, parts: test.parts.map(p => (p.id === partId ? part : p)) };
   await deps.save(next);
   return next;
