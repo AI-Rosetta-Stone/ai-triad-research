@@ -305,6 +305,12 @@ describe('a part debated again', () => {
     expect(test.parts[0].earlier).toHaveLength(1);
   });
 
+  it('clears the viewpoints left unlisted by the earlier run', async () => {
+    const { deps } = setup(() => none);
+    const { test } = await runPart(done({ unlisted_opposition: ['skeptic'] }), 'P1', [], deps);
+    expect(test.parts[0]).not.toHaveProperty('unlisted_opposition');
+  });
+
   it('adds to the list rather than replacing it', async () => {
     const before = { text: 'Older words.', problems: [answered] };
     const { deps } = setup(() => none);

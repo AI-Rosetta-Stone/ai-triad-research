@@ -103,6 +103,7 @@ function setAsideEarlier(part: DraftPart, before: DraftPart): void {
   delete part.problems;
   delete part.checked_by;
   delete part.notes;
+  delete part.unlisted_opposition;
 }
 
 /** When every camp failed a round, takes those turns off the part (the transcript keeps them) and says so. */

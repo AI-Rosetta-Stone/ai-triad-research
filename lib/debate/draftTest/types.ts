@@ -93,6 +93,12 @@ export interface DraftPart {
   checked_by?: { model: string; same_family: boolean; /** Items the check removed, by kind. */ dropped?: Partial<Record<DraftCheckKind, number>> };
   problems?: DraftProblem[];
   /**
+   * Viewpoints whose latest answer still opposes the part but that no listed problem carries (t/3793): the summary left
+   * them out, or the second reader rejected what carried them. A problem found in the wording does not carry one.
+   * Camp ids; absent when there are none, or no list yet.
+   */
+  unlisted_opposition?: string[];
+  /**
    * Problems from before the part was last started again, newest last, each with the text they were about (t/3807).
    * Read-only: they enter no prompt and count in no total. The author's answers stay on them.
    */

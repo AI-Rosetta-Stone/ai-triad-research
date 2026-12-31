@@ -93,6 +93,14 @@ describe('summarizePart', () => {
     expect(one.prompts).toHaveLength(2);
   });
 
+  it('saves the viewpoints that still oppose the part but are in no listed problem', async () => {
+    const { test, transcript } = debated({ skeptic: objecting, safetyist: objecting, accelerationist: reply('none') });
+    const part = (await summarizePart(test, 'P1', transcript, deps(answer(listed())).deps)).parts[0];
+    expect(part.unlisted_opposition).toEqual(['safetyist']);
+    const all = deps(answer(listed({ sources: [source, { ...source, statement: 'S2' }] })));
+    expect((await summarizePart(test, 'P1', transcript, all.deps)).parts[0]).not.toHaveProperty('unlisted_opposition');
+  });
+
   it('never logs a failed call by its message, which can quote the draft', async () => {
     const { test, transcript } = debated({ skeptic: objecting });
     const d = deps('unused');
