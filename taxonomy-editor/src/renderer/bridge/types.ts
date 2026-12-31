@@ -171,6 +171,8 @@ export interface FetchRelevantNodesPayload {
    *  the 12-node cap is applied by the chat wrapper after scoring, never here. */
   minPerCategory?: number;
   maxTotal?: number;
+  /** t/3817: embed on this computer only, and fail rather than send the text to an AI company. */
+  localOnly?: boolean;
   session: {
     /** `argument_network.nodes[]` with embeddings — the PRIMARY scoring signal; `text` for provenance. */
     anClaimEmbeddings: ANClaimInput[];
@@ -401,6 +403,8 @@ export interface GenerateTextOptions {
   maxTokens?: number;
   /** t/3433: ask the provider for a JSON reply. Set only for Ollama-backend models, which otherwise answer in plain text. */
   jsonMode?: boolean;
+  /** t/3818: answer with the named model's company or fail; no other company, the free pool included. The desktop never falls back. */
+  noFallback?: boolean;
 }
 
 /**

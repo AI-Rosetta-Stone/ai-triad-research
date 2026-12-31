@@ -9,7 +9,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 const { mockRecord } = vi.hoisted(() => ({ mockRecord: vi.fn() }));
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record: mockRecord }) }));
 
-const { annotateTagChecks, evaluateTagGate, checkedTextHash, tagsFingerprint, TENSION_NEEDS_CONFIRMATION, CUSTODIAN_CHECK_MODEL, CUSTODIAN_CHECK_BACKEND, NO_CHECK_KEY_REASON } = await import('../reflectionTagGate');
+const { annotateTagChecks, evaluateTagGate, checkedTextHash, tagsFingerprint, TENSION_NEEDS_CONFIRMATION, CUSTODIAN_CHECK_MODEL, CUSTODIAN_CHECK_BACKEND, NO_CHECK_KEY_REASON, DRAFT_CHECK_OFF_REASON } = await import('../reflectionTagGate');
+import { setDraftConfinement } from '../../../../bridge/draftConfinement';
 import aiModelsRegistry from '../../../../../../../ai-models.json';
 import type { ReflectionEdit } from '../../types';
 
@@ -254,5 +255,21 @@ describe('no API key for the pinned judge (t/4230, CL p/785#38)', () => {
     await run(edits, hasCheckKey as never, generateText);
     expect(generateText).toHaveBeenCalledTimes(2);
     expect(mockRecord).toHaveBeenCalledWith(expect.objectContaining({ level: 'warn', message: expect.stringMatching(/API-key lookup failed/) }));
+  });
+});
+
+describe('the tag check on a draft debate (t/3823)', () => {
+  it('is off when its judge is a company the author did not choose, and says why', async () => {
+    const claude = aiModelsRegistry.models.find(m => m.backend === 'claude')!.id;
+    setDraftConfinement(() => ({ use: 'test_draft', debate_model: claude }));
+    try {
+      const edit = makeEdit();
+      const { generateText } = await stamp(edit, { seatTag: 'critical', nodeTags: ['critical', 'institutional'] });
+      expect(generateText).not.toHaveBeenCalled();
+      expect(edit.tag_check!.unchecked).toBe(DRAFT_CHECK_OFF_REASON);
+      expect(gate(edit, ['critical', 'institutional']).block).toBe('unchecked');
+    } finally {
+      setDraftConfinement(() => null);
+    }
   });
 });

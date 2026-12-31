@@ -5,21 +5,59 @@
  * t/3823: while a debate on the author's own draft is open (`use: 'test_draft'`), no call may move that
  * text to another company. Both bridges pass every call through here, so a new call site cannot skip it:
  * generation carries `noFallback`, embedding and node selection carry `localOnly`, and calls that take
- * neither option are refused.
+ * neither option are refused. Generation is also refused for a model whose company (from the registry,
+ * never the id prefix) is not one the author chose for this debate.
  */
 
 import { ActionableError } from '@lib/debate/errors';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
+import { resolveBackend, type ModelRegistry } from '@lib/ai-client/registry';
+import aiModelsRegistry from '../../../../ai-models.json';
 import type { AppAPI } from './types';
 
-let openDebateIsDraft: () => boolean = () => false;
-
-/** The debate store says whether the open debate is one made from the author's draft. */
-export function setDraftConfinement(isDraft: () => boolean): void {
-  openDebateIsDraft = isDraft;
+/** What of the open debate decides where its draft may go. */
+export interface ConfinableDebate {
+  use?: string;
+  debate_model?: string;
+  speaker_models?: object;
+  stage_models?: object;
+  draft_test?: { ai_companies?: { run?: string; check?: string } };
 }
 
-export const isDraftConfined = (): boolean => openDebateIsDraft();
+let openDebate: () => ConfinableDebate | null = () => null;
+
+/** The debate store says which debate is open. */
+export function setDraftConfinement(debate: () => ConfinableDebate | null): void {
+  openDebate = debate;
+}
+
+const openDraft = (): ConfinableDebate | null => {
+  const debate = openDebate();
+  return debate && (debate.use === 'test_draft' || debate.draft_test) ? debate : null;
+};
+
+export const isDraftConfined = (): boolean => openDraft() !== null;
+
+/** The company that answers for a model; `undefined` when the registry does not know it. */
+function companyOf(model: string | undefined): string | undefined {
+  if (!model) return undefined;
+  const registry = aiModelsRegistry as unknown as Pick<ModelRegistry, 'models'>;
+  const entry = registry.models.find(m => m.id === model);
+  if (entry) return entry.backend;
+  // A model found on the author's own Ollama server: the run-time list answers, or throws if it never saw it.
+  if (!model.startsWith('ollama:')) return undefined;
+  try { return resolveBackend(model, registry); } catch { return undefined; /* not discovered: refused, and recorded by the refusal */ }
+}
+
+/** True unless a draft debate is open and the model belongs to a company its author did not choose. */
+export function draftMayCall(model: string | undefined): boolean {
+  const debate = openDraft();
+  if (!debate) return true;
+  const chosen = [debate.debate_model, ...Object.values(debate.speaker_models ?? {}), ...Object.values(debate.stage_models ?? {})] as (string | undefined)[];
+  const companies = new Set([...chosen.map(companyOf), debate.draft_test?.ai_companies?.run, debate.draft_test?.ai_companies?.check]);
+  const company = companyOf(model);
+  return company !== undefined && companies.has(company);
+}
 
 /** Calls with no option that keeps them to one company. Refused on both builds. */
 const ALWAYS_OFF = ['generateTextWithSearch', 'fetchClaimAttribution', 'chatSyntheticStatements', 'generateNewsReport', 'draftGlossaryTerm', 'findSimilarEntities'] as const;
@@ -38,21 +76,23 @@ function refuse(method: string): Promise<never> {
 export function confineDraftCalls(api: AppAPI, alsoOff: readonly (keyof AppAPI)[] = []): AppAPI {
   const confined: AppAPI = {
     ...api,
-    generateText: (prompt, model, timeoutMs, temperature, opts) => openDebateIsDraft()
-      ? api.generateText(prompt, model, timeoutMs, temperature, { ...opts, noFallback: true })
-      : api.generateText(prompt, model, timeoutMs, temperature, opts),
-    computeEmbeddings: (texts, ids, options) => openDebateIsDraft()
+    generateText: (prompt, model, timeoutMs, temperature, opts) => {
+      if (!isDraftConfined()) return api.generateText(prompt, model, timeoutMs, temperature, opts);
+      if (!draftMayCall(model)) return refuse(`generateText with ${model ?? 'no model named'}`);
+      return api.generateText(prompt, model, timeoutMs, temperature, { ...opts, noFallback: true });
+    },
+    computeEmbeddings: (texts, ids, options) => isDraftConfined()
       ? api.computeEmbeddings(texts, ids, { ...options, localOnly: true })
       : api.computeEmbeddings(texts, ids, options),
-    computeQueryEmbedding: (text, options) => openDebateIsDraft()
+    computeQueryEmbedding: (text, options) => isDraftConfined()
       ? api.computeQueryEmbedding(text, { ...options, localOnly: true })
       : api.computeQueryEmbedding(text, options),
-    fetchRelevantNodes: payload => api.fetchRelevantNodes(openDebateIsDraft() ? { ...payload, localOnly: true } : payload),
+    fetchRelevantNodes: payload => api.fetchRelevantNodes(isDraftConfined() ? { ...payload, localOnly: true } : payload),
   };
   const table = confined as unknown as Record<string, (...args: unknown[]) => unknown>;
   for (const method of [...ALWAYS_OFF, ...alsoOff]) {
     const call = table[method];
-    if (call) table[method] = (...args) => (openDebateIsDraft() ? refuse(method) : call(...args));
+    if (call) table[method] = (...args) => (isDraftConfined() ? refuse(method) : call(...args));
   }
   return confined;
 }

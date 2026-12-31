@@ -199,4 +199,4 @@ useDebateStore.subscribe((state, prev) => {
 });
 
 // t/3823: every bridge call keeps a draft debate with the chosen company.
-setDraftConfinement(() => useDebateStore.getState().activeDebate?.use === 'test_draft');
+setDraftConfinement(() => useDebateStore.getState().activeDebate);

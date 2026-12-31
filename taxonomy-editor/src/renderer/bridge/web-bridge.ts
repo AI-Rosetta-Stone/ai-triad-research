@@ -825,6 +825,7 @@ const rawApi: AppAPI = {
     const body: Record<string, unknown> = { prompt, model, timeout, temperature };
     // t/1906: the per-call output cap rides to the server (which validates and clamps it) so the hosted site gets the same synthesis budget, stopReason and retry as desktop.
     if (opts?.maxTokens !== undefined) body.maxTokens = opts.maxTokens;
+    if (opts?.noFallback) body.noFallback = true; // t/3818
     const byokKey = sessionStorage.getItem('byok-api-key');
     if (byokKey) body.apiKey = byokKey;
     if (_activeDebateId) body.debateId = _activeDebateId;
