@@ -164,6 +164,7 @@ describe('phase 2: the file answers; the blob is compared and never written', ()
     m.wiring.wireSiteState(PHASES(2), b.port);
     expect(names(m)).toEqual(['ann']);
     expect(names(m)).toEqual(['ann']);
+    await vi.waitFor(() => expect(b.read).toHaveBeenCalled()); // the file read before it is real I/O, which advancing the fake clock does not wait for
     await vi.advanceTimersByTimeAsync(1_000);
     expect(b.read).toHaveBeenCalledTimes(1);
   });
