@@ -13,7 +13,7 @@ import type { ExtendedAIAdapter } from './aiAdapter.js';
 import { createMockAdapter, createMinimalTaxonomy, createDefaultConfig } from './debateEngine.testHelpers.js';
 
 import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';   // t/2778: the engine's topic
-import { withRunningModels } from './debateEngine/modelResolution.js';
+import { withRunningModels, markRetiredModels } from './debateEngine/modelResolution.js';
 import { extractCalibrationData } from './calibrationLogger/extract.js';
 // ── Hermetic isolation (t/1825 / Sage #88) ───────────────
 // Block all network calls so this test is independent of shell API keys.
@@ -71,6 +71,20 @@ describe('Per-speaker model routing', () => {
     adapter.registry = { ...adapter.registry, retiredModels };
     return adapter;
   };
+
+  it('markRetiredModels records every place a retired model is named, keeps earlier failovers and warns once (t/3882)', () => {
+    const saved = {
+      evaluator_model: 'openai-gpt-4',
+      stage_models: { draft: 'openai-gpt-4o', cite: 'gemini-2.5-pro' },
+      speaker_model_failovers: { safetyist: 'gemini-2.5-pro' },
+    };
+    const warn = vi.fn();
+    markRetiredModels(saved, retiring().registry, warn);
+    expect(saved.speaker_model_failovers).toEqual({
+      safetyist: 'gemini-2.5-pro', evaluator_model: 'openai-gpt-5.5', 'stage_models.draft': 'openai-gpt-5.5',
+    });
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
 
   it('moves retired utility and evaluator models, and leaves the rest (t/3883)', () => {
     const out = withRunningModels(

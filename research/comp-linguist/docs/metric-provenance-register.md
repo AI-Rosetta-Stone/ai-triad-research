@@ -433,7 +433,7 @@ Each calibration entry records what was actually served, captured **when the run
 | `model_pool` | instrument provenance (exact, not a judgment) | Multi-provider runs: `tier\|backend=registryId:apiModelId,…`, sorted, over the **eligible** backends only (those with a key and a tier entry). This is the population the per-run shuffle draws from, so permutations and subsets of it pool together, while a tier change, a repoint or an eligibility change splits it. |
 | `model_api_id` | instrument provenance | Single-model runs: `registryId:apiModelId`. |
 | `speaker_models` | forensics (not keyed) | The speaker-to-model assignment at init, for stratified analysis. **Not** in the gate key, because keying on the random assignment would fragment groups below n = 10. |
-| `speaker_model_failovers` | forensics; presence is semantic | The last failover per speaker. **Presence excludes the run from the replication count.** The full history is in the FR `ai.fallback` events. |
+| `speaker_model_failovers` | forensics; presence is semantic | The last failover per speaker. **Presence excludes the run from the replication count.** The full history is in the FR `ai.fallback` events. Since t/3882 a resume after a model was retired also adds the keys `debate_model`, `evaluator_model` and `stage_models.<stage>`, each with the replacement id; a key is then not always a speaker. |
 
 **Statistical unit (CL decision, e/265#6/#8):** the eligible pool, not the realized assignment or the realized model set. With *e* eligible backends and 3 speakers, the realized set alone gives C(e,3) groups (56 for today's `basic` tier).
 
