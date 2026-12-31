@@ -242,6 +242,17 @@ Describe 'Invoke-UnmappedConceptCuration Preview (t/3908)' {
         @($run.Results.ReasonCode | Sort-Object -Unique) | Should -Be @('only_same_organisation_or_news')
     }
 
+    It 'does not treat a shared publication host as an organisation: <First>' -ForEach @(
+        @{ First = 'https://arxiv.org/abs/2601.00001'; Second = 'https://arxiv.org/abs/2601.00002' }
+        @{ First = 'https://www.arxiv.org/abs/2601.00001'; Second = 'https://arxiv.org/abs/2601.00002' }
+        @{ First = 'https://doi.org/10.1000/a'; Second = 'https://doi.org/10.1000/b' }
+    ) {
+        Add-Doc 'doc-a' @('alpha one') @('Ann') -ExtraMeta @{ url = $First }
+        Add-Doc 'doc-b' @('alpha two') @('Bob') -ExtraMeta @{ url = $Second }
+        $run = Invoke-UnmappedConceptCuration -DataRoot $script:Root
+        @($run.Results.ReasonCode | Sort-Object -Unique) | Should -Be @('person_review_required')
+    }
+
     It 'counts an explicitly related pair as one source, with no news file type: <Field> on <Child>' -ForEach @(
         @{ Field = 'parent_doc_id'; Child = 'doc-a'; Parent = 'doc-b' }
         @{ Field = 'parent_doc_id'; Child = 'doc-b'; Parent = 'doc-a' }
