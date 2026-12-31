@@ -52,6 +52,17 @@ describe('checkMeaningChange (t/3924)', () => {
     expect((await checkMeaningChange(old, next, some, embedAt(MEANING_CHANGE_SIMILARITY + 0.01), vi.fn())).rules).toEqual([]);
   });
 
+  it('counts links alone as something attached', async () => {
+    const links = { children: 0, sources: 0, links: 3 };
+    expect((await checkMeaningChange(old, next, links, embedAt(0.1), vi.fn())).rules).toEqual(['distance']);
+  });
+
+  it('warns below 0.65 and not at it', async () => {
+    expect(MEANING_CHANGE_SIMILARITY).toBe(0.65);
+    expect((await checkMeaningChange(old, next, some, embedAt(0.649), vi.fn())).rules).toEqual(['distance']);
+    expect((await checkMeaningChange(old, next, some, embedAt(0.65), vi.fn())).rules).toEqual([]);
+  });
+
   it('warns for a new title on an idea with smaller ideas, but not for capitals, spaces or punctuation', async () => {
     expect((await checkMeaningChange(old, { ...old, label: 'Licensed weights' }, withChildren, embedAt(1), vi.fn())).rules).toEqual(['title']);
     expect((await checkMeaningChange(old, { ...old, label: 'open  Weights.' }, withChildren, embedAt(1), vi.fn())).rules).toEqual([]);
