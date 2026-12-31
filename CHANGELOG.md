@@ -8,7 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
-- A new idea that a summary marks as belonging to no camp (`none`) is no longer treated as a camp by the health report, the width signal or the proposal prompt (t/3947).
+- A new idea that a summary marks as belonging to no camp (`none`) is no longer treated as a camp by the health report, the width signal or the proposal prompt (t/3947). In Summary Viewer its card draws no empty camp pill, and Add to Taxonomy says a camp is needed (t/3947).
 - `Import-AITriadDocument -NoSummarize` returns the new document id, so the weekly curation run no longer reports each import as left incomplete (t/3905).
 - Metadata for a long document is read from its opening sent whole, followed by the sample. The sample alone cut author names at the end of a window (t/3945).
 - Summary Viewer treats a `suggested_pov` of `none` as no camp chosen (t/3942).
