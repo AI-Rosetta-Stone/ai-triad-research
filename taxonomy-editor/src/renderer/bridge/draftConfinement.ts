@@ -42,7 +42,7 @@ const openDraft = (): ConfinableDebate | null => {
 };
 
 /** The `use` for a debate made from this one: a copy of a draft carries the draft, so it keeps the rule. */
-export const useForCopyOf = <U extends string>(source: (ConfinableDebate & { use?: U }) | null | undefined): U | 'test_draft' | undefined =>
+export const copyUse = <U extends string>(source: (ConfinableDebate & { use?: U }) | null | undefined): U | 'test_draft' | undefined =>
   isDraftDebate(source) ? 'test_draft' : source?.use;
 
 /** Draft debates whose work is still running, though the author may have opened something else. */

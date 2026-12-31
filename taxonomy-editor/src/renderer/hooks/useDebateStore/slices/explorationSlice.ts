@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-import { useForCopyOf } from '../../../bridge/draftConfinement';
+import { copyUse } from '../../../bridge/draftConfinement';
 import type { StateCreator } from 'zustand';
 import type { DebateStore } from '../types';
 import type { ExplorationSummary } from '@lib/debate/explorationSummary';
@@ -139,7 +139,7 @@ export const createExplorationSlice: StateCreator<DebateStore, [], [], Explorati
         'structured',
         rc.temperature,
         currentDebate?.audience,
-        { pacing: rc.pacing, useAdaptiveStaging: true, background: currentDebate?.topic.background, use: useForCopyOf(currentDebate) },
+        { pacing: rc.pacing, useAdaptiveStaging: true, background: currentDebate?.topic.background, use: copyUse(currentDebate) },
       );
 
       seedExplorationIntoDebate(get, set, explorationSummary, explorationSourceId);
