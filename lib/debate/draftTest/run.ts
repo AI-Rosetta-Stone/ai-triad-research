@@ -33,13 +33,13 @@ import type { TranscriptEntry } from '../types/session.js';
 import { initialAgenda } from './agenda.js';
 import { loadFirstReading, plantChange, savedModel, type FirstReading, type Plant } from './continueRun.js';
 import { draftFirstLook } from './firstLook.js';
-import { assertDraftCompany, draftCamps, draftGrounding, draftUsesTaxonomy } from './host.js';
+import { assertDraftCompany, draftCamps, draftGrounding, draftReadTokens, draftUsesTaxonomy } from './host.js';
 import { localNodeSelection } from './nodeSelection.js';
 import { splitDraft } from './parts.js';
 import { runPart } from './runPart.js';
 import { checkPart } from './check.js';
 import { summarizePart } from './summary.js';
-import { spendLedger } from './spendLedger.js';
+import { paidReply, spendLedger } from './spendLedger.js';
 import type { DraftPart, DraftTest } from './types.js';
 
 const NO_OBJECTION = '{"position":"none","problems":[],"taxonomy_ids":[]}';
@@ -87,26 +87,6 @@ function withinModel(repoRoot: string, model: string, maxTokens: number | undefi
   return maxTokens === undefined || most === undefined ? maxTokens : Math.min(maxTokens, most);
 }
 
-/** One call, refused if it could pass the cap, and written to the ledger whether it succeeds or not. */
-async function paidReply(
-  prompt: string, model: string, adapter: ReturnType<typeof createCLIAdapter>, ledger: ReturnType<typeof spendLedger>,
-  stop: AbortController, call: object, maxTokens?: number,
-): Promise<string> {
-  const refusal = ledger.refuses(prompt, maxTokens);
-  if (refusal) {
-    console.error(refusal);
-    stop.abort();
-    throw new ActionableError({ goal: 'Run parts of a draft', problem: refusal, location: 'lib/debate/draftTest/run.ts', nextSteps: ['Raise --cap or run fewer parts.'] });
-  }
-  let used: { inputTokens: number; outputTokens: number } | undefined;
-  try {
-    // Only the named model: a fallback model may belong to a company the author did not keep.
-    return await adapter.generateText(prompt, model, { noFallback: true, maxTokens, onUsage: u => { used = u; } });
-  } finally {
-    ledger.record(call, prompt, used, maxTokens);
-  }
-}
-
 async function main(): Promise<void> {
   const out = arg('out') ?? usage('No output folder was given.');
   const firstLook = process.argv.includes('--first-look');
@@ -127,8 +107,8 @@ async function main(): Promise<void> {
   const camps = draftCamps(topic, soulFor);
   const grounding = draftGrounding(topic, localNodeSelection(topic, taxonomy, soulFor));
   const adapter = model ? createCLIAdapter(repoRoot) : undefined;
-  const ledger = spendLedger(arg('ledger') ?? path.join(out, 'ledger.jsonl'), cap, (tokensIn, tokensOut) =>
-    model ? estimateCost(loadModelRegistry(repoRoot), model, { promptTokens: tokensIn, completionTokens: tokensOut }) ?? undefined : undefined);
+  const ledger = spendLedger(arg('ledger') ?? path.join(out, 'ledger.jsonl'), cap, (called, tokensIn, tokensOut) =>
+    estimateCost(loadModelRegistry(repoRoot), called, { promptTokens: tokensIn, completionTokens: tokensOut }) ?? undefined);
   const stop = new AbortController();
 
   const named = arg('model');
@@ -188,7 +168,7 @@ async function runFirstLook(s: Setup): Promise<void> {
       calls.set(camp, n);
       fs.writeFileSync(path.join(dir, `${camp}-${n}.prompt.txt`), prompt);
       if (!model) return unsent;
-      const reply = await paidReply(prompt, model, s.adapter!, s.ledger, s.stop, { name, firstLook: true, run, camp, n, model }, withinModel(s.repoRoot, model, maxTokens));
+      const reply = await paidReply(prompt, model, s.adapter!, s.ledger, s.stop, { name, firstLook: true, run, camp, n }, withinModel(s.repoRoot, model, maxTokens));
       fs.writeFileSync(path.join(dir, `${camp}-${n}.reply.txt`), reply);
       return reply;
     },
@@ -229,7 +209,8 @@ async function summarize(
     return async (prompt: string): Promise<string> => {
       n += 1;
       fs.writeFileSync(path.join(dir, `${step}-${n}.prompt.txt`), prompt);
-      const reply = await paidReply(prompt, stepModel, s.adapter!, s.ledger, s.stop, { name, step, run: s.run, n, model: stepModel });
+      const most = getModelCapabilities(loadModelRegistry(s.repoRoot), stepModel).maxOutputTokens;
+      const reply = await paidReply(prompt, stepModel, s.adapter!, s.ledger, s.stop, { name, step, run: s.run, n }, draftReadTokens(most));
       fs.writeFileSync(path.join(dir, `${step}-${n}.reply.txt`), reply);
       return reply;
     };
@@ -289,7 +270,7 @@ function asker(name: string, dir: string, calls: Map<string, number>, s: Setup):
     calls.set(camp, n);
     fs.writeFileSync(path.join(dir, `${camp}-${n}.prompt.txt`), prompt);
     if (!model) return NO_OBJECTION;
-    const reply = await paidReply(prompt, model, s.adapter!, s.ledger, s.stop, { name, match, run, camp, n, model });
+    const reply = await paidReply(prompt, model, s.adapter!, s.ledger, s.stop, { name, match, run, camp, n });
     fs.writeFileSync(path.join(dir, `${camp}-${n}.reply.txt`), reply);
     return reply;
   };
