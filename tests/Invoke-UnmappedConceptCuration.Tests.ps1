@@ -291,6 +291,106 @@ Describe 'Invoke-UnmappedConceptCuration Preview (t/3908)' {
         $masked | Should -BeExactly 'Machines. robots count'
     }
 
+    It 'removes the observed opening: <Opening>' -ForEach @(
+        @{ Opening = 'A Belief within Skeptic discourse that ' }, @{ Opening = 'An Intention within Skeptic discourse that ' },
+        @{ Opening = 'A situation concept that ' }, @{ Opening = 'A situation concept ' },
+        @{ Opening = 'The document argues that ' }, @{ Opening = 'The document claims that ' }, @{ Opening = 'The document reports that ' },
+        @{ Opening = 'The document states that ' }, @{ Opening = 'The document notes that ' }, @{ Opening = 'The document suggests that ' },
+        @{ Opening = 'The document describes ' }
+    ) {
+        InModuleScope AITriad -Parameters @{ Text = "${Opening}robots count" } {
+            Remove-CurationCampMarkers -Text $Text -CampNames @('Skeptic') | Should -BeExactly 'robots count'
+        }
+    }
+
+    It 'puts matches found by both searches first, and cites no ticket in the note' {
+        Set-Nodes @(
+            @{ id = 'saf-beliefs-001'; label = 'Unrelated'; description = 'zzz' }
+            @{ id = 'saf-beliefs-002'; label = 'Machines'; description = 'alpha robots deserve welfare' })
+        Mock -ModuleName AITriad Get-NodeEmbeddingsCache { @{ 'saf-beliefs-001' = [double[]](1, 0, 0, 0); 'saf-beliefs-002' = [double[]](1, 1, 0, 0) } }
+        Add-Doc 'doc-a' @('alpha robots deserve welfare') @('Ann')
+        $run = Invoke-UnmappedConceptCuration -DataRoot $script:Root
+        @($run.Results[0].Checks[0].Evidence.NodeId) | Should -Be @('saf-beliefs-002', 'saf-beliefs-001')
+        $run.PersonReviewList | Should -Not -Match 't/\d'
+    }
+
+    It 'reports progress under id 3908, closes it, and records the elapsed seconds' {
+        Mock -ModuleName AITriad Write-Progress { }
+        Mock -ModuleName AITriad Find-NearestNodeForConcept { Start-Sleep -Milliseconds 60; [pscustomobject]@{ Nearest = @() } }
+        Add-Doc 'doc-a' @('alpha one') @('Ann')
+        $run = Invoke-UnmappedConceptCuration -DataRoot $script:Root
+        Should -Invoke -ModuleName AITriad Write-Progress -ParameterFilter { $Id -eq 3908 -and $Status -eq 'Checking idea 1 of 1' }
+        Should -Invoke -ModuleName AITriad Write-Progress -ParameterFilter { $Id -eq 3908 -and $Completed }
+        $run.ElapsedSeconds | Should -BeGreaterThan 0
+    }
+
+    It 'asks for the local embeddings offline' {
+        Add-Doc 'doc-a' @('alpha one') @('Ann')
+        $null = Invoke-UnmappedConceptCuration -DataRoot $script:Root
+        Should -Invoke -ModuleName AITriad Get-TextEmbedding -ParameterFilter { $Offline } -Times 1 -Exactly
+    }
+
+    It 'finishes with a warning and every idea waiting when there are no local embeddings' {
+        Mock -ModuleName AITriad Get-TextEmbedding { $null }
+        Add-Doc 'doc-a' @('alpha one') @('Ann')
+        Add-Doc 'doc-b' @('alpha two') @('Bob')
+        $run = Invoke-UnmappedConceptCuration -DataRoot $script:Root -WarningVariable warned -WarningAction SilentlyContinue
+        $run.Results.Count | Should -Be 2
+        @($run.Results.Decision | Sort-Object -Unique) | Should -Be @('wait')
+        @($warned | Where-Object { "$_" -match 'local embeddings are unavailable' }).Count | Should -Be 1
+    }
+
+    It 'counts a marked duplicate with different authors as one source' {
+        Add-Doc 'doc-a' @('alpha one') @('Ann')
+        Add-Doc 'doc-b' @('alpha two') @('Bob') -DuplicateOf 'doc-a'
+        $run = Invoke-UnmappedConceptCuration -DataRoot $script:Root
+        @($run.Results.ReasonCode | Sort-Object -Unique) | Should -Be @('only_copies')
+    }
+
+    It 'says the copy''s original is already a source of the duplicate' {
+        Set-Nodes @(@{ id = 'saf-beliefs-001'; label = 'Unrelated'; description = 'zzz'; source_refs = @('doc-a') })
+        Add-Doc 'doc-a' @() @('Ann')
+        Add-Doc 'doc-b' @('alpha two') @('Bob') -DuplicateOf 'doc-a'
+        $list = (Invoke-UnmappedConceptCuration -DataRoot $script:Root).PersonReviewList
+        $list | Should -Match 'already lists that idea as a source'
+    }
+
+    It 'keeps an idea waiting when its source metadata cannot be read' {
+        Add-Doc 'doc-a' @('alpha one') @('Ann')
+        [System.IO.File]::WriteAllText((Join-Path $script:Root 'sources' 'doc-a' 'metadata.json'), '{ not json')
+        $run = Invoke-UnmappedConceptCuration -DataRoot $script:Root -WarningAction SilentlyContinue
+        $run.Results[0].ReasonCode | Should -Be 'source_metadata_error'
+    }
+
+    It 'counts an unreadable summary and reads the rest' {
+        Add-Doc 'doc-a' @('alpha one') @('Ann')
+        [System.IO.File]::WriteAllText((Join-Path $script:Root 'summaries' 'doc-b.json'), '{ not json')
+        $run = Invoke-UnmappedConceptCuration -DataRoot $script:Root -WarningAction SilentlyContinue
+        $run.UnreadableFileCount | Should -Be 1
+        $run.DiscoveredCount | Should -Be 1
+    }
+
+    It 'lists the oldest group first, then by document name when the dates tie' {
+        Add-Doc 'doc-c' @('gamma one') @('Cid') -Ingested '2026-01-02'
+        Add-Doc 'doc-b' @('beta one') @('Bob') -Ingested '2026-01-02'
+        Add-Doc 'doc-d' @('alpha one') @('Dee') -Ingested '2026-01-01'
+        $list = (Invoke-UnmappedConceptCuration -DataRoot $script:Root).PersonReviewList
+        $list.IndexOf('doc-d#0') | Should -BeLessThan $list.IndexOf('doc-b#0')
+        $list.IndexOf('doc-b#0') | Should -BeLessThan $list.IndexOf('doc-c#0')
+    }
+
+    It 'reads nothing for a document id that would leave the sources folder: <Id>' -ForEach @(
+        @{ Id = '..' }, @{ Id = '..\outside' }, @{ Id = 'a/b' }
+    ) {
+        InModuleScope AITriad -Parameters @{ Id = $Id; Dir = (Join-Path $script:Root 'sources') } {
+            $resolution = Get-SourceResolution -SourcesDir $Dir -IndexPath (Join-Path $Dir 'no-index.json')
+            $fact = Get-CurationSourceFact -DocId $Id -SourcesDir $Dir -Resolution $resolution -PrimaryDomains @()
+            $fact.Error | Should -Be 'invalid_doc_id'
+            $fact.MetadataPresent | Should -BeFalse
+            $fact.SourceTextPresent | Should -BeFalse
+        }
+    }
+
     It 'reads sources from an explicit -DataRoot, not from a different AI_TRIAD_SOURCES_ROOT' {
         Add-Doc 'doc-a' @('alpha one') @('Ann')
         Add-Doc 'doc-b' @('alpha two') @('Bob')
@@ -312,6 +412,61 @@ Describe 'Invoke-UnmappedConceptCuration Preview (t/3908)' {
 
     It 'refuses a data root that does not exist' {
         { Invoke-UnmappedConceptCuration -DataRoot (Join-Path $script:Root 'nope') } | Should -Throw '*does not exist*'
+    }
+}
+
+Describe 'Invoke-UnmappedConceptCuration on a second data copy (t/3908)' {
+    BeforeAll {
+        function New-Copy([string]$Name, [string]$Doc, [string]$NodeId) {
+            $copy = Join-Path $script:Root $Name
+            Set-Json (Join-Path $copy 'summaries' "$Doc.json") @{ doc_id = $Doc; unmapped_concepts = @(@{ concept = 'alpha one' }) }
+            Set-Json (Join-Path $copy 'sources' $Doc 'metadata.json') @{ id = $Doc; authors = @('Ann') }
+            Set-Json (Join-Path $copy 'taxonomy' 'Origin' 'safetyist.json') @{ nodes = @(@{ id = $NodeId; label = 'Unrelated'; description = 'zzz' }) }
+            Set-Json (Join-Path $copy 'taxonomy' 'Origin' 'embeddings.json') @{ nodes = @{ $NodeId = @{ vector = @(1, 0) } } }
+            $copy
+        }
+    }
+
+    It 'reads that copy''s summaries, vectors and taxonomy' {
+        Mock -ModuleName AITriad Get-TextEmbedding { $h = @{}; foreach ($i in $Ids) { $h[$i] = [double[]](1, 0) }; $h }
+        $first = New-Copy 'copy-one' 'doc-one' 'saf-beliefs-111'
+        $second = New-Copy 'copy-two' 'doc-two' 'saf-beliefs-222'
+        foreach ($case in @(@($first, 'doc-one', 'saf-beliefs-111'), @($second, 'doc-two', 'saf-beliefs-222'))) {
+            $run = Invoke-UnmappedConceptCuration -DataRoot $case[0] -WarningAction SilentlyContinue
+            $run.Results.DocId | Should -Be $case[1]
+            @($run.Results[0].Checks[0].Evidence.NodeId) | Should -Be @($case[2])
+        }
+    }
+}
+
+Describe 'Get-TextEmbedding -Offline (t/3908)' {
+    It 'sets the offline variables while Python runs and restores them afterwards' {
+        $names = 'HF_HUB_OFFLINE', 'TRANSFORMERS_OFFLINE', 'PYTHONDONTWRITEBYTECODE'
+        $saved = @{}
+        foreach ($n in $names) { $saved[$n] = [Environment]::GetEnvironmentVariable($n) }
+        try {
+            $env:HF_HUB_OFFLINE = '0'
+            $env:TRANSFORMERS_OFFLINE = $null
+            $env:PYTHONDONTWRITEBYTECODE = $null
+            # A function wins over the python application, so no interpreter runs.
+            function global:python {
+                $global:t3908Seen = "$env:HF_HUB_OFFLINE,$env:TRANSFORMERS_OFFLINE,$env:PYTHONDONTWRITEBYTECODE"
+                $global:LASTEXITCODE = 0
+                '{"a::0":[1,0]}'
+            }
+            $out = InModuleScope AITriad { Get-TextEmbedding -Texts @('alpha') -Ids @('a') -Offline }
+            $global:t3908Seen | Should -Be '1,1,1'
+            @($out['a']) | Should -Be @(1, 0)
+            $env:HF_HUB_OFFLINE | Should -Be '0'
+            $env:TRANSFORMERS_OFFLINE | Should -BeNullOrEmpty
+            $env:PYTHONDONTWRITEBYTECODE | Should -BeNullOrEmpty
+        }
+        finally {
+            Remove-Item -Path Function:\python -ErrorAction SilentlyContinue
+            @(Get-Command python -CommandType Function -ErrorAction SilentlyContinue).Count | Should -Be 0
+            Remove-Variable t3908Seen -Scope Global -ErrorAction SilentlyContinue
+            foreach ($n in $names) { [Environment]::SetEnvironmentVariable($n, $saved[$n]) }
+        }
     }
 }
 

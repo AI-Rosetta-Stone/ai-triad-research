@@ -671,6 +671,7 @@
       "members": [
         "prop DataRoot:string",
         "prop DiscoveredCount:int",
+        "prop ElapsedSeconds:double",
         "prop Mode:string",
         "prop NullSkippedCount:int",
         "prop PersonReviewList:string",
@@ -4038,7 +4039,7 @@
       ],
       "error_types": [],
       "default_parameter_set": "",
-      "help_sha256": "e97e2855815335e5665cb18aa3b5da5c78ae3185e707e35afeaf46a617dbe197"
+      "help_sha256": "5f138a1db67df4a1a77b081e975eb5b554b615ca839a2cc0781a188fa6954fa6"
     },
     "Invoke-VerifiedMerge": {
       "syntax": [
