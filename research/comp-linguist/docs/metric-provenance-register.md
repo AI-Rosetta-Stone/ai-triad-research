@@ -722,6 +722,12 @@ The plan stage's `planned_claims`, scored by `evaluateLookahead` before the stat
 
 **Provenance: stipulated.** Self-rated strengths, never validated. The validation study stopped on 2026-12-27 as not testable (D-293): too few weak turns to compare. See `analyses/t3057/results.md`.
 
+## 30. Test my draft: the length of `EARLIER PARTS` (t/3911, t/3894)
+
+| Value | Class | Notes |
+|---|---|---|
+| `EARLIER_MAX_LINES` = 18, `EARLIER_MAX_CHARS` = 8,000 (`lib/debate/draftTest/runPart.ts`) | derived from one run on four documents | A line is one earlier problem with its proposed changes. The t/3894 test used blocks of at most 18 lines and 7,913 characters; 8,000 is that rounded up. The test was Claude Sonnet 5.6 only: 36 first readings on four documents. Lines are taken whole, from the nearest parts backwards, and printed in agenda order. **Not tested:** choosing the nearest parts first. The test put lines in document order and dropped none. |
+
 ## Maintenance
 
 - Every PR adding or modifying a metric, threshold, weight, or lexicon must state its provenance class and update this register in the same PR (CL review checklist item).
