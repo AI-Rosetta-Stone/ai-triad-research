@@ -31,6 +31,8 @@ const CHARS_PER_TOKEN = 3;
 export interface TokenCount {
   inputTokens: number;
   outputTokens: number;
+  /** The model the provider says answered. */
+  served?: string;
 }
 
 export type Refusal = 'run' | 'idea';
