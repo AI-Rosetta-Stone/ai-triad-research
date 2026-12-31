@@ -41,7 +41,7 @@ import { resolveGenerationContext, enforceBackendAllowed, enforceAnonDebateGate 
 import { limitFreeKeyUser, allowlistedPaidKey, freeKeyTierAnswer } from './freeKeyUser.js';
 import { warnModelSubstitution } from '../ai/modelSubstitution.js';
 import { enforceFreePoolSearchBlock } from './freePoolSearchBlock.js';
-import { refuseCompanySwitch, refuseNonBooleanSwitch } from './noFallback.js';
+import { refuseCompanySwitch, refuseNonBooleanSwitch, refuseSharedKey } from './noFallback.js';
 import { getFreePoolKeys } from '../ai/freePoolKeyAccess.js';
 import {
   reserveFreePoolCall, commitFreePoolCall, releaseFreePoolCall, getFreePoolHeadroomSnapshot,
@@ -228,7 +228,7 @@ async function resolveFreeTierKey(req: http.IncomingMessage, res: http.ServerRes
 }
 
 /** A BYOK Gemini caller with no key of their own (resolveExplicitAiKey): their stored Settings key, else the free pool. */
-async function resolveByokGeminiFallbackKey(req: http.IncomingMessage, res: http.ServerResponse, backend: AIBackend, budgetKey: string, debateId: string | undefined, estimateTokens?: number): Promise<ExplicitKeyResult> {
+async function resolveByokGeminiFallbackKey(req: http.IncomingMessage, res: http.ServerResponse, backend: AIBackend, budgetKey: string, debateId: string | undefined, estimateTokens?: number, noFallback?: boolean): Promise<ExplicitKeyResult> {
   // t/204: the user's own stored Settings key comes before the free pool (and its geo gate).
   const stored = await getStoredUserKeysBeforeFreePool(backend);
   if (stored.length > 0) return { ok: true, key: stored.length === 1 ? stored[0] : stored, reservationId: null, debateReservationId: null };
@@ -238,6 +238,7 @@ async function resolveByokGeminiFallbackKey(req: http.IncomingMessage, res: http
     log.server.info({ userId: getStorageUserId(), timestamp: new Date().toISOString() }, 'allowlist-key-used');
     return { ok: true, key: paid, reservationId: null, debateReservationId: null };
   }
+  if (noFallback) return refuseSharedKey(res, backend, BACKEND_DISPLAY); // t/3860
   const poolResult = await getFreePoolKeys(req, res);
   if (!poolResult.ok) return { ok: false }; // 403 free_pool_region already written
   if (poolResult.keys.length > 0) {
@@ -267,13 +268,13 @@ async function resolveByokGeminiFallbackKey(req: http.IncomingMessage, res: http
  *  error response on any refusal; on success, `reservationId`/`debateReservationId` are
  *  mutually exclusive and non-null only when the caller still has something to settle later
  *  (trackFreePoolReservation dispatches on which one is set). */
-async function resolveExplicitAiKey(req: http.IncomingMessage, res: http.ServerResponse, tier: ResolvedTier, clientKey: string | undefined, backend: AIBackend, debateId: string | undefined, estimateTokens?: number):
+async function resolveExplicitAiKey(req: http.IncomingMessage, res: http.ServerResponse, tier: ResolvedTier, clientKey: string | undefined, backend: AIBackend, debateId: string | undefined, estimateTokens?: number, noFallback?: boolean):
   Promise<ExplicitKeyResult> {
   const budgetKey = debateId ?? 'generate';
-  if (tier.serverProvidedKey) return resolveFreeTierKey(req, res, budgetKey, debateId, estimateTokens);
+  if (tier.serverProvidedKey) return noFallback ? refuseSharedKey(res, backend, BACKEND_DISPLAY) : resolveFreeTierKey(req, res, budgetKey, debateId, estimateTokens); // t/3860
   const explicitKey: string | string[] | undefined = tier.level === 'platform' ? undefined : (clientKey || undefined);
   if (!explicitKey && proxyTiers.byokGeminiFallbackApplies(tier.level, backend, explicitKey)) {
-    return resolveByokGeminiFallbackKey(req, res, backend, budgetKey, debateId, estimateTokens);
+    return resolveByokGeminiFallbackKey(req, res, backend, budgetKey, debateId, estimateTokens, noFallback);
   }
   return { ok: true, key: explicitKey, reservationId: null, debateReservationId: null };
 }
@@ -775,7 +776,7 @@ async function admitGenerateKey(req: http.IncomingMessage, res: http.ServerRespo
   // free-tier Gemini fallback (t/945).
   // t/4485#5: the debate-admission requester scope — the signed-in principal, or the
   // t/811: the pool reservation holds this call's worst case (prompt bytes / ratio + output cap), not a flat 2,000.
-  const keyResult = await resolveExplicitAiKey(req, res, tier, clientKey, backend, debateId, estimateCallTokens(Buffer.byteLength(String(prompt ?? ''), 'utf8')));
+  const keyResult = await resolveExplicitAiKey(req, res, tier, clientKey, backend, debateId, estimateCallTokens(Buffer.byteLength(String(prompt ?? ''), 'utf8')), input.noFallback);
   if (!keyResult.ok) return null;
   const explicitKey = await deps.applyGeminiAllowlistFallback(backend, keyResult.key, effectiveModel);
   run.freePoolBudget = trackFreePoolReservation(keyResult.reservationId, keyResult.debateReservationId);
