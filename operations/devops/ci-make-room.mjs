@@ -19,6 +19,7 @@
 
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { gh as runGh } from './gh-cli.mjs';
 
 export const WORKFLOW = 'ci.yml';
 export const STATUSES = Object.freeze(['queued', 'in_progress']);
@@ -77,7 +78,7 @@ export function rerunCommand(run, repo) {
 }
 
 function gh(args) {
-  return execFileSync('gh', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, windowsHide: true });
+  return runGh(args, { windowsHide: true });
 }
 
 export function repoSlugFromOrigin(url) {

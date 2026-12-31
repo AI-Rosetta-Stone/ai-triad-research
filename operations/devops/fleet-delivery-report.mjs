@@ -37,6 +37,7 @@ import {
   parsePILoadLines,
 } from './fleet-delivery-metrics.mjs';
 import { extractTier } from './tier-check-predicate.mjs';
+import { gh } from './gh-cli.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -57,10 +58,6 @@ function fetchT2Budget(repo, since, until) {
   } catch (e) {
     return { verdict: null, warning: `could not run t2-budget-metric: ${e.message}` };
   }
-}
-
-function gh(args) {
-  return execFileSync('gh', args, { encoding: 'utf8', maxBuffer: 1024 * 1024 * 64 });
 }
 
 function parseArgs(argv) {
