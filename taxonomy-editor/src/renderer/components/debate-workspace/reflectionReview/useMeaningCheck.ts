@@ -53,7 +53,7 @@ async function attachedTo(nodeId: string): Promise<{ attached: AttachedCounts; f
 export async function runMeaningCheck(nodeId: string, current: IdeaText, next: IdeaText): Promise<MeaningCheck> {
   const { attached, failed } = await attachedTo(nodeId);
   const check = await checkMeaningChange(current, next, attached,
-    // On this computer only: no wording goes to an outside service.
+    // Our own model only (this computer on the desktop, our server on the website): no wording goes to an outside service.
     async texts => (await api.computeEmbeddings(texts, undefined, { localOnly: true })).vectors,
     err => warn('could not compare the old and new descriptions', nodeId, err));
   const nothingCounted = attached.children + attached.sources + attached.links === 0;
@@ -132,7 +132,7 @@ export function useCardMeaning({ edit, pover, editIndex, rewrite, paused, editin
     check, checking, warned,
     warningId: `${editCardId(pover, editIndex)}-meaning`,
     title: rewrite.actions ? rewrite.current?.label : undefined,
-    saveAsNew: () => { rewrite.newItem.setText(next); rewrite.newItem.setOpen(true); },
+    saveAsNew: () => rewrite.newItem.openWith(next),
     addInstead: warned ? undefined : rewrite.newItem,
   };
 }

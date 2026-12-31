@@ -145,4 +145,61 @@ describe('ReflectionsPanel — meaning warning (t/3924)', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Add new items (1)' }));
     expect(await screen.findByRole('button', { name: 'Show the first' })).toBeInTheDocument();
   });
+
+  it('cannot be applied while the check is still running', async () => {
+    bridge.computeEmbeddings.mockReturnValue(new Promise(() => {}));
+    renderTicked();
+    await waitFor(() => expect(bridge.computeEmbeddings).toHaveBeenCalled());
+    expect(screen.getByRole('button', { name: 'Checking…' })).toBeDisabled();
+  });
+
+  it('says it could not check when a count fails and nothing else is attached', async () => {
+    taxStore.accelerationist = { nodes: [idea] };
+    taxStore.edgesFile = { edges: [] };
+    bridge.getNodeSources.mockRejectedValue(new Error('index unreadable'));
+    renderTicked();
+    expect(await screen.findByText(/Couldn’t check whether this changes what the idea means/)).toBeInTheDocument();
+  });
+
+  it('Approve All counts only changes still pending', async () => {
+    const pending = debateStore.reflections[0].edits[0];
+    // The new item goes second, where the near-copy stand-in knows it.
+    debateStore.reflections[0].edits.push(
+      { ...pending, edit_type: 'add', node_id: '', proposed_label: 'New one' },
+      { ...pending, status: 'approved' },
+      { ...pending, status: 'dismissed' },
+    );
+    debateStore.applyReflectionEdit.mockResolvedValue({ ok: true });
+    render();
+    fireEvent.click(await screen.findByRole('button', { name: 'Add new items (1)' }));
+    expect(await screen.findByText('Applied 1. 1 left to review one by one. 1 of them may turn an idea into a different one.')).toBeInTheDocument();
+  });
+
+  it('keeps what was typed in the new-idea form after Back and a second press', async () => {
+    renderTicked();
+    fireEvent.click(await screen.findByRole('button', { name: 'Save as a new idea' }));
+    fireEvent.change(screen.getByLabelText('Title for the new item'), { target: { value: 'My own title' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Back to changes' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Save as a new idea' }));
+    expect(screen.getByLabelText('Title for the new item')).toHaveValue('My own title');
+  });
+
+  it('does not show the old result for new wording', async () => {
+    renderTicked();
+    await screen.findByText(HEADING);
+    bridge.computeEmbeddings.mockReturnValue(new Promise(() => {}));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit text' }));
+    fireEvent.change(screen.getByLabelText('Text'), { target: { value: 'Something else entirely.' } });
+    expect(screen.queryByText(HEADING)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Checking…' })).toBeDisabled();
+  });
+
+  it('does not check a retirement as if it were a rewording', async () => {
+    debateStore.reflections[0].edits[0].edit_type = 'deprecate';
+    render();
+    await screen.findByRole('button', { name: 'Dismiss' });
+    await new Promise(resolve => setTimeout(resolve, 50));
+    expect(bridge.computeEmbeddings).not.toHaveBeenCalled();
+    expect(screen.queryByText(HEADING)).not.toBeInTheDocument();
+  });
 });

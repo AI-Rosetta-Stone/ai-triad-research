@@ -614,7 +614,6 @@ function bulkApplicable(e: ReflectionEdit): boolean {
   return !(e.tag_check && tagCheckFlagged(e.tag_check));
 }
 
-/** What Approve All did (CL #3314 review): a skipped edit is never silent. */
 /** t/3924: scrolls to a card and puts the keyboard there. */
 function showCard(id: string): void {
   const card = document.getElementById(id);
@@ -622,6 +621,7 @@ function showCard(id: string): void {
   card?.focus({ preventScroll: true });
 }
 
+/** What Approve All did (CL #3314 review): a skipped edit is never silent. */
 function bulkSummaryText(applied: number, skipped: number, different: number): string {
   if (skipped === 0) return `Applied ${applied}.`;
   const warning = different > 0 ? ` ${different} of them may turn an idea into a different one.` : '';
