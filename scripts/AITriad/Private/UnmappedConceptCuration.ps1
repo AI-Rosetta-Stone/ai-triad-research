@@ -1,8 +1,7 @@
 # Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 # Licensed under the MIT License. See LICENSE file in the project root.
 
-# Helpers for Invoke-UnmappedConceptCuration (t/3908). These functions read data only.
-# Model calls and taxonomy/summary writes are added in the separately reviewed t/3909/t/3910 slices.
+# Read-only helpers for Invoke-UnmappedConceptCuration (t/3908). No paid model or corpus write exists here.
 
 function Get-CurationValue {
     [CmdletBinding()]
@@ -46,123 +45,25 @@ function Get-CurationSettings {
             -Problem "The settings file could not be parsed: $($_.Exception.Message)" -Location $Path `
             -NextSteps @('Fix the JSON against the approved t/3903 settings; do not replace the rules with local defaults.'))
     }
-    foreach ($Name in @('schema_version', 'duplicate_search_count', 'candidate_weekly_limit', 'addition_weekly_limit', 'weekly_cost_limit_usd')) {
+    foreach ($Name in @('schema_version', 'duplicate_search_count')) {
         if ($null -eq (Get-CurationValue -InputObject $Settings -Name $Name)) {
             throw (New-ActionableError -AsErrorRecord -Goal 'Validate the unmapped-concept curation rules' `
                 -Problem "The settings file has no '$Name'." -Location $Path -NextSteps @('Add the approved value from t/3903.'))
         }
     }
-    try {
-        $Invalid = [int]$Settings.schema_version -ne 1 -or [int]$Settings.duplicate_search_count -ne 20 -or
-            [int]$Settings.candidate_weekly_limit -ne 75 -or [int]$Settings.addition_weekly_limit -ne 10 -or
-            [double]$Settings.weekly_cost_limit_usd -ne 5.0
-    }
+    try { $Invalid = [int]$Settings.schema_version -ne 1 -or [int]$Settings.duplicate_search_count -ne 20 }
     catch {
         throw (New-ActionableError -AsErrorRecord -Goal 'Validate the unmapped-concept curation rules' `
             -Problem "A numeric setting has an invalid type or value: $($_.Exception.Message)" -Location $Path `
-            -NextSteps @('Use the approved numeric values: 20 results per search, 75 candidates, 10 additions and a $5.00 weekly ceiling.'))
+            -NextSteps @('Use schema_version 1 and duplicate_search_count 20.'))
     }
     if ($Invalid) {
         throw (New-ActionableError -AsErrorRecord -Goal 'Validate the unmapped-concept curation rules' `
-            -Problem 'The settings do not match the approved schema, 20-result searches, 75-candidate, 10-addition or $5.00 cost contract.' `
-            -Location $Path -NextSteps @('Reconcile the file with t/3903 and the Tech Lead-approved t/3902 design.'))
+            -Problem 'The settings do not match the approved schema or 20-result-per-search contract.' `
+            -Location $Path -NextSteps @('Reconcile the file with t/3903#17 and the PowerShell review of #9260.'))
     }
     $Hash = -join ([System.Security.Cryptography.SHA256]::HashData($Bytes) | ForEach-Object { $_.ToString('x2') })
     [pscustomobject]@{ Values = $Settings; Hash = $Hash; Path = $Path }
-}
-
-function Get-CurationWeekWindow {
-    [CmdletBinding()]
-    [OutputType([pscustomobject])]
-    param([datetimeoffset]$Now = [datetimeoffset]::UtcNow)
-    Set-StrictMode -Version Latest
-    $Zone = $null
-    foreach ($Id in @('Eastern Standard Time', 'America/New_York')) {
-        if ([TimeZoneInfo]::TryFindSystemTimeZoneById($Id, [ref]$Zone)) { break }
-    }
-    if ($null -eq $Zone) {
-        throw (New-ActionableError -AsErrorRecord -Goal 'Calculate the curation week' `
-            -Problem 'The US Eastern time zone is unavailable on this machine.' -Location 'Get-CurationWeekWindow' `
-            -NextSteps @('Install the operating system time-zone data and retry.'))
-    }
-    $LocalNow = [TimeZoneInfo]::ConvertTime($Now, $Zone)
-    $DaysSinceMonday = ([int]$LocalNow.DayOfWeek + 6) % 7
-    $StartDate = [datetime]::SpecifyKind($LocalNow.Date.AddDays(-$DaysSinceMonday), [System.DateTimeKind]::Unspecified)
-    $EndDate = $StartDate.AddDays(7)
-    $StartLocal = [datetimeoffset]::new($StartDate, $Zone.GetUtcOffset($StartDate))
-    $EndLocal = [datetimeoffset]::new($EndDate, $Zone.GetUtcOffset($EndDate))
-    [pscustomobject]@{
-        WeekId = $StartLocal.ToString('yyyy-MM-dd')
-        StartLocal = $StartLocal
-        EndLocal = $EndLocal
-        StartUtc = $StartLocal.ToUniversalTime()
-        EndUtc = $EndLocal.ToUniversalTime()
-    }
-}
-
-function Read-CurationRunHistory {
-    [CmdletBinding()]
-    [OutputType([object[]])]
-    param([Parameter(Mandatory)][string]$DataRoot)
-    Set-StrictMode -Version Latest
-    $RunDir = Join-Path (Join-Path (Join-Path $DataRoot 'curation') 'unmapped-concepts') 'runs'
-    if (-not (Test-Path -LiteralPath $RunDir -PathType Container)) { return @() }
-    $Records = [System.Collections.Generic.List[object]]::new()
-    foreach ($File in @(Get-ChildItem -LiteralPath $RunDir -Filter '*.json' -File | Sort-Object Name)) {
-        try { $Records.Add((ConvertFrom-JsonPreserveShape -Json ([System.IO.File]::ReadAllText($File.FullName)))) }
-        catch { Write-Warning "Invoke-UnmappedConceptCuration: ignored unreadable run record '$($File.Name)': $($_.Exception.Message)" }
-    }
-    return $Records.ToArray()
-}
-
-function Get-CurationNonNegativeNumber {
-    [CmdletBinding()]
-    [OutputType([double])]
-    param($Value, [Parameter(Mandatory)][string]$Field, [Parameter(Mandatory)][string]$RecordId)
-    [double]$Number = 0.0
-    $Text = if ($null -eq $Value) { '0' } else { [string]$Value }
-    if (-not [double]::TryParse($Text, [System.Globalization.NumberStyles]::Float, [System.Globalization.CultureInfo]::InvariantCulture, [ref]$Number) -or $Number -lt 0 -or [double]::IsNaN($Number) -or [double]::IsInfinity($Number)) {
-        throw (New-ActionableError -AsErrorRecord -Goal 'Read the curation run history' `
-            -Problem "Run record '$RecordId' has a nonnumeric or negative '$Field'." `
-            -Location 'UnmappedConceptCuration.ps1' `
-            -NextSteps @('Correct or quarantine the identified run record before running curation again.'))
-    }
-    return $Number
-}
-
-function Get-CurationWeeklyUsage {
-    [CmdletBinding()]
-    [OutputType([pscustomobject])]
-    param(
-        [Parameter(Mandatory)][AllowEmptyCollection()][object[]]$History,
-        [Parameter(Mandatory)]$Window,
-        [Parameter(Mandatory)]$Settings
-    )
-    Set-StrictMode -Version Latest
-    $GroupIds = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
-    $AddedIds = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
-    [double]$Cost = 0.0
-    foreach ($Record in @($History | Where-Object { (Get-CurationValue -InputObject $_ -Name 'week_id' -Default '') -eq $Window.WeekId })) {
-        foreach ($Id in @(Get-CurationValue -InputObject $Record -Name 'new_group_ids' -Default @())) { [void]$GroupIds.Add([string]$Id) }
-        $Mode = [string](Get-CurationValue -InputObject $Record -Name 'mode' -Default '')
-        if ($Mode -in @('Evaluate', 'Apply')) {
-            $RecordId = [string](Get-CurationValue -InputObject $Record -Name 'run_id' -Default '(unknown run)')
-            $Cost += Get-CurationNonNegativeNumber -Value (Get-CurationValue -InputObject $Record -Name 'measured_cost_usd' -Default 0.0) -Field 'measured_cost_usd' -RecordId $RecordId
-        }
-        $Undone = Get-CurationValue -InputObject $Record -Name 'undone_at'
-        if ($Mode -eq 'Apply' -and $null -eq $Undone) {
-            foreach ($Id in @(Get-CurationValue -InputObject $Record -Name 'added_ids' -Default @())) { [void]$AddedIds.Add([string]$Id) }
-        }
-    }
-    [pscustomobject]@{
-        CandidateCount = $GroupIds.Count
-        CandidateRemaining = [Math]::Max(0, [int]$Settings.candidate_weekly_limit - $GroupIds.Count)
-        AddedCount = $AddedIds.Count
-        AdditionRemaining = [Math]::Max(0, [int]$Settings.addition_weekly_limit - $AddedIds.Count)
-        CostUsd = $Cost
-        CostRemainingUsd = [Math]::Max(0.0, [double]$Settings.weekly_cost_limit_usd - $Cost)
-        AddedIds = @($AddedIds)
-    }
 }
 
 function Normalize-CurationName {
@@ -217,15 +118,17 @@ function Get-CurationSourceFact {
     $Publisher = Normalize-CurationName (Get-CurationValue -InputObject $Metadata -Name 'publisher' -Default (Get-CurationValue -InputObject $Metadata -Name 'organization' -Default (Get-CurationValue -InputObject $Metadata -Name 'organisation' -Default '')))
     $Url = [string](Get-CurationValue -InputObject $Metadata -Name 'resolved_url' -Default (Get-CurationValue -InputObject $Metadata -Name 'url' -Default ''))
     $Primary = $false
+    $UrlHost = ''
     if ($Url) {
         try {
-            $HostName = ([uri]$Url).DnsSafeHost.ToLowerInvariant()
+            $UrlHost = ([uri]$Url).DnsSafeHost.ToLowerInvariant()
             foreach ($Domain in $PrimaryDomains) {
                 $NormalizedDomain = (Normalize-CurationName $Domain).TrimStart('.')
-                if ($NormalizedDomain -and ($HostName -eq $NormalizedDomain -or $HostName.EndsWith(".$NormalizedDomain", [System.StringComparison]::Ordinal))) { $Primary = $true; break }
+                if ($NormalizedDomain -and ($UrlHost -eq $NormalizedDomain -or $UrlHost.EndsWith(".$NormalizedDomain", [System.StringComparison]::Ordinal))) { $Primary = $true; break }
             }
-        } catch { Write-Warning "Invoke-UnmappedConceptCuration: source '$DocId' has an invalid URL; its primary-source domain precheck is unavailable." }
+        } catch { Write-Warning "Invoke-UnmappedConceptCuration: source '$DocId' has an invalid URL; its organisation-domain and primary-source prechecks are unavailable." }
     }
+    if (-not $Publisher -and $UrlHost) { $Publisher = $UrlHost -replace '^www\.', '' }
     $SnapshotExists = $SafeId -and (Test-Path -LiteralPath $SnapshotPath -PathType Leaf)
     $ContentHash = [string](Get-CurationValue -InputObject $Metadata -Name 'content_sha256' -Default (Get-CurationValue -InputObject $Metadata -Name 'snapshot_sha256' -Default ''))
     if (-not $ContentHash -and $SnapshotExists) {
@@ -239,7 +142,6 @@ function Get-CurationSourceFact {
         Authors = @($Authors | Sort-Object -Unique)
         Publisher = $Publisher
         SourceType = $SourceType
-        IsNews = $SourceType -match '(?i)news|press|newspaper'
         RelatedIds = @($Related | Sort-Object -Unique)
         Url = $Url
         IsPrimaryCandidate = $Primary
@@ -269,17 +171,16 @@ function Test-CurationFreeSupport {
             $Overlap = @($A.Source.Authors | Where-Object { $_ -in $B.Source.Authors })
             if ($Overlap.Count -gt 0) { $PairFailures.Add('same_authors'); continue }
             if ($A.Source.Publisher -and $A.Source.Publisher -eq $B.Source.Publisher) { $PairFailures.Add('only_same_organisation_or_news'); continue }
-            $NewsRelated = ($A.Source.IsNews -and (@($A.Source.RelatedIds) -contains $B.DocId -or @($B.Source.RelatedIds) -contains $A.DocId)) -or
-                ($B.Source.IsNews -and (@($B.Source.RelatedIds) -contains $A.DocId -or @($A.Source.RelatedIds) -contains $B.DocId))
-            if ($NewsRelated) { $PairFailures.Add('only_same_organisation_or_news'); continue }
-            return [pscustomobject]@{ Eligible = $true; ReasonCode = 'two_independent_documents_precheck'; Reason = 'Two documents pass the free copy, author, organisation and news-relation prechecks.'; IndependentDocIds = @($A.DocId, $B.DocId); PrimaryDocId = $null; FailureOnlySameOrganisationOrNews = $false }
+            $Related = @($A.Source.RelatedIds) -contains $B.DocId -or @($B.Source.RelatedIds) -contains $A.DocId
+            if ($Related) { $PairFailures.Add('only_same_organisation_or_news'); continue }
+            return [pscustomobject]@{ Eligible = $true; ReasonCode = 'two_independent_documents_precheck'; Reason = 'Two documents pass the free copy, author, organisation-domain and relation prechecks.'; IndependentDocIds = @($A.DocId, $B.DocId); PrimaryDocId = $null; FailureOnlySameOrganisationOrNews = $false }
         }
     }
     if ($Primary.Count -gt 0) {
         return [pscustomobject]@{ Eligible = $true; ReasonCode = 'primary_source_precheck'; Reason = 'A source is on an approved primary-source domain; its first page still requires judgment.'; IndependentDocIds = @(); PrimaryDocId = $Primary[0].DocId; FailureOnlySameOrganisationOrNews = $false }
     }
     if ($Available.Count -eq 0) { $Code = 'source_text_missing'; $Reason = 'No member has readable source text.' }
-    elseif ($PairFailures.Contains('only_same_organisation_or_news')) { $Code = 'only_same_organisation_or_news'; $Reason = 'The possible sources are from one organisation or are a news report and its paper.' }
+    elseif ($PairFailures.Contains('only_same_organisation_or_news')) { $Code = 'only_same_organisation_or_news'; $Reason = 'The possible sources share an organisation domain or are explicitly related documents.' }
     elseif ($PairFailures.Contains('same_authors')) { $Code = 'only_same_authors'; $Reason = 'The possible sources have overlapping authors.' }
     elseif ($PairFailures.Contains('unknown_authors')) { $Code = 'unknown_authors'; $Reason = 'Unknown authors cannot count as a second independent source.' }
     elseif ($Available.Count -gt 1 -and $Representatives.Count -eq 1) { $Code = 'only_copies'; $Reason = 'The available documents resolve to one canonical source.' }
@@ -320,12 +221,18 @@ function Get-CurationTaxonomyFingerprints {
             $Label = [string](Get-CurationValue -InputObject $Node -Name 'label' -Default '')
             $Description = [string](Get-CurationValue -InputObject $Node -Name 'description' -Default '')
             $RawText = "$Label. $Description"
+            $SourceRefs = [System.Collections.Generic.List[string]]::new()
+            foreach ($Ref in @(Get-CurationValue -InputObject $Node -Name 'source_refs' -Default @())) {
+                $RefId = if ($Ref -is [string]) { $Ref } else { [string](Get-CurationValue -InputObject $Ref -Name 'doc_id' -Default (Get-CurationValue -InputObject $Ref -Name 'id' -Default '')) }
+                if ($RefId) { $SourceRefs.Add($RefId) }
+            }
             $MaskedText = Remove-CurationCampMarkers -Text $RawText -CampNames $CampNames
             $Result[$Id] = [pscustomobject]@{
                 Hash = (Get-CurationHash -Text $RawText)
                 Label = $Label
                 MaskedText = $MaskedText
                 Tokens = @(Get-WordTokens -Text $MaskedText)
+                SourceRefs = @($SourceRefs | Sort-Object -Unique)
             }
         }
     }
@@ -335,11 +242,7 @@ function Get-CurationTaxonomyFingerprints {
 function Find-CurationWordMatches {
     [CmdletBinding()]
     [OutputType([object[]])]
-    param(
-        [AllowEmptyString()][string]$Text,
-        [Parameter(Mandatory)][hashtable]$Taxonomy,
-        [Parameter(Mandatory)][int]$Count
-    )
+    param([AllowEmptyString()][string]$Text, [Parameter(Mandatory)][hashtable]$Taxonomy, [Parameter(Mandatory)][int]$Count)
     Set-StrictMode -Version Latest
     $Tokens = @(Get-WordTokens -Text $Text)
     if ($Tokens.Count -eq 0) { return @() }
@@ -349,32 +252,6 @@ function Find-CurationWordMatches {
         if ($Score -gt 0) { $Matches.Add([pscustomobject]@{ NodeId = [string]$NodeId; Similarity = $Score }) }
     }
     return @($Matches | Sort-Object @{ Expression = { -$_.Similarity } }, NodeId | Select-Object -First $Count)
-}
-
-function Find-CurationCachedResult {
-    [CmdletBinding()]
-    [OutputType([pscustomobject])]
-    param(
-        [Parameter(Mandatory)][AllowEmptyCollection()][object[]]$History,
-        [Parameter(Mandatory)][string]$ConceptFingerprint,
-        [Parameter(Mandatory)][string]$GroupFingerprint,
-        [Parameter(Mandatory)][string]$NearestFingerprint,
-        [Parameter(Mandatory)][string]$SettingsHash
-    )
-    foreach ($Record in @($History | Sort-Object { [string](Get-CurationValue -InputObject $_ -Name 'finished_at' -Default '') } -Descending)) {
-        foreach ($Result in @(Get-CurationValue -InputObject $Record -Name 'results' -Default @())) {
-            $Final = [bool](Get-CurationValue -InputObject $Result -Name 'is_final' -Default $false)
-            if ($Final -and
-                (Get-CurationValue -InputObject $Result -Name 'concept_fingerprint' -Default '') -eq $ConceptFingerprint -and
-                (Get-CurationValue -InputObject $Result -Name 'group_fingerprint' -Default '') -eq $GroupFingerprint -and
-                (Get-CurationValue -InputObject $Result -Name 'nearest_fingerprint' -Default '') -eq $NearestFingerprint -and
-                (Get-CurationValue -InputObject $Record -Name 'settings_sha256' -Default '') -eq $SettingsHash) {
-                $Result | Add-Member -NotePropertyName 'source_run_id' -NotePropertyValue ([string](Get-CurationValue -InputObject $Record -Name 'run_id' -Default '(unknown run)')) -Force
-                return $Result
-            }
-        }
-    }
-    return $null
 }
 
 function New-CurationCheck {

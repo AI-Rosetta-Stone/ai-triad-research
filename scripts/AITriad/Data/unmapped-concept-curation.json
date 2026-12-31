@@ -1,9 +1,6 @@
 {
   "schema_version": 1,
-  "rules_source": "t/3903#17 free shortlist; scope rulings t/3902#8 and #10",
+  "rules_source": "t/3903#17 free shortlist; t/3902#8/#10; PowerShell review #9260",
   "duplicate_search_count": 20,
-  "candidate_weekly_limit": 75,
-  "addition_weekly_limit": 10,
-  "weekly_cost_limit_usd": 5.0,
   "primary_source_domains": []
 }

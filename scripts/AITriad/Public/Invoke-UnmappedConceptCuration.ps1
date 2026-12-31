@@ -4,23 +4,26 @@
 function Invoke-UnmappedConceptCuration {
     <#
     .SYNOPSIS
-        Previews the five acceptance checks for ideas waiting in document summaries.
+        Previews ideas waiting in document summaries and gives a person a grouped review list.
     .DESCRIPTION
         Discovers unmapped_concepts without resolved_node_id and groups similar claims with
         local embeddings. Duplicate search takes 20 nearest taxonomy ideas by meaning plus
-        20 by shared words, after fixed openings and camp names are removed. The results are
-        possible duplicates for a person, never a novelty verdict. Free source, copy, author
-        and organisation prechecks run without paid work.
+        20 by shared words, after fixed openings and camp names are removed. Only camp and
+        situation ideas are searched; policy and conflict vectors are excluded. The results
+        are possible duplicates for a person, never a novelty verdict. Free source, copy,
+        author, organisation-domain and explicit-document-relation prechecks run offline.
 
-        This slice is Preview-only. It never calls an AI API and never writes the data copy
-        or corpus. Local embeddings run offline; an uncached model makes the meaning search
-        unavailable with a WARN rather than downloading it.
-        Its person-facing shortlist puts possible two-document groups first and marks copies,
-        shared authors and which search found each possible duplicate. It shows no suggested
-        camp, quote or similarity score. When a search has no result it says 'no duplicate
-        found by the search', never 'new'. An add or attach decision appears only when a
-        complete, matching result already exists in run history. Everything else waits with
-        a stable reason. Weekly windows are Monday through Sunday in US Eastern.
+        This Preview never calls an AI API and never writes the data copy or corpus. Local
+        embeddings use the offline model cache; an uncached model makes the meaning search
+        unavailable with a WARN rather than downloading it. All groups are checked and
+        independent groups are sorted first before -CandidateLimit limits the printed list.
+
+        The list does not show a suggested camp, quote or similarity score. It warns that
+        some listed ideas may be statistics or definitions, not real ideas, until t/3919
+        lands. 'No duplicate found by the search' never means 'new'. Organisation comparison
+        uses source URL domains when no organisation field exists. Explicit related-document
+        links count as one source; news is not inferred from a file's storage type. The
+        primary-source domain list is empty in this slice, so no primary-source path fires.
     .PARAMETER DataRoot
         Optional data copy to read. Defaults to Get-DataRoot. An explicit copy reads sources
         from its own sources_dir, not ambient source-root overrides; use -SourcesRoot when
@@ -30,13 +33,13 @@ function Invoke-UnmappedConceptCuration {
     .PARAMETER DocId
         Wildcard pattern for summary file names. Default '*'.
     .PARAMETER CandidateLimit
-        Maximum number of previously unevaluated groups to consider. The approved weekly
-        allowance is 75, shared with earlier runs. Cached groups do not consume it.
+        Maximum groups printed in the person list after independent-first sorting. Default
+        75. This is a display limit, not a weekly budget; every group is checked.
     .OUTPUTS
         UnmappedConceptCurationRun, whose Results contain one row per unresolved concept.
     .EXAMPLE
         Invoke-UnmappedConceptCuration -CandidateLimit 75
-        # Read-only preview; no paid calls and no writes.
+        # Read-only preview; no paid calls and no corpus writes.
     .LINK
         Repair-UnmappedConcepts
     .LINK
@@ -48,7 +51,7 @@ function Invoke-UnmappedConceptCuration {
         [string]$DataRoot,
         [string]$SourcesRoot,
         [string]$DocId = '*',
-        [ValidateRange(1, 75)][int]$CandidateLimit = 75
+        [ValidateRange(1, 1000)][int]$CandidateLimit = 75
     )
 
     Set-StrictMode -Version Latest
@@ -69,30 +72,14 @@ function Invoke-UnmappedConceptCuration {
 
     $RuleSet = Get-CurationSettings
     $Settings = $RuleSet.Values
-    if ($CandidateLimit -gt [int]$Settings.candidate_weekly_limit) {
-        throw (New-ActionableError -AsErrorRecord -Goal 'Preview unmapped-concept curation' `
-            -Problem "CandidateLimit $CandidateLimit exceeds the approved weekly limit of $($Settings.candidate_weekly_limit)." `
-            -Location 'Invoke-UnmappedConceptCuration' -NextSteps @('Lower -CandidateLimit or ask the rule owner to change the approved setting.'))
-    }
-    $Window = Get-CurationWeekWindow
-    $History = @(Read-CurationRunHistory -DataRoot $DataRoot)
-    $Usage = Get-CurationWeeklyUsage -History $History -Window $Window -Settings $Settings
     $NowUtc = [datetimeoffset]::UtcNow
     $RunId = 'ucr-{0}-{1}' -f $NowUtc.ToString('yyyyMMddTHHmmssZ'), ([guid]::NewGuid().ToString('N').Substring(0, 8))
     $Run = [UnmappedConceptCurationRun]::new()
     $Run.RunId = $RunId
     $Run.Mode = 'Preview'
     $Run.DataRoot = $DataRoot
-    $Run.WeekId = $Window.WeekId
-    $Run.WeekStartUtc = $Window.StartUtc
-    $Run.WeekEndUtc = $Window.EndUtc
     $Run.SettingsHash = $RuleSet.Hash
-    $Run.CandidateRemaining = $Usage.CandidateRemaining
-    $Run.AdditionRemaining = $Usage.AdditionRemaining
-    $Run.WeeklyCostUsd = $Usage.CostUsd
-    $Run.WeeklyCostRemainingUsd = $Usage.CostRemainingUsd
-    $Run.MeasuredCostUsd = 0.0
-    $Run.PaidCallCount = 0
+    $Run.PersonReviewList = ''
 
     $SummariesDir = Get-SummariesDir -DataRoot $DataRoot
     if (-not (Test-Path -LiteralPath $SummariesDir -PathType Container)) {
@@ -131,11 +118,7 @@ function Invoke-UnmappedConceptCuration {
                 PossibleDuplicates = @()
                 MeaningSearchAvailable = $false
                 WordSearchAvailable = $false
-                NearestFingerprint = ''
-                ConceptFingerprint = ''
-                GroupFingerprint = ''
                 GroupId = ''
-                Cached = $null
             })
         }
         if ($NullInFile -gt 0) { $NullSkipped += $NullInFile; Write-Warning "Invoke-UnmappedConceptCuration: skipped $NullInFile null unmapped_concepts entr$(if ($NullInFile -eq 1) { 'y' } else { 'ies' }) in $($File.Name)." }
@@ -149,6 +132,12 @@ function Invoke-UnmappedConceptCuration {
     if ($SourcesRoot) { $SourcesDir = [System.IO.Path]::GetFullPath($SourcesRoot) }
     elseif ($ExplicitDataRoot) { $SourcesDir = Get-SourcesDir -DataRoot $DataRoot }
     else { $SourcesDir = Get-SourcesDir }
+    if (-not (Test-Path -LiteralPath $SourcesDir -PathType Container)) {
+        throw (New-ActionableError -AsErrorRecord -Goal 'Read the waiting ideas source documents' `
+            -Problem "Sources directory '$SourcesDir' does not exist. A data copy without its own sources folder needs the separate source copy." `
+            -Location 'Invoke-UnmappedConceptCuration' `
+            -NextSteps @('Pass -SourcesRoot with the matching source copy.', 'Or restore the sources_dir inside the explicit -DataRoot.'))
+    }
     $TaxonomyDir = Get-TaxonomyDir -DataRoot $DataRoot
     $Resolution = Get-SourceResolution -SourcesDir $SourcesDir -IndexPath (Join-Path $TaxonomyDir 'sources-index.json')
     $PrimaryDomains = @((Get-CurationValue -InputObject $Settings -Name 'primary_source_domains' -Default @()) | ForEach-Object { [string]$_ })
@@ -181,18 +170,22 @@ function Invoke-UnmappedConceptCuration {
         $Embeddings = @{}
         Write-Warning 'Invoke-UnmappedConceptCuration: local embeddings are unavailable; no idea can pass the semantic prechecks in this run.'
     }
-    $NodeEmbeddings = Get-NodeEmbeddingsCache -DataRoot $DataRoot
-    if ($null -eq $NodeEmbeddings) {
-        $NodeEmbeddings = @{}
+    $TaxonomyFingerprints = Get-CurationTaxonomyFingerprints -DataRoot $DataRoot -CampNames $CampNames
+    $RawNodeEmbeddings = Get-NodeEmbeddingsCache -DataRoot $DataRoot
+    $NodeEmbeddings = @{}
+    if ($null -eq $RawNodeEmbeddings) {
         Write-Warning 'Invoke-UnmappedConceptCuration: taxonomy embeddings are unavailable; nearest-idea results are incomplete.'
     }
-    $TaxonomyFingerprints = Get-CurationTaxonomyFingerprints -DataRoot $DataRoot -CampNames $CampNames
+    else {
+        foreach ($NodeId in $RawNodeEmbeddings.Keys) {
+            if ($TaxonomyFingerprints.ContainsKey($NodeId)) { $NodeEmbeddings[$NodeId] = $RawNodeEmbeddings[$NodeId] }
+        }
+        if ($NodeEmbeddings.Count -eq 0) { Write-Warning 'Invoke-UnmappedConceptCuration: no cached vector belongs to a camp or situation idea; the meaning search is unavailable.' }
+    }
     $DimensionWarningSent = $false
     $GroupVectors = @{}
     for ($I = 0; $I -lt $Candidates.Count; $I++) {
         $C = $Candidates[$I]
-        $ConceptKey = '{0}|{1}|{2}|{3}|{4}|{5}' -f $C.Concept, $C.Label, $C.Description, $C.SuggestedPov, $C.SuggestedCategory, $C.Source.ContentHash
-        $C.ConceptFingerprint = Get-CurationHash -Text $ConceptKey
         $NodeVector = $Embeddings["node-$I"]
         $C.MeaningSearchAvailable = $false
         if ($NodeVector -and $NodeEmbeddings.Count -gt 0) {
@@ -217,14 +210,10 @@ function Invoke-UnmappedConceptCuration {
             $SearchById[$Item.NodeId].Add('shared words')
         }
         $C.PossibleDuplicates = @($SearchById.Keys | ForEach-Object {
-            $Label = if ($TaxonomyFingerprints.ContainsKey($_)) { $TaxonomyFingerprints[$_].Label } else { '' }
-            [pscustomobject]@{ NodeId = [string]$_; Label = $Label; Search = @($SearchById[$_]) }
+            $Info = if ($TaxonomyFingerprints.ContainsKey($_)) { $TaxonomyFingerprints[$_] } else { $null }
+            $AlreadySource = $null -ne $Info -and (@($Info.SourceRefs) -contains $C.DocId -or @($Info.SourceRefs) -contains $C.Source.CanonicalId)
+            [pscustomobject]@{ NodeId = [string]$_; Label = if ($Info) { $Info.Label } else { '' }; Search = @($SearchById[$_]); DocumentAlreadySource = $AlreadySource }
         })
-        $NearestKey = @($C.PossibleDuplicates | Sort-Object NodeId | ForEach-Object {
-            $NodeHash = if ($TaxonomyFingerprints.ContainsKey($_.NodeId)) { $TaxonomyFingerprints[$_.NodeId].Hash } else { 'missing' }
-            '{0}:{1}' -f $_.NodeId, $NodeHash
-        }) -join '|'
-        $C.NearestFingerprint = Get-CurationHash -Text $NearestKey
         $GroupVector = $Embeddings["group-$I"]
         if ($GroupVector) { $GroupVectors["$I"] = [double[]]$GroupVector }
     }
@@ -237,35 +226,17 @@ function Invoke-UnmappedConceptCuration {
     }
     $Groups = @($GroupLists.Values | ForEach-Object {
         $Members = @($_ | Sort-Object DocId, ConceptIndex)
-        $GroupKey = @($Members | ForEach-Object { '{0}#{1}:{2}' -f $_.DocId, $_.ConceptIndex, $_.ConceptFingerprint }) -join '|'
-        $Fingerprint = Get-CurationHash -Text $GroupKey
-        foreach ($Member in $Members) { $Member.GroupFingerprint = $Fingerprint; $Member.GroupId = 'ucg-' + $Fingerprint.Substring(0, 16) }
-        [pscustomobject]@{ Members = $Members; Fingerprint = $Fingerprint; GroupId = $Members[0].GroupId }
+        $GroupKey = @($Members | ForEach-Object { '{0}#{1}:{2}' -f $_.DocId, $_.ConceptIndex, $_.Concept }) -join '|'
+        $GroupId = 'ucg-' + (Get-CurationHash -Text $GroupKey).Substring(0, 16)
+        foreach ($Member in $Members) { $Member.GroupId = $GroupId }
+        $Dates = @($Members | ForEach-Object { $_.Source.IngestedAt } | Where-Object { $_ } | Sort-Object)
+        [pscustomobject]@{ Members = $Members; GroupId = $GroupId; Oldest = if ($Dates.Count) { $Dates[0] } else { '9999-12-31' } }
     })
-    $Groups = @($Groups | Sort-Object @{ Expression = {
-        $Dates = @($_.Members | ForEach-Object { $_.Source.IngestedAt } | Where-Object { $_ } | Sort-Object)
-        if ($Dates.Count -gt 0) { $Dates[0] } else { '9999-12-31' }
-    } }, @{ Expression = { $_.Members[0].DocId } }, @{ Expression = { $_.Members[0].ConceptIndex } })
 
-    $EffectiveLimit = [Math]::Min($CandidateLimit, $Usage.CandidateRemaining)
-    $NewGroups = [System.Collections.Generic.List[string]]::new()
     $Rows = [System.Collections.Generic.List[UnmappedConceptCurationResult]]::new()
-    $CacheHits = 0
-    $PreviewAdds = 0
-    $CountedAddGroups = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
-    $SelectedGroups = 0
     $ReviewEntries = [System.Collections.Generic.List[object]]::new()
     foreach ($Group in $Groups) {
-        foreach ($Member in $Group.Members) {
-            $Member.Cached = Find-CurationCachedResult -History $History -ConceptFingerprint $Member.ConceptFingerprint -GroupFingerprint $Member.GroupFingerprint -NearestFingerprint $Member.NearestFingerprint -SettingsHash $RuleSet.Hash
-        }
-        $AllCached = @($Group.Members | Where-Object { $null -eq $_.Cached }).Count -eq 0
-        $Selected = $AllCached -or $NewGroups.Count -lt $EffectiveLimit
-        if ($Selected) {
-            $SelectedGroups++
-            if (-not $AllCached) { $NewGroups.Add($Group.GroupId) }
-        }
-        $Support = if ($Selected) { Test-CurationFreeSupport -Members $Group.Members } else { $null }
+        $Support = Test-CurationFreeSupport -Members $Group.Members
         foreach ($Member in $Group.Members) {
             $Row = [UnmappedConceptCurationResult]::new()
             $Row.RunId = $RunId
@@ -274,60 +245,34 @@ function Invoke-UnmappedConceptCuration {
             $Row.GroupId = $Member.GroupId
             $Row.Concept = $Member.Concept
             $Row.Decision = 'wait'
-            $Row.ConceptFingerprint = $Member.ConceptFingerprint
-            $Row.GroupFingerprint = $Member.GroupFingerprint
-            $Row.NearestFingerprint = $Member.NearestFingerprint
-            $Row.NodeId = ''
-            $Row.Revision = ''
             $Checks = [System.Collections.Generic.List[PSObject]]::new()
             $Checks.Add((New-CurationCheck -Number 1 -Name 'not_already_present' -Status 'pending' -Reason 'These are possible duplicates from the free meaning and shared-word searches, not a novelty verdict.' -Evidence @($Member.PossibleDuplicates)))
             $Checks.Add((New-CurationCheck -Number 2 -Name 'source_support' -Status 'not_run' -Reason 'Not evaluated by this free Preview.'))
             $Checks.Add((New-CurationCheck -Number 3 -Name 'second_opinion' -Status 'not_run' -Reason 'No paid judgment is made in Preview.'))
-            $Check4Status = if ($Selected -and $Support.Eligible) { 'pending' } elseif ($Selected) { 'fail' } else { 'not_run' }
-            $Check4Reason = if ($Selected) { $Support.Reason } else { 'The weekly candidate allowance excluded this group.' }
-            $Checks.Add((New-CurationCheck -Number 4 -Name 'supported' -Status $Check4Status -Reason $Check4Reason -Evidence $Support))
-            $AdditionAllowed = ($Usage.AdditionRemaining - $PreviewAdds) -gt 0
-            $Checks.Add((New-CurationCheck -Number 5 -Name 'weekly_limit' -Status $(if ($AdditionAllowed) { 'pass' } else { 'fail' }) -Reason $(if ($AdditionAllowed) { "$($Usage.AdditionRemaining - $PreviewAdds) addition slots remain." } else { 'The weekly addition allowance is exhausted.' })))
-
-            if (-not $Selected) { $Row.ReasonCode = 'weekly_candidate_limit'; $Row.Reason = 'The group is outside the remaining weekly candidate allowance.' }
-            elseif ([string]::IsNullOrWhiteSpace($Member.Concept)) { $Row.ReasonCode = 'missing_claim'; $Row.Reason = 'The waiting idea has no claim sentence.' }
+            $Checks.Add((New-CurationCheck -Number 4 -Name 'supported' -Status $(if ($Support.Eligible) { 'pending' } else { 'fail' }) -Reason $Support.Reason -Evidence $Support))
+            $Checks.Add((New-CurationCheck -Number 5 -Name 'addition_limit' -Status 'not_run' -Reason 'Automatic addition is off; a person decides every listed idea.'))
+            if ([string]::IsNullOrWhiteSpace($Member.Concept)) { $Row.ReasonCode = 'missing_claim'; $Row.Reason = 'The waiting idea has no claim sentence.' }
             elseif ($Member.Source.Error) { $Row.ReasonCode = 'source_metadata_error'; $Row.Reason = $Member.Source.Error }
             elseif (-not $Member.Source.SourceTextPresent) { $Row.ReasonCode = 'source_text_missing'; $Row.Reason = 'The source snapshot.md is missing.' }
             elseif (-not $Support.Eligible) { $Row.ReasonCode = $Support.ReasonCode; $Row.Reason = $Support.Reason }
             elseif ($NodeEmbeddings.Count -eq 0) { $Row.ReasonCode = 'node_embeddings_unavailable'; $Row.Reason = 'Taxonomy embeddings are unavailable, so novelty cannot be evaluated safely.' }
-            elseif (-not $Embeddings["node-$($Member.InputIndex)"]) {
-                $Row.ReasonCode = 'embeddings_unavailable'; $Row.Reason = 'The local claim embedding is unavailable.'
-            }
-            elseif (-not $Member.MeaningSearchAvailable) {
-                $Row.ReasonCode = 'meaning_search_unavailable'; $Row.Reason = 'No cached taxonomy vector has the claim embedding dimension, so no semantic comparison ran.'
-            }
-            elseif ($null -ne $Member.Cached) {
-                $Cached = $Member.Cached
-                $Row.CacheHit = $true
-                $CacheHits++
-                $Row.Decision = [string](Get-CurationValue -InputObject $Cached -Name 'decision' -Default 'wait')
-                $Row.ReasonCode = [string](Get-CurationValue -InputObject $Cached -Name 'reason_code' -Default 'cached_result')
-                $Row.Reason = [string](Get-CurationValue -InputObject $Cached -Name 'reason' -Default 'A matching final result was reused.')
-                $Row.NodeId = [string](Get-CurationValue -InputObject $Cached -Name 'node_id' -Default '')
-                $Row.Models = @((Get-CurationValue -InputObject $Cached -Name 'models' -Default @()) | ForEach-Object { [string]$_ })
-                $Row.CostUsd = Get-CurationNonNegativeNumber -Value (Get-CurationValue -InputObject $Cached -Name 'cost_usd' -Default 0.0) -Field 'cost_usd' -RecordId ([string](Get-CurationValue -InputObject $Cached -Name 'source_run_id' -Default '(unknown run)'))
-                $CachedChecks = @(Get-CurationValue -InputObject $Cached -Name 'checks' -Default @())
-                if ($CachedChecks.Count -gt 0) { $Checks = [System.Collections.Generic.List[PSObject]]::new([PSObject[]]$CachedChecks) }
-                if ($Row.Decision -eq 'add' -and -not $AdditionAllowed) {
-                    $Row.Decision = 'wait'; $Row.ReasonCode = 'weekly_addition_limit'; $Row.Reason = 'The weekly addition allowance is exhausted.'
-                }
-                elseif ($Row.Decision -eq 'add' -and $CountedAddGroups.Add($Row.GroupId)) { $PreviewAdds++ }
-            }
-            else { $Row.ReasonCode = 'evaluation_required'; $Row.Reason = 'The free checks passed; a final decision needs a separately approved evaluation.' }
+            elseif (-not $Embeddings["node-$($Member.InputIndex)"]) { $Row.ReasonCode = 'embeddings_unavailable'; $Row.Reason = 'The local claim embedding is unavailable.' }
+            elseif (-not $Member.MeaningSearchAvailable) { $Row.ReasonCode = 'meaning_search_unavailable'; $Row.Reason = 'No cached taxonomy vector has the claim embedding dimension, so no semantic comparison ran.' }
+            else { $Row.ReasonCode = 'person_review_required'; $Row.Reason = 'The free checks passed; a person must decide this idea.' }
             $Row.Checks = $Checks.ToArray()
             $Rows.Add($Row)
         }
-        if ($Selected) {
-            $ReviewEntries.Add([pscustomobject]@{ Group = $Group; Support = $Support; IndependentFirst = @($Support.IndependentDocIds).Count -ge 2 })
-        }
+        $ReviewEntries.Add([pscustomobject]@{ Group = $Group; Support = $Support; IndependentFirst = @($Support.IndependentDocIds).Count -ge 2 })
     }
+
+    $SelectedEntries = @($ReviewEntries | Sort-Object @{ Expression = { -not $_.IndependentFirst } }, @{ Expression = { $_.Group.Oldest } }, @{ Expression = { $_.Group.Members[0].DocId } }, @{ Expression = { $_.Group.Members[0].ConceptIndex } } | Select-Object -First $CandidateLimit)
+    $SelectedIds = [System.Collections.Generic.HashSet[string]]::new([string[]]@($SelectedEntries.Group.GroupId), [System.StringComparer]::Ordinal)
+    foreach ($Row in $Rows) { $Row.InShortlist = $SelectedIds.Contains($Row.GroupId) }
     $ReviewLines = [System.Collections.Generic.List[string]]::new()
-    foreach ($Entry in @($ReviewEntries | Sort-Object @{ Expression = { -not $_.IndependentFirst } }, @{ Expression = { $_.Group.Members[0].DocId } }, @{ Expression = { $_.Group.Members[0].ConceptIndex } })) {
+    $ReviewLines.Add('Note: some listed ideas may be statistics or definitions, not real ideas, until t/3919 lands.')
+    $ReviewLines.Add('Organisation comparison uses source URL domains. Explicit related documents count as one source; news is not inferred from a file storage type. The primary-source domain list is empty in this slice.')
+    $ReviewLines.Add('')
+    foreach ($Entry in $SelectedEntries) {
         $FirstClaim = [string]$Entry.Group.Members[0].Concept
         if ($FirstClaim.Length -gt 180) { $FirstClaim = $FirstClaim.Substring(0, 177) + '...' }
         $ReviewLines.Add("## $($Entry.Group.GroupId) — $FirstClaim")
@@ -346,7 +291,8 @@ function Invoke-UnmappedConceptCuration {
             $ReviewLines.Add("- $($Member.DocId)#$($Member.ConceptIndex)$Suffix")
             if (@($Member.PossibleDuplicates).Count -gt 0) {
                 foreach ($Duplicate in $Member.PossibleDuplicates) {
-                    $ReviewLines.Add("  Possible duplicate of $($Duplicate.NodeId) $($Duplicate.Label) [$($Duplicate.Search -join ' + ')]")
+                    $SourceNote = if ($Duplicate.DocumentAlreadySource) { '; this document already lists that idea as a source' } else { '' }
+                    $ReviewLines.Add("  Possible duplicate of $($Duplicate.NodeId) $($Duplicate.Label) [$($Duplicate.Search -join ' + ')$SourceNote]")
                 }
             }
             elseif (-not $Member.MeaningSearchAvailable -and -not $Member.WordSearchAvailable) { $ReviewLines.Add('  duplicate search unavailable for this idea') }
@@ -357,10 +303,7 @@ function Invoke-UnmappedConceptCuration {
         $ReviewLines.Add('')
     }
     $Run.PersonReviewList = $ReviewLines -join "`n"
-    $Run.SelectedGroupCount = $SelectedGroups
-    $Run.NewGroupCount = $NewGroups.Count
-    $Run.NewGroupIds = $NewGroups.ToArray()
-    $Run.CacheHitCount = $CacheHits
+    $Run.SelectedGroupCount = $SelectedEntries.Count
     $Run.Results = $Rows.ToArray()
     return $Run
 }

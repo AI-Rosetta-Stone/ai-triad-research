@@ -187,51 +187,31 @@ class TaxonomyNode {
 }
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Unmapped-concept curation — typed Preview/Evaluate/Apply output (t/3908)
+# Unmapped-concept curation — typed read-only Preview output (t/3908)
 # ─────────────────────────────────────────────────────────────────────────────
 class UnmappedConceptCurationResult {
     [string]$RunId
-    [string]$Revision
     [string]$DocId
     [int]$ConceptIndex
     [string]$GroupId
     [string]$Decision
     [string]$ReasonCode
     [string]$Reason
-    [string]$NodeId
     [string]$Concept
+    [bool]$InShortlist
     [PSObject[]]$Checks = [PSObject[]]::new(0)
-    [string[]]$Models = [string[]]::new(0)
-    [double]$CostUsd
-    [bool]$CacheHit
-    [string]$ConceptFingerprint
-    [string]$GroupFingerprint
-    [string]$NearestFingerprint
 }
 
 class UnmappedConceptCurationRun {
     [string]$RunId
     [string]$Mode
     [string]$DataRoot
-    [string]$WeekId
-    [datetimeoffset]$WeekStartUtc
-    [datetimeoffset]$WeekEndUtc
     [string]$SettingsHash
     [int]$DiscoveredCount
     [int]$ResolvedSkippedCount
     [int]$NullSkippedCount
     [int]$UnreadableFileCount
     [int]$SelectedGroupCount
-    [int]$NewGroupCount
-    [int]$CandidateRemaining
-    [int]$AdditionRemaining
-    [double]$WeeklyCostUsd
-    [double]$WeeklyCostRemainingUsd
-    [double]$MeasuredCostUsd
-    [int]$PaidCallCount
-    [int]$CacheHitCount
-    [string[]]$NewGroupIds = [string[]]::new(0)
-    [string[]]$AddedIds = [string[]]::new(0)
     [string]$PersonReviewList
     [UnmappedConceptCurationResult[]]$Results = [UnmappedConceptCurationResult[]]::new(0)
 }
