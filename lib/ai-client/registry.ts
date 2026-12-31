@@ -87,22 +87,32 @@ export function currentModelId(registry: Pick<ModelRegistry, 'retiredModels'>, i
 /** t/3872: a replacement is a live, registered model of the same backend, and nothing still offers the retired id. */
 export function findRetiredModelViolations(registry: ModelRegistry): string[] {
   const byId = new Map(registry.models.map(m => [m.id, m]));
-  const offered = new Set([
+  const offered = offeredModelIds(registry);
+  return Object.entries(registry.retiredModels ?? {}).flatMap(([from, to]) => {
+    const rules: readonly (readonly [boolean, string])[] = [
+      [!byId.has(to), `replacement "${to}" is not registered`],
+      [wrongBackend(byId, from, to), `replacement "${to}" is ${byId.get(to)?.backend}, not ${byId.get(from)?.backend ?? resolveBackend(from, null)}`],
+      [Boolean(registry.retiredModels?.[to]), `replacement "${to}" is itself retired`],
+      [Boolean(byId.get(from)?.picker), 'a retired model must not be in the picker'],
+      [offered.has(from), 'a default, debate tier or fallback chain still names it'],
+    ];
+    return rules.filter(([broken]) => broken).map(([, problem]) => `retiredModels.${from}: ${problem}`);
+  });
+}
+
+/** Every id a default, a debate tier or a fallback chain can select. */
+function offeredModelIds(registry: ModelRegistry): Set<string> {
+  const tiers = Object.values(registry.debateTiers ?? {}).filter(tier => typeof tier === 'object');
+  return new Set([
     ...Object.values(registry.defaults ?? {}),
-    ...Object.values(registry.debateTiers ?? {}).flatMap(tier => (typeof tier === 'object' ? Object.values(tier) : [])),
+    ...tiers.flatMap(tier => Object.values(tier)),
     ...Object.values(registry.fallbackChains ?? {}).flat(),
   ]);
-  return Object.entries(registry.retiredModels ?? {}).flatMap(([from, to]) => {
-    const problems: string[] = [];
-    const target = byId.get(to);
-    if (!target) problems.push(`retiredModels.${from}: replacement "${to}" is not registered`);
-    const backend = byId.get(from)?.backend ?? resolveBackend(from, null);
-    if (target && target.backend !== backend) problems.push(`retiredModels.${from}: replacement "${to}" is ${target.backend}, not ${backend}`);
-    if (registry.retiredModels?.[to]) problems.push(`retiredModels.${from}: replacement "${to}" is itself retired`);
-    if (byId.get(from)?.picker) problems.push(`retiredModels.${from}: a retired model must not be in the picker`);
-    if (offered.has(from)) problems.push(`retiredModels.${from}: a default, debate tier or fallback chain still names it`);
-    return problems;
-  });
+}
+
+function wrongBackend(byId: ReadonlyMap<string, ModelEntry>, from: string, to: string): boolean {
+  const target = byId.get(to);
+  return target !== undefined && target.backend !== (byId.get(from)?.backend ?? resolveBackend(from, null));
 }
 
 /** Id prefix -> backend. Every ai-models.json id carries its backend's prefix (checked by registry.test.ts). */
@@ -739,6 +749,11 @@ export function findReachableModelsMissingTimeoutFloor(registry: ModelRegistry):
   return issues;
 }
 
+/** t/3872: a saved retired id runs its replacement, so the replacement is reachable. */
+function visitReplacements(registry: ModelRegistry, visit: (id: unknown, site: string) => void): void {
+  for (const [from, to] of Object.entries(registry.retiredModels ?? {})) visit(to, `retiredModels.${from}`);
+}
+
 /**
  * The single definition of "reachable" (user-selectable): every model id referenced from
  * `models[].picker`, `defaults`, `debateTiers`, `fallbackChains` or a `retiredModels` replacement, visited with its reference site.
@@ -747,8 +762,7 @@ export function findReachableModelsMissingTimeoutFloor(registry: ModelRegistry):
  * Values are passed through unvalidated; callers filter non-strings and `_` keys.
  */
 export function forEachReachableReference(registry: ModelRegistry, visit: (id: unknown, site: string) => void): void {
-  // t/3872: a saved retired id runs its replacement.
-  for (const [from, to] of Object.entries(registry.retiredModels ?? {})) visit(to, `retiredModels.${from}`);
+  visitReplacements(registry, visit);
   // A model carrying a `picker` field is user-selectable in the UI.
   for (const m of registry.models) if (m.picker) visit(m.id, `models[].picker (${m.id})`);
   if (registry.defaults) {
