@@ -13,7 +13,13 @@ function ConvertTo-WeeklyReportText {
     $Line = (Hide-WeeklyEmail ([string]$Text)) -replace '\s+', ' '
     $Line = $Line.Trim()
     if ($Line.Length -gt $Max) { $Line = $Line.Substring(0, $Max - 3) + '...' }
-    $Line -replace '<', '&lt;' -replace '\[', '\[' -replace '\]', '\]' -replace '`', ''''
+    # A web address goes in a code span, where it can't become a link. Elsewhere the backslash is escaped first, so
+    # that one already in the text can't undo the escape of a bracket after it.
+    $Parts = [regex]::Split(($Line -replace '`', ''''), '(?i)((?:[a-z][a-z0-9+.-]*://|www\.)\S*)')
+    -join @(for ($i = 0; $i -lt $Parts.Count; $i++) {
+            if ($i % 2) { "``$($Parts[$i])``" }
+            else { $Parts[$i] -replace '\\', '\\' -replace '<', '&lt;' -replace '\[', '\[' -replace '\]', '\]' }
+        })
 }
 
 function Get-WeeklyFailureText {
@@ -28,7 +34,7 @@ function Get-WeeklyDocumentTitle {
     param([string]$SourcesRoot, [string]$DocId)
     $Path = Join-Path $SourcesRoot $DocId 'metadata.json'
     try {
-        $Meta = Get-Content -Raw -LiteralPath $Path | ConvertFrom-Json
+        $Meta = Get-Content -Raw -LiteralPath $Path -ErrorAction Stop | ConvertFrom-Json
         if ($Meta.PSObject.Properties['title'] -and $Meta.title) { return ConvertTo-WeeklyReportText $Meta.title }
     }
     catch { Write-Warning "Invoke-AITWeeklyCuration: no title for '$DocId' in the report: $($_.Exception.Message)" }
@@ -108,7 +114,7 @@ function Write-WeeklyReport {
     $Checked = @((Get-Content -Raw -LiteralPath (Join-Path $RunDir "$Week.checked.json") | ConvertFrom-Json).sources)
     $Documents = @($Record.documents)
     $Money = { param($Value) '${0:N2}' -f [double]$Value }
-    $Address = { param($Url) "``$((Hide-WeeklyEmail ([string]$Url)) -replace '`|\s', '')``" }
+    $Address = { param($Url) "``$(Hide-WeeklyEmail (([string]$Url) -replace '`|\s', ''))``" }
     $Lines = [System.Collections.Generic.List[string]]::new()
     $Section = {
         param([string]$Heading, [string[]]$Body)
@@ -138,7 +144,10 @@ function Write-WeeklyReport {
     & $Section 'Refused' $Refused
     & $Section 'Not taken: needs a look or paywalled' @($Checked | Where-Object { $_.status -notin 'accepted', 'refused' -and (Hide-WeeklyEmail $_.url) -notin $Taken } | ForEach-Object {
             "- $(& $Address $_.url) ($(([string]$_.status) -replace '_', ' ')): $(ConvertTo-WeeklyReportText $_.reason)" })
-    & $Section 'Not chosen, though accepted' @($Checked | Where-Object { $_.status -eq 'accepted' -and (Hide-WeeklyEmail $_.url) -notin $Taken } | ForEach-Object { "- $(& $Address $_.url)" })
+    # The chosen list holds only what was taken, so there is no saved reason for leaving an accepted source out.
+    & $Section 'Not chosen, though accepted' @($Checked | Where-Object { $_.status -eq 'accepted' -and (Hide-WeeklyEmail $_.url) -notin $Taken } | ForEach-Object {
+            $Title = if ($_.PSObject.Properties['title'] -and $_.title) { ConvertTo-WeeklyReportText $_.title } else { 'No title saved' }
+            "- $Title, $(& $Address $_.url): no reason for leaving it out was saved." })
 
     $Lines.Add(''); $Lines.Add('## Added to the taxonomy'); $Lines.Add('')
     $Lines.Add('Nothing. The weekly run adds and attaches no ideas during the trial.')
@@ -155,9 +164,12 @@ function Write-WeeklyReport {
         foreach ($Idea in $Waiting.Ideas) {
             $Number++
             $Lines.Add('')
-            $Lines.Add("**$Number. $(ConvertTo-WeeklyReportText $Idea.Claim)**")
+            # Uncut: a person can't judge half a sentence.
+            $Claim = ConvertTo-WeeklyReportText $Idea.Claim -Max ([int]::MaxValue)
+            $Lines.Add("**$Number. $Claim**")
             $Lines.Add("Suggested camp: $(ConvertTo-WeeklyReportText $Idea.Camp). Supported by $($Idea.Documents.Count) document(s), $($Idea.ThisWeek.Count) of them from this week.")
-            $Full.Add("## $Number. $(ConvertTo-WeeklyReportText $Idea.Claim)")
+            foreach ($DocId in $Idea.Documents) { $Lines.Add("Source: $(Get-WeeklyDocumentTitle $SourcesRoot $DocId) (``$DocId``)") }
+            $Full.Add("## $Number. $Claim")
             $Nearest = @($Idea.Nearest)
             if ($Nearest.Count -eq 0) { $Lines.Add('No duplicate found by the search.'); $Full.Add('- none found'); $Full.Add(''); continue }
             $Lines.Add('Nearest existing ideas:')
@@ -180,6 +192,7 @@ function Write-WeeklyReport {
     }
 
     $Lines.Add(''); $Lines.Add('## Checks'); $Lines.Add('')
+    $Lines.Add('These figures are for the whole taxonomy, not for this week.')
     $Lines.AddRange([string[]]@(Get-WeeklyCheckLine))
     $Lines.Add('- Evidence index: this week''s documents are not in it. It is rebuilt after they are merged.')
 

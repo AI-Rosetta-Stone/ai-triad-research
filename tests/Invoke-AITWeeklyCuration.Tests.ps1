@@ -72,6 +72,14 @@ Describe 'Invoke-AITWeeklyCuration' -Tag 'enrichment' {
         $Steps.Count | Should -Be 0
     }
 
+    It 'refuses a real run when only the <Copy> copy is behind main' -ForEach @(@{ Copy = 'data' }, @{ Copy = 'sources' }) {
+        $Script:Behind = Join-Path $Dir $Copy
+        Mock -ModuleName AITriad Invoke-WeeklyGit { [pscustomobject]@{ Code = [int]($Arguments[0] -eq 'merge-base' -and $Path -eq $Script:Behind); Output = @("abc`tref") } }
+        Set-Chosen (New-Item1 'one')
+        { Invoke-Run } | Should -Throw "*$Copy copy is behind main*"
+        $Steps.Count | Should -Be 0
+    }
+
     It 'refuses while a curation pull request is open' {
         Mock -ModuleName AITriad Invoke-WeeklyGh { [pscustomobject]@{ Code = 0; Output = @('[{"headRefName":"curation/weekly-2026-W52"}]') } }
         Set-Chosen (New-Item1 'one')
@@ -301,7 +309,7 @@ Describe 'The weekly report' -Tag 'enrichment' {
         Set-Content (Join-Path $RunDir '2026-W53.json') (@{ week = '2026-W53'; budgetUsd = 5; spentUsd = 0.25; documents = $Documents } | ConvertTo-Json -Depth 4)
         Set-Content (Join-Path $RunDir '2026-W53.checked.json') (@{ sources = @(
                     @{ url = 'https://a.example/one'; status = 'accepted'; reason = '' }
-                    @{ url = 'https://a.example/unused'; status = 'accepted'; reason = '' }
+                    @{ url = 'https://a.example/unused'; status = 'accepted'; reason = ''; title = 'The unused paper' }
                     @{ url = 'https://a.example/wall'; status = 'paywalled'; reason = 'subscription' }
                     @{ url = 'https://a.example/no'; status = 'refused'; reason = 'already held' }
                 ) } | ConvertTo-Json -Depth 4)
@@ -342,7 +350,7 @@ Describe 'The weekly report' -Tag 'enrichment' {
         $Sections['Incomplete or failed'] | Should -Not -Match 'Location:'
         $Sections['Refused'] | Should -Match 'a\.example/no`: already held'
         $Sections['Not taken: needs a look or paywalled'] | Should -Match 'wall` \(paywalled\): subscription'
-        $Sections['Not chosen, though accepted'] | Should -Match 'unused'
+        $Sections['Not chosen, though accepted'] | Should -Match 'The unused paper, `https://a\.example/unused`: no reason for leaving it out was saved\.'
         $Sections['Not chosen, though accepted'] | Should -Not -Match 'a\.example/one'
     }
 
@@ -362,17 +370,47 @@ Describe 'The weekly report' -Tag 'enrichment' {
         $Page | Should -Not -Match 'A moved key point'
     }
 
+    It 'shows a long claim uncut, with the title of each source document' {
+        $Script:Long = 'x' * 600
+        Mock -ModuleName AITriad Invoke-UnmappedConceptCuration {
+            [pscustomobject]@{ Results = @([pscustomobject]@{ GroupId = 'g0'; DocId = 'doc-a'; ConceptIndex = 0; Concept = $Script:Long
+                        Checks = @([pscustomobject]@{ Name = 'not_already_present'; Evidence = @() }) }) }
+        }
+        $Page = Get-Page
+        $Page | Should -Match ([regex]::Escape("**1. $Long**"))
+        $Page | Should -Match '(?m)^Source: A .* second line \(`doc-a`\)$'
+    }
+
     It 'holds no e-mail address and no live link or HTML from an imported page' {
         $Page = Get-Page
         $Page | Should -Not -Match 'someone@'
-        $Page | Should -Match ([regex]::Escape('A \[title\](http://evil) &lt;b> second line'))
+        $Page | Should -Match ([regex]::Escape('A \[title\](`http://evil)` &lt;b> second line'))
+    }
+
+    It 'leaves no live link for <Name>' -ForEach @(
+        @{ Name = 'a link whose brackets are already escaped'; Text = 'a \[x\](http://evil) b'; Expected = 'a \\\[x\\\](`http://evil)` b' }
+        @{ Name = 'a bare address'; Text = 'see https://evil.example/a and www.evil.example'; Expected = 'see `https://evil.example/a` and `www.evil.example`' }
+        @{ Name = 'an address with a backtick before it'; Text = '`http://evil'; Expected = '''`http://evil`' }
+    ) {
+        InModuleScope AITriad -Parameters @{ Text = $Text } { ConvertTo-WeeklyReportText $Text } | Should -BeExactly $Expected
+    }
+
+    It 'holds no e-mail address from a source address' {
+        $Path = Join-Path $RunDir '2026-W53.checked.json'
+        Set-Content $Path ((Get-Content -Raw $Path) -replace 'a\.example/(no|wall|unused)', 'a.example/$1?to=someone@example.org')
+        $Page = Get-Page
+        $Page | Should -Match ([regex]::Escape('a.example/no?to=[e-mail removed]'))
+        $Page | Should -Not -Match 'someone@'
     }
 
     It 'reports the checks, and says so when one did not run' {
         $Page = Get-Page
+        $Page | Should -Match 'for the whole taxonomy, not for this week'
         $Page | Should -Match 'Integrity check: 9 checks, 2 issue\(s\)'
         $Page | Should -Match 'Health check: 3 idea\(s\)'
         $Page | Should -Match 'Evidence index: this week''s documents are not in it'
+        Mock -ModuleName AITriad Test-TaxonomyIntegrity { throw 'broken' }
+        (Get-Page 3>$null) | Should -Match 'Integrity check: \*\*did not run'
         Mock -ModuleName AITriad Get-TaxonomyHealth { throw 'broken' }
         Mock -ModuleName AITriad Invoke-UnmappedConceptCuration { throw 'broken' }
         $Page = Get-Page 3>$null
