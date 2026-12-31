@@ -6,6 +6,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { mockApi, makeSession } from './storeTestHarness';
 import { useDebateStore } from '../../useDebateStore';
+import { useTaxonomyStore } from '../../useTaxonomyStore';
 import { COMMUNITY_READ_ONLY_BLOCKED_ACTIONS } from '../store';
 
 vi.mock('../../../components/debate/draftParts.flag', () => ({ DRAFT_PARTS_ENABLED: true }));
@@ -34,6 +35,23 @@ describe('the model rule at the start of a run (t/3868)', () => {
   it('refuses when only one debater\u2019s own model is off', async () => {
     load({ use: 'test_draft', speaker_models: { safetyist: 'gemini-3.5-flash-lite' } }, 'claude-sonnet-5-6');
     await run('crossRespond');
+    expect(useDebateStore.getState().debateError).toMatch(OFF_LINE);
+  });
+
+  it('goes by the app\u2019s model when the debate names none', async () => {
+    useTaxonomyStore.setState({ geminiModel: 'gemini-3.5-flash-lite' as never });
+    load({ use: 'test_draft' }, 'claude-sonnet-5-6');
+    useDebateStore.setState({ debateModel: null });
+    await run('crossRespond');
+    expect(mockApi.generateText).not.toHaveBeenCalled();
+    expect(useDebateStore.getState().debateError).toMatch(OFF_LINE);
+  });
+
+  it('creates no copy of a draft on a model that is off', async () => {
+    mockApi.saveDebateSession.mockClear();
+    await expect(useDebateStore.getState().createDebate('Discuss: x', ['accelerationist', 'safetyist'], false, 'document', '', 'The draft.', 'gemini-3.5-flash-lite', 'exploration', undefined, undefined, { use: 'test_draft' }))
+      .rejects.toThrow(OFF_LINE);
+    expect(mockApi.saveDebateSession).not.toHaveBeenCalled();
     expect(useDebateStore.getState().debateError).toMatch(OFF_LINE);
   });
 

@@ -5,6 +5,7 @@
 // registry's `draft_test`, read through the engine's helper, so the app and the command agree. The rule arrives with
 // the per-part test it was measured on (DRAFT_PARTS_ENABLED).
 
+import { ActionableError } from '@lib/debate/errors';
 import { draftModelAccess } from '@lib/debate/draftTest/host';
 import aiModelsRegistry from '../../../../ai-models.json';
 import { DRAFT_PARTS_ENABLED } from '../components/debate/draftParts.flag';
@@ -26,6 +27,19 @@ export const offDraftModel = (models: readonly (string | undefined)[]): string |
   models.find((m): m is string => !!m && draftModelOff(m));
 
 export const draftOffLine = (model: string): string => `Test my draft is turned off for ${modelName(model)}.`;
+
+/** Refuses to create a draft debate, a copy included, on a model that may not run it: nothing is saved (t/3868). */
+export function refuseOffDraft(use: string | undefined, model: string | undefined, fallback: string, show: (line: string) => void): void {
+  const chosen = model || fallback;
+  if (use !== 'test_draft' || !draftModelOff(chosen)) return;
+  show(draftOffLine(chosen));
+  throw new ActionableError({
+    goal: 'Create a debate on your draft',
+    problem: draftOffLine(chosen),
+    location: 'bridge/draftModel.ts',
+    nextSteps: ['Choose a model that may run Test my draft.'],
+  });
+}
 
 /** The line for a model nobody has measured: it runs, and the author is told. */
 export const draftUntestedNote = (model: string): string | undefined =>

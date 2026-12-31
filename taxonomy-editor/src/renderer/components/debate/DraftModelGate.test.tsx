@@ -7,7 +7,8 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 
 vi.mock('./draftParts.flag', () => ({ DRAFT_PARTS_ENABLED: true }));
-vi.mock('../../hooks/useTierInfo', () => ({ useTierInfo: () => ({ tier: null, loading: false, refresh: vi.fn() }) }));
+const server = vi.hoisted(() => ({ level: 'byok' }));
+vi.mock('../../hooks/useTierInfo', () => ({ useTierInfo: () => ({ tier: { level: server.level }, loading: false, refresh: vi.fn() }) }));
 vi.mock('../../hooks/useAuthStatus', () => ({ useAuthStatus: () => ({ anonymous: false }) }));
 vi.mock('../../bridge/web-bridge', () => ({ bridgeGet: vi.fn() }));
 const keys = vi.hoisted(() => ({ gemini: true, claude: true }) as Record<string, boolean>);
@@ -25,6 +26,7 @@ vi.mock('../../hooks/useTaxonomyStore', () => ({
 }));
 
 const { DraftRunGate } = await import('./DraftTierGate');
+const { DRAFT_NEEDS_KEY_TO_RUN } = await import('../../bridge/draftFreeTier');
 
 const show = (debate: Record<string, unknown>, debateModel: string | null) => {
   store.state = { activeDebate: debate, debateModel };
@@ -32,7 +34,7 @@ const show = (debate: Record<string, unknown>, debateModel: string | null) => {
 };
 
 beforeEach(() => { store.saveDebate.mockReset(); store.set.mockReset(); });
-afterEach(cleanup);
+afterEach(() => { cleanup(); vi.unstubAllEnvs(); server.level = 'byok'; });
 
 describe('the run controls of a draft debate on a model that is off (t/3868)', () => {
   it('are replaced by the reason, and no switch is offered that would move the draft to another company', async () => {
@@ -48,6 +50,20 @@ describe('the run controls of a draft debate on a model that is off (t/3868)', (
     fireEvent.click(await screen.findByRole('button', { name: /^Switch to/ }));
     expect(store.set).toHaveBeenCalledWith(expect.objectContaining({ debateModel: 'claude-sonnet-5-6', activeDebate: expect.objectContaining({ debate_model: 'claude-sonnet-5-6', speaker_models: undefined }) }));
     expect(store.saveDebate).toHaveBeenCalled();
+  });
+
+  it('show only the free-tier line when that applies too', () => {
+    vi.stubEnv('VITE_TARGET', 'web');
+    server.level = 'free';
+    show({ use: 'test_draft' }, 'gemini-3.5-flash-lite');
+    expect(screen.getByRole('status').textContent).toContain(DRAFT_NEEDS_KEY_TO_RUN);
+    expect(screen.queryByText(/turned off for/)).toBeNull();
+  });
+
+  it('are replaced when only one debater\u2019s own model is off', () => {
+    show({ use: 'test_draft', speaker_models: { safetyist: 'claude-haiku-4-5' } }, 'claude-sonnet-5-6');
+    expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull();
+    expect(screen.getByRole('status').textContent).toMatch(/turned off for .*Haiku/);
   });
 
   it.each([['with that company\u2019s key', true], ['without it', false]])('a company with no allowed model says to start a new debate, %s', async (_case, held) => {

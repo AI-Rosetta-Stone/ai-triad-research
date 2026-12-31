@@ -11,8 +11,14 @@ vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ recor
 vi.mock('../../hooks/useGeminiOnboarding', () => ({
   useGeminiOnboarding: () => ({ modalProps: { open: false, onClose: () => {} }, checkAndShow: vi.fn() }),
 }));
+const server = vi.hoisted(() => ({ level: null as string | null, access: undefined as 'untested' | undefined }));
+vi.mock('@lib/debate/draftTest/host', async importOriginal => {
+  const real = await importOriginal<typeof import('@lib/debate/draftTest/host')>();
+  return { ...real, draftModelAccess: (...args: Parameters<typeof real.draftModelAccess>) => server.access ?? real.draftModelAccess(...args) };
+});
+vi.mock('../../bridge/web-bridge', () => ({ bridgeGet: vi.fn() }));
 vi.mock('../../hooks/useTierInfo', () => ({
-  useTierInfo: () => ({ tier: null, usage: null, loading: false, refresh: vi.fn() }),
+  useTierInfo: () => ({ tier: server.level ? { level: server.level, allowedBackends: [] } : null, usage: null, loading: false, refresh: vi.fn() }),
   isFreeTier: () => false,
 }));
 vi.mock('./draftParts.flag', () => ({ DRAFT_PARTS_ENABLED: true }));
@@ -77,6 +83,9 @@ beforeEach(() => {
   mockCreateDebate.mockResolvedValue('deb-1');
   chosen.model = 'gemini-3.5-flash-lite';
   chosen.keys = { gemini: true, claude: true };
+  server.level = null;
+  server.access = undefined;
+  vi.unstubAllEnvs();
 });
 
 describe('NewDebateDialog and the model rule (t/3868)', () => {
@@ -107,6 +116,21 @@ describe('NewDebateDialog and the model rule (t/3868)', () => {
     openDraft();
     expect(await screen.findByText(/To use it, add an Anthropic Claude key\./)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Add a key' })).toBeInTheDocument();
+  });
+
+  it('shows the untested note, and starts', async () => {
+    server.access = 'untested';
+    openDraft();
+    expect(screen.getByText(/we haven\u2019t tested Test my draft with .*so it may miss problems/)).toBeInTheDocument();
+    await vi.waitFor(() => expect(start()).toBeEnabled());
+    expect(start()).not.toHaveAttribute('aria-disabled');
+  });
+
+  it('shows only the free-tier line when that applies too', () => {
+    vi.stubEnv('VITE_TARGET', 'web');
+    server.level = 'free';
+    renderWithTopic(<NewDebateDialog onClose={() => {}} initialUse="test_draft" />);
+    expect(screen.queryByText(/Test my draft is turned off/)).not.toBeInTheDocument();
   });
 
   it('leaves other debates alone', () => {
