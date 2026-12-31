@@ -135,11 +135,57 @@ function Resolve-ImageDigestFromImages {
     }
 }
 
+function Assert-ImageProvenance {
+    <#
+    .SYNOPSIS
+        Require the resolved image's build attestation from container.yml on main (t/3890).
+    .DESCRIPTION
+        Runs `gh attestation verify` on the digest before it is pinned. Fail-closed: a failed check
+        and a check that cannot run both refuse. Needs GH_TOKEN with attestations: read in a workflow.
+    .PARAMETER Verify
+        Test seam: takes the image ref, returns @{ ExitCode; Output }. Default runs gh.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$ImageRef,
+        [string]$Repository = 'AI-Rosetta-Stone/ai-triad-research',
+        [string]$SourceRef  = 'refs/heads/main',
+        [scriptblock]$Verify
+    )
+    if (-not $Verify) {
+        $Verify = {
+            param($Ref)
+            $Out = & gh attestation verify "oci://$Ref" --repo $Repository `
+                --signer-workflow "$Repository/.github/workflows/container.yml" --source-ref $SourceRef 2>&1
+            @{ ExitCode = $LASTEXITCODE; Output = ($Out | Out-String) }
+        }
+    }
+    $Failure = $null
+    try {
+        $Check = & $Verify $ImageRef
+        if ($null -eq $Check -or $null -eq $Check.ExitCode) { $Failure = 'the check returned no result' }
+        elseif ($Check.ExitCode -ne 0) { $Failure = "gh exited $($Check.ExitCode): $("$($Check.Output)".Trim())" }
+    }
+    catch { $Failure = "the check could not run: $($_.Exception.Message)" }
+
+    if ($Failure) {
+        New-ActionableError -Goal "Confirm $ImageRef was built by container.yml from $SourceRef (t/3890)" `
+            -Problem "Refusing to deploy an image whose origin is not confirmed: $Failure" `
+            -Location 'operations/devops/Resolve-ImageDigest.ps1' `
+            -NextSteps @(
+                'Rebuild the commit with Invoke-ContainerBuild.ps1 (it runs container.yml from main), then deploy again.',
+                'If gh could not reach GitHub or the registry, retry; do not bypass the check.'
+            ) -ErrorType 'ImageProvenanceUnverified' -Throw
+    }
+    Write-Host "Attestation verified: built by container.yml from $SourceRef."
+}
+
 # ── Impure entrypoint — runs ONLY when the file is invoked, not when dot-sourced (tests dot-source) ──
 if ($MyInvocation.InvocationName -ne '.') {
     Import-Module (Join-Path $PSScriptRoot '..' '..' 'scripts' 'AITriad' 'AITriad.psm1') -Force
     $Images = @(Get-TaxEditorImage -Last $Last -Package $Package)
     $Result = Resolve-ImageDigestFromImages -Sha $Sha -Images $Images -Package $Package -Registry $Registry
+    Assert-ImageProvenance -ImageRef $Result.ImageRef
     if ($GitHubOutput -and $env:GITHUB_OUTPUT) {
         Add-Content -Path $env:GITHUB_OUTPUT -Value "image_ref=$($Result.ImageRef)"
         Add-Content -Path $env:GITHUB_OUTPUT -Value "digest=$($Result.Digest)"
