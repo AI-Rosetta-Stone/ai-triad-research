@@ -27,6 +27,7 @@
 .sit-debate-desc.sit-debate-locked-note { color: var(--text-secondary); }
 
 .sit-debate-model { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.sit-debate-model.custom { flex-direction: column; align-items: flex-start; }
 .sit-debate-model-toggle { font-size: var(--text-sm); display: flex; align-items: center; gap: 4px; cursor: pointer; }
 .sit-debate-model-note { font-size: var(--text-xs); color: var(--text-secondary); margin: 0; }
 .sit-debate-model-current { font-size: var(--text-xs); color: var(--text-muted); }

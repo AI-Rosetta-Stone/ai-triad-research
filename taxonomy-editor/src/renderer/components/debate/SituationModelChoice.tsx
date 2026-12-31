@@ -92,7 +92,7 @@ export function SituationModelField({ choice, appModel }: { choice: CustomModel;
   return (
     <>
       <label className="sit-debate-label">Model</label>
-      <div className="sit-debate-model">
+      <div className={`sit-debate-model${choice.on ? ' custom' : ''}`}>
         <label className="sit-debate-model-toggle">
           <input type="checkbox" checked={choice.on} onChange={(e) => choice.setOn(e.target.checked)} />
           Custom model
