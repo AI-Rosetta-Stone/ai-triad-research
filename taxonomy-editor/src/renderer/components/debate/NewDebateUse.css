@@ -53,3 +53,6 @@
 @media (max-width: 640px) {
   .ndd-recipients-choice { min-height: 44px; }
 }
+
+/* t/3859: the choice stays visible and reachable, but off. */
+.ndd-use-btn[aria-disabled='true'] { opacity: 0.55; cursor: not-allowed; }

@@ -117,7 +117,8 @@ describe('Start a draft cut into parts', () => {
   it('offers no choice with one key', async () => {
     keys(false);
     open();
-    await vi.waitFor(() => expect(api.hasApiKey).toHaveBeenCalled());
+    await vi.waitFor(() => expect(api.hasApiKey).toHaveBeenCalledWith('claude'));
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
     expect(screen.queryByRole('radio', { name: /companies/ })).toBeNull();
     expect((await started()).draft.ai_companies).toEqual({ run: 'gemini' });
   });

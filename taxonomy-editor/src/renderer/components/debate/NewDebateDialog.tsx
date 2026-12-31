@@ -32,6 +32,8 @@ import { GeminiOnboardingModal } from '../settings/GeminiOnboardingModal';
 import { buildDebateOptions } from './newDebateOptions';
 import { AutoGrowTextarea } from './AutoGrowTextarea';
 import { DebateUseSwitch, DraftFields } from './NewDebateUse';
+import { sendableSource, startRefusedLine } from './DraftTierGate';
+import { draftAccess } from '../../bridge/draftFreeTier';
 import { draftSetup, type DraftCompanies } from './draftRecipients';
 import { useNewDebateDraft, useUseFocus, type DebateUse, type NewDebateDraft } from './newDebateDraft';
 import { SettingsToggleRow } from './SettingsToggleRow';
@@ -1058,7 +1060,8 @@ export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialA
 
   // API key / tier (needed for canStart)
   const [hasApiKey, setHasApiKey] = useState<Record<string, boolean>>({});
-  const { tier: tierInfo, refresh: refreshTier } = useTierInfo();
+  const { tier: tierInfo, loading: tierLoading, refresh: refreshTier } = useTierInfo();
+  const access = draftAccess(tierInfo, tierLoading); // t/3859
   const freeTier = isFreeTier(tierInfo);
   const auth = useAuthStatus();
   const isAnonymous = auth?.anonymous === true;
@@ -1121,7 +1124,7 @@ export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialA
   const setup = draftSetup(draft, activeModel, activeModelBackend, hasApiKey, freeTier); // t/3809, t/3839
 
   const seatTagIssue = seatKeys.map(id => seatTagRefusal(campFile(useTaxonomyStore.getState(), id)?.nodes ?? [], seatTags[id])).find(Boolean);
-  const canStart = computeCanStart(hasSource, selected.size, activeModelHasKey && !freeKeyBlocked, seatTagIssue, ollamaGate.missing);
+  const canStart = computeCanStart(sendableSource(hasSource, draft.drafting, access), selected.size, activeModelHasKey && !freeKeyBlocked, seatTagIssue, ollamaGate.missing);
 
   const handlePresetSelect = (id: BuiltInPresetId) => {
     setBasePreset(id);
@@ -1232,8 +1235,8 @@ export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialA
     if (anonDebatesOff) { setStartRefusal({ kind: 'debates_disabled' }); return; }
     const input = draft.input ?? { activeAdder, sourceType, sourceRef, fileName, sourceContent, topic }; // t/3772: a draft is a source
     const guard = validateDebateStart(canStart, creating, isAnonymous, input.activeAdder, input.sourceType);
-    if (guard === 'blocked') return;
-    if (guard === 'sign-in') { setStartError('Sign in to use URL sources.'); return; }
+    const refused = await startRefusedLine(guard, draft.drafting);
+    if (refused !== null) { if (refused) { setStartError(refused); refreshTier(); } return; }
     await checkGeminiOnboarding({ freeTier, geminiAllowlisted: userProfile?.geminiAllowlisted });
     setCreating(true);
     setStartError(null);
@@ -1291,7 +1294,7 @@ export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialA
           <button type="button" className="ndd-close-btn" onClick={onClose} aria-label="Close">&times;</button>
         </div>
 
-        <DebateUseSwitch use={draft.use} onChange={draft.setUse} />
+        <DebateUseSwitch use={draft.use} onChange={draft.setUse} draftAccess={access} />
 
         {/* Body — t/2199, t/2200 */}
         <DebateBodyContent

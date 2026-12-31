@@ -7,6 +7,8 @@ import { AutoGrowTextarea } from './AutoGrowTextarea';
 import { DRAFT_PARTS_ENABLED } from './draftParts.flag';
 import type { DraftCompanies } from './draftRecipients';
 import { DraftRecipientsNotice } from './DraftRecipientsNotice';
+import { DraftTierLine } from './DraftTierGate';
+import { DRAFT_NEEDS_KEY, type DraftAccess } from '../../bridge/draftFreeTier';
 import type { DebateUse, NewDebateDraft } from './newDebateDraft';
 import './NewDebateUse.css';
 
@@ -17,13 +19,20 @@ const USES: ReadonlyArray<{ id: DebateUse; label: string }> = [
   { id: 'explore', label: 'Explore a question' },
 ];
 
-export function DebateUseSwitch({ use, onChange }: { use: DebateUse; onChange: (use: DebateUse) => void }) {
+/** t/3859: `draftAccess` other than open leaves Test my draft visible but off, with the reason under the choices. */
+export function DebateUseSwitch({ use, onChange, draftAccess = 'open' }: { use: DebateUse; onChange: (use: DebateUse) => void; draftAccess?: DraftAccess }) {
+  const off = (id: DebateUse) => id === 'test_draft' && draftAccess !== 'open';
   return (
-    <div className="ndd-use-switch" role="group" aria-label="What this debate is for">
-      {USES.map(u => (
-        <button key={u.id} type="button" className="ndd-use-btn" aria-pressed={u.id === use} onClick={() => onChange(u.id)}>{u.label}</button>
-      ))}
-    </div>
+    <>
+      <div className="ndd-use-switch" role="group" aria-label="What this debate is for">
+        {USES.map(u => (
+          <button key={u.id} type="button" className="ndd-use-btn" aria-pressed={u.id === use}
+            aria-disabled={off(u.id) || undefined} aria-describedby={off(u.id) ? 'ndd-draft-off' : undefined}
+            onClick={() => { if (!off(u.id)) onChange(u.id); }}>{u.label}</button>
+        ))}
+      </div>
+      <DraftTierLine access={draftAccess} line={DRAFT_NEEDS_KEY} id="ndd-draft-off" />
+    </>
   );
 }
 
