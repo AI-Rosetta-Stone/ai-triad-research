@@ -37,6 +37,14 @@ describe('draftModel (t/3868)', () => {
     expect(draftModelRemedy('gemini-small', {})).toEqual({ kind: 'key', companies: 'Claude, OpenAI or Gemini' });
   });
 
+  it('names a company without the product name in brackets (t/3887)', () => {
+    const before = registry.backends;
+    registry.backends = before.map(b => (b.id === 'openai' ? { ...b, label: 'OpenAI (GPT)' } : b));
+    try {
+      expect(draftModelRemedy('gemini-small', {})).toEqual({ kind: 'key', companies: 'Claude, OpenAI or Gemini' });
+    } finally { registry.backends = before; }
+  });
+
   it('prefers the model\u2019s own company to one listed earlier', () => {
     expect(draftModelRemedy('gemini-small', { claude: true, gemini: true })).toMatchObject({ model: 'gemini-c' });
   });

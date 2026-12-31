@@ -65,7 +65,8 @@ const testedFirst = (models: Registry['models']): Registry['models'] =>
   [...models].sort((a, b) => Number(draftModelAccess(b.id, registry()) === 'passed') - Number(draftModelAccess(a.id, registry()) === 'passed'));
 
 function companiesOf(models: Registry['models']): string {
-  const names = [...new Set(models.map(m => companyName(m.backend)))];
+  // Without the product name in brackets (Design, t/3887): "xAI (Grok)" reads as "xAI".
+  const names = [...new Set(models.map(m => companyName(m.backend).replace(/ \([^)]*\)$/, '')))];
   return names.length > 1 ? `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}` : names[0]!;
 }
 
