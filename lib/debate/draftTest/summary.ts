@@ -92,9 +92,55 @@ export function fromWording(notes: readonly DraftNote[], debated: readonly { quo
 const cited = (names: unknown, statements: readonly Statement[]): Statement[] =>
   (Array.isArray(names) ? names : []).flatMap(n => { const s = statements[Number(/^\[?S(\d+)\]?$/i.exec(String(n).trim())?.[1]) - 1]; return s ? [s] : []; });
 
+/**
+ * A whole clause that says who took a position on the change and nothing more: statement names, a verb, then words that
+ * point back to the change. Anything after those words is new, so the clause is not a note.
+ */
+const NOTE_CLAUSE = /^S\d+(?:(?:,\s*and|,|\s+and)\s+S\d+)*\s+(?:also\s+)?(?:accepts?|agrees?(?:\s+with)?|supports?|proposes?|puts?|objects?(?:\s+to)?)\s+(?:this(?:\s+wording(?:\s+forward)?|\s+change)?|the\s+part\s+on\s+this\s+condition)[.!?]?$/;
+
+/** A sentence that only reports who said the change: every clause of it is a note. */
+const isNote = (sentence: string): boolean => sentence.split(';').every(c => NOTE_CLAUSE.test(c.trim()));
+
+interface Quoting { straight: boolean; curly: number; single: boolean }
+
+/** Which quotation marks are open after the character at `i`. An apostrophe inside a word opens and closes nothing. */
+function quotingAt(text: string, i: number, q: Quoting): Quoting {
+  const c = text[i];
+  if (c === '"') return { ...q, straight: !q.straight };
+  if (c === '“' || c === '”') return { ...q, curly: q.curly + (c === '“' ? 1 : -1) };
+  if (c !== "'" && c !== '‘' && c !== '’') return q;
+  if (c !== '’' && (i === 0 || /[\s(:]/.test(text[i - 1]))) return { ...q, single: true };
+  return c !== '‘' && !/[\p{L}\p{N}]/u.test(text[i + 1] ?? '') ? { ...q, single: false } : q;
+}
+
+/** The text cut after each sentence that ends outside quotation marks. Each piece keeps the space before it. */
+function sentencesOf(change: string): string[] {
+  const out: string[] = [];
+  let start = 0;
+  let q: Quoting = { straight: false, curly: 0, single: false };
+  for (let i = 0; i < change.length; i++) {
+    q = quotingAt(change, i, q);
+    const outside = !q.straight && q.curly <= 0 && !q.single;
+    if (outside && /\s/.test(change[i]) && /[.!?]["”'’)]*$/.test(change.slice(start, i))) {
+      out.push(change.slice(start, i));
+      start = i;
+    }
+  }
+  return [...out, change.slice(start)];
+}
+
+/**
+ * The change without the summary's notes on who else said it (t/3878): the second reader takes a note for part of the
+ * change and drops a sound one. Only whole note sentences go, never the first one and never words inside quotes, so a
+ * note we are not sure of stays.
+ */
+function withoutNotes(change: string): string {
+  return sentencesOf(change).filter((s, i) => i === 0 || !isNote(s.trim())).join('');
+}
+
 function readFix(row: Row, statements: readonly Statement[]): Omit<DraftFix, 'id'> | undefined {
   const sources = cited(row.statements, statements);
-  const change = text(row.change);
+  const change = withoutNotes(text(row.change));
   if (!change || sources.length === 0) return undefined;
   const entry_ids = unique(sources.map(s => s.entry));
   const proposers = new Set(sources.map(s => s.camp));
