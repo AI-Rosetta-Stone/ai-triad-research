@@ -190,15 +190,20 @@ export function isIdenticalUntrackedFile(root, p, st, { git, target = 'origin/ma
 /**
  * Impure (git, fsx injectable). Reads the five conditions. Never throws: a failure returns { error }.
  * `git(args) -> stdout` runs in the shared checkout and throws on a non-zero exit; `fsx` is
- * { lstat(p) -> stat|null, readdir(p) -> [names] }.
+ * { lstat(p) -> stat|null, readdir(p) -> [names] }. t/3857: `pin` (a full commit id already on origin/main) moves to that commit instead of to origin/main's tip.
  */
-export function collectFacts(root, { git, fsx }) {
+export function collectFacts(root, { git, fsx, pin }) {
   try {
     git(['fetch', '-q', 'origin']);
+    if (pin !== undefined) {
+      if (!/^[0-9a-f]{40}$/.test(pin)) throw new Error('the pinned target is not a full commit id');
+      git(['merge-base', '--is-ancestor', pin, 'origin/main']);   // a commit that never landed is refused
+    }
+    const ref = pin ?? 'origin/main';
     const branch = String(git(['rev-parse', '--abbrev-ref', 'HEAD'])).trim();
     const head = String(git(['rev-parse', 'HEAD'])).trim();
-    const target = String(git(['rev-parse', 'origin/main'])).trim();
-    const m = /^(\d+)\s+(\d+)$/.exec(String(git(['rev-list', '--left-right', '--count', 'HEAD...origin/main'])).trim());
+    const target = String(git(['rev-parse', ref])).trim();
+    const m = /^(\d+)\s+(\d+)$/.exec(String(git(['rev-list', '--left-right', '--count', `HEAD...${ref}`])).trim());
     if (!m) throw new Error('unexpected rev-list output');
     const [ahead, behind] = [Number(m[1]), Number(m[2])];
     const trackedMods = String(git(['status', '--porcelain', '--untracked-files=no'])).split('\n').filter((l) => l.trim()).map((l) => l.slice(3));
@@ -221,12 +226,12 @@ export function collectFacts(root, { git, fsx }) {
       }
     }
     let ffable = false;
-    try { git(['merge-base', '--is-ancestor', 'HEAD', 'origin/main']); ffable = true; } catch (err) {
+    try { git(['merge-base', '--is-ancestor', 'HEAD', ref]); ffable = true; } catch (err) {
       if (err?.status !== 1) throw err; // 1 = not an ancestor; anything else is unreadable
     }
     // Paths the fast-forward ADDS. Anything already on disk there (untracked, or ignored, which git would
     // overwrite without asking), or a file where an incoming path needs a directory, is a collision.
-    const added = String(git(['diff', '--name-only', '--no-renames', '--diff-filter=A', '-z', 'HEAD', 'origin/main'])).split('\0').filter(Boolean);
+    const added = String(git(['diff', '--name-only', '--no-renames', '--diff-filter=A', '-z', 'HEAD', ref])).split('\0').filter(Boolean);
     const collisions = [];
     const identical = [];
     for (const p of added) {
@@ -542,7 +547,8 @@ export async function run(opts) {
   try { return await runUnlocked(opts); } finally { releaseFfLock(deps.lock.file, deps.lock); }
 }
 
-async function runUnlocked({ root, sender, lead, noticeMinutes = NOTICE_MINUTES, dryRun = false, refuseInstallChanges = false, deps }) {
+async function runUnlocked({ root, sender, lead, noticeMinutes = NOTICE_MINUTES, dryRun = false, refuseInstallChanges = false, pin, deps }) {
+  const targetName = pin === undefined ? 'origin/main' : 'the pinned commit';
   const { git, fsx, app, sleep, now, hooks } = deps;
   const log = (m) => console.log(m);
   // t/2022: the FULL moved list never goes into a message (a chat call with 147 long paths failed with spawn ENAMETOOLONG); it goes to a file next to the quarantine folder and the file's path is quoted.
@@ -587,7 +593,7 @@ async function runUnlocked({ root, sender, lead, noticeMinutes = NOTICE_MINUTES,
     return files.length ? [`needs-install: ${capList(files, 8)}`] : null;
   };
 
-  const facts = collectFacts(root, { git, fsx });
+  const facts = collectFacts(root, { git, fsx, pin });
   const v = safeCaseVerdict(facts);
   if (!v.safe) return { exit: 2, action: 'not-safe', reasons: v.reasons };
   const install1 = needsInstall(facts.head, facts.target);
@@ -622,7 +628,7 @@ async function runUnlocked({ root, sender, lead, noticeMinutes = NOTICE_MINUTES,
   const notices = [];
   for (const to of recipients) {
     try {
-      const r = await app('chat', 'send', { ...as('sender', sender), to, body: `${NOTICE_TEXT}${sender === HUMAN ? HUMAN_NOTICE_SUFFIX : ''} Shared checkout ${short(facts.head)} → origin/main ${short(facts.target)} (${facts.behind} behind).${v.quarantine.length ? ` Untracked files byte-identical to origin/main's copy will be moved aside first (quarantine, kept): ${capList(v.quarantine, 8)}.` : ''}${v.heal ? ` The index and tree already equal ${facts.healAt === facts.target ? 'the target' : short(facts.healAt)} (an earlier pull was refused at the ref update): only HEAD moves, to that commit.${facts.healAt !== facts.target ? ' origin/main is newer: reaching it takes a second run, with its own notice.' : ''}` : ''}` });
+      const r = await app('chat', 'send', { ...as('sender', sender), to, body: `${NOTICE_TEXT}${sender === HUMAN ? HUMAN_NOTICE_SUFFIX : ''} Shared checkout ${short(facts.head)} → ${targetName} ${short(facts.target)} (${facts.behind} behind).${v.quarantine.length ? ` Untracked files byte-identical to origin/main's copy will be moved aside first (quarantine, kept): ${capList(v.quarantine, 8)}.` : ''}${v.heal ? ` The index and tree already equal ${facts.healAt === facts.target ? 'the target' : short(facts.healAt)} (an earlier pull was refused at the ref update): only HEAD moves, to that commit.${facts.healAt !== facts.target ? ` ${targetName} is newer: reaching it takes a second run, with its own notice.` : ''}` : ''}` });
       notices.push({ to, ping: r.ping, seq: Number(String(r.ping).split('#')[1]) });
     } catch (err) {
       await pingLead(`Shared-checkout fast-forward (t/604) STOPPED: the notice to ${to} failed (${err.message}). Notified so far: ${notices.map((n) => n.ping).join(', ') || 'none'}. Not fast-forwarding.`);
@@ -651,7 +657,7 @@ async function runUnlocked({ root, sender, lead, noticeMinutes = NOTICE_MINUTES,
   }
 
   // Re-check all five immediately before, then fast-forward.
-  const again = collectFacts(root, { git, fsx });
+  const again = collectFacts(root, { git, fsx, pin });
   const v2 = safeCaseVerdict(again);
   if (!v2.safe) {
     await pingLead(`Shared-checkout fast-forward (t/604) STOPPED at the re-check: ${v2.reasons.join('; ')}. Not fast-forwarding.`);
@@ -739,7 +745,7 @@ async function runUnlocked({ root, sender, lead, noticeMinutes = NOTICE_MINUTES,
   if (stopped) return stopped;
 
   // t/3001#12: one run, one leg. A repair that ends short of the fetched origin/main stops here; a second run, with its own notice, goes on.
-  let partial = v2.heal && first !== again.target ? [`repaired to the earlier landed commit ${short(first)}; origin/main is ${short(again.target)}: run again to reach it`] : null;
+  let partial = v2.heal && first !== again.target ? [`repaired to the earlier landed commit ${short(first)}; ${targetName} is ${short(again.target)}: run again to reach it`] : null;
   let after = null;
   try { after = String(git(['rev-parse', 'HEAD'])).trim(); } catch (err) { partial = [...(partial ?? []), `head-unreadable: ${String(err?.message ?? err).split('\n')[0]}`]; }
   const state = partial ? describeState(git) : null;
@@ -748,10 +754,10 @@ async function runUnlocked({ root, sender, lead, noticeMinutes = NOTICE_MINUTES,
   if (v2.heal) {
     let refusal = null;
     try { refusal = deps.lastRefusal ? await deps.lastRefusal(now()) : null; } catch { refusal = null; }
-    healWarn = `WARN: the shared checkout's index and tree already equalled ${short(first)}${first !== again.target ? ` (an earlier landed commit; origin/main was ${short(again.target)})` : ''} (an earlier pull was refused at the ref update; HEAD lagged): healed by a ref-only fast-forward${refusal ? `; the guard log's last ref-update refusal: ${refusal}` : '; no ref-update refusal line in the guard log in the last hour'}`;
+    healWarn = `WARN: the shared checkout's index and tree already equalled ${short(first)}${first !== again.target ? ` (an earlier landed commit; ${targetName} was ${short(again.target)})` : ''} (an earlier pull was refused at the ref update; HEAD lagged): healed by a ref-only fast-forward${refusal ? `; the guard log's last ref-update refusal: ${refusal}` : '; no ref-update refusal line in the guard log in the last hour'}`;
     console.warn(healWarn);
   }
-  const reached = partial ? `${short(again.head)} → ${after ? short(after) : '(HEAD unreadable)'}, ${after ? 'NOT at' : 'NOT confirmed at'} origin/main (${partial.join('; ')}). State now, re-read: ${state}` : `${short(again.head)} → ${short(after)} = origin/main (${again.behind} commits)`;
+  const reached = partial ? `${short(again.head)} → ${after ? short(after) : '(HEAD unreadable)'}, ${after ? 'NOT at' : 'NOT confirmed at'} ${targetName} (${partial.join('; ')}). State now, re-read: ${state}` : `${short(again.head)} → ${short(after)} = ${targetName} (${again.behind} commits)`;
   const body = `**Shared checkout fast-forwarded (t/604, TL standing rule p/9#583).** ${reached}. ` +
     `Notice ${noticeMinutes} min: ${notices.map((n) => n.ping).join(', ')}; no hold. ` +
     (v2.heal ? `${healWarn}. Re-checked just before: on main, 0 ahead, worktree == index == that commit's tree, no locks.` : 'Re-checked just before: on main, 0 ahead, no tracked mods, no collisions, no locks.') +
@@ -774,6 +780,33 @@ export async function reportCrash({ app, sender, lead, err, dryRun }) {
   try { await app('chat', 'send', { ...as('sender', sender), to: lead, body }); } catch { /* best effort */ }
 }
 
+/**
+ * Impure. The real shims a run needs, for this file's command line and for pi-package-install.mjs (t/3857), which moves the folder with run().
+ * `lockFile` defaults to the one lock all runs share; null means no lock (a dry run).
+ */
+export function realDeps(root, { quarantineDir, lockFile = ffLockFile() } = {}) {
+  return {
+    git: makeGit(root),
+    fsx: realFsx(),
+    quarantineDir: quarantineDir ?? path.join(process.env.LOCALAPPDATA ?? os.tmpdir(), 'aitriad', 'ff-quarantine'),
+    stamp: () => new Date().toISOString().replace(/[:.]/g, '-'),
+    app: (a, c, i) => appRun(a, c, i),
+    sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+    now: () => Date.now(),
+    // t/2022: the full moved list, one 'path<TAB>quarantine path' per line, next to the quarantine folders (never a fixed name in the shared temp dir: CodeQL js/insecure-temporary-file, alert 6938).
+    saveList: (lines) => writeMovedList(quarantineDir ?? (process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'aitriad', 'ff-quarantine') : null), lines, new Date().toISOString().replace(/[:.]/g, '-')),
+    // t/2047: the guard log lives in the common git dir of the shared checkout.
+    lastRefusal: (nowMs) => { try { return lastRefusalLine(fs.readFileSync(path.join(root, '.git', 'shared-checkout-guard.log'), 'utf8'), nowMs); } catch { return null; } },
+    // t/3401: refuse while the dev app runs from the checkout (the PI's app screens reloading mid-move).
+    appProbe: () => probeDevApp(root),
+    ...(lockFile ? { lock: { file: lockFile } } : {}),   // t/2147: one ff run at a time; no temp-dir fallback (Security p/131#420 (2))
+    hooks: {
+      make: () => fs.mkdtempSync(path.join(os.tmpdir(), 'aitriad-nohooks-')),
+      remove: (d) => fs.rmdirSync(d), // rmdir, not rm -r: it is empty, and stays a no-op if anything appeared in it
+    },
+  };
+}
+
 const isCliEntry = process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1];
 if (isCliEntry) {
   const args = process.argv.slice(2);
@@ -789,26 +822,7 @@ if (isCliEntry) {
   if (!args.includes('--dry-run')) {
     try { lockFile = ffLockFile(); } catch (e) { console.log(JSON.stringify({ exit: 1, action: 'error', error: String(e.message) })); process.exit(1); }
   }
-  const deps = {
-    git: makeGit(root),
-    fsx: realFsx(),
-    quarantineDir: opt('--quarantine-dir') ?? path.join(process.env.LOCALAPPDATA ?? os.tmpdir(), 'aitriad', 'ff-quarantine'),
-    stamp: () => new Date().toISOString().replace(/[:.]/g, '-'),
-    app: (a, c, i) => appRun(a, c, i),
-    sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
-    now: () => Date.now(),
-    // t/2022: the full moved list, one 'path<TAB>quarantine path' per line, next to the quarantine folders (never a fixed name in the shared temp dir: CodeQL js/insecure-temporary-file, alert 6938).
-    saveList: (lines) => writeMovedList(opt('--quarantine-dir') ?? (process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'aitriad', 'ff-quarantine') : null), lines, new Date().toISOString().replace(/[:.]/g, '-')),
-    // t/2047: the guard log lives in the common git dir of the shared checkout.
-    lastRefusal: (nowMs) => { try { return lastRefusalLine(fs.readFileSync(path.join(root, '.git', 'shared-checkout-guard.log'), 'utf8'), nowMs); } catch { return null; } },
-    // t/3401: refuse while the dev app runs from the checkout (the PI's app screens reloading mid-move).
-    appProbe: () => probeDevApp(root),
-    ...(lockFile ? { lock: { file: lockFile } } : {}),   // t/2147: one ff run at a time; no temp-dir fallback (Security p/131#420 (2))
-    hooks: {
-      make: () => fs.mkdtempSync(path.join(os.tmpdir(), 'aitriad-nohooks-')),
-      remove: (d) => fs.rmdirSync(d), // rmdir, not rm -r: it is empty, and stays a no-op if anything appeared in it
-    },
-  };
+  const deps = realDeps(root, { quarantineDir: opt('--quarantine-dir'), lockFile });
   const noticeMinutes = Number(opt('--notice-minutes') ?? NOTICE_MINUTES);
   run({ root, sender, lead, noticeMinutes, dryRun: args.includes('--dry-run'), refuseInstallChanges: args.includes('--refuse-install-changes'), deps })
     .then((out) => { console.log(JSON.stringify(out)); process.exit(out.exit); })
