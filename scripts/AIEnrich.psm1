@@ -1286,6 +1286,41 @@ function Update-AISpendFile {
     finally { $Stream.Dispose() }
 }
 
+function Get-AIServedPriceOverride {
+    <#
+    .SYNOPSIS
+        The price to use when an Azure reply was answered by another model than the one invoked; $null when the invoked price holds.
+    .DESCRIPTION
+        t/3916, ruling t/3875#10. An Azure model id is the customer's deployment, and Azure can move it to a newer model. A
+        trailing release date is the same model. A model with no Azure price gives the highest Azure price, Known = $false
+        and a WARN, never $0. Other backends price by the invoked id.
+    #>
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param([string]$Model, [AllowEmptyString()][string]$Served)
+    if (-not $Served -or -not $Model -or -not $script:ModelRegistry.ContainsKey($Model) -or $script:ModelRegistry[$Model].Backend -ne 'azure') { return $null }
+    $Undated = { param($n) [string]$n -replace '-\d{4}-\d{2}-\d{2}$', '' }
+    if ((& $Undated $Served) -eq (& $Undated $script:ModelRegistry[$Model].ApiModelId)) { return $null }
+    $Priced = @(foreach ($Id in $script:ModelRegistry.Keys) {
+        if ($script:ModelRegistry[$Id].Backend -ne 'azure' -or -not $script:ModelPricing -or -not $script:ModelPricing.PSObject.Properties[$Id]) { continue }
+        $Row = $script:ModelPricing.$Id
+        if (-not $Row.PSObject.Properties['inputPer1M'] -or -not $Row.PSObject.Properties['outputPer1M']) { continue }
+        [pscustomobject]@{
+            ApiModelId = & $Undated $script:ModelRegistry[$Id].ApiModelId; InputPer1M = [double]$Row.inputPer1M; OutputPer1M = [double]$Row.outputPer1M
+            CachedInputPer1M = [double]$(if ($Row.PSObject.Properties['cachedInputPer1M']) { $Row.cachedInputPer1M } else { $Row.inputPer1M }); Known = $true
+        }
+    })
+    $Match = $Priced | Where-Object ApiModelId -eq (& $Undated $Served) | Select-Object -First 1
+    if ($Match) { return $Match }
+    if ($Priced.Count -eq 0) {
+        Write-Warning "AI cost: no Azure model has a price in ai-models.json; '$Served' is counted at the price of '$Model'."
+        return $null
+    }
+    $Highest = $Priced | Sort-Object { $_.InputPer1M + $_.OutputPer1M } -Descending | Select-Object -First 1
+    Write-Warning "AI cost: '$Model' was answered by '$Served', which has no Azure price; its cost is unknown and the highest Azure price is counted."
+    [pscustomobject]@{ ApiModelId = ''; InputPer1M = $Highest.InputPer1M; OutputPer1M = $Highest.OutputPer1M; CachedInputPer1M = $Highest.CachedInputPer1M; Known = $false }
+}
+
 function Request-AISpend {
     # Before a send: $null when there is no limit; otherwise the reservation, or a refusal is thrown and nothing is sent.
     [CmdletBinding()]
@@ -1300,10 +1335,16 @@ function Request-AISpend {
             throw (New-AISpendRefusal -Problem "Model '$Model' has no price in ai-models.json, so its cost can't be bounded.")
         }
         $In = [double]$Price.inputPer1M; $Out = [double]$Price.outputPer1M
+        $ReserveIn = $In; $ReserveOut = $Out
+        if ($Backend -eq 'azure') {
+            # t/3916: the reply may come from any Azure model, so the dearest one is reserved.
+            $Dearest = Get-AIServedPriceOverride -Model $Model -Served 'unlisted' 3>$null
+            if ($Dearest) { $ReserveIn = [math]::Max($In, $Dearest.InputPer1M); $ReserveOut = [math]::Max($Out, $Dearest.OutputPer1M) }
+        }
         $Limit = [regex]::Match($Body, '"(?:maxOutputTokens|max_output_tokens|max_completion_tokens|max_tokens)"\s*:\s*(\d+)')
         if (-not $Limit.Success) { throw (New-AISpendRefusal -Problem "The request to '$Model' states no output limit, so its cost can't be bounded.") }
         # A token is at least one byte, so the body's bytes bound the input. 1.25: a Claude cache write costs that much more.
-        $Highest = ([System.Text.Encoding]::UTF8.GetByteCount($Body) * $In * 1.25 + [double]$Limit.Groups[1].Value * $Out) / 1e6
+        $Highest = ([System.Text.Encoding]::UTF8.GetByteCount($Body) * $ReserveIn * 1.25 + [double]$Limit.Groups[1].Value * $ReserveOut) / 1e6
     }
     $Seen = @{ Refused = $false; Spent = 0.0; Cap = 0.0 }
     try {
@@ -1318,7 +1359,7 @@ function Request-AISpend {
         throw (New-AISpendRefusal -Problem ([string]::Format([cultureinfo]::InvariantCulture,
             "The next request to '{0}' could cost {1:F4} USD; {2:F4} of the {3:F2} USD limit is already spent or reserved.", $Model, $Highest, $Seen.Spent, $Seen.Cap)))
     }
-    [pscustomobject]@{ Path = $Path; Highest = $Highest; InputPer1M = $In; OutputPer1M = $Out }
+    [pscustomobject]@{ Path = $Path; Highest = $Highest; InputPer1M = $In; OutputPer1M = $Out; Model = $Model }
 }
 
 function Get-AISpendActual {
@@ -1343,7 +1384,12 @@ function Complete-AISpend {
     [OutputType([void])]
     param($Reservation, $Response, [switch]$NotBilled)
     if ($null -eq $Reservation) { return }
-    $Actual = if ($NotBilled) { 0.0 } else { Get-AISpendActual -Response $Response -InputPer1M $Reservation.InputPer1M -OutputPer1M $Reservation.OutputPer1M }
+    $Actual = 0.0
+    if (-not $NotBilled) {
+        $Served = Get-AIServedPriceOverride -Model $Reservation.Model -Served (Get-AIReportedModel -Response $Response)
+        $Price = if ($Served) { $Served } else { $Reservation }
+        $Actual = Get-AISpendActual -Response $Response -InputPer1M $Price.InputPer1M -OutputPer1M $Price.OutputPer1M
+    }
     if ($null -eq $Actual) {
         if ($Reservation.Highest -gt 0) { Write-Warning "AI spending limit: the reply reported no token counts; the highest price ($($Reservation.Highest) USD) stays counted." }
         return
@@ -2524,6 +2570,10 @@ function Get-AIMetadata {
         $Excerpt = if (@($DocSplit.Windows).Count -gt 0) { Get-PovClassificationSampleLocal -Windows $DocSplit.Windows -WordBudget 6000 -MaxWindowsSampled 150 } else { '' }
         if (-not $Excerpt) { $Excerpt = ($Words[0..5999] -join ' ') + "`n`n[... truncated for metadata extraction ...]" }
         else {
+            # t/3945: the slices are about 15 words each, which cut the title page apart, so authors and dates were lost and a
+            # title could be invented. The opening goes first, whole and with its line breaks.
+            $Head = [regex]::Match($MarkdownText, '\A\s*(?:\S+\s+){300}').Value.TrimEnd()
+            if ($Head) { $Excerpt = "OPENING OF THE DOCUMENT:`n$Head`n`nSAMPLE FROM THE WHOLE DOCUMENT:`n$Excerpt" }
             $SampleWords = @($Excerpt -split '\s+').Count
             Write-Warning "Get-AIMetadata: sampled $SampleWords words from a $($Words.Count)-word document across $(@($DocSplit.Windows).Count) windows for classification input (t/4655)."
         }
@@ -3151,5 +3201,5 @@ function Test-AIDefaultCallLoggerRegistered {
     return ($null -ne $script:AIDefaultCallLogger)
 }
 
-Export-ModuleMember -Function Get-OllamaBaseUrl, Get-OllamaHostHash, Get-OllamaLiveModel, Get-AIModelInfo, Resolve-AIModelId, Invoke-AIApi, Get-AIMetadata, Resolve-AIApiKey, Get-AIApiKeySource, Test-AIApiKeyGeminiOnlyRefusal, Repair-TruncatedJson, Measure-PromptTokens, Set-AIApiCorrelationId, Protect-SensitiveText, Set-AIDefaultCallLogger, Test-AIDefaultCallLoggerRegistered, Test-AIEnrichCallLogKeySource, Test-AIEnrichCallLogEnabled, Get-AIEnrichCallLogNextId, Write-AIEnrichCallLogEntry, Write-AIEnrichCallLogFromContext `
+Export-ModuleMember -Function Get-OllamaBaseUrl, Get-OllamaHostHash, Get-OllamaLiveModel, Get-AIModelInfo, Resolve-AIModelId, Invoke-AIApi, Get-AIMetadata, Resolve-AIApiKey, Get-AIApiKeySource, Test-AIApiKeyGeminiOnlyRefusal, Repair-TruncatedJson, Measure-PromptTokens, Set-AIApiCorrelationId, Protect-SensitiveText, Set-AIDefaultCallLogger, Test-AIDefaultCallLoggerRegistered, Test-AIEnrichCallLogKeySource, Test-AIEnrichCallLogEnabled, Get-AIEnrichCallLogNextId, Write-AIEnrichCallLogEntry, Write-AIEnrichCallLogFromContext, Get-AIServedPriceOverride `
                     -Alias    Invoke-GeminiApi, Get-GeminiMetadata

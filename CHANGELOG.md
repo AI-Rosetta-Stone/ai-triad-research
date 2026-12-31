@@ -7,7 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- `Import-AITriadDocument -NoSummarize` returns the new document id, so the weekly curation run no longer reports each import as left incomplete (t/3905).
+- Metadata for a long document is read from its opening sent whole, followed by the sample. The sample alone cut author names at the end of a window (t/3945).
+- Summary Viewer treats a `suggested_pov` of `none` as no camp chosen (t/3942).
+
+### Changed
+- Document summaries ask for fewer new ideas (t/3933): only a position the document argues and no existing idea states, with `suggested_pov` `none` when the document does not place it in a camp. `Repair-ResolvedBackfill` skips `none`.
+
 ### Added
+- PowerShell prices an Azure reply by the model that answered (t/3916), in the spending limit, the claim-extraction budget and the concept-proposal cost. An answering model with no price row counts at the highest Azure price, with a WARN. The limit reserves the highest Azure price before the call. The usage log and cost report are unchanged: the log does not record the answering model.
 - Desktop app: **Test my draft** now cuts a draft into parts for you to check, then debates each part and lists the problems found, with the changes that would fix them. It runs only on the models allowed for it. The website doesn't offer it yet (t/3885).
 - Every AI request that carries a document's text (metadata, camp classification, summaries) now marks that text as data (t/3923).
 - `Invoke-AITWeeklyCuration` (t/3905): the week's source check, imports and summaries in its own data and sources copies, held to a $5 weekly limit and rerunnable; `-Preview` makes no AI call and writes nothing.

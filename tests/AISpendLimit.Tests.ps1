@@ -52,6 +52,46 @@ AfterAll {
     foreach ($Name in $Script:SavedKeys.Keys) { [Environment]::SetEnvironmentVariable($Name, $Script:SavedKeys[$Name]) }
 }
 
+Describe 'An Azure reply is priced by the model that answered (t/3916)' -Tag 'enrichment' {
+    BeforeEach { Import-Module $Script:ModulePath -Force -WarningAction SilentlyContinue }
+
+    It 'keeps the invoked price when <Name>' -ForEach @(
+        @{ Name = 'the same model answered';        Model = 'azure-gpt-4o-mini'; Served = 'gpt-4o-mini' }
+        @{ Name = 'a dated name of it answered';    Model = 'azure-gpt-4o-mini'; Served = 'gpt-4o-mini-2024-07-18' }
+        @{ Name = 'no model is named';              Model = 'azure-gpt-4o-mini'; Served = '' }
+        @{ Name = 'the backend is not Azure';       Model = 'gemini-3.5-flash-lite'; Served = 'gemini-other' }
+    ) {
+        Get-AIServedPriceOverride -Model $Model -Served $Served | Should -BeNullOrEmpty
+    }
+
+    It 'takes the answering Azure model''s price' {
+        $p = Get-AIServedPriceOverride -Model 'azure-gpt-4o-mini' -Served 'gpt-4.1-2025-04-14'
+        $p.Known | Should -BeTrue
+        $p.InputPer1M | Should -Be 2
+    }
+
+    It 'counts the highest Azure price, with a warning, for a model that has none' {
+        $p = Get-AIServedPriceOverride -Model 'azure-gpt-4o-mini' -Served 'gpt-9' -WarningVariable w -WarningAction SilentlyContinue
+        $p.Known | Should -BeFalse
+        $p.InputPer1M | Should -Be 2.5
+        "$w" | Should -BeLike '*no Azure price*'
+    }
+
+    It 'reserves the dearest Azure price and then counts the answering model''s' {
+        $saved = $env:AITRIAD_AI_SPEND_FILE
+        try {
+            Set-Spend -Limit 5
+            InModuleScope AIEnrich {
+                $r = Request-AISpend -Backend 'azure' -Model 'azure-gpt-4o-mini' -Body '{"max_tokens": 100000}'
+                $r.Highest | Should -BeGreaterThan 0.9   # gpt-4o's output price (10 per 1M), not mini's
+                Complete-AISpend -Reservation $r -Response ([pscustomobject]@{ model = 'gpt-4.1'; usage = [pscustomobject]@{ prompt_tokens = 1000; completion_tokens = 1000 } })
+            }
+            [math]::Round((Get-Spent), 9) | Should -Be 0.01   # 1000 in at 2 and 1000 out at 8 per 1M
+        }
+        finally { $env:AITRIAD_AI_SPEND_FILE = $saved }
+    }
+}
+
 Describe 'The spending limit (t/3905)' -Tag 'enrichment' {
     BeforeEach {
         Import-Module $Script:ModulePath -Force -WarningAction SilentlyContinue

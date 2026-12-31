@@ -232,7 +232,10 @@ function Invoke-ConceptProposalRun {
             $ti = 0; $to = 0
             if ($u) { foreach ($pn in 'InputTokens') { if ($u.PSObject.Properties[$pn]) { $ti = [int]$u.$pn } }; foreach ($pn in 'OutputTokens') { if ($u.PSObject.Properties[$pn]) { $to = [int]$u.$pn } } }
             $usageIn += $ti; $usageOut += $to
-            $thisCost = ($ti * $inRate + $to * $outRate) / 1e6
+            # t/3916: an Azure reply is priced by the model that answered.
+            $served = if ($r -is [System.Collections.IDictionary]) { [string]$r['ReportedModel'] } elseif ($r.PSObject.Properties['ReportedModel']) { [string]$r.ReportedModel } else { '' }
+            $o = Get-AIServedPriceOverride -Model $Model -Served $served
+            $thisCost = if ($o) { ($ti * $o.InputPer1M + $to * $o.OutputPer1M) / 1e6 } else { ($ti * $inRate + $to * $outRate) / 1e6 }
             $callCost += $thisCost; $total += $thisCost
             $parsed = ConvertFrom-ClaimModelJson -Text $raw
             $reason = Test-ConceptProposalAnswer -Answer $parsed -ClaimCount @($p.ClaimIds).Count -ListedNodeIds $p.NodeIds

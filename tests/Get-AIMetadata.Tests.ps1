@@ -423,3 +423,19 @@ Describe 'Get-AIMetadata keeps the tags of the caller''s camps (t/3359)' -Tag 'i
         @($out | ForEach-Object { "$_" }) | Should -Contain "AI returned unrecognised POV tags (ignored): $Drop"
     }
 }
+
+Describe 'Get-AIMetadata on a long document (t/3945)' -Tag 'ingestion' {
+
+    It 'sends the opening whole, so the title, authors and date reach the model together' {
+        InModuleScope AIEnrich {
+            $script:Sent = ''
+            Mock Get-Command { $null } -ParameterFilter { $Name -eq 'Invoke-AIByUsage' }
+            Mock Invoke-AIApi { $script:Sent = $Prompt; [pscustomobject]@{ Text = '{"title":"T"}'; Truncated = $false; Backend = 'gemini' } }
+            $front = "# A Long Paper`n`nAda Lovelace, Grace Hopper, Katherine Johnson, Mary Jackson, Dorothy Vaughan, Annie Easley`n`nWorking Paper, December 10, 2026"
+            $body = 1..400 | ForEach-Object { "Sentence $_ talks at some length about one more matter that the paper covers in detail." }
+            $null = Get-AIMetadata -MarkdownText "$front`n`n$($body -join "`n")" -ApiKey 'k' -PromptText 'PROMPT' 3>$null 6>$null
+            $script:Sent | Should -BeLike "*Ada Lovelace, Grace Hopper, Katherine Johnson, Mary Jackson, Dorothy Vaughan, Annie Easley*December 10, 2026*"
+            $script:Sent | Should -BeLike '*SAMPLE FROM THE WHOLE DOCUMENT:*Sentence 39?*'
+        }
+    }
+}

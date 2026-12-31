@@ -111,7 +111,7 @@
       "reason": "<why this concept deserves a new taxonomy node>",
 {{INTERPRETATION_FIELDS}}
     },
-    { "...": "repeat for ALL unmapped concepts. Include interpretations ONLY for situations concepts." }
+    { "...": "repeat for ALL unmapped concepts. suggested_pov is one of {{CAMP_KEYS:spaced-pipe}} | situations | none. Include interpretations ONLY for situations concepts." }
   ],
   "empty_cells": [
     {

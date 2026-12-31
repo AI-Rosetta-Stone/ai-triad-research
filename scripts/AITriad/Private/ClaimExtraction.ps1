@@ -407,7 +407,10 @@ function New-ClaimBudgetedInvoke {
             $in = [long]$u.InputTokens; $out = [long]$u.OutputTokens + $th   # OutputTokens (billed) = visible + thinking; the two are also tallied apart (t/1270)
             $cached = if ($u.PSObject.Properties['CachedTokens']) { [math]::Min([long]$u.CachedTokens, $in) } else { 0L }
             $tally.InputTokens += $in; $tally.OutputTokens += $out; $tally.CachedTokens += $cached; $tally.ThoughtsTokens += $th; $tally.VisibleOutputTokens += [long]$u.OutputTokens
-            $tally.Usd += (($in - $cached) * $price.InputPer1M + $cached * $price.CachedInputPer1M + $out * $price.OutputPer1M) / 1e6
+            # t/3916: an Azure reply is priced by the model that answered.
+            $p = $price
+            if ($r.PSObject.Properties['ReportedModel']) { $o = Get-AIServedPriceOverride -Model $tally.Model -Served ([string]$r.ReportedModel); if ($o) { $p = $o } }
+            $tally.Usd += (($in - $cached) * $p.InputPer1M + $cached * $p.CachedInputPer1M + $out * $p.OutputPer1M) / 1e6
         }
         else { $tally.Usd += 0.001   # no usage reported: count a flat 0.001 USD so a silent provider cannot dodge the cap
         }
