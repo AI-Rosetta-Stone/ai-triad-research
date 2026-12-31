@@ -86,17 +86,19 @@ export function RunModelChoice({ idPrefix, families, current, excludeModel = '',
 }) {
   const [{ family, model: picked }, setPicked] = useState(() => opening(families, current, excludeModel));
   const [ollama, setOllama] = useState<AvailableModelsStatus>('loading');
+  const [listed, setListed] = useState(false);
   const onFamilyChange = useCallback((next: AIBackend) => setPicked(p => ({ ...p, family: next })), []);
   const onModelChange = useCallback((next: string) => setPicked(p => ({ ...p, model: next })), []);
   // A family with nothing to pick (Ollama unread, unreachable or empty) can leave another family's model, or a vanished one, behind.
   // The picker keeps its own; the caller gets none, so the button never names or runs it.
   const model = familyOfModel(picked) === family ? picked : '';
-  const waiting = family === 'ollama' && ollama !== 'loaded';
+  // Ollama runs only an installed model: not while the list is unread, and not one the server no longer has.
+  const waiting = family === 'ollama' && (ollama !== 'loaded' || !listed);
   const ready = !!model && !waiting;
   return (
     <div className="run-model">
       <ModelPicker idPrefix={idPrefix} family={family} model={model} onFamilyChange={onFamilyChange} onModelChange={onModelChange}
-        familyLabel="Company" families={families} excludeModel={excludeModel || undefined} onOllamaStatus={setOllama} />
+        familyLabel="Company" families={families} excludeModel={excludeModel || undefined} onOllamaStatus={setOllama} installedOnly onModelListed={setListed} />
       {children({ family, model: ready ? model : '', ready, reasonId: waiting ? `${idPrefix}-model-state` : undefined })}
     </div>
   );

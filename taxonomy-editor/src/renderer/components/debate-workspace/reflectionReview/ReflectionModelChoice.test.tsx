@@ -11,13 +11,14 @@ const h = vi.hoisted(() => ({
   tier: { tier: null as null | { level: string; serverProvidedKey: boolean }, loading: false },
   keys: [] as string[],
   list: vi.fn(),
-  debateModel: 'claude-x',
+  debateModel: 'claude-x' as string | null,
+  appModel: 'groq-x',
 }));
 const reg = vi.hoisted(() => {
   const AI_BACKENDS = [{ value: 'claude', label: 'Anthropic' }, { value: 'groq', label: 'Groq' }, { value: 'ollama', label: 'Ollama' }];
-  const MODELS_BY_BACKEND = { claude: [{ value: 'claude-x', label: 'Claude X' }], groq: [{ value: 'groq-x', label: 'Groq X' }], ollama: [] };
-  const DEFAULT_MODELS = { claude: 'claude-x', groq: 'groq-x' };
-  const useTaxonomyStore = Object.assign(() => undefined, { getState: () => ({ geminiModel: 'claude-x' }) });
+  const MODELS_BY_BACKEND = { claude: [{ value: 'claude-x', label: 'Claude X' }], groq: [{ value: 'groq-x', label: 'Groq X' }], ollama: [{ value: 'ollama-gemma', label: 'Gemma' }] };
+  const DEFAULT_MODELS = { claude: 'claude-x', groq: 'groq-x', ollama: 'ollama-gemma' };
+  const useTaxonomyStore = Object.assign(() => undefined, { getState: () => ({ geminiModel: h.appModel }) });
   return { AI_BACKENDS, MODELS_BY_BACKEND, DEFAULT_MODELS, useTaxonomyStore, initAIModels: () => Promise.resolve() };
 });
 
@@ -28,9 +29,9 @@ vi.mock('@bridge', () => ({ api: {
   refreshAIModels: () => Promise.resolve(),
 } }));
 vi.mock('../../../hooks/useDebateStore', () => ({
-  useDebateStore: (pick: (s: unknown) => unknown) => pick({ debateGenerating: null, requestReflections: h.requestReflections, activeDebate: { debate_model: h.debateModel } }),
+  useDebateStore: (pick: (s: unknown) => unknown) => pick({ debateGenerating: null, requestReflections: h.requestReflections, debateModel: h.debateModel }),
 }));
-vi.mock('../../../hooks/useDebateStore/shared/reflectionModel', () => ({ reflectionWriterModel: (m: string) => m }));
+vi.mock('../../../hooks/useDebateStore/shared/reflectionModel', () => ({ reflectionWriterModel: (m: string) => (m === 'claude-lite' ? 'claude-x' : m) }));
 vi.mock('../../../hooks/useTaxonomyStore', () => reg);
 vi.mock('../../../hooks/useTaxonomyStore/slices/settingsSlice', () => reg);
 vi.mock('../../../hooks/useSettingsDialog', () => ({ useSettingsDialog: (pick: (s: unknown) => unknown) => pick({ open: vi.fn() }) }));
@@ -104,6 +105,38 @@ describe('ReflectionModelChoice (t/3827, t/3889)', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Refresh models' }));
     await waitFor(() => expect(write()).toBeEnabled());
     expect(screen.getByRole('option', { name: /qwen:7b/ })).toBeInTheDocument();
+  });
+
+  it('opens on the debate’s model, not the app’s, and on the stronger writer after a Flash-Lite debate', async () => {
+    h.keys = ['claude', 'groq'];
+    await open();
+    expect(screen.getByRole('combobox', { name: 'Model' })).toHaveValue('claude-x');
+    cleanup();
+    h.debateModel = 'claude-lite';
+    await open();
+    expect(screen.getByRole('combobox', { name: 'Model' })).toHaveValue('claude-x');
+  });
+
+  it.each([
+    ['still being read', () => new Promise(() => {}), /Reading models from/],
+    ['unreachable', () => Promise.resolve({ models: [], error: 'down' }), /down/],
+    ['without it', () => Promise.resolve({ models: [entry('qwen:7b')] }), /isn't on/],
+  ])('will not run a saved Ollama model while the server is %s', async (_state, answer, message) => {
+    h.debateModel = 'ollama:abc:gone:7b';
+    h.list.mockImplementation(answer);
+    await open();
+    await waitFor(() => expect(document.getElementById('rp-writer-model-state')).toHaveTextContent(message));
+    expect(write()).toBeDisabled();
+    expect(write()).toHaveAccessibleDescription(message);
+  });
+
+  it('selects the first installed model for Ollama, never a registry one that may not be there', async () => {
+    await open();
+    company('ollama');
+    await waitFor(() => expect(write()).toBeEnabled());
+    const model = screen.getByRole('combobox', { name: 'Model' });
+    expect(model).toHaveValue('ollama:abc:qwen:7b');
+    expect([...model.querySelectorAll('option')].map(o => o.value)).toEqual(['ollama:abc:qwen:7b']);
   });
 
   it('offers no choice on a free key', () => {
