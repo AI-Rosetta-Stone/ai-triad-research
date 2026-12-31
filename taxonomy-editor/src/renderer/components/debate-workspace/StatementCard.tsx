@@ -1263,7 +1263,7 @@ function OpenFactCheck({ className, entry, factCheck, statementId, view, pill, f
       <FactCheckChecked text={factCheck?.checked_text} />
       {view.finding ? <FactCheckFinding><GlossaryText text={view.finding} /></FactCheckFinding> : null}
       {pair ? <FactCheckDiscrepancyPair discrepancy={pair} /> : <FactCheckPoints points={view.points} limit={view.limit} />}
-      <GroundingNotice grounding={groundingOf(factCheck?.web_search_grounding)} unsearchedAuto={isUnsearchedAutoCheck(entry.metadata)} noRecordedSources={hasNoRecordedSources(entry.metadata)} />
+      <GroundingNotice grounding={groundingOf(factCheck?.web_search_grounding)} unsearchedAuto={isUnsearchedAutoCheck(entry.metadata)} noRecordedSources={hasNoRecordedSources(entry.metadata)} searchOff={typeof factCheck?.search_off === 'string' ? factCheck.search_off : undefined} />
       <FactCheckSourcesRow citations={citations} />
       <FactCheckDetailsToggle open={detailsOpen} onToggle={() => setShowDetails(!showDetails)} panelId={detailsId} />
       {detailsOpen && (
