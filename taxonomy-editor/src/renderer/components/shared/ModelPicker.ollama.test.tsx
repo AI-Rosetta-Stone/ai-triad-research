@@ -154,3 +154,34 @@ describe('the structured-step note (t/1514, Design t/1518 §3)', () => {
     expect(screen.queryByText(/structured steps/)).toBeNull();
   });
 });
+
+describe('ModelPicker options for another picker\'s rules (t/3889)', () => {
+  it('relabels the family control and lists only the families given', () => {
+    renderPicker({ family: 'claude', model: 'claude-sonnet-5', familyLabel: 'Company', families: ['claude'] });
+    const company = screen.getByRole('combobox', { name: 'Company' });
+    expect(within(company).getAllByRole('option').map((o) => o.textContent)).toEqual(['Claude']);
+  });
+
+  it('never lists or moves to the excluded live model', async () => {
+    listMock.mockResolvedValue({ models: [entry('alpha'), entry('beta')] });
+    const { onModelChange } = renderPicker({ excludeModel: 'ollama:abc123:alpha' });
+    await screen.findByRole('option', { name: 'beta' });
+    expect(screen.queryByRole('option', { name: 'alpha' })).toBeNull();
+    await waitFor(() => expect(onModelChange).toHaveBeenCalledWith('ollama:abc123:beta'));
+  });
+
+  it('never lists the excluded registry model', () => {
+    renderPicker({ family: 'claude', model: '', excludeModel: 'claude-sonnet-5' });
+    expect(screen.queryByRole('option', { name: 'Claude Sonnet 5' })).toBeNull();
+  });
+
+  it('reports the live list status, empty when the excluded model was its only one, and again after Refresh', async () => {
+    const onOllamaStatus = vi.fn();
+    listMock.mockResolvedValue({ models: [entry('alpha')] });
+    renderPicker({ excludeModel: 'ollama:abc123:alpha', onOllamaStatus });
+    await waitFor(() => expect(onOllamaStatus).toHaveBeenLastCalledWith('empty'));
+    listMock.mockResolvedValue({ models: [entry('alpha'), entry('beta')] });
+    await userEvent.click(screen.getByRole('button', { name: 'Refresh models' }));
+    await waitFor(() => expect(onOllamaStatus).toHaveBeenLastCalledWith('loaded'));
+  });
+});

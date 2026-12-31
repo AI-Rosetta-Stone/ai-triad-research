@@ -9,13 +9,14 @@
 // imports, so panels that only need one select do not pull this component's bridge and settings imports into their tests.
 
 import { refreshSessionEndedLine, useRefreshModelsOffered } from '../../hooks/useRefreshModelsOffered';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { AI_BACKENDS, DEFAULT_MODELS, MODELS_BY_BACKEND, initAIModels, type AIBackend } from '../../hooks/useTaxonomyStore/slices/settingsSlice';
-import { useAvailableModels } from '../../hooks/useAvailableModels';
+import { useAvailableModels, type AvailableModelsStatus } from '../../hooks/useAvailableModels';
 import { useSettingsDialog } from '../../hooks/useSettingsDialog';
 import { OllamaOptions, OllamaStateLine, StructuredNote, isOptionOnly, useFirstLiveModel } from './ModelPickerOllama';
+import { withoutModel } from './modelPickerExclude';
 import './ModelPicker.css';
 
 export interface ModelPickerBackendState {
@@ -51,11 +52,19 @@ export interface ModelPickerProps {
   /** t/1514 (Design t/1518 §3): when an Ollama model is selected, show the one-line "local models can fail the structured steps"
    *  note. 'debate' for the debate pickers, 'draft' for the op-ed dialog. Omit where Ollama is already allowed (Chat, Ask). */
   structuredNote?: 'debate' | 'draft';
+  /** t/3889: the first control's label. */
+  familyLabel?: string;
+  /** t/3889: list only these families. Omit for all of them. */
+  families?: readonly AIBackend[];
+  /** t/3889: a model never listed or moved to, live Ollama ones included (the one that just failed). */
+  excludeModel?: string;
+  /** t/3889: the live Ollama list's status as this picker sees it, its Refresh included. */
+  onOllamaStatus?: (status: AvailableModelsStatus) => void;
 }
 
 /** t/3375: the model to pick when the family changes: the registry's default for it, else (with a WARN) the menu's first entry. */
-function familyModel(family: AIBackend): string | undefined {
-  const menu = MODELS_BY_BACKEND[family] ?? [];
+function familyModel(family: AIBackend, excluded: string | undefined): string | undefined {
+  const menu = (MODELS_BY_BACKEND[family] ?? []).filter((m) => m.value !== excluded);
   const preferred = DEFAULT_MODELS[family];
   if (menu.some((m) => m.value === preferred)) return preferred;
   getGlobalRecorder()?.record({
@@ -67,16 +76,18 @@ function familyModel(family: AIBackend): string | undefined {
 
 export function ModelPicker({
   idPrefix, family, model, onFamilyChange, onModelChange, backendState, defaultModelId, temperature, structuredNote,
+  familyLabel = 'Model family', families, excludeModel, onOllamaStatus,
 }: ModelPickerProps) {
   const [refreshing, setRefreshing] = useState(false);
   const [sessionEnded, setSessionEnded] = useState<string | null>(null);
   const refreshOffered = useRefreshModelsOffered(); // t/3733
-  const avail = useAvailableModels(family);
+  const avail = withoutModel(useAvailableModels(family), excludeModel);
   const liveOllama = family === 'ollama' && avail.status !== 'idle'; // false on the hosted build and for every other family
   const openSettings = useSettingsDialog((s) => s.open);
   const listed = avail.models.some((m) => m.value === model);
 
   useFirstLiveModel(liveOllama, avail, listed, model, onModelChange);
+  useEffect(() => { onOllamaStatus?.(avail.status); }, [avail.status, onOllamaStatus]);
 
   async function handleRefresh(): Promise<void> {
     setRefreshing(true);
@@ -108,7 +119,7 @@ export function ModelPicker({
     <div className="model-picker">
       <div className="model-picker-row">
         <div className="model-picker-field">
-          <label className="model-picker-label" htmlFor={`${idPrefix}-family`}>Model family</label>
+          <label className="model-picker-label" htmlFor={`${idPrefix}-family`}>{familyLabel}</label>
           <select
             id={`${idPrefix}-family`}
             className="model-picker-select"
@@ -116,10 +127,10 @@ export function ModelPicker({
             onChange={(e) => {
               const fam = e.target.value as AIBackend;
               onFamilyChange(fam);
-              onModelChange(familyModel(fam) ?? model);
+              onModelChange(familyModel(fam, excludeModel) ?? model);
             }}
           >
-            {AI_BACKENDS.map((b) => {
+            {AI_BACKENDS.filter((b) => !families || families.includes(b.value)).map((b) => {
               const state = backendState?.(b.value);
               return (
                 <option key={b.value} value={b.value} disabled={state ? !state.selectable : undefined}>
@@ -144,7 +155,7 @@ export function ModelPicker({
           onChange={(e) => onModelChange(e.target.value)}>
           {liveOllama
             ? <OllamaOptions avail={avail} listed={listed} model={model} label={modelLabel} />
-            : (MODELS_BY_BACKEND[family] ?? []).map((m) => <option key={m.value} value={m.value} title={m.title}>{modelLabel(m)}</option>)}
+            : avail.models.map((m) => <option key={m.value} value={m.value} title={m.title}>{modelLabel(m)}</option>)}
         </select>
         {stateLine}
         <StructuredNote kind={structuredNote} family={family} model={model} />
