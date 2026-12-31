@@ -68,6 +68,9 @@ describe('debate this further', () => {
     expect(test.parts[0]).toMatchObject({ state: 'done' });
     expect(test.parts[0]).not.toHaveProperty('further_round');
     expect(test.parts[0].entry_ids).toHaveLength(before + 3);
+    expect(test.parts[0].list_stale).toBe(true);
+    // Not offered again until the list has been rebuilt, so a second round is not paid for first.
+    expect(canDebateFurther(test.parts[0], [...s.transcript])).toBe(false);
   });
 
   it('stops after the added round even when that round adds a change', async () => {
@@ -97,12 +100,13 @@ describe('debate this further', () => {
     s.fail(true);
     const stopped = (await debateFurther(withList, 'P1', s.transcript, s.deps)).test;
     expect(stopped.parts[0]).toMatchObject({ state: 'stopped', problems: listed });
+    expect(stopped.parts[0]).not.toHaveProperty('list_stale');
     const round = stopped.parts[0].further_round!;
     s.fail(false);
     const done = await runPart(stopped, 'P1', s.transcript, s.deps);
     expect(s.prompts).toHaveLength(3);
     expect(done.added.map(e => (e.metadata!.draft as { round: number }).round)).toEqual([round, round, round]);
-    expect(done.test.parts[0]).toMatchObject({ state: 'done', problems: listed });
+    expect(done.test.parts[0]).toMatchObject({ state: 'done', problems: listed, list_stale: true });
     expect(done.test.parts[0]).not.toHaveProperty('earlier');
   });
 
@@ -166,8 +170,44 @@ describe('rebuilding a list the author has worked on', () => {
   });
 
   it('gives an old id to one new problem only', () => {
-    const next = carryOver(part, [fresh({}), fresh({})]);
-    expect(next.problems!.map(p => p.id)).toEqual(['P1-1', 'P1-3']);
+    const untouched = { ...part, problems: [{ ...old[0], answer: undefined, owner: undefined }] };
+    const next = carryOver(untouched, [fresh({}), fresh({})]);
+    expect(next.problems!.map(p => p.id)).toEqual(['P1-1', 'P1-2']);
+  });
+
+  const same = (id: string, what: string, over: Partial<DraftProblem> = {}): DraftProblem =>
+    ({ id, title: what, quote: 'q1', what, raised_by: ['safetyist'], entry_ids: ['e1'], fixes: [], ...over });
+  const two = (first: Partial<DraftProblem>, second: Partial<DraftProblem> = {}): DraftPart =>
+    ({ ...part, problems: [same('P1-1', 'costs', first), same('P1-2', 'privacy', second)] });
+
+  it('keeps each answer with its own problem when two share the words and the statement and come back swapped', () => {
+    const next = carryOver(two({ answer: { kind: 'kept', reply: 'cost is fine' } }), [fresh({ what: 'privacy' }), fresh({ what: 'costs' })]);
+    expect(next.problems!.map(p => [p.id, p.what, p.answer?.reply])).toEqual([['P1-2', 'privacy', undefined], ['P1-1', 'costs', 'cost is fine']]);
+    expect(next).not.toHaveProperty('earlier');
+  });
+
+  it('does not guess between two equally close problems when the author has worked on one', () => {
+    const before = two({ answer: { kind: 'kept', reply: 'cost is fine' } });
+    const next = carryOver(before, [fresh({ what: 'said differently' }), fresh({ what: 'also differently' })]);
+    expect(next.problems!.map(p => [p.id, p.answer])).toEqual([['P1-3', undefined], ['P1-4', undefined]]);
+    expect(next.earlier![0].problems).toEqual(before.problems);
+  });
+
+  it('gives the old problem to the new one that shares more of its statements, whatever the order', () => {
+    const before = { ...part, problems: [same('P1-1', 'costs', { entry_ids: ['e1', 'e2'], owner: 'me' })] };
+    const next = carryOver(before, [fresh({ entry_ids: ['e1'] }), fresh({ entry_ids: ['e1', 'e2'] })]);
+    expect(next.problems!.map(p => [p.id, p.owner])).toEqual([['P1-2', undefined], ['P1-1', 'me']]);
+  });
+
+  it('never matches a problem found in the wording with one the debate raised', () => {
+    const next = carryOver({ ...part, problems: [same('P1-1', 'costs', { from_wording: true, owner: 'me' })] }, [fresh({ what: 'costs' })]);
+    expect(next.problems![0]).not.toHaveProperty('owner');
+    expect(next.earlier![0].problems).toHaveLength(1);
+  });
+
+  it('never reuses the number of a problem on the earlier list', () => {
+    const next = carryOver({ ...part, problems: [], earlier: [{ text: 'T', problems: [old[0]] }] }, [fresh({})]);
+    expect(next.problems![0].id).toBe('P1-2');
   });
 
   it('needs both the quote and a shared statement to match', () => {

@@ -91,6 +91,11 @@ export interface DraftPart {
   debated_fixed?: boolean;
   /** The added round now running or stopped (t/3808). Absent for the ordinary rounds. */
   further_round?: number;
+  /**
+   * An added round has finished and `problems` does not yet include it: the host summarises and checks again, even
+   * though a list exists. Cleared when a new list is saved.
+   */
+  list_stale?: true;
   /** The model that checked the problems' wording against their statements (t/3777#5). */
   checked_by?: { model: string; same_family: boolean; /** Items the check removed, by kind. */ dropped?: Partial<Record<DraftCheckKind, number>> };
   problems?: DraftProblem[];

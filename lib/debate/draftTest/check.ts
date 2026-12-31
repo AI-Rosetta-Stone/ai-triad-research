@@ -6,7 +6,7 @@
 // rejection: the part then stays unchecked and nothing is dropped. Its reasons are never logged, because they can
 // quote the draft. Browser-safe.
 
-import { hasAuthorWork, setEarlier } from './carryOver.js';
+import { hasAuthorWork, keptEarlier, setEarlier } from './carryOver.js';
 import { ActionableError } from '../errors.js';
 import { parseAIJson } from '../helpers.js';
 import { draftCheckPrompt, type DraftCheckClaim } from '../prompts/draftTest.js';
@@ -122,7 +122,8 @@ function keepingAuthorWork(part: DraftPart, checked: readonly DraftProblem[]): {
     const { fix_id: _gone, ...answer } = p.answer;
     return { ...p, answer };
   });
-  const rejected = part.problems!.filter(p => hasAuthorWork(p) && !checked.some(k => k.id === p.id));
+  // Not one already put there when the list was rebuilt.
+  const rejected = part.problems!.filter(p => hasAuthorWork(p) && !checked.some(k => k.id === p.id) && !keptEarlier(part, p));
   return { part: setEarlier(part, [...rejected, ...lost]), problems };
 }
 

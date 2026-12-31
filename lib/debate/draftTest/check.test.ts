@@ -62,6 +62,20 @@ describe('checkPart', () => {
     expect(warn.mock.calls.flat().join(' ')).not.toContain('Secret');
   });
 
+  it('puts nothing on the earlier list for a rejected problem the author never touched', async () => {
+    const part = (await checkPart(draft(), 'P1', transcript, deps(verdicts(['C1'])).deps)).parts[0];
+    expect(part).not.toHaveProperty('earlier');
+  });
+
+  it('keeps one copy of a problem that was already put on the earlier list when the list was rebuilt', async () => {
+    const test = draft();
+    const [problem] = test.parts[0].problems!;
+    problem.answer = { kind: 'changed', text: 'mine' };
+    test.parts[0].earlier = [{ text: 'T', problems: [{ ...problem, answer: { ...problem.answer, fix_id: 'P1-1-F9' } }] }];
+    const part = (await checkPart(test, 'P1', transcript, deps(verdicts(['C1'])).deps)).parts[0];
+    expect(part.earlier!.flatMap(e => e.problems)).toHaveLength(1);
+  });
+
   it('moves a rejected problem the author has worked on to the earlier list', async () => {
     const test = draft();
     test.parts[0].problems![0].owner = 'me';

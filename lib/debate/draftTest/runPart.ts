@@ -76,6 +76,7 @@ export async function runPart(test: DraftTest, partId: string, transcript: reado
     if (cutShort(round, max, deps.rounds)) return stop();
   }
   part.state = 'done';
+  if (part.further_round) part.list_stale = true;
   delete part.further_round;
   await deps.save(current());
   return { test: current(), added };
@@ -112,6 +113,7 @@ function setAsideEarlier(part: DraftPart, before: DraftPart): void {
   delete part.notes;
   delete part.unlisted_opposition;
   delete part.further_round;
+  delete part.list_stale;
 }
 
 /** When every camp failed a round, takes those turns off the part (the transcript keeps them) and says so. */

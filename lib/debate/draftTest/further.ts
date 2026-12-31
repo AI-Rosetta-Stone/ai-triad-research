@@ -25,11 +25,11 @@ function openChange(turns: readonly PartTurn[]): boolean {
 }
 
 /**
- * Whether the button is offered: the part has finished, its text is what was debated, it can change, and something about
- * a proposed change is still open.
+ * Whether the button is offered: the part has finished, its list is up to date, its text is what was debated, it can
+ * change, and something about a proposed change is still open.
  */
 export function canDebateFurther(part: DraftPart, transcript: readonly TranscriptEntry[]): boolean {
-  return part.state === 'done' && !part.fixed && part.debated_fixed !== true && part.debated_text === part.text
+  return part.state === 'done' && !part.list_stale && !part.fixed && part.debated_fixed !== true && part.debated_text === part.text
     && openChange(turnsOfPart(part, transcript));
 }
 

@@ -102,6 +102,15 @@ describe('summarizePart', () => {
     expect(again.parts[0]).not.toHaveProperty('earlier');
   });
 
+  it('clears the stale mark only when a new list is saved', async () => {
+    const { test, transcript } = debated({ skeptic: objecting });
+    test.parts[0].list_stale = true;
+    const failed = await summarizePart(test, 'P1', transcript, deps('not json', 'not json').deps);
+    expect(failed.parts[0].list_stale).toBe(true);
+    const listedAgain = await summarizePart(test, 'P1', transcript, deps(answer(listed())).deps);
+    expect(listedAgain.parts[0]).not.toHaveProperty('list_stale');
+  });
+
   it('saves the viewpoints that still oppose the part but are in no listed problem', async () => {
     const { test, transcript } = debated({ skeptic: objecting, safetyist: objecting, accelerationist: reply('none') });
     const part = (await summarizePart(test, 'P1', transcript, deps(answer(listed())).deps)).parts[0];
