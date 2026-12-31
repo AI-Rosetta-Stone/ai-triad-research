@@ -17,6 +17,8 @@
 // first reading, with no first-reading call; with --print it writes the second round's prompts (t/3854).
 // --plant <file.json> adds {by, problem | quote + what, change, cost?} to the list before those rounds; session.json marks
 // it `planted`. `by` is shown as its proposer and is not asked about it.
+// --earlier <dir>[,<dir>] adds the app's EARLIER PARTS text, from the lists that earlier runs of other parts of this
+// draft saved (their --out folders); without it no part has earlier ones (t/3894).
 // --run <n> keeps a repeat of the same part in its own folder. A planted part is a --parts file with the planted text in `text`.
 
 import { randomUUID } from 'node:crypto';
@@ -32,6 +34,7 @@ import { resolvePoverInfo } from '../soulDocLoader.js';
 import { loadTaxonomyIn, resolveRepoRoot } from '../taxonomyLoader.js';
 import type { TranscriptEntry } from '../types/session.js';
 import { initialAgenda } from './agenda.js';
+import { readSavedLists, withEarlierLists } from './earlier.js';
 import { loadFirstReading, plantChange, savedModel, type FirstReading, type Plant } from './continueRun.js';
 import { draftFirstLook } from './firstLook.js';
 import { assertDraftCompany, draftCamps, draftGrounding, draftModelAccess, draftReadTokens, draftUsesTaxonomy } from './host.js';
@@ -110,6 +113,7 @@ async function main(): Promise<void> {
   const rounds = positive('rounds');
   if (rounds !== undefined && !Number.isInteger(rounds)) usage('--rounds must be a whole number.');
   const from = sourceFolder(out, firstLook);
+  assertEarlier(firstLook);
 
   const repoRoot = here();
   const taxonomy = loadTaxonomyIn(topic, repoRoot);
@@ -139,6 +143,10 @@ function sourceFolder(out: string, firstLook: boolean): string | undefined {
   if (process.argv.includes('--from') && (!from || firstLook || path.resolve(from) === path.resolve(out))) usage('--from needs the folder of an earlier run of a part, other than --out.');
   if (process.argv.includes('--plant') && (!arg('plant') || !from)) usage('--plant <file.json> works only with --from.');
   return from;
+}
+
+function assertEarlier(firstLook: boolean): void {
+  if (process.argv.includes('--earlier') && (!arg('earlier') || firstLook)) usage('--earlier <dir>[,<dir>] works only when running parts.');
 }
 
 function partTargets(): { match: 'part' | 'draft'; ids: string[] } {
@@ -287,12 +295,23 @@ function asker(name: string, dir: string, calls: Map<string, number>, s: Setup):
   };
 }
 
+/** The draft with the saved lists of --earlier on it, or unchanged without the option. */
+function withEarlier(test: DraftTest, partId: string, name: string): DraftTest {
+  const dirs = arg('earlier');
+  if (!dirs) return test;
+  // A --parts file has ids for titles; the app's titles come from its splitter.
+  const title = (p: DraftPart): string => (arg('draft') ? p.title : splitDraft(p.text)[0]?.title ?? p.title);
+  const filled = withEarlierLists(test, partId, readSavedLists(dirs.split(',')), title);
+  console.log(`${name}: earlier parts filled from saved lists: ${filled.used.length}`);
+  return filled.test;
+}
+
 /** One part, with its prompts, replies and session in a folder of its own. Without a model nothing is sent. */
 async function runDraft({ name, partId, test }: ReturnType<typeof drafts>[number], s: Setup): Promise<void> {
   const { match, model } = s;
   if (process.argv.includes('--fixed')) test.parts.find(p => p.id === partId)!.fixed = true;
   if (model) assertDraftCompany(test, resolveBackend(model, loadModelRegistry(s.repoRoot)));
-  const opened = await openPart(name, partId, test, s);
+  const opened = await openPart(name, partId, withEarlier(test, partId, name), s);
   const { dir, transcript, calls, planted } = opened;
   const result = await runPart(opened.test, partId, transcript, {
     camps: s.camps, grounding: s.grounding, taxonomy: opened.ideas, matchAgainst: match, signal: s.stop.signal, rounds: opened.rounds, knownTaxonomyId: id => s.known.has(id),
