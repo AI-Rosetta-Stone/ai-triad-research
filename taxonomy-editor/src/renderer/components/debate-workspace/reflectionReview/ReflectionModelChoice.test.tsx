@@ -128,6 +128,7 @@ describe('ReflectionModelChoice (t/3827, t/3889)', () => {
     await waitFor(() => expect(document.getElementById('rp-writer-model-state')).toHaveTextContent(message));
     expect(write()).toBeDisabled();
     expect(write()).toHaveAccessibleDescription(message);
+    expect(write()).toHaveTextContent(/^Write with Ollama$/); // a model that cannot run is never handed to the button
   });
 
   it('selects the first installed model for Ollama, never a registry one that may not be there', async () => {
