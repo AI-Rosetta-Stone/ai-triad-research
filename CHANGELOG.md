@@ -31,6 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Azure OpenAI in the apps: a deployment that Azure has upgraded to a newer model and that now refuses `max_tokens` or `temperature` is called again in the form it accepts (t/3875). Tested against mocked replies only; we have no Azure resource.
 
 ### Changed
+- Gemini 3.6 Flash and 3.8 Flash prices in `ai-models.json` are now 1.50 input, 7.50 output and 0.15 cached input per 1M tokens (were 0.75 / 3.75 / 0.075): Google’s promotion ended on 2026-12-31. Cost figures and spending limits for these two models change to match (t/3921)
 - **PowerShell module: `AI_API_KEY` now applies only to Gemini models.** For other providers, set the provider's own key variable (e.g. `ANTHROPIC_API_KEY`, `GROQ_API_KEY`, `OPENAI_API_KEY`); a set `AI_API_KEY` with no provider variable is refused with an error naming the variable to set (t/4102)
 - Community chat detail metadata section collapsed by default
 - Retired `USER_CONTENT_STORAGE` env var and migration workflow
