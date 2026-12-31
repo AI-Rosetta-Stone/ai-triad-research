@@ -122,6 +122,7 @@ describe('planting a change', () => {
     const tryPlant = (p: Partial<typeof plant>, from = reading) => () => plantChange(from, 'P1', { ...plant, ...p }, ids);
     expect(tryPlant({ problem: 'X9' })).toThrow('lists X1');
     expect(tryPlant({ problem: undefined })).toThrow('word for word');
+    expect(() => plantChange(reading, 'P1', { by: 'accelerationist', quote: 'words not in the part', what: 'x', change: 'y' }, ids)).toThrow('word for word');
     expect(tryPlant({ change: '' })).toThrow('needs words');
     expect(tryPlant({ by: 'referee' })).toThrow('must be one of');
     expect(tryPlant({ change: 'Log weekly.' })).toThrow('already has this change');

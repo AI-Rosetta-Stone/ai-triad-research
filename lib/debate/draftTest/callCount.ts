@@ -34,6 +34,12 @@ export function draftCallCounts(test: DraftTest, partIds: readonly string[], deb
   return { fewest: parts.length * debaters, most, ceiling: ATTEMPTS * most };
 }
 
+/** One added round of one part (t/3808), then the list rebuilt: the summary and, when it lists anything, the check. */
+export function draftFurtherCounts(debaters: number): DraftCallCounts {
+  const most = debaters + AFTER_ROUNDS;
+  return { fewest: debaters + 1, most, ceiling: ATTEMPTS * most };
+}
+
 /** The first look: one call per debater for the whole draft (t/3791), counted apart from the parts. */
 export function draftFirstLookCounts(debaters: number): DraftCallCounts {
   return { fewest: debaters, most: debaters, ceiling: ATTEMPTS * debaters };
