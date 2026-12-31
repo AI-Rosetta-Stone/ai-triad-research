@@ -10,6 +10,7 @@ import type { DraftPart, DraftTest } from '@lib/debate/draftTest/types';
 import { agendaViewOf } from './draftAgendaModel';
 import { sheetRows } from './draftExport';
 import { problemsViewOf, unlistedLine } from './draftProblemsModel';
+import { ProblemsTable } from './ProblemsTable';
 import { ProblemsToFix } from './ProblemsToFix';
 
 const part = (over: Partial<DraftPart> = {}): DraftPart => ({ id: 'P1', title: 'Appeals', text: 'T.', after: '', state: 'done', entry_ids: [], problems: [], unlisted_opposition: ['saf'], ...over });
@@ -26,10 +27,14 @@ describe('unlisted opposition', () => {
     expect(unlistedLine(part({ state: 'stopped' }), label, 'it')).toBeNull();
   });
   it('never lets an empty list read as clean', () => {
-    expect(problemsViewOf(draft).summary).toContain('no problem listed, but not every objection is answered');
+    expect(problemsViewOf(draft).summary).toContain('no problem listed, but some objections remain');
     const [line] = agendaViewOf(draft, camps).onAgenda;
     expect(line.status).toBe('Done');
     expect(line.reading).toEqual(['No problem listed.', 'Safetyist still opposes this part, but no listed problem says why.']);
+  });
+  it('says it above the table', () => {
+    render(<ProblemsTable draft={draft} open={[]} campLabel={label} viewpoints={['Safetyist']} onOpen={() => {}} />);
+    expect(screen.getByText('Part 1: No problem listed. Safetyist still opposes it, but no listed problem says why.')).toBeTruthy();
   });
   it('says it under the problems and at the head of the spreadsheet', () => {
     render(<ProblemsToFix draft={draft} campLabel={label} viewpoints={['Safetyist']} actions={{ onAnswer: () => true }} />);

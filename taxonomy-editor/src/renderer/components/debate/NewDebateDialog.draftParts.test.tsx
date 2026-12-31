@@ -14,9 +14,10 @@ vi.mock('../../hooks/useGeminiOnboarding', () => ({
   useGeminiOnboarding: () => ({ modalProps: { open: false, onClose: () => {} }, checkAndShow: vi.fn() }),
 }));
 
+const free = vi.hoisted(() => ({ tier: false }));
 vi.mock('../../hooks/useTierInfo', () => ({
   useTierInfo: () => ({ tier: null, usage: null, loading: false, refresh: vi.fn() }),
-  isFreeTier: () => false,
+  isFreeTier: () => free.tier,
 }));
 
 vi.mock('./draftParts.flag', () => ({ DRAFT_PARTS_ENABLED: true }));
@@ -91,7 +92,7 @@ async function started() {
   return { model: call[6] as string, draft: (call[10] as { draftTest: { parts: { id: string; text: string; after: string }[]; agenda: string[]; ai_companies: unknown } }).draftTest };
 }
 
-beforeEach(() => { vi.clearAllMocks(); mockCreateDebate.mockResolvedValue('deb-1'); keys(true); });
+beforeEach(() => { vi.clearAllMocks(); mockCreateDebate.mockResolvedValue('deb-1'); keys(true); free.tier = false; });
 
 describe('Start a draft cut into parts', () => {
   it('names both companies, preselected, and saves the parts with them and the model shown', async () => {
@@ -119,6 +120,24 @@ describe('Start a draft cut into parts', () => {
     await vi.waitFor(() => expect(api.hasApiKey).toHaveBeenCalled());
     expect(screen.queryByRole('radio', { name: /companies/ })).toBeNull();
     expect((await started()).draft.ai_companies).toEqual({ run: 'gemini' });
+  });
+
+  it('on the free tier names only its one company, whatever other keys are stored', async () => {
+    free.tier = true;
+    open();
+    await vi.waitFor(() => expect(api.hasApiKey).toHaveBeenCalledWith('claude'));
+    expect(screen.queryByRole('radio', { name: /companies/ })).toBeNull();
+    expect((await started()).draft.ai_companies).toEqual({ run: 'gemini' });
+  });
+
+  it('leaves an ordinary debate whole, with its own model setting', async () => {
+    renderWithTopic(<NewDebateDialog onClose={() => {}} initialTopic="Does X cause Y?" />);
+    await vi.waitFor(() => expect(api.hasApiKey).toHaveBeenCalled());
+    fireEvent.click(screen.getByRole('button', { name: 'Start debate' }));
+    await vi.waitFor(() => expect(mockCreateDebate).toHaveBeenCalled());
+    const call = mockCreateDebate.mock.calls[0];
+    expect((call[10] as { draftTest?: unknown }).draftTest).toBeUndefined();
+    expect(call[6]).toBeUndefined();
   });
 
   it('offers no link draft, whose text could not be cut into parts here', () => {

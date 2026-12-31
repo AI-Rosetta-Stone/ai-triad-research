@@ -70,7 +70,7 @@ function summaryOf(draft: DraftTest, open: readonly ProblemEntry[]): string {
   const parts = new Set(open.map(e => e.part.id)).size;
   const found = open.length > 0
     ? `${count(open.length, 'problem')} in ${count(parts, 'part')}`
-    : draft.parts.some(p => unlistedLine(p, id => id, 'it')) ? 'no problem listed, but not every objection is answered' : 'no problems listed';
+    : draft.parts.some(p => unlistedLine(p, id => id, 'it')) ? 'no problem listed, but some objections remain' : 'no problems listed';
   return `So far: ${found}.${untested.length > 0 ? ` ${untested.join(', ')}.` : ''} AI debate; not advice.`;
 }
 
