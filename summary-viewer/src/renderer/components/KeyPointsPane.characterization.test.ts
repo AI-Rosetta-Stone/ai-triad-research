@@ -305,19 +305,19 @@ describe('KeyPointsPane: a suggested_pov of "none" is no camp chosen (t/3942)', 
     return render();
   };
 
-  it('shows no camp chip for a none camp, as it does for a missing one', () => {
+  it('draws no camp chip at all for a none camp, as it does for a missing one', () => {
     const html = showUnmapped([NONE_CONCEPT]);
-    expect(html).toContain('<span class="unmapped-pov"></span>');
+    expect(html).not.toContain('<span class="unmapped-pov">');
     expect(html).not.toContain('unmapped-pov">none');
   });
 
-  it('passes no camp to add-to-taxonomy for a none camp', async () => {
+  it('says a camp is needed instead of adding a no-camp concept', async () => {
     showUnmapped([NONE_CONCEPT]);
     fire('unmapped-menu-btn');
     render();
     fire('unmapped-popup-item', 0);
     await Promise.resolve();
-    expect(addSpy).toHaveBeenCalledTimes(1);
-    expect((addSpy.mock.calls[0] as unknown[])[1]).toBe('');
+    expect(addSpy).not.toHaveBeenCalled();
+    expect(render()).toContain('A camp is needed to add this concept to the taxonomy.');
   });
 });
