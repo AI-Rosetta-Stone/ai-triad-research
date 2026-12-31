@@ -94,6 +94,16 @@ export function isRegisteredModelId(id: string): boolean {
 export const DEFAULT_MODELS: Record<AIBackend, AIModel> =
   preloadConfig.defaults as Record<AIBackend, AIModel>;
 
+// t/3872: old model id -> the id that answers now. Replaced with the live config's map by initAIModels.
+let retiredModels: ModelRegistry['retiredModels'] = (aiModelsRegistry as unknown as ModelRegistry).retiredModels;
+
+/** The model that runs when `id` is chosen: a retired one answers as its replacement. Saved choices are not rewritten. */
+export function liveModelId(id: string): string {
+  // Not the registry's currentModelId: that records a WARN on every call, and this runs on every chat turn.
+  // reportRetiredModel records it once a session and shows the notice.
+  return retiredModels?.[id] ?? id;
+}
+
 export let DEBATE_TIERS: Record<string, Record<string, string>> = {};
 export let FALLBACK_CHAINS: Record<string, string[]> = {};
 
@@ -205,7 +215,10 @@ export function getStoredModel(): AIModel {
   } catch (err) {
     getGlobalRecorder()?.record({ type: 'system.error', component: 'taxonomy-store', level: 'warn', message: 'Failed to read stored AI model from localStorage', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
   }
-  const model = resolveStoredModel(stored, getStoredBackend(), DEFAULT_MODELS, ALL_MODEL_IDS, DEFAULT_MODEL);
+  // t/3872: a retired choice resolves to its own company's replacement before the registry check, which would
+  // otherwise send it to the backend default, and a backend without one to another company.
+  const wanted = stored === null ? null : liveModelId(stored);
+  const model = resolveStoredModel(wanted, getStoredBackend(), DEFAULT_MODELS, ALL_MODEL_IDS, DEFAULT_MODEL);
   // t/4030: a saved id the registry no longer lists falls back silently otherwise (Fallback-Path Logging).
   if (stored && !ALL_MODEL_IDS.has(stored)) reportRetiredModel(stored, model);
   return model;
@@ -319,6 +332,7 @@ export async function initAIModels(): Promise<void> {
 
     ALL_MODEL_IDS.clear();
     for (const m of config.models) ALL_MODEL_IDS.add(m.id);
+    retiredModels = (config as unknown as ModelRegistry).retiredModels;
     REGISTERED_MODEL_IDS.clear();
     for (const m of config.models) REGISTERED_MODEL_IDS.add(m.id);
 

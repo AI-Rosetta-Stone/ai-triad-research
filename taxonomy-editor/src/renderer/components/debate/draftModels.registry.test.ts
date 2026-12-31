@@ -3,6 +3,16 @@
 
 import { describe, it, expect } from 'vitest';
 import registry from '../../../../../ai-models.json';
+import { COMPANY_NOTES } from './draftRecipients';
+
+describe('Test my draft and companies that may train on a draft (t/3809#28)', () => {
+  it('a Moonshot or DeepSeek model is marked for drafts only if its company has a warning line', () => {
+    const models = registry.models as Array<{ id: string; backend: string; draft_test?: string }>;
+    const unwarned = models.filter(m => ['moonshot', 'deepseek'].includes(m.backend) && m.draft_test && !COMPANY_NOTES[m.backend]);
+
+    expect(unwarned.map(m => m.id), 'Add the company\'s warning to COMPANY_NOTES in draftRecipients.ts (t/3858, D-343).').toEqual([]);
+  });
+});
 
 describe('Test my draft and Ollama models (t/3809#26)', () => {
   it('no Ollama model is marked for drafts until the cloud warning lines exist', () => {

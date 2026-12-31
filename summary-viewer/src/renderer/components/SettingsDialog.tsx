@@ -19,7 +19,7 @@ interface SettingsDialogProps {
 }
 
 export default function SettingsDialog({ onClose }: SettingsDialogProps) {
-  const { theme, setTheme, aiBackend, setAIBackend, aiModel, setAIModel } = useStore();
+  const { theme, setTheme, aiBackend, setAIBackend, aiModel, setAIModel, retiredModelNote } = useStore();
   const [hasKey, setHasKey] = useState<Record<string, boolean>>({});
   const [keyInput, setKeyInput] = useState('');
   const [savingKey, setSavingKey] = useState(false);
@@ -127,6 +127,7 @@ export default function SettingsDialog({ onClose }: SettingsDialogProps) {
           aiBackend={aiBackend}
           aiModel={aiModel}
           onModelChange={setAIModel}
+          retiredNote={retiredModelNote}
           refreshing={refreshing}
           onRefresh={handleRefresh}
         />

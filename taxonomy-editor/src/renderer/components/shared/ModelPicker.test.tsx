@@ -183,3 +183,12 @@ describe('ModelPicker — the model picked on a family change (t/3375)', () => {
     expect(recordMock).toHaveBeenCalledWith(expect.objectContaining({ component: 'ModelPicker', level: 'warn' }));
   });
 });
+
+describe('ModelPicker — choosing a family with an excluded model (t/3889)', () => {
+  // Claude's default is Haiku: excluded (it just failed), choosing Claude again must not bring it back.
+  it('does not move to the excluded model, even when it is the family\u2019s default', () => {
+    const { onModelChange } = renderPicker({ family: 'gemini', model: 'gemini-3.5-pro', excludeModel: 'claude-haiku-4-5' });
+    fireEvent.change(screen.getByLabelText('Model family'), { target: { value: 'claude' } });
+    expect(onModelChange).toHaveBeenCalledWith('claude-sonnet-5');
+  });
+});

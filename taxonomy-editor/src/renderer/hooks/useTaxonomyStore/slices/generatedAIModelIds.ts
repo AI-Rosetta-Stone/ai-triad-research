@@ -102,6 +102,8 @@ export type AIModel =
   | 'openai-gpt-5.6-sol'
   | 'openai-gpt-5.6-terra'
   | 'openai-gpt-3.5-turbo-16k'
+  | 'openai-gpt-6.1-terra'
+  | 'openai-gpt-6-luna'
   | 'openai-gpt-6.2-sol'
   | 'openai-gpt-6.2-astra'
   | 'moonshot-kimi-k3.1-pro-highspeed'

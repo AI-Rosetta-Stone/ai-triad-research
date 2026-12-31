@@ -17,6 +17,7 @@
 # Falls back to hardcoded defaults if the file is missing.
 # ─────────────────────────────────────────────────────────────────────────────
 $script:ModelRegistry = @{}
+$script:RetiredModels = @{}   # t/3872: old id -> replacement, applied when the call is made
 $script:FallbackChains = @{}
 $script:ContextWindows = @{ gemini = 1048576; claude = 200000; groq = 131072; openai = 131072; zai = 1000000; moonshot = 1000000; xai = 500000; deepseek = 65536 }
 $script:DebateTiers = @{ basic = @{}; advanced = @{} }
@@ -105,6 +106,11 @@ if (Test-Path $_aiModelsPath) {
             }
             # t/3693: some providers accept only one temperature; keep the registry's value for the request builder.
             if ($_m.PSObject.Properties['fixedTemperature']) { $script:ModelRegistry[$_m.id].FixedTemperature = [double]$_m.fixedTemperature }
+        }
+        if ($_aiConfig.PSObject.Properties['retiredModels'] -and $_aiConfig.retiredModels) {
+            foreach ($_prop in $_aiConfig.retiredModels.PSObject.Properties) {
+                $script:RetiredModels[$_prop.Name] = [string]$_prop.Value
+            }
         }
         if ($_aiConfig.PSObject.Properties['fallbackChains'] -and $_aiConfig.fallbackChains) {
             foreach ($_prop in $_aiConfig.fallbackChains.PSObject.Properties) {
@@ -800,6 +806,29 @@ function Get-OllamaLiveModel {
     $models
 }
 
+function Resolve-AIModelId {
+    <#
+    .SYNOPSIS
+        The model that will run for a model id (t/3872): the ai-models.json retiredModels
+        replacement for a retired id, otherwise the id itself. Quiet; Invoke-AIApi WARNs.
+        Throws if the map would send the call to another backend (another company).
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][AllowEmptyString()][AllowNull()][string]$Model)
+    if ([string]::IsNullOrEmpty($Model) -or -not $script:RetiredModels.ContainsKey($Model)) { return $Model }
+    $New = $script:RetiredModels[$Model]
+    $From = if ($script:ModelRegistry.ContainsKey($Model)) { $script:ModelRegistry[$Model].Backend } else { $null }
+    $To = if ($script:ModelRegistry.ContainsKey($New)) { $script:ModelRegistry[$New].Backend } else { $null }
+    if (-not $To -or ($From -and $From -ne $To)) {
+        throw (New-AIEnrichActionableError -Goal "Replace the retired model '$Model'" `
+            -Problem "ai-models.json retiredModels sends '$Model' ($From) to '$New' ($(if ($To) { $To } else { 'not registered' })). A retired model is only ever replaced by a registered model of the same backend." `
+            -Location 'Resolve-AIModelId (AIEnrich.psm1)' `
+            -NextSteps @('Fix the retiredModels entry in ai-models.json', 'Or name a current model with -Model'))
+    }
+    $New
+}
+
 function Get-AIModelInfo {
     <#
     .SYNOPSIS
@@ -807,6 +836,7 @@ function Get-AIModelInfo {
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$Model)
+    $Model = Resolve-AIModelId -Model $Model
     if ($script:ModelRegistry.ContainsKey($Model)) { return $script:ModelRegistry[$Model] }
     if ($Model -match '^ollama:([0-9a-f]{8}):(.+)$') {
         $hash = $Matches[1]; $name = $Matches[2]
@@ -1039,9 +1069,10 @@ function New-AIOpenAIResponsesRequestBody {
     [OutputType([hashtable])]
     param([string]$ApiModelId, [string]$Prompt, [string]$SystemInstruction, [int]$MaxTokens,
           [switch]$JsonMode, [hashtable]$ResponseSchema)
+    # t/3879: reasoning tokens count against max_output_tokens, so a small limit can return no text.
     $OpenAIBody = @{
         model             = $ApiModelId
-        max_output_tokens = $MaxTokens
+        max_output_tokens = [Math]::Max($MaxTokens, 16384)
     }
     if ($SystemInstruction) {
         $OpenAIBody['instructions'] = $SystemInstruction
@@ -1965,6 +1996,14 @@ function Invoke-AIApi {
             -NextSteps @('Load the application that binds your topic AFTER this module (for the AI topic, AITriad), or register a logger with Set-AIDefaultCallLogger, or pass -CallLogger', 'A caller that makes no real call (a test) may register a logger that does nothing, with Set-AIDefaultCallLogger (test code only)'))
     }
 
+    # t/3872: a retired id runs its replacement. From here $Model is the model that runs (timeout,
+    # call log, result); the result's RequestedModel keeps the id the caller named.
+    $RequestedModel = $Model
+    $Model = Resolve-AIModelId -Model $Model
+    if ($Model -cne $RequestedModel) {
+        Write-Warning "Model '$RequestedModel' is retired (ai-models.json retiredModels); using '$Model' instead."
+    }
+
     # -- Resolve model info from registry -------------------------------------
     $ModelInfo = Get-AIModelInfo -Model $Model
     if (-not $ModelInfo) {
@@ -2070,7 +2109,7 @@ function Invoke-AIApi {
             Backend     = $Backend
             Model       = $Model
             ServedModel = $Model
-            RequestedModel = $Model
+            RequestedModel = $RequestedModel
             FallbackUsed = $false
             ReportedModel = (Get-AIReportedModel -Response $RawResp)
             Truncated   = $ParsedEnvelope.Truncated
@@ -2986,5 +3025,5 @@ function Test-AIDefaultCallLoggerRegistered {
     return ($null -ne $script:AIDefaultCallLogger)
 }
 
-Export-ModuleMember -Function Get-OllamaBaseUrl, Get-OllamaHostHash, Get-OllamaLiveModel, Get-AIModelInfo, Invoke-AIApi, Get-AIMetadata, Resolve-AIApiKey, Get-AIApiKeySource, Test-AIApiKeyGeminiOnlyRefusal, Repair-TruncatedJson, Measure-PromptTokens, Set-AIApiCorrelationId, Protect-SensitiveText, Set-AIDefaultCallLogger, Test-AIDefaultCallLoggerRegistered, Test-AIEnrichCallLogKeySource, Test-AIEnrichCallLogEnabled, Get-AIEnrichCallLogNextId, Write-AIEnrichCallLogEntry, Write-AIEnrichCallLogFromContext `
+Export-ModuleMember -Function Get-OllamaBaseUrl, Get-OllamaHostHash, Get-OllamaLiveModel, Get-AIModelInfo, Resolve-AIModelId, Invoke-AIApi, Get-AIMetadata, Resolve-AIApiKey, Get-AIApiKeySource, Test-AIApiKeyGeminiOnlyRefusal, Repair-TruncatedJson, Measure-PromptTokens, Set-AIApiCorrelationId, Protect-SensitiveText, Set-AIDefaultCallLogger, Test-AIDefaultCallLoggerRegistered, Test-AIEnrichCallLogKeySource, Test-AIEnrichCallLogEnabled, Get-AIEnrichCallLogNextId, Write-AIEnrichCallLogEntry, Write-AIEnrichCallLogFromContext `
                     -Alias    Invoke-GeminiApi, Get-GeminiMetadata

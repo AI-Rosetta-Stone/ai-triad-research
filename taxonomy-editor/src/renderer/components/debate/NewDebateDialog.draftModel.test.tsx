@@ -12,10 +12,11 @@ vi.mock('../../hooks/useGeminiOnboarding', () => ({
   useGeminiOnboarding: () => ({ modalProps: { open: false, onClose: () => {} }, checkAndShow: vi.fn() }),
 }));
 const server = vi.hoisted(() => ({ level: null as string | null, access: undefined as 'untested' | undefined }));
-vi.mock('@lib/debate/draftTest/host', async importOriginal => {
-  const real = await importOriginal<typeof import('@lib/debate/draftTest/host')>();
-  return { ...real, draftModelAccess: (...args: Parameters<typeof real.draftModelAccess>) => server.access ?? real.draftModelAccess(...args) };
-});
+// The registry's marks change as models are added (D-344), so these tests fix their own: Sonnet 5.6 alone.
+vi.mock('@lib/debate/draftTest/host', async importOriginal => ({
+  ...await importOriginal<typeof import('@lib/debate/draftTest/host')>(),
+  draftModelAccess: (model: string) => server.access ?? (model === 'claude-sonnet-5-6' ? 'passed' : 'off'),
+}));
 vi.mock('../../bridge/web-bridge', () => ({ bridgeGet: vi.fn() }));
 vi.mock('../../hooks/useTierInfo', () => ({
   useTierInfo: () => ({ tier: server.level ? { level: server.level, allowedBackends: [] } : null, usage: null, loading: false, refresh: vi.fn() }),

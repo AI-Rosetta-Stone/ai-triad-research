@@ -5,7 +5,7 @@ import { ActionableError } from '../debate/errors.js';
 import { getGlobalRecorder } from '../flight-recorder/index.js';
 import type { FetchFn, GenerateOptions, ProviderResult, TokenUsage } from './types.js';
 import type { ModelRegistry } from './registry.js';
-import { resolveModel, loadModelRegistry, withOverlayBaseUrl } from './registry.js';
+import { currentModelId, resolveModel, loadModelRegistry, withOverlayBaseUrl } from './registry.js';
 import { withRetry, type RetryConfig, CLI_RETRY_CONFIG } from './retry.js';
 import { callProvider } from './client.js';
 import type { UsageConfig, UsageRegistry } from './usageTypes.js';
@@ -102,7 +102,8 @@ export async function callByUsage(
     ? renderTemplate(config.messageTemplate, values)
     : config.message ?? '';
 
-  const { apiModelId, backend, fixedTemperature, baseUrl } = resolveModel(models, config.model);
+  const modelId = currentModelId(models, config.model); // t/3872
+  const { apiModelId, backend, fixedTemperature, baseUrl } = resolveModel(models, modelId);
 
   const opts: GenerateOptions = withOverlayBaseUrl<GenerateOptions>({
     temperature: config.temperature,
@@ -122,7 +123,7 @@ export async function callByUsage(
     level: 'info',
     data: {
       usageId,
-      model: config.model,
+      model: modelId,
       apiModelId,
       backend,
       hasOverrides: !!overrides,

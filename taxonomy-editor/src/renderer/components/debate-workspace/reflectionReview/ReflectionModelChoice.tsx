@@ -6,48 +6,56 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useDebateStore } from '../../../hooks/useDebateStore';
-import { AI_BACKENDS } from '../../../hooks/useTaxonomyStore';
+import { reflectionWriterModel } from '../../../hooks/useDebateStore/shared/reflectionModel';
+import { useTaxonomyStore } from '../../../hooks/useTaxonomyStore';
+import type { AIBackend } from '../../../hooks/useTaxonomyStore/slices/settingsSlice';
 import { useTierInfo } from '../../../hooks/useTierInfo';
 import { useAuthStatus } from '../../../hooks/useAuthStatus';
-import { synthesisModelLabel } from '../../../utils/synthesisModelLabel';
-import { ModelPickerFlat } from '../../shared/ModelPickerFlat';
-import { useModelChoices } from '../SynthesisModelChoice';
+import { companyOf, runName, RunModelChoice, useRunFamilies } from '../RunModelChoice';
 import './ReflectionModelChoice.css';
 
 export const FREE_KEY_REFLECTIONS = 'Free debates run on one model. Add your own key to choose another.';
-export const NO_CHOICES = 'No other model is available. Add a key in Settings, or install a model on your Ollama server.';
+export const NO_CHOICES = 'No model is available. Add a key in Settings.';
 
-const sentTo = (backend: string): string => backend === 'ollama'
+const sentTo = (family: AIBackend): string => family === 'ollama'
   ? 'Runs on your Ollama server.'
-  : `Sends this debate’s transcript and the taxonomy items to ${AI_BACKENDS.find(b => b.value === backend)?.label ?? backend}, on your own key.`;
+  : `Sends this debate’s transcript and the taxonomy items to ${companyOf(family)}, on your own key.`;
 
 function Row({ allowedBackends, hasResults, onClose }: { allowedBackends: readonly string[] | undefined; hasResults: boolean; onClose: () => void }) {
-  const choices = useModelChoices('', allowedBackends);
+  const families = useRunFamilies('', allowedBackends);
   const busy = useDebateStore(s => !!s.debateGenerating);
   const requestReflections = useDebateStore(s => s.requestReflections);
-  const [picked, setPicked] = useState('');
+  const debateModel = useDebateStore(s => s.debateModel);
   const row = useRef<HTMLDivElement>(null);
-  const loaded = choices !== null;
+  const loaded = families !== null;
   useEffect(() => { if (loaded) row.current?.querySelector('select')?.focus({ preventScroll: true }); }, [loaded]);
-  if (!choices) return <p className="rp-order-note" role="status">Checking which models you can use…</p>;
-  const choice = choices.find(c => c.value === picked);
+  if (!families) return <p className="rp-order-note" role="status">Checking which models you can use…</p>;
+  const current = reflectionWriterModel(debateModel || useTaxonomyStore.getState().geminiModel);
   const run = (writerModel: string) => {
     onClose();
     void requestReflections({ caller: 'panel-model', instructions: 'classic', writerModel });
   };
   return (
     <div ref={row} className="rp-model-row" onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
-      {choices.length === 0 ? <p className="rp-order-note">{NO_CHOICES}</p> : (
-        <label className="rp-model-label">
-          Model for these reflections
-          <ModelPickerFlat options={[{ value: '', label: 'Choose a model' }, ...choices]} value={picked} onChange={setPicked} />
-        </label>
+      <h4 className="rp-model-heading">Reflections written by</h4>
+      {families.length === 0 ? (
+        <>
+          <p className="rp-order-note">{NO_CHOICES}</p>
+          <button type="button" className="btn rp-btn-sm" onClick={onClose}>Cancel</button>
+        </>
+      ) : (
+        <RunModelChoice idPrefix="rp-writer" families={families} current={current}>
+          {({ family, model, ready, reasonId }) => (
+            <>
+              <p className="rp-order-note">{sentTo(family)}{hasResults && ' Replaces the suggestions you haven’t applied; applied ones stay in your taxonomy.'}</p>
+              <div className="rp-model-actions">
+                <button type="button" className="btn btn-primary rp-btn-sm" disabled={busy || !ready} aria-describedby={reasonId} onClick={() => run(model)}>Write with {runName(family, model)}</button>
+                <button type="button" className="btn rp-btn-sm" onClick={onClose}>Cancel</button>
+              </div>
+            </>
+          )}
+        </RunModelChoice>
       )}
-      {choice && <p className="rp-order-note">{sentTo(choice.backend)}{hasResults && ' Replaces the suggestions you haven’t applied; applied ones stay in your taxonomy.'}</p>}
-      <div className="rp-model-actions">
-        {choice && <button type="button" className="btn btn-primary rp-btn-sm" disabled={busy} onClick={() => run(choice.value)}>Write with {synthesisModelLabel(choice.value)}</button>}
-        <button type="button" className="btn rp-btn-sm" onClick={onClose}>Cancel</button>
-      </div>
     </div>
   );
 }

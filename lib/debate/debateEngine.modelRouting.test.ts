@@ -44,6 +44,25 @@ describe('Per-speaker model routing', () => {
     expect(engine).toBeDefined();
   });
 
+  it('records the models that run, not retired ids, in the session and its fingerprint (t/3872)', async () => {
+    const config = createDefaultConfig({
+      rounds: 1,
+      model: 'openai-gpt-4o',
+      stageModels: { draft: 'openai-gpt-4', cite: 'gemini-2.5-pro' },
+      speakerModels: { skeptic: 'openai-gpt-4o' },
+    });
+    const adapter = createMockAdapter(Array(200).fill('{}'));
+    adapter.registry = { ...adapter.registry, retiredModels: { 'openai-gpt-4o': 'openai-gpt-5.5', 'openai-gpt-4': 'openai-gpt-5.5' } };
+    const engine = new DebateEngine(config, adapter, createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);
+    const session = await engine.run();
+
+    expect(session.debate_model).toBe('openai-gpt-5.5');
+    expect(session.stage_models).toMatchObject({ brief: 'openai-gpt-5.5', draft: 'openai-gpt-5.5', cite: 'gemini-2.5-pro' });
+    expect(session.speaker_models).toEqual({ skeptic: 'openai-gpt-5.5' });
+    expect(`${session.model_pool} ${session.model_api_id}`).not.toMatch(/gpt-4/);
+    expect(config.model).toBe('openai-gpt-4o');   // the caller's config is not rewritten
+  });
+
   it('works without speakerModels (single-model fallback)', () => {
     const config = createDefaultConfig();
     const engine = new DebateEngine(config, createMockAdapter(), createMinimalTaxonomy(), BUILTIN_AI_CONTEXT);

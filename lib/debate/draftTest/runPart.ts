@@ -139,6 +139,12 @@ export function roundEnds(round: number, turns: readonly PartTurn[]): boolean {
   return after.problems.length === before.problems.length && after.fixes.length === before.fixes.length;
 }
 
+/** What a reply may cite: a known node, or an id the prompt offered (policy actions are `pol-*`, not nodes; t/3892).
+ *  With no ideas given every id passes the check, and `replyEntry` drops them all. */
+function citable(deps: RunPartDeps, offered: string): (id: string) => boolean {
+  return deps.taxonomy ? id => deps.knownTaxonomyId(id) || offered.includes(`[${id}]`) : () => true;
+}
+
 /** One camp's turn: ask, check, retry once. Nothing when the run was stopped during the call. */
 async function takeTurn(test: DraftTest, part: DraftPart, camp: RunPartDeps['camps'][number], round: number, list: Listing, deps: RunPartDeps): Promise<TranscriptEntry | undefined> {
   const kind: DraftTurnKind = round === 1 ? (part.fixed ? 'firstFixed' : 'first') : (part.fixed ? 'laterFixed' : 'later');
@@ -146,7 +152,7 @@ async function takeTurn(test: DraftTest, part: DraftPart, camp: RunPartDeps['cam
   const grounding = await ideasFor(camp.id, deps, () => (deps.matchAgainst === 'draft' ? draft : withSectionHeading(test.parts, part.id)));
   const prompt = draftTurnPrompt({ kind, partId: part.id, viewpoint: camp.viewpoint, soul: camp.soul, draft, part: part.text, grounding, earlier: earlierParts(test, part.id), list: round === 1 ? undefined : list.text(part.fixed === true) });
   const others = (items: { id: string; by: string }[]): string[] => items.filter(i => i.by !== camp.id).map(i => i.id);
-  const context = { kind, part: part.text, toJudge: round === 1 ? [] : others(part.fixed ? list.problems : list.fixes), problemIds: list.problems.map(p => p.id), ownIds: list.problems.filter(p => p.by === camp.id).map(p => p.id), knownTaxonomyId: deps.taxonomy ? deps.knownTaxonomyId : () => true };
+  const context = { kind, part: part.text, toJudge: round === 1 ? [] : others(part.fixed ? list.problems : list.fixes), problemIds: list.problems.map(p => p.id), ownIds: list.problems.filter(p => p.by === camp.id).map(p => p.id), knownTaxonomyId: citable(deps, grounding) };
 
   let why = '';
   for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
@@ -192,7 +198,8 @@ function replyEntry(partId: string, round: number, camp: SpeakerId, parsed: Draf
   const figures = checkFigures(content, given).unsupported;
   return {
     id: deps.newId(), timestamp: deps.now(), type: 'statement', speaker: camp, content,
-    taxonomy_refs: reply.taxonomy_ids.map(node_id => ({ node_id, relevance: '' })),
+    taxonomy_refs: reply.taxonomy_ids.filter(id => !id.startsWith('pol-')).map(node_id => ({ node_id, relevance: '' })),
+    ...(reply.taxonomy_ids.some(id => id.startsWith('pol-')) ? { policy_refs: reply.taxonomy_ids.filter(id => id.startsWith('pol-')) } : {}),
     metadata: {
       draft: { part: partId, round, camp, reply, matched: deps.matchAgainst, ideas_given: deps.taxonomy } satisfies PartTurn,
       ...(citations.length > 0 ? { citation_warnings: citations } : {}),

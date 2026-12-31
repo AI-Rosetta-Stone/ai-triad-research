@@ -8,7 +8,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'fs';
 import { fileURLToPath } from 'url';
 import path from 'path';
-import { findDraftTestViolations, findPickerPurposeViolations, PICKER_PURPOSES, type ModelRegistry, type ModelEntry } from './registry.js';
+import { findDraftTestViolations, findRetiredModelViolations, currentModelId, resolveModel, findPickerPurposeViolations, PICKER_PURPOSES, type ModelRegistry, type ModelEntry } from './registry.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '../../');
@@ -135,5 +135,30 @@ describe('picker.purpose contract (t/1215)', () => {
     expect(v).toHaveLength(2);
     expect(v[0]).toContain('nopicker: "purpose" or "purposeSource" sits on the model');
     expect(v[1]).toContain('beside: "purpose" or "purposeSource" sits on the model');
+  });
+});
+
+describe('retiredModels contract (t/3872)', () => {
+  const registry = realRegistry;
+
+  it('holds for the real registry', () => {
+    expect(findRetiredModelViolations(registry)).toEqual([]);
+  });
+
+  it('never moves a retired id to another company, and the call resolves to the replacement', () => {
+    expect(Object.keys(registry.retiredModels ?? {}).length).toBeGreaterThan(0);
+    for (const [from, to] of Object.entries(registry.retiredModels ?? {})) {
+      expect(currentModelId(registry, from)).toBe(to);
+      expect(resolveModel(registry, from)).toEqual(resolveModel(registry, to));
+      expect(resolveModel(registry, to).backend).toBe(resolveModel({ ...registry, retiredModels: {} }, from).backend);
+      expect(registry.pricing?.[from] !== undefined || registry.models.some(m => m.id === from)).toBe(true);
+    }
+  });
+
+  it('refuses a replacement from another company, a missing one, and a default that still names the retired id', () => {
+    const bad = (extra: Partial<typeof registry>) => findRetiredModelViolations({ ...registry, ...extra });
+    expect(bad({ retiredModels: { 'openai-gpt-4o': 'claude-haiku-4-5' } })[0]).toContain('is claude, not openai');
+    expect(bad({ retiredModels: { 'openai-gpt-4o': 'openai-gpt-nope' } })[0]).toContain('not registered');
+    expect(bad({ defaults: { openai: 'openai-gpt-4o' } }).join()).toContain('still names it');
   });
 });

@@ -29,10 +29,17 @@ export function companyName(backend: string): string {
 /** Design's words (t/3858#3). The app can't tell whether a Google key is billed. */
 export const OWN_GOOGLE_KEY_NOTE = 'Note: if your Google key has no billing, Google may use your draft to improve its products, and people may read it. Google says not to send it confidential information.';
 
+/** Design's words (t/3858#3, #5; D-343). */
+export const MOONSHOT_NOTE = 'Note: Moonshot may train its models on your draft.';
+export const DEEPSEEK_NOTE = 'Note: DeepSeek makes no promise not to train on your draft. It is a company in China, under Chinese law.';
+
+/** The warning each company's terms call for, by backend id. */
+export const COMPANY_NOTES: Readonly<Partial<Record<string, string>>> = { gemini: OWN_GOOGLE_KEY_NOTE, moonshot: MOONSHOT_NOTE, deepseek: DEEPSEEK_NOTE };
+
 /** What the author must be told about the companies that will receive the draft: the runner's, and a second reader they kept. */
 export function recipientWarnings({ run, check }: { run: string; check?: string }, useBoth: boolean): string[] {
   const receivers = [run, ...(check && useBoth ? [check] : [])];
-  return receivers.includes('gemini') ? [OWN_GOOGLE_KEY_NOTE] : [];
+  return receivers.flatMap(backend => COMPANY_NOTES[backend] ?? []);
 }
 
 /** The draft as parts, all on the agenda, with only the companies the author kept. Nothing is sent. */

@@ -52,9 +52,9 @@
 BeforeDiscovery {
     $script:RegistryPath = Join-Path $PSScriptRoot '..' 'ai-models.json'
     $script:Registry = Get-Content -Raw -Path $script:RegistryPath | ConvertFrom-Json
-    # One registered model per backend, chosen at test time: the first in ai-models.json order.
+    # One registered model per backend, chosen at test time: the first in ai-models.json order that is not retired (t/3879).
     $script:BackendCases = @(foreach ($b in $script:Registry.backends) {
-        $first = @($script:Registry.models | Where-Object { $_.backend -eq $b.id })[0]
+        $first = @($script:Registry.models | Where-Object { $_.backend -eq $b.id -and -not $script:Registry.retiredModels.PSObject.Properties[$_.id] })[0]
         $apiId = if ($first.PSObject.Properties['apiModelId']) { $first.apiModelId } else { $first.id }
         @{ Backend = $b.id; ModelId = $first.id; ApiModelId = $apiId }
     })

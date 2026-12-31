@@ -37,6 +37,8 @@ export interface AIModelsConfig {
   // per-tier backend maps.
   debateTiers?: Record<string, string | Record<string, string>>;
   fallbackChains?: Record<string, string[]>;
+  /** t/3872: retired id -> replacement. Hand-edited; a refresh keeps the retired entries. */
+  retiredModels?: Record<string, string>;
   lastRefreshed: string | null;
   /** Models a person declined: a refresh never offers them (t/3378). Hand-edited. */
   ignoredModels?: IgnoredModel[];
@@ -806,6 +808,8 @@ export function mergeDiscoveredModels(
   discovered: ModelEntry[],
   probed: ReadonlySet<string>,
   additive = false,
+  /** t/3872: ids kept though the vendor no longer lists them, for past debates' names and prices. */
+  retired: ReadonlySet<string> = new Set(),
 ): ModelEntry[] {
   if (additive) {
     const existingIds = new Set(existing.map(m => m.id));
@@ -817,7 +821,9 @@ export function mergeDiscoveredModels(
     const prior = priorById.get(m.id);
     return prior ? { ...prior, ...m } : m;
   });
-  return [...preserved, ...merged];
+  const listed = new Set(merged.map(m => m.id));
+  const kept = existing.filter(m => probed.has(m.backend) && retired.has(m.id) && !listed.has(m.id));
+  return [...preserved, ...merged, ...kept];
 }
 
 /** An explicit sign-off for one proposal (t/3553; CL p/742#3: who, why, the exact proposal, old→new per slot). */
@@ -1072,7 +1078,8 @@ export async function refreshAIModels(deps: ModelDiscoveryDeps, opts: RefreshOpt
 
   // `existing` and probe-sourced backends are non-probed for the replace merge, so they survive untouched;
   // probe-sourced ids are then appended additively.
-  const replaced = mergeDiscoveredModels(config.models, curated, new Set(authoritative.map(d => d.backend)), false);
+  const replaced = mergeDiscoveredModels(config.models, curated, new Set(authoritative.map(d => d.backend)), false,
+    new Set(Object.keys(config.retiredModels ?? {})));
   const merged = mergeDiscoveredModels(replaced, discovered.filter(d => d.source === 'probe').flatMap(d => d.models), new Set(), true);
   const mergedIds = new Set(merged.map(m => m.id));
   const removed = config.models.filter(m => !mergedIds.has(m.id));

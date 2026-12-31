@@ -1,0 +1,10 @@
+/* t/3889: company then model, inside the reflections panel and the synthesis banners. */
+.run-model { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-2); width: 100%; max-width: 420px; }
+.run-model .model-picker { width: 100%; }
+@media (max-width: 639px) {
+  .run-model { max-width: none; }
+  .run-model .model-picker-select,
+  .run-model .model-picker-refresh-btn,
+  .run-model button.btn,
+  .run-model .synthesis-model-actions > button { min-height: 44px; }
+}

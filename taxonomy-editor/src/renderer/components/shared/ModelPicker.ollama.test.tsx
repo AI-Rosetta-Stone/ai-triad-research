@@ -14,9 +14,10 @@ const { listMock, prefsMock, refreshAIModelsMock, openSettingsMock } = vi.hoiste
 vi.mock('@bridge', () => ({ api: { listOllamaModels: listMock, getPreferences: prefsMock, refreshAIModels: refreshAIModelsMock } }));
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record: vi.fn() }) }));
 vi.mock('../../hooks/useSettingsDialog', () => ({ useSettingsDialog: (sel: (s: { open: typeof openSettingsMock }) => unknown) => sel({ open: openSettingsMock }) }));
+const registryOllama = vi.hoisted(() => [] as { value: string; label: string }[]);
 vi.mock('../../hooks/useTaxonomyStore/slices/settingsSlice', () => ({
   AI_BACKENDS: [{ value: 'claude', label: 'Claude' }, { value: 'ollama', label: 'Ollama' }],
-  MODELS_BY_BACKEND: { claude: [{ value: 'claude-sonnet-5', label: 'Claude Sonnet 5' }], ollama: [] },
+  MODELS_BY_BACKEND: { claude: [{ value: 'claude-sonnet-5', label: 'Claude Sonnet 5' }], ollama: registryOllama },
   initAIModels: vi.fn(),
 }));
 
@@ -152,5 +153,71 @@ describe('the structured-step note (t/1514, Design t/1518 §3)', () => {
     renderPicker({ model: 'ollama:abc123:a' });
     await screen.findByRole('option', { name: 'a' });
     expect(screen.queryByText(/structured steps/)).toBeNull();
+  });
+});
+
+describe('ModelPicker options for another picker\'s rules (t/3889)', () => {
+  it('relabels the family control and lists only the families given', () => {
+    renderPicker({ family: 'claude', model: 'claude-sonnet-5', familyLabel: 'Company', families: ['claude'] });
+    const company = screen.getByRole('combobox', { name: 'Company' });
+    expect(within(company).getAllByRole('option').map((o) => o.textContent)).toEqual(['Claude']);
+  });
+
+  it('never lists or moves to the excluded live model', async () => {
+    listMock.mockResolvedValue({ models: [entry('alpha'), entry('beta')] });
+    const { onModelChange } = renderPicker({ excludeModel: 'ollama:abc123:alpha' });
+    await screen.findByRole('option', { name: 'beta' });
+    expect(screen.queryByRole('option', { name: 'alpha' })).toBeNull();
+    await waitFor(() => expect(onModelChange).toHaveBeenCalledWith('ollama:abc123:beta'));
+  });
+
+  it('never lists the excluded registry model', () => {
+    renderPicker({ family: 'claude', model: '', excludeModel: 'claude-sonnet-5' });
+    expect(screen.queryByRole('option', { name: 'Claude Sonnet 5' })).toBeNull();
+  });
+
+  it('reports the live list status, empty when the excluded model was its only one, and again after Refresh', async () => {
+    const onOllamaStatus = vi.fn();
+    listMock.mockResolvedValue({ models: [entry('alpha')] });
+    renderPicker({ excludeModel: 'ollama:abc123:alpha', onOllamaStatus });
+    await waitFor(() => expect(onOllamaStatus).toHaveBeenLastCalledWith('empty'));
+    listMock.mockResolvedValue({ models: [entry('alpha'), entry('beta')] });
+    await userEvent.click(screen.getByRole('button', { name: 'Refresh models' }));
+    await waitFor(() => expect(onOllamaStatus).toHaveBeenLastCalledWith('loaded'));
+  });
+});
+
+describe('ModelPicker with installed Ollama models only (t/3889)', () => {
+  const registryId = 'ollama-gemma4-registry';
+  beforeEach(() => { registryOllama.push({ value: registryId, label: 'Registry Gemma' }); });
+  afterEach(() => { registryOllama.length = 0; });
+
+  it('leaves the registry entry out and moves off it to the first installed model', async () => {
+    listMock.mockResolvedValue({ models: [entry('qwen:7b')] });
+    const { onModelChange } = renderPicker({ model: registryId, installedOnly: true });
+    await waitFor(() => expect(onModelChange).toHaveBeenCalledWith('ollama:abc123:qwen:7b'));
+    expect(screen.queryByRole('option', { name: 'Registry Gemma' })).toBeNull();
+  });
+
+  it('keeps an installed model that has gone, and reports it unlisted', async () => {
+    const onModelListed = vi.fn();
+    listMock.mockResolvedValue({ models: [entry('qwen:7b')] });
+    const { onModelChange } = renderPicker({ model: 'ollama:abc123:gone', installedOnly: true, onModelListed });
+    await screen.findByText(/That model isn't on/);
+    expect(onModelListed).toHaveBeenLastCalledWith(false);
+    expect(onModelChange).not.toHaveBeenCalled();
+  });
+
+  it('does not move to the registry default when the family is chosen', async () => {
+    const { onModelChange } = renderPicker({ family: 'claude', model: 'claude-sonnet-5', installedOnly: true });
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Model family' }), 'ollama');
+    expect(onModelChange).toHaveBeenCalledWith('claude-sonnet-5');
+  });
+
+  it('reads as empty when the server has nothing installed', async () => {
+    const onOllamaStatus = vi.fn();
+    listMock.mockResolvedValue({ models: [] });
+    renderPicker({ model: registryId, installedOnly: true, onOllamaStatus });
+    await waitFor(() => expect(onOllamaStatus).toHaveBeenLastCalledWith('empty'));
   });
 });

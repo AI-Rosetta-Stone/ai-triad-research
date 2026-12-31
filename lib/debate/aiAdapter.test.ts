@@ -207,6 +207,25 @@ describe('aiAdapter', () => {
 
   // ── withRetry ─────────────────────────────────────────
 
+  describe('a retired model id (t/3872)', () => {
+    it('runs, reports and records the replacement, on the plain and envelope calls', async () => {
+      process.env.OPENAI_API_KEY = 'test-key';
+      mockReadFileSync.mockReturnValue(JSON.stringify(makeRegistry({ retiredModels: { 'openai-gpt-4o': 'openai-gpt-5.5' } })));
+      mockFetch.mockImplementation(async () => freshResponse(openaiOkBody(), 200));
+
+      const mod = await getModule();
+      const adapter = mod.createCLIAdapter('/fake/root');
+      const used: string[] = [];
+      await adapter.generateText('test', 'openai-gpt-4o', { onUsage: u => used.push(u.model) });
+      await adapter.generate!({ model: 'openai-gpt-4o', envelope: { layer1_static: 'a', layer2_persona: 'b', layer3_turn: 'c', layer4_variable: 'd', meta: { promptType: 'brief' } } });
+
+      const sent = mockFetch.mock.calls.map(c => JSON.parse((c[1] as RequestInit).body as string).model);
+      expect(sent).toEqual(['gpt-5.5', 'gpt-5.5']);
+      expect(used).toEqual(['gpt-5.5']);
+      expect(adapter.usageTotals!().map(m => [m.model, m.calls])).toEqual([['openai-gpt-5.5', 2]]);
+    });
+  });
+
   describe('withRetry (via generateText retry behavior)', () => {
     it('retries on 429 rate-limit and succeeds on next attempt', async () => {
       process.env.GEMINI_API_KEY = 'test-key';

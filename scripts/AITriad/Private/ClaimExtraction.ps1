@@ -97,7 +97,8 @@ function Invoke-ClaimModelCall {
     }
     # t/1771#7 (the t/1769 hazard class): a labelling call that names a model is answered by that model or not at all. Invoke-AIApi is given no fallback, and a result that says another model served it is refused.
     $served = if ($r -is [System.Collections.IDictionary]) { $r['ServedModel'] } elseif ($r.PSObject.Properties['ServedModel']) { $r.PSObject.Properties['ServedModel'].Value } else { $null }
-    if ($served -and [string]$served -cne $Model) {
+    $expected = Resolve-AIModelId -Model $Model   # t/3872: a retired id is answered by its replacement, and recorded as it
+    if ($served -and [string]$served -cne $expected) {
         throw (New-ActionableError -AsErrorRecord -Goal 'Extract claims from a window' -Problem "The call named '$Model' but '$served' answered; a research call is never served by another model." -Location 'ClaimExtraction.ps1 Invoke-ClaimModelCall' `
             -NextSteps @('Call Invoke-AIApi without -AllowModelFallback', 'Discard this answer'))
     }
@@ -105,7 +106,7 @@ function Invoke-ClaimModelCall {
     $trunc = if ($r -is [System.Collections.IDictionary]) { [bool]$r['Truncated'] } else { [bool]$r.PSObject.Properties['Truncated'].Value }
     $text = if ($r -is [System.Collections.IDictionary]) { [string]$r['Text'] } else { [string]$r.Text }
     $reported = if ($r -is [System.Collections.IDictionary]) { if ($r.Contains('ReportedModel')) { [string]$r['ReportedModel'] } else { '' } } elseif ($r.PSObject.Properties['ReportedModel']) { [string]$r.PSObject.Properties['ReportedModel'].Value } else { '' }
-    [pscustomobject]@{ Text = $text; FinishedByLength = $trunc; Usage = $usage; ServedModel = $Model; ReportedModel = $reported }   # the guard above throws unless the answering model is the named one (or the result names none), so this is always $Model
+    [pscustomobject]@{ Text = $text; FinishedByLength = $trunc; Usage = $usage; ServedModel = $expected; ReportedModel = $reported }   # the guard above throws unless the answering model is the named one (or the result names none), so this is always $expected
 }
 
 function ConvertFrom-ClaimModelJson {

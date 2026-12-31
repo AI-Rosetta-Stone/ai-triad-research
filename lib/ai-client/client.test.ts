@@ -141,3 +141,17 @@ describe('createAIClient — budget caps', () => {
     expect(result.text).toBe('Hello');
   });
 });
+
+describe('createAIClient — retired model id (t/3872)', () => {
+  const registry: ModelRegistry = {
+    ...TEST_REGISTRY,
+    pricing: { ...TEST_REGISTRY.pricing, 'gemini-old': { inputPer1M: 100, outputPer1M: 100 } },
+    retiredModels: { 'gemini-old': 'gemini-2.5-flash' },
+  };
+
+  it('prices the replacement that ran, not the retired id that was asked for', async () => {
+    const deps = mockDeps('Hello', { promptTokens: 1000, completionTokens: 500 });
+    const result = await createAIClient(deps, registry, FAST_RETRY).generateText('test', 'gemini-old');
+    expect(result.estimatedCostUsd).toBeCloseTo(0.00155, 6);
+  });
+});

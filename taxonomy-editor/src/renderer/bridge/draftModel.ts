@@ -56,19 +56,32 @@ export type DraftModelRemedy =
 const allowedModels = (): Registry['models'] => registry().models.filter(m => m.picker && draftModelAccess(m.id, registry()) !== 'off');
 const backendOf = (model: string): string | undefined => registry().models.find(m => m.id === model)?.backend;
 
+/** t/3887 (D-343): an author may pick these, but the app never suggests moving a draft to one from another company. */
+const NEVER_SUGGESTED: readonly string[] = ['moonshot', 'deepseek'];
+const suggestible = (models: Registry['models']): Registry['models'] => models.filter(m => !NEVER_SUGGESTED.includes(m.backend));
+
+/** A model that passed the test before one nobody has measured; otherwise the registry's order. */
+const testedFirst = (models: Registry['models']): Registry['models'] =>
+  [...models].sort((a, b) => Number(draftModelAccess(b.id, registry()) === 'passed') - Number(draftModelAccess(a.id, registry()) === 'passed'));
+
 function companiesOf(models: Registry['models']): string {
-  const names = [...new Set(models.map(m => companyName(m.backend)))];
+  // Without the product name in brackets (Design, t/3887): "xAI (Grok)" reads as "xAI".
+  const names = [...new Set(models.map(m => companyName(m.backend).replace(/ \([^)]*\)$/, '')))];
   return names.length > 1 ? `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}` : names[0]!;
 }
 
-/** For a new debate. The model's own company comes first; `company` is set only when the switch would send the draft
- *  somewhere else. */
+/** For a new debate. The model's own company comes first, then a tested model before an untested one; `company` is set
+ *  only when the switch would send the draft somewhere else. */
 export function draftModelRemedy(model: string, hasKey: Readonly<Record<string, boolean>>): DraftModelRemedy | undefined {
   const allowed = allowedModels();
   if (allowed.length === 0) return undefined;
   const own = backendOf(model);
-  const reachable = allowed.find(m => m.backend === own && hasKey[m.backend]) ?? allowed.find(m => hasKey[m.backend]);
-  if (!reachable) return { kind: 'key', companies: companiesOf(allowed) };
+  const elsewhere = suggestible(allowed.filter(m => m.backend !== own));
+  const reachable = [...testedFirst(allowed.filter(m => m.backend === own)), ...testedFirst(elsewhere)].find(m => hasKey[m.backend]);
+  if (!reachable) {
+    const named = suggestible(allowed);
+    return named.length > 0 ? { kind: 'key', companies: companiesOf(named) } : undefined;
+  }
   return { kind: 'switch', model: reachable.id, label: modelName(reachable.id), ...(reachable.backend !== own && { company: companyName(reachable.backend) }) };
 }
 
@@ -77,8 +90,11 @@ export function draftModelRemedy(model: string, hasKey: Readonly<Record<string, 
 export function existingDraftRemedy(model: string, hasKey: Readonly<Record<string, boolean>> | null): DraftModelRemedy | undefined {
   const allowed = allowedModels();
   if (allowed.length === 0) return undefined;
-  const own = allowed.filter(m => m.backend === backendOf(model));
-  if (own.length === 0) return { kind: 'new-debate', companies: companiesOf(allowed) };
+  const own = testedFirst(allowed.filter(m => m.backend === backendOf(model)));
+  if (own.length === 0) {
+    const named = suggestible(allowed);
+    return named.length > 0 ? { kind: 'new-debate', companies: companiesOf(named) } : undefined;
+  }
   if (!hasKey) return undefined;
   return hasKey[own[0]!.backend] ? { kind: 'switch', model: own[0]!.id, label: modelName(own[0]!.id) } : { kind: 'key', companies: companiesOf(own) };
 }
