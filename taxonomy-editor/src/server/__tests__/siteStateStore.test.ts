@@ -457,3 +457,25 @@ describe('phase 2: a slow blob does not hold up a read (t/3633)', () => {
     expect(s.counters).toMatchObject({ mismatches: 1, conflicts: 1, repairs: 0 });
   });
 });
+
+describe('phase 3: a hung file share does not hold up a blob read (t/2429)', () => {
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('a file read that never answers: the blob comes back at the limit, counted; a late answer changes nothing', async () => {
+    for (const spec of [SERVER, SERVER_NOFB, OPERATOR, OPERATOR_NOFB]) {
+      const port = new FakePort(); port.blobs.set(NAME(spec), { text: 'blob', etag: 'e1' }); const s = mk(spec, 3, port);
+      const file = new FakeFile(); let answer: (text: string) => void = () => {};
+      file.read = () => new Promise<string>((resolve) => { answer = resolve; });
+      let got: unknown = 'still waiting';
+      void s.read(file).then((v) => { got = v; });
+      await vi.advanceTimersByTimeAsync(SHADOW_COMPARE_LIMIT_MS - 1);
+      expect(got, spec.name).toBe('still waiting');
+      await vi.advanceTimersByTimeAsync(1);
+      expect(got, spec.name).toEqual({ text: 'blob', source: 'blob', tag: 'e1' });
+      answer('something else');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(s.counters).toMatchObject({ fileWriteErrors: 1, compares: 0, mismatches: 0 });
+    }
+  });
+});

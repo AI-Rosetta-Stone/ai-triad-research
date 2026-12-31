@@ -224,7 +224,7 @@ export class SiteStateStore {
       return this.blobFailed(file, 'the blob read failed');
     }
     if ((this.phase === 3 || this.phase === 4) && blob !== null) { // the blob is served whatever the file holds (a revocation writes blob first; a file write can fail): the file is only an advisory comparison (TL t/2426#7, Platform Architect t/2426#8)
-      await this.compareAdvisory(blob.text, file);
+      await this.advisoryWithin(blob.text, file);
       return { text: blob.text, source: 'blob', tag: blob.etag };
     }
     if (blob === null) {
@@ -237,10 +237,21 @@ export class SiteStateStore {
     return { text: blob.text, source: 'blob', tag: blob.etag };
   }
 
+  /** t/2429: the answer is the blob, so a hung file share must not hold it up. Gives up waiting on the advisory comparison after the same limit as phase 2's and drops what arrives late. */
+  private async advisoryWithin(blobText: string, file: FileSide): Promise<void> {
+    let expired = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const limit = new Promise<void>((resolve) => {
+      timer = setTimeout(() => { expired = true; this.event('fileWriteErrors', `the advisory comparison took over ${SHADOW_COMPARE_LIMIT_MS} ms; the blob was served without it`); resolve(); }, SHADOW_COMPARE_LIMIT_MS);
+    });
+    try { await Promise.race([this.compareAdvisory(blobText, file, () => expired), limit]); } finally { clearTimeout(timer); }
+  }
+
   /** A no-fallback store in phase 3 serves the blob whatever the file holds (a revocation writes blob first; a file write can fail). A difference is counted and WARNed, an unreadable file is a count, never an error. */
-  private async compareAdvisory(blobText: string, file: FileSide): Promise<void> {
+  private async compareAdvisory(blobText: string, file: FileSide, expired: () => boolean): Promise<void> {
     let fileText: string | null;
-    try { fileText = await file.read(); } catch (err) { /* telemetry — silent by design: the comparison is advisory, counted and WARNed by this.event (ADR-003) */ this.event('fileWriteErrors', 'the file could not be read for the advisory comparison', err); return; }
+    try { fileText = await file.read(); } catch (err) { /* telemetry — silent by design: the comparison is advisory, counted and WARNed by this.event (ADR-003); a late failure was already counted by the limit */ if (!expired()) this.event('fileWriteErrors', 'the file could not be read for the advisory comparison', err); return; }
+    if (expired()) return;
     this.tally('compares');
     if (fileText !== blobText) this.event('mismatches', 'the blob differs from the file (the blob was served)');
     else this.noteCompareEqual(); // t/2429#125: without the line, a matching week in phase 3 looks like a week nothing was read
