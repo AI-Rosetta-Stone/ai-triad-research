@@ -174,6 +174,10 @@ function Get-SourcePageFact {
             }
         }
         foreach ($m in (& $all '<title\b[^<>]{0,200}>([^<]{0,500})</title>')) { $titles.Add([System.Net.WebUtility]::HtmlDecode($m.Groups[1].Value)) }
+        foreach ($m in (& $all '<h1\b[^<>]{0,500}>((?s:.){0,1000}?)</h1>')) {
+            $heading = [System.Net.WebUtility]::HtmlDecode(($m.Groups[1].Value -replace '<[^<>]{0,500}>', ' ')).Trim()
+            if ($heading) { $titles.Add($heading) }
+        }
         foreach ($m in (& $all '"datePublished"\s{0,5}:\s{0,5}"([^"]{4,40})"')) { $dates.Add($m.Groups[1].Value) }
     }
     catch [System.Text.RegularExpressions.RegexMatchTimeoutException] {
@@ -191,15 +195,36 @@ function Test-SourceTitleMatch {
     [CmdletBinding()]
     [OutputType([bool])]
     param([Parameter(Mandatory)][string]$Title, [string[]]$PageTitles)
-    $words = { param($s) @(($s.ToLowerInvariant() -split '[^\p{L}\p{Nd}]+') | Where-Object { $_ }) }
-    $want = @(& $words $Title)
-    if ($want.Count -eq 0) { return $false }
+    (Get-SourceTitleShare -Title $Title -PageTitles $PageTitles).Share -ge 0.8
+}
+
+function Get-SourceTitleShare {
+    # The page title holding most of the report title's words, and what share of them it holds. -Content leaves out
+    # the little words, so two unrelated titles don't look alike through 'the' and 'of'.
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param([Parameter(Mandatory)][string]$Title, [string[]]$PageTitles, [switch]$Content)
+    $little = if ($Content) { 'a', 'an', 'and', 'are', 'as', 'at', 'be', 'by', 'for', 'from', 'how', 'in', 'is', 'it', 'its', 'of', 'on', 'or', 'the', 'to', 'what', 'why', 'with' } else { @() }
+    $words = { param($s) @(($s.ToLowerInvariant() -split '[^\p{L}\p{Nd}]+') | Where-Object { $_ -and $_ -notin $little }) }
+    $want = @(& $words $Title | Select-Object -Unique)
+    $best = [pscustomobject]@{ Share = 0.0; PageTitle = '' }
+    if ($want.Count -eq 0) { return $best }
     foreach ($p in @($PageTitles)) {
         $have = [System.Collections.Generic.HashSet[string]]::new([string[]]@(& $words $p))
-        $hit = @($want | Where-Object { $have.Contains($_) }).Count
-        if ($hit / $want.Count -ge 0.8) { return $true }
+        $share = @($want | Where-Object { $have.Contains($_) }).Count / $want.Count
+        if ($share -gt $best.Share) { $best = [pscustomobject]@{ Share = $share; PageTitle = $p } }
     }
-    $false
+    $best
+}
+
+function Test-SourceBlockPage {
+    # A page a site serves instead of the article to a reader it takes for a robot.
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([Parameter(Mandatory)][AllowEmptyString()][string]$Html, [string[]]$PageTitles)
+    $pattern = '^\s*(just a moment|attention required|access (to this page )?(has been )?denied|are you a robot|verify(ing)? (that )?you are( a)? human|security (check|verification)|robot check|request blocked|403 forbidden|pardon our interruption|one moment,? please)'
+    if (@($PageTitles | Where-Object { $_ -match $pattern }).Count -gt 0) { return $true }
+    $Html -match 'cf_chl_opt|cf-browser-verification|px-captcha'
 }
 
 function Test-SourceHostExists {
@@ -261,7 +286,8 @@ function Test-SourceListEntry {
         }
 
         $isPage = $page.ContentType -match 'html'
-        $fact = if ($isPage) { Get-SourcePageFact -Html ([System.IO.File]::ReadAllText($page.OutPath)) }
+        $html = if ($isPage) { [System.IO.File]::ReadAllText($page.OutPath) } else { '' }
+        $fact = if ($isPage) { Get-SourcePageFact -Html $html }
     }
     catch {
         Write-Warning "Test-SourceListEntry: line $($Entry.Line) could not be checked: $(ConvertTo-SafeListText -Text $_.Exception.Message)"
@@ -272,7 +298,15 @@ function Test-SourceListEntry {
     }
 
     # A wrong title refuses the source whoever published it; everything else off the list is for a person.
-    if ($isPage -and @($fact.Titles).Count -gt 0 -and -not (Test-SourceTitleMatch -Title $Entry.Title -PageTitles $fact.Titles)) { return & $verdict 'refused' 'the title does not match the page' }
+    # A block page says nothing about the article, and a title that is partly right may be the same work (t/3904#14).
+    if ($isPage -and -not (Test-SourceTitleMatch -Title $Entry.Title -PageTitles $fact.Titles)) {
+        if (Test-SourceBlockPage -Html $html -PageTitles $fact.Titles) { return & $verdict 'needs_look' 'the link could not be opened (the site served a block or challenge page)' }
+        if (@($fact.Titles).Count -gt 0) {
+            $near = Get-SourceTitleShare -Title $Entry.Title -PageTitles $fact.Titles -Content
+            if ($near.Share -gt 0.5) { return & $verdict 'needs_look' "the title differs: the page says '$(ConvertTo-SafeListText -Text $near.PageTitle -Max 160)'" }
+            return & $verdict 'refused' 'the title does not match the page'
+        }
+    }
     if (-not $publisher) { return & $verdict 'needs_look' 'opens, but the site is on neither publisher list' }
     if (-not (Test-SourcePublisherName -Reported $Entry.Publisher -Publisher $publisher)) { return & $verdict 'needs_look' "the report names '$($Entry.Publisher)' but the link is $($publisher.Name)" }
     if (-not $isPage) { return & $verdict 'needs_look' 'opens, but title and date cannot be checked (not a web page)' }

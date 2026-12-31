@@ -911,6 +911,8 @@ Export-ModuleMember -Function @(
     'Compare-Taxonomy'
     'Get-AITSource'
     'Test-AITSourceList'
+    # t/3905 — the weekly document workflow
+    'Invoke-AITWeeklyCuration'
     'Get-AITDebate'
     'Repair-PovDescriptions'
     'Repair-PovLineage'

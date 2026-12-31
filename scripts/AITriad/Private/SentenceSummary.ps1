@@ -331,13 +331,15 @@ function Get-SentenceSummaryContext {
 
 function Format-SentenceRequest {
     # The marked text of the document or of one part of it, followed by the sections in it that need attention.
-    param([Parameter(Mandatory)][hashtable]$Context, [Parameter(Mandatory)][AllowEmptyString()][string]$MarkedText)
+    # -Header goes inside the data marks with the text; the list of sections is ours and stays outside them.
+    param([Parameter(Mandatory)][hashtable]$Context, [Parameter(Mandatory)][AllowEmptyString()][string]$MarkedText, [string]$Header = '')
     Set-StrictMode -Version Latest
     $Here = [System.Collections.Generic.HashSet[string]]::new()
     foreach ($M in [regex]::Matches($MarkedText, '\[(S\d+)\] ')) { $null = $Here.Add($M.Groups[1].Value) }
     $Sections = @($Context.Units | Where-Object { $Here.Contains($_.Id) -and $_.Section -in $Context.Sections } | ForEach-Object Section | Select-Object -Unique)
-    if (-not $Sections) { return $MarkedText }
-    "$MarkedText`n`n--- SECTIONS THAT EACH NEED A POINT, A CLAIM OR A REASON ---`n$($Sections -join "`n")"
+    $Block = Format-AITDocumentData -Text $(if ($Header) { "$Header`n$MarkedText" } else { $MarkedText })
+    if (-not $Sections) { return $Block }
+    "$Block`n`n--- SECTIONS THAT EACH NEED A POINT, A CLAIM OR A REASON ---`n$($Sections -join "`n")"
 }
 
 function Add-SentenceReply {
@@ -360,7 +362,7 @@ function Get-SentenceFollowUp {
     $Parts = foreach ($S in $Missing) {
         "## $S`n" + (@($Context.Units | Where-Object Section -CEQ $S | ForEach-Object { if ($_.Selectable) { "[$($_.Id)] $($_.Text)" } else { $_.Text } }) -join "`n")
     }
-    [pscustomobject]@{ Sections = $Missing; Text = Format-SentenceRequest -Context $Context -MarkedText ($Parts -join "`n`n") }
+    [pscustomobject]@{ Sections = $Missing; Text = $Parts -join "`n`n" }
 }
 
 function Invoke-SentenceFollowUp {
