@@ -11,7 +11,7 @@ vi.mock('../../hooks/useTierInfo', () => ({ useTierInfo: () => ({ tier: { level:
 vi.mock('../../hooks/useAuthStatus', () => ({ useAuthStatus: () => ({ anonymous: false }) }));
 vi.mock('../../bridge/web-bridge', () => ({ bridgeGet: vi.fn() }));
 
-const { DraftRunGate, useOneAtATime } = await import('./DraftTierGate');
+const { DraftRunGate, WithDraftRunOff, useOneAtATime } = await import('./DraftTierGate');
 const { DRAFT_NEEDS_KEY_TO_RUN } = await import('../../bridge/draftFreeTier');
 
 const show = (debate: object) => render(<DraftRunGate debate={debate}><button type="button">Continue</button></DraftRunGate>);
@@ -52,5 +52,17 @@ describe('one start at a time (t/3859)', () => {
     void start();
     await start();
     expect(run).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('what the draft page is told (t/3871)', () => {
+  const page = () => render(<WithDraftRunOff>{off => <><span>{off ? 'off' : 'on'}</span>{off}</>}</WithDraftRunOff>);
+
+  it.each([['free', 'off'], ['byok', 'on']])('on the %s tier the run buttons are %s', (level, state) => {
+    vi.stubEnv('VITE_TARGET', 'web');
+    server.level = level;
+    page();
+    expect(screen.getByText(state, { exact: true })).toBeTruthy();
+    expect(!!screen.queryByText(DRAFT_NEEDS_KEY_TO_RUN, { exact: false })).toBe(state === 'off');
   });
 });
