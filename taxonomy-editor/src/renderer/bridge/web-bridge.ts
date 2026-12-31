@@ -46,6 +46,9 @@ export type { ResilienceStatus, CircuitState, ThrottleState, EndpointCategory } 
 let _activeDebateId: string | null = null;
 export function setActiveDebateId(id: string | null): void { _activeDebateId = id; }
 
+/** t/3953: the open debate's temperature, kept in this page and sent with each call that names none. */
+let _debateTemperature: number | undefined;
+
 function isMobilePlatform(): boolean {
   return /iPad|iPhone|iPod|Android/i.test(navigator.userAgent)
     || (navigator.maxTouchPoints > 1 && /Macintosh/i.test(navigator.userAgent));
@@ -822,7 +825,7 @@ const rawApi: AppAPI = {
   // AI generation
   generateText: (prompt, model, timeout, temperature, opts) => {
     const requestId = opts?.requestId ?? crypto.randomUUID();
-    const body: Record<string, unknown> = { prompt, model, timeout, temperature };
+    const body: Record<string, unknown> = { prompt, model, timeout, temperature: temperature ?? _debateTemperature };
     // t/1906: the per-call output cap rides to the server (which validates and clamps it) so the hosted site gets the same synthesis budget, stopReason and retry as desktop.
     if (opts?.maxTokens !== undefined) body.maxTokens = opts.maxTokens;
     if (opts?.noFallback) body.noFallback = true; // t/3818
@@ -864,7 +867,7 @@ const rawApi: AppAPI = {
   onChatStreamError: (cb) => chatStreamBus.onError(cb),
   onChatStreamUrlMetadata: (cb) => chatStreamBus.onUrlMetadata(cb),
   onChatStreamGenerationContext: (cb) => chatStreamBus.onGenerationContext(cb),
-  setDebateTemperature: (temp) => post('/api/ai/temperature', { temp }).then(() => {}),
+  setDebateTemperature: (temp) => { _debateTemperature = temp ?? undefined; return Promise.resolve(); },
 
   // Proxy tier & usage
   getProxyTier: () => get('/api/proxy/tier'),
