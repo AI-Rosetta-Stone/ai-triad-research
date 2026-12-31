@@ -3,53 +3,112 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import '@testing-library/jest-dom/vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
   requestReflections: vi.fn(),
   tier: { tier: null as null | { level: string; serverProvidedKey: boolean }, loading: false },
-  choices: [{ value: 'claude-x', label: 'Claude X (claude)', backend: 'claude' }, { value: 'ollama:q', label: 'Q (ollama)', backend: 'ollama' }],
+  keys: [] as string[],
+  list: vi.fn(),
+  debateModel: 'claude-x',
 }));
+const reg = vi.hoisted(() => {
+  const AI_BACKENDS = [{ value: 'claude', label: 'Anthropic' }, { value: 'groq', label: 'Groq' }, { value: 'ollama', label: 'Ollama' }];
+  const MODELS_BY_BACKEND = { claude: [{ value: 'claude-x', label: 'Claude X' }], groq: [{ value: 'groq-x', label: 'Groq X' }], ollama: [] };
+  const DEFAULT_MODELS = { claude: 'claude-x', groq: 'groq-x' };
+  const useTaxonomyStore = Object.assign(() => undefined, { getState: () => ({ geminiModel: 'claude-x' }) });
+  return { AI_BACKENDS, MODELS_BY_BACKEND, DEFAULT_MODELS, useTaxonomyStore, initAIModels: () => Promise.resolve() };
+});
 
+vi.mock('@bridge', () => ({ api: {
+  hasApiKey: (b: string) => Promise.resolve(h.keys.includes(b)),
+  listOllamaModels: h.list,
+  getPreferences: () => Promise.resolve({}),
+  refreshAIModels: () => Promise.resolve(),
+} }));
 vi.mock('../../../hooks/useDebateStore', () => ({
-  useDebateStore: (pick: (s: unknown) => unknown) => pick({ debateGenerating: null, requestReflections: h.requestReflections }),
+  useDebateStore: (pick: (s: unknown) => unknown) => pick({ debateGenerating: null, requestReflections: h.requestReflections, activeDebate: { debate_model: h.debateModel } }),
 }));
-vi.mock('../../../hooks/useTaxonomyStore', () => ({ AI_BACKENDS: [{ value: 'claude', label: 'Anthropic' }] }));
+vi.mock('../../../hooks/useDebateStore/shared/reflectionModel', () => ({ reflectionWriterModel: (m: string) => m }));
+vi.mock('../../../hooks/useTaxonomyStore', () => reg);
+vi.mock('../../../hooks/useTaxonomyStore/slices/settingsSlice', () => reg);
+vi.mock('../../../hooks/useSettingsDialog', () => ({ useSettingsDialog: (pick: (s: unknown) => unknown) => pick({ open: vi.fn() }) }));
 vi.mock('../../../hooks/useTierInfo', () => ({ useTierInfo: () => h.tier }));
 vi.mock('../../../hooks/useAuthStatus', () => ({ useAuthStatus: () => null }));
-vi.mock('../SynthesisModelChoice', () => ({ useModelChoices: () => h.choices }));
 
+import { clearOllamaModelsCache } from '../../../hooks/useAvailableModels';
 import { FREE_KEY_REFLECTIONS, ReflectionModelChoice } from './ReflectionModelChoice';
 
-const open = (hasResults = true) => {
+const entry = (name: string) => ({ id: `ollama:abc:${name}`, apiModelId: name, backend: 'ollama' as const, baseUrl: 'http://localhost:11434', label: name, supportsTools: false as const, contextWindow: 8192 });
+const open = async (hasResults = true) => {
   render(<ReflectionModelChoice hasResults={hasResults} />);
   fireEvent.click(screen.getByRole('button', { name: 'Write with another model…' }));
+  return screen.findByRole('combobox', { name: 'Company' });
 };
-const pick = (value: string) => fireEvent.change(screen.getByRole('combobox'), { target: { value } });
+const company = (value: string) => fireEvent.change(screen.getByRole('combobox', { name: 'Company' }), { target: { value } });
+const write = () => screen.getByRole('button', { name: /^Write with (?!another)/ });
+const companies = () => [...screen.getByRole('combobox', { name: 'Company' }).querySelectorAll('option')].map(o => o.textContent);
 
-beforeEach(() => { h.requestReflections.mockClear(); h.tier = { tier: null, loading: false }; });
+beforeEach(() => {
+  h.requestReflections.mockClear(); h.tier = { tier: null, loading: false }; h.keys = ['claude']; h.debateModel = 'claude-x';
+  h.list.mockReset().mockResolvedValue({ models: [entry('qwen:7b')] });
+  clearOllamaModelsCache();
+});
 afterEach(cleanup);
 
-describe('ReflectionModelChoice (t/3827)', () => {
-  it('runs nothing until a model is picked and confirmed, and says what is sent and replaced', () => {
-    open();
-    expect(screen.queryByRole('button', { name: /^Write with claude/i })).toBeNull();
-    pick('claude-x');
+describe('ReflectionModelChoice (t/3827, t/3889)', () => {
+  it('opens on the model that would be used, runs nothing until confirmed, and says what is sent and replaced', async () => {
+    await open();
+    expect(screen.getByRole('combobox', { name: 'Model' })).toHaveValue('claude-x');
     expect(screen.getByText(/to Anthropic, on your own key\. Replaces the suggestions you haven’t applied/)).toBeInTheDocument();
     expect(h.requestReflections).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: /^Write with (?!another)/ }));
+    fireEvent.click(write());
     expect(h.requestReflections).toHaveBeenCalledWith({ caller: 'panel-model', instructions: 'classic', writerModel: 'claude-x' });
     expect(screen.queryByRole('combobox')).toBeNull();
   });
-  it('a local model sends nothing away, and with no results there is nothing to replace', () => {
-    open(false);
-    pick('ollama:q');
-    expect(screen.getByText('Runs on your Ollama server.')).toBeInTheDocument();
+
+  it('lists companies with a key, and Ollama without one', async () => {
+    await open();
+    expect(companies()).toEqual(['Anthropic', 'Ollama']);
   });
+
+  it('runs an Ollama model by its own id, and says nothing is sent away', async () => {
+    await open(false);
+    company('ollama');
+    await waitFor(() => expect(write()).toBeEnabled());
+    expect(screen.getByText('Runs on your Ollama server.')).toBeInTheDocument();
+    fireEvent.click(write());
+    expect(h.requestReflections).toHaveBeenCalledWith({ caller: 'panel-model', instructions: 'classic', writerModel: 'ollama:abc:qwen:7b' });
+  });
+
+  it.each([
+    ['still reading', () => new Promise(() => {}), /Reading models from/],
+    ['unreachable', () => Promise.resolve({ models: [], error: "Can't reach Ollama at http://localhost:11434: connection refused" }), /connection refused/],
+    ['empty', () => Promise.resolve({ models: [] }), /ollama pull|no models/i],
+  ])('keeps Ollama offered when it is %s, says why, and will not run', async (_state, answer, message) => {
+    h.list.mockImplementation(answer);
+    await open();
+    company('ollama');
+    await waitFor(() => expect(document.getElementById('rp-writer-model-state')).toHaveTextContent(message));
+    expect(companies()).toContain('Ollama');
+    expect(write()).toBeDisabled();
+    expect(write()).toHaveAccessibleDescription(message);
+  });
+
+  it('Refresh after an error brings the models in', async () => {
+    h.list.mockResolvedValueOnce({ models: [], error: 'down' }).mockResolvedValue({ models: [entry('qwen:7b')] });
+    await open();
+    company('ollama');
+    fireEvent.click(await screen.findByRole('button', { name: 'Refresh models' }));
+    await waitFor(() => expect(write()).toBeEnabled());
+    expect(screen.getByRole('option', { name: /qwen:7b/ })).toBeInTheDocument();
+  });
+
   it('offers no choice on a free key', () => {
     h.tier = { tier: { level: 'free', serverProvidedKey: true }, loading: false };
-    open();
+    render(<ReflectionModelChoice hasResults />);
+    fireEvent.click(screen.getByRole('button', { name: 'Write with another model…' }));
     expect(screen.getByText(FREE_KEY_REFLECTIONS)).toBeInTheDocument();
     expect(screen.queryByRole('combobox')).toBeNull();
   });
