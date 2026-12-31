@@ -1,13 +1,13 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-import { useState, useMemo } from 'react';
+import { useState } from 'react';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import './SituationDebatePanel.css';
 import type { SituationNode } from '../../types/taxonomy';
 import { useDebateStore } from '../../hooks/useDebateStore';
-import { useTaxonomyStore, MODELS_BY_BACKEND } from '../../hooks/useTaxonomyStore';
-import { flatModelOptions, ModelPickerFlat } from '../shared/ModelPickerFlat';
+import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
+import { SituationModelField, useCustomModel } from './SituationModelChoice';
 import { DEBATE_AUDIENCES } from '../../types/debate';
 import type { SpeakerId, DebateAudience } from '../../types/debate';
 import { DEFAULT_AUDIENCE } from '@lib/debate/types';
@@ -71,14 +71,11 @@ export function SituationDebatePanel({ node }: SituationDebatePanelProps) {
   const { geminiModel, setActiveTab } = useTaxonomyStore();
   const anonDebatesOff = useAnonDebatesOff(); // t/968: same rule as the New debate dialog (t/961)
 
-  const availableModels = useMemo(() => flatModelOptions(MODELS_BY_BACKEND), []);
-
   // Configuration state
   const seats = useTopicSeats();
   const [selected, setSelected] = useState<Set<SpeakerId>>(() => new Set<SpeakerId>(seats.map((seat) => seat.key)));
   const [userIsPover, setUserIsPover] = useState(false);
-  const [useCustomModel, setUseCustomModel] = useState(false);
-  const [customModel, setCustomModel] = useState(geminiModel);
+  const custom = useCustomModel(geminiModel); // t/3893
   const [chosenProtocolId, setProtocolId] = useState('structured');
   const [chosenPacing, setPacing] = useState<DebatePacing>('moderate');
   const { freeKey, blocked, onFreeKey, protocolId, pacing } = useFreeKeyShape(chosenProtocolId, chosenPacing); // t/3698
@@ -98,7 +95,7 @@ export function SituationDebatePanel({ node }: SituationDebatePanelProps) {
     setSelected(next);
   };
 
-  const canStart = selected.size >= 2 && !blocked;
+  const canStart = selected.size >= 2 && !blocked && !custom.held;
 
   const handleLaunch = () => {
     if (!canStart || launching) return;
@@ -107,7 +104,7 @@ export function SituationDebatePanel({ node }: SituationDebatePanelProps) {
 
     const povers = Array.from(selected);
     if (userIsPover && !povers.includes('user')) povers.push('user');
-    const effectiveModel = useCustomModel ? customModel : undefined;
+    const { effectiveModel } = custom;
 
     // t/3749: setActiveTab alone only lands on the Debate tab's summary card
     // (a manual "Open in Window" button) — open the popout directly, mirroring
@@ -237,18 +234,7 @@ export function SituationDebatePanel({ node }: SituationDebatePanelProps) {
         {onFreeKey && <LockedNote ownKeyUser={!!freeKey} debatesOff={anonDebatesOff} />}
 
         {/* Model */}
-        <label className="sit-debate-label">Model</label>
-        <div className="sit-debate-model">
-          <label className="sit-debate-model-toggle">
-            <input type="checkbox" checked={useCustomModel} onChange={(e) => setUseCustomModel(e.target.checked)} />
-            Custom model
-          </label>
-          {useCustomModel ? (
-            <ModelPickerFlat className="sit-debate-model-select" options={availableModels} value={customModel} onChange={(v) => setCustomModel(v as typeof customModel)} />
-          ) : (
-            <span className="sit-debate-model-current">{geminiModel}</span>
-          )}
-        </div>
+        <SituationModelField choice={custom} appModel={geminiModel} />
 
         {/* Advanced */}
         <button className="sit-debate-advanced-toggle" onClick={() => setShowAdvanced(!showAdvanced)}>
@@ -272,6 +258,7 @@ export function SituationDebatePanel({ node }: SituationDebatePanelProps) {
         <button
           className="btn btn-primary sit-debate-launch"
           disabled={!canStart || launching || anonDebatesOff}
+          aria-describedby={custom.reasonId}
           onClick={handleLaunch}
         >
           {launching ? 'Starting...' : 'Start Situation Debate'}
