@@ -1138,6 +1138,116 @@ jobs:
         shell: pwsh
         run: Test-ModuleManifest -Path ./build/AITriad/AITriad.psd1
 
+  # ── ai-pack-compat: the one platform-run job that reads the AI topic's real data (t/2811, phase 4 B) ──
+  # The platform jobs above fetch no AI data and leave out the marked tests (Pester tag 'ai-pack', vitest *.aipack.test.*).
+  # They run here, with the data checkout strict and AI_TRIAD_REQUIRE_DATA=1, so missing data is a failure, never a skip.
+  # A red run here with green platform jobs means the data and the code disagree; the data commit is printed below.
+  ai-pack-compat:
+    name: AI pack compatibility
+    needs: [changes]
+    if: >-
+      always() && !cancelled() &&
+      (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || (github.event_name == 'merge_group' && needs.changes.outputs.full != 'false') || needs.changes.outputs.powershell == 'true' || needs.changes.outputs.electron == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      AI_TRIAD_REQUIRE_DATA: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
+
+      - name: Checkout data repo (strict)
+        uses: ./.github/actions/checkout-ai-triad-data
+        with:
+          continue-on-error: 'false'
+
+      - name: Print the data commit under test
+        run: |
+          sha=$(git -C "$GITHUB_WORKSPACE/ai-triad-data" rev-parse HEAD)
+          echo "::notice::AI pack compatibility: ai-triad-data commit $sha"
+          echo "AI pack compatibility: ai-triad-data commit \`$sha\`" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115  # v6.1.1
+        with:
+          version: '11.20.0'
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v6
+        with:
+          node-version: '26'
+          cache: 'pnpm'
+          cache-dependency-path: 'pnpm-lock.yaml'
+
+      - name: Install Node dependencies (retry on transient failures — t/2968)
+        timeout-minutes: 15
+        run: |
+          for i in 1 2 3; do
+            timeout 4m pnpm install --frozen-lockfile --side-effects-cache && break
+            rc=$?
+            [ "$rc" -eq 124 ] && echo "::warning::pnpm install attempt $i hung and was killed after 4 minutes"
+            if [ "$i" -lt 3 ]; then
+              echo "pnpm install attempt $i failed (exit $rc); retry in $((i * 15))s"
+              sleep $((i * 15))
+            else
+              echo "::error::pnpm install failed after $i attempts"
+              exit 1
+            fi
+          done
+
+      - name: Cache Pester module
+        id: pester-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/.local/share/powershell/Modules/Pester
+          key: pester-${{ env.PESTER_VERSION }}-${{ runner.os }}
+
+      - name: Install Pester (pinned, retried on a cache miss)
+        if: steps.pester-cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          foreach ($attempt in 1..3) {
+            try { Install-Module Pester -RequiredVersion $env:PESTER_VERSION -Force -Scope CurrentUser -ErrorAction Stop; exit 0 }
+            catch {
+              Write-Host "::warning::Install-Module Pester attempt $attempt failed ($($_.Exception.Message))"
+              if ($attempt -lt 3) { Start-Sleep -Seconds ($attempt * 15) }
+            }
+          }
+          Write-Host "::error::Install-Module Pester failed after 3 attempts"
+          exit 1
+
+      - name: Pester tests tagged ai-pack
+        timeout-minutes: 15
+        shell: pwsh
+        run: |
+          . ./operations/devops/Get-PesterExcludePaths.ps1
+          Import-Module Pester -RequiredVersion $env:PESTER_VERSION -Force -ErrorAction Stop
+          $config = New-PesterConfiguration
+          $config.Run.Path = './tests'
+          $config.Run.ExcludePath = Get-PesterExcludePaths
+          $config.Run.Exit = $false
+          $config.Run.PassThru = $true
+          $config.Filter.Tag = 'ai-pack'
+          $config.Output.Verbosity = 'Detailed'
+          $r = Invoke-Pester -Configuration $config
+          if ($null -eq $r) { Write-Host "::error::AI pack compatibility: Pester returned no result."; exit 1 }
+          Write-Host "::notice::AI pack compatibility (Pester): passed=$($r.PassedCount) failed=$($r.FailedCount) skipped=$($r.SkippedCount)"
+          if ($r.Result -ne 'Passed') { Write-Host "::error::AI pack compatibility: Pester result is $($r.Result) (failed=$($r.FailedCount), failed containers=$($r.FailedContainersCount))."; exit 1 }
+          if ($r.PassedCount -eq 0) { Write-Host "::error::AI pack compatibility: no test tagged ai-pack ran."; exit 1 }
+          if ($r.SkippedCount -gt 0) { Write-Host "::error::AI pack compatibility: $($r.SkippedCount) tagged test(s) were skipped; with the data present none may be."; exit 1 }
+
+      - name: Vitest files marked *.aipack.test.*
+        if: always() && steps.pester-cache.conclusion == 'success'
+        timeout-minutes: 10
+        working-directory: taxonomy-editor
+        env:
+          AI_TRIAD_AIPACK_RUN: '1'
+        run: |
+          pnpm exec vitest run --reporter=default --reporter=json --outputFile.json="$RUNNER_TEMP/vitest-aipack.json"
+          node -e '
+            const r = require(process.env.RUNNER_TEMP + "/vitest-aipack.json");
+            const skipped = r.numPendingTests + (r.numTodoTests || 0);
+            console.log(`::notice::AI pack compatibility (vitest): passed=${r.numPassedTests} failed=${r.numFailedTests} skipped=${skipped}`);
+            if (r.numPassedTests === 0 || skipped > 0) { console.log("::error::AI pack compatibility: the marked vitest files must all run, with none skipped."); process.exit(1); }
+          '
+
   test-electron:
     needs: [changes]
     if: >-
@@ -5404,7 +5514,7 @@ jobs:
 
   ci-gate:
     name: ci-gate
-    needs: [changes, test-powershell, test-electron, test-electron-vitest, test-electron-coverage, test-container, python-embed-smoke, test-python, lib-lint, renderer-tsc, contrast-check, test-server-prod-config, workflow-lint, render-smoke, embedding-onnx-equivalence, complexity-budget, gate-self-health, fast-checks, doc-accuracy]
+    needs: [changes, test-powershell, test-electron, test-electron-vitest, test-electron-coverage, test-container, python-embed-smoke, test-python, lib-lint, renderer-tsc, contrast-check, test-server-prod-config, workflow-lint, render-smoke, embedding-onnx-equivalence, complexity-budget, gate-self-health, fast-checks, doc-accuracy, ai-pack-compat]
     # ── never-gating jobs and the merge queue ──
     # Nine jobs are deliberately NOT in the needs above, so their result cannot hold a
     # merge-queue batch back: verify-config, dependency-audit, packed-extract-check,
@@ -5513,7 +5623,7 @@ jobs:
         if: always() && github.event_name == 'merge_group'
         env:
           NEEDS_JSON: ${{ toJSON(needs) }}
-          JOB_FAMILIES: '{"test-powershell":["powershell"],"test-electron":["electron"],"test-electron-vitest":["electron"],"test-electron-coverage":["electron"],"test-container":["container"],"python-embed-smoke":["embed-models"],"test-python":["python"],"lib-lint":["lib"],"renderer-tsc":["electron","lib"],"contrast-check":["electron"],"test-server-prod-config":["container"],"workflow-lint":[],"render-smoke":["electron"],"embedding-onnx-equivalence":["embeddings"],"complexity-budget":["powershell"],"gate-self-health":[],"fast-checks":[],"doc-accuracy":[]}'
+          JOB_FAMILIES: '{"test-powershell":["powershell"],"test-electron":["electron"],"test-electron-vitest":["electron"],"test-electron-coverage":["electron"],"test-container":["container"],"python-embed-smoke":["embed-models"],"test-python":["python"],"lib-lint":["lib"],"renderer-tsc":["electron","lib"],"contrast-check":["electron"],"test-server-prod-config":["container"],"workflow-lint":[],"render-smoke":["electron"],"embedding-onnx-equivalence":["embeddings"],"complexity-budget":["powershell"],"gate-self-health":[],"fast-checks":[],"doc-accuracy":[],"ai-pack-compat":["powershell","electron"]}'
         run: |
           node -e '
             const needs = JSON.parse(process.env.NEEDS_JSON);
