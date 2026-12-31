@@ -110,6 +110,7 @@ describe('summarizePart', () => {
       'Add: "Records are kept. S3 also supports this. Exports are logged." Audits follow.',
       'Add: “Records are kept. S3 also supports this. Exports are logged.” Audits follow.',
       "Add: 'Records are kept. S3 also supports this. Exports are logged.' Audits follow.",
+      "Add: 'The system's log is kept. S3 also supports this. Exports are logged.' Audits follow.",
       'S1 accepts this.',
     ]) {
       expect(await changeListedAs(change)).toBe(change);
