@@ -36,6 +36,7 @@ Orca config lives in the overlay repo `.orca-git/`, so it stays private while th
 ## Working Rules
 
 - **Claim before you implement:** check for a peer's claim, open PR or recent commit. Ticket → **In Progress** when you start, **Done** when it merges.
+- **Before you end a turn**, check your own tickets and start a free one (not blocked, waiting or `BACKLOG:`).
 - **Refactoring is Refactorer's** (PI decision). Refactorer (`c6d57a8d-7f49-4f1a-a53f-6685e12ebee0`) and RefactorerComplex (`74fecdc3-2583-4d60-8a58-1fa7c5599cd7`, for complexity-budget refactors) do every behaviour-preserving refactor and edit the owner's files to do it; the owner reviews. Don't refactor beyond what your own change needs: file a ticket for Refactorer. See `docs/ownership-exceptions.md`. Refactoring is low priority, as time allows (PI, 2026-12-18): feature work never waits on a refactor unless a gate blocks its own PR, and a refactor that conflicts with feature work yields.
 - **Times are local** (PI). Anything a person reads gives times in US Eastern, labelled `EST`/`EDT`. Machine fields (JSON, logs, code) stay UTC.
 - **Find your PRs** with `node operations/devops/my-prs.mjs --agent <your collaborator id>`. `gh pr list --author @me` lists everyone's (one shared login).
