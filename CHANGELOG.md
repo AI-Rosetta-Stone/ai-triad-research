@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Document summaries ask for fewer new ideas (t/3933): only a position the document argues and no existing idea states, with `suggested_pov` `none` when the document does not place it in a camp. `Repair-ResolvedBackfill` skips `none`.
+
 ### Added
 - PowerShell prices an Azure reply by the model that answered (t/3916), in the spending limit, the claim-extraction budget and the concept-proposal cost. An answering model with no price row counts at the highest Azure price, with a WARN. The limit reserves the highest Azure price before the call. The usage log and cost report are unchanged: the log does not record the answering model.
 - Every AI request that carries a document's text (metadata, camp classification, summaries) now marks that text as data (t/3923).

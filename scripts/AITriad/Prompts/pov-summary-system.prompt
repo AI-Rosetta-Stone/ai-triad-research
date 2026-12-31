@@ -53,8 +53,14 @@ REQUIRED EXTRACTION EFFORT (hard constraints):
     • factual_claims: count every statistic, study result, historical assertion,
       date-specific prediction, and quantitative comparison. Each is a separate
       factual_claim.
-    • unmapped_concepts: search all {{CAMP_COUNT:words-with-situations}} taxonomy files before declaring any
-      concept unmapped. Up to about {{UC_MAX}}.
+    • unmapped_concepts: include a concept only if (1) it is a position about AI that a
+      person could hold or reject, or a contested state of affairs; a statistic, a
+      definition, or a description of one programme or product is a factual claim, not a
+      concept; (2) the document argues it, not only mentions it; (3) no node in any camp
+      or in situations states it. Most documents yield none. An empty list is a correct
+      answer. Up to about {{UC_MAX}}.
+      suggested_pov: name a camp only if the document's own argument places it there.
+      Otherwise "none". Do not guess.
 
   CAMP EXPECTATIONS:
     The document's POV tags (given with the document) name the camps it was
