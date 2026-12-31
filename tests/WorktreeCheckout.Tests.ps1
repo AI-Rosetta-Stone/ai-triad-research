@@ -226,13 +226,14 @@ Describe 'Repair-KilledWorktree and the heal hook in Invoke-WorktreeCheckout (as
     BeforeAll {
         . ([scriptblock]::Create((Get-CheckoutFunction $_)))
         . (Join-Path $PSScriptRoot '../operations/devops/scheduled/Clear-StaleGitLocks.ps1')
-        # t/3066: the real remover works on Windows only. On Linux CI these tests get a stand-in, so the rest of the heal is still run there.
+        # t/3066: the real remover works on Windows only. On Linux CI these tests get a stand-in of the same name, so the rest of the heal
+        # is still run there. ($PSDefaultParameterValues does not apply to the wrapper's function: it is not an advanced function.)
         if (-not $IsWindows) {
-            $PSDefaultParameterValues['Repair-KilledWorktree:LockRemover'] = {
-                param($file, $killed)
-                $written = (Get-Item -LiteralPath $file -Force).LastWriteTimeUtc
-                if ($written -gt $killed.ToUniversalTime()) { return @{ Why = 'newer than the kill'; Newer = $true; Written = $written } }
-                Remove-Item -LiteralPath $file -Force
+            function Remove-KilledGitLock {
+                param([string]$Path, [datetime]$KillTime)
+                $written = (Get-Item -LiteralPath $Path -Force).LastWriteTimeUtc
+                if ($written -gt $KillTime.ToUniversalTime()) { return @{ Why = 'newer than the kill'; Newer = $true; Written = $written } }
+                Remove-Item -LiteralPath $Path -Force
                 @{ Written = $written }
             }
         }
