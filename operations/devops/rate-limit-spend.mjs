@@ -19,8 +19,8 @@
 //
 // Pure core: parseSnapshots, pairDeltas, aggregate, formatReport. Impure shim: collect (gh injectable).
 
-import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { gh as runGh } from './gh-cli.mjs';
 import { SNAPSHOT_TARGETS } from './rate-limit-snapshot-targets.mjs';
 
 // An optional `pool=<name>` label marks a snapshot of a GitHub App's OWN installation quota, not the
@@ -178,7 +178,7 @@ if (isCliEntry) {
   const repo = opt('--repo', 'AI-Rosetta-Stone/ai-triad-research');
   const hours = Number(opt('--hours', '24'));
   const maxRuns = Number(opt('--max-runs', '400'));
-  const gh = (a) => execFileSync('gh', a, { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
+  const gh = (a) => runGh(a, { maxBuffer: 256 * 1024 * 1024 });
   const c = collect({ repo, hours, maxRuns, gh });
   const agg = aggregate(pairDeltas(c.entries));
   if (args.includes('--json')) console.log(JSON.stringify({ ...c, entries: undefined, ...agg }));

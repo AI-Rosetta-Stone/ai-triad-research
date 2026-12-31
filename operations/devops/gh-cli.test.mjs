@@ -14,6 +14,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { gh } from './gh-cli.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const MIB = 1024 * 1024;
@@ -67,3 +68,14 @@ for (const pin of PINS) {
     }
   });
 }
+
+test('gh(): text output and a 64 MiB limit by default; an option the caller passes wins; the error is not wrapped', () => {
+  const seen = [];
+  const fake = (file, args, options) => { seen.push({ file, args, options }); return 'reply'; };
+  assert.equal(gh(['api', 'x'], undefined, fake), 'reply');
+  assert.deepEqual(seen[0], { file: 'gh', args: ['api', 'x'], options: { encoding: 'utf8', maxBuffer: 64 * MIB } });
+  gh(['api', 'x'], { maxBuffer: 5, timeout: 7, encoding: 'latin1' }, fake);
+  assert.deepEqual(seen[1].options, { encoding: 'latin1', maxBuffer: 5, timeout: 7 });
+  const boom = Object.assign(new Error('gh failed'), { status: 1, stderr: 'HTTP 404' });
+  assert.throws(() => gh(['api', 'x'], {}, () => { throw boom; }), (e) => e === boom);
+});
