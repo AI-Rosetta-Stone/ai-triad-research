@@ -88,14 +88,16 @@ export function RunModelChoice({ idPrefix, families, current, excludeModel = '',
   const [ollama, setOllama] = useState<AvailableModelsStatus>('loading');
   const onFamilyChange = useCallback((next: AIBackend) => setPicked(p => ({ ...p, family: next })), []);
   const onModelChange = useCallback((next: string) => setPicked(p => ({ ...p, model: next })), []);
-  // A family with nothing to pick (Ollama unread, unreachable or empty) leaves the last family's model behind: never name or run it.
+  // A family with nothing to pick (Ollama unread, unreachable or empty) can leave another family's model, or a vanished one, behind.
+  // The picker keeps its own; the caller gets none, so the button never names or runs it.
   const model = familyOfModel(picked) === family ? picked : '';
   const waiting = family === 'ollama' && ollama !== 'loaded';
+  const ready = !!model && !waiting;
   return (
     <div className="run-model">
       <ModelPicker idPrefix={idPrefix} family={family} model={model} onFamilyChange={onFamilyChange} onModelChange={onModelChange}
         familyLabel="Company" families={families} excludeModel={excludeModel || undefined} onOllamaStatus={setOllama} />
-      {children({ family, model, ready: !!model && !waiting, reasonId: waiting ? `${idPrefix}-model-state` : undefined })}
+      {children({ family, model: ready ? model : '', ready, reasonId: waiting ? `${idPrefix}-model-state` : undefined })}
     </div>
   );
 }
