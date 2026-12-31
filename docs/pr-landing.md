@@ -53,17 +53,12 @@ Batch your work into a vehicle: every change lands in one of three. The goal is 
 - **Counting:** each `feat/` or `train/` PR counts as one PR, however many tickets it carries.
 - **Moving commits onto a train (t/608, TL p/7#225).** Moving commits from a PR onto a train (or another PR) carries that PR's CI result. A commit from a PR with a red required check is not clean until the failure is fixed or shown to be unrelated, and that is said in the move comment. The train owner runs the full suite for the train's area before the train PR opens.
 
-**A small change waits up to two hours for company (t/3038, D-259).** `enqueue-pr.mjs` refuses (`small_single_ticket_train`) when all of these hold: the branch is an area train other than `train/security`; it carries one ticket (counted from the body's ticket table (one inside a code block or a comment is an example and is ignored); without a table, from the title, the branch name and every top-level body bullet that starts with a ticket, such as `- **t/3314:**`; a ticket named later in a bullet, in prose, in a nested or numbered item, a code block or a comment does not count); it has under 400 changed lines, additions plus deletions, not counting generated files and lockfiles; and the PR was opened less than 2 hours ago. The refusal says when the PR may enqueue.
-
-- **Exempt:** `incident/`, `feat/`, `docs/weekly`, Dependabot, and a train whose PR body has an `Urgency: <why>` line (the reason is logged).
-- An approval does not lift the wait. A PR that was already queued and got ejected is not held again.
-- If the size, age or ticket count can't be read, the enqueue is allowed with a WARN: the rule is about cost, not safety.
-- **What to do:** ask for review when a second small ticket is on the train, or after 2 hours. A commit added later voids approvals. Don't grow a train past 3 tickets or 400 lines when the next ticket can wait for the next train.
+**Batch small changes that are ready together (t/567).** Aim for 2 or 3 small tickets on a train when they are ready at the same time. Nothing waits for a partner: the two-hour wait was removed (PI D-365, t/3946). Don't grow a train past 3 tickets or 400 lines when the next ticket can wait for the next train.
 
 **Monitor, not gate (t/655, PI correction 2026-11-25):**
 
 - **The budget report** measures how many small tickets land paired. It is a prompt to look at why, not a refusal.
-- **`enqueue-pr.mjs` has no minimum ticket count (t/656, #5533); its only count-based refusal is the two-hour wait above.** It otherwise checks the landing vehicle: an area train, a feature PR with 3+ tickets or 2+ owners, an incident PR for an open INCIDENT ticket, Dependabot, or docker/base-repin-*. Anything else is refused, and the refusal names the trains.
+- **`enqueue-pr.mjs` has no minimum ticket count (t/656, #5533); it has no count-based refusal.** It checks the landing vehicle: an area train, a feature PR with 3+ tickets or 2+ owners, an incident PR for an open INCIDENT ticket, Dependabot, or docker/base-repin-*. Anything else is refused, and the refusal names the trains.
 - **Add to an open PR before opening a new one.** If you already have an open PR in the same area that isn't queued, the change goes there.
 - **Minimum size:** a non-urgent change under ~50 lines waits to be combined with your next change in the same area, or goes into the feature PR or the area train. Exempt as above.
 - **No separate PRs for review nits or small follow-ups.** Fix review findings in the same PR; the reviewer re-stamps the delta only (`docs/review-routing.md` § Delta re-stamp). A follow-up that really needs its own change goes into your next substantive PR or the area train, never a standalone PR.
