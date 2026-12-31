@@ -185,7 +185,7 @@ describe('checkPart', () => {
     expect(await namedWith(11)).toContain('C1 (problem), statement S1:');
   });
 
-
+  /** The transcript with one statement's own change replaced. */
   const proposing = (id: string, change: string): TranscriptEntry[] => transcript.map(e => {
     if (e.id !== id) return e;
     const turn = e.metadata!.draft as PartTurn;

@@ -92,14 +92,14 @@ export function fromWording(notes: readonly DraftNote[], debated: readonly { quo
 const cited = (names: unknown, statements: readonly Statement[]): Statement[] =>
   (Array.isArray(names) ? names : []).flatMap(n => { const s = statements[Number(/^\[?S(\d+)\]?$/i.exec(String(n).trim())?.[1]) - 1]; return s ? [s] : []; });
 
-/** A clause that opens with statement names and says they took a position: `S1 accepts`, `S5 and S8 also put`. */
-const NOTE_CLAUSE = /^S\d+(?:(?:,\s*and|,|\s+and)\s+S\d+)*\s+(?:also\s+)?(?:accepts?|agrees?|supports?|proposes?|puts?|objects?)\b/;
-/** Words that make such a clause carry content of the change: a condition, or something added to it. */
-const CARRIES_CONTENT = /\b(?:only (?:if|when)|on (?:the )?condition|provided|unless|if|but|except|and (?:adds?|asks?|wants?))\b/;
+/**
+ * A whole clause that says who took a position on the change and nothing more: statement names, a verb, then words that
+ * point back to the change. Anything after those words is new, so the clause is not a note.
+ */
+const NOTE_CLAUSE = /^S\d+(?:(?:,\s*and|,|\s+and)\s+S\d+)*\s+(?:also\s+)?(?:accepts?|agrees?(?:\s+with)?|supports?|proposes?|puts?|objects?(?:\s+to)?)\s+(?:this(?:\s+wording(?:\s+forward)?|\s+change)?|the\s+part\s+on\s+this\s+condition)[.!?]?$/;
 
-/** A sentence that only reports who said the change. Every clause must do so, and point back to it (`this`, `also`). */
-const isNote = (sentence: string): boolean =>
-  sentence.split(';').every(c => NOTE_CLAUSE.test(c.trim()) && /\b(?:this|also)\b/.test(c) && !CARRIES_CONTENT.test(c));
+/** A sentence that only reports who said the change: every clause of it is a note. */
+const isNote = (sentence: string): boolean => sentence.split(';').every(c => NOTE_CLAUSE.test(c.trim()));
 
 interface Quoting { straight: boolean; curly: number; single: boolean }
 
