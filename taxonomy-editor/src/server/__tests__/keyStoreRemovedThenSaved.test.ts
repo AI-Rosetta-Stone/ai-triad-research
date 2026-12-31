@@ -1,0 +1,106 @@
+// @vitest-environment node
+
+/**
+ * t/3881 — a removed key's vault name stays reserved (soft delete), so saving a new
+ * key answered 500. The store recovers the name and writes over it, and never leaves
+ * the removed key current if that write fails.
+ */
+
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+
+const mockGetSecret = vi.fn();
+const mockSetSecret = vi.fn();
+const mockBeginDeleteSecret = vi.fn();
+const mockBeginRecover = vi.fn();
+
+vi.mock('@azure/keyvault-secrets', () => {
+  class MockSecretClient {
+    getSecret(...args: unknown[]) { return mockGetSecret(...args); }
+    setSecret(...args: unknown[]) { return mockSetSecret(...args); }
+    beginDeleteSecret(...args: unknown[]) { return mockBeginDeleteSecret(...args); }
+    beginRecoverDeletedSecret(...args: unknown[]) { return mockBeginRecover(...args); }
+  }
+  return { SecretClient: MockSecretClient };
+});
+
+vi.mock('@azure/identity', () => ({
+  DefaultAzureCredential: class {},
+  ManagedIdentityCredential: class {},
+}));
+
+vi.mock('../../../../lib/flight-recorder/index.js', () => ({
+  getGlobalRecorder: () => ({ record: vi.fn() }),
+}));
+
+const USER = 'test-user@example.com';
+const BACKEND = 'gemini' as const;
+
+const vaultError = (statusCode: number) => Object.assign(new Error(`vault ${statusCode}`), { statusCode });
+const recovery = () => ({ pollUntilDone: () => Promise.resolve() });
+
+describe('saving a key over a removed one (t/3881)', () => {
+  let store: ReturnType<typeof import('../security/keyStore.js').getKeyStore>;
+
+  beforeEach(async () => {
+    vi.resetModules();
+    vi.useFakeTimers();
+    for (const m of [mockGetSecret, mockSetSecret, mockBeginDeleteSecret, mockBeginRecover]) m.mockReset();
+    process.env.AZURE_KEYVAULT_URL = 'https://test-vault.vault.azure.net';
+    store = (await import('../security/keyStore.js')).getKeyStore(() => '/tmp');
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    delete process.env.AZURE_KEYVAULT_URL;
+  });
+
+  /** Run a set() to its end, firing the retry delays. */
+  async function save(): Promise<unknown> {
+    const outcome = store.set(BACKEND, USER, 'new-key').then(() => 'saved', (err: unknown) => err);
+    await vi.runAllTimersAsync();
+    return outcome;
+  }
+
+  it('recovers the reserved name, then writes the new key', async () => {
+    mockSetSecret.mockRejectedValueOnce(vaultError(409)).mockResolvedValue({});
+    mockBeginRecover.mockResolvedValue(recovery());
+
+    expect(await save()).toBe('saved');
+    expect(mockBeginRecover).toHaveBeenCalledTimes(1);
+    expect(mockSetSecret).toHaveBeenLastCalledWith(expect.stringContaining('apikey-gemini-'), 'new-key');
+    expect(mockBeginDeleteSecret).not.toHaveBeenCalled();
+  });
+
+  it('waits while the delete is still running', async () => {
+    mockSetSecret.mockRejectedValueOnce(vaultError(409)).mockRejectedValueOnce(vaultError(409)).mockResolvedValue({});
+    mockBeginRecover.mockRejectedValueOnce(vaultError(409)).mockResolvedValue(recovery());
+
+    expect(await save()).toBe('saved');
+    expect(mockBeginRecover).toHaveBeenCalledTimes(2);
+    expect(mockBeginDeleteSecret).not.toHaveBeenCalled();
+  });
+
+  it('removes the recovered key again when the new one cannot be written', async () => {
+    mockSetSecret.mockRejectedValueOnce(vaultError(409)).mockRejectedValue(vaultError(500));
+    mockBeginRecover.mockResolvedValue(recovery());
+
+    expect(String(await save())).toContain('Save the gemini API key');
+    expect(mockBeginDeleteSecret).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives up after its attempts, deleting nothing it did not recover', async () => {
+    mockSetSecret.mockRejectedValue(vaultError(409));
+    mockBeginRecover.mockRejectedValue(vaultError(409));
+
+    expect(String(await save())).toContain('could not be reused');
+    expect(mockBeginRecover).toHaveBeenCalledTimes(6);
+    expect(mockBeginDeleteSecret).not.toHaveBeenCalled();
+  });
+
+  it('does not recover on any other write failure', async () => {
+    mockSetSecret.mockRejectedValue(vaultError(403));
+
+    expect(String(await save())).toContain('vault 403');
+    expect(mockBeginRecover).not.toHaveBeenCalled();
+  });
+});
