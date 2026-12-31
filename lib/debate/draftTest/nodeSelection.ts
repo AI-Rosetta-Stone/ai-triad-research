@@ -2,8 +2,10 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 // Node-only: picks a camp's taxonomy nodes for the command-line run of a draft part (t/3806), with the same selection
-// the app runs for an opening (selectRelevantTaxonomy). Embeddings are computed on this machine only.
+// the app runs for an opening (selectRelevantTaxonomy). As in the app, a node's stored vector (embeddings.json) is used,
+// and only what has none is embedded, on this machine.
 
+import { resolveEmbeddings } from '../../embeddings/embeddingResolver.js';
 import { computeEmbeddings } from '../../embeddings/onnxEmbedding.js';
 import { isRetiredPolicy } from '../../policy/mergedPolicies.js';
 import type { TopicContext } from '../../topic/index.js';
@@ -19,7 +21,11 @@ export function localNodeSelection(topic: TopicContext, taxonomy: TopicTaxonomy,
     const povNodes = [...speakerCampNodes(taxonomy, camp)];
     const situationNodes = taxonomy.situations.nodes;
     const synthetic = Object.fromEntries(Object.entries(taxonomy.embeddings).flatMap(([id, e]) => (e.vectors ? [[id, e.vectors]] : [])));
-    const { nodeEmbeddings } = await assembleNodeEmbeddings(camp, povNodes, situationNodes, texts => computeEmbeddings(texts), synthetic);
+    // Recomputing a stored vector picks other nodes than the app does (t/3806).
+    const stored = { model: 'all-MiniLM-L6-v2', dimension: 384, node_count: Object.keys(taxonomy.embeddings).length, nodes: Object.fromEntries(Object.entries(taxonomy.embeddings).map(([id, e]) => [id, { ...e }])) };
+    const corpusEmbed = (texts: string[], ids?: string[]): Promise<number[][]> =>
+      resolveEmbeddings(texts, ids, stored, [{ name: 'this-computer', compute: missing => computeEmbeddings(missing) }]);
+    const { nodeEmbeddings } = await assembleNodeEmbeddings(camp, povNodes, situationNodes, corpusEmbed, synthetic);
     const lineage = taxonomy.lineageCategories?.mapping;
     const result = await selectRelevantTaxonomy({
       povNodes, situationNodes, nodeEmbeddings,
