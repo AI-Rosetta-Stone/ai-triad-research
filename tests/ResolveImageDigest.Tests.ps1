@@ -108,3 +108,70 @@ Describe 'Assert-ImageProvenance — refuses unless the attestation check passes
         { Assert-ImageProvenance -ImageRef $script:Ref -Verify { } } | Should -Throw '*no result*'
     }
 }
+
+Describe 'Assert-ImageProvenance — the default gh call (t/3890)' {
+    It 'asks gh about the digest, pinned to this repo, container.yml and main' {
+        $script:GhArgs = $null
+        function gh { $script:GhArgs = @($args | ForEach-Object { "$_" }); $global:LASTEXITCODE = 0 }
+        $Ref = "ghcr.io/ai-rosetta-stone/taxonomy-editor@$script:DigestA"
+
+        Assert-ImageProvenance -ImageRef $Ref
+
+        $script:GhArgs[0..2] | Should -Be @('attestation', 'verify', "oci://$Ref")
+        $Value = { param($Flag) $i = [array]::IndexOf($script:GhArgs, $Flag); if ($i -ge 0) { $script:GhArgs[$i + 1] } }
+        & $Value '--repo'            | Should -Be 'AI-Rosetta-Stone/ai-triad-research'
+        & $Value '--signer-workflow' | Should -Be 'AI-Rosetta-Stone/ai-triad-research/.github/workflows/container.yml'
+        & $Value '--source-ref'      | Should -Be 'refs/heads/main'
+    }
+}
+
+Describe 'Resolve-ImageDigest.ps1 entry point (t/3890)' {
+    BeforeAll {
+        # A throwaway tree with the real script and a stub module, run in a child pwsh so the stub
+        # never replaces a loaded AITriad module. gh is a fake; nothing touches the network.
+        $script:Tree = Join-Path $TestDrive 'tree'
+        $Devops  = New-Item -ItemType Directory -Force (Join-Path $script:Tree 'operations' 'devops')
+        $Private = New-Item -ItemType Directory -Force (Join-Path $script:Tree 'scripts' 'AITriad' 'Private')
+        Copy-Item $script:ScriptPath $Devops.FullName
+        Copy-Item (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'Private' 'New-ActionableError.ps1') $Private.FullName
+        Set-Content (Join-Path $script:Tree 'scripts' 'AITriad' 'AITriad.psm1') @"
+function Get-TaxEditorImage { param(`$Last, `$Package)
+    [pscustomobject]@{ Tags = @('sha-$script:FullSha'); Digest = '$script:DigestA' } }
+"@
+        Set-Content (Join-Path $script:Tree 'run.ps1') @'
+param($Sha, $GhExit)
+function global:gh { Set-Content (Join-Path $PSScriptRoot 'gh-args.txt') ($args -join "`n"); $global:LASTEXITCODE = [int]$GhExit }
+& (Join-Path $PSScriptRoot 'operations' 'devops' 'Resolve-ImageDigest.ps1') -Sha $Sha -GitHubOutput
+'@
+        function Invoke-Entry {
+            param([int]$GhExit)
+            $Out = Join-Path $script:Tree "output-$GhExit.txt"
+            $null = New-Item -ItemType File -Force $Out
+            $Saved = $env:GITHUB_OUTPUT
+            try {
+                $env:GITHUB_OUTPUT = $Out
+                $null = & pwsh -NoProfile -File (Join-Path $script:Tree 'run.ps1') $script:FullSha $GhExit 2>&1
+                $Exit = $LASTEXITCODE
+            }
+            finally { $env:GITHUB_OUTPUT = $Saved }
+            [pscustomobject]@{
+                ExitCode = $Exit
+                Output   = @(Get-Content $Out)
+                GhArgs   = @(Get-Content (Join-Path $script:Tree 'gh-args.txt') -ErrorAction SilentlyContinue)
+            }
+        }
+    }
+
+    It 'checks the resolved image and writes the outputs when the check passes' {
+        $r = Invoke-Entry -GhExit 0
+        $r.ExitCode | Should -Be 0
+        $r.GhArgs   | Should -Contain "oci://ghcr.io/ai-rosetta-stone/taxonomy-editor@$script:DigestA"
+        $r.Output   | Should -Be @("image_ref=ghcr.io/ai-rosetta-stone/taxonomy-editor@$script:DigestA", "digest=$script:DigestA")
+    }
+
+    It 'fails and writes no image_ref or digest when the check refuses' {
+        $r = Invoke-Entry -GhExit 1
+        $r.ExitCode | Should -Not -Be 0
+        $r.Output   | Should -BeNullOrEmpty
+    }
+}
