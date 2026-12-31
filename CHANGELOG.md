@@ -29,6 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Floating promise lint error in GeminiOnboardingModal
 - Lineage panel deduplicates casing variants
 - Azure OpenAI in the apps: a deployment that Azure has upgraded to a newer model and that now refuses `max_tokens` or `temperature` is called again in the form it accepts (t/3875). Tested against mocked replies only; we have no Azure resource.
+- Azure OpenAI costs are priced by the model that answered, not the deployment's name; a model with no Azure price shows as unknown cost, and spending caps count it at the highest Azure price (t/3875).
 
 ### Changed
 - **PowerShell module: `AI_API_KEY` now applies only to Gemini models.** For other providers, set the provider's own key variable (e.g. `ANTHROPIC_API_KEY`, `GROQ_API_KEY`, `OPENAI_API_KEY`); a set `AI_API_KEY` with no provider variable is refused with an error naming the variable to set (t/4102)
