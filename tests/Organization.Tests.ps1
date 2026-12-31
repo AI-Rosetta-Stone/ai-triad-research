@@ -135,12 +135,9 @@ Describe 'organizations.json integrity (t/1224 AC#4)' -Tag 'taxonomy', 'ai-pack'
     }
 
     It 'Every type enum value has at least one seed org (TL coverage guidance)' {
-        InModuleScope AITriad {
-            $s = Get-OrganizationsStore
-            $seenTypes = @($s.organizations | ForEach-Object { $_.type } | Sort-Object -Unique)
-            foreach ($t in 'advocacy','regulatory','corporate','intergovernmental','civil_society','standards_body','academic','research_lab','think_tank') {
-                $seenTypes | Should -Contain $t
-            }
+        $seenTypes = @(InModuleScope AITriad { @((Get-OrganizationsStore).organizations) | ForEach-Object { $_.type } })
+        foreach ($t in 'advocacy','regulatory','corporate','intergovernmental','civil_society','standards_body','academic','research_lab','think_tank') {
+            Confirm-AIPackExpectation -Met ($seenTypes -contains $t) -What "no organization of type '$t'"
         }
     }
 
@@ -226,9 +223,8 @@ Describe 'Get-Organization' -Tag 'taxonomy', 'ai-pack' -Skip:$SkipNoData {
     }
 
     It 'Returns exactly one match for a valid -Id' {
-        $r = Get-Organization -Id org-001
-        @($r).Count | Should -Be 1
-        @($r)[0].Name | Should -Be 'Anthropic'
+        $r = @(Get-Organization -Id org-001)
+        Confirm-AIPackExpectation -Met ($r.Count -eq 1 -and $r[0].Name -eq 'Anthropic') -What 'org-001 is not the one organization Anthropic'
     }
 
     It 'Returns empty for a non-existent -Id' {
@@ -236,14 +232,14 @@ Describe 'Get-Organization' -Tag 'taxonomy', 'ai-pack' -Skip:$SkipNoData {
     }
 
     It '-Type filter returns only orgs of that type' {
-        $advocacy = Get-Organization -Type advocacy
-        @($advocacy).Count | Should -BeGreaterOrEqual 1
+        $advocacy = @(Get-Organization -Type advocacy)
+        Confirm-AIPackExpectation -Met ($advocacy.Count -ge 1) -What 'no advocacy organization'
         foreach ($o in $advocacy) { $o.Type | Should -Be 'advocacy' }
     }
 
     It '-Name filter matches substring case-insensitively' {
-        $r = Get-Organization -Name 'anthropic'
-        @($r).Count | Should -BeGreaterOrEqual 1
+        $r = @(Get-Organization -Name 'anthropic')
+        Confirm-AIPackExpectation -Met ($r.Count -ge 1) -What "no organization named like 'anthropic'"
     }
 }
 
@@ -257,15 +253,13 @@ Describe 'Find-OrganizationByPOV' -Tag 'taxonomy', 'ai-pack' -Skip:$SkipNoData {
     }
 
     It 'Strong safetyist backers (MinScore=0.7) includes CAIS and FLI' {
-        $r = Find-OrganizationByPOV -Pov safetyist -MinScore 0.7
-        $shortNames = @($r | ForEach-Object { $_.ShortName })
-        $shortNames | Should -Contain 'CAIS'
-        $shortNames | Should -Contain 'FLI'
+        $shortNames = @(Find-OrganizationByPOV -Pov safetyist -MinScore 0.7 | ForEach-Object { $_.ShortName })
+        foreach ($n in 'CAIS', 'FLI') { Confirm-AIPackExpectation -Met ($shortNames -contains $n) -What "$n is not a strong safetyist backer" }
     }
 
     It 'Strong accelerationist opponents (MaxScore=-0.5) exists (a16z etc)' {
-        $r = Find-OrganizationByPOV -Pov accelerationist -MaxScore -0.5
-        @($r).Count | Should -BeGreaterOrEqual 1
+        $r = @(Find-OrganizationByPOV -Pov accelerationist -MaxScore -0.5)
+        Confirm-AIPackExpectation -Met ($r.Count -ge 1) -What 'no strong accelerationist opponent'
     }
 
     It 'Score results are sorted descending' {
@@ -291,8 +285,8 @@ Describe 'Find-OrganizationByTopic' -Tag 'taxonomy', 'ai-pack' -Skip:$SkipNoData
     }
 
     It 'Returns orgs engaged with sit-003' {
-        $r = Find-OrganizationByTopic -TopicRef sit-003
-        @($r).Count | Should -BeGreaterOrEqual 1
+        $r = @(Find-OrganizationByTopic -TopicRef sit-003)
+        Confirm-AIPackExpectation -Met ($r.Count -ge 1) -What 'no organization engages with sit-003'
     }
 
     It '-Stance advocate narrows results' {
@@ -318,8 +312,8 @@ Describe 'Get-OrganizationStakeholders' -Tag 'taxonomy', 'ai-pack' -Skip:$SkipNo
     It 'Returns Supporters and Opposers for pol-028' {
         $r = Get-OrganizationStakeholders -PolicyId pol-028
         $r.PolicyId | Should -Be 'pol-028'
-        @($r.Supporters).Count | Should -BeGreaterOrEqual 1
-        @($r.Opposers).Count   | Should -BeGreaterOrEqual 1
+        Confirm-AIPackExpectation -Met (@($r.Supporters).Count -ge 1) -What 'pol-028 has no supporter'
+        Confirm-AIPackExpectation -Met (@($r.Opposers).Count -ge 1) -What 'pol-028 has no opposer'
     }
 
     It 'Returns empty arrays for a policy with no engagement' {
@@ -343,6 +337,8 @@ Describe 'Compare-OrganizationPositions' -Tag 'taxonomy', 'ai-pack' -Skip:$SkipN
     }
 
     It 'Returns 3 rows (one per POV) with correct scores for Anthropic vs a16z' {
+        $named = @(Get-Organization -Id org-001) + @(Get-Organization -Id org-005)
+        if ($named.Count -ne 2) { Confirm-AIPackExpectation -Met $false -What 'org-001 or org-005 is not in the registry'; return }
         $r = Compare-OrganizationPositions -Id org-001, org-005
         @($r).Count | Should -Be 3
         $accRow = $r | Where-Object { $_.POV -eq 'accelerationist' }
@@ -350,8 +346,8 @@ Describe 'Compare-OrganizationPositions' -Tag 'taxonomy', 'ai-pack' -Skip:$SkipN
         # [OrganizationPovAlignment].Score is now the tier midpoint from
         # ConvertFrom-PovTier. Anthropic on acc is 'leans_toward' (0.35);
         # a16z on acc is 'champions' (0.775).
-        $accRow.Anthropic | Should -Be 0.35
-        $accRow.a16z      | Should -Be 0.775
+        $met = $accRow.PSObject.Properties['Anthropic'] -and $accRow.PSObject.Properties['a16z'] -and $accRow.Anthropic -eq 0.35 -and $accRow.a16z -eq 0.775
+        Confirm-AIPackExpectation -Met ([bool]$met) -What 'Anthropic and a16z no longer stand at leans_toward and champions on the accelerationist camp'
     }
 
     It 'Throws on unknown org id' {

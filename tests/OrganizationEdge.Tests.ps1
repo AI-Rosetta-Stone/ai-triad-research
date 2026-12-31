@@ -65,23 +65,21 @@ Describe 'organization_edges.json shipped file (t/1526)' -Tag 'taxonomy', 'ai-pa
     }
 
     It 'All 25 orgs have at least one outbound edge' {
-        $all = Get-OrganizationEdge
-        $sources = @($all | ForEach-Object { $_.Source } | Sort-Object -Unique)
-        $sources.Count | Should -Be 25
+        $sources = @(Get-OrganizationEdge | ForEach-Object { $_.Source } | Sort-Object -Unique)
+        Confirm-AIPackExpectation -Met ($sources.Count -eq 25) -What "$($sources.Count) organizations have an outbound edge, not 25"
     }
 
     It 'Every currently-realized type family is populated in the backfill' {
-        $all = Get-OrganizationEdge
-        $types = @($all | ForEach-Object { $_.Type } | Sort-Object -Unique)
-        # SUPPORTS_POLICY / OPPOSES_POLICY are reserved (HLD Non-Goal) — six others must be present.
+        $types = @(Get-OrganizationEdge | ForEach-Object { $_.Type } | Sort-Object -Unique)
+        # SUPPORTS_POLICY / OPPOSES_POLICY are reserved (HLD Non-Goal) — six others are expected.
         foreach ($required in 'ADVOCATES_FOR','OPPOSES','PUBLISHED','ALLIED_WITH','COMPETES_WITH','FUNDS') {
-            $types | Should -Contain $required
+            Confirm-AIPackExpectation -Met ($types -contains $required) -What "no organization edge of type $required"
         }
     }
 
     It 'No SUPPORTS_POLICY / OPPOSES_POLICY edges shipped (HLD Non-Goal)' {
-        $all = Get-OrganizationEdge
-        @($all | Where-Object { $_.Type -in 'SUPPORTS_POLICY','OPPOSES_POLICY' }).Count | Should -Be 0
+        $policy = @(Get-OrganizationEdge | Where-Object { $_.Type -in 'SUPPORTS_POLICY','OPPOSES_POLICY' })
+        Confirm-AIPackExpectation -Met ($policy.Count -eq 0) -What "$($policy.Count) SUPPORTS_POLICY / OPPOSES_POLICY edges shipped"
     }
 }
 
@@ -208,16 +206,16 @@ Describe 'Get-OrganizationEdge filter semantics (t/1526)' -Tag 'taxonomy', 'ai-p
     }
 
     It 'Filters by -OrgId with default -Direction Out (source-only)' {
-        $out = Get-OrganizationEdge -OrgId org-024
+        $out = @(Get-OrganizationEdge -OrgId org-024)
         # Every returned edge should have org-024 as source.
         foreach ($e in $out) { $e.Source | Should -Be 'org-024' }
-        $out.Count | Should -BeGreaterThan 0
+        Confirm-AIPackExpectation -Met ($out.Count -gt 0) -What 'org-024 has no outbound edge'
     }
 
     It '-Direction In returns edges where OrgId is the target' {
-        $inEdges = Get-OrganizationEdge -OrgId org-002 -Direction In
+        $inEdges = @(Get-OrganizationEdge -OrgId org-002 -Direction In)
         foreach ($e in $inEdges) { $e.Target | Should -Be 'org-002' }
-        $inEdges.Count | Should -BeGreaterThan 0
+        Confirm-AIPackExpectation -Met ($inEdges.Count -gt 0) -What 'org-002 has no inbound edge'
     }
 
     It '-Direction Either matches source OR target' {
@@ -228,10 +226,10 @@ Describe 'Get-OrganizationEdge filter semantics (t/1526)' -Tag 'taxonomy', 'ai-p
     }
 
     It 'Filters by -Type (any casing accepted)' {
-        $lower = Get-OrganizationEdge -Type 'funds'
-        $upper = Get-OrganizationEdge -Type 'FUNDS'
+        $lower = @(Get-OrganizationEdge -Type 'funds')
+        $upper = @(Get-OrganizationEdge -Type 'FUNDS')
         $lower.Count | Should -Be $upper.Count
-        $lower.Count | Should -BeGreaterThan 0
+        Confirm-AIPackExpectation -Met ($lower.Count -gt 0) -What 'no FUNDS edge'
         foreach ($e in $upper) { $e.Type | Should -Be 'FUNDS' }
     }
 
