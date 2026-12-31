@@ -10,6 +10,8 @@ import type { DebateSession, SpeakerId } from '../../../types/debate';
 import { isStateAhead } from './phaseOrder';
 import type { DebateStore } from '../types';
 import { rememberedSpentPool } from '../../../utils/freePoolNotice';
+import { reportRetiredModel } from '../../../utils/retiredModelNotice';
+import { liveModelId } from '../../useTaxonomyStore/slices/settingsSlice';
 import { api } from '@bridge';
 
 // t/1590 step 3: the steps loadDebate (its runLoad) and loadDebateFromData share or split out, so neither method
@@ -57,13 +59,21 @@ export function isLoadStale(inMemory: DebateSession, id: string, loaded: DebateS
   return inMemory.id === id && isStateAhead(inMemory, loaded);
 }
 
+function loadedDebateModel(saved: string | undefined): string | null {
+  if (!saved) return null;
+  const live = liveModelId(saved);
+  if (live !== saved) reportRetiredModel(saved, live);
+  return live;
+}
+
 /** The store fields every load installs for a session (the personal-load path adds communityReadOnly:false, the raw-data path its own readOnly). */
 export function loadedSessionState(session: DebateSession, id: string): Partial<DebateStore> {
   return {
     activeDebateId: id,
     activeDebate: session,
     debateLoading: false,
-    debateModel: session.debate_model || null,
+    // t/3872: a saved retired model runs as its replacement, and that is what the run records. The saved field stays.
+    debateModel: loadedDebateModel(session.debate_model),
     debateTemperature: session.debate_temperature ?? null,
     // t/2193: a stored session with no audience was created and run under the old default, so it keeps reading at that level (the new default is for new debates; a mid-debate drop in grade target would read differently from the turns before).
     audience: session.audience ?? 'policymakers',
