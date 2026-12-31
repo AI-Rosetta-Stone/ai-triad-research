@@ -14,7 +14,7 @@
 // `keyPrefix` folded all `buildkit-blob-1-sha256:<digest>` entries into one group, so keep=1 would
 // have deleted every Docker layer blob but one (52 of 53 at review time, 1.6 GB, all live). Those
 // keys are CONTENT-ADDRESSED: each digest is a different layer, referenced by the
-// `index-shared-docker-*` manifests, and none supersedes another. So a family is pruned only when
+// `index-shared-docker-*` manifests (until t/3527 moved BuildKit to a registry cache), and none supersedes another. So a family is pruned only when
 // it is listed in SUPERSEDING_FAMILIES below, after reading how its key is built; everything else
 // (BuildKit blobs and indexes, CodeQL TRAP caches, fixed keys like pester, any new family) is
 // never touched. NEVER_PRUNE is a second, explicit line for the content-addressed families.

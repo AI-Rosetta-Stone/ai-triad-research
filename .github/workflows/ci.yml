@@ -3230,98 +3230,39 @@ jobs:
           load: true
           tags: ai-triad-test:ci
 
-      # t/4883 / t/4902 — cheaper cold-store rebuild for the common case, self-seeded fallback
-      # for the two PR classes that can't trust main's shared GHA cache (TL review, PR #4642):
+      # t/4883 — cold-store rebuild: this run exports its own layer cache, seeds a NEW builder from it (empty BuildKit
+      # cache mounts, cold pnpm store), and checks that build:container and licenses really ran on the restored layers.
+      # A shortcut seeded from main's cache was removed in t/3527: nothing writes such a cache now.
       #
-      #   1. non-lockfile PR: seed a NEW builder (empty BuildKit cache mounts, cold pnpm store)
-      #      from GHA's shared-docker cache (main's accumulated layer history). Cost ~70-90s.
-      #   2. lockfile/manifest PR: SKIPS the GHA attempt entirely -- a dependency bump can never
-      #      find its own install in main's cache, so it would read inconclusive on every run.
-      #      These are exactly the PRs most likely to break build:container/licenses on a cold
-      #      store, so they get the old self-seeded `type=local` export instead and stay BLOCKING
-      #      and PROVEN. Cost ~187s (the pre-t/4902 baseline), WARN logged.
-      #   3. non-lockfile PR, GHA cache evicted (shared-docker is a 10GB LRU repo cache, t/4840):
-      #      the GHA attempt's pnpm install reads NOT cached -- fall back to the same self-seeded
-      #      path as (2), WARN logged. Never silently pass, never fail every PR for an eviction.
-      #
-      # In every arm, a different BUILD_SHA (ARG declared after the installs) keeps the final
-      # builder's `pnpm install` CACHED but forces build:container + licenses to execute. The
-      # checker passes only on exactly that shape; a fully cached or fresh-install log is
-      # "inconclusive", never a pass -- and inconclusive BLOCKS in every arm (TL review point 1:
-      # a cheaper check must never weaken the check on its riskiest PR class).
+      # A different BUILD_SHA (ARG declared after the installs) keeps the builder's `pnpm install` CACHED but forces
+      # build:container + licenses to execute. The checker passes only on exactly that shape; a fully cached or
+      # fresh-install log is "inconclusive", never a pass, and inconclusive BLOCKS.
       #
       # BLOCKING (t/4883 T2 promotion): ran advisory (continue-on-error, ::warning::) and gave
       # 11 real PASS verdicts on 9+ distinct SHAs with zero false failures (t/4883#6, #7) before
       # this flip. A non-pass verdict, including inconclusive, now fails test-container.
-      # `secrets.GITHUB_TOKEN` is a JWT, not the internal Actions runtime token the GHA cache
-      # backend expects — raw docker buildx (no build-push-action wrapper) needs this action to
-      # mint the real ACTIONS_RUNTIME_TOKEN/ACTIONS_CACHE_URL via the runner-internal endpoint.
-      # Scoped to this job only (its outputs don't reach other jobs in the workflow).
-      - name: Expose GHA runtime vars for raw buildx cache (t/4902)
-        uses: crazy-max/ghaction-github-runtime@878d8b7a6623bf7103d29f99dc61bf060c1253a5  # v4.1.0
-
-      - name: Check whether this PR changed the lockfile/manifest (t/4902, TL review)
-        # A dependency-bump PR (Dependabot, security bumps) can never find its own install in
-        # main's GHA cache, so it skips the GHA attempt and goes straight to self-seeding below.
-        id: lockfile_pr
-        run: |
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            BASE_REF="origin/${{ github.base_ref }}"
-          else
-            BASE_REF="HEAD^"
-          fi
-          if git diff --name-only "$BASE_REF"...HEAD -- '**/pnpm-lock.yaml' pnpm-lock.yaml '**/package.json' package.json pnpm-workspace.yaml | grep -q .; then
-            echo "is_lockfile_pr=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "is_lockfile_pr=false" >> "$GITHUB_OUTPUT"
-          fi
-
       - name: Warm-layer / cold-store rebuild — licenses (t/4883)
         timeout-minutes: 15
         shell: bash
-        env:
-          IS_LOCKFILE_PR: ${{ steps.lockfile_pr.outputs.is_lockfile_pr }}
         run: |
           set -uo pipefail
           # SO p/682#56 C1: digest-pinned BuildKit image, pulled with retries; exits 3 with a
           # distinct "INFRA (not a guard verdict)" ::error:: if Docker Hub can't serve it.
           bash operations/devops/create-coldstore-builder.sh coldstore || exit $?
 
-          NEED_FALLBACK=false
-          if [ "$IS_LOCKFILE_PR" = "true" ]; then
-            echo "::warning::t/4902 cold-store: lockfile/manifest-changing PR -- this PR's install can never be in main's GHA cache, using the self-seeded local-export fallback instead."
-            NEED_FALLBACK=true
-          else
-            docker buildx build --builder coldstore --progress=plain \
-              --target builder \
-              --cache-from type=gha,scope=shared-docker \
-              --build-arg "BUILD_SHA=t4883-coldstore-${GITHUB_RUN_ID}" \
-              -f taxonomy-editor/Dockerfile . 2>&1 | tee "${RUNNER_TEMP}/coldstore.log"
-            build_rc=${PIPESTATUS[0]}
-            if [ "$build_rc" -ne 0 ] || ! node operations/devops/check-dockerfile-store-mounts.mjs probe-install-cached "${RUNNER_TEMP}/coldstore.log"; then
-              echo "::warning::t/4902 cold-store: GHA shared-docker cache miss (evicted, or build_rc=$build_rc) -- falling back to the self-seeded local-export path."
-              NEED_FALLBACK=true
-            fi
-          fi
+          # Cheap: the default builder already has this build's cache from "Build app container image" above.
+          docker buildx build --progress=quiet --target builder \
+            --cache-to "type=local,dest=${RUNNER_TEMP}/layer-cache,mode=max" \
+            -f taxonomy-editor/Dockerfile . || exit 1
+          docker buildx build --builder coldstore --progress=plain \
+            --target builder \
+            --cache-from "type=local,src=${RUNNER_TEMP}/layer-cache" \
+            --build-arg "BUILD_SHA=t4883-coldstore-${GITHUB_RUN_ID}" \
+            -f taxonomy-editor/Dockerfile . 2>&1 | tee "${RUNNER_TEMP}/coldstore.log"
+          build_rc=${PIPESTATUS[0]}
 
-          if [ "$NEED_FALLBACK" = "true" ]; then
-            # Self-seed: cheap because the default builder already has this build's cache from
-            # "Build app container image" above (a builder-only re-run, fully cached).
-            docker buildx build --progress=quiet --target builder \
-              --cache-to "type=local,dest=${RUNNER_TEMP}/layer-cache,mode=max" \
-              -f taxonomy-editor/Dockerfile . || exit 1
-            docker buildx build --builder coldstore --progress=plain \
-              --target builder \
-              --cache-from "type=local,src=${RUNNER_TEMP}/layer-cache" \
-              --build-arg "BUILD_SHA=t4883-coldstore-fallback-${GITHUB_RUN_ID}" \
-              -f taxonomy-editor/Dockerfile . 2>&1 | tee "${RUNNER_TEMP}/coldstore.log"
-            build_rc=${PIPESTATUS[0]}
-          fi
-
-          # The checker runs even when the build failed, so the step says WHY (regression vs
-          # a run that never exercised the warm-layer path) instead of just "exit 1". It doesn't
-          # know or care which path (GHA-seeded or self-seeded fallback) produced the log --
-          # every arm is checked identically and blocks identically on a non-pass verdict.
+          # The checker runs even when the build failed, so the step says WHY (regression vs a run that never
+          # exercised the warm-layer path) instead of just "exit 1". A non-pass verdict blocks.
           node operations/devops/check-dockerfile-store-mounts.mjs log "${RUNNER_TEMP}/coldstore.log"
           check_rc=$?
           [ "$build_rc" -eq 0 ] && [ "$check_rc" -eq 0 ]
@@ -4822,6 +4763,12 @@ jobs:
           driver-opts: image=${{ steps.image_sources.outputs.buildkit-image }}
           buildkitd-config: ${{ steps.image_sources.outputs.buildkitd-config }}
 
+      # t/3527: only the base image shares layers with this cache. The import never fails a build, so say it here.
+      - name: WARN if the registry build cache is missing (t/3527)
+        if: matrix.name == 'base'
+        run: |
+          docker buildx imagetools inspect ghcr.io/ai-rosetta-stone/ai-triad-base:buildcache-base >/dev/null || echo "::warning::WARN: build cache ghcr.io/ai-rosetta-stone/ai-triad-base:buildcache-base is missing or unreadable; this build is slower."
+
       - name: Build ${{ matrix.file }}
         id: build
         continue-on-error: true
@@ -4836,7 +4783,7 @@ jobs:
           # the weekly rebuild would publish. Other Dockerfiles don't declare it.
           build-args: ${{ matrix.name == 'base' && format('CACHE_BUST={0}', github.sha) || '' }}
           # Read the shared cache, never write it: a PR must not seed main's build cache.
-          cache-from: type=gha,scope=shared-docker
+          cache-from: type=registry,ref=ghcr.io/ai-rosetta-stone/ai-triad-base:buildcache-base
 
       - name: Install Trivy
         if: steps.build.outcome == 'success'
