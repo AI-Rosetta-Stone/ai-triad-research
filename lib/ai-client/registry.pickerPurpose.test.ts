@@ -37,6 +37,18 @@ describe('draft_test contract (t/3869)', () => {
   });
 });
 
+describe('draft_test allow-list (t/3886)', () => {
+  it('is exactly the models the PI allowed (D-344): changing the list is a decision, not an edit', () => {
+    const marked = (mark: string) => realRegistry.models.filter(m => m.draft_test === mark).map(m => m.id).sort();
+    const hint = 'The models allowed to run Test my draft are decided under D-344 (t/3886); do not add or drop one without a ruling.';
+    expect(marked('passed'), hint).toEqual(['claude-sonnet-5-6']);
+    expect(marked('untested'), hint).toEqual([
+      'claude-fable-5-2', 'claude-opus-5-6', 'gemini-4-carbon', 'gemini-4-neon',
+      'moonshot-kimi-k3.1-pro', 'openai-gpt-6.2-astra', 'xai-grok-4-7', 'zai-glm-5-3',
+    ]);
+  });
+});
+
 describe('picker.purpose contract (t/1215)', () => {
   it('the enum is exactly fastest | balanced | best quality', () => {
     expect([...PICKER_PURPOSES]).toEqual(['fastest', 'balanced', 'best quality']);
