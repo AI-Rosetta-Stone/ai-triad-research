@@ -25,7 +25,7 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { estimateCost, getModelCapabilities, loadModelRegistry, resolveBackend } from '../../ai-client/index.js';
+import { getModelCapabilities, loadModelRegistry, resolveBackend } from '../../ai-client/index.js';
 import { BUILTIN_AI_CONTEXT as topic } from '../../topic/builtinContext.js';
 import { createCLIAdapter } from '../aiAdapter.js';
 import { allCampNodes } from '../campAccessors.js';
@@ -35,6 +35,7 @@ import { loadTaxonomyIn, resolveRepoRoot } from '../taxonomyLoader.js';
 import type { TranscriptEntry } from '../types/session.js';
 import { initialAgenda } from './agenda.js';
 import { readSavedLists, withEarlierLists } from './earlier.js';
+import { limitCost } from '../servedCost.js';
 import { loadFirstReading, plantChange, savedModel, type FirstReading, type Plant } from './continueRun.js';
 import { draftFirstLook } from './firstLook.js';
 import { assertDraftCompany, draftCamps, draftGrounding, draftModelAccess, draftReadTokens, draftUsesTaxonomy } from './host.js';
@@ -122,8 +123,8 @@ async function main(): Promise<void> {
   const camps = draftCamps(topic, soulFor);
   const grounding = draftGrounding(topic, localNodeSelection(topic, taxonomy, soulFor));
   const adapter = model ? createCLIAdapter(repoRoot) : undefined;
-  const ledger = spendLedger(arg('ledger') ?? path.join(out, 'ledger.jsonl'), cap, (called, tokensIn, tokensOut) =>
-    estimateCost(loadModelRegistry(repoRoot), called, { promptTokens: tokensIn, completionTokens: tokensOut }) ?? undefined);
+  const ledger = spendLedger(arg('ledger') ?? path.join(out, 'ledger.jsonl'), cap, (called, tokensIn, tokensOut, served) =>
+    limitCost(loadModelRegistry(repoRoot), called, served, { promptTokens: tokensIn, completionTokens: tokensOut }));
   const stop = new AbortController();
 
   const named = arg('model');
