@@ -12,7 +12,7 @@ import type { DraftProblem, DraftTest } from './types.js';
 
 const transcript = ['skeptic', 'safetyist', 'accelerationist'].map((camp, i): TranscriptEntry => ({
   id: `e${i + 1}`, timestamp: 't', type: 'statement', speaker: camp as TranscriptEntry['speaker'], content: '', taxonomy_refs: [],
-  metadata: { draft: { part: 'P1', round: 1, camp: camp as PartTurn['camp'], reply: { position: 'objection', problems: [{ quote: 'Fines apply.', what: `Fault seen by ${camp}.` }], fixes: [], verdicts: [], notes: [], own: [], taxonomy_ids: [] } } satisfies PartTurn },
+  metadata: { draft: { part: 'P1', round: 1, camp: camp as PartTurn['camp'], reply: { position: 'objection', problems: [{ quote: 'Fines apply.', what: `Fault seen by ${camp}.` }], fixes: camp === 'skeptic' ? [{ problem: 'N1', change: 'Cap the fine.' }] : [], verdicts: [], notes: [], own: [], taxonomy_ids: [] } } satisfies PartTurn },
 }));
 
 const problem = (id: string, over: Partial<DraftProblem> = {}): DraftProblem =>
@@ -116,6 +116,28 @@ describe('checkPart', () => {
     const back = rejected.parts[0].problems!.find(p => p.quote === 'Fines')!;
     expect(back).toMatchObject({ from_wording: true, raised_by: ['skeptic'] });
     expect(all.map(p => p.id)).not.toContain(back.id);
+  });
+
+  it('names on each claim only the statements that raise the problem or propose the change', async () => {
+    const test = draft();
+    // e2 and e3 are cited too: each raises a problem on these words, and neither proposes a change.
+    test.parts[0].problems = [problem('P1-1', { entry_ids: ['e1', 'e2', 'e9'], fixes: [{ ...fix, entry_ids: ['e1', 'e2'] }] })];
+    const { deps: d, prompts } = deps(verdicts([]));
+    await checkPart(test, 'P1', transcript, d);
+    expect(prompts[0]).toContain('C1 (problem), statements S1, S2:');
+    expect(prompts[0]).toContain('C2 (fix), statement S1:');
+    expect(prompts[0]).toContain('C3 (cost), statement S1:');
+    expect(prompts[0]).toContain('it is not supported when it joins details of two different problems');
+  });
+
+  it('drops a change that none of its statements proposes, and counts it', async () => {
+    const test = draft();
+    test.parts[0].problems = [problem('P1-1', { entry_ids: ['e1'], fixes: [{ ...fix, entry_ids: ['e2'] }] })];
+    const { deps: d, prompts } = deps(verdicts([]));
+    const part = (await checkPart(test, 'P1', transcript, d)).parts[0];
+    expect(prompts[0]).not.toContain('(fix)');
+    expect(part.problems![0].fixes).toEqual([]);
+    expect(part.checked_by!.dropped).toEqual({ fix: 1 });
   });
 
   it('asks once more for missing ids and takes them', async () => {

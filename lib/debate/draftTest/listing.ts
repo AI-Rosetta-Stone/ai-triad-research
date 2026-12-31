@@ -34,7 +34,7 @@ export interface Listing {
 /** Share of words two texts must have in common to count as the same item. Stipulated; measure it. */
 const SAME_WORDING = 0.8;
 
-function sameWording(a: string, b: string): boolean {
+export function sameWording(a: string, b: string): boolean {
   const words = (s: string): Set<string> => new Set(s.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []);
   const [x, y] = [words(a), words(b)];
   const shared = [...x].filter(w => y.has(w)).length;
