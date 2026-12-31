@@ -111,8 +111,7 @@ export interface NeutralEvaluation {
    * (null metrics), never as a real 0-crux result (t/1846). Display may still show it.
    */
   evaluation_invalid?: boolean;
-  /** Why the evaluation was marked invalid. */
-  /** `missing_lists`: the reply parsed but had no crux or claim list (t/3901). */
+  /** Why the evaluation was marked invalid. `missing_lists`: the reply parsed but had no crux or claim list (t/3901). */
   invalid_reason?: 'parse_failed' | 'parse_salvaged' | 'missing_lists';
 }
 
@@ -300,10 +299,6 @@ export interface NeutralEvaluatorConfig {
 }
 
 /**
- * Run a single neutral evaluation at the specified checkpoint.
- * Each checkpoint is independent — no memory of prior checkpoints.
- */
-/**
  * A reply can parse and still leave out a list; every reader of an evaluation takes both as arrays (t/3901). Such a
  * reply is marked invalid, so calibration treats it as absent instead of as "no cruxes".
  */
@@ -321,6 +316,18 @@ function withLists(parsed: NeutralEvaluation, checkpoint: NeutralCheckpoint): Ne
   return reply as NeutralEvaluation;
 }
 
+/**
+ * Whether the empty-cruxes retry replaces the first reply. It needs both lists: the retry is there for cruxes, not to
+ * lose the claims (t/3901).
+ */
+function recoversCruxes(retry: NeutralEvaluation): boolean {
+  return Array.isArray(retry.cruxes) && retry.cruxes.length > 0 && Array.isArray(retry.claims);
+}
+
+/**
+ * Run a single neutral evaluation at the specified checkpoint.
+ * Each checkpoint is independent — no memory of prior checkpoints.
+ */
 export async function runNeutralEvaluation(
   checkpoint: NeutralCheckpoint,
   config: NeutralEvaluatorConfig,
@@ -483,7 +490,7 @@ export async function runNeutralEvaluation(
       });
       const retryRaw = stripCodeFences(emptyCruxRetryResult);
       const retryParsed = JSON.parse(retryRaw) as NeutralEvaluation;
-      if (Array.isArray(retryParsed.cruxes) && retryParsed.cruxes.length > 0) {
+      if (recoversCruxes(retryParsed)) {
         parsed = retryParsed;
         rawText = retryRaw;
         getGlobalRecorder()?.record({
