@@ -123,6 +123,19 @@ describe('draft host', () => {
     expect(ledger.spent()).toBeCloseTo(0.1 + 65_537 / 20_000);
   });
 
+  it('sends the output room asked for, to the named model only', async () => {
+    const sent: unknown[] = [];
+    const adapter = { generateText: async (_prompt: string, model: string, options?: object) => { sent.push({ model, ...options }); return 'ok'; } };
+    await paidReply('x', 'dear', adapter, spendLedger(newLedgerFile(), undefined, perModel), new AbortController(), {}, 65_536);
+    expect(sent).toEqual([expect.objectContaining({ model: 'dear', noFallback: true, maxTokens: 65_536 })]);
+  });
+
+  it('weighs a call against the cap at the output room it asks for', async () => {
+    const ledger = spendLedger(newLedgerFile(), 1, perModel);
+    await expect(paidReply('x', 'dear', sends(async () => 'ok'), ledger, new AbortController(), {}, 65_536)).rejects.toThrow(/past the cap/);
+    await expect(paidReply('x', 'dear', sends(async () => 'ok'), ledger, new AbortController(), {})).resolves.toBe('ok');
+  });
+
   it('gives the summary and check calls the model\'s own output room, up to 65,536', () => {
     const registry = loadModelRegistry(path.resolve(__dirname, '../../..'));
     expect(draftReadTokens(getModelCapabilities(registry, 'gemini-3.8-flash').maxOutputTokens)).toBe(65_536);
