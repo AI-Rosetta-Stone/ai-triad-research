@@ -106,6 +106,7 @@ function Set-PovNodeTags {
             foreach ($filePath in $groups.Keys) {
                 $result = Save-JsonNodeFieldEdits -Path $filePath -Edits $groups[$filePath].ToArray() -Confirm:$false
                 $applied += $result.Applied
+                if ($result.Applied -gt 0) { Format-PovTaxonomyFile -Path $filePath }
                 foreach ($nf in @($result.NotFound)) { $notFound.Add($nf) }
             }
         }

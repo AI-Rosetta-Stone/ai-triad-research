@@ -101,6 +101,14 @@ Describe 'Set-PovNodeTags (t/3969)' -Tag 'taxonomy' {
             (Get-Content -Raw $script:InvokeCountFile).Trim().Split("`n").Count | Should -Be 1
         }
 
+        It 'leaves the camp file in its canonical format, one array element per line (t/3950)' {
+            $null = Set-PovNodeTags -Assignment @{ NodeId = 'skp-001'; Tags = @('a', 'b') } -TargetPath $script:PovDir -Confirm:$false
+            $File = Join-Path $script:PovDir 'skeptic.json'
+            $Canonical = & node -e "const fs=require('fs');process.stdout.write(Buffer.from(JSON.stringify(JSON.parse(fs.readFileSync(process.argv[1],'utf8')),null,2)+'\n').toString('base64'))" $File
+            [Convert]::ToBase64String([System.IO.File]::ReadAllBytes($File)) | Should -BeExactly $Canonical
+            Get-Content -Raw $File | Should -Match '"pov_tags": \[\n\s+"a",\n\s+"b"\n\s+\]'
+        }
+
         It 'binds a single bare string Tags as a one-element array end to end (TL cond B.1)' {
             $result = Set-PovNodeTags -Assignment @{ NodeId = 'skp-001'; Tags = 'solo-tag' } -TargetPath $script:PovDir -Confirm:$false
             $result.Applied | Should -Be 1

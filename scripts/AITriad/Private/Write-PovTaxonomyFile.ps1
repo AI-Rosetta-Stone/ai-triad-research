@@ -83,13 +83,9 @@ function Write-PovTaxonomyFile {
     $Carrier = [System.IO.Path]::GetTempFileName()
     try {
         [System.IO.File]::WriteAllText($Carrier, $Json, [System.Text.UTF8Encoding]::new($false))
-        $Output = & $Node.Source $Script --in $Carrier --out $Path 2>&1
-        $Exit = $LASTEXITCODE
-        # Exit 3: not in the registry, which lists the AI corpus. Another topic's own camp files have the same format (t/3271).
-        if ($Exit -eq 3 -and (Test-TopicTaxonomyFilePath -Path $Path)) {
-            $Output = & $Node.Source $Script --in $Carrier --out $Path --topic-file yes 2>&1
-            $Exit = $LASTEXITCODE
-        }
+        $Run = Invoke-JsonCanonical -Node $Node.Source -Script $Script -In $Carrier -Out $Path
+        $Output = $Run.Output
+        $Exit = $Run.Exit
         if ($Exit -ne 0) {
             New-ActionableError -Goal "write $Path in its canonical format" `
                 -Problem "json-canonical.mjs exited $Exit`: $(@($Output) -join ' ')" `
@@ -101,5 +97,34 @@ function Write-PovTaxonomyFile {
     }
     finally {
         Remove-Item -LiteralPath $Carrier -Force -ErrorAction SilentlyContinue
+    }
+}
+
+function Invoke-JsonCanonical {
+    # One run of scripts/json-canonical.mjs. Exit 3 means -Out is not in the registry, which lists the AI corpus;
+    # another topic's own camp files have the same format (t/3271).
+    param([string]$Node, [string]$Script, [string]$In, [string]$Out)
+    $Output = & $Node $Script --in $In --out $Out 2>&1
+    $Exit = $LASTEXITCODE
+    if ($Exit -eq 3 -and (Test-TopicTaxonomyFilePath -Path $Out)) {
+        $Output = & $Node $Script --in $In --out $Out --topic-file yes 2>&1
+        $Exit = $LASTEXITCODE
+    }
+    [pscustomobject]@{ Exit = $Exit; Output = $Output }
+}
+
+function Format-PovTaxonomyFile {
+    # Re-emits a camp file in its canonical format after a surgical edit, which writes a new array on one line (t/3950).
+    # Node reads the file itself, so no value passes through PowerShell's parser.
+    param([Parameter(Mandatory)][string]$Path)
+    $Node = Get-Command -Name node -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    $Script = Join-Path $script:RepoRoot 'scripts' 'json-canonical.mjs'
+    $Run = if ($Node -and (Test-Path -LiteralPath $Script)) { Invoke-JsonCanonical -Node $Node.Source -Script $Script -In $Path -Out $Path }
+    else { [pscustomobject]@{ Exit = -1; Output = 'node or scripts/json-canonical.mjs is missing' } }
+    if ($Run.Exit -ne 0) {
+        New-ActionableError -Goal "put $Path back in its canonical format" `
+            -Problem "json-canonical.mjs exited $($Run.Exit): $(@($Run.Output) -join ' ')" `
+            -Location 'Format-PovTaxonomyFile' `
+            -NextSteps @('The edit is saved and the file is valid JSON, but its format is not canonical', 'Fix the cause and run: node scripts/json-canonical.mjs --in <file> --out <file>') -Throw
     }
 }
