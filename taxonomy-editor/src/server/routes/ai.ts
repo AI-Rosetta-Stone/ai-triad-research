@@ -1074,8 +1074,7 @@ export function registerAiRoutes(r: Router, ctx: ServerCtx): void {
     json(res, { tier: tier.level, limits: tier.limits, usage });
   });
 
-  // t/3937: accepted and ignored. The server keeps no temperature (one visitor's value applied to everyone); each call sends its own.
-  // Kept until the page stops calling it.
+  // t/3937: accepted for pages that still call it; each call sends its own temperature.
   post('/api/ai/temperature', (_req, res) => {
     json(res, { ok: true });
   });

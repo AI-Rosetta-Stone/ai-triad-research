@@ -327,7 +327,7 @@ function buildGenerateOptions(
 ): GenerateOptions {
   const entry = entryMap[currentModel];
   return {
-    temperature: resolveTemperature(options?.temperature),
+    temperature: resolveTemperature(options?.temperature, currentModel),
     timeoutMs: resolveTimeout(timeoutMs, currentModel, getModelRegistry()), // t/3644: floor-enforced
     ...(entry?.fixedTemperature != null ? { fixedTemperature: entry.fixedTemperature } : {}),
     // t/2510: caller cancellation (client disconnect) → callProvider passes this into
@@ -342,7 +342,11 @@ function buildGenerateOptions(
     identityRegistry: getModelRegistry(), // t/4019: served-identity classifier cross-check
   };
 }
-function resolveTemperature(explicit: number | undefined): number { return explicit ?? 0.7; } // t/3937: per call only; the server keeps no setting
+/** The call's own temperature, else 0.7 (t/3937). Claude takes 0 to 1, so a higher value is sent to it as 1. */
+function resolveTemperature(explicit: number | undefined, model: string): number {
+  const temperature = explicit ?? 0.7;
+  return resolveBackend(model, getModelRegistry()) === 'claude' ? Math.min(temperature, 1) : temperature;
+}
 
 export async function generateText(
   prompt: string,

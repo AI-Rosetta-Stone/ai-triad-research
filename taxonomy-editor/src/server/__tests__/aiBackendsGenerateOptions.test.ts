@@ -116,6 +116,13 @@ describe('buildGenerateOptions: temperature (t/1124, t/3937)', () => {
   });
 });
 
+describe('buildGenerateOptions: Claude\'s range (t/3937)', () => {
+  it.each([['claude-sonnet-5', 1.5, 1], ['claude-sonnet-5', 0.4, 0.4], ['gemini-3.5-flash-lite', 1.5, 1.5]])('%s at %s sends %s', async (model, asked, sent) => {
+    await run({ temperature: asked }, undefined, model);
+    expect(optsOf().temperature).toBe(sent);
+  });
+});
+
 describe('buildGenerateOptions: the conditional spreads (t/1124)', () => {
   it('with no options only the base keys are present', async () => {
     await run();
