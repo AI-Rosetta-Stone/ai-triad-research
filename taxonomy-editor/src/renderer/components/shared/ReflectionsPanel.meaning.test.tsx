@@ -19,7 +19,7 @@ vi.mock('@bridge', async original => {
 
 const debateStore: Record<string, any> = {
   reflections: [], newItemProposalStatus: {}, debateGenerating: null, activeDebate: null, enrichmentStatus: {},
-  requestReflections: vi.fn(), applyReflectionEdit: vi.fn(), dismissReflectionEdit: vi.fn(), noteMeaningWarning: vi.fn(),
+  requestReflections: vi.fn(), applyReflectionEdit: vi.fn(), dismissReflectionEdit: vi.fn(), noteMeaningCheck: vi.fn(),
 };
 vi.mock('../../hooks/useDebateStore', () => ({ useDebateStore: (selector: any) => selector(debateStore) }));
 
@@ -74,7 +74,7 @@ describe('ReflectionsPanel — meaning warning (t/3924)', () => {
     expect(screen.getByRole('button', { name: 'Change this idea anyway' })).not.toHaveClass('btn-primary');
     expect(bridge.computeEmbeddings.mock.calls[0][2]).toEqual({ localOnly: true });
     // The warning is saved by an effect that can run after the heading is on screen.
-    await waitFor(() => expect(debateStore.noteMeaningWarning).toHaveBeenCalledWith('accelerationist', 0, { similarity: expect.closeTo(0.4), rules: ['distance'] }));
+    await waitFor(() => expect(debateStore.noteMeaningCheck).toHaveBeenCalledWith('accelerationist', 0, { similarity: expect.closeTo(0.4), rules: ['distance'] }));
   });
 
   it('compares nothing and warns of nothing before a change is ticked', async () => {
@@ -106,14 +106,15 @@ describe('ReflectionsPanel — meaning warning (t/3924)', () => {
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Checking…' })).not.toBeInTheDocument());
     expect(screen.queryByText(HEADING)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Save as a new idea' })).not.toBeInTheDocument();
-    expect(debateStore.noteMeaningWarning.mock.calls.filter(c => c[2] !== null)).toEqual([]);
+    // The figure is kept for an edit that was let through, with no rule against it (t/3935).
+    await waitFor(() => expect(debateStore.noteMeaningCheck).toHaveBeenLastCalledWith('accelerationist', 0, { similarity: expect.closeTo(0.9), rules: [] }));
   });
 
   it('drops the warning once the wording no longer warns', async () => {
     renderTicked();
     await screen.findByText(HEADING);
     fireEvent.click(screen.getByRole('checkbox', { name: /Add “licensing”/ }));
-    await waitFor(() => expect(debateStore.noteMeaningWarning).toHaveBeenLastCalledWith('accelerationist', 0, null));
+    await waitFor(() => expect(debateStore.noteMeaningCheck).toHaveBeenLastCalledWith('accelerationist', 0, null));
     expect(screen.queryByText(HEADING)).not.toBeInTheDocument();
   });
 

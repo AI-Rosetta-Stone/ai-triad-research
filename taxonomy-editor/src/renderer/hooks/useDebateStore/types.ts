@@ -62,6 +62,8 @@ export interface ReflectionEdit extends ReflectionChangeFields {
   tag_check?: ReflectionTagCheck;
   /** Set while the card warns that this edit may make a different idea (t/3924); saved with the decision. */
   meaning_warning?: MeaningWarningRecord;
+  /** The similarity of a compared edit that did not warn (t/3935); saved with the decision. */
+  meaning_similarity?: number;
 }
 
 /** The tag check on one reflection edit (t/4214 R-2). */
@@ -94,6 +96,8 @@ export interface ReflectionDecision {
   newNodeId?: string;
   /** The warning shown that this edit may make a different idea (t/3924); `outcome` and `newNodeId` say what the person chose. */
   meaning_warning?: MeaningWarningRecord;
+  /** The similarity of the old and new description when they were compared and no warning showed (t/3935). */
+  meaning_similarity?: number;
 }
 
 /** Figures only, no wording. */
