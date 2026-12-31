@@ -45,6 +45,8 @@ export interface ModelEntry {
   thinks_by_default?: boolean;
   /** Whether Test my draft may run on this model (t/3869, ruling t/3868#3): offered only when 'passed'. No field means off. */
   draft_test?: DraftTestMark;
+  /** t/3876: the day (YYYY-MM-DD) the vendor has announced it turns this model off. Hand-recorded: model lists carry no date. */
+  shutdown_date?: string;
 }
 
 export interface ModelPricing {
@@ -840,6 +842,32 @@ function modelPurposeProblems(m: ModelEntry): { problems: string[]; purpose: Pic
     problems.push(`${m.id}: picker.purpose "${o.purpose}" has no picker.purposeSource {quote, url} (a provider quote and an https link)`);
   }
   return { problems, purpose: o.purpose as PickerPurpose };
+}
+
+/** How far ahead `models:drift` warns about a shutdown date (t/3876). */
+export const SHUTDOWN_WARNING_DAYS = 60;
+
+/** A `shutdown_date` that is not a real YYYY-MM-DD day would never warn; run by `verify:config`. */
+export function findShutdownDateViolations(registry: Pick<ModelRegistry, 'models'>): string[] {
+  const isDay = (v: unknown): boolean =>
+    typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)) && new Date(v).toISOString().startsWith(v);
+  return registry.models
+    .filter(m => 'shutdown_date' in m && !isDay(m.shutdown_date))
+    .map(m => `${m.id}: shutdown_date ${JSON.stringify(m.shutdown_date)} is not a YYYY-MM-DD day`);
+}
+
+/**
+ * t/3876: models turned off within SHUTDOWN_WARNING_DAYS of `now`, or already off, that nothing replaces yet.
+ * A model listed in `retiredModels` is handled, so it is not named.
+ */
+export function findShutdownWarnings(registry: Pick<ModelRegistry, 'models' | 'retiredModels'>, now: Date): string[] {
+  const horizon = new Date(now.getTime() + SHUTDOWN_WARNING_DAYS * 86_400_000).toISOString().slice(0, 10);
+  const today = now.toISOString().slice(0, 10);
+  const due = registry.models.filter(m => m.shutdown_date && m.shutdown_date <= horizon && !registry.retiredModels?.[m.id]);
+  const byDate = new Map<string, string[]>();
+  for (const m of due) byDate.set(m.shutdown_date!, [...(byDate.get(m.shutdown_date!) ?? []), m.id]);
+  return [...byDate].sort(([a], [b]) => a.localeCompare(b))
+    .map(([date, ids]) => `${date <= today ? 'turned off on' : 'turns off on'} ${date}: ${ids.sort().join(', ')}`);
 }
 
 /** Model entries whose draft_test is anything but the two marks (t/3869); run by `verify:config`. */
