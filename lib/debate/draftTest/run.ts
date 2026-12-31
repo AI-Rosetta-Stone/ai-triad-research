@@ -12,6 +12,10 @@
 // A part that finishes its debate is then summarised and the list checked; both are in session.json.
 // --check-model <id> picks another checking model than --model.
 // --rounds 1 stops after the first reading.
+// --from <dir> (the --out of an earlier run of the same part, match and --run) starts at the later rounds from its saved
+// first reading, with no first-reading call; with --print it writes the second round's prompts (t/3854).
+// --plant <file.json> adds {by, problem | quote + what, change, cost?} to the list before those rounds; session.json marks
+// it `planted`. `by` is shown as its proposer and is not asked about it.
 // --run <n> keeps a repeat of the same part in its own folder. A planted part is a --parts file with the planted text in `text`.
 
 import { randomUUID } from 'node:crypto';
@@ -27,6 +31,7 @@ import { resolvePoverInfo } from '../soulDocLoader.js';
 import { loadTaxonomyIn, resolveRepoRoot } from '../taxonomyLoader.js';
 import type { TranscriptEntry } from '../types/session.js';
 import { initialAgenda } from './agenda.js';
+import { loadFirstReading, plantChange, savedModel, type FirstReading, type Plant } from './continueRun.js';
 import { draftFirstLook } from './firstLook.js';
 import { assertDraftCompany, draftCamps, draftGrounding, draftUsesTaxonomy } from './host.js';
 import { localNodeSelection } from './nodeSelection.js';
@@ -113,6 +118,7 @@ async function main(): Promise<void> {
   const cap = positive('cap');
   const rounds = positive('rounds');
   if (rounds !== undefined && !Number.isInteger(rounds)) usage('--rounds must be a whole number.');
+  const from = sourceFolder(out, firstLook);
 
   const repoRoot = resolveRepoRoot(path.dirname(fileURLToPath(import.meta.url)));
   const taxonomy = loadTaxonomyIn(topic, repoRoot);
@@ -127,13 +133,21 @@ async function main(): Promise<void> {
 
   const named = arg('model');
   const ideas = named ? draftUsesTaxonomy(named, loadModelRegistry(repoRoot)) : true;
-  const setup: Setup = { out, match, run, model, repoRoot, ideas, camps, grounding, known, adapter, ledger, stop, rounds };
+  const setup: Setup = { from, out, match, run, model, repoRoot, ideas, camps, grounding, known, adapter, ledger, stop, rounds };
   if (firstLook) await runFirstLook(setup);
   else await runParts(ids, setup);
   if (stop.signal.aborted) {
     console.error('Stopped at the cap.');
     process.exitCode = 1;
   }
+}
+
+/** The --from folder, when one is given. */
+function sourceFolder(out: string, firstLook: boolean): string | undefined {
+  const from = arg('from');
+  if (process.argv.includes('--from') && (!from || firstLook || path.resolve(from) === path.resolve(out))) usage('--from needs the folder of an earlier run of a part, other than --out.');
+  if (process.argv.includes('--plant') && (!arg('plant') || !from)) usage('--plant <file.json> works only with --from.');
+  return from;
 }
 
 function partTargets(): { match: 'part' | 'draft'; ids: string[] } {
@@ -189,6 +203,7 @@ async function runFirstLook(s: Setup): Promise<void> {
 }
 
 interface Setup {
+  from: string | undefined;
   out: string;
   match: 'part' | 'draft';
   run: string | undefined;
@@ -207,7 +222,7 @@ interface Setup {
 
 /** The finished part's list of problems, then the second reader's check, each with its own prompt and reply saved. */
 async function summarize(
-  test: DraftTest, partId: string, transcript: TranscriptEntry[], { dir, model, name }: { dir: string; model: string; name: string }, s: Setup,
+  test: DraftTest, partId: string, transcript: TranscriptEntry[], { dir, model, name, planted }: { dir: string; model: string; name: string; planted?: object }, s: Setup,
 ): Promise<void> {
   const call = (step: 'summary' | 'check', stepModel: string) => {
     let n = 0;
@@ -219,7 +234,7 @@ async function summarize(
       return reply;
     };
   };
-  const save = async (saved: DraftTest): Promise<void> => { fs.writeFileSync(path.join(dir, 'session.json'), JSON.stringify({ model, draft_test: saved, transcript }, null, 2)); };
+  const save = async (saved: DraftTest): Promise<void> => { fs.writeFileSync(path.join(dir, 'session.json'), JSON.stringify({ model, draft_test: saved, transcript, planted }, null, 2)); };
   const summarised = await summarizePart(test, partId, transcript, { signal: s.stop.signal, ask: call('summary', model), save });
   if (!summarised.parts.find(p => p.id === partId)!.problems) return;
   const checkModel = arg('check-model') ?? model;
@@ -233,34 +248,71 @@ async function summarize(
   });
 }
 
+/** The saved first reading of the same part, checked against this run, with the planted change added when one is given. */
+async function continuation(
+  folder: string, test: DraftTest, partId: string, ideas: boolean, s: Setup,
+): Promise<{ reading: FirstReading; planted?: object }> {
+  const model = arg('model') ?? savedModel(folder);
+  const reading = await loadFirstReading(folder, test, partId, model, {
+    camps: s.camps, grounding: s.grounding, taxonomy: ideas, matchAgainst: s.match, knownTaxonomyId: id => s.known.has(id),
+  });
+  const file = arg('plant');
+  if (!file) return { reading };
+  return plantChange(reading, partId, JSON.parse(fs.readFileSync(file, 'utf8')) as Plant, { entry: randomUUID(), now: new Date().toISOString() });
+}
+
+/** The folder a part is run into, and what it starts from: nothing, or a saved first reading (checked before any write). */
+async function openPart(name: string, partId: string, test: DraftTest, s: Setup) {
+  const folder = `${name}-${s.match}${s.run ? `-r${s.run}` : ''}`;
+  const dir = path.join(s.out, folder);
+  const source = s.from ? path.join(s.from, folder) : undefined;
+  // Without --model (printing), the saved run's model decides whether the taxonomy ideas are in the prompts.
+  const ideas = source && !arg('model') ? draftUsesTaxonomy(savedModel(source), loadModelRegistry(s.repoRoot)) : s.ideas;
+  const from = source ? await continuation(source, test, partId, ideas, s) : undefined;
+  fs.mkdirSync(dir, { recursive: true });
+  if (!from) return { dir, ideas, test, transcript: [] as TranscriptEntry[], calls: new Map<string, number>(), rounds: s.rounds, planted: undefined };
+  for (const file of from.reading.files) fs.writeFileSync(path.join(dir, file.name), file.text);
+  // Printing stops after the second round: the stand-in replies could not carry a part further.
+  const rounds = s.model ? s.rounds : 2;
+  return { dir, ideas, test: from.reading.test, transcript: [...from.reading.entries], calls: new Map(from.reading.calls), rounds, planted: from.planted };
+}
+
+/** One camp's call: the prompt is saved, and without a model nothing is sent. */
+function asker(name: string, dir: string, calls: Map<string, number>, s: Setup): (prompt: string, camp: string) => Promise<string> {
+  const { match, run, model } = s;
+  const printed = new Map<string, string>();
+  return async (prompt, camp) => {
+    // Printing: the stand-in reply may be refused and asked again; the same prompt is written once.
+    if (!model && printed.get(camp) === prompt) return NO_OBJECTION;
+    printed.set(camp, prompt);
+    const n = (calls.get(camp) ?? 0) + 1;
+    calls.set(camp, n);
+    fs.writeFileSync(path.join(dir, `${camp}-${n}.prompt.txt`), prompt);
+    if (!model) return NO_OBJECTION;
+    const reply = await paidReply(prompt, model, s.adapter!, s.ledger, s.stop, { name, match, run, camp, n, model });
+    fs.writeFileSync(path.join(dir, `${camp}-${n}.reply.txt`), reply);
+    return reply;
+  };
+}
+
 /** One part, with its prompts, replies and session in a folder of its own. Without a model nothing is sent. */
 async function runDraft({ name, partId, test }: ReturnType<typeof drafts>[number], s: Setup): Promise<void> {
-  const { match, run, model } = s;
+  const { match, model } = s;
   if (process.argv.includes('--fixed')) test.parts.find(p => p.id === partId)!.fixed = true;
   if (model) assertDraftCompany(test, resolveBackend(model, loadModelRegistry(s.repoRoot)));
-  const dir = path.join(s.out, `${name}-${match}${run ? `-r${run}` : ''}`);
-  fs.mkdirSync(dir, { recursive: true });
-  const transcript: TranscriptEntry[] = [];
-  const calls = new Map<string, number>();
-  const result = await runPart(test, partId, transcript, {
-    camps: s.camps, grounding: s.grounding, taxonomy: s.ideas, matchAgainst: match, signal: s.stop.signal, rounds: s.rounds, knownTaxonomyId: id => s.known.has(id),
+  const opened = await openPart(name, partId, test, s);
+  const { dir, transcript, calls, planted } = opened;
+  const result = await runPart(opened.test, partId, transcript, {
+    camps: s.camps, grounding: s.grounding, taxonomy: opened.ideas, matchAgainst: match, signal: s.stop.signal, rounds: opened.rounds, knownTaxonomyId: id => s.known.has(id),
     newId: () => randomUUID(), now: () => new Date().toISOString(),
-    ask: async (prompt, camp) => {
-      const n = (calls.get(camp) ?? 0) + 1;
-      calls.set(camp, n);
-      fs.writeFileSync(path.join(dir, `${camp}-${n}.prompt.txt`), prompt);
-      if (!model) return NO_OBJECTION;
-      const reply = await paidReply(prompt, model, s.adapter!, s.ledger, s.stop, { name, match, run, camp, n, model });
-      fs.writeFileSync(path.join(dir, `${camp}-${n}.reply.txt`), reply);
-      return reply;
-    },
+    ask: asker(name, dir, calls, s),
     save: async (saved, added) => {
       if (added) transcript.push(added);
-      if (model) fs.writeFileSync(path.join(dir, 'session.json'), JSON.stringify({ model, draft_test: saved, transcript }, null, 2));
+      if (model) fs.writeFileSync(path.join(dir, 'session.json'), JSON.stringify({ model, draft_test: saved, transcript, planted }, null, 2));
     },
   });
   const state = result.test.parts.find(p => p.id === partId)!.state;
-  if (model && state === 'done') await summarize(result.test, partId, transcript, { dir, model, name }, s);
+  if (model && state === 'done') await summarize(result.test, partId, transcript, { dir, model, name, planted }, s);
   console.log(`${name}: ${model ? state : 'printed'}, ${[...calls.values()].reduce((a, b) => a + b, 0)} debater prompts in ${dir}`);
   if (model) console.log(`spent so far: $${s.ledger.spent().toFixed(4)}`);
 }

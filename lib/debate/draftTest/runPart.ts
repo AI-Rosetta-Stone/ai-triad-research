@@ -117,12 +117,13 @@ function dropRoundNobodyAnswered(part: DraftPart, round: number, turns: readonly
 
 /**
  * Whether the debate of a part is over after `round`: everyone passed in round 1, or a later round added nothing. A
- * failed reply is not a pass and not silence, so it never ends a part early (t/3792#4 term 3).
+ * failed reply is not a pass and not silence, so it never ends a part early (t/3792#4 term 3). A round-0 turn is a
+ * change the command-line run planted (t/3854); it has not been answered, so the first reading does not end the part.
  */
 export function roundEnds(round: number, turns: readonly PartTurn[]): boolean {
   const these = turns.filter(t => t.round === round);
   if (these.some(t => !t.reply)) return false;
-  if (round === 1) return these.every(t => t.reply!.position === 'none');
+  if (round === 1) return these.every(t => t.reply!.position === 'none') && !turns.some(t => t.round === 0);
   const before = listing(turns.filter(t => t.round < round));
   const after = listing(turns.filter(t => t.round <= round));
   return after.problems.length === before.problems.length && after.fixes.length === before.fixes.length;
