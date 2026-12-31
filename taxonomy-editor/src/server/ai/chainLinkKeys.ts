@@ -35,7 +35,9 @@ export function throwNoApiKeyError(modelsToTry: string[], backends: string[]): n
 }
 
 /**
- * The keys for chain link `mi`, or null to skip it. SO e/284#12 cond 6: the PRIMARY's key refusal throws to the
+ * The keys for chain link `mi`, or null to skip it. A keyless link is always skipped, the last one too (t/3956): generateText
+ * throws an earlier link's provider error if there is one, and the no-key error only when no link ran.
+ * SO e/284#12 cond 6: the PRIMARY's key refusal throws to the
  * caller, never served by a later link; a SECONDARY link with only AI_API_KEY is skipped like a keyless one, and a
  * foreign-credential refusal always surfaces. t/3176: a skipped keyless link WARNs, so a key gap is greppable.
  */
@@ -51,7 +53,6 @@ export async function chainLinkKeys(modelsToTry: string[], mi: number, backends:
     return null;
   }
   if (keys.length > 0) return keys;
-  if (mi === modelsToTry.length - 1) throwNoApiKeyError(modelsToTry, backends);
   getGlobalRecorder()?.record({
     type: 'ai.fallback', component: 'ai-adapter', level: 'info',
     message: `Skipping ${model}: no ${backend} API key — trying next fallback`,
