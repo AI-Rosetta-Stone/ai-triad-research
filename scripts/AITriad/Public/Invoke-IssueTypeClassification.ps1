@@ -575,11 +575,11 @@ function Invoke-IssueTypeClassification {
             rationale   = $Primary.Rationale
             provenance  = [ordered]@{
                 method        = 'llm'
-                model         = $Model
+                model         = Resolve-AIModelId -Model $Model
                 prompt_version = $PromptVersion
                 run_id        = $RunId
                 classified_at = $ClassifiedAt
-                second_model  = if ($SkipCrossCheck) { $null } else { $SecondModel }
+                second_model  = if ($SkipCrossCheck) { $null } else { Resolve-AIModelId -Model $SecondModel }
                 second_types  = $SecondTypes
                 agree         = $Agree
             }

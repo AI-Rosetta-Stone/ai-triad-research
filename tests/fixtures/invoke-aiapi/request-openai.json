@@ -4,7 +4,7 @@
     "json": {
       "body": {
         "input": "Summarize: café — naïve 東京. Line two.",
-        "max_output_tokens": 777,
+        "max_output_tokens": 16384,
         "model": "{apiModelId}",
         "text": {
           "format": {
@@ -37,7 +37,7 @@
     "json+schema": {
       "body": {
         "input": "Summarize: café — naïve 東京. Line two.",
-        "max_output_tokens": 777,
+        "max_output_tokens": 16384,
         "model": "{apiModelId}",
         "text": {
           "format": {
@@ -114,7 +114,7 @@
       "body": {
         "input": "Summarize: café — naïve 東京. Line two.",
         "instructions": "You are a careful policy analyst.",
-        "max_output_tokens": 777,
+        "max_output_tokens": 16384,
         "model": "{apiModelId}",
         "text": {
           "format": {
@@ -191,7 +191,7 @@
       "body": {
         "input": "Summarize: café — naïve 東京. Line two.",
         "instructions": "You are a careful policy analyst.",
-        "max_output_tokens": 777,
+        "max_output_tokens": 16384,
         "model": "{apiModelId}",
         "text": {
           "format": {
@@ -224,7 +224,7 @@
     "plain": {
       "body": {
         "input": "Summarize: café — naïve 東京. Line two.",
-        "max_output_tokens": 777,
+        "max_output_tokens": 16384,
         "model": "{apiModelId}"
       },
       "bodyType": "System.Byte[]",
@@ -253,7 +253,7 @@
       "body": {
         "input": "Summarize: café — naïve 東京. Line two.",
         "instructions": "You are a careful policy analyst.",
-        "max_output_tokens": 777,
+        "max_output_tokens": 16384,
         "model": "{apiModelId}"
       },
       "bodyType": "System.Byte[]",

@@ -948,7 +948,7 @@ function New-SummaryModelInfo {
     $FinishReason = if ($null -eq $Truncated) { $null } elseif ($Truncated) { 'truncated' } else { 'stop' }
     $InterleavedRate = Get-SummaryInterleavedRate -Interleaved $VerbatimInterleaved -Quotes $VerbatimQuotes
     $ModelInfo = [ordered]@{
-        model             = $Model
+        model             = Resolve-AIModelId -Model $Model
         temperature       = $Temperature
         max_tokens        = $MaxTokens
         extraction_mode   = $ExtractionMode
