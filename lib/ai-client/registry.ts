@@ -17,6 +17,9 @@ export type PickerPurpose = (typeof PICKER_PURPOSES)[number];
 /** Where a `picker.purpose` value comes from: a provider's own words and the page they are on (t/1215). */
 export interface PickerPurposeSource { quote: string; url: string }
 
+export const DRAFT_TEST_MARKS = ['passed', 'untested'] as const;
+export type DraftTestMark = (typeof DRAFT_TEST_MARKS)[number];
+
 export interface ModelEntry {
   id: string;
   apiModelId: string;
@@ -40,6 +43,8 @@ export interface ModelEntry {
    *  structured JSON and require a larger output budget for debate openings.
    *  Absent = not a thinking model (registry-authoritative; no substring fallback when present). */
   thinks_by_default?: boolean;
+  /** Whether Test my draft may run on this model (t/3869, ruling t/3868#3): offered only when 'passed'. No field means off. */
+  draft_test?: DraftTestMark;
 }
 
 export interface ModelPricing {
@@ -775,6 +780,14 @@ function modelPurposeProblems(m: ModelEntry): { problems: string[]; purpose: Pic
     problems.push(`${m.id}: picker.purpose "${o.purpose}" has no picker.purposeSource {quote, url} (a provider quote and an https link)`);
   }
   return { problems, purpose: o.purpose as PickerPurpose };
+}
+
+/** Model entries whose draft_test is anything but the two marks (t/3869); run by `verify:config`. */
+export function findDraftTestViolations(registry: ModelRegistry): string[] {
+  const marks = DRAFT_TEST_MARKS as readonly unknown[];
+  return registry.models
+    .filter(m => 'draft_test' in m && !marks.includes(m.draft_test))
+    .map(m => `${m.id}: draft_test ${JSON.stringify(m.draft_test)} is not one of ${DRAFT_TEST_MARKS.join(' | ')}`);
 }
 
 export function findPickerPurposeViolations(registry: ModelRegistry): string[] {
