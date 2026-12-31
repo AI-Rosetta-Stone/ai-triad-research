@@ -48,11 +48,18 @@ export function unlistedLine(part: DraftPart, campLabel: (id: string) => string,
 
 export const NO_PROBLEM_LISTED = 'No problem listed.';
 
+/** Design's words (p/14#912): on the part itself, and where parts are listed together. */
+export const UNCHECKED_PART = 'This part was not double-checked by a second AI.';
+const UNCHECKED_LISTED = 'ot double-checked by a second AI.';
+
+/** A line in a list of parts that is shown in the warning style. */
+export const isUncheckedLine = (line: string): boolean => line.endsWith(UNCHECKED_LISTED);
+
 /** t/3862: the second reader left no mark, so this part's list stands unchecked. A list made only of wording notes had nothing to check
  *  (the store's own rule, draftRunSlice). Null = checked, or nothing to check. */
 export function uncheckedLine(part: DraftPart): string | null {
   const unchecked = part.state === 'done' && !part.checked_by && !!part.problems?.some(p => !p.from_wording);
-  return unchecked ? 'A second AI did not check this list of problems.' : null;
+  return unchecked ? UNCHECKED_PART : null;
 }
 
 /** What each part's list must not be read without: unchecked, or an objection nothing carries. A part with no listed problem says that
@@ -61,8 +68,12 @@ export function partWarnings(draft: DraftTest, open: readonly ProblemEntry[], ca
   return draft.parts.flatMap((part, i) => {
     const unchecked = uncheckedLine(part);
     const line = unlistedLine(part, campLabel, subject);
-    const none = line && !open.some(e => e.part.id === part.id) ? `${NO_PROBLEM_LISTED} ` : '';
-    return [...(unchecked ? [`Part ${i + 1}: ${unchecked}`] : []), ...(line ? [`Part ${i + 1}: ${none}${line}`] : [])];
+    // Said once per part, ahead of whichever line comes first.
+    const empty = !open.some(e => e.part.id === part.id);
+    return [
+      ...(unchecked ? [`Part ${i + 1}: ${empty ? `${NO_PROBLEM_LISTED} N` : 'n'}${UNCHECKED_LISTED}`] : []),
+      ...(line ? [`Part ${i + 1}: ${empty && !unchecked ? `${NO_PROBLEM_LISTED} ` : ''}${line}`] : []),
+    ];
   });
 }
 

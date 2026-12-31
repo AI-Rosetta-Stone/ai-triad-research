@@ -65,7 +65,9 @@ function listWarnings(part: DraftPart, problems: number, camps: readonly Camp[])
   const unchecked = uncheckedLine(part);
   const line = unlistedLine(part, id => camps.find(c => c.id === id)?.label ?? id, 'this part');
   const unlisted = !line ? [] : problems === 0 ? [NO_PROBLEM_LISTED, line] : [line];
-  return unchecked ? [unchecked, ...unlisted] : unlisted;
+  if (!unchecked) return unlisted;
+  const none = problems === 0 && !line ? [NO_PROBLEM_LISTED] : [];
+  return [...(unlisted[0] === NO_PROBLEM_LISTED ? [NO_PROBLEM_LISTED, unchecked, ...unlisted.slice(1)] : [...none, unchecked, ...unlisted])];
 }
 
 export function agendaViewOf(draft: DraftTest, camps: readonly Camp[]): AgendaView {

@@ -9,6 +9,7 @@ import type { DraftTest } from '@lib/debate/draftTest/types';
 import { agendaViewOf, type AgendaLine, type Camp } from './draftAgendaModel';
 import { DraftingNotes } from './DraftingNotes';
 import { shortCallsText, type CallCounts } from './callCounts';
+import { UNCHECKED_PART } from './draftProblemsModel';
 import './DraftAgenda.css';
 
 export interface AgendaActions {
@@ -78,7 +79,7 @@ function Status({ line, activity }: { line: AgendaLine; activity?: string | null
   return (
     <>
       <p className="da-status">{line.status}{activity ? ` · ${activity}` : ''}</p>
-      {line.reading.length > 0 && <p className="da-status">{line.reading.map((r, i) => <span key={i} className="da-reading">{r}</span>)}</p>}
+      {line.reading.length > 0 && <p className="da-status">{line.reading.map((r, i) => <span key={i} className={r === UNCHECKED_PART ? 'da-reading dp-warning' : 'da-reading'}>{r}</span>)}</p>}
     </>
   );
 }
