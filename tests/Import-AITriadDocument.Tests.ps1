@@ -158,6 +158,28 @@ Describe 'Import-AITriadDocument duplicate detection (t/4337)' -Tag 'ingestion' 
         @(Get-DocDirs $script:Sources).Count | Should -Be 2   # the study + the hand-made by-url doc; nothing new
     }
 
+    It '-NoSummarize returns the new document id for a file and for a URL, which the weekly run needs (t/3905)' {
+        $file = New-MdFile $script:Work 'other.md' "# Another Study`n`nA different subject entirely.`n"
+        $page = Join-Path $script:Work 'page.html'
+        "<html><head><title>A Web Study</title></head><body><article><h1>A Web Study</h1><p>$((1..150 | ForEach-Object { "word$_" }) -join ' ')</p></article></body></html>" |
+            Set-Content -LiteralPath $page -Encoding utf8NoBOM
+        $ids = InModuleScope AITriad -Parameters @{ Sources = $script:Sources; File = $file; Page = $page } {
+            param($Sources, $File, $Page)
+            Mock Get-SourcesDir { $Sources }; Mock Update-AITSourceIndex { }; Mock Add-ToSummaryQueue { }; Mock Submit-ToWaybackMachine { }
+            Mock Get-UrlViaSharedFetcher {
+                $copy = Join-Path ([System.IO.Path]::GetTempPath()) "ait-fetch-$([guid]::NewGuid().ToString('N')).html"
+                Copy-Item -LiteralPath $Page -Destination $copy
+                [pscustomobject]@{ Status = 200; ContentType = 'text/html'; FinalUrl = 'https://example.org/web-study'
+                    Error = $null; BodySnippet = ''; OutPath = $copy; ExitCode = 0 }
+            }.GetNewClosure()
+            $common = @{ SkipAiMeta = $true; SkipWayback = $true; NoSummaryQueue = $true; NoSummarize = $true }
+            @(Import-AITriadDocument -File $File @common 6>$null)
+            @(Import-AITriadDocument -Url 'https://example.org/web-study' @common 6>$null)
+        }
+        @($ids).Count | Should -Be 2
+        foreach ($id in $ids) { Join-Path $script:Sources "$id\metadata.json" | Should -Exist }
+    }
+
     It '-SameAs writes same_as for a reprint with different content' {
         $reprint = New-MdFile $script:Work 'reprint.md' "# A Study of Ingestion (reprint)`n`nThe reprint has an editor's note and different wording.`n"
         $id = Invoke-TestIngest $script:Sources @{ File = $reprint; SameAs = $script:First }

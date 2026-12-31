@@ -582,6 +582,8 @@ function Import-AITriadDocument {
                 Write-Step "Running POV summarization for $DocId"
                 Invoke-BatchSummary -DocId $DocId -Model $Model -Temperature $Temperature
             }
+            # With -NoSummarize the caller does the next step, so it needs to know which document this is (t/3905).
+            if ($NoSummarize -and $DocId) { $DocId }
         }
 
         'ByFile' {
@@ -619,6 +621,7 @@ function Import-AITriadDocument {
                 if (Test-Path $SidecarPath)  { Remove-Item $SidecarPath -Force }
                 Write-OK "Removed inbox copy: $(Split-Path $ResolvedFile -Leaf)"
             }
+            if ($NoSummarize -and $DocId) { $DocId }
         }
 
         'ByInbox' {

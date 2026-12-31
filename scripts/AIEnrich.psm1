@@ -2567,6 +2567,10 @@ function Get-AIMetadata {
         $Excerpt = if (@($DocSplit.Windows).Count -gt 0) { Get-PovClassificationSampleLocal -Windows $DocSplit.Windows -WordBudget 6000 -MaxWindowsSampled 150 } else { '' }
         if (-not $Excerpt) { $Excerpt = ($Words[0..5999] -join ' ') + "`n`n[... truncated for metadata extraction ...]" }
         else {
+            # t/3945: the slices are about 15 words each, which cut the title page apart, so authors and dates were lost and a
+            # title could be invented. The opening goes first, whole and with its line breaks.
+            $Head = [regex]::Match($MarkdownText, '\A\s*(?:\S+\s+){300}').Value.TrimEnd()
+            if ($Head) { $Excerpt = "OPENING OF THE DOCUMENT:`n$Head`n`nSAMPLE FROM THE WHOLE DOCUMENT:`n$Excerpt" }
             $SampleWords = @($Excerpt -split '\s+').Count
             Write-Warning "Get-AIMetadata: sampled $SampleWords words from a $($Words.Count)-word document across $(@($DocSplit.Windows).Count) windows for classification input (t/4655)."
         }
