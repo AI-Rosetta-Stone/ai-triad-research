@@ -64,9 +64,11 @@ function positive(name: string): number | undefined {
   return value > 0 ? value : usage(`--${name} must be a number above zero.`);
 }
 
+const here = (): string => resolveRepoRoot(path.dirname(fileURLToPath(import.meta.url)));
+
 /** The debaters' model must be one the app would offer, unless the run is to measure it. */
 function assertDraftModel(model: string): void {
-  const registry = loadModelRegistry(resolveRepoRoot(path.dirname(fileURLToPath(import.meta.url))));
+  const registry = loadModelRegistry(here());
   if (process.argv.includes('--any-model') || draftModelAccess(model, registry) !== 'off') return;
   usage(`${model} is not marked for Test my draft in ai-models.json. Add --any-model to run it anyway.`);
 }
@@ -129,7 +131,7 @@ async function main(): Promise<void> {
   if (rounds !== undefined && !Number.isInteger(rounds)) usage('--rounds must be a whole number.');
   const from = sourceFolder(out, firstLook);
 
-  const repoRoot = resolveRepoRoot(path.dirname(fileURLToPath(import.meta.url)));
+  const repoRoot = here();
   const taxonomy = loadTaxonomyIn(topic, repoRoot);
   const soulFor = (camp: string) => resolvePoverInfo(camp as Parameters<typeof resolvePoverInfo>[0]).soul;
   const known = new Set([...allCampNodes(taxonomy), ...taxonomy.situations.nodes].map(n => n.id));
