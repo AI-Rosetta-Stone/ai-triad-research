@@ -4,6 +4,7 @@
 // t/3708: joins the details queue to the stores. An approval calls `markDetailsPending` before its own save, so the mark
 // goes to disk with the text, then `queueDetails` once that save has succeeded.
 
+import { holdDraftWork } from '../../../bridge/draftConfinement';
 import { api } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { stripCodeFences } from '@lib/debate/helpers';
@@ -108,5 +109,5 @@ function deps(set: DetailsSet, get: DetailsGet): DetailsDeps {
 /** Start the background work for a marked idea. Returns at once. */
 export function queueDetails(povKey: Pov, nodeId: string, set: DetailsSet, get: DetailsGet): void {
   getGlobalRecorder()?.record({ type: 'state.change', component: 'reflection-enrichment', level: 'info', message: 'enrichment.start', data: { node_id: nodeId, pov: povKey } });
-  void enqueueDetails({ nodeId, pov: povKey }, deps(set, get));
+  void holdDraftWork(enqueueDetails({ nodeId, pov: povKey }, deps(set, get))); // t/3823
 }

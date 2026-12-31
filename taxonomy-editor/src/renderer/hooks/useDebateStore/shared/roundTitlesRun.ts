@@ -6,6 +6,7 @@
 // main/the server to write the titles (`api.runDebateRoundTitles`, which takes the debate id and nothing else; the usage and model are resolved there, never
 // here) and merges the answer into the CURRENT debate if it is still the same one, then saves, so the next save carries both fields. Fire and forget: it
 // never blocks or fails the synthesis; a failure is a WARN and changes nothing. A published community copy is skipped.
+import { isDraftDebate } from '../../../bridge/draftConfinement';
 import { api } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { roundTitlesDue } from '@lib/debate/roundTitles';
@@ -19,7 +20,8 @@ export function __resetRoundTitlesAskedForTests(): void { asked.clear(); }
 /** The pass is wanted: this debate is open, not a community copy, due by the lib's rule, and not asked for already. */
 function pickWanted(state: any, debateId: string): boolean {
   const debate = state.activeDebate;
-  if (state.communityReadOnly || !debate || debate.id !== debateId) return false;
+  // t/3823: not asked for a draft debate; the call would send it to another company.
+  if (state.communityReadOnly || !debate || debate.id !== debateId || isDraftDebate(debate)) return false;
   if (!Array.isArray(debate.transcript) || !roundTitlesDue(debate)) return false;
   return !asked.has(debateId);
 }

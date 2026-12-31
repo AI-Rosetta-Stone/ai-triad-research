@@ -19,6 +19,14 @@ import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { api } from '@bridge';
 import { PHASE_ORDER } from './shared/phaseOrder';
 import { isPublishedCommunityCopy } from './shared/compressionTrigger';
+import { setDraftConfinement, holdingDraftWork } from '../../bridge/draftConfinement';
+
+/** t/3823: work an action started on a draft keeps the draft's rule until it finishes. Opening or making
+ *  another debate is not the draft's work, so it takes no hold. */
+function holdDraftActions<T extends object>(actions: T): T {
+  const entries = Object.entries(actions).map(([name, value]) => [name, typeof value === 'function' && name !== 'loadDebate' && name !== 'createDebate' ? holdingDraftWork(value as (...args: unknown[]) => unknown) : value]);
+  return Object.fromEntries(entries) as T;
+}
 
 /** t/4905: actions that start AI generation. A read-only community debate is someone else's —
  *  saves are already blocked, so a run would bill the viewer and then be thrown away. */
@@ -47,7 +55,7 @@ function guardCommunityReadOnly(store: DebateStore, get: () => DebateStore): Deb
   return guarded as unknown as DebateStore;
 }
 
-export const useDebateStore = create<DebateStore>()((...a) => guardCommunityReadOnly({
+export const useDebateStore = create<DebateStore>()((...a) => holdDraftActions(guardCommunityReadOnly({
   ...createConfigSlice(...a),
   ...createSessionSlice(...a),
   ...createTopicCritiqueSlice(...a),
@@ -60,7 +68,7 @@ export const useDebateStore = create<DebateStore>()((...a) => guardCommunityRead
   ...createDebateReflectionSlice(...a),
   ...createExplorationSlice(...a),
   ...createDraftSlice(...a),
-}, a[1]));
+}, a[1])));
 
 ((window as unknown as { __ZUSTAND_STORES__?: Record<string, unknown> }).__ZUSTAND_STORES__ ??= {} as Record<string, unknown>).debate = useDebateStore;
 
@@ -196,3 +204,6 @@ useDebateStore.subscribe((state, prev) => {
     });
   }
 });
+
+// t/3823: every bridge call keeps a draft debate with the chosen company.
+setDraftConfinement(() => useDebateStore.getState().activeDebate);

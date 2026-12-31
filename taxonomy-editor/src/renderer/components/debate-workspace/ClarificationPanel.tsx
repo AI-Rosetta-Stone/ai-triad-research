@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { draftMayCall, copyUse } from '../../bridge/draftConfinement';
 import { useState, useRef, useEffect, useMemo, useCallback, type RefObject } from 'react';
 import { useDebateStore } from '../../hooks/useDebateStore';
 import { useAnonDebatesOff } from '../../hooks/useAnonDebatesOff'; // t/968
@@ -442,7 +443,8 @@ function DebateSetupFooter() {
   };
 
   const exploreFirst = async (activeDebate: ActiveDebate) => {
-    const model = explorationModel || cheapModels[0]?.value || '';
+    const picked = explorationModel || cheapModels[0]?.value || '';
+    const model = draftMayCall(picked) ? picked : activeDebate.debate_model; // t/3823: a draft stays with its company
     const store = useDebateStore.getState();
     const topic = activeDebate.topic.final || activeDebate.topic.original;
     const povers = activeDebate.active_povers;
@@ -463,6 +465,7 @@ function DebateSetupFooter() {
         pacing: EXPLORATION_PRESET.pacing,
         useAdaptiveStaging: false,
         background: activeDebate.topic.background,
+        use: copyUse(activeDebate),
       },
     );
     await store.loadDebate(id);
