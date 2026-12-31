@@ -212,6 +212,7 @@ class UnmappedConceptCurationRun {
     [int]$NullSkippedCount
     [int]$UnreadableFileCount
     [int]$SelectedGroupCount
+    [double]$ElapsedSeconds
     [string]$PersonReviewList
     [UnmappedConceptCurationResult[]]$Results = [UnmappedConceptCurationResult[]]::new(0)
 }

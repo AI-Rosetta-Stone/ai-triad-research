@@ -19,8 +19,8 @@ function Invoke-UnmappedConceptCuration {
         independent groups are sorted first before -CandidateLimit limits the printed list.
 
         The list does not show a suggested camp, quote or similarity score. It warns that
-        some listed ideas may be statistics or definitions, not real ideas, until t/3919
-        lands. 'No duplicate found by the search' never means 'new'. Organisation comparison
+        some listed ideas may be statistics or definitions, not real ideas.
+        'No duplicate found by the search' never means 'new'. Organisation comparison
         uses source URL domains when no organisation field exists. Explicit related-document
         links count as one source; news is not inferred from a file's storage type. Known
         publication and social hosts are excluded from organisation inference. Without a
@@ -58,6 +58,7 @@ function Invoke-UnmappedConceptCuration {
 
     Set-StrictMode -Version Latest
     $ErrorActionPreference = 'Stop'
+    $Stopwatch = [System.Diagnostics.Stopwatch]::StartNew()
     $ExplicitDataRoot = $PSBoundParameters.ContainsKey('DataRoot')
     if (-not $DataRoot) { $DataRoot = Get-DataRoot }
     if ([string]::IsNullOrWhiteSpace($DataRoot)) {
@@ -129,7 +130,7 @@ function Invoke-UnmappedConceptCuration {
     $Run.ResolvedSkippedCount = $ResolvedSkipped
     $Run.NullSkippedCount = $NullSkipped
     $Run.UnreadableFileCount = $Unreadable
-    if ($Candidates.Count -eq 0) { return $Run }
+    if ($Candidates.Count -eq 0) { $Run.ElapsedSeconds = [Math]::Round($Stopwatch.Elapsed.TotalSeconds, 2); return $Run }
 
     if ($SourcesRoot) { $SourcesDir = [System.IO.Path]::GetFullPath($SourcesRoot) }
     elseif ($ExplicitDataRoot) { $SourcesDir = Get-SourcesDir -DataRoot $DataRoot }
@@ -184,24 +185,32 @@ function Invoke-UnmappedConceptCuration {
         }
         if ($NodeEmbeddings.Count -eq 0) { Write-Warning 'Invoke-UnmappedConceptCuration: no cached vector belongs to a camp or situation idea; the meaning search is unavailable.' }
     }
+    $NodeEmbeddingsByDimension = @{}
+    foreach ($NodeId in $NodeEmbeddings.Keys) {
+        $Dimension = @($NodeEmbeddings[$NodeId]).Count
+        if (-not $NodeEmbeddingsByDimension.ContainsKey($Dimension)) { $NodeEmbeddingsByDimension[$Dimension] = @{} }
+        $NodeEmbeddingsByDimension[$Dimension][$NodeId] = $NodeEmbeddings[$NodeId]
+    }
     $DimensionWarningSent = $false
     $GroupVectors = @{}
+    try {
     for ($I = 0; $I -lt $Candidates.Count; $I++) {
+        Write-Progress -Id 3908 -Activity 'Preview waiting ideas' -Status "Checking idea $($I + 1) of $($Candidates.Count)" -PercentComplete (($I / $Candidates.Count) * 100)
         $C = $Candidates[$I]
         $NodeVector = $Embeddings["node-$I"]
         $C.MeaningSearchAvailable = $false
         if ($NodeVector -and $NodeEmbeddings.Count -gt 0) {
-            $Comparable = @($NodeEmbeddings.GetEnumerator() | Where-Object { $_.Value.Count -eq $NodeVector.Count })
-            $MismatchCount = $NodeEmbeddings.Count - $Comparable.Count
+            $ComparableNodes = if ($NodeEmbeddingsByDimension.ContainsKey($NodeVector.Count)) { $NodeEmbeddingsByDimension[$NodeVector.Count] } else { @{} }
+            $MismatchCount = $NodeEmbeddings.Count - $ComparableNodes.Count
             if ($MismatchCount -gt 0 -and -not $DimensionWarningSent) {
                 Write-Warning "Invoke-UnmappedConceptCuration: $MismatchCount cached taxonomy vector(s) have a different dimension from the claim embedding and are not compared."
                 $DimensionWarningSent = $true
             }
-            $C.MeaningSearchAvailable = $Comparable.Count -gt 0
+            $C.MeaningSearchAvailable = $ComparableNodes.Count -gt 0
         }
         $C.WordSearchAvailable = @(Get-WordTokens -Text $C.MaskedNodeText).Count -gt 0
         if ($C.MeaningSearchAvailable) {
-            $Match = Find-NearestNodeForConcept -ConceptVector ([double[]]$NodeVector) -NodeEmbeddings $NodeEmbeddings -Count ([int]$Settings.duplicate_search_count)
+            $Match = Find-NearestNodeForConcept -ConceptVector ([double[]]$NodeVector) -NodeEmbeddings $ComparableNodes -Count ([int]$Settings.duplicate_search_count)
             $C.Nearest = @($Match.Nearest)
         }
         $WordMatches = @(Find-CurationWordMatches -Text $C.MaskedNodeText -Taxonomy $TaxonomyFingerprints -Count ([int]$Settings.duplicate_search_count))
@@ -211,14 +220,17 @@ function Invoke-UnmappedConceptCuration {
             if (-not $SearchById.Contains($Item.NodeId)) { $SearchById[$Item.NodeId] = [System.Collections.Generic.List[string]]::new() }
             $SearchById[$Item.NodeId].Add('shared words')
         }
-        $C.PossibleDuplicates = @($SearchById.Keys | ForEach-Object {
+        $PossibleDuplicates = @($SearchById.Keys | ForEach-Object {
             $Info = if ($TaxonomyFingerprints.ContainsKey($_)) { $TaxonomyFingerprints[$_] } else { $null }
             $AlreadySource = $null -ne $Info -and (@($Info.SourceRefs) -contains $C.DocId -or @($Info.SourceRefs) -contains $C.Source.CanonicalId)
             [pscustomobject]@{ NodeId = [string]$_; Label = if ($Info) { $Info.Label } else { '' }; Search = @($SearchById[$_]); DocumentAlreadySource = $AlreadySource }
         })
+        $C.PossibleDuplicates = @($PossibleDuplicates | Sort-Object @{ Expression = { -not (@($_.Search).Count -gt 1) } }, NodeId)
         $GroupVector = $Embeddings["group-$I"]
         if ($GroupVector) { $GroupVectors["$I"] = [double[]]$GroupVector }
     }
+    }
+    finally { Write-Progress -Id 3908 -Completed }
     $Clusters = Group-UnmappedConceptsByCluster -Embeddings $GroupVectors -Count $Candidates.Count
     $GroupLists = [ordered]@{}
     for ($I = 0; $I -lt $Candidates.Count; $I++) {
@@ -271,7 +283,7 @@ function Invoke-UnmappedConceptCuration {
     $SelectedIds = [System.Collections.Generic.HashSet[string]]::new([string[]]@($SelectedEntries.Group.GroupId), [System.StringComparer]::Ordinal)
     foreach ($Row in $Rows) { $Row.InShortlist = $SelectedIds.Contains($Row.GroupId) }
     $ReviewLines = [System.Collections.Generic.List[string]]::new()
-    $ReviewLines.Add('Note: some listed ideas may be statistics or definitions, not real ideas, until t/3919 lands.')
+    $ReviewLines.Add('Note: some listed ideas may be statistics or definitions, not real ideas.')
     $ReviewLines.Add('Organisation comparison uses source URL domains, excluding known publication and social hosts. When a document has no URL and no organisation field, the organisation check does not run. Explicit related documents count as one source; news is not inferred from a file storage type. The primary-source domain list is empty in this slice.')
     $ReviewLines.Add('')
     foreach ($Entry in $SelectedEntries) {
@@ -307,5 +319,6 @@ function Invoke-UnmappedConceptCuration {
     $Run.PersonReviewList = $ReviewLines -join "`n"
     $Run.SelectedGroupCount = $SelectedEntries.Count
     $Run.Results = $Rows.ToArray()
+    $Run.ElapsedSeconds = [Math]::Round($Stopwatch.Elapsed.TotalSeconds, 2)
     return $Run
 }

@@ -210,8 +210,10 @@ function Remove-CurationCampMarkers {
     foreach ($Name in @($CampNames | Where-Object { $_ } | Sort-Object Length -Descending)) {
         $Result = [regex]::Replace($Result, "(?i)\b$([regex]::Escape([string]$Name))\b", ' ')
     }
-    $Result = [regex]::Replace($Result, '(?i)\bA\s+(belief|desire|intention)\s+within\s+discourse\s+that\s*', ' ')
-    $Result = [regex]::Replace($Result, '(?i)\bthe\s+document\s+argues\s+that\s*', ' ')
+    $Result = [regex]::Replace($Result, '(?i)\b(?:A|An)\s+(?:belief|desire|intention)\s+within\s+discourse\s+that\s*', ' ')
+    $Result = [regex]::Replace($Result, '(?i)\bA\s+situation\s+concept(?:\s+that)?\s*', ' ')
+    $Result = [regex]::Replace($Result, '(?i)\bthe\s+document\s+(?:argues|claims|reports|states|notes|suggests)\s+that\s*', ' ')
+    $Result = [regex]::Replace($Result, '(?i)\bthe\s+document\s+describes\s+', ' ')
     return ($Result -replace '\s+', ' ').Trim()
 }
 
