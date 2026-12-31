@@ -11,6 +11,7 @@
 // --first-look reads the whole draft once per viewpoint (t/3791); nodes are always matched against the whole draft.
 // A part that finishes its debate is then summarised and the list checked; both are in session.json.
 // --check-model <id> picks another checking model than --model.
+// A model the registry doesn't mark for Test my draft (`draft_test`) is refused; --any-model runs it, to measure it.
 // --rounds 1 stops after the first reading.
 // --from <dir> (the --out of an earlier run of the same part, match and --run) starts at the later rounds from its saved
 // first reading, with no first-reading call; with --print it writes the second round's prompts (t/3854).
@@ -33,13 +34,13 @@ import type { TranscriptEntry } from '../types/session.js';
 import { initialAgenda } from './agenda.js';
 import { loadFirstReading, plantChange, savedModel, type FirstReading, type Plant } from './continueRun.js';
 import { draftFirstLook } from './firstLook.js';
-import { assertDraftCompany, draftCamps, draftGrounding, draftUsesTaxonomy } from './host.js';
+import { assertDraftCompany, draftCamps, draftGrounding, draftModelAccess, draftReadTokens, draftUsesTaxonomy } from './host.js';
 import { localNodeSelection } from './nodeSelection.js';
 import { splitDraft } from './parts.js';
 import { runPart } from './runPart.js';
 import { checkPart } from './check.js';
 import { summarizePart } from './summary.js';
-import { spendLedger } from './spendLedger.js';
+import { paidReply, spendLedger } from './spendLedger.js';
 import type { DraftPart, DraftTest } from './types.js';
 
 const NO_OBJECTION = '{"position":"none","problems":[],"taxonomy_ids":[]}';
@@ -61,6 +62,15 @@ function positive(name: string): number | undefined {
   if (!process.argv.includes(`--${name}`)) return undefined;
   const value = Number(arg(name));
   return value > 0 ? value : usage(`--${name} must be a number above zero.`);
+}
+
+const here = (): string => resolveRepoRoot(path.dirname(fileURLToPath(import.meta.url)));
+
+/** The debaters' model must be one the app would offer, unless the run is to measure it. */
+function assertDraftModel(model: string): void {
+  const registry = loadModelRegistry(here());
+  if (process.argv.includes('--any-model') || draftModelAccess(model, registry) !== 'off') return;
+  usage(`${model} is not marked for Test my draft in ai-models.json. Add --any-model to run it anyway.`);
 }
 
 /** A draft per document: from a list of {doc, id, text} parts, or from a text file cut by the app's own splitter. */
@@ -87,26 +97,6 @@ function withinModel(repoRoot: string, model: string, maxTokens: number | undefi
   return maxTokens === undefined || most === undefined ? maxTokens : Math.min(maxTokens, most);
 }
 
-/** One call, refused if it could pass the cap, and written to the ledger whether it succeeds or not. */
-async function paidReply(
-  prompt: string, model: string, adapter: ReturnType<typeof createCLIAdapter>, ledger: ReturnType<typeof spendLedger>,
-  stop: AbortController, call: object, maxTokens?: number,
-): Promise<string> {
-  const refusal = ledger.refuses(prompt, maxTokens);
-  if (refusal) {
-    console.error(refusal);
-    stop.abort();
-    throw new ActionableError({ goal: 'Run parts of a draft', problem: refusal, location: 'lib/debate/draftTest/run.ts', nextSteps: ['Raise --cap or run fewer parts.'] });
-  }
-  let used: { inputTokens: number; outputTokens: number } | undefined;
-  try {
-    // Only the named model: a fallback model may belong to a company the author did not keep.
-    return await adapter.generateText(prompt, model, { noFallback: true, maxTokens, onUsage: u => { used = u; } });
-  } finally {
-    ledger.record(call, prompt, used, maxTokens);
-  }
-}
-
 async function main(): Promise<void> {
   const out = arg('out') ?? usage('No output folder was given.');
   const firstLook = process.argv.includes('--first-look');
@@ -115,20 +105,21 @@ async function main(): Promise<void> {
   const model = print ? undefined : arg('model') ?? usage('A run needs --model.');
 
   const run = arg('run');
+  if (model) assertDraftModel(model);
   const cap = positive('cap');
   const rounds = positive('rounds');
   if (rounds !== undefined && !Number.isInteger(rounds)) usage('--rounds must be a whole number.');
   const from = sourceFolder(out, firstLook);
 
-  const repoRoot = resolveRepoRoot(path.dirname(fileURLToPath(import.meta.url)));
+  const repoRoot = here();
   const taxonomy = loadTaxonomyIn(topic, repoRoot);
   const soulFor = (camp: string) => resolvePoverInfo(camp as Parameters<typeof resolvePoverInfo>[0]).soul;
   const known = new Set([...allCampNodes(taxonomy), ...taxonomy.situations.nodes].map(n => n.id));
   const camps = draftCamps(topic, soulFor);
   const grounding = draftGrounding(topic, localNodeSelection(topic, taxonomy, soulFor));
   const adapter = model ? createCLIAdapter(repoRoot) : undefined;
-  const ledger = spendLedger(arg('ledger') ?? path.join(out, 'ledger.jsonl'), cap, (tokensIn, tokensOut) =>
-    model ? estimateCost(loadModelRegistry(repoRoot), model, { promptTokens: tokensIn, completionTokens: tokensOut }) ?? undefined : undefined);
+  const ledger = spendLedger(arg('ledger') ?? path.join(out, 'ledger.jsonl'), cap, (called, tokensIn, tokensOut) =>
+    estimateCost(loadModelRegistry(repoRoot), called, { promptTokens: tokensIn, completionTokens: tokensOut }) ?? undefined);
   const stop = new AbortController();
 
   const named = arg('model');
@@ -188,7 +179,7 @@ async function runFirstLook(s: Setup): Promise<void> {
       calls.set(camp, n);
       fs.writeFileSync(path.join(dir, `${camp}-${n}.prompt.txt`), prompt);
       if (!model) return unsent;
-      const reply = await paidReply(prompt, model, s.adapter!, s.ledger, s.stop, { name, firstLook: true, run, camp, n, model }, withinModel(s.repoRoot, model, maxTokens));
+      const reply = await paidReply(prompt, model, s.adapter!, s.ledger, s.stop, { name, firstLook: true, run, camp, n }, withinModel(s.repoRoot, model, maxTokens));
       fs.writeFileSync(path.join(dir, `${camp}-${n}.reply.txt`), reply);
       return reply;
     },
@@ -229,7 +220,8 @@ async function summarize(
     return async (prompt: string): Promise<string> => {
       n += 1;
       fs.writeFileSync(path.join(dir, `${step}-${n}.prompt.txt`), prompt);
-      const reply = await paidReply(prompt, stepModel, s.adapter!, s.ledger, s.stop, { name, step, run: s.run, n, model: stepModel });
+      const most = getModelCapabilities(loadModelRegistry(s.repoRoot), stepModel).maxOutputTokens;
+      const reply = await paidReply(prompt, stepModel, s.adapter!, s.ledger, s.stop, { name, step, run: s.run, n }, draftReadTokens(most));
       fs.writeFileSync(path.join(dir, `${step}-${n}.reply.txt`), reply);
       return reply;
     };
@@ -289,7 +281,7 @@ function asker(name: string, dir: string, calls: Map<string, number>, s: Setup):
     calls.set(camp, n);
     fs.writeFileSync(path.join(dir, `${camp}-${n}.prompt.txt`), prompt);
     if (!model) return NO_OBJECTION;
-    const reply = await paidReply(prompt, model, s.adapter!, s.ledger, s.stop, { name, match, run, camp, n, model });
+    const reply = await paidReply(prompt, model, s.adapter!, s.ledger, s.stop, { name, match, run, camp, n });
     fs.writeFileSync(path.join(dir, `${camp}-${n}.reply.txt`), reply);
     return reply;
   };

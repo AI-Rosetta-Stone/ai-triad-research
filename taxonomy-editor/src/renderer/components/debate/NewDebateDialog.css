@@ -1418,3 +1418,10 @@
 /* t/725: what an anonymous visitor can't use stays visible but fixed (aria-disabled, focusable). */
 .ndd-preset-card--locked { color: var(--text-muted); cursor: not-allowed; }
 .ndd-settings-field [aria-disabled='true'], .ndd-settings-toggle-row [aria-disabled='true'] { cursor: not-allowed; }
+
+/* t/3868: off for the model, but still focusable so it can say why: it looks like a disabled button. */
+.ndd-start-btn[aria-disabled='true'] {
+  opacity: 0.35;
+  filter: grayscale(40%);
+  cursor: not-allowed;
+}

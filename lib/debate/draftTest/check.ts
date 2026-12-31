@@ -12,8 +12,9 @@ import { parseAIJson } from '../helpers.js';
 import { draftCheckPrompt, type DraftCheckClaim } from '../prompts/draftTest.js';
 import type { BackendId } from '../../ai-client/types.js';
 import type { TranscriptEntry } from '../types/session.js';
+import { sharedWords } from './listing.js';
 import { ATTEMPTS } from './runPart.js';
-import { statementsOf, turnsOf, withUnlisted, type Statement } from './summary.js';
+import { fromWording, statementsOf, turnsOf, withUnlisted, type Statement } from './summary.js';
 import type { DraftCheckKind, DraftPart, DraftFix, DraftProblem, DraftTest } from './types.js';
 
 export interface CheckDeps {
@@ -47,23 +48,71 @@ function assertCheckCompany(test: DraftTest, { backend, sameFamily }: CheckDeps)
   }
 }
 
-/** One claim per item. A problem found in the wording was copied from a note by code, so there is nothing to check. */
-function claimsOf(problems: readonly DraftProblem[], statements: readonly Statement[]): Claim[] {
+/** The words each statement raises a problem on, and the changes its own reply proposes. */
+interface Said { raises: string[]; proposes: string[] }
+
+function saidBy(turns: ReturnType<typeof turnsOf>): Map<string, Said> {
+  return new Map(turns.map(({ entry, turn }) => [entry.id, { raises: turn.reply!.problems.map(p => p.quote), proposes: turn.reply!.fixes.map(f => f.change) }]));
+}
+
+/**
+ * Of the cited statements, those that raise a problem on these words; when none does, those that raise one at all. A
+ * statement that only accepts, objects or says 'my point' raises none (t/3867).
+ */
+function raisersOf(entries: readonly string[], said: ReadonlyMap<string, Said>, quote: string): string[] {
+  const same = entries.filter(e => said.get(e)?.raises.some(q => q !== '' && (q.includes(quote) || quote.includes(q))));
+  return same.length > 0 ? same : entries.filter(e => (said.get(e)?.raises.length ?? 0) > 0);
+}
+
+/**
+ * Shares of words in common between a listed change and a statement's own. Set from the saved test parts, where the
+ * same change scored 0.37 or more and most scored 0.6 or more, and a different one 0.3 or less.
+ */
+const THIS_CHANGE = 0.6;
+const THIS_CHANGE_REWORDED = 0.35;
+
+/**
+ * Of the cited statements, those whose own reply carries this change. A statement that accepts it, or proposes a
+ * different change on the same words, does not. When none has it in nearly these words, the closest rewording counts.
+ */
+function proposersOf(entries: readonly string[], said: ReadonlyMap<string, Said>, change: string): string[] {
+  const closeness = entries.map(e => ({ e, share: Math.max(0, ...(said.get(e)?.proposes ?? []).map(own => sharedWords(own, change))) }));
+  const near = closeness.filter(c => c.share >= THIS_CHANGE);
+  if (near.length > 0) return near.map(c => c.e);
+  const best = Math.max(0, ...closeness.map(c => c.share));
+  return best >= THIS_CHANGE_REWORDED ? closeness.filter(c => c.share === best).map(c => c.e) : [];
+}
+
+/**
+ * One claim per item, naming the statements that raise the problem or propose the change. A problem found in the wording
+ * was copied from a note by code, so there is nothing to check. A change none of its statements proposes is returned as
+ * `unproposed`, with no claim.
+ */
+function claimsOf(problems: readonly DraftProblem[], turns: ReturnType<typeof turnsOf>, statements: readonly Statement[]): { claims: Claim[]; unproposed: Claim[] } {
   const claims: Claim[] = [];
+  const unproposed: Claim[] = [];
+  const said = saidBy(turns);
   const add = (kind: DraftCheckKind, entries: readonly string[], text: string, at: { problem: number; fix?: number }): void => {
     const names = statements.flatMap((s, i) => (entries.includes(s.entry) ? [`S${i + 1}`] : []));
     claims.push({ id: `C${claims.length + 1}`, kind, statements: names, text, ...at });
   };
   problems.forEach((p, problem) => {
     if (p.from_wording) return;
-    add('problem', p.entry_ids, p.what, { problem });
+    const raisers = raisersOf(p.entry_ids, said, p.quote);
+    // A problem cited to no statement that raises one keeps what it cited, for the reader to judge.
+    add('problem', raisers.length > 0 ? raisers : p.entry_ids, p.what, { problem });
     p.fixes.forEach((f, fix) => {
-      add('fix', f.entry_ids, f.text, { problem, fix });
-      if (f.cost) add('cost', f.cost.entry_ids, `Change: ${f.text} Cost: ${f.cost.text}`, { problem, fix });
+      const proposers = proposersOf(f.entry_ids, said, f.text);
+      if (proposers.length === 0) {
+        unproposed.push({ id: f.id, kind: 'fix', statements: [], text: f.text, problem, fix });
+        return;
+      }
+      add('fix', proposers, f.text, { problem, fix });
+      if (f.cost) add('cost', proposers, `Change: ${f.text} Cost: ${f.cost.text}`, { problem, fix });
       if (f.objection) add('objection', f.objection.entry_ids, `Change: ${f.text} Objection: ${f.objection.text}`, { problem, fix });
     });
   });
-  return claims;
+  return { claims, unproposed };
 }
 
 /** The verdicts of one reply, for the ids that were asked and have none yet. */
@@ -111,6 +160,21 @@ function withoutRejected(problems: readonly DraftProblem[], rejected: readonly C
 }
 
 /**
+ * A rejected problem may have stood for a note on the same words (t/3866): that note gets its own problem back, under
+ * a number never used on this part.
+ */
+function withUncovered(part: DraftPart, problems: readonly DraftProblem[]): DraftProblem[] {
+  const listed = problems.filter(p => p.from_wording);
+  const back = fromWording(part.notes ?? [], problems.filter(p => !p.from_wording)).filter(n => !listed.some(p => p.quote.includes(n.quote)));
+  const used = new Set([...part.problems!, ...(part.earlier ?? []).flatMap(e => e.problems)].map(p => p.id));
+  let next = 0;
+  return [...problems, ...back.map(n => {
+    do next += 1; while (used.has(`${part.id}-${next}`));
+    return { ...n, id: `${part.id}-${next}` };
+  })];
+}
+
+/**
  * The check's result without losing the author's work (t/3808). A problem they worked on that was rejected, or whose
  * picked fix was, stays readable on the earlier list, and no answer is left pointing at a fix that is gone.
  */
@@ -137,10 +201,12 @@ export async function checkPart(test: DraftTest, partId: string, transcript: rea
     throw new ActionableError({ goal: 'Check the problems of a part', problem: found ? `${partId} has no list of problems yet.` : `There is no part ${partId}.`, location: 'lib/debate/draftTest/check.ts', nextSteps: ['Summarise the part first.'] });
   }
   assertCheckCompany(test, deps);
-  const statements = statementsOf(turnsOf(found, transcript));
-  const claims = claimsOf(found.problems, statements);
+  const turns = turnsOf(found, transcript);
+  const statements = statementsOf(turns);
+  const { claims, unproposed } = claimsOf(found.problems, turns, statements);
   if (claims.length === 0 || found.checked_by) return test;
 
+  for (const c of unproposed) console.warn(`[draftTest] WARN: ${partId} check: change ${c.id} is proposed by none of its statements and is dropped`);
   const named = new Set(claims.flatMap(c => c.statements));
   const prompt = draftCheckPrompt({
     part: found.text,
@@ -152,10 +218,11 @@ export async function checkPart(test: DraftTest, partId: string, transcript: rea
 
   const rejected = claims.filter(c => !verdicts.get(c.id));
   for (const c of rejected) console.warn(`[draftTest] WARN: ${partId} check: ${c.id} (${c.kind}) is not supported and is dropped`);
-  const { problems, dropped } = withoutRejected(found.problems, rejected);
+  const { problems, dropped } = withoutRejected(found.problems, [...rejected, ...unproposed]);
   const after = keepingAuthorWork(found, problems);
   // A rejected problem can leave a viewpoint that still opposes the part with nothing listed.
-  const part = withUnlisted({ ...after.part, problems: after.problems, checked_by: { model: deps.model, same_family: deps.sameFamily, dropped } }, statements);
+  const listed = dropped.problem ? withUncovered(found, after.problems) : after.problems;
+  const part = withUnlisted({ ...after.part, problems: listed, checked_by: { model: deps.model, same_family: deps.sameFamily, dropped } }, statements);
   const next = { ...test, parts: test.parts.map(p => (p.id === partId ? part : p)) };
   await deps.save(next);
   return next;

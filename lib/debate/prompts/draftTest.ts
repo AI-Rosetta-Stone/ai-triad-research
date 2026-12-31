@@ -182,6 +182,8 @@ const CHECK_TASK = `Below are one part of a draft document, the statements sever
 
 For each claim decide whether it is SUPPORTED: the named statements, read by themselves, really say it, in substance. Supported means the statements make that point, not merely that they mention the same subject, and not that some other statement makes it. If the named statements do not make that point, answer false even if it appears elsewhere.
 
+A problem claim that names several statements is supported when those statements raise the same problem and say the claim between them; it is not supported when it joins details of two different problems.
+
 There are four kinds of claim:
 - problem: the named statements raise this problem with the part.
 - fix: the named statements propose this change to the part.

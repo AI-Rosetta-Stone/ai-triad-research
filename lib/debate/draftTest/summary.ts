@@ -68,11 +68,24 @@ function notesOf(turns: ReturnType<typeof turnsOf>): DraftNote[] {
   return notes;
 }
 
-/** A contradiction, something impossible or nobody named goes with the problems, marked as found in the wording (t/3776#18). */
-function fromWording(notes: readonly DraftNote[]): Omit<DraftProblem, 'id'>[] {
-  return notes.filter(n => n.kind !== 'unclear').map(n => ({
-    title: partTitle(n.note), quote: n.quote, what: n.note, raised_by: [n.by], entry_ids: n.entry_ids, fixes: [], from_wording: true,
-  }));
+/**
+ * A contradiction, something impossible or nobody named goes with the problems, marked as found in the wording
+ * (t/3776#18). One problem for the same words (t/3866): a note quoting words a debated problem quotes is left to that
+ * problem, and a note quoting all or part of another note's words joins it. Every note stays in the part's `notes`.
+ */
+export function fromWording(notes: readonly DraftNote[], debated: readonly { quote: string }[]): Omit<DraftProblem, 'id'>[] {
+  const faults = notes.filter(n => n.kind !== 'unclear' && !debated.some(p => p.quote.includes(n.quote)));
+  const kept: Omit<DraftProblem, 'id'>[] = [];
+  // Longest quote first, so a shorter one finds the problem it joins.
+  for (const n of [...faults].sort((a, b) => b.quote.length - a.quote.length)) {
+    const same = kept.find(k => k.quote.includes(n.quote));
+    if (same) {
+      same.raised_by = unique([...same.raised_by, n.by]);
+      same.entry_ids = unique([...same.entry_ids, ...n.entry_ids]);
+    } else kept.push({ title: partTitle(n.note), quote: n.quote, what: n.note, raised_by: [n.by], entry_ids: [...n.entry_ids], fixes: [], from_wording: true });
+  }
+  const order = (quote: string): number => faults.findIndex(n => n.quote === quote);
+  return kept.sort((a, b) => order(a.quote) - order(b.quote));
 }
 
 /** The statements a reply names (`S1`), as their entries. A name that points at nothing is left out. */
@@ -196,7 +209,7 @@ export async function summarizePart(test: DraftTest, partId: string, transcript:
   }
 
   const notes = notesOf(turns);
-  const part = withUnlisted({ ...carryOver(found, [...summary.problems, ...fromWording(notes)]), notes }, statements);
+  const part = withUnlisted({ ...carryOver(found, [...summary.problems, ...fromWording(notes, summary.problems)]), notes }, statements);
   delete part.checked_by;
   delete part.list_stale;
   const next = { ...test, parts: test.parts.map(p => (p.id === partId ? part : p)) };

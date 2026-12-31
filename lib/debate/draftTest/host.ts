@@ -52,6 +52,31 @@ export function draftUsesTaxonomy(model: string, registry: Pick<ModelRegistry, '
   return !isGeminiFlashLite(model, registry);
 }
 
+/** More than any summary or check reply needs; a model that can write less is held to its own limit. */
+const READ_MAX_TOKENS = 65_536;
+
+/**
+ * The output limit for the two calls that read a part's debate: the summary and the second reader's check (t/3862).
+ * `most` is the model's `maxOutputTokens` in the registry. Without one, a thinking model can spend the provider's
+ * default on thinking and be cut off; thinking counts as output. A model with no listed limit keeps the default, since
+ * asking for more than it allows is refused by its provider.
+ */
+export function draftReadTokens(most: number | undefined): number | undefined {
+  return most === undefined ? undefined : Math.min(most, READ_MAX_TOKENS);
+}
+
+/** Whether a model may run Test my draft: it passed the last test, it is offered but untested, or it is off. */
+export type DraftModelAccess = 'passed' | 'untested' | 'off';
+
+/**
+ * The registry's `draft_test` mark on the debaters' model (t/3868#3). The app and the command both ask here. A model
+ * with no mark, or one the registry doesn't hold (a discovered or local model), is off.
+ */
+export function draftModelAccess(model: string, registry: { models: readonly { id: string; draft_test?: string }[] } | null): DraftModelAccess {
+  const mark = registry?.models.find(m => m.id === model)?.draft_test;
+  return mark === 'passed' || mark === 'untested' ? mark : 'off';
+}
+
 /** A retired node or situation can still be in the taxonomy, marked at the start of its description. */
 function current(ctx: TaxonomyContext): TaxonomyContext {
   const live = (n: { description: string }): boolean => !n.description.startsWith('[DEPRECATED');

@@ -14,7 +14,7 @@ import { ActionableError } from '@lib/debate/errors';
 import { checkPart } from '@lib/debate/draftTest/check';
 import { draftFirstLook } from '@lib/debate/draftTest/firstLook';
 import { debateFurther } from '@lib/debate/draftTest/further';
-import { assertDraftCompany, draftCamps, draftCheckModel, draftGrounding, draftUsesTaxonomy } from '@lib/debate/draftTest/host';
+import { assertDraftCompany, draftCamps, draftCheckModel, draftGrounding, draftReadTokens, draftUsesTaxonomy } from '@lib/debate/draftTest/host';
 import { runPart, type RunPartDeps } from '@lib/debate/draftTest/runPart';
 import { summarizePart } from '@lib/debate/draftTest/summary';
 import type { DraftPart, DraftProblem, DraftTest } from '@lib/debate/draftTest/types';
@@ -71,6 +71,11 @@ function keepAuthorEdits(latest: DraftProblem[] | undefined, before: DraftProble
 function withinModel(model: string, maxTokens: number | undefined): number | undefined {
   const most = getModelCapabilities(getModelRegistry(), model).maxOutputTokens;
   return maxTokens === undefined || most === undefined ? maxTokens : Math.min(maxTokens, most);
+}
+
+/** Output room for reading a whole part (t/3863): a default limit can cut the list or its second reading off. */
+function readRoom(model: string): number | undefined {
+  return draftReadTokens(getModelCapabilities(getModelRegistry(), model).maxOutputTokens);
 }
 
 /** What the run owns on a part. Everything else (the text, the mark, the sorting) is the author's and may change meanwhile. */
@@ -168,7 +173,7 @@ export const createDraftRunSlice: StateCreator<DebateStore, [], [], DraftRunSlic
       // Given as `before`, so what the author puts on the old list while the new one is written is kept.
       const listed = open()!;
       await summarizePart(listed, partId, get().activeDebate!.transcript, {
-        ask: prompt => askModel(run, useModel, prompt, 'draft-summary'),
+        ask: prompt => askModel(run, useModel, prompt, 'draft-summary', readRoom(useModel)),
         save: test => saveRun(run, partId, test, undefined, listed),
         signal,
       });
@@ -179,7 +184,7 @@ export const createDraftRunSlice: StateCreator<DebateStore, [], [], DraftRunSlic
     const reader = draftCheckModel(debater, before.ai_companies?.check, getModelRegistry().debateTiers?.basic ?? {});
     await checkPart(before, partId, get().activeDebate!.transcript, {
       ...reader,
-      ask: prompt => askModel(run, reader.model, prompt, 'draft-check'),
+      ask: prompt => askModel(run, reader.model, prompt, 'draft-check', readRoom(reader.model)),
       save: test => saveRun(run, partId, test, undefined, before),
       signal,
     });

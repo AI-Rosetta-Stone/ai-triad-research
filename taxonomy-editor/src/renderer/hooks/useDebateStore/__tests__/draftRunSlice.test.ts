@@ -301,6 +301,27 @@ describe('debateDraftFurther and a list older than its debate (t/3808)', () => {
     expect(checkPart).toHaveBeenCalledTimes(1);
   });
 
+  it('makes no AI call on a community debate the viewer cannot edit', async () => {
+    await debated();
+    // A stale list is work this action would otherwise do, so the guard is what stops it.
+    stale();
+    summarizePart.mockClear();
+    useDebateStore.setState({ communityReadOnly: true });
+    await store().debateDraftFurther('P1');
+    expect(mockApi.generateText).not.toHaveBeenCalled();
+    expect(summarizePart).not.toHaveBeenCalled();
+  });
+
+  it('gives the list and its second reading the engine\u2019s room to answer (t/3863)', async () => {
+    // A listed model with a large limit: one the registry doesn't know keeps the default.
+    useDebateStore.setState({ debateModel: 'claude-sonnet-5-6' });
+    await store().debateDraftPart('P1');
+    const rooms = Object.fromEntries(mockApi.generateText.mock.calls.map(c => [c[4].purpose, c[4].maxTokens]));
+    // The engine's cap, not the provider's default and not the model's 128,000.
+    expect(rooms['draft-summary']).toBe(65_536);
+    expect(rooms['draft-check']).toBeGreaterThan(8192);
+  });
+
   it('refuses a part with nothing left open, and says why', async () => {
     await store().debateDraftPart('P1');
     mockApi.generateText.mockClear();

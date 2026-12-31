@@ -7,8 +7,8 @@ import type { TranscriptEntry } from '../types/session.js';
 import type { PartTurn } from './listing.js';
 import { splitDraft } from './parts.js';
 import type { DraftReply } from './reply.js';
-import { summarizePart, type SummaryDeps } from './summary.js';
-import type { DraftTest } from './types.js';
+import { fromWording, summarizePart, type SummaryDeps } from './summary.js';
+import type { DraftNote, DraftTest } from './types.js';
 
 const PART = 'The vendor keeps records. Fines apply.';
 const reply = (position: 'objection' | 'none', over: Partial<DraftReply> = {}): DraftReply =>
@@ -41,6 +41,17 @@ describe('summarizePart', () => {
   beforeEach(() => { vi.spyOn(console, 'warn').mockImplementation(() => {}); });
   afterEach(() => { vi.restoreAllMocks(); });
 
+  it('lists one problem for the same words', () => {
+    const note = (by: string, quote: string, kind: DraftNote['kind'] = 'nobody_named'): DraftNote => ({ by, quote, kind, note: `${by} on ${quote}`, entry_ids: [`e-${by}`] });
+    const made = fromWording(
+      [note('a', 'keeps'), note('b', 'keeps records', 'impossible'), note('c', 'Fines apply'), note('a', 'at once'), note('c', 'records for a year')],
+      [{ quote: 'Fines apply.' }],
+    );
+    // 'keeps' is part of 'keeps records'; 'Fines apply' is what a debated problem quotes; the rest are other words.
+    expect(made.map(p => p.quote)).toEqual(['keeps records', 'at once', 'records for a year']);
+    expect(made[0]).toMatchObject({ what: 'b on keeps records', raised_by: ['b', 'a'], entry_ids: ['e-b', 'e-a'] });
+  });
+
   it('lists a cited problem and change, and adds the wording notes by code', async () => {
     const { test, transcript } = debated({ skeptic: objecting, safetyist: reply('none') });
     const d = deps(answer(listed({ changes: [{ change: 'Cap the fine.', cost: 'Weaker deterrence.', objections: [{ statement: 'S2', objection: 'A cap invites gaming.' }], statements: ['S1'] }] })));
@@ -53,6 +64,14 @@ describe('summarizePart', () => {
     expect(part.problems).toHaveLength(2);
     expect(part.notes).toHaveLength(2);
     expect(part.checked_by).toBeUndefined();
+  });
+
+  it('leaves a note on the debated problem\'s words to that problem', async () => {
+    const noted = reply('objection', { ...objecting, notes: [{ quote: 'Fines apply', note: 'No one is named to set them.', kind: 'nobody_named' }] });
+    const { test, transcript } = debated({ skeptic: noted });
+    const part = (await summarizePart(test, 'P1', transcript, deps(answer(listed())).deps)).parts[0];
+    expect(part.problems!.map(p => p.quote)).toEqual(['Fines apply.']);
+    expect(part.notes).toHaveLength(1);
   });
 
   it('takes no objection to a change from the debater who proposed it', async () => {

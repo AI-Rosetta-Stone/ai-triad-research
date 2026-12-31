@@ -39,6 +39,10 @@ $script:AIApiLastCorrelationId = ''
 # Deliberately NOT an ai-models.json field: that is a config-schema change (T2).
 $script:ClaudeSamplingRejected = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
 
+# t/3884 (ruling t/3875#3): Azure upgrades some deployments in place to reasoning models, which refuse max_tokens and temperature.
+# Per-process memo of the deployments that did; New-AIApiRequest then sends them the newer form.
+$script:AzureNewFormDeployments = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
+
 function Set-AIApiCorrelationId {
     <#
     .SYNOPSIS
@@ -1113,6 +1117,12 @@ function New-AIApiRequest {
         $BodyObject['max_tokens']       = [Math]::Max($MaxTokens, 32000)
         $BodyObject['reasoning_effort'] = 'low'
     }
+    # t/3884: a deployment that refused the older form gets max_completion_tokens (reasoning counts against it) and no temperature.
+    if ($Backend -eq 'azure' -and $script:AzureNewFormDeployments.Contains($ApiModelId)) {
+        $BodyObject.Remove('temperature')
+        $BodyObject.Remove('max_tokens')
+        $BodyObject['max_completion_tokens'] = [Math]::Max($MaxTokens, 16384)
+    }
     $Request.Body = $BodyObject | ConvertTo-Json -Depth 40   # body/output_config/format/schema nests a schema 3+ levels down; a shallower depth writes inner tables as 'System.Collections.Hashtable' (400 from the API)
     return $Request
 }
@@ -1303,6 +1313,31 @@ function Test-AIClaudeSamplingRejection {
     return ([string]$LastError.ErrorDetails.Message -match $script:ClaudeSamplingRejectionPattern)
 }
 
+function Test-AIAzureParameterRejection {
+    <#
+    .SYNOPSIS
+        True when an Azure call failed with a 400 saying max_tokens or temperature is unsupported, for a deployment
+        not yet sent the newer form (t/3884). Reads error.code and error.param; the message text only when those are absent.
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([string]$Backend, [string]$ApiModelId, $LastError)
+    if ($Backend -ne 'azure' -or -not $LastError -or $script:AzureNewFormDeployments.Contains($ApiModelId)) { return $false }
+    if ((Get-AIErrorHttpStatus -Exception $LastError.Exception) -ne 400) { return $false }
+    if (-not ($LastError.PSObject.Properties['ErrorDetails'] -and $LastError.ErrorDetails)) { return $false }
+    $Body = [string]$LastError.ErrorDetails.Message
+    $Detail = $null
+    try { $Detail = ($Body | ConvertFrom-Json -ErrorAction Stop).error }
+    catch { Write-Warning "Azure deployment '$ApiModelId': the 400 error body is not JSON; matching on its text. $($_.Exception.Message)" }
+    $Code  = if ($Detail -and $Detail.PSObject.Properties['code'])  { [string]$Detail.code }  else { '' }
+    $Param = if ($Detail -and $Detail.PSObject.Properties['param']) { [string]$Detail.param } else { '' }
+    if ($Code -and $Param) {
+        return ($Code -in 'unsupported_parameter', 'unsupported_value' -and $Param -in 'max_tokens', 'temperature')
+    }
+    $Text = if ($Detail -and $Detail.PSObject.Properties['message']) { [string]$Detail.message } else { $Body }
+    return ($Text -match "(?i)unsupported (parameter|value)\W+(max_tokens|temperature)\b|\b(max_tokens|temperature)\b\W+(is not supported|does not support)")
+}
+
 function Invoke-AIApiRequest {
     <#
     .SYNOPSIS
@@ -1327,6 +1362,15 @@ function Invoke-AIApiRequest {
     $Request = New-AIApiRequest @RequestArgs
     $Call = Invoke-AIRestWithRetry @Send -Uri $Request.Uri -Headers $Request.Headers -Body $Request.Body
     $ApiModelId = [string]$RequestArgs.ApiModelId
+    if (Test-AIAzureParameterRejection -Backend $RequestArgs.Backend -ApiModelId $ApiModelId -LastError $Call.LastError) {
+        # Remembered before the re-send, so there is at most one. Both settings change at once: the 400 may name only one.
+        [void]$script:AzureNewFormDeployments.Add($ApiModelId)
+        $Request = New-AIApiRequest @RequestArgs
+        $Call = Invoke-AIRestWithRetry @Send -Uri $Request.Uri -Headers $Request.Headers -Body $Request.Body
+        $Served = Get-AIReportedModel -Response $Call.Response
+        Write-Warning "Azure deployment '$ApiModelId' refused max_tokens or temperature; re-sent with max_completion_tokens and no temperature, and later calls in this process start that way. Model Azure says it served: $(if ($Served) { $Served } else { 'not reported' })."
+        return $Call
+    }
     if (-not (Test-AIClaudeSamplingRejection -Backend $RequestArgs.Backend -ApiModelId $ApiModelId -LastError $Call.LastError)) {
         return $Call
     }
@@ -2077,6 +2121,16 @@ function Invoke-AIApi {
     $ParsedUsage = if ($null -ne $Parsed) { $Parsed.Usage } else { $null }
     Invoke-AICallLogHook @HookArgs -Response $Response -LastError $null -Attempt $Call.Attempt -Usage $ParsedUsage
     if ($null -ne $Parsed) { return & $BuildAIResult $Parsed $Response }
+
+    # t/3884: a reasoning model can spend the whole output budget thinking and answer with nothing. That is an error, not an empty answer.
+    if ($Backend -eq 'azure' -and $script:AzureNewFormDeployments.Contains([string]$ApiModelId) -and $Response -and
+        $Response.PSObject.Properties['choices'] -and @($Response.choices).Count -gt 0 -and
+        $Response.choices[0].PSObject.Properties['finish_reason'] -and $Response.choices[0].finish_reason -eq 'length') {
+        throw (New-AIEnrichActionableError -Goal "Get an answer from Azure deployment '$ApiModelId'" `
+            -Problem "The model spent its whole output budget ($([Math]::Max($MaxTokens, 16384)) tokens) on reasoning and returned no text (finish_reason=length)." `
+            -Location 'Invoke-AIApi (azure)' `
+            -NextSteps @('Call again with a larger -MaxTokens', 'Or send less text', 'Or use a deployment of a model that does not reason'))
+    }
 
     # t/4854: Gemini content-block (finishReason not STOP/MAX_TOKENS, e.g. RECITATION) is a
     # SUCCESSFUL HTTP call the transport-failure branch above never sees -- it used to return

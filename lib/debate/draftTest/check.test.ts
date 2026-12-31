@@ -12,7 +12,7 @@ import type { DraftProblem, DraftTest } from './types.js';
 
 const transcript = ['skeptic', 'safetyist', 'accelerationist'].map((camp, i): TranscriptEntry => ({
   id: `e${i + 1}`, timestamp: 't', type: 'statement', speaker: camp as TranscriptEntry['speaker'], content: '', taxonomy_refs: [],
-  metadata: { draft: { part: 'P1', round: 1, camp: camp as PartTurn['camp'], reply: { position: 'objection', problems: [{ quote: 'Fines apply.', what: `Fault seen by ${camp}.` }], fixes: [], verdicts: [], notes: [], own: [], taxonomy_ids: [] } } satisfies PartTurn },
+  metadata: { draft: { part: 'P1', round: 1, camp: camp as PartTurn['camp'], reply: { position: 'objection', problems: [{ quote: 'Fines apply.', what: `Fault seen by ${camp}.` }], fixes: camp === 'skeptic' ? [{ problem: 'N1', change: 'Cap the fine.' }] : [], verdicts: [], notes: [], own: [], taxonomy_ids: [] } } satisfies PartTurn },
 }));
 
 const problem = (id: string, over: Partial<DraftProblem> = {}): DraftProblem =>
@@ -99,6 +99,130 @@ describe('checkPart', () => {
     const part = (await checkPart(draft(), 'P1', transcript, deps(verdicts(['C1', 'C5'])).deps)).parts[0];
     expect(part.problems!.map(p => p.id)).toEqual(['P1-2']);
     expect(part.unlisted_opposition).toEqual(['skeptic', 'safetyist', 'accelerationist']);
+  });
+
+  it('gives a note its problem back when the debated problem on the same words is rejected', async () => {
+    const test = draft();
+    // The listed wording problem is about other words.
+    test.parts[0].problems![1].quote = 'at once';
+    test.parts[0].notes = [{ by: 'skeptic', quote: 'Fines', note: 'No one is named to set them.', kind: 'nobody_named', entry_ids: ['e1'] }];
+    const claims = verdicts([]);
+    // Nothing rejected: the note stays with the debated problem.
+    const kept = await checkPart(test, 'P1', transcript, deps(claims).deps);
+    expect(kept.parts[0].problems!.filter(p => p.quote === 'Fines')).toEqual([]);
+    const all = test.parts[0].problems!.filter(p => !p.from_wording);
+    const rejected = await checkPart(test, 'P1', transcript, deps(verdicts(['C1', 'C2', 'C3', 'C4', 'C5', 'C6', 'C7', 'C8'])).deps);
+    expect(rejected.parts[0].problems!.filter(p => !p.from_wording)).toEqual([]);
+    const back = rejected.parts[0].problems!.find(p => p.quote === 'Fines')!;
+    expect(back).toMatchObject({ from_wording: true, raised_by: ['skeptic'] });
+    expect(all.map(p => p.id)).not.toContain(back.id);
+  });
+
+  it('names on each claim only the statements that raise the problem or propose the change', async () => {
+    const test = draft();
+    // e2 and e3 are cited too: each raises a problem on these words, and neither proposes a change.
+    test.parts[0].problems = [problem('P1-1', { entry_ids: ['e1', 'e2', 'e9'], fixes: [{ ...fix, entry_ids: ['e1', 'e2'], cost: { text: 'Weaker.', entry_ids: ['e1', 'e2'] } }] })];
+    const { deps: d, prompts } = deps(verdicts([]));
+    await checkPart(test, 'P1', transcript, d);
+    expect(prompts[0]).toContain('C1 (problem), statements S1, S2:');
+    expect(prompts[0]).toContain('C2 (fix), statement S1:');
+    expect(prompts[0]).toContain('C3 (cost), statement S1:');
+    expect(prompts[0]).toContain('it is not supported when it joins details of two different problems');
+  });
+
+  /** The transcript with one statement's own problems replaced. */
+  const raising = (id: string, quotes: string[]): TranscriptEntry[] => transcript.map(e => {
+    if (e.id !== id) return e;
+    const turn = e.metadata!.draft as PartTurn;
+    return { ...e, metadata: { draft: { ...turn, reply: { ...turn.reply!, problems: quotes.map(quote => ({ quote, what: 'Said.' })) } } } };
+  });
+
+  it('does not name a statement that raises no problem on a problem claim', async () => {
+    const test = draft();
+    test.parts[0].problems = [problem('P1-1', { entry_ids: ['e1', 'e2'] })];
+    const { deps: d, prompts } = deps(verdicts([]));
+    await checkPart(test, 'P1', raising('e2', []), d);
+    expect(prompts[0]).toContain('C1 (problem), statement S1:');
+  });
+
+  it('names those that raise a problem on these words, else those that raise one at all', async () => {
+    const test = draft();
+    test.parts[0].problems = [problem('P1-1', { entry_ids: ['e1', 'e2'] })];
+    const same = deps(verdicts([]));
+    await checkPart(test, 'P1', raising('e2', ['at once']), same.deps);
+    expect(same.prompts[0]).toContain('C1 (problem), statement S1:');
+
+    test.parts[0].problems = [problem('P1-1', { quote: 'at once', entry_ids: ['e1', 'e2'] })];
+    const none = deps(verdicts([]));
+    await checkPart(test, 'P1', raising('e2', []), none.deps);
+    expect(none.prompts[0]).toContain('C1 (problem), statement S1:');
+  });
+
+  /** The transcript with one statement's own change replaced. */
+  const proposing = (id: string, change: string): TranscriptEntry[] => transcript.map(e => {
+    if (e.id !== id) return e;
+    const turn = e.metadata!.draft as PartTurn;
+    return { ...e, metadata: { draft: { ...turn, reply: { ...turn.reply!, fixes: [{ problem: 'N1', change }] } } } };
+  });
+
+  it('names every statement that proposes the change in nearly the same words', async () => {
+    const test = draft();
+    test.parts[0].problems = [problem('P1-1', { entry_ids: ['e1'], fixes: [{ ...fix, entry_ids: ['e1', 'e2'] }] })];
+    const { deps: d, prompts } = deps(verdicts([]));
+    await checkPart(test, 'P1', proposing('e2', 'Cap the fine at turnover.'), d);
+    expect(prompts[0]).toContain('C2 (fix), statements S1, S2:');
+  });
+
+  it('drops a change when the cited statement proposes a different one', async () => {
+    const test = draft();
+    test.parts[0].problems = [problem('P1-1', { entry_ids: ['e1'], fixes: [{ ...fix, entry_ids: ['e2'] }] })];
+    const { deps: d, prompts } = deps(verdicts([]));
+    const part = (await checkPart(test, 'P1', proposing('e2', 'Let an appeal stay the fine.'), d)).parts[0];
+    expect(prompts[0]).not.toContain('(fix)');
+    expect(part.problems![0].fixes).toEqual([]);
+  });
+
+  it('keeps a reworded change with the statement whose own change is closest', async () => {
+    const test = draft();
+    // Half the words are shared with e1's 'Cap the fine.': under the first limit, over the second.
+    test.parts[0].problems = [problem('P1-1', { entry_ids: ['e1'], fixes: [{ ...fix, text: 'Cap the total fine per year.', entry_ids: ['e1', 'e2'] }] })];
+    const { deps: d, prompts } = deps(verdicts([]));
+    const part = (await checkPart(test, 'P1', transcript, d)).parts[0];
+    expect(prompts[0]).toContain('C2 (fix), statement S1:');
+    expect(part.problems![0].fixes).toHaveLength(1);
+  });
+
+  it('gives a returning note a number the earlier list never used, and lists a note once', async () => {
+    const test = draft();
+    test.parts[0].problems![1].quote = 'at once';
+    test.parts[0].notes = [
+      { by: 'skeptic', quote: 'Fines', note: 'No one is named to set them.', kind: 'nobody_named', entry_ids: ['e1'] },
+      { by: 'skeptic', quote: 'at once', note: 'No date is given.', kind: 'nobody_named', entry_ids: ['e1'] },
+    ];
+    test.parts[0].earlier = [{ text: 'T', problems: [problem('P1-4', { quote: 'old words' })] }];
+    const part = (await checkPart(test, 'P1', transcript, deps(verdicts(['C1', 'C2', 'C3', 'C4', 'C5', 'C6', 'C7', 'C8'])).deps)).parts[0];
+    expect(part.problems!.map(p => [p.id, p.quote])).toEqual([['P1-2', 'at once'], ['P1-5', 'Fines']]);
+  });
+
+  it('leaves out a statement that proposes a different change on the same words', async () => {
+    const test = draft();
+    test.parts[0].problems = [problem('P1-1', { entry_ids: ['e1'], fixes: [{ ...fix, entry_ids: ['e1', 'e2'] }] })];
+    const other = transcript.map(e => (e.id === 'e2'
+      ? { ...e, metadata: { draft: { ...(e.metadata!.draft as PartTurn), reply: { ...(e.metadata!.draft as PartTurn).reply!, fixes: [{ problem: 'N1', change: 'Let an appeal stay every fine until it is heard.' }] } } } }
+      : e));
+    const { deps: d, prompts } = deps(verdicts([]));
+    await checkPart(test, 'P1', other, d);
+    expect(prompts[0]).toContain('C2 (fix), statement S1:');
+  });
+
+  it('drops a change that none of its statements proposes, and counts it', async () => {
+    const test = draft();
+    test.parts[0].problems = [problem('P1-1', { entry_ids: ['e1'], fixes: [{ ...fix, entry_ids: ['e2'] }] })];
+    const { deps: d, prompts } = deps(verdicts([]));
+    const part = (await checkPart(test, 'P1', transcript, d)).parts[0];
+    expect(prompts[0]).not.toContain('(fix)');
+    expect(part.problems![0].fixes).toEqual([]);
+    expect(part.checked_by!.dropped).toEqual({ fix: 1 });
   });
 
   it('asks once more for missing ids and takes them', async () => {
