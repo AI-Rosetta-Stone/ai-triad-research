@@ -42,6 +42,12 @@ function warningsOf(draft: DraftTest, model: string): string[] {
 const sentBeforeOf = (draft: DraftTest): boolean => draft.parts.some(p => p.sort !== undefined || p.state !== 'not_started');
 const unread = (draft: DraftTest): boolean => draft.parts.some(p => p.state === 'not_started' && !p.sort && draft.agenda.includes(p.id));
 
+/** A part is not finished while its list is being written: shown as running, so nothing says the list is missing or empty meanwhile. */
+function whileListing(draft: DraftTest, activity: string | null): DraftTest {
+  const id = /^Listing the problems in part (.+)$/.exec(activity ?? '')?.[1];
+  return id ? { ...draft, parts: draft.parts.map(p => (p.id === id ? { ...p, state: 'running' as const } : p)) } : draft;
+}
+
 export function DraftTestHost({ debate, draft, runOff }: {
   debate: DebateSession;
   draft: DraftTest;
@@ -57,6 +63,7 @@ export function DraftTestHost({ debate, draft, runOff }: {
   const camps = debate.active_povers.filter(id => id !== 'user').map(id => ({ id, label: POVER_INFO[id as keyof typeof POVER_INFO].label }));
   const callsFor = (partIds: readonly string[]) => draftCallCounts(draft, partIds, camps.length);
   const sent = sentBeforeOf(draft);
+  const shown = busy ? whileListing(draft, activity) : draft;
   const further = {
     can: (partId: string) => draft.parts.some(p => p.id === partId && canDebateFurther(p, debate.transcript)),
     calls: draftFurtherCounts(camps.length),
@@ -81,7 +88,7 @@ export function DraftTestHost({ debate, draft, runOff }: {
         />
       ) : (
         <DraftTestScreen
-          draft={draft} title={debate.title} camps={camps} callsFor={callsFor} busy={busy} activity={activity} runOff={runOff} further={further}
+          draft={shown} title={debate.title} camps={camps} callsFor={callsFor} busy={busy} activity={activity} runOff={runOff} further={further}
           agenda={{
             onSetAgenda: ids => store().setDraftAgenda(ids),
             onDebatePart: id => void store().debateDraftPart(id),

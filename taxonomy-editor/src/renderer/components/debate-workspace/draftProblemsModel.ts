@@ -4,6 +4,7 @@
 // t/3796 (spec 4.2): what the Problems to fix list shows, counted from the saved parts. The list is in the author's agenda order, with no severity score.
 
 import type { DraftPart, DraftProblem, DraftTest } from '@lib/debate/draftTest/types';
+import { listShortfall } from '../../hooks/useDebateStore/shared/draftList';
 
 export interface ProblemEntry {
   part: DraftPart;
@@ -54,29 +55,43 @@ export const NO_PROBLEM_LISTED = 'No problem listed.';
 export const UNCHECKED_PART = 'This part was not double-checked by a second AI.';
 const UNCHECKED_LISTED = 'ot double-checked by a second AI.';
 
-/** A line in a list of parts that is shown in the warning style. */
-export const isUncheckedLine = (line: string): boolean => line.endsWith(UNCHECKED_LISTED);
+/** t/3871: Design's words (p/25#1960) for a list that is missing, or written before the latest round. */
+export const MISSING_PART = 'The debate finished, but its problem list could not be made.';
+export const STALE_PART = 'This list is from before the latest debate of this part.';
+const MISSING_LISTED = 'no problem list.';
+const STALE_LISTED = 'list is from before the latest debate.';
 
-/** t/3862: the second reader left no mark, so this part's list stands unchecked. A list made only of wording notes had nothing to check
- *  (the store's own rule, draftRunSlice). Null = checked, or nothing to check. */
-export function uncheckedLine(part: DraftPart): string | null {
-  const unchecked = part.state === 'done' && !part.checked_by && !!part.problems?.some(p => !p.from_wording);
-  return unchecked ? UNCHECKED_PART : null;
-}
+/** A line that is shown in the warning style, on a part or in a list of parts. */
+export const isWarningLine = (line: string): boolean =>
+  line === MISSING_PART || line === STALE_PART || [UNCHECKED_LISTED, MISSING_LISTED, STALE_LISTED].some(end => line.endsWith(end)) || line === UNCHECKED_PART;
+
+/** What a finished part's list still needs, by the store's own rule; nothing for a part that has not finished. */
+export const shortfallOf = (part: DraftPart): ReturnType<typeof listShortfall> => (part.state === 'done' ? listShortfall(part) : null);
 
 /** What each part's list must not be read without: unchecked, or an objection nothing carries. A part with no listed problem says that
  *  first, so it never reads as clean. */
 export function partWarnings(draft: DraftTest, open: readonly ProblemEntry[], campLabel: (id: string) => string, subject: 'this part' | 'it'): string[] {
   return draft.parts.flatMap((part, i) => {
-    const unchecked = uncheckedLine(part);
+    const short = shortfallOf(part);
+    // No list at all: nothing may be said about what it holds.
+    if (short === 'missing') return [`Part ${i + 1}: ${MISSING_LISTED}`];
+    const unchecked = short === 'unchecked';
     const line = unlistedLine(part, campLabel, subject);
     // Said once per part, ahead of whichever line comes first.
     const empty = !open.some(e => e.part.id === part.id);
     return [
+      ...(short === 'stale' ? [`Part ${i + 1}: ${STALE_LISTED}`] : []),
       ...(unchecked ? [`Part ${i + 1}: ${empty ? `${NO_PROBLEM_LISTED} N` : 'n'}${UNCHECKED_LISTED}`] : []),
       ...(line ? [`Part ${i + 1}: ${empty && !unchecked ? `${NO_PROBLEM_LISTED} ` : ''}${line}`] : []),
     ];
   });
+}
+
+/** "No problems" is never said while a finished part has no list at all. */
+function foundIn(draft: DraftTest, problems: number, parts: number): string {
+  if (problems > 0) return ` ${count(problems, 'problem')} in ${count(parts, 'part')}.`;
+  if (draft.parts.some(p => shortfallOf(p) === 'missing')) return '';
+  return draft.parts.some(p => unlistedLine(p, id => id, 'it')) ? ' no problem listed, but some objections remain.' : ' no problems listed.';
 }
 
 function summaryOf(draft: DraftTest, open: readonly ProblemEntry[]): string {
@@ -87,13 +102,12 @@ function summaryOf(draft: DraftTest, open: readonly ProblemEntry[]): string {
     [draft.parts.filter(p => p.state === 'stopped').length, 'stopped before the end'],
     [draft.parts.filter(p => p.state === 'not_started' && !onAgenda(p)).length, 'taken off the agenda and not debated'],
     [draft.parts.filter(p => p.state === 'done' && textChanged(p)).length, 'changed since debated'],
+    [draft.parts.filter(p => shortfallOf(p) === 'missing').length, 'with no problem list'],
   ];
   const untested = states.filter(([n]) => n > 0).map(([n, what]) => `${count(n, 'part')} ${what}`);
   const parts = new Set(open.map(e => e.part.id)).size;
-  const found = open.length > 0
-    ? `${count(open.length, 'problem')} in ${count(parts, 'part')}`
-    : draft.parts.some(p => unlistedLine(p, id => id, 'it')) ? 'no problem listed, but some objections remain' : 'no problems listed';
-  return `So far: ${found}.${untested.length > 0 ? ` ${untested.join(', ')}.` : ''} AI debate; not advice.`;
+  const rest = untested.length > 0 ? ` ${untested.join(', ')}.` : '';
+  return `So far:${foundIn(draft, open.length, parts)}${rest} AI debate; not advice.`;
 }
 
 export function problemsViewOf(draft: DraftTest): ProblemsView {

@@ -4,7 +4,7 @@
 // t/3797 (spec 4.2, rules t/3770#6): what each line of the agenda says. The sort is a first reading made before any debate; it skips nothing
 // and never says a part is safe.
 
-import { NO_PROBLEM_LISTED, uncheckedLine, unlistedLine } from './draftProblemsModel';
+import { MISSING_PART, NO_PROBLEM_LISTED, STALE_PART, UNCHECKED_PART, shortfallOf, unlistedLine } from './draftProblemsModel';
 import type { DraftPart, DraftTest } from '@lib/debate/draftTest/types';
 
 export interface AgendaLine {
@@ -49,6 +49,7 @@ export function firstReading(part: DraftPart, camps: readonly Camp[]): string[] 
 }
 
 function statusOf(part: DraftPart, problems: number, textChanged: boolean): string {
+  if (shortfallOf(part) === 'missing') return textChanged ? 'Text changed since debated · no problem list' : 'Done · no problem list';
   // An objection nothing carries: a count of 0 would read as clean, so none is shown.
   if (part.state === 'done' && !textChanged && problems === 0 && part.unlisted_opposition?.length) return 'Done';
   if (part.state === 'running') return 'Running';
@@ -62,9 +63,12 @@ function statusOf(part: DraftPart, problems: number, textChanged: boolean): stri
 }
 
 function listWarnings(part: DraftPart, problems: number, camps: readonly Camp[]): string[] {
-  const unchecked = uncheckedLine(part);
+  const short = shortfallOf(part);
+  if (short === 'missing') return [MISSING_PART];
+  const unchecked = short === 'unchecked' ? UNCHECKED_PART : null;
   const line = unlistedLine(part, id => camps.find(c => c.id === id)?.label ?? id, 'this part');
   const unlisted = !line ? [] : problems === 0 ? [NO_PROBLEM_LISTED, line] : [line];
+  if (short === 'stale') return [STALE_PART, ...unlisted];
   if (!unchecked) return unlisted;
   const none = problems === 0 && !line ? [NO_PROBLEM_LISTED] : [];
   return [...(unlisted[0] === NO_PROBLEM_LISTED ? [NO_PROBLEM_LISTED, unchecked, ...unlisted.slice(1)] : [...none, unchecked, ...unlisted])];

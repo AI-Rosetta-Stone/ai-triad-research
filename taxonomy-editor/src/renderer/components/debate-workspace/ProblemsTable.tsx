@@ -6,7 +6,7 @@
 
 import { useState } from 'react';
 import type { DraftProblem, DraftTest } from '@lib/debate/draftTest/types';
-import { NOTES_HEADER, NOTES_LINE, noteRowsOf, onlyViewpointsLine, groupedRows, untestedLinesOf, type ProblemEntry, type TableGrouping, isUncheckedLine, partWarnings } from './draftProblemsModel';
+import { NOTES_HEADER, NOTES_LINE, noteRowsOf, onlyViewpointsLine, groupedRows, untestedLinesOf, type ProblemEntry, type TableGrouping, isWarningLine, partWarnings } from './draftProblemsModel';
 
 export type ProblemFields = Partial<Pick<DraftProblem, 'who' | 'priority' | 'owner'>>;
 type OnFields = (partId: string, problemId: string, fields: ProblemFields) => void;
@@ -88,7 +88,7 @@ export function ProblemsTable({ draft, open, campLabel, viewpoints, onFields, on
           {lead.notRepresented && <p><strong>Not represented in this debate:</strong> {lead.notRepresented}</p>}
           {only && <p>{only}</p>}
           {lead.notDebated && <p><strong>Not debated yet:</strong> {lead.notDebated}</p>}
-          {warnings.map(line => <p key={line} className={isUncheckedLine(line) ? 'dp-warning' : undefined}>{line}</p>)}
+          {warnings.map(line => <p key={line} className={isWarningLine(line) ? 'dp-warning' : undefined}>{line}</p>)}
         </div>
       )}
       {columns.who && (

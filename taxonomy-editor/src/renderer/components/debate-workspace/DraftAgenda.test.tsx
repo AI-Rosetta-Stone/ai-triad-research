@@ -32,7 +32,7 @@ describe('first reading', () => {
     expect(firstReading(part('P', { sort: { a: 'condition' }, sort_needs: { a: 'time to check each refusal.' } }), CAMPS)).toContain('Ann opposes it as written. Needs: time to check each refusal.');
   });
   it('never says Done for a part whose text changed', () => {
-    const changed = { agenda: ['P1'], parts: [part('P1', { state: 'done', text: 'new', debated_text: 'old' })] };
+    const changed = { agenda: ['P1'], parts: [part('P1', { state: 'done', text: 'new', debated_text: 'old', problems: [] })] };
     expect(agendaViewOf(changed, CAMPS).onAgenda[0].status).toBe('Text changed since debated · 0 problems in the earlier text');
   });
   it('never calls a part safe, and never reads a missing answer as no objection', () => {
@@ -84,7 +84,7 @@ describe('a reader who may not run the draft (t/3871)', () => {
 });
 
 describe('debate a finished part further (t/3874)', () => {
-  const draft: DraftTest = { agenda: ['P1', 'P2'], parts: [part('P1', { state: 'done', debated_text: 'P1' }), part('P2', { state: 'done', debated_text: 'P2' })] };
+  const draft: DraftTest = { agenda: ['P1', 'P2'], parts: [part('P1', { state: 'done', debated_text: 'P1', problems: [] }), part('P2', { state: 'done', debated_text: 'P2', problems: [] })] };
   const actions = { onSetAgenda: vi.fn(), onDebatePart: vi.fn(), onDebateAll: vi.fn(), onStop: vi.fn(), onShowProblems: vi.fn() };
   const show = (runOff?: string) => {
     const onRun = vi.fn();

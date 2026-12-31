@@ -5,11 +5,12 @@
 // The number of AI calls shows before every run (t/3770#6). Reordering needs no dragging. Presentational: the store actions come in as callbacks.
 
 import { useMemo, type ReactNode } from 'react';
-import type { DraftTest } from '@lib/debate/draftTest/types';
+import { draftFurtherCounts } from '@lib/debate/draftTest/callCount';
+import type { DraftPart, DraftTest } from '@lib/debate/draftTest/types';
 import { agendaViewOf, type AgendaLine, type Camp } from './draftAgendaModel';
 import { DraftingNotes } from './DraftingNotes';
 import { shortCallsText, type CallCounts } from './callCounts';
-import { UNCHECKED_PART } from './draftProblemsModel';
+import { isWarningLine, shortfallOf } from './draftProblemsModel';
 import './DraftAgenda.css';
 
 export interface AgendaActions {
@@ -46,11 +47,16 @@ interface Shared {
 /** Above this the agenda says what debating everything would take (t/3778#17). */
 const MANY_PARTS = 8;
 
+/** t/3871: the debate stands but its list does not. Only for a part the store will not debate again (draftRunSlice). */
+const listCanBeRedone = (part: DraftPart): boolean =>
+  shortfallOf(part) !== null && part.debated_text === part.text && (part.debated_fixed === true) === (part.fixed === true);
+
 /** What this part's run button would do, or `null` for none. */
-function runOf({ part, textChanged }: AgendaLine, { callsFor, actions, further }: Shared) {
+function runOf({ part, textChanged }: AgendaLine, { callsFor, actions, further }: Shared): { label: string; calls: CallCounts; run: (partId: string) => void; note?: string } | null {
   const whole = (label: string) => ({ label, calls: callsFor([part.id]), run: actions.onDebatePart });
   if (part.state !== 'done') return whole('Debate this part');
   if (textChanged) return whole('Debate again');
+  if (listCanBeRedone(part)) return { label: 'Redo the problem list', calls: draftFurtherCounts(0), run: actions.onDebatePart, note: 'This doesn’t run the debate again.' };
   return further?.can(part.id) ? { label: 'Debate this further', calls: further.calls, run: further.onRun } : null;
 }
 
@@ -61,6 +67,7 @@ function RunPart({ line, ...shared }: { line: AgendaLine } & Shared) {
     <span className="da-run">
       <span className="da-calls">{shortCallsText(offer.calls)}</span>
       <button type="button" className="btn btn-sm" disabled={shared.busy || !!shared.runOff} aria-label={`${offer.label}: Part ${line.number}`} onClick={() => offer.run(line.part.id)}>{offer.label}</button>
+      {offer.note && <span className="da-calls da-run-note">{offer.note}</span>}
     </span>
   );
 }
@@ -95,7 +102,7 @@ function Status({ line, activity }: { line: AgendaLine; activity?: string | null
   return (
     <>
       <p className="da-status">{line.status}{activity ? ` · ${activity}` : ''}</p>
-      {line.reading.length > 0 && <p className="da-status">{line.reading.map((r, i) => <span key={i} className={r === UNCHECKED_PART ? 'da-reading dp-warning' : 'da-reading'}>{r}</span>)}</p>}
+      {line.reading.length > 0 && <p className="da-status">{line.reading.map((r, i) => <span key={i} className={isWarningLine(r) ? 'da-reading dp-warning' : 'da-reading'}>{r}</span>)}</p>}
     </>
   );
 }
