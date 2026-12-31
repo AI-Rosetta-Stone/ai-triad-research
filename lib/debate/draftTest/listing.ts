@@ -34,11 +34,14 @@ export interface Listing {
 /** Share of words two texts must have in common to count as the same item. Stipulated; measure it. */
 const SAME_WORDING = 0.8;
 
-export function sameWording(a: string, b: string): boolean {
+const sameWording = (a: string, b: string): boolean => sharedWords(a, b) >= SAME_WORDING;
+
+/** The share of the two texts' words that both have. */
+export function sharedWords(a: string, b: string): number {
   const words = (s: string): Set<string> => new Set(s.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []);
   const [x, y] = [words(a), words(b)];
   const shared = [...x].filter(w => y.has(w)).length;
-  return shared / Math.max(1, x.size + y.size - shared) >= SAME_WORDING;
+  return shared / Math.max(1, x.size + y.size - shared);
 }
 
 /** Turns in the order they were saved: by round, then camp. An item repeated in near-identical words is listed once. */

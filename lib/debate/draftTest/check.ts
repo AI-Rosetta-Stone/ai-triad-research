@@ -12,7 +12,7 @@ import { parseAIJson } from '../helpers.js';
 import { draftCheckPrompt, type DraftCheckClaim } from '../prompts/draftTest.js';
 import type { BackendId } from '../../ai-client/types.js';
 import type { TranscriptEntry } from '../types/session.js';
-import { listing, sameWording } from './listing.js';
+import { sharedWords } from './listing.js';
 import { ATTEMPTS } from './runPart.js';
 import { fromWording, statementsOf, turnsOf, withUnlisted, type Statement } from './summary.js';
 import type { DraftCheckKind, DraftPart, DraftFix, DraftProblem, DraftTest } from './types.js';
@@ -48,36 +48,39 @@ function assertCheckCompany(test: DraftTest, { backend, sameFamily }: CheckDeps)
   }
 }
 
-/** What each statement raises a problem on, and the changes it proposes with the words their problem quotes. */
-interface Said { raises: string[]; proposes: { quote: string; change: string }[] }
+/** The words each statement raises a problem on, and the changes its own reply proposes. */
+interface Said { raises: string[]; proposes: string[] }
 
 function saidBy(turns: ReturnType<typeof turnsOf>): Map<string, Said> {
-  // Listed ids are the ones the later rounds were shown: the list only grows.
-  const listed = listing(turns.map(t => t.turn)).problems;
-  return new Map(turns.map(({ entry, turn }) => {
-    const { problems, fixes } = turn.reply!;
-    const target = (id: string): string => (/^N\d+$/.test(id) ? problems[Number(id.slice(1)) - 1]?.quote : listed.find(p => p.id === id)?.quote) ?? '';
-    return [entry.id, { raises: problems.map(p => p.quote), proposes: fixes.map(f => ({ quote: target(f.problem), change: f.change })) }];
-  }));
+  return new Map(turns.map(({ entry, turn }) => [entry.id, { raises: turn.reply!.problems.map(p => p.quote), proposes: turn.reply!.fixes.map(f => f.change) }]));
 }
-
-const sameWords = (a: string, b: string): boolean => a !== '' && (a.includes(b) || b.includes(a));
 
 /**
  * Of the cited statements, those that raise a problem on these words; when none does, those that raise one at all. A
  * statement that only accepts, objects or says 'my point' raises none (t/3867).
  */
 function raisersOf(entries: readonly string[], said: ReadonlyMap<string, Said>, quote: string): string[] {
-  const same = entries.filter(e => said.get(e)?.raises.some(q => sameWords(q, quote)));
+  const same = entries.filter(e => said.get(e)?.raises.some(q => q !== '' && (q.includes(quote) || quote.includes(q))));
   return same.length > 0 ? same : entries.filter(e => (said.get(e)?.raises.length ?? 0) > 0);
 }
 
 /**
- * Of the cited statements, those proposing a change for a problem on these words, or this change in near-identical
- * wording. A change proposed for other words is not this one.
+ * Shares of words in common between a listed change and a statement's own. Set from the saved test parts, where the
+ * same change scored 0.37 or more and most scored 0.6 or more, and a different one 0.3 or less.
  */
-function proposersOf(entries: readonly string[], said: ReadonlyMap<string, Said>, quote: string, change: string): string[] {
-  return entries.filter(e => said.get(e)?.proposes.some(p => sameWords(p.quote, quote) || sameWording(p.change, change)));
+const THIS_CHANGE = 0.6;
+const THIS_CHANGE_REWORDED = 0.35;
+
+/**
+ * Of the cited statements, those whose own reply carries this change. A statement that accepts it, or proposes a
+ * different change on the same words, does not. When none has it in nearly these words, the closest rewording counts.
+ */
+function proposersOf(entries: readonly string[], said: ReadonlyMap<string, Said>, change: string): string[] {
+  const closeness = entries.map(e => ({ e, share: Math.max(0, ...(said.get(e)?.proposes ?? []).map(own => sharedWords(own, change))) }));
+  const near = closeness.filter(c => c.share >= THIS_CHANGE);
+  if (near.length > 0) return near.map(c => c.e);
+  const best = Math.max(0, ...closeness.map(c => c.share));
+  return best >= THIS_CHANGE_REWORDED ? closeness.filter(c => c.share === best).map(c => c.e) : [];
 }
 
 /**
@@ -99,7 +102,7 @@ function claimsOf(problems: readonly DraftProblem[], turns: ReturnType<typeof tu
     // A problem cited to no statement that raises one keeps what it cited, for the reader to judge.
     add('problem', raisers.length > 0 ? raisers : p.entry_ids, p.what, { problem });
     p.fixes.forEach((f, fix) => {
-      const proposers = proposersOf(f.entry_ids, said, p.quote, f.text);
+      const proposers = proposersOf(f.entry_ids, said, f.text);
       if (proposers.length === 0) {
         unproposed.push({ id: f.id, kind: 'fix', statements: [], text: f.text, problem, fix });
         return;

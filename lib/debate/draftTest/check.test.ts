@@ -130,6 +130,17 @@ describe('checkPart', () => {
     expect(prompts[0]).toContain('it is not supported when it joins details of two different problems');
   });
 
+  it('leaves out a statement that proposes a different change on the same words', async () => {
+    const test = draft();
+    test.parts[0].problems = [problem('P1-1', { entry_ids: ['e1'], fixes: [{ ...fix, entry_ids: ['e1', 'e2'] }] })];
+    const other = transcript.map(e => (e.id === 'e2'
+      ? { ...e, metadata: { draft: { ...(e.metadata!.draft as PartTurn), reply: { ...(e.metadata!.draft as PartTurn).reply!, fixes: [{ problem: 'N1', change: 'Let an appeal stay every fine until it is heard.' }] } } } }
+      : e));
+    const { deps: d, prompts } = deps(verdicts([]));
+    await checkPart(test, 'P1', other, d);
+    expect(prompts[0]).toContain('C2 (fix), statement S1:');
+  });
+
   it('drops a change that none of its statements proposes, and counts it', async () => {
     const test = draft();
     test.parts[0].problems = [problem('P1-1', { entry_ids: ['e1'], fixes: [{ ...fix, entry_ids: ['e2'] }] })];
