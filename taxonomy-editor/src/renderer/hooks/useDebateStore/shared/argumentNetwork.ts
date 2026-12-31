@@ -47,7 +47,8 @@ import { skipForAnonymous } from '../../../utils/anonRouteGate';
 import { runPostExtractionAnalytics } from './postExtractionAnalytics';
 import { patchAnNode } from './anNodePatch';
 import { sameDebateOnly } from './sameDebate';
-import { recordUnsearched } from './factCheckUnsearched';
+import { recordUnsearched, NEEDS_SEARCH_KEY, SEARCH_OFF_FOR_DRAFT } from './factCheckUnsearched';
+import { isDraftDebate } from '../../../bridge/draftConfinement';
 import { ActionableError } from '@lib/debate/errors';
 import { factCheckModelCandidates, isMissingKeyError, runFactCheckWithKeyFallback } from './factCheckModel';
 import { factCheckSearchPrompt } from '@lib/debate/factCheckSearchPrompt';
@@ -894,12 +895,13 @@ ${webContext}` : '',
 // t/3609: the debate's model may be unable to search, so the fact check's own model goes first (as the right-click check does).
 async function verifyInlineFactCheckNode(pNode: NewAnNode, get: () => any, set: (partial: any) => void, entryId: string, debate: DebateSession): Promise<boolean> {
   const selected = getConfiguredModel();
+  if (isDraftDebate(debate)) return recordUnsearched(pNode, '', selected, debate.id, get, set, SEARCH_OFF_FOR_DRAFT); // t/3938
   try {
     return await runFactCheckWithKeyFallback(selected, (model) => verifyInlineWith(model, pNode, get, set, entryId, debate));
   } catch (err) {
     if (!(err instanceof ActionableError) || err.location !== 'factCheckModel.runFactCheckWithKeyFallback') throw err;
     getGlobalRecorder()?.record({ type: 'system.error', debate_id: debate.id, component: 'debate-store', level: 'warn', message: `Inline fact check: no key for ${factCheckModelCandidates(selected).join(' or ')}`, error: { name: err.name, message: err.message, stack: err.stack } });
-    return recordUnsearched(pNode, '', selected, debate.id, get, set, true);
+    return recordUnsearched(pNode, '', selected, debate.id, get, set, NEEDS_SEARCH_KEY);
   }
 }
 
@@ -908,7 +910,7 @@ async function verifyInlineWith(fcModel: string, pNode: NewAnNode, get: () => an
   const { webContext, webQueries, webCitations, webGrounding, keyRefused } = await searchInlineFactCheckEvidence(pNode, debate, get, set, fcModel);
   if (!get().activeDebate) return false; // t/3420: left during the search; no verdict call
   if (webCitations.length === 0 && webQueries.length === 0) { // t/3418: a failed search too
-    return recordUnsearched(pNode, webContext === '(Web search unavailable)' ? '' : webContext, fcModel, debate.id, get, set, fellBack || keyRefused);
+    return recordUnsearched(pNode, webContext === '(Web search unavailable)' ? '' : webContext, fcModel, debate.id, get, set, fellBack || keyRefused ? NEEDS_SEARCH_KEY : undefined);
   }
   // Pass 2: structured verdict analysis with all evidence
   const { text: vText } = await debateGenerateText('fact check (verdict)', buildInlineFactCheckPrompt(pNode, webContext, get), fcModel);

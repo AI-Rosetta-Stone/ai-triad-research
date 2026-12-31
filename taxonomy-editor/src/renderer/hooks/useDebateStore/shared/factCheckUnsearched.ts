@@ -16,11 +16,14 @@ export const NOT_SEARCHED = 'No web search ran, so this claim is not checked.';
 /** t/3612: shown under NOT_SEARCHED when it was a key that stopped the search (Design's words). */
 export const NEEDS_SEARCH_KEY = 'To search the web, fact checks need a working Gemini or Tavily key (Settings → API Keys).';
 
+/** t/3938: a draft debate never searches the web (`draftConfinement`), so the card says that is why. */
+export const SEARCH_OFF_FOR_DRAFT = 'Web search is off for a debate on your own draft: the app can\u2019t yet make sure a search stays with the AI company you chose.';
+
 export function recordUnsearched(
   claim: Pick<ArgumentNetworkNode, 'id' | 'text'>, modelAnswer: string, model: string | undefined, debateId: string,
-  get: () => any, set: (partial: any) => void, keyStoppedIt = false,
+  get: () => any, set: (partial: any) => void, why?: string,
 ): boolean {
-  const explanation = keyStoppedIt ? `${NOT_SEARCHED} ${NEEDS_SEARCH_KEY}` : NOT_SEARCHED;
+  const explanation = why ? `${NOT_SEARCHED} ${why}` : NOT_SEARCHED;
   getGlobalRecorder()?.record({ type: 'ai.fallback', component: 'debate-store', level: 'warn', debate_id: debateId, message: `Fact check ran no web search; recorded unverifiable. claim=${claim.id} model=${model}` });
   console.warn(`WARN fact check ran no web search; recorded unverifiable. claim=${claim.id}`);
   if (!patchAnNode(get, set, claim, { verification_status: 'unverifiable', verification_evidence: explanation })) return false; // t/3528
