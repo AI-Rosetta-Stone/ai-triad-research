@@ -174,7 +174,7 @@ import { TopicPipeline } from './topicPipeline.js';
 import { ClaimExtractionPipeline } from './claimExtractionPipeline.js';
 import { SynthesisPipeline } from './synthesisPipeline.js';
 import type { DebateEngineInternals, DebateConfig, DebateProgress, LifecycleStage } from './debateEngine/internals.js';
-import { resolveStageModel, resolveModelForSpeaker, buildFailoverChain, recordRateLimit, clearRateLimitBackoff, isRateLimitError, noteCallFailure, withRunningModels } from './debateEngine/modelResolution.js';
+import { resolveStageModel, resolveModelForSpeaker, buildFailoverChain, recordRateLimit, clearRateLimitBackoff, isRateLimitError, noteCallFailure, withRunningModels, markRetiredModels } from './debateEngine/modelResolution.js';
 import { computePerturbationResult } from './debateEngine/perturbation.js';
 import { setupDoctrinalAnchoring } from './debateEngine/doctrinal.js';
 import { seedExplorationSummary, applyExplorationConfigDefaults } from './debateEngine/explorationSeeding.js';
@@ -848,6 +848,7 @@ export class DebateEngine {
 
     // Stamp a new run_id so resumed sessions are distinguishable
     engine.session.run_id = generateId();
+    markRetiredModels(checkpoint, adapter.registry, (error, recovery) => engine.warn('Resume', error, recovery)); // t/3882
 
     // Construct ClaimExtractionPipeline for post-debate analysis methods
     engine._claimPipeline = new ClaimExtractionPipeline({
