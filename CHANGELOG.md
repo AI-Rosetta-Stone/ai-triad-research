@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- `Invoke-AITWeeklyCuration` (t/3905): the week's source check, imports and summaries in its own data and sources copies, held to a $5 weekly limit and rerunnable; `-Preview` makes no AI call and writes nothing.
 - A spending limit for PowerShell AI calls (t/3905): with `AITRIAD_AI_SPEND_FILE` naming a `{ "limitUsd", "spentUsd" }` file, no request is sent that could take the spend past the limit, including in parallel runspaces, jobs and child PowerShell processes. Unset, nothing changes.
 - PowerShell: `Test-AITSourceList` checks the SOURCES list of the weekly report (link, title, date, publisher list, duplicates) without any AI call or import. The permitted and refused publishers are in `scripts/AITriad/curation-publishers.json` (t/3904).
 - **PowerShell module AITriad 0.9.0 -> 0.10.0** (additive): `Show-WorkflowRunner` and the alias `Workflow` return (t/2183, restored in #7179). **Minimum PowerShell is now 7.4** (was 7.0) for AITriad and RosettaStone, because the topic manifest validator reads the draft 2020-12 schema with `Test-Json`, which supports that draft from 7.4; the modules no longer import on PowerShell 7.0 to 7.3 (t/2130, #7270). A topic schema that cannot be loaded now stops the validator with an error instead of passing the manifest.
