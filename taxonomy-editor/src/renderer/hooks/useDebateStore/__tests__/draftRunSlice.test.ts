@@ -301,6 +301,17 @@ describe('debateDraftFurther and a list older than its debate (t/3808)', () => {
     expect(checkPart).toHaveBeenCalledTimes(1);
   });
 
+  it('makes no AI call on a community debate the viewer cannot edit', async () => {
+    await debated();
+    // A stale list is work this action would otherwise do, so the guard is what stops it.
+    stale();
+    summarizePart.mockClear();
+    useDebateStore.setState({ communityReadOnly: true });
+    await store().debateDraftFurther('P1');
+    expect(mockApi.generateText).not.toHaveBeenCalled();
+    expect(summarizePart).not.toHaveBeenCalled();
+  });
+
   it('refuses a part with nothing left open, and says why', async () => {
     await store().debateDraftPart('P1');
     mockApi.generateText.mockClear();
