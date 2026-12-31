@@ -270,7 +270,7 @@ function Invoke-UnmappedConceptCuration {
     foreach ($Row in $Rows) { $Row.InShortlist = $SelectedIds.Contains($Row.GroupId) }
     $ReviewLines = [System.Collections.Generic.List[string]]::new()
     $ReviewLines.Add('Note: some listed ideas may be statistics or definitions, not real ideas, until t/3919 lands.')
-    $ReviewLines.Add('Organisation comparison uses source URL domains. Explicit related documents count as one source; news is not inferred from a file storage type. The primary-source domain list is empty in this slice.')
+    $ReviewLines.Add('Organisation comparison uses source URL domains, but publication hosts such as arXiv and DOI are not organisations. Explicit related documents count as one source; news is not inferred from a file storage type. The primary-source domain list is empty in this slice.')
     $ReviewLines.Add('')
     foreach ($Entry in $SelectedEntries) {
         $FirstClaim = [string]$Entry.Group.Members[0].Concept

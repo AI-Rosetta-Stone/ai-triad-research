@@ -128,7 +128,10 @@ function Get-CurationSourceFact {
             }
         } catch { Write-Warning "Invoke-UnmappedConceptCuration: source '$DocId' has an invalid URL; its organisation-domain and primary-source prechecks are unavailable." }
     }
-    if (-not $Publisher -and $UrlHost) { $Publisher = $UrlHost -replace '^www\.', '' }
+    # A publication host is not the organisation that authored the document (PowerShell
+    # review of #9260: arXiv and doi.org would otherwise swallow independent papers).
+    $IsPublicationHost = $UrlHost -and [regex]::IsMatch($UrlHost, '(?:^|\.)(?:arxiv\.org|doi\.org)$')
+    if (-not $Publisher -and $UrlHost -and -not $IsPublicationHost) { $Publisher = $UrlHost -replace '^www\.', '' }
     $SnapshotExists = $SafeId -and (Test-Path -LiteralPath $SnapshotPath -PathType Leaf)
     $ContentHash = [string](Get-CurationValue -InputObject $Metadata -Name 'content_sha256' -Default (Get-CurationValue -InputObject $Metadata -Name 'snapshot_sha256' -Default ''))
     if (-not $ContentHash -and $SnapshotExists) {
