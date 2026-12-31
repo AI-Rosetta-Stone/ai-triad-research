@@ -90,6 +90,7 @@
     },
     {
       "id": "zai-glm-5-3",
+      "draft_test": "untested",
       "apiModelId": "glm-5.3",
       "label": "GLM 5.3",
       "backend": "zai",
@@ -119,6 +120,7 @@
     },
     {
       "id": "moonshot-kimi-k3.1-pro",
+      "draft_test": "untested",
       "apiModelId": "kimi-k3.1-pro",
       "label": "Kimi K3.1 Pro",
       "backend": "moonshot",
@@ -142,6 +144,7 @@
     },
     {
       "id": "xai-grok-4-7",
+      "draft_test": "untested",
       "apiModelId": "grok-4.7",
       "label": "Grok 4.7",
       "backend": "xai",
@@ -723,6 +726,7 @@
     },
     {
       "id": "openai-gpt-6.2-astra",
+      "draft_test": "untested",
       "apiModelId": "gpt-6.2-astra",
       "label": "GPT 6.2 Astra",
       "backend": "openai",
@@ -851,6 +855,7 @@
     },
     {
       "id": "claude-opus-5-6",
+      "draft_test": "untested",
       "apiModelId": "claude-opus-5-6",
       "label": "Claude Opus 5.6",
       "backend": "claude",
@@ -863,6 +868,7 @@
     },
     {
       "id": "claude-fable-5-2",
+      "draft_test": "untested",
       "apiModelId": "claude-fable-5-2",
       "label": "Claude Fable 5.2",
       "backend": "claude",
@@ -1108,6 +1114,7 @@
     },
     {
       "id": "gemini-4-neon",
+      "draft_test": "untested",
       "apiModelId": "gemini-4-neon",
       "label": "Gemini 4 Neon",
       "backend": "gemini",
@@ -1120,6 +1127,7 @@
     },
     {
       "id": "gemini-4-carbon",
+      "draft_test": "untested",
       "apiModelId": "gemini-4-carbon",
       "label": "Gemini 4 Carbon",
       "backend": "gemini",
