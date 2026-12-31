@@ -84,8 +84,8 @@ Describe 'rehearsal: a throwaway topic from the issue to the debater voices (t/3
         (script:Get-Flow)['stages']['4']['state'] | Should -Be 'approved'
         $Integrity = Test-TaxonomyIntegrity -PassThru 6>$null
         $Integrity.Nodes | Should -Be 55
-        # No policy actions exist for a new topic, and the embeddings are stubbed here; anything else is a broken link.
-        @($Integrity.Details | Where-Object Check -NotIn 'Registry', 'Embeddings') | Should -BeNullOrEmpty
+        # The embeddings are stubbed here; anything else is a broken link (a new topic has no policy file, t/3837).
+        @($Integrity.Details | Where-Object Check -NE 'Embeddings') | Should -BeNullOrEmpty
     }
 
     It 'stage 5: drafts the voices, approves them and hears them in a short debate' {
