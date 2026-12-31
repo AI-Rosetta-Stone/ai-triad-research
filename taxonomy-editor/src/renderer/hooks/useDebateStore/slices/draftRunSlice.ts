@@ -13,6 +13,7 @@ import { api } from '@bridge';
 import { ActionableError } from '@lib/debate/errors';
 import { checkPart } from '@lib/debate/draftTest/check';
 import { draftFirstLook } from '@lib/debate/draftTest/firstLook';
+import { debateFurther } from '@lib/debate/draftTest/further';
 import { assertDraftCompany, draftCamps, draftCheckModel, draftGrounding, draftUsesTaxonomy } from '@lib/debate/draftTest/host';
 import { runPart, type RunPartDeps } from '@lib/debate/draftTest/runPart';
 import { summarizePart } from '@lib/debate/draftTest/summary';
@@ -33,7 +34,9 @@ import type { TranscriptEntry } from '@lib/debate/types';
 export interface DraftRunSlice {
   /** Debates one part, or carries on a stopped one. Stop is `stopDebateRun()`; `isRunning('debate', id)` says it is running. */
   debateDraftPart: (partId: string) => Promise<void>;
-  /** Debates, in agenda order, every part that is not done or has no list of problems yet. */
+  /** t/3808: one more round on a finished part, then its list is rebuilt. Offered when `canDebateFurther` says so. */
+  debateDraftFurther: (partId: string) => Promise<void>;
+  /** Debates, in agenda order, every part that is not done or has no up-to-date list of problems yet. */
   debateDraftAgenda: () => Promise<void>;
   /** Reads the whole draft once per debater and orders the agenda. Returns the debaters that gave no usable answer:
    *  they are absent from each part's `sort`, so don't show them as 'none'. */
@@ -79,9 +82,9 @@ function debatedAsItIs(part: DraftPart): boolean {
   return part.state === 'done' && part.debated_text === part.text && (part.debated_fixed === true) === (part.fixed === true);
 }
 
-/** A list is missing, or has problems nobody has checked. A problem taken from the wording needs no check. */
+/** A list is missing, is older than the debate, or has problems nobody has checked. A problem taken from the wording needs no check. */
 function listUnfinished(part: DraftPart): boolean {
-  return !part.problems || (!part.checked_by && part.problems.some(p => !p.from_wording));
+  return !part.problems || !!part.list_stale || (!part.checked_by && part.problems.some(p => !p.from_wording));
 }
 
 /** What one run keeps from its start: the debate it was started on, and the model every one of its calls uses. */
@@ -165,10 +168,12 @@ export const createDraftRunSlice: StateCreator<DebateStore, [], [], DraftRunSlic
     const part = () => open()?.parts.find(p => p.id === partId);
     if (part()?.state !== 'done') return;
     set({ debateGenerating: null, debateActivity: `Listing the problems in part ${partId}` });
-    if (!part()!.problems) {
-      await summarizePart(open()!, partId, get().activeDebate!.transcript, {
+    if (!part()!.problems || part()!.list_stale) {
+      // Given as `before`, so what the author puts on the old list while the new one is written is kept.
+      const listed = open()!;
+      await summarizePart(listed, partId, get().activeDebate!.transcript, {
         ask: prompt => askModel(run, useModel, prompt, 'draft-summary'),
-        save: test => saveRun(run, partId, test),
+        save: test => saveRun(run, partId, test, undefined, listed),
         signal,
       });
     }
@@ -225,6 +230,15 @@ export const createDraftRunSlice: StateCreator<DebateStore, [], [], DraftRunSlic
     });
   }
 
+  async function debateDraftFurther(partId: string): Promise<void> {
+    await underRun('debateDraftFurther', async (run) => {
+      const { draft_test: draft, transcript } = get().activeDebate!;
+      set({ debateActivity: `Debating part ${partId}` });
+      await debateFurther(draft!, partId, transcript, depsFor(run, partId));
+      await listProblems(run, partId);
+    });
+  }
+
   async function lookAtDraft(): Promise<string[]> {
     let unanswered: string[] = [];
     await underRun('lookAtDraft', async (run) => {
@@ -242,6 +256,7 @@ export const createDraftRunSlice: StateCreator<DebateStore, [], [], DraftRunSlic
 
   return {
     lookAtDraft,
+    debateDraftFurther,
     debateDraftPart: (partId) => runParts([partId], 'debateDraftPart'),
     debateDraftAgenda: () => {
       const draft = get().activeDebate?.draft_test;

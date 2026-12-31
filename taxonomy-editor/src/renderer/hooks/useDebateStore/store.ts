@@ -32,7 +32,7 @@ function holdDraftActions<T extends object>(actions: T): T {
 /** t/4905: actions that start AI generation. A read-only community debate is someone else's —
  *  saves are already blocked, so a run would bill the viewer and then be thrown away. */
 export const COMMUNITY_READ_ONLY_BLOCKED_ACTIONS = [
-  'askQuestion', 'beginDebate', 'compressOldTranscript', 'crossRespond', 'debateDraftAgenda', 'debateDraftPart', 'lookAtDraft', 'factCheckSelection',
+  'askQuestion', 'beginDebate', 'compressOldTranscript', 'crossRespond', 'debateDraftAgenda', 'debateDraftFurther', 'debateDraftPart', 'lookAtDraft', 'factCheckSelection',
   'generateNewsReport', 'reEvaluateSuggestedTopic', 'reExtractClaims', 'requestProbingQuestions',
   'requestReflections', 'requestSynthesis', 'retryEnrichment', 'retryReflectionEditAfterFix',
   'runClarification', 'runOpeningStatements', 'runTopicCritique', 'submitAnswersAndSynthesize',
