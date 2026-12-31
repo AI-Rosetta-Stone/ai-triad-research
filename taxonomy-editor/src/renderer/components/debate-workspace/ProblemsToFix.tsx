@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { scrollWithin } from '../../utils/scrollWithin';
 import type { DraftTest } from '@lib/debate/draftTest/types';
-import { problemsViewOf, type ProblemEntry } from './draftProblemsModel';
+import { problemsViewOf, type ProblemEntry, unlistedLines } from './draftProblemsModel';
 import { ProblemCard, type ProblemActions } from './ProblemCard';
 import { ProblemsTable, type ProblemFields } from './ProblemsTable';
 import { DraftExportButtons } from './DraftExportButtons';
@@ -82,6 +82,7 @@ export function ProblemsToFix({ draft, campLabel, viewpoints, actions, onFields,
           </>
         )
         : view.open.map(e => <ProblemCard key={keyOf(e)} entry={e} open={keyOf(e) === openKey} onOpen={() => setOpened(keyOf(e))} actions={actions} campLabel={campLabel} />)}
+      {as === 'cards' && unlistedLines(draft, view.open, campLabel, 'this part').map(line => <p key={line} className="dp-note">{line}</p>)}
       {running.length > 0 && (
         <p className="dp-note">{running.length === 1 ? `Part ${running[0]} is still running. Its` : `Parts ${running.join(', ')} are still running. Their`} problems appear here when {running.length === 1 ? 'it finishes' : 'they finish'}.</p>
       )}

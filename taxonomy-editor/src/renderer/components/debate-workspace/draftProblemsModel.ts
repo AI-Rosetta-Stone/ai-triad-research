@@ -37,6 +37,26 @@ function inAgendaOrder(draft: DraftTest): DraftPart[] {
 
 const count = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
 
+/** t/3793: viewpoints that still oppose a debated part although no listed problem carries their objection, in Design's words (p/14#908).
+ *  Null = none. `subject` is how the sentence names the part. */
+export function unlistedLine(part: DraftPart, campLabel: (id: string) => string, subject: 'this part' | 'it'): string | null {
+  const camps = part.state === 'done' ? (part.unlisted_opposition ?? []).map(campLabel) : [];
+  if (camps.length === 0) return null;
+  const names = camps.length === 1 ? camps[0] : `${camps.slice(0, -1).join(', ')} and ${camps[camps.length - 1]}`;
+  return `${names} still ${camps.length === 1 ? 'opposes' : 'oppose'} ${subject}, but no listed problem says why.`;
+}
+
+export const NO_PROBLEM_LISTED = 'No problem listed.';
+
+/** One line per part with such opposition; a part with no listed problem says that first, so it never reads as clean. */
+export function unlistedLines(draft: DraftTest, open: readonly ProblemEntry[], campLabel: (id: string) => string, subject: 'this part' | 'it'): string[] {
+  return draft.parts.flatMap((part, i) => {
+    const line = unlistedLine(part, campLabel, subject);
+    if (!line) return [];
+    return [`Part ${i + 1}: ${open.some(e => e.part.id === part.id) ? '' : `${NO_PROBLEM_LISTED} `}${line}`];
+  });
+}
+
 function summaryOf(draft: DraftTest, open: readonly ProblemEntry[]): string {
   const onAgenda = (p: DraftPart) => draft.agenda.includes(p.id);
   const states: [number, string][] = [
@@ -50,7 +70,7 @@ function summaryOf(draft: DraftTest, open: readonly ProblemEntry[]): string {
   const parts = new Set(open.map(e => e.part.id)).size;
   const found = open.length > 0
     ? `${count(open.length, 'problem')} in ${count(parts, 'part')}`
-    : 'no problems listed';
+    : draft.parts.some(p => unlistedLine(p, id => id, 'it')) ? 'no problem listed, but not every objection is answered' : 'no problems listed';
   return `So far: ${found}.${untested.length > 0 ? ` ${untested.join(', ')}.` : ''} AI debate; not advice.`;
 }
 
