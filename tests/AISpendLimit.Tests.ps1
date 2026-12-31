@@ -13,8 +13,11 @@
 
 BeforeAll {
     $Script:SavedSpendFile = $env:AITRIAD_AI_SPEND_FILE
-    $Script:SavedKey = $env:GEMINI_API_KEY
-    $env:GEMINI_API_KEY = 'fake-key-for-tests'
+    $Script:SavedKeys = @{}
+    foreach ($Name in 'GEMINI_API_KEY', 'ANTHROPIC_API_KEY', 'OPENAI_API_KEY') {
+        $Script:SavedKeys[$Name] = [Environment]::GetEnvironmentVariable($Name)
+        [Environment]::SetEnvironmentVariable($Name, 'fake-key-for-tests')
+    }
     $Script:ModulePath = (Resolve-Path (Join-Path $PSScriptRoot '..' 'scripts' 'AIEnrich.psm1')).Path
     $Script:Model = 'gemini-3.5-flash-lite'   # 0.3 in, 2.5 out per 1M tokens
 
@@ -27,6 +30,9 @@ BeforeAll {
         $r = [ordered]@{ candidates = @([pscustomobject]@{ content = [pscustomobject]@{ parts = @([pscustomobject]@{ text = 'ok' }) }; finishReason = 'STOP' }) }
         if (-not $NoUsage) { $r.usageMetadata = [pscustomobject]@{ promptTokenCount = $In; candidatesTokenCount = $Out; thoughtsTokenCount = 500 } }
         [pscustomobject]$r
+    }
+    function Script:New-HttpError([int]$Status) {
+        [Microsoft.PowerShell.Commands.HttpResponseException]::new("HTTP $Status", [System.Net.Http.HttpResponseMessage]::new([System.Net.HttpStatusCode]$Status))
     }
     function Script:Invoke-Model([string]$Model = $Script:Model) {
         Invoke-AIApi -Prompt 'a short prompt' -Model $Model -MaxTokens 4000 -MaxRetries 2 -RetryDelays 0 3>$null
@@ -43,7 +49,7 @@ BeforeAll {
 
 AfterAll {
     $env:AITRIAD_AI_SPEND_FILE = $Script:SavedSpendFile
-    $env:GEMINI_API_KEY = $Script:SavedKey
+    foreach ($Name in $Script:SavedKeys.Keys) { [Environment]::SetEnvironmentVariable($Name, $Script:SavedKeys[$Name]) }
 }
 
 Describe 'The spending limit (t/3905)' -Tag 'enrichment' {
@@ -102,15 +108,86 @@ Describe 'The spending limit (t/3905)' -Tag 'enrichment' {
         Get-Spent | Should -BeGreaterThan 0.01
     }
 
-    It 'releases the reservation for an error reply, on every attempt' {
+    It 'releases the reservation for a 4xx reply, on every attempt' {
         Set-Spend -Limit 1
-        $Script:Reply = {
-            $Response = [System.Net.Http.HttpResponseMessage]::new([System.Net.HttpStatusCode]503)
-            throw [Microsoft.PowerShell.Commands.HttpResponseException]::new('HTTP 503', $Response)
-        }
+        Mock Start-Sleep -ModuleName AIEnrich { }
+        $Script:Reply = { throw (New-HttpError 429) }
         Invoke-Model | Should -BeNullOrEmpty
         Should -Invoke -ModuleName AIEnrich Invoke-RestMethod -Times 2 -Exactly
         Get-Spent | Should -Be 0
+    }
+
+    It 'keeps the highest price for a <Status> reply, once for each send' -ForEach @(
+        @{ Status = 503 }
+        @{ Status = 504 }
+    ) {
+        Set-Spend -Limit 1
+        $Script:Reply = { throw (New-HttpError $Status) }
+        Invoke-Model | Should -BeNullOrEmpty
+        Should -Invoke -ModuleName AIEnrich Invoke-RestMethod -Times 2 -Exactly
+        Get-Spent | Should -BeGreaterThan 0.019   # two sends of at least 0.01
+    }
+
+    It 'records a Claude call, cache reads and writes included' {
+        Set-Spend -Limit 1
+        $Script:Reply = {
+            [pscustomobject]@{
+                content     = @([pscustomobject]@{ type = 'text'; text = 'ok' })
+                stop_reason = 'end_turn'
+                usage       = [pscustomobject]@{ input_tokens = 1000; output_tokens = 2000; cache_read_input_tokens = 400; cache_creation_input_tokens = 800 }
+            }
+        }
+        (Invoke-Model -Model 'claude-haiku-4-5').Text | Should -BeExactly 'ok'   # 1 in, 5 out
+        [math]::Round((Get-Spent), 9) | Should -Be ([math]::Round(((1000 + 400 + 1.25 * 800) * 1 + 2000 * 5) / 1e6, 9))
+    }
+
+    It 'records an OpenAI call' {
+        Set-Spend -Limit 10
+        $Script:Reply = {
+            [pscustomobject]@{
+                status = 'completed'
+                output = @([pscustomobject]@{ type = 'message'; content = @([pscustomobject]@{ type = 'output_text'; text = 'ok' }) })
+                usage  = [pscustomobject]@{ input_tokens = 1000; output_tokens = 2000 }
+            }
+        }
+        (Invoke-Model -Model 'openai-gpt-5.5').Text | Should -BeExactly 'ok'   # 5 in, 30 out
+        [math]::Round((Get-Spent), 9) | Should -Be ([math]::Round((1000 * 5 + 2000 * 30) / 1e6, 9))
+    }
+
+    It 'takes the output limit from <Field> and the cost from prompt_tokens and completion_tokens' -ForEach @(
+        @{ Field = 'max_tokens' }
+        @{ Field = 'max_completion_tokens' }
+    ) {
+        Set-Spend -Limit 1
+        InModuleScope AIEnrich -Parameters @{ Field = $Field } {
+            $Reservation = Request-AISpend -Backend 'gemini' -Model 'gemini-3.5-flash-lite' -Body "{`"$Field`": 4000}"
+            Complete-AISpend -Reservation $Reservation -Response ([pscustomobject]@{ usage = [pscustomobject]@{ prompt_tokens = 1000; completion_tokens = 2000 } })
+        }
+        [math]::Round((Get-Spent), 9) | Should -Be ([math]::Round((1000 * 0.3 + 2000 * 2.5) / 1e6, 9))
+    }
+
+    It 'sends nothing for a request that states no output limit' {
+        Set-Spend -Limit 1
+        InModuleScope AIEnrich { { Request-AISpend -Backend 'gemini' -Model 'gemini-3.5-flash-lite' -Body '{"contents":[]}' } | Should -Throw '*no output limit*' }
+        Get-Spent | Should -Be 0
+    }
+
+    It 'lets a local model through at no cost' {
+        Set-Spend -Limit 0
+        InModuleScope AIEnrich { (Request-AISpend -Backend 'ollama' -Model 'any-local-model' -Body '{}').Highest | Should -Be 0 }
+    }
+
+    It 'prices the retry after a blocked reply at the same model' {
+        Set-Spend -Limit 1
+        $Script:Sends = 0
+        $Script:Reply = {
+            $Reply = New-Reply
+            if ((++$Script:Sends) -eq 1) { $Reply.candidates[0].finishReason = 'SAFETY'; $Reply.candidates[0].content.parts = @() }
+            $Reply
+        }
+        (Invoke-Model).Text | Should -BeExactly 'ok'
+        Should -Invoke -ModuleName AIEnrich Invoke-RestMethod -Times 2 -Exactly
+        [math]::Round((Get-Spent), 9) | Should -Be ([math]::Round(2 * (1000 * 0.3 + 2500 * 2.5) / 1e6, 9))
     }
 
     It 'keeps the highest price when the request timed out, once for each send' {

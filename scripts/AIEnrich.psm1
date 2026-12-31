@@ -1395,8 +1395,9 @@ function Invoke-AIRestWithRetry {
         } catch {
             $LastError = $_
             $Failure   = Get-AIRestFailureClass -ErrorRecord $_
-            # An error reply is not billed; a timeout or a lost connection may have been, so it stays counted.
-            if ($Failure.Kind -eq 'http') { Complete-AISpend -Reservation $Reservation -NotBilled }
+            # A 4xx is refused before any work. A 5xx (a 504 above all), a timeout or a lost connection may come after the
+            # model did the work, so those stay counted.
+            if ($Failure.Kind -eq 'http' -and $Failure.StatusCode -ge 400 -and $Failure.StatusCode -lt 500) { Complete-AISpend -Reservation $Reservation -NotBilled }
             $Retryable = Test-AIRestFailureRetryable -Failure $Failure -NoResponseRetries $NoResponseRetries
             if (-not $Retryable -or $Attempt -ge ($MaxRetries - 1)) { break }
             if ($Failure.Kind -ne 'http') { $NoResponseRetries++ }
