@@ -347,3 +347,44 @@ Describe 'Clear-StaleGitLocks: the real process listing and the edges (t/2118, Q
         Test-Path -LiteralPath $old | Should -BeFalse
     }
 }
+
+Describe 'Remove-KilledGitLock (t/3066: the heal''s delete after a killed git)' {
+    BeforeEach {
+        $script:Dir = Join-Path ([IO.Path]::GetTempPath()) ('t3066-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+        New-Item -ItemType Directory -Path $script:Dir | Out-Null
+        $script:Lock = Join-Path $script:Dir 'index.lock'
+        [IO.File]::WriteAllText($script:Lock, 'half an index')
+        $script:After = [datetime]::UtcNow.AddMinutes(1)
+    }
+    AfterEach { Remove-Item -LiteralPath $script:Dir -Recurse -Force -ErrorAction SilentlyContinue }
+    It 'removes a fresh, NON-empty lock written before the kill' -Skip:(-not $IsWindows) {
+        $did = Remove-KilledGitLock -Path $script:Lock -KillTime $script:After
+        $did.Why | Should -BeNullOrEmpty
+        Test-Path -LiteralPath $script:Lock | Should -BeFalse
+    }
+    It 'removes nothing off Windows, where the file cannot be held' -Skip:$IsWindows {
+        (Remove-KilledGitLock -Path $script:Lock -KillTime $script:After).Why | Should -Match 'not Windows'
+        Test-Path -LiteralPath $script:Lock | Should -BeTrue
+    }
+    It 'keeps a lock written after the kill' -Skip:(-not $IsWindows) {
+        (Remove-KilledGitLock -Path $script:Lock -KillTime ([datetime]::UtcNow.AddMinutes(-10))).Newer | Should -BeTrue
+        Test-Path -LiteralPath $script:Lock | Should -BeTrue
+    }
+    It 'throws and keeps a lock another handle holds, even one that would allow deleting it' -Skip:(-not $IsWindows) {
+        $other = [IO.File]::Open($script:Lock, 'Open', 'Read', [IO.FileShare]'ReadWrite, Delete')
+        try { { Remove-KilledGitLock -Path $script:Lock -KillTime $script:After -Tries 2 -WaitMilliseconds 1 } | Should -Throw } finally { $other.Dispose() }
+        Test-Path -LiteralPath $script:Lock | Should -BeTrue
+    }
+    It 'holds the file from the check to the delete: nobody can delete or replace it in between' -Skip:(-not $IsWindows) {
+        $seen = @{}
+        $did = Remove-KilledGitLock -Path $script:Lock -KillTime $script:After -WhileHeld {
+            param($held)
+            try { [IO.File]::Delete($held); $seen.Delete = 'deleted' } catch { $seen.Delete = 'refused' }
+            try { [IO.File]::WriteAllText($held, 'new owner'); $seen.Write = 'written' } catch { $seen.Write = 'refused' }
+        }
+        $seen.Delete | Should -Be 'refused'
+        $seen.Write | Should -Be 'refused'
+        $did.Why | Should -BeNullOrEmpty
+        Test-Path -LiteralPath $script:Lock | Should -BeFalse
+    }
+}

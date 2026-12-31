@@ -30,6 +30,8 @@ $sender = 'd6bbb177-724b-466d-8382-67dd16bb3bb9'   # DevOps Worker
 $routeOwner = '2122a993-a582-4233-bd3b-b0ad4eae5384'   # DevOps & Release (t/102): unassigned alerts, the heartbeat, an unreadable source
 $azure = '1423f0fa-651e-4aab-b2bd-63f45591f67c'    # Azure: deploy-azure.yml (docs/ownership-exceptions.md)
 $azureLabels = @('prod-ac2-sev1', 'prod-ac2-alert', 'prod-soak-alert')
+$powershell = '73fad27e-2c27-4559-be5e-8f2757bd4c58'    # PowerShell: the nightly new-topic rehearsal (t/3836)
+$powershellLabels = @('topic-rehearsal-red', 'topic-rehearsal-test')
 . (Join-Path $PSScriptRoot 'DataComplianceChat.ps1')
 . (Join-Path $PSScriptRoot 'AlertSummary.ps1')
 # Installed, the helper sits beside this script (Install-ScheduledTaskScripts.ps1); in the repo it is one folder up.
@@ -60,6 +62,7 @@ function Get-CiAlertOwner($Issue) {
     if ('jpsnover' -in $Issue.assignees) { return $routeOwner }
     if ($Issue.assignees.Count) { Write-Warning "ci-alert-notify: #$($Issue.number) is assigned to $($Issue.assignees -join ', '), who has no chat mapping; routed as unassigned" }
     if (@($Issue.labels | Where-Object { $_ -in $azureLabels }).Count) { return $azure }
+    if (@($Issue.labels | Where-Object { $_ -in $powershellLabels }).Count) { return $powershell }
     $routeOwner
 }
 
