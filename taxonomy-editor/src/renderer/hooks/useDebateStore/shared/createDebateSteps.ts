@@ -35,6 +35,8 @@ export interface CreateDebateOptions {
   use?: DebateSession['use'];
   /** t/3772: the author's own answers in Test my draft. Saved on the debate only: no export, share copy, log or prompt. */
   authorPrivate?: DebateSession['author_private'];
+  /** t/3839: the draft cut into parts, with the AI companies the author kept. */
+  draftTest?: DebateSession['draft_test'];
 }
 
 // t/1590: createDebate's steps, kept as small functions so the method stays under the complexity budget.
@@ -124,6 +126,7 @@ export function newSessionSettings(protocolId: string | undefined, debateTempera
     ...normalizeSeatTags(options),
     ...(options?.use ? { use: options.use } : {}),
     ...(options?.authorPrivate ? { author_private: options.authorPrivate } : {}),
+    ...(options?.draftTest ? { draft_test: options.draftTest } : {}),
     debate_temperature: debateTemperature ?? undefined,
     adaptive_staging: newAdaptiveStaging(options),
     origin: { mode: 'gui' as const },

@@ -17,7 +17,7 @@ import { pullDataUpdatesRest } from './dataUpdatesPull'; import { sessionForUplo
 import { submitAskToCommunityRest } from './communityAskSubmit';
 import { createTaxonomyVersions } from './taxonomyVersions';
 import { exportInquiryToFileWeb } from './inquiryExportWeb';
-import { instrumentBridge } from './instrumentBridge'; import { confineDraftCalls } from './draftConfinement'; import { makeCancellationError } from './cancellation';
+import { instrumentBridge } from './instrumentBridge'; import { confineDraftCalls } from './draftConfinement'; import { makeCancellationError } from './cancellation'; import { draftTierCheck } from './draftFreeTier';
 import { parseRetryAfterS, rethrowIfRateLimited } from './retryAfter';
 import { anonRefusalFromBody } from './anonLimit';
 import { ActionableError } from '@lib/debate/errors';
@@ -1422,7 +1422,7 @@ const rawApi: AppAPI = {
   onBriefRetriesExhausted: (cb) => { briefExhaustedCbs.add(cb); return () => briefExhaustedCbs.delete(cb); },
 };
 
-export const api = instrumentBridge(confineDraftCalls(rawApi, ['nliClassify'])); // t/3823: the server sends NLI pairs to Gemini
+export const api = instrumentBridge(confineDraftCalls(rawApi, ['nliClassify'], draftTierCheck(() => get('/api/proxy/tier')))); // t/3823: the server sends NLI pairs to Gemini
 
 export function isElectronMode(): boolean {
   return typeof window !== 'undefined' && 'electronAPI' in window;

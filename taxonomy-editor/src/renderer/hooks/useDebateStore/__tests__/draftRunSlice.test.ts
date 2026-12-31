@@ -238,6 +238,14 @@ describe('debateDraftPart and debateDraftAgenda', () => {
     expect(mockApi.generateText).not.toHaveBeenCalled();
   });
 
+  it('saves the parts given at creation, and sends nothing (t/3839)', async () => {
+    const draftTest = session().draft_test;
+    mockApi.generateText.mockClear();
+    await store().createDebate('Discuss: x', ['accelerationist', 'safetyist'], false, 'document', '', 'The draft.', undefined, undefined, undefined, undefined, { use: 'test_draft', draftTest });
+    expect((mockApi.saveDebateSession.mock.calls.at(-1)![0] as DebateSession).draft_test).toEqual(draftTest);
+    expect(mockApi.generateText).not.toHaveBeenCalled();
+  });
+
   it('is not reachable yet: creating a Test my draft debate makes no draft_test (t/3810)', async () => {
     await store().createDebate('Discuss: x', ['accelerationist', 'safetyist'], false, 'document', '', 'The draft.', undefined, undefined, undefined, undefined, { use: 'test_draft' });
     expect((mockApi.saveDebateSession.mock.calls.at(-1)![0] as DebateSession).draft_test).toBeUndefined();

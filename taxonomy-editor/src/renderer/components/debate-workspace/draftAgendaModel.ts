@@ -4,6 +4,7 @@
 // t/3797 (spec 4.2, rules t/3770#6): what each line of the agenda says. The sort is a first reading made before any debate; it skips nothing
 // and never says a part is safe.
 
+import { NO_PROBLEM_LISTED, unlistedLine } from './draftProblemsModel';
 import type { DraftPart, DraftTest } from '@lib/debate/draftTest/types';
 
 export interface AgendaLine {
@@ -48,6 +49,8 @@ export function firstReading(part: DraftPart, camps: readonly Camp[]): string[] 
 }
 
 function statusOf(part: DraftPart, problems: number, textChanged: boolean): string {
+  // An objection nothing carries: a count of 0 would read as clean, so none is shown.
+  if (part.state === 'done' && !textChanged && problems === 0 && part.unlisted_opposition?.length) return 'Done';
   if (part.state === 'running') return 'Running';
   if (part.state === 'stopped') return 'Stopped before the end';
   if (part.state === 'done') {
@@ -58,11 +61,17 @@ function statusOf(part: DraftPart, problems: number, textChanged: boolean): stri
   return 'Not started';
 }
 
+function unlistedReading(part: DraftPart, problems: number, camps: readonly Camp[]): string[] {
+  const line = unlistedLine(part, id => camps.find(c => c.id === id)?.label ?? id, 'this part');
+  if (!line) return [];
+  return problems === 0 ? [NO_PROBLEM_LISTED, line] : [line];
+}
+
 export function agendaViewOf(draft: DraftTest, camps: readonly Camp[]): AgendaView {
   const lines = new Map(draft.parts.map((part, i) => {
     const textChanged = part.debated_text !== undefined && part.debated_text !== part.text;
     const problems = (part.problems ?? []).filter(p => p.answer?.kind !== 'not_a_problem').length;
-    return [part.id, { part, number: i + 1, textChanged, problems, status: statusOf(part, problems, textChanged), reading: part.state === 'not_started' ? firstReading(part, camps) : [] }];
+    return [part.id, { part, number: i + 1, textChanged, problems, status: statusOf(part, problems, textChanged), reading: part.state === 'not_started' ? firstReading(part, camps) : unlistedReading(part, problems, camps) }];
   }));
   const onAgenda = draft.agenda.map(id => lines.get(id)).filter((l): l is AgendaLine => !!l);
   return {

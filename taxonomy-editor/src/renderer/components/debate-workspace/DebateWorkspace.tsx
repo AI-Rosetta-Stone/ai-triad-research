@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { DraftTestHost } from './DraftTestHost';
+import { DraftRunGate } from '../debate/DraftTierGate';
 import { useState, useRef, useEffect, useCallback, useMemo, Fragment } from 'react';
 import { HowView } from './HowView';
 import { api } from '@bridge';
@@ -1054,7 +1055,7 @@ interface DebateWorkspaceProps {
 export function DebateWorkspace(props: DebateWorkspaceProps = {}) {
   const draftDebate = useDebateStore(s => (s.activeDebate?.draft_test && !s.debateLoading ? s.activeDebate : null));
   if (!draftDebate) return <DebatePage {...props} />;
-  return <div className="debate-workspace"><div className="debate-scroll-content"><DraftTestHost key={draftDebate.id} debate={draftDebate} draft={draftDebate.draft_test!} /></div></div>;
+  return <div className="debate-workspace"><div className="debate-scroll-content"><DraftRunGate debate={draftDebate}>{null}</DraftRunGate><DraftTestHost key={draftDebate.id} debate={draftDebate} draft={draftDebate.draft_test!} /></div></div>;
 }
 
 function DebatePage({ onExport, exportStatus, onDebateTopic }: DebateWorkspaceProps) {
@@ -1270,7 +1271,7 @@ function DebatePage({ onExport, exportStatus, onDebateTopic }: DebateWorkspacePr
 
       {/* t/4905: a read-only community debate gets no composer or continue controls — a run would
           bill the viewer for someone else's debate and then be discarded. */}
-      {!communityReadOnly && <DebateActionRegion
+      {!communityReadOnly && <DraftRunGate debate={activeDebate}><DebateActionRegion
         activeDebate={activeDebate}
         isExplorationClosed={isExplorationClosed}
         explorationSummary={explorationSummary}
@@ -1284,7 +1285,7 @@ function DebatePage({ onExport, exportStatus, onDebateTopic }: DebateWorkspacePr
         showEvaluation={showEvaluation}
         setShowEvaluation={setShowEvaluation}
         onExport={onExport}
-      />}
+      /></DraftRunGate>}
 
       {/* Diagnostics always uses popup window — no inline panel */}
 

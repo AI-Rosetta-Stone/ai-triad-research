@@ -85,3 +85,12 @@ describe('who receives the draft (t/3809)', () => {
     expect(screen.getByText(line)).toBeTruthy();
   });
 });
+
+describe('the way back says where it goes (Design, t/3778#30)', () => {
+  it.each([[false, 'Back to my debates'], [true, 'Back to the agenda']])('sentBefore %s', (sentBefore, name) => {
+    const actions = spies();
+    render(<CheckParts draft={DRAFT} sentBefore={sentBefore} recipients={{ run: 'Google' }} calls={{ fewest: 1, most: 1, ceiling: 1 }} actions={actions} />);
+    fireEvent.click(screen.getByRole('button', { name }));
+    expect(actions.onBack).toHaveBeenCalledTimes(1);
+  });
+});

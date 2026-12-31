@@ -1591,3 +1591,21 @@ describe('no debate chat for a Test my draft debate (t/3818)', () => {
     expect(screen.queryByRole('button', { name: 'Debate Chat' })).toBeNull();
   });
 });
+
+describe('a draft debate on the website without your own key (t/3859)', () => {
+  beforeEach(() => { mockStore.debateLoading = false; vi.stubEnv('VITE_TARGET', 'web'); });
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('shows the reason where the run controls are', () => {
+    mockStore.activeDebate = makeDebate({ use: 'test_draft' });
+    render(<DebateWorkspace />);
+    expect(screen.queryByTestId('debate-actions')).toBeNull();
+    expect(screen.getByText(/To run this draft, add your own AI key/)).toBeInTheDocument();
+  });
+
+  it('keeps the run controls of any other debate', () => {
+    mockStore.activeDebate = makeDebate();
+    render(<DebateWorkspace />);
+    expect(screen.getByTestId('debate-actions')).toBeInTheDocument();
+  });
+});

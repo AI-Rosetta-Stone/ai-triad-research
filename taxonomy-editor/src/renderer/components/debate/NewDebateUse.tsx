@@ -4,6 +4,11 @@
 // t/3772: the switch at the top of New debate, and the Test my draft fields that replace the topic box.
 
 import { AutoGrowTextarea } from './AutoGrowTextarea';
+import { DRAFT_PARTS_ENABLED } from './draftParts.flag';
+import type { DraftCompanies } from './draftRecipients';
+import { DraftRecipientsNotice } from './DraftRecipientsNotice';
+import { DraftTierLine } from './DraftTierGate';
+import { DRAFT_NEEDS_KEY, type DraftAccess } from '../../bridge/draftFreeTier';
 import type { DebateUse, NewDebateDraft } from './newDebateDraft';
 import './NewDebateUse.css';
 
@@ -14,17 +19,24 @@ const USES: ReadonlyArray<{ id: DebateUse; label: string }> = [
   { id: 'explore', label: 'Explore a question' },
 ];
 
-export function DebateUseSwitch({ use, onChange }: { use: DebateUse; onChange: (use: DebateUse) => void }) {
+/** t/3859: `draftAccess` other than open leaves Test my draft visible but off, with the reason under the choices. */
+export function DebateUseSwitch({ use, onChange, draftAccess = 'open' }: { use: DebateUse; onChange: (use: DebateUse) => void; draftAccess?: DraftAccess }) {
+  const off = (id: DebateUse) => id === 'test_draft' && draftAccess !== 'open';
   return (
-    <div className="ndd-use-switch" role="group" aria-label="What this debate is for">
-      {USES.map(u => (
-        <button key={u.id} type="button" className="ndd-use-btn" aria-pressed={u.id === use} onClick={() => onChange(u.id)}>{u.label}</button>
-      ))}
-    </div>
+    <>
+      <div className="ndd-use-switch" role="group" aria-label="What this debate is for">
+        {USES.map(u => (
+          <button key={u.id} type="button" className="ndd-use-btn" aria-pressed={u.id === use}
+            aria-disabled={off(u.id) || undefined} aria-describedby={off(u.id) ? 'ndd-draft-off' : undefined}
+            onClick={() => { if (!off(u.id)) onChange(u.id); }}>{u.label}</button>
+        ))}
+      </div>
+      <DraftTierLine access={draftAccess} line={DRAFT_NEEDS_KEY} id="ndd-draft-off" />
+    </>
   );
 }
 
-export function DraftFields({ draft, isAnonymous }: { draft: NewDebateDraft; isAnonymous: boolean }) {
+export function DraftFields({ draft, isAnonymous, companies }: { draft: NewDebateDraft; isAnonymous: boolean; companies: DraftCompanies | null }) {
   return (
     <div className="ndd-draft-fields">
       {draft.linking ? (
@@ -39,7 +51,8 @@ export function DraftFields({ draft, isAnonymous }: { draft: NewDebateDraft; isA
           <AutoGrowTextarea id="ndd-draft" className="ndd-topic-primary" value={draft.text} onChange={e => draft.setText(e.target.value)} rows={5} maxHeight={240} placeholder="Paste your text here" autoFocus aria-required="true" />
           <div className="ndd-source-links">
             <button type="button" className="ndd-source-link" onClick={() => void draft.pickFile()}>Upload a file</button>
-            {!isAnonymous && <button type="button" className="ndd-source-link" onClick={() => draft.setLinking(true)}>Add from a link</button>}
+            {/* t/3839: a link's text is fetched by the server, so it can't be cut into parts here. */}
+            {!isAnonymous && !DRAFT_PARTS_ENABLED && <button type="button" className="ndd-source-link" onClick={() => draft.setLinking(true)}>Add from a link</button>}
             {isAnonymous && <span className="ndd-source-links-note">(sign in to use links)</span>}
             {draft.fileName && <span className="ndd-file-name">{draft.fileName}</span>}
           </div>
@@ -53,6 +66,7 @@ export function DraftFields({ draft, isAnonymous }: { draft: NewDebateDraft; isA
       <p className="ndd-settings-field-hint">Your answers to these two are saved with the debate and left out of exports. The debaters don&rsquo;t see them.</p>
       <p className="ndd-settings-field-hint">AI debaters argue from their own viewpoints. None is assigned to defend your draft.</p>
       <p className="ndd-settings-field-hint">A Test my draft debate can&rsquo;t be shared to the community.</p>
+      {companies && <DraftRecipientsNotice companies={companies} useBoth={draft.useBoth} onUseBoth={draft.setUseBoth} />}
     </div>
   );
 }

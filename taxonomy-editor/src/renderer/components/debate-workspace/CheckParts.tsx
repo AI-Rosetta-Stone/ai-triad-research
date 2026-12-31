@@ -101,7 +101,7 @@ function sentTo({ run, check }: DraftRecipients): string {
   return run === null ? `Continuing sends your draft to ${first}.` : `Continuing sends your draft to ${first}, under its terms.`;
 }
 
-function Footer({ parts, kept, recipients, calls, onBack, onContinue }: { parts: number; kept: number; recipients: DraftRecipients; calls: CallCounts; onBack: () => void; onContinue: () => void }) {
+function Footer({ parts, kept, recipients, sentBefore, calls, onBack, onContinue }: { parts: number; kept: number; sentBefore: boolean; recipients: DraftRecipients; calls: CallCounts; onBack: () => void; onContinue: () => void }) {
   return (
     <div className="cp-footer">
       <div>
@@ -112,7 +112,7 @@ function Footer({ parts, kept, recipients, calls, onBack, onContinue }: { parts:
         {kept === 0 && <p className="cp-note">Keep at least one part.</p>}
       </div>
       <div className="cp-footer-buttons">
-        <button type="button" className="btn" onClick={onBack}>Back to the draft</button>
+        <button type="button" className="btn" onClick={onBack}>{sentBefore ? 'Back to the agenda' : 'Back to my debates'}</button>
         <button type="button" className="btn btn-primary" disabled={kept === 0} onClick={onContinue}>Continue to the first look</button>
       </div>
     </div>
@@ -177,7 +177,7 @@ export function CheckParts({ draft, sentBefore, fixedNote, recipients, calls, ac
           ))}
         </div>
       </div>
-      <Footer parts={parts.length} kept={parts.filter(p => agenda.includes(p.id)).length} recipients={recipients} calls={calls} onBack={actions.onBack} onContinue={actions.onContinue} />
+      <Footer parts={parts.length} kept={parts.filter(p => agenda.includes(p.id)).length} sentBefore={sentBefore} recipients={recipients} calls={calls} onBack={actions.onBack} onContinue={actions.onContinue} />
     </div>
   );
 }

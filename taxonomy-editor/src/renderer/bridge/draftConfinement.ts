@@ -13,6 +13,7 @@ import { ActionableError } from '@lib/debate/errors';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { resolveBackend, type ModelRegistry } from '@lib/ai-client/registry';
 import aiModelsRegistry from '../../../../ai-models.json';
+import { DRAFT_NEEDS_KEY_TO_RUN } from './draftFreeTier';
 import type { AppAPI } from './types';
 
 /** What of the open debate decides where its draft may go. */
@@ -111,14 +112,26 @@ function refuse(method: string): Promise<never> {
   }));
 }
 
-/** `alsoOff`: further calls this build sends to another company (the website's claim-relation check). */
-export function confineDraftCalls(api: AppAPI, alsoOff: readonly (keyof AppAPI)[] = []): AppAPI {
+function refuseFreeTier(): Promise<never> {
+  getGlobalRecorder()?.record({ type: 'system.error', component: 'draft-confinement', level: 'warn', message: 'Refused a draft debate\'s call without the reader\'s own key' });
+  return Promise.reject(new ActionableError({
+    goal: 'Keep your draft off the free service',
+    problem: DRAFT_NEEDS_KEY_TO_RUN,
+    location: 'bridge/draftConfinement (generateText)',
+    nextSteps: ['Add your own AI key in Settings.'],
+  }));
+}
+
+/** `alsoOff`: further calls this build sends to another company (the website's claim-relation check).
+ *  `mayGenerate`: the website's check that the reader has a key of their own (t/3859). */
+export function confineDraftCalls(api: AppAPI, alsoOff: readonly (keyof AppAPI)[] = [], mayGenerate?: (company?: string) => Promise<boolean>): AppAPI {
   const confined: AppAPI = {
     ...api,
     generateText: (prompt, model, timeoutMs, temperature, opts) => {
       if (!isDraftConfined()) return api.generateText(prompt, model, timeoutMs, temperature, opts);
       if (!draftMayCall(model)) return refuse(`generateText with ${model ?? 'no model named'}`);
-      return api.generateText(prompt, model, timeoutMs, temperature, { ...opts, noFallback: true });
+      const send = () => api.generateText(prompt, model, timeoutMs, temperature, { ...opts, noFallback: true });
+      return mayGenerate ? mayGenerate(companyOf(model)).then(ok => (ok ? send() : refuseFreeTier())) : send();
     },
     computeEmbeddings: (texts, ids, options) => isDraftConfined()
       ? api.computeEmbeddings(texts, ids, { ...options, localOnly: true })
