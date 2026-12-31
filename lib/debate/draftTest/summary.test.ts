@@ -66,6 +66,14 @@ describe('summarizePart', () => {
     expect(part.checked_by).toBeUndefined();
   });
 
+  it('leaves a note on the debated problem\'s words to that problem', async () => {
+    const noted = reply('objection', { ...objecting, notes: [{ quote: 'Fines apply', note: 'No one is named to set them.', kind: 'nobody_named' }] });
+    const { test, transcript } = debated({ skeptic: noted });
+    const part = (await summarizePart(test, 'P1', transcript, deps(answer(listed())).deps)).parts[0];
+    expect(part.problems!.map(p => p.quote)).toEqual(['Fines apply.']);
+    expect(part.notes).toHaveLength(1);
+  });
+
   it('takes no objection to a change from the debater who proposed it', async () => {
     const { test, transcript } = debated({ skeptic: objecting, safetyist: reply('none') });
     const d = deps(answer(listed({ changes: [{ change: 'Cap the fine.', objections: [{ statement: 'S1', objection: 'A cap invites gaming.' }], statements: ['S1'] }] })));
