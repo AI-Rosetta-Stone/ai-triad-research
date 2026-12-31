@@ -57,6 +57,12 @@ export function DraftTestScreen({ draft, title, camps, agenda, callsFor, busy, a
   const columns = useRef<HTMLDivElement>(null);
   const view = problemsViewOf(draft);
   const changes = changesIn(draft);
+  // The keyboard goes where the view goes (t/3778, Design).
+  const goToProblems = () => {
+    const panel = columns.current?.querySelector<HTMLElement>('.dp-panel');
+    scrollWithin(panel, { block: 'start' });
+    panel?.focus({ preventScroll: true });
+  };
   const campLabel = (id: string) => camps.find(c => c.id === id)?.label ?? id;
   return (
     <div className="dt-screen">
@@ -68,7 +74,7 @@ export function DraftTestScreen({ draft, title, camps, agenda, callsFor, busy, a
       {!revised && <p className="dp-summary" role="status">{view.summary}</p>}
       {/* On a narrow screen the problems sit below the whole agenda. */}
       {!revised && view.open.length > 0 && (
-        <button type="button" className="dp-link dt-to-problems" onClick={() => scrollWithin(columns.current?.querySelector<HTMLElement>('.dp-panel'), { block: 'start' })}>Go to problems ({view.open.length})</button>
+        <button type="button" className="dp-link dt-to-problems" onClick={goToProblems}>Go to problems ({view.open.length})</button>
       )}
       {revised ? <RevisedDraft draft={draft} /> : (
         <div className="dt-columns" ref={columns}>

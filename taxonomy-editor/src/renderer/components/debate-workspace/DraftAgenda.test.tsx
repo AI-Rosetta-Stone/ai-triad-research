@@ -28,6 +28,10 @@ describe('first reading', () => {
       'First reading, before any debate:', '2 of 3 viewpoints oppose it as written.', 'Ann opposes it.', 'Bo opposes it as written and asks for a change.',
     ]);
   });
+  it('says one viewpoint opposes, and two oppose', () => {
+    expect(read({ a: 'objection', b: 'none', c: 'none' })).toContain('1 of 3 viewpoints opposes it as written.');
+    expect(read({ a: 'objection', b: 'objection', c: 'none' })).toContain('2 of 3 viewpoints oppose it as written.');
+  });
   it('says what a condition needs when the sort saved it', () => {
     expect(firstReading(part('P', { sort: { a: 'condition' }, sort_needs: { a: 'time to check each refusal.' } }), CAMPS)).toContain('Ann opposes it as written. Needs: time to check each refusal.');
   });
