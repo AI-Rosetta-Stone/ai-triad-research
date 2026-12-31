@@ -3,7 +3,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 // t/3932 (release item 6 of t/3885): a whole Test my draft run sends the same prompts, to the same models, with the
-// same reply limits, through the app's store actions and through lib/debate/draftTest/run.ts. The command is what the
+// same reply limits and temperature (t/3936), through the app's store actions and through lib/debate/draftTest/run.ts. The command is what the
 // prompts were measured with (t/3810, t/3894). Scripted replies and fake embeddings on a small made-up taxonomy: no AI
 // call, no model download, no data repo.
 //
@@ -11,8 +11,9 @@
 // may do (.dependency-cruiser.cjs); see communityGlossaryBridgeContract.test.ts (t/1531).
 
 import { describe, it, expect, vi, afterAll } from 'vitest';
+import { DEFAULT_TEMPERATURE } from '../../../lib/ai-client/defaults';
 
-type Call = { prompt: string; model: string; maxTokens: unknown };
+type Call = { prompt: string; model: string; maxTokens: unknown; temperature: unknown };
 
 const h = await vi.hoisted(async () => {
   const fs = await import('node:fs');
@@ -37,6 +38,9 @@ const h = await vi.hoisted(async () => {
   /** How many problems each list-writing reply names: two parts of ten put the third over the 18-line limit. */
   const PROBLEMS = 10;
   const reply = (prompt: string): string => {
+    if (prompt.includes('"answer":"objection|condition|none"')) {
+      return JSON.stringify({ parts: [1, 2, 3].map(part => ({ part, answer: part === 2 ? 'none' : 'objection', need: 'A named day.' })), taxonomy_ids: [] });
+    }
     if (prompt.includes('"supported": true or false')) {
       return JSON.stringify(Array.from({ length: 80 }, (_, i) => ({ id: `C${i + 1}`, supported: true, why: 'x' })));
     }
@@ -81,10 +85,10 @@ vi.mock('../../../lib/embeddings/onnxEmbedding', async original => ({
   ...(await original<object>()), computeEmbeddings: async (texts: string[]) => texts.map(h.vector),
 }));
 vi.mock('../../src/main/embeddingModel.js', () => ({ embedWithLocalModel: async (texts: string[]) => texts.map(h.vector), localModelInfo: () => ({}) }));
-vi.mock('../../../lib/debate/aiAdapter', () => ({ createCLIAdapter: () => ({ generateText: async (prompt: string, model: string, o: { maxTokens?: number }) => { h.sent.cmd.push({ prompt, model, maxTokens: o.maxTokens }); return h.reply(prompt); } }) }));
+vi.mock('../../../lib/debate/aiAdapter', () => ({ createCLIAdapter: () => ({ generateText: async (prompt: string, model: string, o: { maxTokens?: number; temperature?: number }) => { h.sent.cmd.push({ prompt, model, maxTokens: o.maxTokens, temperature: o.temperature }); return h.reply(prompt); } }) }));
 vi.mock('@bridge', () => ({ api: {
   fetchRelevantNodes: (payload: unknown) => h.handlers.get('fetch-relevant-nodes')!({}, payload),
-  generateText: async (prompt: string, model: string, _p: unknown, _t: unknown, o: { maxTokens?: number }) => { h.sent.app.push({ prompt, model, maxTokens: o.maxTokens }); return { text: h.reply(prompt) }; },
+  generateText: async (prompt: string, model: string, _p: unknown, temperature: unknown, o: { maxTokens?: number }) => { h.sent.app.push({ prompt, model, maxTokens: o.maxTokens, temperature }); return { text: h.reply(prompt) }; },
 } }));
 vi.mock('../../src/renderer/hooks/useDebateStore/store', () => ({ useDebateStore: { getState: () => h.debate, setState: () => {} } }));
 vi.mock('../../src/renderer/hooks/useTaxonomyStore', () => ({ useTaxonomyStore: { getState: () => h.state }, backendForModelWithFallback: (model: string) => (model.startsWith('gemini') ? 'gemini' : 'claude') }));
@@ -92,6 +96,8 @@ vi.mock('../../src/renderer/hooks/useTaxonomyStore', () => ({ useTaxonomyStore: 
 const CAMPS = { accelerationist: 'acc', safetyist: 'saf', skeptic: 'skp' } as const;
 const DRAFT = ['# First', 'The plan reviews every model before release.', '# Second', 'The plan keeps a public record of each review.', '# Third', 'The plan lets the developer appeal a refusal.'].join('\n\n');
 const MODEL = 'claude-sonnet-5-6';
+/** Stands for the command's --out folder in its options. */
+const OUT = '<out>';
 
 /** A taxonomy of a few nodes per camp, with the embeddings the fake model would give them. */
 function writeTaxonomy(): Record<string, unknown> {
@@ -114,7 +120,7 @@ function writeTaxonomy(): Record<string, unknown> {
 }
 
 /** The whole draft through the app's store actions. */
-async function runApp(files: Record<string, unknown>): Promise<string[]> {
+async function runApp(files: Record<string, unknown>): Promise<{ agenda: string[]; look: () => Promise<void> }> {
   const { BUILTIN_AI_CONTEXT } = await import('../../../lib/topic/index');
   const { registerTaxonomyHandlers } = await import('../../src/main/ipc/taxonomyHandlers');
   const { createDraftRunSlice } = await import('../../src/renderer/hooks/useDebateStore/slices/draftRunSlice');
@@ -128,25 +134,32 @@ async function runApp(files: Record<string, unknown>): Promise<string[]> {
   const parts = splitDraft(DRAFT);
   h.debate = {
     activeDebate: { id: 'd1', title: 'T', use: 'test_draft', transcript: [], active_povers: [...POV_KEYS], topic: { original: 'q', final: 'q' }, draft_test: { parts, agenda: initialAgenda(parts), ai_companies: { run: 'claude', check: 'gemini' } } },
-    debateModel: MODEL, debateTemperature: null, communityReadOnly: false, debateWarnings: [], debateError: null,
+    debateModel: MODEL, debateTemperature: 0.3, communityReadOnly: false, debateWarnings: [], debateError: null,
   };
   const get = () => ({ ...h.debate, saveDebate: async () => {}, runUnderDebateLease: async (_caller: string, work: (lease: { isValid: () => boolean }) => Promise<void>) => work({ isValid: () => true }) });
   const slice = createDraftRunSlice((patch: object) => { Object.assign(h.debate, patch); }, get as never, {} as never);
   await slice.debateDraftAgenda();
   expect(h.debate.debateError).toBeNull();
-  return (h.debate.activeDebate as { draft_test: { agenda: string[] } }).draft_test.agenda;
+  const { agenda } = (h.debate.activeDebate as { draft_test: { agenda: string[] } }).draft_test;
+  /** The first look, on the draft as it was before the run. */
+  const look = async (): Promise<void> => {
+    Object.assign(h.debate, { activeDebate: { ...(h.debate.activeDebate as object), transcript: [], draft_test: { parts: splitDraft(DRAFT), agenda: initialAgenda(splitDraft(DRAFT)) } } });
+    await slice.lookAtDraft();
+    expect(h.debate.debateError).toBeNull();
+  };
+  return { agenda, look };
 }
 
 /** The same parts through the command, one run each, later ones given the earlier parts' saved lists. */
-async function runCommand(ids: string[], reader: string): Promise<void> {
+async function runCommand(runs: string[][]): Promise<void> {
   const draftFile = h.path.join(h.root, 'draft.md');
   const out = h.path.join(h.root, 'out');
   h.fs.writeFileSync(draftFile, DRAFT);
   const log = vi.spyOn(console, 'log');
   const argv = process.argv;
   try {
-    for (const [i, id] of ids.entries()) {
-      process.argv = ['node', 'run.ts', '--draft', draftFile, '--ids', id, '--match', 'part', '--out', out, '--model', MODEL, '--check-model', reader, ...(i > 0 ? ['--earlier', out] : [])];
+    for (const options of runs) {
+      process.argv = ['node', 'run.ts', '--draft', draftFile, '--out', out, '--model', MODEL, ...options.map(o => (o === OUT ? out : o))];
       log.mockClear();
       vi.resetModules(); // run.ts runs on import
       await import('../../../lib/debate/draftTest/run');
@@ -165,11 +178,11 @@ afterAll(() => {
 });
 
 describe('Test my draft: the app and the command (t/3932)', () => {
-  it('send the same prompts, models and reply limits for a whole draft', { timeout: 120_000 }, async () => {
+  it('send the same prompts, models, reply limits and temperature for a whole draft and its first look', { timeout: 120_000 }, async () => {
     const files = writeTaxonomy();
-    const agenda = await runApp(files);
+    const { agenda, look } = await runApp(files);
     const reader = h.sent.app.map(c => c.model).find(m => m !== MODEL)!;
-    await runCommand(agenda, reader);
+    await runCommand(agenda.map((id, i) => ['--ids', id, '--match', 'part', '--check-model', reader, ...(i > 0 ? ['--earlier', OUT] : [])]));
 
     // The run is the whole thing: every part, every kind of call, a second reader of another company, ideas given.
     const has = (text: string) => h.sent.app.filter(c => c.prompt.includes(text)).length;
@@ -183,5 +196,15 @@ describe('Test my draft: the app and the command (t/3932)', () => {
 
     expect(h.sent.cmd).toHaveLength(h.sent.app.length);
     h.sent.app.forEach((call, i) => expect(h.sent.cmd[i], `call ${i + 1} of ${h.sent.app.length}`).toEqual(call));
+    // Not the dialog's value, and never left out (t/3936).
+    expect(new Set(h.sent.app.map(c => c.temperature))).toEqual(new Set([DEFAULT_TEMPERATURE]));
+
+    h.sent.app.length = 0;
+    h.sent.cmd.length = 0;
+    await look();
+    await runCommand([['--first-look']]);
+    expect(h.sent.app.length).toBeGreaterThan(0);
+    expect(h.sent.cmd).toEqual(h.sent.app);
+    expect(new Set(h.sent.app.map(c => c.temperature))).toEqual(new Set([DEFAULT_TEMPERATURE]));
   });
 });
