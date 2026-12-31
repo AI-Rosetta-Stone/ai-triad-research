@@ -6,6 +6,7 @@
 
 import { useEffect, type ReactNode } from 'react';
 import type { AvailableModel, AvailableModelsResult } from '../../hooks/useAvailableModels';
+import { INSTALLED_PREFIX } from './modelPickerExclude';
 
 export const STRUCTURED_NOTE: Record<'debate' | 'draft', string> = {
   debate: 'Local models can fail the structured steps. If one does, the debate stops with a clear error.',
@@ -62,9 +63,19 @@ export function StructuredNote({ kind, family, model }: { kind: 'debate' | 'draf
   return <p className="model-picker-hint model-picker-structured-note"><span className="model-picker-note-label">Note:</span> {STRUCTURED_NOTE[kind]}</p>;
 }
 
+/** Tells a caller what the picker sees: the live list's status, and whether the chosen model is in the list. */
+export function useListReports(status: AvailableModelsResult['status'], listed: boolean,
+  onStatus: ((s: AvailableModelsResult['status']) => void) | undefined, onListed: ((l: boolean) => void) | undefined): void {
+  useEffect(() => { onStatus?.(status); }, [status, onStatus]);
+  useEffect(() => { onListed?.(listed); }, [listed, onListed]);
+}
+
 /** Picking the Ollama family leaves the previous family's model selected; once the live list arrives, move to its first model. */
-export function useFirstLiveModel(live: boolean, avail: AvailableModelsResult, listed: boolean, model: string, onModelChange: (m: string) => void): void {
+export function useFirstLiveModel(live: boolean, avail: AvailableModelsResult, listed: boolean, model: string, onModelChange: (m: string) => void,
+  /** With installed models only, a registry entry is moved off too; an installed one that has gone stays, and the line says so. */
+  installedOnly = false): void {
+  const keep = installedOnly ? INSTALLED_PREFIX : 'ollama';
   useEffect(() => {
-    if (live && avail.status === 'loaded' && !listed && !model.startsWith('ollama') && avail.models[0]) onModelChange(avail.models[0].value);
-  }, [live, avail.status, avail.models, listed, model, onModelChange]);
+    if (live && avail.status === 'loaded' && !listed && !model.startsWith(keep) && avail.models[0]) onModelChange(avail.models[0].value);
+  }, [live, avail.status, avail.models, listed, model, onModelChange, keep]);
 }

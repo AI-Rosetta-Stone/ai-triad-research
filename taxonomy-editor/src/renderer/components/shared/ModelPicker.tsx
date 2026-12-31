@@ -9,14 +9,14 @@
 // imports, so panels that only need one select do not pull this component's bridge and settings imports into their tests.
 
 import { refreshSessionEndedLine, useRefreshModelsOffered } from '../../hooks/useRefreshModelsOffered';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { api } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { AI_BACKENDS, DEFAULT_MODELS, MODELS_BY_BACKEND, initAIModels, type AIBackend } from '../../hooks/useTaxonomyStore/slices/settingsSlice';
 import { useAvailableModels, type AvailableModelsStatus } from '../../hooks/useAvailableModels';
 import { useSettingsDialog } from '../../hooks/useSettingsDialog';
-import { OllamaOptions, OllamaStateLine, StructuredNote, isOptionOnly, useFirstLiveModel } from './ModelPickerOllama';
-import { withoutModel } from './modelPickerExclude';
+import { OllamaOptions, OllamaStateLine, StructuredNote, isOptionOnly, useFirstLiveModel, useListReports } from './ModelPickerOllama';
+import { narrowModels } from './modelPickerExclude';
 import './ModelPicker.css';
 
 export interface ModelPickerBackendState {
@@ -60,6 +60,10 @@ export interface ModelPickerProps {
   excludeModel?: string;
   /** t/3889: the live Ollama list's status as this picker sees it, its Refresh included. */
   onOllamaStatus?: (status: AvailableModelsStatus) => void;
+  /** t/3889: whether `model` is in the list this picker shows. */
+  onModelListed?: (listed: boolean) => void;
+  /** t/3889: leave the registry's Ollama entries out of the live list, and select the first installed model. */
+  installedOnly?: boolean;
 }
 
 /** t/3375: the model to pick when the family changes: the registry's default for it, else (with a WARN) the menu's first entry. */
@@ -74,20 +78,24 @@ function familyModel(family: AIBackend, excluded: string | undefined): string | 
   return menu[0]?.value;
 }
 
+/** Installed Ollama models have no registry default: nothing is picked, and the live list's first one is taken when it arrives. */
+const pickForFamily = (family: AIBackend, installedOnly: boolean, excluded: string | undefined): string | undefined =>
+  (installedOnly && family === 'ollama' ? undefined : familyModel(family, excluded));
+
 export function ModelPicker({
   idPrefix, family, model, onFamilyChange, onModelChange, backendState, defaultModelId, temperature, structuredNote,
-  familyLabel = 'Model family', families, excludeModel, onOllamaStatus,
+  familyLabel = 'Model family', families, excludeModel, onOllamaStatus, onModelListed, installedOnly = false,
 }: ModelPickerProps) {
   const [refreshing, setRefreshing] = useState(false);
   const [sessionEnded, setSessionEnded] = useState<string | null>(null);
   const refreshOffered = useRefreshModelsOffered(); // t/3733
-  const avail = withoutModel(useAvailableModels(family), excludeModel);
+  const avail = narrowModels(useAvailableModels(family), excludeModel, installedOnly);
   const liveOllama = family === 'ollama' && avail.status !== 'idle'; // false on the hosted build and for every other family
   const openSettings = useSettingsDialog((s) => s.open);
   const listed = avail.models.some((m) => m.value === model);
 
-  useFirstLiveModel(liveOllama, avail, listed, model, onModelChange);
-  useEffect(() => { onOllamaStatus?.(avail.status); }, [avail.status, onOllamaStatus]);
+  useFirstLiveModel(liveOllama, avail, listed, model, onModelChange, installedOnly);
+  useListReports(avail.status, listed, onOllamaStatus, onModelListed);
 
   async function handleRefresh(): Promise<void> {
     setRefreshing(true);
@@ -127,7 +135,7 @@ export function ModelPicker({
             onChange={(e) => {
               const fam = e.target.value as AIBackend;
               onFamilyChange(fam);
-              onModelChange(familyModel(fam, excludeModel) ?? model);
+              onModelChange(pickForFamily(fam, installedOnly, excludeModel) ?? model);
             }}
           >
             {AI_BACKENDS.filter((b) => !families || families.includes(b.value)).map((b) => {
