@@ -4,6 +4,7 @@
 
 import fs from 'fs';
 import path from 'path';
+import { warnAboutData } from '../../test-support/dataWarning';
 import { DictionaryLoader } from '../loader';
 import { lintDictionary, lintNodes } from '../lint';
 import type { LintViolation } from '../types';
@@ -39,15 +40,8 @@ export function loadDictionary(dir: string): DictionaryLoader {
   return loader;
 }
 
-// GitHub reads a workflow command from one line, with these three characters escaped.
-const annotationText = (text: string): string => text.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
-
-/** A WARN with up to five examples, in the log and, in CI, as a GitHub warning annotation. */
-function warnViolations(title: string, summary: string, violations: LintViolation[]): void {
-  const sample = violations.slice(0, 5).map(v => `  ${v.file}: ${v.message}`).join('\n');
-  console.warn(`WARN: ${summary}\n${sample}`);
-  if (process.env.GITHUB_ACTIONS) console.log(`::warning title=${title}::${annotationText(`${summary}\n${sample}`)}`);
-}
+const warnViolations = (title: string, summary: string, violations: LintViolation[]): void =>
+  warnAboutData(title, summary, violations.map(v => `${v.file}: ${v.message}`));
 
 /** Counts one camp file's bare terms and reports them. Returns the count; it never fails on the count itself. */
 export function reportCampCount(taxonomyDir: string, dictionaryDir: string, file: string, baseline: number): number {
