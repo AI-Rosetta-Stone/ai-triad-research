@@ -7,7 +7,7 @@ import type { Dispatch, ReactNode, SetStateAction } from 'react';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import type { CommunityDebate } from '../../hooks/useCommunityStore';
 import { NewDebateDialog } from './NewDebateDialog';
-import { DebateWorkspace } from '../debate-workspace';
+import { WorkspaceSlot } from './KeptWorkspace';
 import type { PromptCatalogEntry } from '../../data/promptCatalog';
 import { ToolbarPaneRenderer, isFullWidthPanel, PhoneToolClose } from '../shared/ToolbarPaneRenderer';
 import { TheoryLink } from '../shared/TheoryLink';
@@ -153,7 +153,7 @@ function DebateTableDetail({
       ) : activeDebate ? (
         <>
           <HomeExampleBar search={window.location.search} onAsk={() => useTaxonomyStore.getState().setActiveTab('inquiry')} />
-          <DebateWorkspace onExport={handleExport} exportStatus={exportStatus} onDebateTopic={handleDebateTopic} />
+          <WorkspaceSlot />
         </>
       ) : null}
     </div>

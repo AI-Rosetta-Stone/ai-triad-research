@@ -35,6 +35,7 @@ import { BulkDeleteDialog } from './DebateBulkDeleteDialog';
 import './DebateTab.css';
 import { stripRestorePoint } from '@lib/debate/restorePoint'; // t/2473
 import { isDraftDebate, DRAFT_NOT_SHARED } from '../../lib/draftShare';
+import { KeptWorkspace, keptDebateId } from './KeptWorkspace';
 import { ToolbarLeftPanel, DebateTableMode, NewDebateDialogHost } from './DebateLibraryPanel';
 import type { DebatePrefill } from './DebateLibraryPanel';
 import { DebateRightPane } from './DebateDetailPane';
@@ -476,7 +477,11 @@ export function DebateTab() {
   // Phone still gets the right pane for DebateWorkspace navigation (Condition 3).
   const isTableMode = !toolbarPanel && !isPhone;
 
+  // t/3929: the open debate's workspace is one instance that the two layouts take turns showing, so typed text survives a width change.
+  const keptId = keptDebateId({ toolbarPanel, isPhone, listCollapsed, lastOpenedVariant, selectedCommunityDebate, activeDebate });
+
   return (
+    <KeptWorkspace debateId={keptId} onExport={handleExport} exportStatus={exportStatus} onDebateTopic={handleDebateTopic}>
     <div className={[
       'two-column',
       isPhone ? 'phone-mode' : '',
@@ -575,6 +580,7 @@ export function DebateTab() {
       {/* BriefTimeoutToast + BriefTimeoutDialog removed (Condition 1, t/2305).
           DebatePopoutWindow already mounts its own copies — the correct home. */}
     </div>
+    </KeptWorkspace>
   );
 }
 
