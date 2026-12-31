@@ -19,6 +19,7 @@
 //     deterministic stub) — used ONLY for the doctrinal-boundary strings + the topic-query
 //     fallback. The corpus `nodeEmbeddings` is pre-built by the caller.
 
+import { isRetiredSituation } from './taxonomyContext.js';
 import type { PovNode, SituationNode } from './taxonomyTypes.js';
 import type { TagSelection } from './types/session.js';
 import { TAG_BOOST_INCREMENT, TAG_SCOPE_MINIMUM_NODES } from './debateConfig.js';
@@ -420,7 +421,8 @@ function deduplicateByLabel(
  * nodeSourceMap/injectionManifest).
  */
 export async function selectRelevantTaxonomy(input: SelectRelevantTaxonomyInput): Promise<RelevantTaxonomyResult> {
-  const { povNodes, situationNodes, policyRegistry, nodeEmbeddings, lineageMapping, doctrinalBoundaries, session, params, embed } = input;
+  const situationNodes = input.situationNodes.filter(n => !isRetiredSituation(n));
+  const { povNodes, policyRegistry, nodeEmbeddings, lineageMapping, doctrinalBoundaries, session, params, embed } = input;
   const threshold = params.threshold ?? 0.45;
 
   // 0. Tag selection: SCOPE filters povNodes before scoring; PRIORITIZE keeps all and collects boost targets.

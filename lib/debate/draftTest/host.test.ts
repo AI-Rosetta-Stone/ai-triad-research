@@ -11,7 +11,7 @@ vi.mock('../../embeddings/onnxEmbedding.js', () => ({ computeEmbeddings: vi.fn(a
 import { BUILTIN_AI_CONTEXT } from '../../topic/builtinContext.js';
 import { POVER_INFO } from '../poverInfo.js';
 import type { TopicTaxonomy } from '../taxonomyLoader.js';
-import { assertDraftCompany, draftCamps, draftGrounding } from './host.js';
+import { assertDraftCompany, draftCamps, draftGrounding, draftUsesTaxonomy } from './host.js';
 import { localNodeSelection } from './nodeSelection.js';
 import { splitDraft, withSectionHeading } from './parts.js';
 import { spendLedger } from './spendLedger.js';
@@ -25,6 +25,12 @@ describe('draft host', () => {
     expect(camps.map(c => c.id)).toEqual(['accelerationist', 'safetyist', 'skeptic']);
     expect(camps[1].viewpoint).toBe(`You are ${POVER_INFO.safetyist.label}, an AI debater representing the ${POVER_INFO.safetyist.pov} perspective on ${BUILTIN_AI_CONTEXT.domainPhrase}.`);
     expect(camps[1].soul.value_hierarchy).toBe(POVER_INFO.safetyist.value_hierarchy);
+  });
+
+  it('leaves the taxonomy ideas out on Gemini Flash-Lite only, by the registry backend (t/3834)', () => {
+    const registry = { models: [{ id: 'gemini-3.5-flash-lite', backend: 'gemini' }, { id: 'gemini-3.8-flash', backend: 'gemini' }, { id: 'claude-sonnet-5-6', backend: 'claude' }, { id: 'hosted-flash-lite', backend: 'groq' }] } as never;
+    const given = (model: string) => draftUsesTaxonomy(model, registry);
+    expect(['gemini-3.5-flash-lite', 'gemini-3.8-flash', 'claude-sonnet-5-6', 'hosted-flash-lite'].map(given)).toEqual([false, true, true, true]);
   });
 
   it('selects once per camp and text, lays the nodes out, and retries a selection that failed', async () => {

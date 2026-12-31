@@ -10,7 +10,7 @@ import { parseDraftReply } from './reply.js';
 import { draftCallCounts, draftFirstLookCounts } from './callCount.js';
 import { withoutAuthorWords } from './authorWords.js';
 import { setGlobalRecorder, clearGlobalRecorder } from '../../flight-recorder/index.js';
-import { draftTurnPrompt, draftFirstLookPrompt, draftSoulBlock, type SoulValues } from '../prompts/draftTest.js';
+import { draftTurnPrompt, draftSummaryPrompt, draftFirstLookPrompt, draftSoulBlock, type SoulValues } from '../prompts/draftTest.js';
 import { NO_ANECDOTE_RULE, PROMPT_WORD_LIMIT, MUST_CORE_BEHAVIORS } from '../prompts/shared-instructions.js';
 import type { SpeakerId } from '../types/phase.js';
 import type { TranscriptEntry } from '../types/session.js';
@@ -32,6 +32,7 @@ function setup(answer: (camp: SpeakerId, call: number) => string, signal?: Abort
   const deps: RunPartDeps = {
     camps: CAMPS.map(id => ({ id, viewpoint: `You argue as ${id}.`, soul: SOUL })),
     ask: async (prompt, camp) => { prompts.push(prompt); return answer(camp, prompts.length); },
+    taxonomy: true,
     grounding: async () => '[saf-beliefs-001] Oversight decays.',
     matchAgainst: 'part',
     knownTaxonomyId: id => id === 'saf-beliefs-001',
@@ -48,6 +49,32 @@ const test_ = (): DraftTest => ({ parts: splitDraft(DRAFT), agenda: ['P1', 'P2']
 beforeEach(() => { vi.spyOn(console, 'warn').mockImplementation(() => {}); });
 
 describe('runPart', () => {
+  it('without taxonomy ideas selects no node and sends the same prompt less that block (t/3834)', async () => {
+    const given = setup(() => none);
+    await runPart(test_(), 'P1', [], given.deps);
+    const { deps, prompts } = setup(() => none);
+    const grounding = vi.fn(deps.grounding);
+    Object.assign(deps, { taxonomy: false, grounding });
+    const { added } = await runPart(test_(), 'P1', [], deps);
+    expect(grounding).not.toHaveBeenCalled();
+    const block = '\n\n=== TAXONOMY CONTEXT ===\n[saf-beliefs-001] Oversight decays.\n=== END TAXONOMY CONTEXT ===';
+    expect(given.prompts[0]).toContain(block);
+    expect(prompts).toEqual(given.prompts.map(prompt => prompt.replace(block, '')));
+    expect(added[0].metadata).toMatchObject({ draft: { ideas_given: false } });
+  });
+
+  it('without taxonomy ideas drops a cited id and keeps the answer, warning with no draft text (t/3834)', async () => {
+    const invented = JSON.stringify({ position: 'none', problems: [], fixes: [], notes: [], taxonomy_ids: [`saf-${QUOTE}`] });
+    const { deps, prompts } = setup(() => invented);
+    deps.taxonomy = false;
+    const { added } = await runPart(test_(), 'P1', [], deps);
+    expect(prompts).toHaveLength(3);
+    expect(added[0]).toMatchObject({ type: 'statement', taxonomy_refs: [], metadata: { draft: { reply: { position: 'none', taxonomy_ids: [] } } } });
+    const warnings = vi.mocked(console.warn).mock.calls.flat().join('\n');
+    expect(warnings).toContain('dropped 1 taxonomy id(s)');
+    expect(warnings).not.toContain(QUOTE);
+  });
+
   it('ends after one round when every camp passes', async () => {
     const { deps, prompts } = setup(() => none);
     const { test, added } = await runPart(test_(), 'P1', [], deps);
@@ -353,7 +380,12 @@ describe('draftTurnPrompt', () => {
     const page = readFileSync(path.join(__dirname, 'approvedWording.md'), 'utf8').replace(/\r\n/g, '\n');
     const blocks = [...page.matchAll(/```\n([\s\S]*?)\n```/g)].map(m => m[1]);
     const kinds = ['first', 'firstFixed', 'later', 'laterFixed'] as const;
-    expect(blocks).toHaveLength(kinds.length + 2);
+    expect(blocks).toHaveLength(kinds.length + 4);
+    const summary = (fixed: boolean): string => draftSummaryPrompt({ partId: 'P2', part: 'p', fixed, statements: [] });
+    expect(summary(false)).toContain(blocks[kinds.length + 2].replace('{part_number}', '2'));
+    // For a part that cannot change the page gives the two lines that differ.
+    for (const line of blocks[kinds.length + 3].split('\n')) expect(summary(true)).toContain(line);
+    expect(summary(true)).toContain('Do not add a problem, a reply or a detail');
     expect(draftFirstLookPrompt({ viewpoint: 'v', soul: SOUL, grounding: 'g', numberedParts: 'PART 1' })).toContain(blocks[kinds.length + 1]);
     // The soul block: the page shows placeholders and an ellipsis where a list runs on.
     expect(draftSoulBlock(SOUL)).toBe(blocks[kinds.length].replace(/\n…/g, ''));

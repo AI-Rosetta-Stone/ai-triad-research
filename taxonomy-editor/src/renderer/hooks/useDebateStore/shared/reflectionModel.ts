@@ -7,7 +7,7 @@
 // reflections instead, with a WARN, and the result records which model was unavailable so the screen can say so.
 import aiUsages from '../../../../../../ai-usages.json';
 import { isElectronMode } from '@bridge';
-import { resolveBackend } from '@lib/ai-client/registry';
+import { isGeminiFlashLite } from '@lib/debate/flashLite';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { isCancellationError } from './guards';
 import { getModelRegistry } from './modelConfig';
@@ -15,14 +15,11 @@ import { getModelRegistry } from './modelConfig';
 /** The usage whose model writes reflections after a Flash-Lite debate. */
 export const REFLECTION_USAGE = 'debate.reflection-after-flash-lite';
 
-const isGeminiFlashLite = (model: string): boolean =>
-  resolveBackend(model, getModelRegistry()) === 'gemini' && /-flash-lite(-|$)/.test(model);
-
 const writerUsage = () => (aiUsages as Record<string, { model?: unknown; maxTokens?: unknown } | undefined>)[REFLECTION_USAGE];
 
 /** The model that should write the reflections of a debate that ran on `debateModel`. */
 export function reflectionWriterModel(debateModel: string): string {
-  if (!isElectronMode() || !isGeminiFlashLite(debateModel)) return debateModel;
+  if (!isElectronMode() || !isGeminiFlashLite(debateModel, getModelRegistry())) return debateModel;
   const model = writerUsage()?.model;
   return typeof model === 'string' && model ? model : debateModel;
 }

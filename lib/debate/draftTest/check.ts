@@ -1,0 +1,142 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// The second reader of a part's problem list (t/3793): another model call says whether the statements named for each
+// problem, change, cost and objection really say it. What it rejects is dropped. A claim it does not answer is not a
+// rejection: the part then stays unchecked and nothing is dropped. Its reasons are never logged, because they can
+// quote the draft. Browser-safe.
+
+import { ActionableError } from '../errors.js';
+import { parseAIJson } from '../helpers.js';
+import { draftCheckPrompt, type DraftCheckClaim } from '../prompts/draftTest.js';
+import type { BackendId } from '../../ai-client/types.js';
+import type { TranscriptEntry } from '../types/session.js';
+import { ATTEMPTS } from './runPart.js';
+import { statementsOf, turnsOf, type Statement } from './summary.js';
+import type { DraftCheckKind, DraftFix, DraftProblem, DraftTest } from './types.js';
+
+export interface CheckDeps {
+  /** One AI call, to the checking model. Throws on a failed call. */
+  ask: (prompt: string) => Promise<string>;
+  /** The checking model, the company serving it, and whether that company also runs the debate. */
+  model: string;
+  backend: BackendId;
+  sameFamily: boolean;
+  save: (test: DraftTest) => Promise<void>;
+  signal?: AbortSignal;
+}
+
+/** A claim, and where it sits in the list: which problem, which of its changes, and which part of the change. */
+interface Claim extends DraftCheckClaim { problem: number; fix?: number }
+
+/**
+ * The draft goes only to the company running the debate, or a second one the author kept for checking (D-335). With no
+ * record of what the author kept, only the debate's own company (t/3793#4).
+ */
+function assertCheckCompany(test: DraftTest, { backend, sameFamily }: CheckDeps): void {
+  const kept = test.ai_companies;
+  const allowed = kept ? backend === kept.run || backend === kept.check : sameFamily;
+  if (!allowed) {
+    throw new ActionableError({
+      goal: 'Check the problems of a part',
+      problem: `The checking model is served by ${backend}, which the author did not keep for this draft.`,
+      location: 'lib/debate/draftTest/check.ts',
+      nextSteps: ['Check with the model that runs the debate, or ask the author about the second company again.'],
+    });
+  }
+}
+
+/** One claim per item. A problem found in the wording was copied from a note by code, so there is nothing to check. */
+function claimsOf(problems: readonly DraftProblem[], statements: readonly Statement[]): Claim[] {
+  const claims: Claim[] = [];
+  const add = (kind: DraftCheckKind, entries: readonly string[], text: string, at: { problem: number; fix?: number }): void => {
+    const names = statements.flatMap((s, i) => (entries.includes(s.entry) ? [`S${i + 1}`] : []));
+    claims.push({ id: `C${claims.length + 1}`, kind, statements: names, text, ...at });
+  };
+  problems.forEach((p, problem) => {
+    if (p.from_wording) return;
+    add('problem', p.entry_ids, p.what, { problem });
+    p.fixes.forEach((f, fix) => {
+      add('fix', f.entry_ids, f.text, { problem, fix });
+      if (f.cost) add('cost', f.cost.entry_ids, `Change: ${f.text} Cost: ${f.cost.text}`, { problem, fix });
+      if (f.objection) add('objection', f.objection.entry_ids, `Change: ${f.text} Objection: ${f.objection.text}`, { problem, fix });
+    });
+  });
+  return claims;
+}
+
+/** The verdicts of one reply, for the ids that were asked and have none yet. */
+function readVerdicts(raw: string, claims: readonly Claim[], verdicts: Map<string, boolean>): void {
+  const json = parseAIJson<unknown>(raw, { privatePayload: true });
+  for (const row of Array.isArray(json) ? json : []) {
+    const { id, supported } = (row ?? {}) as { id?: unknown; supported?: unknown };
+    if (typeof id === 'string' && typeof supported === 'boolean' && claims.some(c => c.id === id) && !verdicts.has(id)) verdicts.set(id, supported);
+  }
+}
+
+/** Asks, and once more when ids are missing. */
+async function askVerdicts(prompt: string, partId: string, claims: readonly Claim[], deps: CheckDeps): Promise<Map<string, boolean>> {
+  const verdicts = new Map<string, boolean>();
+  for (let attempt = 1; attempt <= ATTEMPTS && verdicts.size < claims.length && !deps.signal?.aborted; attempt++) {
+    try {
+      readVerdicts(await deps.ask(prompt), claims, verdicts);
+    } catch (err) {
+      // The error's name only: its message can quote the request, which holds the draft.
+      console.warn(`[draftTest] WARN: ${partId} check, attempt ${attempt}: the AI call failed (${err instanceof Error ? err.name : 'unknown error'})`);
+      continue;
+    }
+    if (verdicts.size < claims.length) console.warn(`[draftTest] WARN: ${partId} check, attempt ${attempt}: ${claims.length - verdicts.size} of ${claims.length} claims have no answer`);
+  }
+  return verdicts;
+}
+
+/** The list without what was rejected. `dropped` counts every item removed, a problem's changes included. */
+function withoutRejected(problems: readonly DraftProblem[], rejected: readonly Claim[]): { problems: DraftProblem[]; dropped: Partial<Record<DraftCheckKind, number>> } {
+  const dropped: Partial<Record<DraftCheckKind, number>> = {};
+  const count = (kind: DraftCheckKind, n = 1): void => { if (n > 0) dropped[kind] = (dropped[kind] ?? 0) + n; };
+  const no = (kind: DraftCheckKind, problem: number, fix?: number): boolean => rejected.some(c => c.kind === kind && c.problem === problem && c.fix === fix);
+  const checkedFix = (f: DraftFix, problem: number, fix: number): DraftFix[] => {
+    if (no('fix', problem, fix)) { count('fix'); return []; }
+    const kept = { ...f };
+    if (no('cost', problem, fix)) { count('cost'); delete kept.cost; }
+    if (no('objection', problem, fix)) { count('objection'); delete kept.objection; }
+    return [kept];
+  };
+  const kept = problems.flatMap((p, i) => {
+    if (no('problem', i)) { count('problem'); count('fix', p.fixes.length); return []; }
+    return [{ ...p, fixes: p.fixes.flatMap((f, j) => checkedFix(f, i, j)) }];
+  });
+  return { problems: kept, dropped };
+}
+
+/**
+ * Checks a summarised part's problems and sets `checked_by`. Without an answer for every claim the test is returned
+ * unchanged, so the part shows as not checked and can be checked again. Logs claim ids and kinds only.
+ */
+export async function checkPart(test: DraftTest, partId: string, transcript: readonly TranscriptEntry[], deps: CheckDeps): Promise<DraftTest> {
+  const found = test.parts.find(p => p.id === partId);
+  if (!found?.problems) {
+    throw new ActionableError({ goal: 'Check the problems of a part', problem: found ? `${partId} has no list of problems yet.` : `There is no part ${partId}.`, location: 'lib/debate/draftTest/check.ts', nextSteps: ['Summarise the part first.'] });
+  }
+  assertCheckCompany(test, deps);
+  const statements = statementsOf(turnsOf(found, transcript));
+  const claims = claimsOf(found.problems, statements);
+  if (claims.length === 0 || found.checked_by) return test;
+
+  const named = new Set(claims.flatMap(c => c.statements));
+  const prompt = draftCheckPrompt({
+    part: found.text,
+    statements: statements.flatMap((s, i) => (named.has(`S${i + 1}`) ? [{ name: `S${i + 1}`, view: s.camp, round: s.round, text: s.text }] : [])),
+    claims,
+  });
+  const verdicts = await askVerdicts(prompt, partId, claims, deps);
+  if (verdicts.size < claims.length) return test;
+
+  const rejected = claims.filter(c => !verdicts.get(c.id));
+  for (const c of rejected) console.warn(`[draftTest] WARN: ${partId} check: ${c.id} (${c.kind}) is not supported and is dropped`);
+  const { problems, dropped } = withoutRejected(found.problems, rejected);
+  const part = { ...found, problems, checked_by: { model: deps.model, same_family: deps.sameFamily, dropped } };
+  const next = { ...test, parts: test.parts.map(p => (p.id === partId ? part : p)) };
+  await deps.save(next);
+  return next;
+}

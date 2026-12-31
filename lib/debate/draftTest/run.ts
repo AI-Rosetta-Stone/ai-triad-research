@@ -5,9 +5,12 @@
 //   npx tsx lib/debate/draftTest/run.ts --parts parts.json --ids ga-17 --match part --out <dir> [--print]
 //   npx tsx lib/debate/draftTest/run.ts --draft policy.txt --ids P2 --match draft --out <dir> --model <id> [--fixed]
 // --print writes the first-reading prompts and sends nothing. Without it, the draft text goes to the model's company.
+// Add --model to --print to print what that model would be sent: on Gemini Flash-Lite the taxonomy block is left out (t/3834).
 // --cap <usd> refuses any call that could take the ledger (--ledger, default <out>/ledger.jsonl) past it.
 //   npx tsx lib/debate/draftTest/run.ts --first-look --draft policy.txt --out <dir> [--print | --model <id>]
 // --first-look reads the whole draft once per viewpoint (t/3791); nodes are always matched against the whole draft.
+// A part that finishes its debate is then summarised and the list checked; both are in session.json.
+// --check-model <id> picks another checking model than --model.
 // --rounds 1 stops after the first reading.
 // --run <n> keeps a repeat of the same part in its own folder. A planted part is a --parts file with the planted text in `text`.
 
@@ -25,10 +28,12 @@ import { loadTaxonomyIn, resolveRepoRoot } from '../taxonomyLoader.js';
 import type { TranscriptEntry } from '../types/session.js';
 import { initialAgenda } from './agenda.js';
 import { draftFirstLook } from './firstLook.js';
-import { assertDraftCompany, draftCamps, draftGrounding } from './host.js';
+import { assertDraftCompany, draftCamps, draftGrounding, draftUsesTaxonomy } from './host.js';
 import { localNodeSelection } from './nodeSelection.js';
 import { splitDraft } from './parts.js';
 import { runPart } from './runPart.js';
+import { checkPart } from './check.js';
+import { summarizePart } from './summary.js';
 import { spendLedger } from './spendLedger.js';
 import type { DraftPart, DraftTest } from './types.js';
 
@@ -120,7 +125,9 @@ async function main(): Promise<void> {
     model ? estimateCost(loadModelRegistry(repoRoot), model, { promptTokens: tokensIn, completionTokens: tokensOut }) ?? undefined : undefined);
   const stop = new AbortController();
 
-  const setup: Setup = { out, match, run, model, repoRoot, camps, grounding, known, adapter, ledger, stop, rounds };
+  const named = arg('model');
+  const ideas = named ? draftUsesTaxonomy(named, loadModelRegistry(repoRoot)) : true;
+  const setup: Setup = { out, match, run, model, repoRoot, ideas, camps, grounding, known, adapter, ledger, stop, rounds };
   if (firstLook) await runFirstLook(setup);
   else await runParts(ids, setup);
   if (stop.signal.aborted) {
@@ -161,7 +168,7 @@ async function runFirstLook(s: Setup): Promise<void> {
   const unsent = JSON.stringify({ parts: parts.map(p => ({ part: p.id, answer: 'none' })) });
   const calls = new Map<string, number>();
   const result = await draftFirstLook(test, {
-    camps: s.camps, grounding: s.grounding, signal: s.stop.signal,
+    camps: s.camps, grounding: s.grounding, taxonomy: s.ideas, signal: s.stop.signal,
     ask: async (prompt, camp, maxTokens) => {
       const n = (calls.get(camp) ?? 0) + 1;
       calls.set(camp, n);
@@ -186,6 +193,8 @@ interface Setup {
   match: 'part' | 'draft';
   run: string | undefined;
   model: string | undefined;
+  /** Whether the debaters are given their taxonomy ideas. */
+  ideas: boolean;
   repoRoot: string;
   camps: ReturnType<typeof draftCamps>;
   grounding: ReturnType<typeof draftGrounding>;
@@ -194,6 +203,34 @@ interface Setup {
   ledger: ReturnType<typeof spendLedger>;
   stop: AbortController;
   rounds: number | undefined;
+}
+
+/** The finished part's list of problems, then the second reader's check, each with its own prompt and reply saved. */
+async function summarize(
+  test: DraftTest, partId: string, transcript: TranscriptEntry[], { dir, model, name }: { dir: string; model: string; name: string }, s: Setup,
+): Promise<void> {
+  const call = (step: 'summary' | 'check', stepModel: string) => {
+    let n = 0;
+    return async (prompt: string): Promise<string> => {
+      n += 1;
+      fs.writeFileSync(path.join(dir, `${step}-${n}.prompt.txt`), prompt);
+      const reply = await paidReply(prompt, stepModel, s.adapter!, s.ledger, s.stop, { name, step, run: s.run, n, model: stepModel });
+      fs.writeFileSync(path.join(dir, `${step}-${n}.reply.txt`), reply);
+      return reply;
+    };
+  };
+  const save = async (saved: DraftTest): Promise<void> => { fs.writeFileSync(path.join(dir, 'session.json'), JSON.stringify({ model, draft_test: saved, transcript }, null, 2)); };
+  const summarised = await summarizePart(test, partId, transcript, { signal: s.stop.signal, ask: call('summary', model), save });
+  if (!summarised.parts.find(p => p.id === partId)!.problems) return;
+  const checkModel = arg('check-model') ?? model;
+  const registry = loadModelRegistry(s.repoRoot);
+  const backend = resolveBackend(checkModel, registry);
+  const runBackend = resolveBackend(model, registry);
+  // Whoever runs the command is the author: the companies of the two models named are the ones kept.
+  const kept = summarised.ai_companies ?? { run: runBackend, ...(backend === runBackend ? {} : { check: backend }) };
+  await checkPart({ ...summarised, ai_companies: kept }, partId, transcript, {
+    signal: s.stop.signal, ask: call('check', checkModel), save, model: checkModel, backend, sameFamily: backend === runBackend,
+  });
 }
 
 /** One part, with its prompts, replies and session in a folder of its own. Without a model nothing is sent. */
@@ -206,7 +243,7 @@ async function runDraft({ name, partId, test }: ReturnType<typeof drafts>[number
   const transcript: TranscriptEntry[] = [];
   const calls = new Map<string, number>();
   const result = await runPart(test, partId, transcript, {
-    camps: s.camps, grounding: s.grounding, matchAgainst: match, signal: s.stop.signal, rounds: s.rounds, knownTaxonomyId: id => s.known.has(id),
+    camps: s.camps, grounding: s.grounding, taxonomy: s.ideas, matchAgainst: match, signal: s.stop.signal, rounds: s.rounds, knownTaxonomyId: id => s.known.has(id),
     newId: () => randomUUID(), now: () => new Date().toISOString(),
     ask: async (prompt, camp) => {
       const n = (calls.get(camp) ?? 0) + 1;
@@ -222,7 +259,9 @@ async function runDraft({ name, partId, test }: ReturnType<typeof drafts>[number
       if (model) fs.writeFileSync(path.join(dir, 'session.json'), JSON.stringify({ model, draft_test: saved, transcript }, null, 2));
     },
   });
-  console.log(`${name}: ${model ? result.test.parts.find(p => p.id === partId)!.state : 'printed'}, ${[...calls.values()].reduce((a, b) => a + b, 0)} prompts in ${dir}`);
+  const state = result.test.parts.find(p => p.id === partId)!.state;
+  if (model && state === 'done') await summarize(result.test, partId, transcript, { dir, model, name }, s);
+  console.log(`${name}: ${model ? state : 'printed'}, ${[...calls.values()].reduce((a, b) => a + b, 0)} debater prompts in ${dir}`);
   if (model) console.log(`spent so far: $${s.ledger.spent().toFixed(4)}`);
 }
 
