@@ -14,12 +14,16 @@ const REGISTRY: ModelRegistry = {
     { id: 'azure-gpt-4o-mini', apiModelId: 'gpt-4o-mini', backend: 'azure' },
     { id: 'azure-new', apiModelId: 'gpt-new', backend: 'azure' },
     { id: 'openai-gpt-4o', apiModelId: 'gpt-4o', backend: 'openai' },
+    { id: 'openai-big', apiModelId: 'gpt-big', backend: 'openai' },
+    { id: 'azure-unpriced', apiModelId: 'gpt-unpriced', backend: 'azure' },
   ],
   pricing: {
     'azure-gpt-4o': { inputPer1M: 2, outputPer1M: 8 },
     'azure-gpt-4o-mini': { inputPer1M: 0.2, outputPer1M: 0.8 },
     'azure-new': { inputPer1M: 9, outputPer1M: 30 },
     'openai-gpt-4o': { inputPer1M: 3, outputPer1M: 12 },
+    // Priced above every Azure entry: neither its price nor its worst case may come from here.
+    'openai-big': { inputPer1M: 100, outputPer1M: 400 },
   },
 };
 const RETRY = { maxRetries: 1, strategy: 'exponential' as const, maxBackoffS: 0 };
@@ -56,8 +60,12 @@ describe('createAIClient — an Azure reply is priced by the model that answered
     expect(priceWarned()).toBe(false);
   });
 
-  it('a model with no Azure price: the cost is unknown, and a limit counts the highest Azure price', async () => {
-    const { ai, fetch } = client('gpt-mystery');
+  it.each([
+    ['no registry entry', 'gpt-mystery'],
+    ['a price on another backend only', 'gpt-big'],
+    ['an Azure entry without a price', 'gpt-unpriced'],
+  ])('%s: the cost is unknown, and a limit counts the highest Azure price', async (_label, served) => {
+    const { ai, fetch } = client(served);
     const r = await ai.generateText('p', 'azure-gpt-4o', { maxCostUsd: 5 });
     expect(r.estimatedCostUsd).toBeUndefined();
     expect(ai.getCostSummary()).toEqual({ accumulatedCostUsd: 0, pricedCalls: 0, unpricedCalls: 1, limitCostUsd: 9 });

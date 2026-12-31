@@ -210,6 +210,22 @@ describe('runCli (t/1282)', () => {
     expect(e.error).toHaveBeenCalledWith(expect.stringContaining('STOPPED'));
   });
 
+  it('stops on the limit total, not on spend: a call of unknown cost reaches the cap (t/3875)', async () => {
+    const { dir, out } = setup();
+    const items = path.join(dir, 'two.json');
+    const mk = (id: string, window: string) => ({ id, type: 't', claim: id, original: 'o', evidence: [{ id: 's1', text: 'x' }], window, expected: 'fail' });
+    fs.writeFileSync(items, JSON.stringify({ mutations: [mk('a', 'w1'), mk('b', 'w2')], paraphrases: [] }));
+    let calls = 0;
+    const generateText = vi.fn(async () => {
+      calls++;
+      return { text: JSON.stringify({ verdicts: [{ n: 1, v: 'accept' }] }) };
+    });
+    const createClient = () => ({ generateText, getCostSummary: () => ({ accumulatedCostUsd: 0, limitCostUsd: calls, pricedCalls: 0, unpricedCalls: calls }) });
+    const code = await runCli(['--items', items, '--out-dir', out, '--repo-root', repoRoot, '--confirm-spend', '--max-usd', '0.5'], { GEMINI_API_KEY: 'k' }, { createClient: createClient as never, ...io() });
+    expect(code).toBe(3);
+    expect(generateText).toHaveBeenCalledTimes(1);
+  });
+
   it('importing the module does not run the CLI', async () => {
     expect(typeof runCli).toBe('function');
   });
