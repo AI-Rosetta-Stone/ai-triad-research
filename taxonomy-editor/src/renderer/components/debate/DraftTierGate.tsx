@@ -3,7 +3,7 @@
 
 // t/3859: what a person on the website without their own key sees instead of starting or running a draft debate.
 
-import type { ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 import { bridgeGet } from '../../bridge/web-bridge';
 import { isDraftDebate, type ConfinableDebate } from '../../bridge/draftConfinement';
 import { DRAFT_CHECKING, DRAFT_NEEDS_KEY, DRAFT_NEEDS_KEY_TO_RUN, draftAccess, draftTierCheck, type DraftAccess } from '../../bridge/draftFreeTier';
@@ -14,6 +14,16 @@ import { SignInNotice } from '../shared/SignInNotice';
 import { useAfterSettings } from './freeKeyDebate';
 
 const draftAllowedNow = draftTierCheck(() => bridgeGet('/api/proxy/tier'));
+
+/** `run`, ignoring further calls until it settles: Start waits on the server, and a second click must not start a second debate. */
+export function useOneAtATime(run: () => Promise<void>): () => Promise<void> {
+  const busy = useRef(false);
+  return async () => {
+    if (busy.current) return;
+    busy.current = true;
+    try { await run(); } finally { busy.current = false; }
+  };
+}
 
 /** Something to debate, that may be sent: a draft the reader may not send leaves Start off. */
 export const sendableSource = (hasSource: boolean, drafting: boolean, access: DraftAccess): boolean =>

@@ -32,7 +32,7 @@ import { GeminiOnboardingModal } from '../settings/GeminiOnboardingModal';
 import { buildDebateOptions } from './newDebateOptions';
 import { AutoGrowTextarea } from './AutoGrowTextarea';
 import { DebateUseSwitch, DraftFields } from './NewDebateUse';
-import { sendableSource, startRefusedLine } from './DraftTierGate';
+import { sendableSource, startRefusedLine, useOneAtATime } from './DraftTierGate';
 import { draftAccess } from '../../bridge/draftFreeTier';
 import { draftSetup, type DraftCompanies } from './draftRecipients';
 import { useNewDebateDraft, useUseFocus, type DebateUse, type NewDebateDraft } from './newDebateDraft';
@@ -1230,7 +1230,7 @@ export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialA
     setShowSettings(false);
   };
 
-  const handleStart = async () => {
+  const handleStart = useOneAtATime(async () => {
     // t/961: anonymous debates are OFF: say so and make no PUT (no empty shell), instead of a silent 'ready to begin'.
     if (anonDebatesOff) { setStartRefusal({ kind: 'debates_disabled' }); return; }
     const input = draft.input ?? { activeAdder, sourceType, sourceRef, fileName, sourceContent, topic }; // t/3772: a draft is a source
@@ -1274,7 +1274,7 @@ export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialA
       else setStartError(err instanceof Error ? err.message : 'Failed to start debate. Please try again.');
       setCreating(false);
     }
-  };
+  });
 
   return (
     <OnFreeKeyContext.Provider value={!!freeKey}>

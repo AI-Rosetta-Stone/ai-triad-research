@@ -148,6 +148,18 @@ describe('Test my draft on the website without your own key (t/3859)', () => {
     expect(mockCreateDebate).not.toHaveBeenCalled();
   });
 
+  it('makes one debate when Start is clicked twice while the server is being asked', async () => {
+    let answer: (tier: { level: string }) => void = () => {};
+    server.now.mockReturnValue(new Promise(resolve => { answer = resolve; }));
+    openDraft();
+    fireEvent.click(start());
+    fireEvent.click(start());
+    answer({ level: 'byok' });
+    await vi.waitFor(() => expect(mockCreateDebate).toHaveBeenCalled());
+    expect(server.now).toHaveBeenCalledOnce();
+    expect(mockCreateDebate).toHaveBeenCalledOnce();
+  });
+
   it('leaves the desktop app alone', async () => {
     vi.stubEnv('VITE_TARGET', 'electron');
     Object.assign(server, { shown: null });

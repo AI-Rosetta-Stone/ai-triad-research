@@ -36,3 +36,21 @@ describe('the website bridge (t/3823)', () => {
     await expect(website.nliClassify([])).rejects.toThrow(/another company/);
   });
 });
+
+describe('the website bridge on the free tier (t/3859)', () => {
+  afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
+
+  it('asks the server for the tier, and sends nothing of a draft without your own key', async () => {
+    vi.stubEnv('VITE_TARGET', 'web');
+    const claude = registry.models.find(m => m.backend === 'claude')!.id;
+    setDraftConfinement(() => ({ use: 'test_draft', debate_model: claude }));
+    const asked: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (url: unknown) => {
+      asked.push(String(url));
+      return new Response(JSON.stringify({ level: 'free', text: 'ok' }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }));
+    await expect(website.generateText('p', claude)).rejects.toThrow(/add your own AI key/);
+    expect(asked.some(url => url.includes('/api/proxy/tier'))).toBe(true);
+    expect(asked.some(url => url.includes('/api/ai/generate'))).toBe(false);
+  });
+});
