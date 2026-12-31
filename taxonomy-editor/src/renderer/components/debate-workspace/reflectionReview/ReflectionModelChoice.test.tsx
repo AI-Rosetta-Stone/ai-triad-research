@@ -93,6 +93,7 @@ describe('ReflectionModelChoice (t/3827, t/3889)', () => {
     await waitFor(() => expect(document.getElementById('rp-writer-model-state')).toHaveTextContent(message));
     expect(companies()).toContain('Ollama');
     expect(write()).toBeDisabled();
+    expect(write()).toHaveTextContent('Write with Ollama'); // never the cloud model left behind
     expect(write()).toHaveAccessibleDescription(message);
   });
 

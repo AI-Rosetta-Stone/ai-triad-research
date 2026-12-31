@@ -11,8 +11,7 @@ import { useTaxonomyStore } from '../../../hooks/useTaxonomyStore';
 import type { AIBackend } from '../../../hooks/useTaxonomyStore/slices/settingsSlice';
 import { useTierInfo } from '../../../hooks/useTierInfo';
 import { useAuthStatus } from '../../../hooks/useAuthStatus';
-import { synthesisModelLabel } from '../../../utils/synthesisModelLabel';
-import { companyOf, RunModelChoice, useRunFamilies } from '../RunModelChoice';
+import { companyOf, runName, RunModelChoice, useRunFamilies } from '../RunModelChoice';
 import './ReflectionModelChoice.css';
 
 export const FREE_KEY_REFLECTIONS = 'Free debates run on one model. Add your own key to choose another.';
@@ -50,7 +49,7 @@ function Row({ allowedBackends, hasResults, onClose }: { allowedBackends: readon
             <>
               <p className="rp-order-note">{sentTo(family)}{hasResults && ' Replaces the suggestions you haven’t applied; applied ones stay in your taxonomy.'}</p>
               <div className="rp-model-actions">
-                <button type="button" className="btn btn-primary rp-btn-sm" disabled={busy || !ready} aria-describedby={reasonId} onClick={() => run(model)}>Write with {synthesisModelLabel(model)}</button>
+                <button type="button" className="btn btn-primary rp-btn-sm" disabled={busy || !ready} aria-describedby={reasonId} onClick={() => run(model)}>Write with {runName(family, model)}</button>
                 <button type="button" className="btn rp-btn-sm" onClick={onClose}>Cancel</button>
               </div>
             </>

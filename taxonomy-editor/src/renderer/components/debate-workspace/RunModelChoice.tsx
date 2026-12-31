@@ -10,6 +10,7 @@ import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { AI_BACKENDS, MODELS_BY_BACKEND } from '../../hooks/useTaxonomyStore';
 import { DEFAULT_MODELS, type AIBackend } from '../../hooks/useTaxonomyStore/slices/settingsSlice';
 import type { AvailableModelsStatus } from '../../hooks/useAvailableModels';
+import { synthesisModelLabel } from '../../utils/synthesisModelLabel';
 import { ModelPicker } from '../shared/ModelPicker';
 import './RunModelChoice.css';
 
@@ -61,6 +62,9 @@ function opening(families: readonly AIBackend[], current: string, excludeModel: 
   return { family, model: menu.some(m => m.value === preferred) ? preferred : menu[0]?.value ?? '' };
 }
 
+/** What the confirm button names: the model, else the company while it has none to offer. */
+export const runName = (family: AIBackend, model: string): string => (model ? synthesisModelLabel(model) : companyOf(family));
+
 export interface RunModel {
   family: AIBackend;
   model: string;
@@ -80,10 +84,12 @@ export function RunModelChoice({ idPrefix, families, current, excludeModel = '',
   /** What goes under the two controls: where the text is sent, and the confirm button. */
   children: (run: RunModel) => React.ReactNode;
 }) {
-  const [{ family, model }, setPicked] = useState(() => opening(families, current, excludeModel));
+  const [{ family, model: picked }, setPicked] = useState(() => opening(families, current, excludeModel));
   const [ollama, setOllama] = useState<AvailableModelsStatus>('loading');
   const onFamilyChange = useCallback((next: AIBackend) => setPicked(p => ({ ...p, family: next })), []);
   const onModelChange = useCallback((next: string) => setPicked(p => ({ ...p, model: next })), []);
+  // A family with nothing to pick (Ollama unread, unreachable or empty) leaves the last family's model behind: never name or run it.
+  const model = familyOfModel(picked) === family ? picked : '';
   const waiting = family === 'ollama' && ollama !== 'loaded';
   return (
     <div className="run-model">

@@ -9,9 +9,8 @@ import { useDebateStore } from '../../hooks/useDebateStore';
 import type { AIBackend } from '../../hooks/useTaxonomyStore/slices/settingsSlice';
 import { useTierInfo } from '../../hooks/useTierInfo';
 import { useAuthStatus } from '../../hooks/useAuthStatus';
-import { companyOf, RunModelChoice, useRunFamilies } from './RunModelChoice';
+import { companyOf, runName, RunModelChoice, useRunFamilies } from './RunModelChoice';
 import { OwnKeyLine } from '../debate/freeKeyDebate';
-import { synthesisModelLabel } from '../../utils/synthesisModelLabel';
 import type { SynthesisFailure } from '../../hooks/useDebateStore/slices/synthesisSlice';
 import './SynthesisModelChoice.css';
 
@@ -37,7 +36,7 @@ function ModelRow({ families, failedModel, disabled, onRun, onCancel, buttonClas
           <>
             <span className="synthesis-model-note">{costLine(family)}</span>
             <div className="synthesis-model-actions">
-              <button type="button" className={buttonClass} disabled={disabled || !ready} aria-describedby={reasonId} onClick={() => onRun(model)}>Run with {synthesisModelLabel(model)}</button>
+              <button type="button" className={buttonClass} disabled={disabled || !ready} aria-describedby={reasonId} onClick={() => onRun(model)}>Run with {runName(family, model)}</button>
               <button type="button" className={buttonClass} onClick={onCancel}>Cancel</button>
             </div>
           </>
