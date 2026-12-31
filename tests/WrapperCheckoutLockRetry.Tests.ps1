@@ -18,7 +18,8 @@ Describe '<_>: a checkout that fails on a lock' -ForEach $script:Wrappers {
         $scheduled = Join-Path $PSScriptRoot '../operations/devops/scheduled'
         $ast = [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path (Join-Path $scheduled "$_.ps1")).Path, [ref]$null, [ref]$null)
         $names = 'Log', 'Get-GitCommandLines', 'Invoke-WorktreeCheckout', 'Assert-NotTimedOut', 'Invoke-BoundedProcess', 'Invoke-GitBounded', 'Get-ValidSeconds', 'Get-StallSnapshot', 'Resolve-ProgramPath', 'Repair-KilledWorktree', 'Invoke-StaleLockSweep', 'Get-WorktreeGitDir'
-        $src = foreach ($n in $names) { $f = $ast.Find({ param($x) $x -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $x.Name -eq $n }, $true); if (-not $f) { throw "$_.ps1 has no $n" }; $f.Extent.Text }
+        $shared = [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path (Join-Path $scheduled 'WrapperStages.ps1')).Path, [ref]$null, [ref]$null)
+        $src = foreach ($n in $names) { $f = $shared.Find({ param($x) $x -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $x.Name -eq $n }, $true); if (-not $f) { $f = $ast.Find({ param($x) $x -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $x.Name -eq $n }, $true) }; if (-not $f) { throw "$_.ps1 has no $n" }; $f.Extent.Text }
         # a real file beside the real sweep, so that $PSScriptRoot resolves as it does for the installed wrapper
         Copy-Item -LiteralPath (Join-Path $scheduled 'Clear-StaleGitLocks.ps1') -Destination $script:Root
         Set-Content -LiteralPath (Join-Path $script:Root 'wrapper-functions.ps1') -Value ($src -join "`n")

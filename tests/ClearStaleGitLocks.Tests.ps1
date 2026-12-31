@@ -243,22 +243,17 @@ Describe 'Clear-StaleGitLocks deletes through the file it checked (t/2971)' -Ski
 Describe 'the six wrappers and the installer (t/2118)' {
     BeforeAll {
         $script:Dir = (Resolve-Path (Join-Path $PSScriptRoot '../operations/devops/scheduled')).Path
-        $script:Six = 'shared-checkout-drift', 'stuck-pr-ping', 'worktree-sweep', 'pr-budget-report', 'installation-snapshot', 'pr-doctor'
     }
-    It 'every wrapper sweeps after a killed git (Repair-KilledWorktree) and when a fetch or a checkout fails on a named lock, through ONE helper' -ForEach @(@{ N = 'shared-checkout-drift' }, @{ N = 'stuck-pr-ping' }, @{ N = 'worktree-sweep' }, @{ N = 'pr-budget-report' }, @{ N = 'installation-snapshot' }, @{ N = 'pr-doctor' }) {
-        $t = (Get-Content -Raw -LiteralPath (Join-Path $script:Dir "$N.ps1")) -replace "`r`n", "`n"
+    It 'the one shared helper sweeps after a killed git (Repair-KilledWorktree) and when a fetch or a checkout fails on a named lock (t/2076)' {
+        $t = (Get-Content -Raw -LiteralPath (Join-Path $script:Dir 'WrapperStages.ps1')) -replace "`r`n", "`n"
         ([regex]::Matches($t, 'function Invoke-StaleLockSweep')).Count | Should -Be 1
         ([regex]::Matches($t, 'Invoke-StaleLockSweep -Dir \$Dir')).Count | Should -Be 3
         $t | Should -Match "Unable to create ''\[\^''\]\+\\\.lock'': File exists"
     }
-    It 'the helper is identical in all six wrappers' {
-        $hashes = $script:Six | ForEach-Object {
-            $t = (Get-Content -Raw -LiteralPath (Join-Path $script:Dir "$_.ps1")) -replace "`r`n", "`n"
-            $m = [regex]::Match($t, '(?s)function Invoke-StaleLockSweep \{.*?\n\}\n')
-            $m.Success | Should -BeTrue
-            [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($m.Value)))
-        }
-        @($hashes | Select-Object -Unique).Count | Should -Be 1
+    It '<N> loads the shared helpers and has no sweep of its own' -ForEach @(@{ N = 'shared-checkout-drift' }, @{ N = 'stuck-pr-ping' }, @{ N = 'worktree-sweep' }, @{ N = 'pr-budget-report' }, @{ N = 'installation-snapshot' }, @{ N = 'pr-doctor' }) {
+        $t = Get-Content -Raw -LiteralPath (Join-Path $script:Dir "$N.ps1")
+        $t | Should -Match '\. \(Join-Path \$PSScriptRoot ''WrapperStages\.ps1''\)'
+        $t | Should -Not -Match 'function Invoke-StaleLockSweep'
     }
     It 'the installer copies Clear-StaleGitLocks.ps1 next to the wrappers' {
         $t = Get-Content -Raw -LiteralPath (Join-Path $script:Dir 'Install-ScheduledTaskScripts.ps1')

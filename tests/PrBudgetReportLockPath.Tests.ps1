@@ -14,7 +14,8 @@ BeforeAll {
     $t = $null; $e = $null
     $ast = [System.Management.Automation.Language.Parser]::ParseFile($script:Script, [ref]$t, [ref]$e)
     $names = 'Log', 'Get-IndexLockDiagnostic', 'Get-CheckoutLockText', 'Get-GitCommandLines', 'Invoke-WorktreeCheckout', 'Assert-NotTimedOut', 'Invoke-BoundedProcess', 'Invoke-GitBounded', 'Get-ValidSeconds', 'Get-StallSnapshot', 'Resolve-ProgramPath', 'Repair-KilledWorktree', 'Invoke-StaleLockSweep', 'Get-WorktreeGitDir'
-    $src = foreach ($n in $names) { $f = $ast.Find({ param($x) $x -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $x.Name -eq $n }, $true); if (-not $f) { throw "pr-budget-report.ps1 has no $n" }; $f.Extent.Text }
+    $shared = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path (Split-Path -Parent $script:Script) 'WrapperStages.ps1'), [ref]$null, [ref]$null)
+    $src = foreach ($n in $names) { $f = $shared.Find({ param($x) $x -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $x.Name -eq $n }, $true); if (-not $f) { $f = $ast.Find({ param($x) $x -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $x.Name -eq $n }, $true) }; if (-not $f) { throw "pr-budget-report.ps1 has no $n" }; $f.Extent.Text }
     . ([scriptblock]::Create($src -join "`n"))
     # the shipped outer catch: the last top-level try statement of the script
     $tries = @($ast.EndBlock.Statements | Where-Object { $_ -is [System.Management.Automation.Language.TryStatementAst] })
