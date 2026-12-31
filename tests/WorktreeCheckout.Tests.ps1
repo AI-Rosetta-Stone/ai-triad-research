@@ -60,7 +60,7 @@ BeforeAll {
     }
 }
 
-Describe 'Invoke-WorktreeCheckout (the function as shipped in <_>.ps1)' -ForEach $script:Names {
+Describe 'Invoke-WorktreeCheckout (the function as shipped in <_>.ps1)' -ForEach 'WrapperStages' {
     BeforeAll {
         . ([scriptblock]::Create((Get-CheckoutFunction $_)))
     }
@@ -222,7 +222,7 @@ Describe 'the REAL-git cases are isolated from the host git config (Quality p/26
 }
 
 # t/2043 (Lead p/233#1106): after a git call in the task's OWN worktree is killed at its time bound, the stale index.lock is removed (no live git names the worktree) and the checkout is forced there, so the NEXT tick passes; the killed tick still ends as ERROR.
-Describe 'Repair-KilledWorktree and the heal hook in Invoke-WorktreeCheckout (as shipped in <_>.ps1)' -ForEach $script:Names {
+Describe 'Repair-KilledWorktree and the heal hook in Invoke-WorktreeCheckout (as shipped in <_>.ps1)' -ForEach 'WrapperStages' {
     BeforeAll {
         . ([scriptblock]::Create((Get-CheckoutFunction $_)))
         . (Join-Path $PSScriptRoot '../operations/devops/scheduled/Clear-StaleGitLocks.ps1')
@@ -406,7 +406,7 @@ Describe 'Repair-KilledWorktree and the heal hook in Invoke-WorktreeCheckout (as
 
 Describe 'the six copies' {
     It 'are identical, so a fix to one is a fix to all' {
-        $hashes = $script:Names | ForEach-Object { $t = Get-CheckoutFunction $_; [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes(($t -replace "`r`n", "`n")))) }
+        $hashes = @($script:Names) + 'WrapperStages' | ForEach-Object { $t = Get-CheckoutFunction $_; [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes(($t -replace "`r`n", "`n")))) }
         @($hashes | Select-Object -Unique).Count | Should -Be 1
     }
     It 'are the only checkout path: no script still runs git checkout --detach origin/main directly outside the function' {

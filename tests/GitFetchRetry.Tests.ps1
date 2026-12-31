@@ -30,7 +30,7 @@ BeforeAll {
 
 AfterAll { Exit-IsolatedLocalAppData }
 
-Describe 'Invoke-GitFetchRetry (the function as shipped in <_>.ps1)' -ForEach $script:Names {
+Describe 'Invoke-GitFetchRetry (the function as shipped in <_>.ps1)' -ForEach 'WrapperStages' {
     BeforeAll {
         . ([scriptblock]::Create((Get-FetchFunction $_)))
         $script:Self = $_
@@ -319,7 +319,7 @@ Describe 'Invoke-GitFetchRetry (the function as shipped in <_>.ps1)' -ForEach $s
 
 Describe 'the six copies' {
     It 'are identical, so a fix to one is a fix to all' {
-        $hashes = $script:Names | ForEach-Object { $t = Get-FetchFunction $_; [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes(($t -replace "`r`n", "`n")))) }
+        $hashes = @($script:Names) + 'WrapperStages' | ForEach-Object { $t = Get-FetchFunction $_; [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes(($t -replace "`r`n", "`n")))) }
         @($hashes | Select-Object -Unique).Count | Should -Be 1
     }
     It 'are the only fetch path: no script still calls git fetch directly outside the function' {

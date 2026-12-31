@@ -21,9 +21,11 @@ BeforeAll {
         param([string]$Name)
         $t = $null; $e = $null
         $ast = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $script:Dir "$Name.ps1"), [ref]$t, [ref]$e)
+        $shared = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $script:Dir 'WrapperStages.ps1'), [ref]$t, [ref]$e)
         $h = @{}
         foreach ($fn in $script:Fns) {
-            $f = $ast.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $fn }, $true)
+            $f = $shared.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $fn }, $true)
+            if (-not $f) { $f = $ast.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $fn }, $true) }
             if (-not $f) { throw "$Name.ps1 has no $fn" }
             $h[$fn] = $f.Extent.Text
         }
@@ -475,7 +477,7 @@ Describe 'the stage limits (the functions as shipped in <_>.ps1)' -ForEach $scri
     }
 
     It 'Invoke-BoundedProcess starts the program Resolve-ProgramPath returned (the call goes through it, nothing else)' {
-        $text = Get-Content -Raw (Join-Path $script:Dir "$($script:Cur).ps1")
+        $text = Get-Content -Raw (Join-Path $script:Dir 'WrapperStages.ps1')
         $text | Should -Match 'Invoke-ContainedProcess -File \(Resolve-ProgramPath -File \$File -Stage \$Stage\)'
         $text | Should -Not -Match 'Get-Command -Name \$File[^\r\n]*Select-Object -First 1'
     }
@@ -489,7 +491,7 @@ Describe 'the stage limits (the functions as shipped in <_>.ps1)' -ForEach $scri
 Describe 'the six copies' {
     It 'carry byte-identical stage functions, so a fix to one is a fix to all' {
         $hashes = foreach ($fn in 'Get-ValidSeconds', 'Invoke-BoundedProcess', 'Invoke-GitBounded', 'Assert-NotTimedOut', 'Invoke-GitFetchTraced') {
-            $set = $script:Names | ForEach-Object { $t = (Get-Functions $_)[$fn]; [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes(($t -replace "`r`n", "`n")))) } | Sort-Object -Unique
+            $set = @($script:Names) + 'WrapperStages' | ForEach-Object { $ast = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $script:Dir "$_.ps1"), [ref]$null, [ref]$null); $t = $ast.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $fn }, $true).Extent.Text; [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes(($t -replace "`r`n", "`n")))) } | Sort-Object -Unique
             @($set).Count | Should -Be 1 -Because "$fn differs between copies"
         }
     }
