@@ -46,7 +46,10 @@ function companyOf(model: string | undefined): string | undefined {
   if (entry) return entry.backend;
   // A model found on the author's own Ollama server: the run-time list answers, or throws if it never saw it.
   if (!model.startsWith('ollama:')) return undefined;
-  try { return resolveBackend(model, registry); } catch { return undefined; /* not discovered: refused, and recorded by the refusal */ }
+  try { return resolveBackend(model, registry); } catch (err) {
+    getGlobalRecorder()?.record({ type: 'system.error', component: 'draft-confinement', level: 'warn', message: `"${model}" is not a model found on your Ollama server, so it is treated as unknown`, error: { name: (err as Error).name, message: String(err), stack: (err as Error).stack } });
+    return undefined;
+  }
 }
 
 /** True unless a draft debate is open and the model belongs to a company its author did not choose. */
