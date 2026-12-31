@@ -167,7 +167,25 @@ describe('checkPart', () => {
     expect(prompts[0]).toContain('C1 (problem), statements S1, S2:');
   });
 
-  /** The transcript with one statement's own change replaced. */
+  it('takes a problem in other words as the same from 0.6 of the words shared, and not below (t/3878)', async () => {
+    const words = 'a b c d e f g h i j k l m n o p q r s t'.split(' ');
+    const namedWith = async (shared: number): Promise<string> => {
+      const test = draft();
+      test.parts[0].problems = [problem('P1-1', { quote: 'at once', what: words.join(' '), entry_ids: ['e1', 'e2'] })];
+      const own = transcript.map(e => {
+        const turn = e.metadata!.draft as PartTurn;
+        const raised = e.id === 'e1' ? { quote: 'at once', what: 'Said.' } : { quote: 'Fines apply.', what: words.slice(0, shared).join(' ') };
+        return { ...e, metadata: { draft: { ...turn, reply: { ...turn.reply!, problems: [raised] } } } };
+      });
+      const { deps: d, prompts } = deps(verdicts([]));
+      await checkPart(test, 'P1', own, d);
+      return prompts[0];
+    };
+    expect(await namedWith(12)).toContain('C1 (problem), statements S1, S2:');
+    expect(await namedWith(11)).toContain('C1 (problem), statement S1:');
+  });
+
+
   const proposing = (id: string, change: string): TranscriptEntry[] => transcript.map(e => {
     if (e.id !== id) return e;
     const turn = e.metadata!.draft as PartTurn;

@@ -723,11 +723,13 @@ The plan stage's `planned_claims`, scored by `evaluateLookahead` before the stat
 
 **Provenance: stipulated.** Self-rated strengths, never validated. The validation study stopped on 2026-12-27 as not testable (D-293): too few weak turns to compare. See `analyses/t3057/results.md`.
 
-## 30. Test my draft: the length of `EARLIER PARTS` (t/3911, t/3894)
+## 30. Test my draft: the length of `EARLIER PARTS` and the shared-words lines (t/3911, t/3894, t/3878)
 
 | Value | Class | Notes |
 |---|---|---|
 | `EARLIER_MAX_LINES` = 18, `EARLIER_MAX_CHARS` = 8,000 (`lib/debate/draftTest/runPart.ts`) | derived from one run on four documents | A line is one earlier problem with its proposed changes. The t/3894 test used blocks of at most 18 lines and 7,913 characters; 8,000 is that rounded up. The test was Claude Sonnet 5.6 only: 36 first readings on four documents. Lines are taken whole, from the nearest parts backwards, and printed in agenda order. **Not tested:** choosing the nearest parts first. The test put lines in document order and dropped none. |
+| `SAME_PROBLEM` = 0.6 (`lib/debate/draftTest/check.ts`) | stipulated | Share of words in common (word sets, every word counted, `sharedWords` in `listing.ts`) at which a statement's own problem counts as the listed problem, so the second reader is shown that statement too. Chosen on the two cases it was built for (ia-14 C7, ia-9 C13); on the 17 saved parts it changed those two claims and no other. Not tried on other parts, and no reader has been sent the changed prompts (t/3878). It only chooses among statements the summary already cited. |
+| `SAME_WORDING` = 0.8 (`lib/debate/draftTest/listing.ts`) | stipulated | Same measure; at or above it, with the same quoted words, two problems are listed once. Never measured. |
 
 ## Maintenance
 

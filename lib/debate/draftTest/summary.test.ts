@@ -85,8 +85,25 @@ describe('summarizePart', () => {
     expect(await changeListedAs('Cap the fine. S5, S6 and S8 also propose this.')).toBe('Cap the fine.');
   });
 
-  it('keeps statement names that belong to the change or sit inside quoted words', async () => {
-    for (const change of ['Adopt the S1 replacement, adding a ceiling.', 'Add: "Records are kept. S3 supports exports." Then cap the fine.', 'Add: “Records are kept. S3 supports exports.”', 'S1 accepts a cap.']) {
+  it('cuts only the note, keeping what follows it and notes after quoted words', async () => {
+    expect(await changeListedAs('Cap the fine. S1 accepts this. Also delete clause 4.')).toBe('Cap the fine. Also delete clause 4.');
+    expect(await changeListedAs('Add: "Records are kept. S3 supports exports." S5 also proposes this.')).toBe('Add: "Records are kept. S3 supports exports."');
+  });
+
+  it('keeps a sentence that carries a condition or new words, belongs to the change, or sits inside quotes', async () => {
+    for (const change of [
+      'Cap the fine. S1 accepts this only if a ceiling is added.',
+      'Cap the fine. S1 accepts this but wants a ceiling.',
+      'Cap the fine. S1 raises the ceiling to 2%.',
+      'Cap the fine. S5 also raises the ceiling.',
+      'Cap the fine. S1 supports exports.',
+      'Cap the fine. S1 accepts this; the ceiling is 2%.',
+      'Adopt the S1 replacement, adding a ceiling.',
+      'Add: "Records are kept. S3 also supports this." Then cap the fine.',
+      'Add: “Records are kept. S3 also supports this.”',
+      "Add: 'Records are kept. S3 also supports this.'",
+      'S1 accepts this.',
+    ]) {
       expect(await changeListedAs(change)).toBe(change);
     }
   });

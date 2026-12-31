@@ -92,24 +92,55 @@ export function fromWording(notes: readonly DraftNote[], debated: readonly { quo
 const cited = (names: unknown, statements: readonly Statement[]): Statement[] =>
   (Array.isArray(names) ? names : []).flatMap(n => { const s = statements[Number(/^\[?S(\d+)\]?$/i.exec(String(n).trim())?.[1]) - 1]; return s ? [s] : []; });
 
-/** A sentence that opens with statement names and says what they did: `S1 accepts ...; S5 and S8 also ...`. */
-const NOTE_ON_STATEMENTS = /(?<=[.!?"”'])\s+S\d+(?:(?:,\s*and|,|\s+and)\s+S\d+)*\s+(?:also\s+)?(?:accepts?|proposes?|puts?|supports?|offers?|agrees?|objects?|raises?|suggests?)\b.*$/s;
+/** A clause that opens with statement names and says they took a position: `S1 accepts`, `S5 and S8 also put`. */
+const NOTE_CLAUSE = /^S\d+(?:(?:,\s*and|,|\s+and)\s+S\d+)*\s+(?:also\s+)?(?:accepts?|agrees?|supports?|proposes?|puts?|objects?)\b/;
+/** Words that make such a clause carry content of the change: a condition, or something added to it. */
+const CARRIES_CONTENT = /\b(?:only (?:if|when)|on (?:the )?condition|provided|unless|if|but|except|and (?:adds?|asks?|wants?))\b/;
+
+/** A sentence that only reports who said the change. Every clause must do so, and point back to it (`this`, `also`). */
+const isNote = (sentence: string): boolean =>
+  sentence.split(';').every(c => NOTE_CLAUSE.test(c.trim()) && /\b(?:this|also)\b/.test(c) && !CARRIES_CONTENT.test(c));
+
+interface Quoting { straight: boolean; curly: number; single: boolean }
+
+/** Which quotation marks are open after the character at `i`. An apostrophe inside a word opens and closes nothing. */
+function quotingAt(text: string, i: number, q: Quoting): Quoting {
+  const c = text[i];
+  if (c === '"') return { ...q, straight: !q.straight };
+  if (c === '“' || c === '”') return { ...q, curly: q.curly + (c === '“' ? 1 : -1) };
+  if (c !== "'" && c !== '‘' && c !== '’') return q;
+  if (c !== '’' && (i === 0 || /[\s(:]/.test(text[i - 1]))) return { ...q, single: true };
+  return c !== '‘' && !/[\p{L}\p{N}]/u.test(text[i + 1] ?? '') ? { ...q, single: false } : q;
+}
+
+/** The text cut after each sentence that ends outside quotation marks. Each piece keeps the space before it. */
+function sentencesOf(change: string): string[] {
+  const out: string[] = [];
+  let start = 0;
+  let q: Quoting = { straight: false, curly: 0, single: false };
+  for (let i = 0; i < change.length; i++) {
+    q = quotingAt(change, i, q);
+    const outside = !q.straight && q.curly <= 0 && !q.single;
+    if (outside && /\s/.test(change[i]) && /[.!?]["”'’)]*$/.test(change.slice(start, i))) {
+      out.push(change.slice(start, i));
+      start = i;
+    }
+  }
+  return [...out, change.slice(start)];
+}
 
 /**
- * The change without the summary's note on who else said it (t/3878): the second reader takes the note for part of
- * the change and drops a sound one. Cut only outside quotes, so words of the draft stay.
+ * The change without the summary's notes on who else said it (t/3878): the second reader takes a note for part of the
+ * change and drops a sound one. Only whole note sentences go, never the first one and never words inside quotes, so a
+ * note we are not sure of stays.
  */
-function withoutNote(change: string): string {
-  const note = NOTE_ON_STATEMENTS.exec(change);
-  if (!note) return change;
-  const kept = change.slice(0, note.index);
-  const open = (kept.match(/"/g)?.length ?? 0) % 2 === 1 || (kept.match(/“/g)?.length ?? 0) > (kept.match(/”/g)?.length ?? 0);
-  return open ? change : kept;
+function withoutNotes(change: string): string {
+  return sentencesOf(change).filter((s, i) => i === 0 || !isNote(s.trim())).join('');
 }
 
 function readFix(row: Row, statements: readonly Statement[]): Omit<DraftFix, 'id'> | undefined {
   const sources = cited(row.statements, statements);
-  const change = withoutNote(text(row.change));
+  const change = withoutNotes(text(row.change));
   if (!change || sources.length === 0) return undefined;
   const entry_ids = unique(sources.map(s => s.entry));
   const proposers = new Set(sources.map(s => s.camp));
