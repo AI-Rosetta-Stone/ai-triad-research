@@ -544,6 +544,8 @@ interface OllamaTagsEntry {
   model?: string;
   size?: number;
   details?: { family?: string; parameter_size?: string; quantization_level?: string };
+  remote_host?: unknown;
+  remote_model?: unknown;
 }
 
 /** A model on an Ollama server, as /api/tags reports it (t/1512). */
@@ -557,6 +559,8 @@ export interface OllamaModel {
   num_ctx?: number;
   /** /api/show lists `thinking`: the model reasons before it answers (t/3423). */
   thinking?: boolean;
+  /** Whether the model runs away from this server, in Ollama's cloud (t/3873). `null`: it could not be checked, so treat it as remote. */
+  remote: boolean | null;
 }
 
 const OLLAMA_LIST_TIMEOUT_MS = 8000;
@@ -564,7 +568,15 @@ const OLLAMA_SHOW_TIMEOUT_MS = 3000;
 const OLLAMA_SHOW_MAX_MODELS = 50;
 
 /** What /api/show reports for one model: its context length and its `capabilities` array (absent on older Ollama). */
-interface OllamaShowInfo { numCtx?: number; capabilities?: string[] }
+interface OllamaShowInfo { numCtx?: number; capabilities?: string[]; /** Set only when the server answered. */ remote?: boolean }
+
+const namesRemote = (m: { remote_host?: unknown; remote_model?: unknown }): boolean => Boolean(m.remote_host || m.remote_model);
+
+/** Either test of t/3858#2 makes a model remote; with neither, it is local only if /api/show answered. */
+function isRemoteModel(tag: OllamaTagsEntry, show: OllamaShowInfo): boolean | null {
+  if (/[:-]cloud$/i.test(tag.name) || namesRemote(tag)) return true;
+  return show.remote ?? null;
+}
 
 /** /api/show for `name`. A failure is a per-model gap, not an error: the model keeps the default window and, with no
  *  capabilities known, is kept (see listOllamaModels). */
@@ -577,12 +589,12 @@ async function ollamaShow(base: string, name: string, fetchFn: FetchFn): Promise
       signal: AbortSignal.timeout(OLLAMA_SHOW_TIMEOUT_MS),
     }), OLLAMA_MAX_LIST_BYTES);
     if (!res.ok) return {};
-    const body = await res.json() as { model_info?: Record<string, unknown>; capabilities?: unknown };
+    const body = await res.json() as { model_info?: Record<string, unknown>; capabilities?: unknown; remote_host?: unknown; remote_model?: unknown };
     const info = body.model_info ?? {};
     const key = Object.keys(info).find((k) => k.endsWith('.context_length'));
     const n = key === undefined ? undefined : info[key];
     const caps = Array.isArray(body.capabilities) && body.capabilities.every((c) => typeof c === 'string') ? body.capabilities as string[] : undefined;
-    return { ...(typeof n === 'number' && n > 0 ? { numCtx: n } : {}), ...(caps ? { capabilities: caps } : {}) };
+    return { ...(typeof n === 'number' && n > 0 ? { numCtx: n } : {}), ...(caps ? { capabilities: caps } : {}), remote: namesRemote(body) };
   } catch (e) {
     getGlobalRecorder()?.record({ type: 'system.error', component: 'model-discovery', level: 'warn', message: `Ollama /api/show failed for ${name} at ${base}: ${errorMessage(e)}; the model keeps the default context window` });
     return {};
@@ -638,6 +650,7 @@ export async function listOllamaModels(baseUrl: string, fetchFn: FetchFn = fetch
     ...(m.details?.quantization_level ? { quantization: m.details.quantization_level } : {}),
     ...(shown[i].numCtx !== undefined ? { num_ctx: shown[i].numCtx } : {}),
     ...(shown[i].capabilities?.includes('thinking') ? { thinking: true } : {}),
+    remote: isRemoteModel(m, shown[i]),
   }));
 }
 
