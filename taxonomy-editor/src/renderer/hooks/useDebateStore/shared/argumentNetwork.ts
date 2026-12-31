@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { holdingDraftWork } from '../../../bridge/draftConfinement';
 import { seatInfoFor } from '@lib/debate/seatInfo';
 import { storeSeatLabel } from './storeSeatLabel';
 import type {
@@ -1448,7 +1449,7 @@ async function commitAcceptedClaims(
   broadcastDiagnosticsState(get);
 }
 
-export async function extractClaimsAndUpdateAN(
+async function extractClaims(
   statement: string,
   speaker: SpeakerId,
   entryId: string,
@@ -1498,3 +1499,6 @@ export async function extractClaimsAndUpdateAN(
     handleExtractionFailure(err, extractionTrace, commitTrace, debate, entryId, speaker, sketchCount, run.extractStartedAt, open.get, open.set);
   }
 }
+
+// t/3823: this runs in the background, so it keeps the draft's rule on until it finishes.
+export const extractClaimsAndUpdateAN = holdingDraftWork(extractClaims);

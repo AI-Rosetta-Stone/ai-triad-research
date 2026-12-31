@@ -637,3 +637,17 @@ describe('DiagnosticsChatSidebar', () => {
     });
   });
 });
+
+// t/3823: the chat stream cannot be kept to one company.
+describe('chat on a debate on the author\'s draft', () => {
+  beforeEach(() => { vi.clearAllMocks(); window.HTMLElement.prototype.scrollIntoView = vi.fn(); });
+
+  it.each([['use', { use: 'test_draft' }], ['draft_test', { draft_test: {} }]])('is refused when the debate has %s', async (_name, over) => {
+    const user = userEvent.setup();
+    vi.mocked(api.hasApiKey).mockResolvedValueOnce(true);
+    render(<DiagnosticsChatSidebar {...defaultProps} embedded debate={makeDebate(over as Partial<DebateSession>)} />);
+    await user.type(screen.getByRole('textbox'), 'why?{Enter}');
+    await waitFor(() => expect(document.body.textContent).toMatch(/another company/));
+    expect(api.startChatStream).not.toHaveBeenCalled();
+  });
+});

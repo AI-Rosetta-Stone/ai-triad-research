@@ -6,6 +6,7 @@
 // the same anonymous spend and limit gates, as the glossary pass: debateGenerateText -> api.generateText, no bypass). The renderer
 // has no usage routing, so the call uses the debate model, like the glossary pass. It never blocks creation and never fails it:
 // every failure falls back to the source's own title or its address, with a WARN. A published community copy is skipped.
+import { holdingDraftWork } from '../../../bridge/draftConfinement';
 import { draftDebateTitle } from '@lib/debate/debateTitle';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { debateGenerateText } from './rateLimitRetry';
@@ -62,7 +63,7 @@ function draftInput(debate: any, model: string) {
 /**
  * Draft and store the title and description of the active debate. `creationTitle` is the `session.title` createDebate gave it. Never throws.
  */
-export async function runInteractiveTitleDraft(get: () => any, set: (partial: any) => void, model: string, creationTitle: string): Promise<void> {
+async function runTitleDraft(get: () => any, set: (partial: any) => void, model: string, creationTitle: string): Promise<void> {
   try {
     const debate = get().activeDebate;
     // t/3809: a Test my draft debate sends nothing to a model before the author has checked its parts, so it keeps its creation title.
@@ -81,3 +82,5 @@ export async function runInteractiveTitleDraft(get: () => any, set: (partial: an
     console.warn('[DebateTitle] Non-critical failure:', err);
   }
 }
+
+export const runInteractiveTitleDraft = holdingDraftWork(runTitleDraft); // t/3823

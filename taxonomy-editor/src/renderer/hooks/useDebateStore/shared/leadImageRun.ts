@@ -6,6 +6,7 @@
 // which takes the debate id and nothing else) and merges the answer into the in-memory debate, so the next save carries both fields
 // (the full-object desktop save would otherwise drop them). Fire and forget: it never blocks or fails the synthesis; a failure is a WARN
 // and changes nothing. A published community copy is skipped. Modelled on debateTitleRun.ts.
+import { isDraftDebate } from '../../../bridge/draftConfinement';
 import { api } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 
@@ -35,7 +36,8 @@ export function isStaleFetchFailure(attempt: any, now: number): boolean {
  */
 function pickWanted(state: any, debateId: string, retryOnly: boolean, now: number): boolean {
   const debate = state.activeDebate;
-  if (state.communityReadOnly || !debate || debate.id !== debateId) return false;
+  // t/3823: not asked for a draft debate; the call would send it to another company.
+  if (state.communityReadOnly || !debate || debate.id !== debateId || isDraftDebate(debate)) return false;
   if (debate.lead_image || !hasSynthesis(debate) || asked.has(debateId)) return false;
   if (debate.lead_image_attempt) return isStaleFetchFailure(debate.lead_image_attempt, now);
   return !retryOnly;

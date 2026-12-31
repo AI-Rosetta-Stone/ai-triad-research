@@ -17,6 +17,7 @@ import type { AppAPI } from './types';
 
 /** What of the open debate decides where its draft may go. */
 export interface ConfinableDebate {
+  id?: string;
   use?: string;
   debate_model?: string;
   speaker_models?: object;
@@ -33,10 +34,36 @@ export function setDraftConfinement(debate: () => ConfinableDebate | null): void
 
 const openDraft = (): ConfinableDebate | null => {
   const debate = openDebate();
-  return debate && (debate.use === 'test_draft' || debate.draft_test) ? debate : null;
+  return debate && isDraftDebate(debate) ? debate : null;
 };
 
-export const isDraftConfined = (): boolean => openDraft() !== null;
+/** True for a debate made from the author's own draft. */
+export const isDraftDebate = (debate: ConfinableDebate | null | undefined): boolean =>
+  !!debate && (debate.use === 'test_draft' || !!debate.draft_test);
+
+/** Draft debates whose work is still running, though the author may have opened something else. */
+const running = new Set<{ debate: ConfinableDebate }>();
+
+function draftsInForce(): ConfinableDebate[] {
+  const open = openDraft();
+  return [...(open ? [open] : []), ...[...running].map(h => h.debate).filter(d => !open || d.id !== open.id)];
+}
+
+/** Keep the open draft's rule on until `work` settles, however the author moves around meanwhile. */
+export function holdDraftWork<T>(work: T): T {
+  const debate = openDraft();
+  const pending = work as unknown as PromiseLike<unknown> & { finally?: (done: () => void) => unknown };
+  if (!debate || typeof pending?.finally !== 'function') return work;
+  const hold = { debate };
+  running.add(hold);
+  return pending.finally(() => { running.delete(hold); }) as T;
+}
+
+/** {@link holdDraftWork} for a function. */
+export const holdingDraftWork = <A extends unknown[], R>(fn: (...args: A) => R) =>
+  (...args: A): R => holdDraftWork(fn(...args));
+
+export const isDraftConfined = (): boolean => draftsInForce().length > 0;
 
 /** The company that answers for a model; `undefined` when the registry does not know it. */
 function companyOf(model: string | undefined): string | undefined {
@@ -52,18 +79,23 @@ function companyOf(model: string | undefined): string | undefined {
   }
 }
 
-/** True unless a draft debate is open and the model belongs to a company its author did not choose. */
+function chose(debate: ConfinableDebate, company: string): boolean {
+  const models = [debate.debate_model, ...Object.values(debate.speaker_models ?? {}), ...Object.values(debate.stage_models ?? {})] as (string | undefined)[];
+  return [...models.map(companyOf), debate.draft_test?.ai_companies?.run, debate.draft_test?.ai_companies?.check].includes(company);
+}
+
+/** True unless a draft debate is in force and the model belongs to a company its author did not choose. */
 export function draftMayCall(model: string | undefined): boolean {
-  const debate = openDraft();
-  if (!debate) return true;
-  const chosen = [debate.debate_model, ...Object.values(debate.speaker_models ?? {}), ...Object.values(debate.stage_models ?? {})] as (string | undefined)[];
-  const companies = new Set([...chosen.map(companyOf), debate.draft_test?.ai_companies?.run, debate.draft_test?.ai_companies?.check]);
+  const drafts = draftsInForce();
+  if (drafts.length === 0) return true;
   const company = companyOf(model);
-  return company !== undefined && companies.has(company);
+  return company !== undefined && drafts.every(debate => chose(debate, company));
 }
 
 /** Calls with no option that keeps them to one company. Refused on both builds. */
-const ALWAYS_OFF = ['generateTextWithSearch', 'fetchClaimAttribution', 'chatSyntheticStatements', 'generateNewsReport', 'draftGlossaryTerm', 'findSimilarEntities'] as const;
+export const ALWAYS_OFF = ['generateTextWithSearch', 'fetchClaimAttribution', 'chatSyntheticStatements', 'generateNewsReport', 'draftGlossaryTerm', 'findSimilarEntities', 'runDebateRoundTitles', 'pickDebateLeadImage', 'runEvidenceQbaf', 'createBriefExport'] as const;
+/** Calls kept to the chosen company by an option or a model check. */
+export const KEPT_TO_COMPANY = ['generateText', 'computeEmbeddings', 'computeQueryEmbedding', 'fetchRelevantNodes'] as const;
 
 function refuse(method: string): Promise<never> {
   getGlobalRecorder()?.record({ type: 'system.error', component: 'draft-confinement', level: 'warn', message: `Refused "${method}" for a debate on a draft` });
