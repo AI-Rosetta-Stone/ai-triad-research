@@ -202,4 +202,13 @@ describe('ReflectionsPanel — meaning warning (t/3924)', () => {
     expect(bridge.computeEmbeddings).not.toHaveBeenCalled();
     expect(screen.queryByText(HEADING)).not.toBeInTheDocument();
   });
+
+  it('opens the new-idea form with only the ticked changes', async () => {
+    debateStore.reflections[0].edits[0].proposed_description = 'Releasing weights widens access.\nEncompasses: audits; licensing; disclosure.';
+    renderTicked();
+    fireEvent.click(await screen.findByRole('button', { name: 'Save as a new idea' }));
+    const text = (screen.getByLabelText('Text') as HTMLTextAreaElement).value;
+    expect(text).toContain('licensing');
+    expect(text).not.toContain('disclosure');
+  });
 });
