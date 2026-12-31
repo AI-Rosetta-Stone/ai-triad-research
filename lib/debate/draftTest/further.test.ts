@@ -86,11 +86,12 @@ describe('debate this further', () => {
     s.fail(true);
     const stopped = (await debateFurther(s.test, 'P1', s.transcript, s.deps)).test;
     s.fail(false);
-    const edited: DraftTest = { ...stopped, parts: [{ ...stopped.parts[0], text: 'Staff must log every use. Always.' }] };
+    const edited: DraftTest = { ...stopped, parts: [{ ...stopped.parts[0], text: 'Staff must log every use. Always.', list_stale: true }] };
     const { test, added } = await runPart(edited, 'P1', s.transcript, s.deps);
     expect((added[0].metadata!.draft as { round: number }).round).toBe(1);
     expect(added.length).toBeGreaterThan(3);
     expect(test.parts[0]).not.toHaveProperty('further_round');
+    expect(test.parts[0]).not.toHaveProperty('list_stale');
   });
 
   it('keeps the list through a round nobody answers, and Continue finishes that round', async () => {
@@ -191,6 +192,12 @@ describe('rebuilding a list the author has worked on', () => {
     const next = carryOver(before, [fresh({ what: 'said differently' }), fresh({ what: 'also differently' })]);
     expect(next.problems!.map(p => [p.id, p.answer])).toEqual([['P1-3', undefined], ['P1-4', undefined]]);
     expect(next.earlier![0].problems).toEqual(before.problems);
+  });
+
+  it('tells two equally worded problems apart by who raised them', () => {
+    const before = two({ answer: { kind: 'kept', reply: 'cost is fine' } }, { raised_by: ['skeptic'] });
+    const next = carryOver(before, [fresh({ what: 'said differently', raised_by: ['skeptic'] }), fresh({ what: 'also differently' })]);
+    expect(next.problems!.map(p => [p.id, p.answer?.reply])).toEqual([['P1-2', undefined], ['P1-1', 'cost is fine']]);
   });
 
   it('gives the old problem to the new one that shares more of its statements, whatever the order', () => {
