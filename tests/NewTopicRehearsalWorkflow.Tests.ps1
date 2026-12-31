@@ -58,10 +58,36 @@ Describe 'the rehearsal verdict (t/3836)' {
     }
 }
 
+Describe 'the rehearsal step, as written (t/3836)' {
+    It 'exits <Code> when the rehearsal <Name>' -ForEach @(
+        @{ Name = 'fails'; Tests = "Describe 'd' { It 'a' { 1 | Should -Be 2 } }"; Code = 1 }
+        @{ Name = 'passes'; Tests = "Describe 'd' { It 'a' { 1 | Should -Be 1 } }"; Code = 0 }
+    ) {
+        $lines = ($script:Yaml -split "- name: Run the new-topic rehearsal\n\s+shell: pwsh\n\s+run: \|\n")[1] -split "`n"
+        $end = 0; while ($end -lt $lines.Count -and $lines[$end] -match '^( {10}|\s*$)') { $end++ }
+        $repo = Join-Path $TestDrive ([guid]::NewGuid().ToString('n'))
+        $null = New-Item -ItemType Directory -Force (Join-Path $repo 'operations' 'devops'), (Join-Path $repo 'tests' 'rehearsal')
+        Copy-Item (Join-Path $script:Root 'operations' 'devops' 'Get-RehearsalVerdict.ps1') (Join-Path $repo 'operations' 'devops')
+        Set-Content -LiteralPath (Join-Path $repo 'tests' 'rehearsal' 'TopicRehearsal.Nightly.ps1') -Value $Tests
+        $step = Join-Path $repo 'step.ps1'
+        Set-Content -LiteralPath $step -Value (($lines[0..($end - 1)] -replace '^ {10}', '') -join "`n")
+        $old = $env:PESTER_VERSION
+        $env:PESTER_VERSION = [string](Get-Module Pester).Version
+        Push-Location $repo
+        try { $null = & $script:Pwsh -NoProfile -File $step 2>&1; $LASTEXITCODE | Should -Be $Code } finally { Pop-Location; $env:PESTER_VERSION = $old }
+    }
+}
+
 Describe 'the alert step (t/3836)' {
     It 'opens an escalated issue for a rehearsal that ended <_>' -ForEach 'failure', 'cancelled', 'skipped' {
         $calls = Invoke-Alert -Outcome $_
         $calls | Should -Match 'issue create .*--label topic-rehearsal-red --label alert-escalated'
+    }
+
+    It 'runs whatever the rehearsal ended as: without always() GitHub skips the job after a failure' {
+        $job = ($script:Yaml -split '\n  alert:\n')[1] -split '\n    steps:' | Select-Object -First 1
+        $job | Should -Match '(?m)^    needs: rehearsal$'
+        $job | Should -Match "(?m)^    if: always\(\) && github\.ref == 'refs/heads/main'$"
     }
 
     It 'comments on the open issue instead of opening a second one' {

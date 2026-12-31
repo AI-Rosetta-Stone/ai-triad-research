@@ -132,7 +132,7 @@ jobs:
           else
             label=topic-rehearsal-red
             title="New-topic rehearsal on main is red (${SHA:0:9})"
-            body="The nightly new-topic rehearsal on main ended **${OUTCOME}**: $RUN_URL (head ${SHA:0:9}). Setting up a new topic may be broken. Owner: PowerShell."
+            body="The nightly new-topic rehearsal on main ended **${OUTCOME}**: $RUN_URL (head ${SHA:0:9}). Setting up a new topic may be broken. Owner: PowerShell. Close this issue if you stop working on it: once it is marked owner-acked, later red nights add comments here and send no ping."
           fi
           existing=$(gh issue list --repo "$REPO" --label "$label" --state open --json number --jq '.[0].number // empty' || true)
           if [ "$OUTCOME" = success ]; then
