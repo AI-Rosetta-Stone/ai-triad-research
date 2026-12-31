@@ -3,8 +3,44 @@
 
 // t/3868: why a draft debate can't run on the chosen model, and what to do about it (Design, t/3868#7).
 
-import { draftModelRemedy, draftOffLine } from '../../bridge/draftModel';
+import { draftModelOff, draftModelRemedy, draftOffLine, draftUntestedNote } from '../../bridge/draftModel';
+import type { DraftAccess } from '../../bridge/draftFreeTier';
 import { useSettingsDialog } from '../../hooks/useSettingsDialog';
+
+/** What the model rule says about starting a new debate with `model`. */
+export interface DraftStartGate {
+  model: string;
+  off: boolean;
+  untested?: string;
+  /** Start stays focusable and says why it is off. */
+  aria: { 'aria-disabled'?: true; 'aria-describedby'?: string };
+}
+
+const START_LINE_ID = 'ndd-draft-model-off';
+
+/** The free-tier line (t/3859), when it applies, is the only one shown. */
+export function draftStartGate(drafting: boolean, access: DraftAccess, model: string): DraftStartGate {
+  const applies = drafting && access === 'open';
+  const off = applies && draftModelOff(model);
+  return {
+    model, off,
+    untested: applies ? draftUntestedNote(model) : undefined,
+    aria: off ? { 'aria-disabled': true, 'aria-describedby': START_LINE_ID } : {},
+  };
+}
+
+/** Whether Start goes through: it stays clickable-looking and focusable when only the model stands in the way. */
+export const startAllowed = (canStart: boolean, gate: DraftStartGate): boolean => canStart && !gate.off;
+
+/** The line by Start: why it is off, or that the model is untested. */
+export function DraftStartModelNotes({ gate, hasKey, onSwitch }: { gate: DraftStartGate; hasKey: Readonly<Record<string, boolean>>; onSwitch: (model: string) => void }) {
+  return (
+    <>
+      {gate.off && <DraftModelLine id={START_LINE_ID} model={gate.model} hasKey={Object.keys(hasKey).length ? hasKey : null} onSwitch={onSwitch} />}
+      {gate.untested && <p className="ndd-settings-field-hint">{gate.untested}</p>}
+    </>
+  );
+}
 
 export interface DraftModelLineProps {
   model: string;

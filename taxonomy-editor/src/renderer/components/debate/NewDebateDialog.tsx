@@ -34,8 +34,7 @@ import { AutoGrowTextarea } from './AutoGrowTextarea';
 import { DebateUseSwitch, DraftFields } from './NewDebateUse';
 import { sendableSource, startRefusedLine, useOneAtATime } from './DraftTierGate';
 import { draftAccess } from '../../bridge/draftFreeTier';
-import { draftModelOff, draftUntestedNote } from '../../bridge/draftModel';
-import { DraftModelLine } from './DraftModelLine';
+import { draftStartGate, DraftStartModelNotes, startAllowed } from './DraftModelLine';
 import { draftSetup, type DraftCompanies } from './draftRecipients';
 import { useNewDebateDraft, useUseFocus, type DebateUse, type NewDebateDraft } from './newDebateDraft';
 import { SettingsToggleRow } from './SettingsToggleRow';
@@ -1125,12 +1124,11 @@ export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialA
   const hasSource = draft.drafting ? draft.hasDraft : hasTopicOrSource;
   const setup = draftSetup(draft, activeModel, activeModelBackend, hasApiKey, freeTier); // t/3809, t/3839
 
-  // t/3868: the free-tier line (t/3859), when it applies, is the only one shown.
-  const modelOff = draft.drafting && access === 'open' && draftModelOff(activeModel);
-  const untested = draft.drafting && access === 'open' ? draftUntestedNote(activeModel) : undefined;
+  const modelGate = draftStartGate(draft.drafting, access, activeModel); // t/3868
 
   const seatTagIssue = seatKeys.map(id => seatTagRefusal(campFile(useTaxonomyStore.getState(), id)?.nodes ?? [], seatTags[id])).find(Boolean);
-  const canStart = computeCanStart(sendableSource(hasSource, draft.drafting, access), selected.size, activeModelHasKey && !freeKeyBlocked && !modelOff, seatTagIssue, ollamaGate.missing);
+  const canStart = computeCanStart(sendableSource(hasSource, draft.drafting, access), selected.size, activeModelHasKey && !freeKeyBlocked, seatTagIssue, ollamaGate.missing);
+  const startable = startAllowed(canStart, modelGate);
 
   const handlePresetSelect = (id: BuiltInPresetId) => {
     setBasePreset(id);
@@ -1240,7 +1238,7 @@ export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialA
     // t/961: anonymous debates are OFF: say so and make no PUT (no empty shell), instead of a silent 'ready to begin'.
     if (anonDebatesOff) { setStartRefusal({ kind: 'debates_disabled' }); return; }
     const input = draft.input ?? { activeAdder, sourceType, sourceRef, fileName, sourceContent, topic }; // t/3772: a draft is a source
-    const guard = validateDebateStart(canStart, creating, isAnonymous, input.activeAdder, input.sourceType);
+    const guard = validateDebateStart(startable, creating, isAnonymous, input.activeAdder, input.sourceType);
     const refused = await startRefusedLine(guard, draft.drafting, activeModelBackend);
     if (refused !== null) { if (refused) { setStartError(refused); refreshTier(); } return; }
     await checkGeminiOnboarding({ freeTier, geminiAllowlisted: userProfile?.geminiAllowlisted });
@@ -1351,9 +1349,8 @@ export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialA
                   type="button"
                   className="btn btn-primary ndd-start-btn"
                   onClick={handleStart}
-                  disabled={(!canStart && !modelOff) || creating || anonDebatesOff}
-                  aria-disabled={modelOff || undefined}
-                  aria-describedby={modelOff ? 'ndd-draft-model-off' : undefined}
+                  disabled={!canStart || creating || anonDebatesOff}
+                  {...modelGate.aria}
                   title={startTitle(hasSource, ollamaGate.missing ? ollamaGate.line : freeKeyBlocked, activeModelHasKey, draft.drafting)}
                 >
                   {creating ? 'Starting…' : 'Start debate'}
@@ -1385,10 +1382,8 @@ export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialA
             </div>
           </div>
           <FreeKeyStartLine free={freeKey} />
-          {modelOff && <DraftModelLine id="ndd-draft-model-off" model={activeModel} hasKey={Object.keys(hasApiKey).length ? hasApiKey : null}
-            onSwitch={model => { setUseCustomModel(true); setCustomModel(model); }} />}
-          {untested && <p className="ndd-settings-field-hint">{untested}</p>}
-          <DebateStartHint show={!freeKeyBlocked && !modelOff && !canStart && !creating && hasSource && selected.size >= 1}
+          <DraftStartModelNotes gate={modelGate} hasKey={hasApiKey} onSwitch={model => { setUseCustomModel(true); setCustomModel(model); }} />
+          <DebateStartHint show={!freeKeyBlocked && !canStart && !creating && hasSource && selected.size >= 1}
             modelMissingLine={ollamaGate.missing ? ollamaGate.line : undefined} hasKey={activeModelHasKey} tier={tierInfo} />
         </div>
       </div>
