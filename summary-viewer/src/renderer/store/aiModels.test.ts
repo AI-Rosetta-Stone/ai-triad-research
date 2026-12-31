@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => null }));
 
-interface Registry { backends: { id: string; label: string }[]; models: { id: string; label: string; backend: string }[]; defaults: Record<string, string> }
+interface Registry { backends: { id: string; label: string }[]; models: { id: string; label: string; backend: string }[]; defaults: Record<string, string>; retiredModels?: Record<string, string> }
 
 const registryPath = path.resolve(__dirname, '../../../../ai-models.json');
 const realRegistry = JSON.parse(fs.readFileSync(registryPath, 'utf8')) as Registry;
@@ -58,6 +58,19 @@ describe('t/785 saved model validated against ai-models.json', () => {
     const mod = await loadModule({ backend: 'gemini', model: 'made-up-model-x' });
     expect(mod.getStoredModel()).not.toBe('made-up-model-x');
     expect(warned('made-up-model-x')).toBe(true);
+  });
+
+  it('names the replacement for a saved retired id the catalog maps (t/3880)', async () => {
+    const registry: Registry = { ...postShutdownRegistry, retiredModels: { 'gemini-2.5-flash': realRegistry.defaults.gemini } };
+    const mod = await loadModule({ backend: 'gemini', model: 'gemini-2.5-flash' }, registry);
+    const newLabel = registry.models.find(m => m.id === realRegistry.defaults.gemini)?.label ?? realRegistry.defaults.gemini;
+    // Same provider: no company line; the retired id has no display name left, so it falls back to the id.
+    expect(mod.computeRetiredModelNote()).toBe(`gemini-2.5-flash has been retired. Using ${newLabel} instead.`);
+  });
+
+  it('says nothing about a retired saved id the catalog does not map (t/3880)', async () => {
+    const mod = await loadModule({ backend: 'gemini', model: 'gemini-2.5-flash' });
+    expect(mod.computeRetiredModelNote()).toBeNull();
   });
 
   it('a saved id the registry lists is used as-is, with no WARN', async () => {

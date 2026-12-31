@@ -11,7 +11,7 @@ import { buildPotentialEdgesSystemPrompt, buildPotentialEdgesUserPrompt } from '
 import { SEMANTIC_DEDUP_THRESHOLD } from '../constants';
 import { buildHierarchyPlacementUserPrompt, buildAttributeExtractionUserPrompt, buildEdgeDiscoveryUserPrompt } from '../prompts/userPromptBuilders';
 import type { AIBackend, AIModel } from './aiModels';
-import { getStoredBackend, getStoredModel, storeBackend, storeModel, DEFAULT_MODELS } from './aiModels';
+import { getStoredBackend, getStoredModel, storeBackend, storeModel, DEFAULT_MODELS, computeRetiredModelNote } from './aiModels';
 import { nodePovFromId } from '@lib/debate';
 import type { TopicContext } from '@lib/topic/browser';
 
@@ -56,6 +56,8 @@ interface SummaryViewerState {
   // AI settings
   aiBackend: AIBackend;
   aiModel: AIModel;
+  /** t/3880: the visible note for a saved retired model id; cleared when the person picks a model themselves. */
+  retiredModelNote: string | null;
   setAIBackend: (backend: AIBackend) => void;
   setAIModel: (model: AIModel) => void;
   /** t/785: re-resolve the saved model against the loaded catalog (a retired id falls back, with a WARN). */
@@ -591,17 +593,20 @@ export const useStore = create<SummaryViewerState>((set, get) => ({
 
   aiBackend: getStoredBackend(),
   aiModel: getStoredModel(),
+  retiredModelNote: computeRetiredModelNote(),
   setAIBackend: (backend) => {
     storeBackend(backend);
     const newModel = DEFAULT_MODELS[backend];
     storeModel(newModel);
-    set({ aiBackend: backend, aiModel: newModel });
+    // t/3880: a backend change stores that backend's default (a known id); the retired note is gone.
+    set({ aiBackend: backend, aiModel: newModel, retiredModelNote: null });
   },
   setAIModel: (model) => {
     storeModel(model);
-    set({ aiModel: model });
+    // t/3880: picking a model themselves is what retires the note (Design, p/426).
+    set({ aiModel: model, retiredModelNote: null });
   },
-  revalidateAIModel: () => set({ aiModel: getStoredModel() }),
+  revalidateAIModel: () => set({ aiModel: getStoredModel(), retiredModelNote: computeRetiredModelNote() }),
 
   loadSources: async () => {
     try {

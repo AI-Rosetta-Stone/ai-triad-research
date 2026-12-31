@@ -2636,6 +2636,10 @@ body {
 .settings-state-line--warning { color: var(--warning-text); }
 .settings-state-line--danger { color: var(--error-text); }
 
+/* t/3880: the retired-model note under the model row — muted, with its icon inline. */
+.settings-state-line--muted { color: var(--text-muted); display: flex; align-items: center; gap: 6px; }
+.settings-state-line--muted svg { flex: none; }
+
 .settings-model-row {
   display: flex;
   gap: 6px;

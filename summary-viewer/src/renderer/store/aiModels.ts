@@ -3,6 +3,7 @@
 
 // AI backend, model types, and dynamic model catalog — mirrors taxonomy-editor pattern.
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
+import { buildRetiredModelNote } from '../utils/retiredModelNote';
 
 export type AIBackend = 'gemini' | 'claude' | 'groq' | 'openai' | 'ollama' | 'moonshot' | 'xai' | 'zai';
 export type AIModel = string;
@@ -93,6 +94,9 @@ export const KNOWN_MODEL_IDS = new Set<string>(
 /** True once initAIModels() has settled (loaded, empty or failed): the catalog is final. */
 let catalogSettled = false;
 
+/** t/3880: the catalog's retired-id map, replaced at every catalog load; empty when the field is absent. */
+let retiredModelsMap: Record<string, string> = {};
+
 const GLOBAL_DEFAULT_MODEL: AIModel = 'gemini-3.5-flash-lite';
 
 /**
@@ -154,10 +158,36 @@ export function storeModel(model: AIModel): void {
   try { localStorage.setItem(STORAGE_KEY_MODEL, model); } catch { /* telemetry — silent by design */ }
 }
 
+/** t/3880: the raw saved model id, before resolution — the note names what was saved, not what runs. */
+export function getStoredModelId(): string | null {
+  try { return localStorage.getItem(STORAGE_KEY_MODEL); } catch { /* telemetry — silent by design */ }
+  return null;
+}
+
+/**
+ * t/3880: the visible note for a saved id the catalog retired and named a replacement for; null when there
+ * is nothing honest to say (id still known, no map entry, or the replacement not in the catalog). The store
+ * holds it and clears it when the person picks a model themselves (Design, p/426).
+ */
+export function computeRetiredModelNote(): string | null {
+  const stored = getStoredModelId();
+  if (!stored) return null;
+  const models = (Object.keys(MODELS_BY_BACKEND) as AIBackend[])
+    .flatMap(backend => MODELS_BY_BACKEND[backend].map(e => ({ id: e.value, label: e.label, backend })));
+  return buildRetiredModelNote(stored, getStoredBackend(), {
+    models,
+    backends: AI_BACKENDS.map(b => ({ id: b.value, label: b.label })),
+    retiredModels: retiredModelsMap,
+    knownIds: KNOWN_MODEL_IDS,
+  });
+}
+
 interface AIModelsConfig {
   backends: { id: string; label: string }[];
   models: { id: string; apiModelId?: string; label: string; backend: string }[];
   defaults: Record<string, string>;
+  /** t/3880: retired id -> replacement id. Absent in catalogs that predate the field. */
+  retiredModels?: Record<string, string>;
 }
 
 export async function initAIModels(): Promise<void> {
@@ -192,6 +222,9 @@ async function loadAIModelsCatalog(): Promise<void> {
     // t/785: the registry's full id list is what a saved choice is validated against.
     KNOWN_MODEL_IDS.clear();
     for (const m of config.models) KNOWN_MODEL_IDS.add(m.id);
+
+    // t/3880: the retired-id map the visible note resolves through.
+    retiredModelsMap = config.retiredModels ?? {};
 
     // Update defaults
     for (const [backend, defaultId] of Object.entries(config.defaults)) {
