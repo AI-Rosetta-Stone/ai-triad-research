@@ -223,7 +223,9 @@ function Invoke-UnmappedConceptCuration {
         $PossibleDuplicates = @($SearchById.Keys | ForEach-Object {
             $Info = if ($TaxonomyFingerprints.ContainsKey($_)) { $TaxonomyFingerprints[$_] } else { $null }
             $AlreadySource = $null -ne $Info -and (@($Info.SourceRefs) -contains $C.DocId -or @($Info.SourceRefs) -contains $C.Source.CanonicalId)
-            [pscustomobject]@{ NodeId = [string]$_; Label = if ($Info) { $Info.Label } else { '' }; Search = @($SearchById[$_]); DocumentAlreadySource = $AlreadySource }
+            # How near in meaning, for a shared-word match too; $null when there is no vector to compare.
+            $Similarity = if ($C.MeaningSearchAvailable -and $ComparableNodes.ContainsKey($_)) { Get-CosineSimilarity -A ([double[]]$NodeVector) -B $ComparableNodes[$_] } else { $null }
+            [pscustomobject]@{ NodeId = [string]$_; Label = if ($Info) { $Info.Label } else { '' }; Search = @($SearchById[$_]); DocumentAlreadySource = $AlreadySource; Similarity = $Similarity }
         })
         $C.PossibleDuplicates = @($PossibleDuplicates | Sort-Object @{ Expression = { -not (@($_.Search).Count -gt 1) } }, NodeId)
         $GroupVector = $Embeddings["group-$I"]

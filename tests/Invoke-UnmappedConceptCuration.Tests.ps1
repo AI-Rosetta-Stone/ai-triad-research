@@ -152,6 +152,9 @@ Describe 'Invoke-UnmappedConceptCuration Preview (t/3908)' {
         $expected = @('saf-beliefs-101') + @(1..19 | ForEach-Object { 'saf-beliefs-{0:d3}' -f $_ }) + @(102..120 | ForEach-Object { "saf-beliefs-$_" })
         @($found.NodeId | Sort-Object) | Should -Be @($expected | Sort-Object)
         ($found | Where-Object NodeId -EQ 'saf-beliefs-101').Search | Should -Be @('meaning', 'shared words')
+        # How near each is in meaning, a shared-word match too, so the weekly report can put the nearest first (t/3905).
+        ($found | Where-Object NodeId -EQ 'saf-beliefs-001').Similarity | Should -BeGreaterThan ($found | Where-Object NodeId -EQ 'saf-beliefs-010').Similarity
+        @($found | Where-Object { $null -eq $_.Similarity } | ForEach-Object NodeId) | Should -Be @(102..120 | ForEach-Object { "saf-beliefs-$_" })
     }
 
     It 'names a match found by words alone as a possible duplicate, without camp, quote or score' {

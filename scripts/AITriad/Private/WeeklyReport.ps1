@@ -1,0 +1,190 @@
+# Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+# Licensed under the MIT License. See LICENSE file in the project root.
+
+# The one-page report of Invoke-AITWeeklyCuration (t/3905 part (c)). It reads; it changes no data and makes no AI call.
+
+# Why the summaries' key points stay unpublished. Remove when t/3944 is fixed.
+$script:WeeklyPublishHold = 'The key points in this week''s summaries are not published: they say more than the papers do (t/3944).'
+$script:WeeklyNearestShown = 5
+
+function ConvertTo-WeeklyReportText {
+    # Report text comes from imported pages: one line, no e-mail address, no live Markdown link or HTML.
+    param([AllowNull()][object]$Text, [int]$Max = 240)
+    $Line = (Hide-WeeklyEmail ([string]$Text)) -replace '\s+', ' '
+    $Line = $Line.Trim()
+    if ($Line.Length -gt $Max) { $Line = $Line.Substring(0, $Max - 3) + '...' }
+    $Line -replace '<', '&lt;' -replace '\[', '\[' -replace '\]', '\]' -replace '`', ''''
+}
+
+function Get-WeeklyFailureText {
+    # An import error is a whole error block; the report keeps the line that says what happened.
+    param([AllowNull()][string]$Reason)
+    $Match = [regex]::Match([string]$Reason, '(?m)^\s*Error:\s*(.+)$')
+    if ($Match.Success) { return ConvertTo-WeeklyReportText $Match.Groups[1].Value }
+    ConvertTo-WeeklyReportText $Reason
+}
+
+function Get-WeeklyDocumentTitle {
+    param([string]$SourcesRoot, [string]$DocId)
+    $Path = Join-Path $SourcesRoot $DocId 'metadata.json'
+    try {
+        $Meta = Get-Content -Raw -LiteralPath $Path | ConvertFrom-Json
+        if ($Meta.PSObject.Properties['title'] -and $Meta.title) { return ConvertTo-WeeklyReportText $Meta.title }
+    }
+    catch { Write-Warning "Invoke-AITWeeklyCuration: no title for '$DocId' in the report: $($_.Exception.Message)" }
+    $DocId
+}
+
+function Get-WeeklyWaitingIdea {
+    # The waiting ideas that this week's documents support, from the free preview over the whole copy, so a document
+    # from an earlier week counts as support too.
+    param([string]$DataRoot, [string]$SourcesRoot, [string[]]$DocIds)
+    $Result = [pscustomobject]@{ Ideas = @(); NotIdeas = 0 }
+    if ($DocIds.Count -eq 0) { return $Result }
+    $Run = Invoke-UnmappedConceptCuration -DataRoot $DataRoot -SourcesRoot $SourcesRoot -CandidateLimit 1
+    $Concepts = @{}
+    $Concept = {
+        param($Row)
+        if (-not $Concepts.ContainsKey($Row.DocId)) {
+            $Summary = Get-Content -Raw -LiteralPath (Join-Path (Get-SummariesDir -DataRoot $DataRoot) "$($Row.DocId).json") | ConvertFrom-Json
+            $Concepts[$Row.DocId] = @($Summary.unmapped_concepts)
+        }
+        $Concepts[$Row.DocId][$Row.ConceptIndex]
+    }
+    $Field = { param($Item, $Name) if ($Item.PSObject.Properties[$Name]) { [string]$Item.$Name } else { '' } }
+    $NotIdeas = 0
+    $Ideas = foreach ($Group in @($Run.Results | Group-Object GroupId)) {
+        $Mine = @($Group.Group | Where-Object DocId -in $DocIds)
+        if ($Mine.Count -eq 0) { continue }
+        # A key point whose node id did not exist is moved to the waiting list; it is not a suggested idea (t/3915).
+        $Real = @($Mine | Where-Object { (& $Field (& $Concept $_) 'reason') -notlike 'Hallucinated node ID*' })
+        $NotIdeas += $Mine.Count - $Real.Count
+        if ($Real.Count -eq 0) { continue }
+        $Camp = & $Field (& $Concept $Real[0]) 'suggested_pov'
+        $Duplicates = @{}
+        foreach ($Row in $Real) {
+            foreach ($Item in @(@($Row.Checks | Where-Object Name -eq 'not_already_present')[0].Evidence)) {
+                if ($null -eq $Item) { continue }
+                $Best = $Duplicates[$Item.NodeId]
+                if (-not $Best -or ($null -ne $Item.Similarity -and ($null -eq $Best.Similarity -or $Item.Similarity -gt $Best.Similarity))) { $Duplicates[$Item.NodeId] = $Item }
+            }
+        }
+        [pscustomobject]@{
+            Claim = $Real[0].Concept
+            Camp = if (-not $Camp -or $Camp -eq 'none') { 'no camp' } else { $Camp }
+            Documents = @($Group.Group.DocId | Sort-Object -Unique)
+            ThisWeek = @($Real.DocId | Sort-Object -Unique)
+            Nearest = @($Duplicates.Values | Sort-Object @{ Expression = { $null -eq $_.Similarity } }, @{ Expression = { -[double]$_.Similarity } }, NodeId)
+        }
+    }
+    $Result.Ideas = @($Ideas | Sort-Object @{ Expression = { -$_.Documents.Count } }, Claim)
+    $Result.NotIdeas = $NotIdeas
+    $Result
+}
+
+function Get-WeeklyCheckLine {
+    # Integrity and health of the run's data copy (no repair). A check that fails to run is said, never skipped silently.
+    try {
+        $Integrity = Test-TaxonomyIntegrity -PassThru 6>$null
+        "- Integrity check: $($Integrity.Checks) checks, $($Integrity.Issues) issue(s)."
+    }
+    catch { Write-Warning "Invoke-AITWeeklyCuration: the integrity check did not run: $($_.Exception.Message)"; '- Integrity check: **did not run**.' }
+    try {
+        $Health = Get-TaxonomyHealth -PassThru 6>$null
+        "- Health check: $(@($Health.OrphanNodes).Count) idea(s) that no document cites."
+    }
+    catch { Write-Warning "Invoke-AITWeeklyCuration: the health check did not run: $($_.Exception.Message)"; '- Health check: **did not run**.' }
+}
+
+function Write-WeeklyReport {
+    # Builds <week>.report.md and, beside it, <week>.duplicates.md with every possible duplicate. Returns the report path.
+    param(
+        [Parameter(Mandatory)][string]$RunDir,
+        [Parameter(Mandatory)][string]$Week,
+        [Parameter(Mandatory)][string]$DataRoot,
+        [Parameter(Mandatory)][string]$SourcesRoot
+    )
+    $Record = Get-Content -Raw -LiteralPath (Join-Path $RunDir "$Week.json") | ConvertFrom-Json
+    $Checked = @((Get-Content -Raw -LiteralPath (Join-Path $RunDir "$Week.checked.json") | ConvertFrom-Json).sources)
+    $Documents = @($Record.documents)
+    $Money = { param($Value) '${0:N2}' -f [double]$Value }
+    $Address = { param($Url) "``$((Hide-WeeklyEmail ([string]$Url)) -replace '`|\s', '')``" }
+    $Lines = [System.Collections.Generic.List[string]]::new()
+    $Section = {
+        param([string]$Heading, [string[]]$Body)
+        $Lines.Add(''); $Lines.Add("## $Heading ($($Body.Count))"); $Lines.Add('')
+        if ($Body.Count -eq 0) { $Lines.Add('None.') } else { $Lines.AddRange($Body) }
+    }
+
+    $Lines.Add("# Weekly curation, week $Week")
+    $Lines.Add('')
+    $Lines.Add("**Nothing from this week is published.** This command opens no pull request. $script:WeeklyPublishHold")
+    $Lines.Add('')
+    $Lines.Add("AI cost: $(& $Money $Record.spentUsd) of the $(& $Money $Record.budgetUsd) weekly limit.")
+
+    $In = @($Documents | Where-Object state -eq 'summarized')
+    & $Section 'Came in: imported and summarized' @($In | ForEach-Object {
+            "- $(Get-WeeklyDocumentTitle $SourcesRoot $_.docId) (camp: $($_.pov); ``$($_.docId)``; $(& $Money $_.costUsd))" })
+    $LeftOut = @($Documents | Where-Object { $_.state -ne 'summarized' -and [string]$_.reason -like 'left out:*' })
+    & $Section 'Not finished for lack of budget' @($LeftOut | ForEach-Object {
+            "- $(& $Address $_.url): $(if ($_.docId) { "imported as ``$($_.docId)``, no summary" } else { 'not started' })" })
+    & $Section 'Incomplete or failed' @($Documents | Where-Object { $_.state -notin 'summarized', 'refused' -and [string]$_.reason -notlike 'left out:*' } | ForEach-Object {
+            $What = if (@($_.missing).Count -gt 0) { "``$($_.docId)`` is missing: $(@($_.missing) -join ', '). " } else { '' }
+            "- $(& $Address $_.url): $What$(Get-WeeklyFailureText $_.reason) (cost $(& $Money $_.costUsd))" })
+
+    $Taken = @($Documents | ForEach-Object url)
+    $Refused = @($Documents | Where-Object state -eq 'refused' | ForEach-Object { "- $(& $Address $_.url): $(ConvertTo-WeeklyReportText $_.reason)" })
+    $Refused += @($Checked | Where-Object { $_.status -eq 'refused' -and (Hide-WeeklyEmail $_.url) -notin $Taken } | ForEach-Object { "- $(& $Address $_.url): $(ConvertTo-WeeklyReportText $_.reason)" })
+    & $Section 'Refused' $Refused
+    & $Section 'Not taken: needs a look or paywalled' @($Checked | Where-Object { $_.status -notin 'accepted', 'refused' -and (Hide-WeeklyEmail $_.url) -notin $Taken } | ForEach-Object {
+            "- $(& $Address $_.url) ($(([string]$_.status) -replace '_', ' ')): $(ConvertTo-WeeklyReportText $_.reason)" })
+    & $Section 'Not chosen, though accepted' @($Checked | Where-Object { $_.status -eq 'accepted' -and (Hide-WeeklyEmail $_.url) -notin $Taken } | ForEach-Object { "- $(& $Address $_.url)" })
+
+    $Lines.Add(''); $Lines.Add('## Added to the taxonomy'); $Lines.Add('')
+    $Lines.Add('Nothing. The weekly run adds and attaches no ideas during the trial.')
+
+    $DocIds = @($Documents | Where-Object { $_.docId -and (Test-Path -LiteralPath (Join-Path (Get-SummariesDir -DataRoot $DataRoot) "$($_.docId).json")) } | ForEach-Object docId)
+    $Full = [System.Collections.Generic.List[string]]::new()
+    $Full.Add("# Possible duplicates, week $Week, nearest first"); $Full.Add('')
+    $Lines.Add(''); $Lines.Add('## Waiting ideas, for a person'); $Lines.Add('')
+    try {
+        $Waiting = Get-WeeklyWaitingIdea -DataRoot $DataRoot -SourcesRoot $SourcesRoot -DocIds $DocIds
+        $Lines.Add('Some listed ideas may be statistics or definitions, not real ideas. The list can change from run to run.')
+        if (@($Waiting.Ideas).Count -eq 0) { $Lines.Add(''); $Lines.Add('None.') }
+        $Number = 0
+        foreach ($Idea in $Waiting.Ideas) {
+            $Number++
+            $Lines.Add('')
+            $Lines.Add("**$Number. $(ConvertTo-WeeklyReportText $Idea.Claim)**")
+            $Lines.Add("Suggested camp: $(ConvertTo-WeeklyReportText $Idea.Camp). Supported by $($Idea.Documents.Count) document(s), $($Idea.ThisWeek.Count) of them from this week.")
+            $Full.Add("## $Number. $(ConvertTo-WeeklyReportText $Idea.Claim)")
+            $Nearest = @($Idea.Nearest)
+            if ($Nearest.Count -eq 0) { $Lines.Add('No duplicate found by the search.'); $Full.Add('- none found'); $Full.Add(''); continue }
+            $Lines.Add('Nearest existing ideas:')
+            for ($i = 0; $i -lt $Nearest.Count; $i++) {
+                $Source = if ($Nearest[$i].DocumentAlreadySource) { ' (already lists this document as a source)' } else { '' }
+                $Entry = "- $($Nearest[$i].NodeId) $(ConvertTo-WeeklyReportText $Nearest[$i].Label)$Source"
+                if ($i -lt $script:WeeklyNearestShown) { $Lines.Add($Entry) }
+                $Full.Add($Entry)
+            }
+            if ($Nearest.Count -gt $script:WeeklyNearestShown) { $Lines.Add("- $($Nearest.Count - $script:WeeklyNearestShown) more, in ``$Week.duplicates.md``") }
+            $Full.Add('')
+        }
+        if ($Waiting.NotIdeas -gt 0) {
+            $Lines.Add(''); $Lines.Add("Not listed: $($Waiting.NotIdeas) key point(s) that named an idea which does not exist. They are not suggested ideas.")
+        }
+    }
+    catch {
+        Write-Warning "Invoke-AITWeeklyCuration: the waiting ideas could not be listed: $($_.Exception.Message)"
+        $Lines.Add('**This list could not be made this run.** Run again with -ReportOnly.')
+    }
+
+    $Lines.Add(''); $Lines.Add('## Checks'); $Lines.Add('')
+    $Lines.AddRange([string[]]@(Get-WeeklyCheckLine))
+    $Lines.Add('- Evidence index: this week''s documents are not in it. It is rebuilt after they are merged.')
+
+    $Path = Join-Path $RunDir "$Week.report.md"
+    Write-Utf8NoBom -Path (Join-Path $RunDir "$Week.duplicates.md") -Value (($Full -join "`n") + "`n")
+    Write-Utf8NoBom -Path $Path -Value (($Lines -join "`n") + "`n")
+    $Path
+}

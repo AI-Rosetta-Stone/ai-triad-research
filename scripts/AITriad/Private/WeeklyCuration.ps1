@@ -64,7 +64,7 @@ function Invoke-WeeklyGh {
 
 function Assert-WeeklyWorkCopy {
     # A git copy of its own: not the PI's folder, holding main's latest commit, with no earlier curation PR open. Writes nothing.
-    param([string]$Path, [string]$Name)
+    param([string]$Path, [string]$Name, [switch]$ReadOnly)
     if (-not (Test-Path -LiteralPath $Path -PathType Container)) {
         throw (New-WeeklyError "The $Name copy '$Path' does not exist." 'Create a git worktree for the run and pass it.')
     }
@@ -76,6 +76,8 @@ function Assert-WeeklyWorkCopy {
             throw (New-WeeklyError "The $Name copy '$Path' is, or overlaps, the configured folder '$Root'." 'Pass a separate git worktree.')
         }
     }
+    # Making the report again only reads the copy, so it may be behind main by then.
+    if ($ReadOnly) { return }
     $Remote = Invoke-WeeklyGit $Path @('ls-remote', 'origin', 'refs/heads/main')
     if ($Remote.Code -ne 0 -or $Remote.Output.Count -eq 0) {
         throw (New-WeeklyError "Can't read origin's main for the $Name copy '$Path'." 'Check that it is a git copy and that origin is reachable.')

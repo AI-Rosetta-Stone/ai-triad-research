@@ -13,6 +13,15 @@ function Invoke-AITWeeklyCuration {
         spent and never summarizes a finished document again. A document whose import or summary did not finish is listed
         as 'incomplete' with its id and what is missing (snapshot, metadata, summary); only a missing summary is made on a
         rerun, nothing else is repaired. It adds no ideas, commits nothing and opens no pull request.
+
+        Each run ends with a one-page report, runs/<week>.report.md: what came in, what was not taken and why, the cost,
+        the waiting ideas of this week's documents (the five nearest existing ideas each; all of them are in
+        <week>.duplicates.md), and the integrity and health checks. Making it costs no AI call.
+    .PARAMETER ReportOnly
+        Makes the report again from the run record. No source check, import, summary or AI call. The copies may be
+        behind main by then, but they still cannot be the configured folders.
+    .PARAMETER Week
+        With -ReportOnly, the week to report, such as 2026-W53. Default: this week.
     .PARAMETER ReportPath
         The week's source report, checked by Test-AITSourceList. The run record goes in runs/ beside it.
     .PARAMETER DataRoot
@@ -21,7 +30,7 @@ function Invoke-AITWeeklyCuration {
         The run's own copy (git worktree) of ai-triad-sources.
     .PARAMETER ChosenPath
         The documents to take: JSON [{ "url", "pov", "reason", "settled" }], at most 12. A document the source check did not
-        accept needs "settled": true; a refused one is never taken. Required unless -Preview.
+        accept needs "settled": true; a refused one is never taken. Required unless -Preview or -ReportOnly.
     .PARAMETER Preview
         Makes the checks and lists what would be taken. No AI call and no write.
     .PARAMETER BudgetUsd
@@ -37,6 +46,8 @@ function Invoke-AITWeeklyCuration {
         [Parameter(Mandatory)][string]$SourcesRoot,
         [string]$ChosenPath,
         [switch]$Preview,
+        [switch]$ReportOnly,
+        [ValidatePattern('^\d{4}-W\d{2}$')][string]$Week,
         [ValidateRange(0.01, 5.0)][double]$BudgetUsd = 5.0
     )
 
@@ -45,18 +56,27 @@ function Invoke-AITWeeklyCuration {
     if (-not (Test-Path -LiteralPath $ReportPath -PathType Leaf)) {
         throw (New-WeeklyError "The source report '$ReportPath' does not exist." 'Save this week''s report and pass its path.')
     }
-    if (-not $Preview -and -not $ChosenPath) {
+    if ($Preview -and $ReportOnly) {
+        throw (New-WeeklyError '-Preview and -ReportOnly were both given.' 'Pass one of them.')
+    }
+    if ($Week -and -not $ReportOnly) {
+        throw (New-WeeklyError '-Week was given without -ReportOnly.' 'A run always works on the current week.')
+    }
+    if (-not $Preview -and -not $ReportOnly -and -not $ChosenPath) {
         throw (New-WeeklyError 'No chosen list was given.' @('Run with -Preview to see the accepted documents', 'Pass the list as -ChosenPath'))
     }
     $ReportPath = (Resolve-Path -LiteralPath $ReportPath).Path
     if ($ChosenPath) { $ChosenPath = (Resolve-Path -LiteralPath $ChosenPath).Path }
-    Assert-WeeklyWorkCopy -Path $DataRoot -Name 'data'
-    Assert-WeeklyWorkCopy -Path $SourcesRoot -Name 'sources'
+    Assert-WeeklyWorkCopy -Path $DataRoot -Name 'data' -ReadOnly:$ReportOnly
+    Assert-WeeklyWorkCopy -Path $SourcesRoot -Name 'sources' -ReadOnly:$ReportOnly
 
-    $Week = Get-WeeklyId
+    if (-not $Week) { $Week = Get-WeeklyId }
     $RunDir = Join-Path (Split-Path $ReportPath -Parent) 'runs'
     $RecordPath = Join-Path $RunDir "$Week.json"
     $SpendFile = Join-Path $RunDir "$Week.spend.json"
+    if ($ReportOnly -and -not (Test-Path -LiteralPath $RecordPath)) {
+        throw (New-WeeklyError "There is no run record for week $Week at '$RecordPath'." 'Pass the -ReportPath of that run, and its -Week.')
+    }
     $Camps = @((Get-TopicNodePrefixMap -DataRoot $DataRoot).Camps | ForEach-Object Key)
 
     $Saved = @{}
@@ -64,6 +84,11 @@ function Invoke-AITWeeklyCuration {
     try {
         $env:AI_TRIAD_DATA_ROOT = [System.IO.Path]::GetFullPath($DataRoot)
         $env:AI_TRIAD_SOURCES_ROOT = [System.IO.Path]::GetFullPath($SourcesRoot)
+        if ($ReportOnly) {
+            $Kept = Get-Content -Raw -LiteralPath $RecordPath | ConvertFrom-Json
+            $Page = Write-WeeklyReport -RunDir $RunDir -Week $Week -DataRoot $env:AI_TRIAD_DATA_ROOT -SourcesRoot $env:AI_TRIAD_SOURCES_ROOT
+            return [pscustomobject]@{ Week = $Week; Preview = $false; SpentUsd = [double]$Kept.spentUsd; RecordPath = $RecordPath; ReportPath = $Page; Documents = @($Kept.documents) }
+        }
         if (-not $Preview) { $null = New-Item -ItemType Directory -Force -Path $RunDir }
         $CheckArgs = @{ Path = $ReportPath; OutFile = Join-Path $RunDir "$Week.checked.json"; WhatIf = [bool]$Preview }
         $Checked = @((Test-AITSourceList @CheckArgs).sources)
@@ -74,6 +99,7 @@ function Invoke-AITWeeklyCuration {
             return [pscustomobject]@{
                 Week = $Week; Preview = $true; SpentUsd = if (Test-Path -LiteralPath $SpendFile) { Read-WeeklySpent $SpendFile } else { 0.0 }
                 RecordPath = $null
+                ReportPath = $null
                 Documents = @($Choice | ForEach-Object { [pscustomobject]@{ url = Hide-WeeklyEmail $_.Url; pov = $_.Pov; state = if ($_.Refused) { 'refused' } else { 'would take' }; docId = ''; reason = Hide-WeeklyEmail $_.Refused; costUsd = 0.0 } })
             }
         }
@@ -148,7 +174,11 @@ function Invoke-AITWeeklyCuration {
             & $Save
         }
         & $Save
-        [pscustomobject]@{ Week = $Week; Preview = $false; SpentUsd = Read-WeeklySpent $SpendFile; RecordPath = $RecordPath; Documents = $Documents.ToArray() }
+        # The paid work is recorded by now: a report that fails is made again with -ReportOnly.
+        $Page = $null
+        try { $Page = Write-WeeklyReport -RunDir $RunDir -Week $Week -DataRoot $env:AI_TRIAD_DATA_ROOT -SourcesRoot $env:AI_TRIAD_SOURCES_ROOT }
+        catch { Write-Warning "Invoke-AITWeeklyCuration: the report could not be written ($($_.Exception.Message)); run again with -ReportOnly." }
+        [pscustomobject]@{ Week = $Week; Preview = $false; SpentUsd = Read-WeeklySpent $SpendFile; RecordPath = $RecordPath; ReportPath = $Page; Documents = $Documents.ToArray() }
     }
     finally {
         foreach ($Name in $Saved.Keys) { [Environment]::SetEnvironmentVariable($Name, $Saved[$Name]) }

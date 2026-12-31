@@ -33,6 +33,7 @@ Describe 'Invoke-AITWeeklyCuration' -Tag 'enrichment' {
         Mock -ModuleName AITriad Invoke-WeeklyGh { [pscustomobject]@{ Code = 0; Output = @('[]') } }
         Mock -ModuleName AITriad Get-TopicNodePrefixMap { [pscustomobject]@{ Camps = @([pscustomobject]@{ Key = 'safetyist' }, [pscustomobject]@{ Key = 'skeptic' }) } }
         Mock -ModuleName AITriad Test-AITSourceList { [pscustomobject]@{ sources = $Script:Checked } }
+        Mock -ModuleName AITriad Write-WeeklyReport { 'report.md' }
         # Each paid step spends 1 USD from the limit; the probe is refused.
         $Script:Steps = [System.Collections.Generic.List[string]]::new()
         $Script:CutOff = $null
@@ -241,12 +242,142 @@ Describe 'Invoke-AITWeeklyCuration' -Tag 'enrichment' {
         $Steps | Should -Be @('Probe', 'Summary')
     }
 
+    It 'ends a run with the report, and keeps the run result when the report fails' {
+        Set-Chosen (New-Item1 'one')
+        (Invoke-Run).ReportPath | Should -Be 'report.md'
+        Mock -ModuleName AITriad Write-WeeklyReport { throw 'disk full' }
+        $Run = Invoke-Run -WarningVariable Warned 3>$null
+        $Run.ReportPath | Should -BeNullOrEmpty
+        $Run.Documents[0].state | Should -Be 'summarized'
+        Should -Invoke -ModuleName AITriad Write-WeeklyReport -Times 2
+    }
+
+    It 'makes the report again with no paid step, even from a copy that is behind main' {
+        Set-Chosen (New-Item1 'one')
+        $null = Invoke-Run
+        $Steps.Clear()
+        Mock -ModuleName AITriad Invoke-WeeklyGit { throw 'git must not be needed' }
+        $Again = Invoke-AITWeeklyCuration -ReportPath $Report -DataRoot $Data -SourcesRoot $Sources -ReportOnly
+        $Again.ReportPath | Should -Be 'report.md'
+        $Again.SpentUsd | Should -Be 2
+        $Steps.Count | Should -Be 0
+    }
+
+    It 'refuses a report for <Name>' -ForEach @(
+        @{ Name = 'the configured data folder'; More = @{ DataRoot = 'kept/data' }; Message = '*configured folder*' }
+        @{ Name = 'a week that never ran'; More = @{ Week = '2020-W01' }; Message = '*no run record*' }
+        @{ Name = 'preview too'; More = @{ Preview = $true }; Message = '*-Preview and -ReportOnly*' }
+    ) {
+        $Run = @{ ReportPath = $Report; DataRoot = $Data; SourcesRoot = $Sources; ReportOnly = $true }
+        foreach ($Key in $More.Keys) { $Run[$Key] = if ($Key -eq 'DataRoot') { Join-Path $Dir $More[$Key] } else { $More[$Key] } }
+        { Invoke-AITWeeklyCuration @Run } | Should -Throw $Message
+    }
+
     It 'puts the environment back' {
         $Before = $env:AI_TRIAD_DATA_ROOT
         Set-Chosen (New-Item1 'one')
         $null = Invoke-Run
         $env:AI_TRIAD_DATA_ROOT | Should -Be $Before
         $env:AITRIAD_AI_SPEND_FILE | Should -BeNullOrEmpty
+    }
+}
+
+Describe 'The weekly report' -Tag 'enrichment' {
+    BeforeEach {
+        $Script:Dir = Join-Path $TestDrive ([guid]::NewGuid())
+        $Script:RunDir = Join-Path $Dir 'runs'; $Script:Data = Join-Path $Dir 'data'; $Script:Sources = Join-Path $Dir 'sources'
+        $null = New-Item -ItemType Directory -Force $RunDir, (Join-Path $Data 'summaries'), (Join-Path $Sources 'doc-a')
+        Set-Content (Join-Path $Sources 'doc-a' 'metadata.json') (@{ title = "A [title](http://evil) <b>`nsecond line" } | ConvertTo-Json)
+        Set-Content (Join-Path $Data 'summaries' 'doc-a.json') (@{ unmapped_concepts = @(
+                    @{ concept = 'Agents hide costs from someone@example.org'; suggested_pov = 'skeptic' }
+                    @{ concept = 'A moved key point'; reason = "Hallucinated node ID 'x' not found in taxonomy" }
+                ) } | ConvertTo-Json -Depth 4)
+        $Documents = @(
+            @{ url = 'https://a.example/one'; pov = 'skeptic'; state = 'summarized'; docId = 'doc-a'; reason = ''; missing = @(); costUsd = 0.25 }
+            @{ url = 'https://a.example/big'; pov = 'skeptic'; state = 'failed'; docId = ''; reason = "import: `n  Goal:     x`n  Error:    Could not fetch (too-large).`n  Location: y"; missing = @(); costUsd = 0 }
+            @{ url = 'https://a.example/half'; pov = 'skeptic'; state = 'incomplete'; docId = 'doc-half'; reason = 'the import did not finish'; missing = @('metadata', 'summary'); costUsd = 0 }
+            @{ url = 'https://a.example/later'; pov = 'skeptic'; state = 'chosen'; docId = ''; reason = 'left out: not enough of the weekly limit left'; missing = @(); costUsd = 0 }
+        )
+        Set-Content (Join-Path $RunDir '2026-W53.json') (@{ week = '2026-W53'; budgetUsd = 5; spentUsd = 0.25; documents = $Documents } | ConvertTo-Json -Depth 4)
+        Set-Content (Join-Path $RunDir '2026-W53.checked.json') (@{ sources = @(
+                    @{ url = 'https://a.example/one'; status = 'accepted'; reason = '' }
+                    @{ url = 'https://a.example/unused'; status = 'accepted'; reason = '' }
+                    @{ url = 'https://a.example/wall'; status = 'paywalled'; reason = 'subscription' }
+                    @{ url = 'https://a.example/no'; status = 'refused'; reason = 'already held' }
+                ) } | ConvertTo-Json -Depth 4)
+
+        # Seven possible duplicates, given out of order: q7 is nearest and q1 farthest.
+        $Script:Duplicates = @(1..7 | ForEach-Object { [pscustomobject]@{ NodeId = "q$_"; Label = "Label $_"; DocumentAlreadySource = ($_ -eq 7); Similarity = $_ / 10 } })
+        $Script:Duplicates += [pscustomobject]@{ NodeId = 'words-only'; Label = 'No vector'; DocumentAlreadySource = $false; Similarity = $null }
+        Mock -ModuleName AITriad Invoke-UnmappedConceptCuration {
+            $Row = { param($Doc, $Index, $Claim) [pscustomobject]@{ GroupId = "g$Index"; DocId = $Doc; ConceptIndex = $Index; Concept = $Claim
+                    Checks = @([pscustomobject]@{ Name = 'not_already_present'; Evidence = $Script:Duplicates }) } }
+            $Old = & $Row 'older-doc' 0 'Agents hide costs'
+            [pscustomobject]@{ Results = @((& $Row 'doc-a' 0 'Agents hide costs from someone@example.org'), $Old, (& $Row 'doc-a' 1 'A moved key point')) }
+        }
+        Mock -ModuleName AITriad Get-SummariesDir { Join-Path $Script:Data 'summaries' }
+        Mock -ModuleName AITriad Test-TaxonomyIntegrity { [pscustomobject]@{ Checks = 9; Issues = 2 } }
+        Mock -ModuleName AITriad Get-TaxonomyHealth { [pscustomobject]@{ OrphanNodes = @(1, 2, 3) } }
+        function Script:Get-Page {
+            $Path = InModuleScope AITriad -Parameters @{ R = $Script:RunDir; D = $Script:Data; S = $Script:Sources } { Write-WeeklyReport -RunDir $R -Week '2026-W53' -DataRoot $D -SourcesRoot $S }
+            Get-Content -Raw $Path
+        }
+    }
+
+    It 'says that nothing is published, why, and what it cost' {
+        $Page = Get-Page
+        $Page | Should -Match 'Nothing from this week is published'
+        $Page | Should -Match 't/3944'
+        $Page | Should -Match '\$0\.25 of the \$5\.00'
+    }
+
+    It 'puts each source in its own section' {
+        $Page = Get-Page
+        $Sections = @{}
+        foreach ($Part in $Page -split '(?m)^## ') { $Sections[($Part -split "`n")[0] -replace ' \(\d+\)$'] = $Part }
+        $Sections['Came in: imported and summarized'] | Should -Match 'doc-a'
+        $Sections['Not finished for lack of budget'] | Should -Match 'later'
+        $Sections['Incomplete or failed'] | Should -Match 'big`: Could not fetch \(too-large\)\.'
+        $Sections['Incomplete or failed'] | Should -Match '`doc-half` is missing: metadata, summary'
+        $Sections['Incomplete or failed'] | Should -Not -Match 'Location:'
+        $Sections['Refused'] | Should -Match 'a\.example/no`: already held'
+        $Sections['Not taken: needs a look or paywalled'] | Should -Match 'wall` \(paywalled\): subscription'
+        $Sections['Not chosen, though accepted'] | Should -Match 'unused'
+        $Sections['Not chosen, though accepted'] | Should -Not -Match 'a\.example/one'
+    }
+
+    It 'shows the five nearest ideas, nearest first, counts the rest and keeps them all in a second file' {
+        $Page = Get-Page
+        @([regex]::Matches($Page, '(?m)^- (q\d|words-only) ').ForEach({ $_.Groups[1].Value })) | Should -Be @('q7', 'q6', 'q5', 'q4', 'q3')
+        $Page | Should -Match '- 3 more, in `2026-W53\.duplicates\.md`'
+        $Page | Should -Match 'q7 Label 7 \(already lists this document as a source\)'
+        $All = Get-Content -Raw (Join-Path $RunDir '2026-W53.duplicates.md')
+        @([regex]::Matches($All, '(?m)^- (q\d|words-only) ').ForEach({ $_.Groups[1].Value })) | Should -Be @('q7', 'q6', 'q5', 'q4', 'q3', 'q2', 'q1', 'words-only')
+    }
+
+    It 'counts every supporting document, names the suggested camp and leaves moved key points out' {
+        $Page = Get-Page
+        $Page | Should -Match 'Suggested camp: skeptic\. Supported by 2 document\(s\), 1 of them from this week\.'
+        $Page | Should -Match 'Not listed: 1 key point\(s\)'
+        $Page | Should -Not -Match 'A moved key point'
+    }
+
+    It 'holds no e-mail address and no live link or HTML from an imported page' {
+        $Page = Get-Page
+        $Page | Should -Not -Match 'someone@'
+        $Page | Should -Match ([regex]::Escape('A \[title\](http://evil) &lt;b> second line'))
+    }
+
+    It 'reports the checks, and says so when one did not run' {
+        $Page = Get-Page
+        $Page | Should -Match 'Integrity check: 9 checks, 2 issue\(s\)'
+        $Page | Should -Match 'Health check: 3 idea\(s\)'
+        $Page | Should -Match 'Evidence index: this week''s documents are not in it'
+        Mock -ModuleName AITriad Get-TaxonomyHealth { throw 'broken' }
+        Mock -ModuleName AITriad Invoke-UnmappedConceptCuration { throw 'broken' }
+        $Page = Get-Page 3>$null
+        $Page | Should -Match 'Health check: \*\*did not run'
+        $Page | Should -Match 'This list could not be made'
     }
 }
 

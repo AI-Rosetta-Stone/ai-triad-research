@@ -815,7 +815,7 @@ function Write-POVSummaryUnmappedConceptList {
     Write-Host "`n  UNMAPPED CONCEPTS (potential new taxonomy nodes):" -ForegroundColor Magenta
     foreach ($Concept in @(Get-POVSummaryOptionalArray -SummaryObject $SummaryObject -Name 'unmapped_concepts')) {
         $CProps = $Concept.PSObject.Properties
-        $PovCat = "[$( if ($CProps['suggested_pov']) { $Concept.suggested_pov } else { '?' } ) / $( if ($CProps['suggested_category']) { $Concept.suggested_category } else { '?' } )]"
+        $PovCat = "[$( if (-not $CProps['suggested_pov']) { '?' } elseif ($Concept.suggested_pov -eq 'none') { 'no camp' } else { $Concept.suggested_pov } ) / $( if ($CProps['suggested_category']) { $Concept.suggested_category } else { '?' } )]"
         if ($CProps['concept']) { $Desc = $Concept.concept } elseif ($CProps['suggested_description']) { $Desc = $Concept.suggested_description } else { $Desc = '' }
         if ($CProps['reason']) { $Reason = $Concept.reason } else { $Reason = '' }
         Write-Host "    $PovCat" -ForegroundColor Magenta
