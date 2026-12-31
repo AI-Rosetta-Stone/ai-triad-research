@@ -1596,7 +1596,6 @@ test('t/2815: prFilesOf reads every page of names, and throws on a failed read o
   assert.throws(() => prFilesOf('o/r', 7, () => Array.from({ length: 3000 }, (_, i) => `f${i}.ts`).join('\n')), /3000-file cap/);
 });
 
-// t/3343: enqueue-pr refuses a one-ticket small train for up to 2 hours, so "approved and not queued" is not late during that wait.
 test('t/3343: the follow-up hour runs from the first ping, not from when the PR turned green', async () => {
   const it = await itemOf('pr-6196-approved-green-dropped-from-queue', T6196, { owner: { to: 'conductor-id', why: 't', fallback: false } });
   // the episode starts now; the first ping goes 90 minutes later, and there is no follow-up in the next tick
