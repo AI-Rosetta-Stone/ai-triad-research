@@ -73,7 +73,8 @@ describe('ReflectionsPanel — meaning warning (t/3924)', () => {
     expect(screen.getByRole('button', { name: 'Save as a new idea' })).toHaveClass('btn-primary');
     expect(screen.getByRole('button', { name: 'Change this idea anyway' })).not.toHaveClass('btn-primary');
     expect(bridge.computeEmbeddings.mock.calls[0][2]).toEqual({ localOnly: true });
-    expect(debateStore.noteMeaningWarning).toHaveBeenCalledWith('accelerationist', 0, { similarity: expect.closeTo(0.4), rules: ['distance'] });
+    // The warning is saved by an effect that can run after the heading is on screen.
+    await waitFor(() => expect(debateStore.noteMeaningWarning).toHaveBeenCalledWith('accelerationist', 0, { similarity: expect.closeTo(0.4), rules: ['distance'] }));
   });
 
   it('compares nothing and warns of nothing before a change is ticked', async () => {
