@@ -85,14 +85,14 @@ function listUnfinished(part: DraftPart): boolean {
 }
 
 /** What one run keeps from its start: the debate it was started on, and the model every one of its calls uses. */
-interface Run { debateId: string; lease: RunLease; signal: AbortSignal; useModel: string }
+interface Run { debateId: string; lease: RunLease; signal: AbortSignal; useModel: string; end: () => void }
 
 export const createDraftRunSlice: StateCreator<DebateStore, [], [], DraftRunSlice> = (set, get) => {
   const model = (): string => get().debateModel || useTaxonomyStore.getState().geminiModel;
 
   /** One run of one part's AI call, grounding and save, for the debate that was open when it started. */
   function depsFor(run: Run, partId?: string): RunPartDeps {
-    const { debateId, lease, signal, useModel } = run;
+    const { signal, useModel } = run;
     const debate = get().activeDebate!;
     const topic = storeTopic();
     const known = getAllKnownNodeIds();
@@ -107,16 +107,32 @@ export const createDraftRunSlice: StateCreator<DebateStore, [], [], DraftRunSlic
       now: nowISO,
       signal,
       ask: async (prompt, camp, maxTokens) => {
+        assertRunsDebateOpen(run);
         set({ debateGenerating: camp, debateGeneratingStartedAt: Date.now() });
-        return askModel(useModel, prompt, signal, 'draft-part', withinModel(useModel, maxTokens));
+        return askModel(run, useModel, prompt, 'draft-part', withinModel(useModel, maxTokens));
       },
       save: (test, added) => saveRun(run, partId, test, added),
     };
   }
 
+  /** A run sends nothing more once its debate is no longer the open one: the text is that debate's, and the reply
+   *  could not be saved. The run is ended, so the engine asks nobody else. */
+  function assertRunsDebateOpen({ debateId, lease, end }: Run): void {
+    if (get().activeDebate?.id === debateId && lease.isValid()) return;
+    end();
+    throw new ActionableError({
+      goal: 'Debate a part of the draft',
+      problem: 'This run\u2019s debate is no longer open.',
+      location: 'slices/draftRunSlice.ts',
+      nextSteps: ['Open the draft debate again and continue the part.'],
+    });
+  }
+
   /** One call of a run, with no fallback to another company. The run's model was checked against the author's choice
    *  when the run started (`underRun`); the second reader is checked by `checkPart`. */
-  async function askModel(useModel: string, prompt: string, signal: AbortSignal, purpose: string, maxTokens?: number): Promise<string> {
+  async function askModel(run: Run, useModel: string, prompt: string, purpose: string, maxTokens?: number): Promise<string> {
+    assertRunsDebateOpen(run);
+    const { signal } = run;
     const reply = await api.generateText(prompt, useModel, undefined, get().debateTemperature ?? undefined, { signal, noFallback: true, purpose, maxTokens });
     return reply.text;
   }
@@ -151,7 +167,7 @@ export const createDraftRunSlice: StateCreator<DebateStore, [], [], DraftRunSlic
     set({ debateGenerating: null, debateActivity: `Listing the problems in part ${partId}` });
     if (!part()!.problems) {
       await summarizePart(open()!, partId, get().activeDebate!.transcript, {
-        ask: prompt => askModel(useModel, prompt, signal, 'draft-summary'),
+        ask: prompt => askModel(run, useModel, prompt, 'draft-summary'),
         save: test => saveRun(run, partId, test),
         signal,
       });
@@ -162,7 +178,7 @@ export const createDraftRunSlice: StateCreator<DebateStore, [], [], DraftRunSlic
     const reader = draftCheckModel(debater, before.ai_companies?.check, getModelRegistry().debateTiers?.basic ?? {});
     await checkPart(before, partId, get().activeDebate!.transcript, {
       ...reader,
-      ask: prompt => askModel(reader.model, prompt, signal, 'draft-check'),
+      ask: prompt => askModel(run, reader.model, prompt, 'draft-check'),
       save: test => saveRun(run, partId, test, undefined, before),
       signal,
     });
@@ -181,7 +197,7 @@ export const createDraftRunSlice: StateCreator<DebateStore, [], [], DraftRunSlic
         // Before anything is selected or sent.
         assertDraftCompany(debate.draft_test!, backendForModelWithFallback(useModel));
         set({ debateError: null });
-        await work({ debateId, lease, signal: controller.signal, useModel });
+        await work({ debateId, lease, signal: controller.signal, useModel, end: () => controller.abort() });
       } catch (err) {
         // The message, not the text of the draft: the refusals and the matching errors name no draft words.
         getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-store', level: 'error', debate_id: debateId, message: `${caller} stopped`, error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });

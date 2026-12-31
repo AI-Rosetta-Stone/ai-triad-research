@@ -193,11 +193,43 @@ describe('debateDraftPart and debateDraftAgenda', () => {
     expect(ground).not.toHaveBeenCalled();
   });
 
-  it('writes nothing into the debate the author switched to', async () => {
+  it('ends the run once the author opens another draft debate: nothing more is sent or written', async () => {
     const other = session({ id: 'd2' });
-    mockApi.generateText.mockImplementationOnce(async () => { useDebateStore.setState({ activeDebateId: 'd2', activeDebate: other }); return { text: NONE }; });
-    await store().debateDraftPart('P1');
+    mockApi.generateText.mockImplementationOnce(async () => { useDebateStore.setState({ activeDebateId: 'd2', activeDebate: other, debateModel: 'claude-test' }); return { text: NONE }; });
+    await store().debateDraftAgenda();
+    expect(mockApi.generateText).toHaveBeenCalledTimes(1);
+    expect(summarizePart).not.toHaveBeenCalled();
     expect(store().activeDebate).toBe(other);
+  });
+
+  it('keeps a mark the author set on the part that is running', async () => {
+    mockApi.generateText.mockImplementationOnce(async () => { store().setDraftPartFixed('P1', true); return { text: NONE }; });
+    await store().debateDraftPart('P1');
+    expect(parts()[0].fixed).toBe(true);
+  });
+
+  it('a first look keeps nothing for a part whose words changed while it ran', async () => {
+    mockApi.generateText.mockImplementation(async () => {
+      const debate = store().activeDebate!;
+      useDebateStore.setState({ activeDebate: { ...debate, draft_test: { ...debate.draft_test!, parts: parts().map(p => (p.id === 'P1' ? { ...p, text: 'New words.' } : p)) } } });
+      return { text: '{"parts":[{"part":1,"answer":"objection","need":"a source"},{"part":2,"answer":"none"}]}' };
+    });
+    await store().lookAtDraft();
+    expect(parts()[0].sort).toBeUndefined();
+    expect(parts()[1].sort).toBeDefined();
+  });
+
+  it('a first look stopped as its last answer arrives changes nothing', async () => {
+    let calls = 0;
+    mockApi.generateText.mockImplementation(async () => {
+      if (++calls === 2) store().stopDebateRun();
+      return { text: '{"parts":[{"part":1,"answer":"none"},{"part":2,"answer":"objection","need":"a source"}]}' };
+    });
+    mockApi.saveDebateSession.mockClear();
+    await store().lookAtDraft();
+    expect(mockApi.saveDebateSession).not.toHaveBeenCalled();
+    expect(parts()[0].sort).toBeUndefined();
+    expect(store().activeDebate!.draft_test!.agenda).toEqual(['P1', 'P2']);
   });
 
   it('never compresses a debate on the author\u2019s own draft', async () => {
