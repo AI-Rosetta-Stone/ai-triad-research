@@ -121,6 +121,31 @@ function Set-WeeklySpendFile {
     Write-Utf8NoBom -Path $SpendFile -Value (@{ limitUsd = $LimitUsd; spentUsd = $Spent } | ConvertTo-Json)
 }
 
+function Get-WeeklyDocumentFolders {
+    param([string]$SourcesRoot)
+    @(Get-ChildItem -LiteralPath $SourcesRoot -Directory | Where-Object Name -notmatch '^[._]' | ForEach-Object Name)
+}
+
+function Resolve-WeeklyImport {
+    # Names what a killed or failed import left behind, so it is never read as already done (t/3905#13). The marker holds
+    # the folders there were before the import; the run has its own copy, so a new one is that import's. No repair.
+    param([string]$MarkerPath, [string]$SourcesRoot, [System.Collections.Generic.List[object]]$Documents)
+    if (-not (Test-Path -LiteralPath $MarkerPath)) { return }
+    $Marker = Get-Content -Raw -LiteralPath $MarkerPath | ConvertFrom-Json
+    $Entry = @($Documents | Where-Object url -eq $Marker.url) | Select-Object -First 1
+    $Left = @(Get-WeeklyDocumentFolders $SourcesRoot | Where-Object { $_ -notin @($Marker.before) })
+    if (-not $Entry -or $Entry.docId -or $Left.Count -eq 0) { return }
+    $Folder = Join-Path $SourcesRoot $Left[0]
+    $Entry.docId = $Left[0]
+    $Entry.state = 'incomplete'
+    $Entry.missing = @(
+        if (-not (Test-Path -LiteralPath (Join-Path $Folder 'snapshot.md'))) { 'snapshot' }
+        if (-not (Test-Path -LiteralPath (Join-Path $Folder 'metadata.json'))) { 'metadata' }
+        'summary')
+    $Entry.reason = "the import did not finish$(if ($Entry.reason) { " ($($Entry.reason))" })"
+    Write-Warning "Invoke-AITWeeklyCuration: '$($Entry.docId)' was left incomplete by its import; missing $($Entry.missing -join ', ')."
+}
+
 function Get-WeeklyChoice {
     # The chosen list (t/3906): [{ url, pov, reason, settled }], at most 12, matched against the source check.
     param([string]$Path, [object[]]$Checked, [string[]]$Camps)

@@ -147,6 +147,58 @@ Describe 'Invoke-AITWeeklyCuration' -Tag 'enrichment' {
         Get-Content -Raw $Run.RecordPath | Should -Not -BeLike '*someone@*'
     }
 
+    It 'lists a half-done import as incomplete, with what is missing, and does not import it again' {
+        Mock -ModuleName AITriad Invoke-WeeklyStep {
+            $Script:Steps.Add($Arguments.Step)
+            if ($Arguments.Step -eq 'Probe') { return [pscustomobject]@{ ok = $false; docId = ''; refused = $true; error = 'spending limit' } }
+            $null = New-Item -ItemType Directory -Force (Join-Path $Script:Sources 'half-doc' 'raw')
+            [pscustomobject]@{ ok = $false; docId = ''; refused = $false; error = 'no result, exit code 1' }
+        }
+        Set-Chosen (New-Item1 'one')
+        $Run = Invoke-Run 3>$null
+        $Run.Documents[0].state | Should -Be 'incomplete'
+        $Run.Documents[0].docId | Should -Be 'half-doc'
+        $Run.Documents[0].missing | Should -Be @('snapshot', 'metadata', 'summary')
+        $Steps.Clear()
+        $Again = Invoke-Run
+        $Again.Documents[0].state | Should -Be 'incomplete'
+        $Steps | Should -Be @('Probe')
+    }
+
+    It 'finds the import a killed run left, and only makes the missing summary' {
+        Mock -ModuleName AITriad Invoke-WeeklyStep {
+            if ($Arguments.Step -eq 'Probe') { return [pscustomobject]@{ ok = $false; docId = ''; refused = $true; error = 'spending limit' } }
+            $Folder = Join-Path $Script:Sources 'killed-doc'
+            $null = New-Item -ItemType Directory -Force $Folder
+            Set-Content (Join-Path $Folder 'snapshot.md') 's'; Set-Content (Join-Path $Folder 'metadata.json') '{}'
+            throw 'killed'
+        }
+        Set-Chosen (New-Item1 'one')
+        { Invoke-Run } | Should -Throw '*killed*'
+        Mock -ModuleName AITriad Invoke-WeeklyStep {
+            $Script:Steps.Add("$($Arguments.Step) $($Arguments['DocId'])")
+            [pscustomobject]@{ ok = $Arguments.Step -ne 'Probe'; docId = ''; refused = $Arguments.Step -eq 'Probe'; error = '' }
+        }
+        $Run = Invoke-Run 3>$null
+        $Steps | Should -Be @('Probe ', 'Summary killed-doc')
+        $Run.Documents[0].state | Should -Be 'summarized'
+        @($Run.Documents[0].missing).Count | Should -Be 0
+    }
+
+    It 'lists a failed summary as incomplete and makes it on the next run' {
+        Mock -ModuleName AITriad Invoke-WeeklyStep {
+            $Script:Steps.Add($Arguments.Step)
+            [pscustomobject]@{ ok = $Arguments.Step -eq 'Import'; docId = 'one'; refused = $Arguments.Step -eq 'Probe'; error = 'boom' }
+        }
+        Set-Chosen (New-Item1 'one')
+        $Run = Invoke-Run
+        $Run.Documents[0].state | Should -Be 'incomplete'
+        $Run.Documents[0].missing | Should -Be @('summary')
+        $Steps.Clear()
+        $null = Invoke-Run
+        $Steps | Should -Be @('Probe', 'Summary')
+    }
+
     It 'puts the environment back' {
         $Before = $env:AI_TRIAD_DATA_ROOT
         Set-Chosen (New-Item1 'one')

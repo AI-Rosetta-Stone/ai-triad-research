@@ -10,7 +10,9 @@ function Invoke-AITWeeklyCuration {
         copies to hold origin's main and no earlier curation pull request to be open. Every AI call is held to -BudgetUsd for
         the week (Monday to Sunday, US Eastern): the run first checks that a call is refused at a limit of 0, and stops at
         the first refusal. Each finished step is recorded, so a rerun continues where it stopped, keeps what was already
-        spent and never summarizes a finished document again. It adds no ideas, commits nothing and opens no pull request.
+        spent and never summarizes a finished document again. A document whose import or summary did not finish is listed
+        as 'incomplete' with its id and what is missing (snapshot, metadata, summary); only a missing summary is made on a
+        rerun, nothing else is repaired. It adds no ideas, commits nothing and opens no pull request.
     .PARAMETER ReportPath
         The week's source report, checked by Test-AITSourceList. The run record goes in runs/ beside it.
     .PARAMETER DataRoot
@@ -95,15 +97,19 @@ function Invoke-AITWeeklyCuration {
         $Save = {
             Write-Utf8NoBom -Path $RecordPath -Value ([pscustomobject]@{ week = $Week; budgetUsd = $BudgetUsd; spentUsd = Read-WeeklySpent $SpendFile; documents = $Documents.ToArray() } | ConvertTo-Json -Depth 5)
         }
+        $Marker = Join-Path $RunDir "$Week.importing.json"
+        Resolve-WeeklyImport -MarkerPath $Marker -SourcesRoot $SourcesRoot -Documents $Documents
         $Stopped = ''
         foreach ($Item in $Choice) {
             $Key = Hide-WeeklyEmail $Item.Url
             $Entry = @($Documents | Where-Object url -eq $Key) | Select-Object -First 1
             if (-not $Entry) {
-                $Entry = [pscustomobject]@{ url = $Key; pov = $Item.Pov; state = 'chosen'; docId = ''; reason = ''; costUsd = 0.0; lastRunUsd = 0.0 }
+                $Entry = [pscustomobject]@{ url = $Key; pov = $Item.Pov; state = 'chosen'; docId = ''; reason = ''; missing = @(); costUsd = 0.0; lastRunUsd = 0.0 }
                 $Documents.Add($Entry)
             }
             if ($Entry.state -eq 'summarized') { continue }
+            # Half an import is left for a person: importing again would make a second copy or be refused as a duplicate.
+            if (@($Entry.missing | Where-Object { $_ -ne 'summary' }).Count -gt 0) { continue }
             if ($Item.Refused) { $Entry.state = 'refused'; $Entry.reason = Hide-WeeklyEmail $Item.Refused; continue }
             # A document is not started when less is left than the dearest one so far this week.
             $Dearest = [double](@($Documents | ForEach-Object lastRunUsd) | Measure-Object -Maximum).Maximum
@@ -112,17 +118,27 @@ function Invoke-AITWeeklyCuration {
 
             $Before = Read-WeeklySpent $SpendFile
             if (-not $Entry.docId) {
+                # Recorded before the import, so a run killed during it can still say what was left.
+                Write-Utf8NoBom -Path $Marker -Value (@{ url = $Key; before = @(Get-WeeklyDocumentFolders $SourcesRoot) } | ConvertTo-Json)
+                & $Save
                 $Import = Invoke-WeeklyStep @{ Step = 'Import'; Url = $Item.Url; Pov = $Item.Pov }
-                if ($Import.ok -and $Import.docId) { $Entry.docId = $Import.docId; $Entry.state = 'imported' }
-                else { $Entry.state = 'failed'; $Entry.reason = "import: $(Hide-WeeklyEmail $Import.error)" }
+                if ($Import.ok -and $Import.docId) { $Entry.docId = $Import.docId; $Entry.state = 'imported'; $Entry.reason = '' }
+                else {
+                    $Entry.state = 'failed'; $Entry.reason = "import: $(Hide-WeeklyEmail $Import.error)"
+                    Resolve-WeeklyImport -MarkerPath $Marker -SourcesRoot $SourcesRoot -Documents $Documents
+                }
                 if ($Import.refused) { $Stopped = 'the weekly spending limit was reached' }
+                & $Save
+                Remove-Item -LiteralPath $Marker
             }
-            if ($Entry.docId -and -not $Stopped) {
+            $Whole = @($Entry.missing | Where-Object { $_ -ne 'summary' }).Count -eq 0
+            if ($Entry.docId -and $Whole -and -not $Stopped) {
                 $Summary = Invoke-WeeklyStep @{ Step = 'Summary'; DocId = $Entry.docId }
                 if ($Summary.refused) { $Stopped = 'the weekly spending limit was reached'; $Entry.state = 'cut off'; $Entry.reason = 'the summary was cut off by the limit; it is redone on the next run' }
-                elseif ($Summary.ok) { $Entry.state = 'summarized'; $Entry.reason = '' }
-                else { $Entry.state = 'failed'; $Entry.reason = "summary: $(Hide-WeeklyEmail $Summary.error)" }
+                elseif ($Summary.ok) { $Entry.state = 'summarized'; $Entry.reason = ''; $Entry.missing = @() }
+                else { $Entry.state = 'incomplete'; $Entry.missing = @('summary'); $Entry.reason = "summary: $(Hide-WeeklyEmail $Summary.error)" }
             }
+            elseif ($Entry.docId -and $Whole) { $Entry.state = 'incomplete'; $Entry.missing = @('summary'); $Entry.reason = "left out: $Stopped" }
             $Entry.lastRunUsd = [math]::Round((Read-WeeklySpent $SpendFile) - $Before, 6)
             $Entry.costUsd = [math]::Round([double]$Entry.costUsd + $Entry.lastRunUsd, 6)
             & $Save
