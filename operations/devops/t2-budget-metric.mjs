@@ -76,7 +76,8 @@ export function tallyTiers(prs) {
 if (process.argv[1] && process.argv[1].replace(/\\/g, '/').endsWith('operations/devops/t2-budget-metric.mjs')) {
   const repo = process.argv[2] || process.env.GITHUB_REPOSITORY;
   const windowDays = Number(process.argv[3] || 7);
-  const gh = (args) => execFileSync('gh', args, { windowsHide: true, encoding: 'utf8', timeout: 60000 });
+  // t/3899: a commit or PR reply can pass Node's 1 MiB default.
+  const gh = (args) => execFileSync('gh', args, { windowsHide: true, encoding: 'utf8', timeout: 60000, maxBuffer: 64 * 1024 * 1024 });
   const ghJson = (path) => {
     const response = gh(['api', path]);
     try {
@@ -85,6 +86,8 @@ if (process.argv[1] && process.argv[1].replace(/\\/g, '/').endsWith('operations/
       throw new Error(`Failed to parse JSON from gh api ${path}: ${e.message} (response: ${response.slice(0, 100)})`);
     }
   };
+
+  const warn = (what, e) => process.stderr.write(`WARN: t2-budget-metric: ${what}: ${String((e && e.message) || e).split('\n')[0]}\n`);
 
   let out;
   try {
@@ -108,7 +111,8 @@ if (process.argv[1] && process.argv[1].replace(/\\/g, '/').endsWith('operations/
       try {
         const detail = ghJson(`repos/${repo}/pulls/${it.number}`);
         return { number: it.number, body: detail.body, baseRefName: detail.base?.ref ?? null };
-      } catch {
+      } catch (e) {
+        warn(`PR #${it.number} unreadable; it is left out of the count`, e);
         return { number: it.number, body: null, baseRefName: null };
       }
     });
@@ -121,7 +125,8 @@ if (process.argv[1] && process.argv[1].replace(/\\/g, '/').endsWith('operations/
     const fileLists = t2Prs.map((pr) => {
       try {
         return ghJson(`repos/${repo}/pulls/${pr.number}/files?per_page=100`).map((f) => f.filename);
-      } catch {
+      } catch (e) {
+        warn(`files of PR #${pr.number} unreadable; left out of the top paths`, e);
         return [];
       }
     });
