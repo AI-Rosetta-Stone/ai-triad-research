@@ -53,6 +53,7 @@ function world(o = {}) {
     if (a === 'rev-parse --abbrev-ref HEAD') return `${w.branch}\n`;
     if (a === 'rev-parse HEAD') return `${w.head}\n`;
     if (a === 'rev-parse origin/main') return `${w.target}\n`;
+    if (args[0] === 'rev-parse' && /^[0-9a-f]{40}$/.test(args[1])) return `${args[1]}\n`;
     if (args[0] === 'rev-list') return `${w.ahead}\t${w.behind}\n`;
     if (args[0] === 'status') return w.status;
     if (args[0] === 'merge-base') { if (w.ancestor === 'error') throw Object.assign(new Error('fatal: bad object'), { status: 128 }); if (!w.ancestor) throw Object.assign(new Error(''), { status: 1 }); return ''; }
@@ -1878,4 +1879,35 @@ test('t/3572: the ping for a thrown run is printed on a dry run and sent otherwi
     await reportCrash({ app, sender, lead: LEAD, err: new Error('boom'), dryRun: false });
     assert.equal(sends(app).length, 1, sender);
   }
+});
+
+// ---------------- t/3857: a pinned target ----------------
+
+test('t/3857: a pinned commit is the target of the facts, the notice and the merge', async () => {
+  const PIN = 'c'.repeat(40);
+  const w = world(); const app = fakeApp();
+  const { out } = await go(w, app, { pin: PIN });
+  assert.equal(out.action, 'fast-forwarded');
+  assert.ok(w.calls.includes(`merge-base --is-ancestor ${PIN} origin/main`), 'the pin has landed');
+  assert.ok(w.calls.some((c) => c.endsWith(`merge --ff-only -q ${PIN}`)));
+  assert.match(sends(app)[0].input.body, /→ the pinned commit ccccccccc /);
+});
+
+test('t/3857: a pin that is not a full commit id, or has not landed on main, moves nothing', async () => {
+  for (const [w, pin] of [[world(), 'origin/main'], [world(), 'abc1234'], [world({ ancestor: false }), 'c'.repeat(40)]]) {
+    const app = fakeApp();
+    const { out } = await go(w, app, { pin });
+    assert.equal(out.action, 'not-safe', pin);
+    assert.match(out.reasons[0], /^cannot-verify/, pin);
+    assert.equal(merged(w), false, pin);
+    assert.equal(sends(app).length, 0, pin);
+  }
+});
+
+test('t/3857: a package install that starts during the notice wait stops the run at the re-check', async () => {
+  const w = world(); const app = fakeApp(); let started = false;
+  const { out } = await go(w, app, { depsExtra: { unfinished: () => (started ? ['run1'] : []) }, duringWait: () => { started = true; } });
+  assert.equal(out.action, 'install-unfinished');
+  assert.equal(merged(w), false);
+  assert.match(sends(app).at(-1).input.body, /STOPPED at the re-check: install-unfinished: run1/);
 });
