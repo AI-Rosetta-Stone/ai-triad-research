@@ -174,7 +174,7 @@ Describe 'The spending limit (t/3905)' -Tag 'enrichment' {
 
     It 'lets a local model through at no cost' {
         Set-Spend -Limit 0
-        InModuleScope AIEnrich { (Request-AISpend -Backend 'ollama' -Model 'any-local-model' -Body '{}').Highest | Should -Be 0 }
+        InModuleScope AIEnrich { (Request-AISpend -Backend 'ollama' -Model 'any-local-model' -Body '{}').Highest | Should -Be 0 }   # model-lint:allow-nonselect a local model is in no registry
     }
 
     It 'prices the retry after a blocked reply at the same model' {
