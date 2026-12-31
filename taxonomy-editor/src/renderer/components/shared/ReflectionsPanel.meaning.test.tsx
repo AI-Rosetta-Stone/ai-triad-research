@@ -132,5 +132,17 @@ describe('ReflectionsPanel — meaning warning (t/3924)', () => {
     expect(await screen.findByText('Applied 1. 1 left to review one by one. 1 of them may turn an idea into a different one.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Show it' })).toBeInTheDocument();
     expect(debateStore.applyReflectionEdit.mock.calls.map(c => c[1])).toEqual([1]);
+    fireEvent.click(screen.getByRole('button', { name: 'Show it' }));
+    expect(document.activeElement?.id).toBe('rp-edit-accelerationist-0');
+  });
+
+  it('offers to show the first when more than one change is flagged', async () => {
+    debateStore.reflections[0].edits.push({ ...debateStore.reflections[0].edits[0], edit_type: 'add', node_id: '', proposed_label: 'New one' });
+    // After the new item, so that stays at the index the near-copy stand-in knows.
+    debateStore.reflections[0].edits.push({ ...debateStore.reflections[0].edits[0] });
+    debateStore.applyReflectionEdit.mockResolvedValue({ ok: true });
+    render();
+    fireEvent.click(await screen.findByRole('button', { name: 'Add new items (1)' }));
+    expect(await screen.findByRole('button', { name: 'Show the first' })).toBeInTheDocument();
   });
 });

@@ -5,7 +5,11 @@
 .meaning-unchecked { color: var(--text-secondary); font-size: var(--text-xs); margin: 8px 0; }
 .meaning-new-note { flex-basis: 100%; color: var(--text-secondary); font-size: var(--text-xs); }
 
+/* The buttons keep their words on one line; the note goes underneath them. */
+.meaning-warning ~ .rp-actions-row { flex-wrap: wrap; }
+.meaning-warning ~ .rp-actions-row .btn { white-space: nowrap; }
+
 @media (max-width: 639px) {
-  .meaning-warning ~ .rp-actions-row { flex-direction: column; align-items: stretch; }
+  .meaning-warning ~ .rp-actions-row { flex-direction: column; flex-wrap: nowrap; align-items: stretch; }
   .meaning-warning ~ .rp-actions-row .btn { min-height: 44px; }
 }

@@ -615,6 +615,13 @@ function bulkApplicable(e: ReflectionEdit): boolean {
 }
 
 /** What Approve All did (CL #3314 review): a skipped edit is never silent. */
+/** t/3924: scrolls to a card and puts the keyboard there. */
+function showCard(id: string): void {
+  const card = document.getElementById(id);
+  scrollWithin(card);
+  card?.focus({ preventScroll: true });
+}
+
 function bulkSummaryText(applied: number, skipped: number, different: number): string {
   if (skipped === 0) return `Applied ${applied}.`;
   const warning = different > 0 ? ` ${different} of them may turn an idea into a different one.` : '';
@@ -971,7 +978,7 @@ function EditCard({ edit, pover, editIndex, scoped, mismatches }: {
   return (
     <div
       className="rp-card"
-      id={editCardId(pover, editIndex)}
+      id={editCardId(pover, editIndex)} tabIndex={-1}
       /* eslint-disable-next-line local/no-inline-style -- border/bg/opacity depend on resolved + typeInfo.color, passed as CSS custom properties */
       style={{ '--rp-border': resolved ? 'var(--border-color)' : typeInfo.color, '--rp-bg': resolved ? 'var(--bg-secondary)' : 'var(--bg-primary)', '--rp-opacity': resolved ? 0.6 : 1 } as React.CSSProperties}
     >
@@ -1302,7 +1309,7 @@ export function ReflectionsPanel({ onClose }: { onClose: () => void }) {
 
   const [bulkSummary, setBulkSummary] = useState<string | null>(null);
   const unchecked = useRef(new Set<string>()).current;
-  const [bulkFlagged, setBulkFlagged] = useState<string | null>(null);
+  const [bulkFlagged, setBulkFlagged] = useState<string[]>([]);
   const approveAll = async () => {
     let applied = 0;
     let skipped = 0;
@@ -1321,7 +1328,7 @@ export function ReflectionsPanel({ onClose }: { onClose: () => void }) {
     }
     // t/3924: Approve All never changes an existing idea; it only says which of those left would make a different one.
     const flagged = await flaggedEditCards(reflections);
-    setBulkFlagged(flagged[0] ?? null);
+    setBulkFlagged(flagged);
     setBulkSummary(bulkSummaryText(applied, skipped, flagged.length));
   };
 
@@ -1418,8 +1425,8 @@ export function ReflectionsPanel({ onClose }: { onClose: () => void }) {
           {bulkSummary && (
             <div className="rp-bulk-row">
               <span className="rp-bulk-summary" role="status">{bulkSummary}</span>
-              {bulkFlagged && (
-                <button type="button" className="btn rp-btn-sm" onClick={() => scrollWithin(document.getElementById(bulkFlagged))}>Show it</button>
+              {bulkFlagged.length > 0 && (
+                <button type="button" className="btn rp-btn-sm" onClick={() => showCard(bulkFlagged[0])}>{bulkFlagged.length > 1 ? 'Show the first' : 'Show it'}</button>
               )}
             </div>
           )}
