@@ -9,6 +9,11 @@ import type { ModelRegistry } from '../ai-client/registry.js';
 import { limitCost } from './servedCost.js';
 import { spendLedger } from './draftTest/spendLedger.js';
 import { meterCall } from './tools/resynthesizeMeter.js';
+import { makePricedRelationCall } from './claimMapping/runner.js';
+
+vi.mock('../ai-client/usageRegistry.js', () => ({
+  callByUsage: async () => ({ text: 'ok', usage: { promptTokens: 1_000_000, completionTokens: 0 }, providerReportedModel: 'new-model' }),
+}));
 
 const azure = (id: string) => ({ id, apiModelId: id, backend: 'azure' });
 const registry = {
@@ -41,6 +46,13 @@ describe('what a spending limit counts for one reply (t/3912)', () => {
     const ledger = spendLedger(path.join(dir, 'ledger.jsonl'), 10, (model, tokensIn, tokensOut, served) => limitCost(registry, model, served, { promptTokens: tokensIn, completionTokens: tokensOut }));
     ledger.record({}, 'old-model', 'p', { inputTokens: 1_000_000, outputTokens: 0, served: 'new-model' });
     expect(ledger.spent()).toBeCloseTo(5);
+  });
+
+  it('the claim-mapping call counts the price of the model that answered', async () => {
+    let spent = 0;
+    const call = makePricedRelationCall('a-usage', { repoRoot: dir, fetch: globalThis.fetch as never, resolveApiKey: () => 'k' }, registry, 'old-model', usd => { spent += usd; });
+    await call({ system: 's', user: 'u' } as never);
+    expect(spent).toBeCloseTo(5);
   });
 
   it('the resynthesis meter prices by the model that answered, and does not call an unpriced one metered', () => {
