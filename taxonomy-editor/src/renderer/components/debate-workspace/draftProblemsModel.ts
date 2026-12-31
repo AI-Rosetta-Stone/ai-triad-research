@@ -48,12 +48,21 @@ export function unlistedLine(part: DraftPart, campLabel: (id: string) => string,
 
 export const NO_PROBLEM_LISTED = 'No problem listed.';
 
-/** One line per part with such opposition; a part with no listed problem says that first, so it never reads as clean. */
-export function unlistedLines(draft: DraftTest, open: readonly ProblemEntry[], campLabel: (id: string) => string, subject: 'this part' | 'it'): string[] {
+/** t/3862: the second reader left no mark, so this part's list stands unchecked. A list made only of wording notes had nothing to check
+ *  (the store's own rule, draftRunSlice). Null = checked, or nothing to check. */
+export function uncheckedLine(part: DraftPart): string | null {
+  const unchecked = part.state === 'done' && !part.checked_by && !!part.problems?.some(p => !p.from_wording);
+  return unchecked ? 'A second AI did not check this list of problems.' : null;
+}
+
+/** What each part's list must not be read without: unchecked, or an objection nothing carries. A part with no listed problem says that
+ *  first, so it never reads as clean. */
+export function partWarnings(draft: DraftTest, open: readonly ProblemEntry[], campLabel: (id: string) => string, subject: 'this part' | 'it'): string[] {
   return draft.parts.flatMap((part, i) => {
+    const unchecked = uncheckedLine(part);
     const line = unlistedLine(part, campLabel, subject);
-    if (!line) return [];
-    return [`Part ${i + 1}: ${open.some(e => e.part.id === part.id) ? '' : `${NO_PROBLEM_LISTED} `}${line}`];
+    const none = line && !open.some(e => e.part.id === part.id) ? `${NO_PROBLEM_LISTED} ` : '';
+    return [...(unchecked ? [`Part ${i + 1}: ${unchecked}`] : []), ...(line ? [`Part ${i + 1}: ${none}${line}`] : [])];
   });
 }
 

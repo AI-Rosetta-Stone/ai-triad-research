@@ -6,7 +6,7 @@
 
 import { useState } from 'react';
 import type { DraftProblem, DraftTest } from '@lib/debate/draftTest/types';
-import { NOTES_HEADER, NOTES_LINE, noteRowsOf, onlyViewpointsLine, groupedRows, untestedLinesOf, type ProblemEntry, type TableGrouping, unlistedLines } from './draftProblemsModel';
+import { NOTES_HEADER, NOTES_LINE, noteRowsOf, onlyViewpointsLine, groupedRows, untestedLinesOf, type ProblemEntry, type TableGrouping, partWarnings } from './draftProblemsModel';
 
 export type ProblemFields = Partial<Pick<DraftProblem, 'who' | 'priority' | 'owner'>>;
 type OnFields = (partId: string, problemId: string, fields: ProblemFields) => void;
@@ -79,16 +79,16 @@ export function ProblemsTable({ draft, open, campLabel, viewpoints, onFields, on
   const columns = { who: open.some(e => e.problem.who) };
   const lead = untestedLinesOf(draft);
   const only = lead.notRepresented ? '' : onlyViewpointsLine(viewpoints);
-  const unlisted = unlistedLines(draft, open, campLabel, 'it');
+  const warnings = partWarnings(draft, open, campLabel, 'it');
   const groupings: [TableGrouping, string][] = [['part', 'Part of the text'], ['who', 'Who might raise it']];
   return (
     <>
-      {(lead.notRepresented || only || lead.notDebated || unlisted.length > 0) && (
+      {(lead.notRepresented || only || lead.notDebated || warnings.length > 0) && (
         <div className="dp-lead">
           {lead.notRepresented && <p><strong>Not represented in this debate:</strong> {lead.notRepresented}</p>}
           {only && <p>{only}</p>}
           {lead.notDebated && <p><strong>Not debated yet:</strong> {lead.notDebated}</p>}
-          {unlisted.map(line => <p key={line}>{line}</p>)}
+          {warnings.map(line => <p key={line}>{line}</p>)}
         </div>
       )}
       {columns.who && (

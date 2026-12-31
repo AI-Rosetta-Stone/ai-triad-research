@@ -4,7 +4,7 @@
 // t/3797 (spec 4.2, rules t/3770#6): what each line of the agenda says. The sort is a first reading made before any debate; it skips nothing
 // and never says a part is safe.
 
-import { NO_PROBLEM_LISTED, unlistedLine } from './draftProblemsModel';
+import { NO_PROBLEM_LISTED, uncheckedLine, unlistedLine } from './draftProblemsModel';
 import type { DraftPart, DraftTest } from '@lib/debate/draftTest/types';
 
 export interface AgendaLine {
@@ -61,17 +61,18 @@ function statusOf(part: DraftPart, problems: number, textChanged: boolean): stri
   return 'Not started';
 }
 
-function unlistedReading(part: DraftPart, problems: number, camps: readonly Camp[]): string[] {
+function listWarnings(part: DraftPart, problems: number, camps: readonly Camp[]): string[] {
+  const unchecked = uncheckedLine(part);
   const line = unlistedLine(part, id => camps.find(c => c.id === id)?.label ?? id, 'this part');
-  if (!line) return [];
-  return problems === 0 ? [NO_PROBLEM_LISTED, line] : [line];
+  const unlisted = !line ? [] : problems === 0 ? [NO_PROBLEM_LISTED, line] : [line];
+  return unchecked ? [unchecked, ...unlisted] : unlisted;
 }
 
 export function agendaViewOf(draft: DraftTest, camps: readonly Camp[]): AgendaView {
   const lines = new Map(draft.parts.map((part, i) => {
     const textChanged = part.debated_text !== undefined && part.debated_text !== part.text;
     const problems = (part.problems ?? []).filter(p => p.answer?.kind !== 'not_a_problem').length;
-    return [part.id, { part, number: i + 1, textChanged, problems, status: statusOf(part, problems, textChanged), reading: part.state === 'not_started' ? firstReading(part, camps) : unlistedReading(part, problems, camps) }];
+    return [part.id, { part, number: i + 1, textChanged, problems, status: statusOf(part, problems, textChanged), reading: part.state === 'not_started' ? firstReading(part, camps) : listWarnings(part, problems, camps) }];
   }));
   const onAgenda = draft.agenda.map(id => lines.get(id)).filter((l): l is AgendaLine => !!l);
   return {
