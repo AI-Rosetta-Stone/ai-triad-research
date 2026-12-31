@@ -11,7 +11,7 @@ vi.mock('../../embeddings/onnxEmbedding.js', () => ({ computeEmbeddings: vi.fn(a
 import { BUILTIN_AI_CONTEXT } from '../../topic/builtinContext.js';
 import { POVER_INFO } from '../poverInfo.js';
 import type { TopicTaxonomy } from '../taxonomyLoader.js';
-import { assertDraftCompany, draftCamps, draftGrounding, draftUsesTaxonomy } from './host.js';
+import { assertDraftCompany, draftModelAccess, draftCamps, draftGrounding, draftUsesTaxonomy } from './host.js';
 import { localNodeSelection } from './nodeSelection.js';
 import { splitDraft, withSectionHeading } from './parts.js';
 import { spendLedger } from './spendLedger.js';
@@ -83,6 +83,12 @@ describe('draft host', () => {
     expect(spendLedger(file, 9, () => undefined).refuses('x')).toMatch(/no price/);
     // A call allowed a longer reply is weighed at that length: 100,000 out is $5 here.
     expect(spendLedger(path.join(path.dirname(file), 'long.jsonl'), 1, price).refuses('x', 100_000)).toMatch(/past the cap/);
+  });
+
+  it('offers Test my draft only on a model the registry marks', () => {
+    const registry = { models: [{ id: 'a', draft_test: 'passed' }, { id: 'b', draft_test: 'untested' }, { id: 'c' }, { id: 'd', draft_test: 'yes' }] };
+    expect(['a', 'b', 'c', 'd', 'discovered'].map(m => draftModelAccess(m, registry))).toEqual(['passed', 'untested', 'off', 'off', 'off']);
+    expect(draftModelAccess('a', null)).toBe('off');
   });
 
   it('refuses a company the author did not keep', () => {
