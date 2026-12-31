@@ -13,7 +13,7 @@ import { api } from '@bridge';
 import { ActionableError } from '@lib/debate/errors';
 import { checkPart } from '@lib/debate/draftTest/check';
 import { draftFirstLook } from '@lib/debate/draftTest/firstLook';
-import { assertDraftCompany, draftCamps, draftCheckModel, draftGrounding } from '@lib/debate/draftTest/host';
+import { assertDraftCompany, draftCamps, draftCheckModel, draftGrounding, draftUsesTaxonomy } from '@lib/debate/draftTest/host';
 import { runPart, type RunPartDeps } from '@lib/debate/draftTest/runPart';
 import { summarizePart } from '@lib/debate/draftTest/summary';
 import type { DraftPart, DraftProblem, DraftTest } from '@lib/debate/draftTest/types';
@@ -87,6 +87,7 @@ export const createDraftRunSlice: StateCreator<DebateStore, [], [], DraftRunSlic
         .filter(c => debate.active_povers.includes(c.id)),
       grounding: draftGrounding(topic, (camp, matchText) => getRelevantTaxonomyContext(camp, matchText, '', undefined, { localOnly: true })),
       matchAgainst: 'part',
+      taxonomy: draftUsesTaxonomy(model(), getModelRegistry()),
       knownTaxonomyId: id => known.has(id),
       newId: generateId,
       now: nowISO,

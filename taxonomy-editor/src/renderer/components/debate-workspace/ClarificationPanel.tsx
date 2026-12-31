@@ -216,14 +216,25 @@ function optionsSummaryText(
   initialCrossRespondRounds: number,
   explorationModel: string | null,
   cheapModels: CheapModel[],
+  keptModel: string | null,
 ): string {
   const pacing = adaptiveStaging?.enabled
     ? `Adaptive${adaptiveStaging.step_mode ? ' · Step' : ` · ${adaptiveStaging.pacing}`}`
     : `${initialCrossRespondRounds} rounds`;
-  const model = explorationModel
-    ? ` · ${cheapModels.find(m => m.value === explorationModel)?.label?.split(' (')[0] || ''}`
+  const picked = explorationModel
+    ? cheapModels.find(m => m.value === explorationModel)?.label?.split(' (')[0] || ''
     : '';
+  const shown = keptModel ?? picked;
+  const model = shown ? ` · ${shown}` : '';
   return `${pacing}${model}`;
+}
+
+/** t/3823: the name of the model Explore First uses instead of the pick, when a debate on the author's own draft
+ *  may not send it to the picked model's company. Null when the pick is used. */
+function keptExplorationModel(debate: ActiveDebate, picked: string): string | null {
+  if (draftMayCall(picked) || !debate.debate_model) return null;
+  const label = aiModelsRegistry.models.find(m => m.id === debate.debate_model)?.label;
+  return label?.split(' (')[0] ?? debate.debate_model;
 }
 
 function DebateOptionsPopover({
@@ -237,6 +248,7 @@ function DebateOptionsPopover({
   explorationModel,
   setExplorationModel,
   cheapModels,
+  keptModel,
 }: {
   adaptiveStaging: ActiveDebate['adaptive_staging'];
   initialCrossRespondRounds: number;
@@ -248,6 +260,7 @@ function DebateOptionsPopover({
   explorationModel: string | null;
   setExplorationModel: (v: string) => void;
   cheapModels: CheapModel[];
+  keptModel: string | null;
 }) {
   const seats = useTopicSeats();
   return (
@@ -311,6 +324,11 @@ function DebateOptionsPopover({
       <div className="debate-options-section">
         <span className="debate-options-section-label">Exploration model</span>
         <ModelPickerFlat options={cheapModels} value={explorationModel || cheapModels[0]?.value || ''} onChange={setExplorationModel} />
+        {keptModel && (
+          <span className="pacing-description">
+            Explore First will use {keptModel}: a debate on your own draft stays with the company you chose.
+          </span>
+        )}
       </div>
     </div>
   );
@@ -432,6 +450,8 @@ function DebateSetupFooter() {
 
   const [submitting, setSubmitting] = useState(false);
 
+  const pickedExploration = explorationModel || cheapModels[0]?.value || '';
+
   const handleBeginDebate = async () => {
     setSubmitting(true);
     try {
@@ -443,8 +463,7 @@ function DebateSetupFooter() {
   };
 
   const exploreFirst = async (activeDebate: ActiveDebate) => {
-    const picked = explorationModel || cheapModels[0]?.value || '';
-    const model = draftMayCall(picked) ? picked : activeDebate.debate_model; // t/3823: a draft stays with its company
+    const model = draftMayCall(pickedExploration) ? pickedExploration : activeDebate.debate_model; // t/3823: a draft stays with its company
     const store = useDebateStore.getState();
     const topic = activeDebate.topic.final || activeDebate.topic.original;
     const povers = activeDebate.active_povers;
@@ -574,7 +593,7 @@ function DebateSetupFooter() {
             <span className="options-icon">{'⚙'}</span>
             <span>Debate options</span>
             <span className="options-summary">
-              {optionsSummaryText(activeDebate.adaptive_staging, initialCrossRespondRounds, explorationModel, cheapModels)}
+              {optionsSummaryText(activeDebate.adaptive_staging, initialCrossRespondRounds, explorationModel, cheapModels, keptExplorationModel(activeDebate, pickedExploration))}
             </span>
           </button>
           {showOptions && (
@@ -589,6 +608,7 @@ function DebateSetupFooter() {
               explorationModel={explorationModel}
               setExplorationModel={setExplorationModel}
               cheapModels={cheapModels}
+              keptModel={keptExplorationModel(activeDebate, pickedExploration)}
             />
           )}
         </div>

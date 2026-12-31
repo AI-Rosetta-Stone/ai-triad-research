@@ -135,6 +135,11 @@ describe('Explore first on a draft debate', () => {
     setDraftConfinement(() => debate);
     try {
       render(<ClarificationActions />);
+      // Design p/25#1931: the screen names the model that will be used, in the options summary and under the picker.
+      const options = screen.getByRole('button', { name: /Debate options/ });
+      expect(options.textContent).toContain('· claude-picked');
+      fireEvent.click(options);
+      expect(screen.getByText('Explore First will use claude-picked: a debate on your own draft stays with the company you chose.')).toBeTruthy();
       fireEvent.click(exploreBtn());
       await waitFor(() => expect(h.createDebate).toHaveBeenCalled());
       const args = h.createDebate.mock.calls[0];
