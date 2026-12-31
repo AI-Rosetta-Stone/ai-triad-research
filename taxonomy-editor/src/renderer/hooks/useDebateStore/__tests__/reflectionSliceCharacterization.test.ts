@@ -322,6 +322,14 @@ describe('retryReflectionEditAfterFix', () => {
 });
 
 describe('dismissals', () => {
+  it('saves a shown meaning warning with the decision, figures only (t/3924)', async () => {
+    seedReflections([edit()]);
+    useDebateStore.getState().noteMeaningWarning('accelerationist', 0, { similarity: 0.4, rules: ['distance'] });
+    useDebateStore.getState().dismissReflectionEdit('accelerationist', 0);
+    await vi.waitFor(() => expect((useDebateStore.getState().activeDebate!.transcript[0].metadata as { reflection_results: ReflectionResult[] }).reflection_results[0].edits[0].decision)
+      .toMatchObject({ outcome: 'dismissed', meaning_warning: { similarity: 0.4, rules: ['distance'] } }));
+  });
+
   it('dismissReflectionEdit marks only the targeted edit of the targeted pover and saves a dismissed decision', async () => {
     seedReflections([edit(), edit({ node_id: 'acc-beliefs-002' })]);
     useDebateStore.getState().dismissReflectionEdit('accelerationist', 1);

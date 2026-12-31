@@ -1,0 +1,11 @@
+/* t/3924: the warning that an edit may turn an idea into a different one. */
+.meaning-warning { background: var(--warning-bg); border: 1px solid var(--warning-border); border-left: 4px solid var(--warning); border-radius: 6px; padding: 10px 12px; margin: 10px 0; color: var(--text-primary); font-size: var(--text-sm); }
+.meaning-warning-head { display: block; color: var(--warning-text); margin-bottom: 2px; }
+.meaning-warning p { margin: 0; }
+.meaning-unchecked { color: var(--text-secondary); font-size: var(--text-xs); margin: 8px 0; }
+.meaning-new-note { flex-basis: 100%; color: var(--text-secondary); font-size: var(--text-xs); }
+
+@media (max-width: 639px) {
+  .meaning-warning ~ .rp-actions-row { flex-direction: column; align-items: stretch; }
+  .meaning-warning ~ .rp-actions-row .btn { min-height: 44px; }
+}
