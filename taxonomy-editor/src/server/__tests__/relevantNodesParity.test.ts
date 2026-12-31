@@ -33,7 +33,12 @@ const SIT_NODES = [{ id: 'cc-001', label: 'Regulation', description: 'a regulato
 
 vi.mock('../storage/fileIO.js', () => ({
   readTaxonomyFile: vi.fn(async (pov: string) => pov === 'situations' ? { nodes: SIT_NODES } : { nodes: POV_NODES }),
-  readPolicyRegistry: vi.fn(async () => ({ policies: [{ id: 'pol-001', action: 'fund research', source_povs: ['accelerationist'] }] })),
+  readPolicyRegistry: vi.fn(async () => ({ policies: [
+    { id: 'pol-001', action: 'fund research', source_povs: ['accelerationist'] },
+    // t/3847: archived and merged entries stay in the file for old debates.
+    { id: 'pol-002', action: 'fund research', source_povs: ['accelerationist'], status: 'archived' },
+    { id: 'pol-003', action: 'fund research', source_povs: ['accelerationist'], status: 'merged', merged_into: 'pol-001' },
+  ] })),
   readLineageCategories: vi.fn(async () => ({ mapping: { 'Techno-optimism': { l2: 'cluster-1' } } })),
   loadSyntheticEmbeddings: vi.fn(async () => null), // no synthetic merge in the fixture (base vectors only)
 }));
@@ -120,6 +125,11 @@ describe('POST /api/taxonomy/relevant-nodes — server parity fixture (t/3257 T2
     expect(res._body.policyRegistry).toEqual(expected.policyRegistry);
   });
 
+  it('never offers a retired or merged policy as a candidate (t/3637)', async () => {
+    const res = fakeRes();
+    await post(fakeReq(), res, BODY);
+    expect((res._body.policyRegistry as { id: string }[]).map(p => p.id)).toEqual(['pol-001']);
+  });
   it('rejects an invalid pov with 400', async () => {
     const res = fakeRes();
     await post(fakeReq(), res, { ...BODY, pov: 'bogus' });
