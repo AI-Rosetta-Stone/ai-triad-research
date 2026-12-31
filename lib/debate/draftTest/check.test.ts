@@ -76,6 +76,21 @@ describe('checkPart', () => {
     expect(d.prompts).toHaveLength(2);
   });
 
+  it('with no record of what the author kept, checks only with the debate\'s own company', async () => {
+    const d = deps(verdicts([]));
+    await expect(checkPart(draft(), 'P1', transcript, { ...d.deps, backend: 'claude', sameFamily: false })).rejects.toThrow(/did not keep/);
+    expect(d.prompts).toHaveLength(0);
+  });
+
+  it('never logs a failed call by its message, which can quote the draft', async () => {
+    const test = draft();
+    const d = deps('unused');
+    d.deps.ask = async () => { throw new Error('rejected request: Fines apply.'); };
+    expect(await checkPart(test, 'P1', transcript, d.deps)).toBe(test);
+    expect(warn.mock.calls.flat().join(' ')).toContain('the AI call failed (Error)');
+    expect(warn.mock.calls.flat().join(' ')).not.toContain('Fines apply');
+  });
+
   it('refuses a company the author did not keep, and allows the kept second one', async () => {
     const d = deps(verdicts([]));
     await expect(checkPart(draft({ run: 'claude' }), 'P1', transcript, d.deps)).rejects.toThrow(/did not keep/);

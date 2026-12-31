@@ -29,15 +29,19 @@ export interface CheckDeps {
 /** A claim, and where it sits in the list: which problem, which of its changes, and which part of the change. */
 interface Claim extends DraftCheckClaim { problem: number; fix?: number }
 
-/** The draft goes only to the company running the debate, or a second one the author kept for checking (D-335). */
-function assertCheckCompany(test: DraftTest, backend: BackendId): void {
-  const run = test.ai_companies?.run;
-  if (run && backend !== run && backend !== test.ai_companies?.check) {
+/**
+ * The draft goes only to the company running the debate, or a second one the author kept for checking (D-335). With no
+ * record of what the author kept, only the debate's own company (t/3793#4).
+ */
+function assertCheckCompany(test: DraftTest, { backend, sameFamily }: CheckDeps): void {
+  const kept = test.ai_companies;
+  const allowed = kept ? backend === kept.run || backend === kept.check : sameFamily;
+  if (!allowed) {
     throw new ActionableError({
       goal: 'Check the problems of a part',
       problem: `The checking model is served by ${backend}, which the author did not keep for this draft.`,
       location: 'lib/debate/draftTest/check.ts',
-      nextSteps: [`Check with a ${run} model, or ask the author about the second company again.`],
+      nextSteps: ['Check with the model that runs the debate, or ask the author about the second company again.'],
     });
   }
 }
@@ -114,7 +118,7 @@ export async function checkPart(test: DraftTest, partId: string, transcript: rea
   if (!found?.problems) {
     throw new ActionableError({ goal: 'Check the problems of a part', problem: found ? `${partId} has no list of problems yet.` : `There is no part ${partId}.`, location: 'lib/debate/draftTest/check.ts', nextSteps: ['Summarise the part first.'] });
   }
-  assertCheckCompany(test, deps.backend);
+  assertCheckCompany(test, deps);
   const statements = statementsOf(turnsOf(found, transcript));
   const claims = claimsOf(found.problems, statements);
   if (claims.length === 0 || found.checked_by) return test;

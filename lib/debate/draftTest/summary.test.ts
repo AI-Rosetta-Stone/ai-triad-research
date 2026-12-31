@@ -66,9 +66,41 @@ describe('summarizePart', () => {
   it('drops what does not quote the part and a statement word for word, and asks again', async () => {
     const { test, transcript } = debated({ skeptic: objecting });
     const d = deps(answer(listed({ draft_words: 'Fines are large.' }), listed({ sources: [{ statement: 'S1', sentence: 'It said no such thing.' }] }), listed({ sources: [{ ...source, statement: 'S9' }] })));
+    // A viewpoint still opposes the part, so an empty list is a failed summary, not 'no problems'.
+    expect(await summarizePart(test, 'P1', transcript, d.deps)).toBe(test);
+    expect(d.prompts).toHaveLength(2);
+  });
+
+  it('takes an empty list as a failed summary only while a viewpoint still opposes the part', async () => {
+    const { test, transcript } = debated({ skeptic: objecting });
+    expect(await summarizePart(test, 'P1', transcript, deps(answer()).deps)).toBe(test);
+    transcript.push({ ...transcript[0], id: 'e2', content: 'Withdrawn.', metadata: { draft: { part: 'P1', round: 2, camp: 'skeptic', reply: reply('none') } satisfies PartTurn } });
+    test.parts[0].entry_ids.push('e2');
+    const part = (await summarizePart(test, 'P1', transcript, deps(answer()).deps)).parts[0];
+    expect(part.problems!.every(p => p.from_wording)).toBe(true);
+  });
+
+  it('asks again when an opposing viewpoint is in no problem, and keeps the better answer', async () => {
+    const { test, transcript } = debated({ skeptic: objecting, safetyist: objecting });
+    const both = listed({ sources: [source, { ...source, statement: 'S2' }] });
+    const d = deps(answer(both, listed({ draft_words: 'Fines are large.' })), answer(listed()));
     const part = (await summarizePart(test, 'P1', transcript, d.deps)).parts[0];
     expect(d.prompts).toHaveLength(2);
-    expect(part.problems!.every(p => p.from_wording)).toBe(true);
+    expect(part.problems![0].raised_by).toEqual(['skeptic', 'safetyist']);
+
+    const one = deps(answer(listed()), answer(both));
+    expect((await summarizePart(test, 'P1', transcript, one.deps)).parts[0].problems![0].raised_by).toEqual(['skeptic', 'safetyist']);
+    expect(one.prompts).toHaveLength(2);
+  });
+
+  it('never logs a failed call by its message, which can quote the draft', async () => {
+    const { test, transcript } = debated({ skeptic: objecting });
+    const d = deps('unused');
+    d.deps.ask = async () => { throw new Error(`rejected request: ${PART}`); };
+    expect(await summarizePart(test, 'P1', transcript, d.deps)).toBe(test);
+    const logged = vi.mocked(console.warn).mock.calls.flat().map(String).join(' ');
+    expect(logged).toContain('the AI call failed (Error)');
+    expect(logged).not.toContain('Fines apply');
   });
 
   it('never takes a failed summary to mean there is no problem', async () => {

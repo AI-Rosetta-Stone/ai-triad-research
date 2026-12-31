@@ -114,6 +114,12 @@ function readProblem(row: Row, part: DraftPart, statements: readonly Statement[]
   };
 }
 
+/** The camps whose latest statement still opposes the part. One that withdrew its objection is not expected in the list. */
+function stillOpposed(statements: readonly Statement[]): string[] {
+  const stands = new Map(statements.map(s => [s.camp, s.position]));
+  return [...stands].filter(([, position]) => position !== 'none').map(([camp]) => camp);
+}
+
 interface Parsed { problems: Omit<DraftProblem, 'id'>[]; /** Logged, so it never carries words of the draft. */ fault?: string }
 
 function parseSummary(raw: string, part: DraftPart, statements: readonly Statement[]): Parsed | undefined {
@@ -122,9 +128,7 @@ function parseSummary(raw: string, part: DraftPart, statements: readonly Stateme
   const listed = rows(json.problems);
   const problems = listed.flatMap(row => readProblem(row, part, statements) ?? []);
   const carried = new Set(problems.flatMap(p => p.raised_by));
-  // A camp's latest statement says where it stands, so one that withdrew its objection is not expected in the list.
-  const stands = new Map(statements.map(s => [s.camp, s.position]));
-  const lost = [...stands].filter(([camp, position]) => position !== 'none' && !carried.has(camp)).map(([camp]) => camp);
+  const lost = stillOpposed(statements).filter(camp => !carried.has(camp));
   const faults = [
     ...(problems.length < listed.length ? [`${listed.length - problems.length} of ${listed.length} problems failed the checks`] : []),
     ...(lost.length > 0 ? [`no problem carries the opposition of ${lost.join(', ')}`] : []),
@@ -167,7 +171,8 @@ function numbered(partId: string, problems: readonly Omit<DraftProblem, 'id'>[])
 
 /**
  * Writes a debated part's problems and notes. A part nobody opposed gets an empty list without a call. When no usable
- * summary comes back, `problems` stays unset, so the part is never taken to have none; calling again asks again.
+ * summary comes back, or it lists no problem while a viewpoint still opposes the part, `problems` stays unset, so the
+ * part is never taken to have none; calling again asks again.
  */
 export async function summarizePart(test: DraftTest, partId: string, transcript: readonly TranscriptEntry[], deps: SummaryDeps): Promise<DraftTest> {
   const found = test.parts.find(p => p.id === partId);
@@ -179,6 +184,10 @@ export async function summarizePart(test: DraftTest, partId: string, transcript:
   const opposed = statements.some(s => s.position !== 'none');
   const summary = opposed ? await askSummary(found, statements, deps) : { problems: [] };
   if (!summary) return test;
+  if (summary.problems.length === 0 && stillOpposed(statements).length > 0) {
+    console.warn(`[draftTest] WARN: ${partId} summary: a viewpoint still opposes the part and no listed problem passed the checks; nothing saved`);
+    return test;
+  }
 
   const notes = notesOf(turns);
   const part: DraftPart = { ...found, notes, problems: numbered(partId, [...summary.problems, ...fromWording(notes)]) };

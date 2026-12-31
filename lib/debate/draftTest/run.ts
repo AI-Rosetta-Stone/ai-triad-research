@@ -225,8 +225,11 @@ async function summarize(
   const checkModel = arg('check-model') ?? model;
   const registry = loadModelRegistry(s.repoRoot);
   const backend = resolveBackend(checkModel, registry);
-  await checkPart(summarised, partId, transcript, {
-    signal: s.stop.signal, ask: call('check', checkModel), save, model: checkModel, backend, sameFamily: backend === resolveBackend(model, registry),
+  const runBackend = resolveBackend(model, registry);
+  // Whoever runs the command is the author: the companies of the two models named are the ones kept.
+  const kept = summarised.ai_companies ?? { run: runBackend, ...(backend === runBackend ? {} : { check: backend }) };
+  await checkPart({ ...summarised, ai_companies: kept }, partId, transcript, {
+    signal: s.stop.signal, ask: call('check', checkModel), save, model: checkModel, backend, sameFamily: backend === runBackend,
   });
 }
 
