@@ -63,10 +63,7 @@ function Controls({ part, number, leftOff, onSplitting, onFixed, onLeftOff }: Ca
       <label><input type="checkbox" checked={leftOff} onChange={e => onLeftOff(e.target.checked)} /> Leave off the agenda</label>
       {part.state === 'not_started'
         ? (
-          <>
-            <button type="button" className="btn btn-sm" disabled={!canSplit} aria-label={`Split part ${number}`} onClick={() => onSplitting(true)}>Split</button>
-            {!canSplit && <span className="cp-note">One sentence: nothing to split.</span>}
-          </>
+          canSplit && <button type="button" className="btn btn-sm" aria-label={`Split part ${number}`} onClick={() => onSplitting(true)}>Split</button>
         )
         : <span className="cp-note">{DEBATED}</span>}
     </div>
