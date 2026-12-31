@@ -139,3 +139,9 @@ describe('wording problems', () => {
     expect(screen.getByText(/Found in the wording/)).toBeTruthy();
   });
 });
+
+describe('the summary with a list missing (t/3871)', () => {
+  it('never says no problems were listed, and says which lists are missing', () => {
+    expect(problemsViewOf(draft([part('P1', { problems: [] }), part('P2')])).summary).toBe('So far: 1 part with no problem list. AI debate; not advice.');
+  });
+});

@@ -31,6 +31,7 @@ import { api, setActiveDebateId, isElectronMode } from '@bridge';
 import { persistRename } from '../shared/renameSave';
 import { runInteractiveTitleDraft } from '../shared/debateTitleRun';
 import { anonRefusalOf, anonRefusalLine, isRetryableFailureOf, RETRYABLE_FAILURE_LINE, ANON_SAVE_FAILED_LINE } from '../../../bridge/anonLimit';
+import { refuseOffDraft } from '../../../bridge/draftModel';
 import { isCircuitOpenError, getCircuitCooldownMs } from '../../../bridge/resilience';
 import { buildDebateDelta } from './buildDebateDelta';
 import { getDocTitles } from '../shared/docTitles';
@@ -594,6 +595,7 @@ export const createSessionSlice: StateCreator<DebateStore, [], [], SessionSlice>
   },
 
   createDebate: async (topic, povers, userIsPover, sourceType = 'topic', sourceRef = '', sourceContent = '', debateModel, protocolId, debateTemperature, debateAudience, options) => {
+    refuseOffDraft(options?.use, debateModel, useTaxonomyStore.getState().geminiModel, line => set({ debateError: line })); // t/3868: copies too
     await checkDebateQuota(msg => set({ debateError: msg }));
     resetDoctrinalAnchoringCache();
     resetNeutralMapping();
