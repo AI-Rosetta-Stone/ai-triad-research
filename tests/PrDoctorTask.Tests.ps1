@@ -8,6 +8,7 @@ BeforeAll {
     Enter-IsolatedLocalAppData   # t/2956: wrapper start markers must not reach the real logs
     $script:Root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
     $script:Wrapper = Join-Path $script:Root 'operations/devops/scheduled/pr-doctor.ps1'
+    $script:Stages = Join-Path $script:Root 'operations/devops/scheduled/WrapperStages.ps1'
     $script:Watchdog = Join-Path $script:Root 'operations/devops/scheduled/pr-doctor-watchdog.ps1'
     $script:Lead = 'cad2074a-520d-414b-a665-d505a9d24de5'
     function script:Invoke-Git { param([string]$C, [string[]]$A) $o = & git -C $C -c user.email=t@e.invalid -c user.name=t -c core.autocrlf=false @A 2>&1; if ($LASTEXITCODE -ne 0) { throw "git $($A -join ' ') failed: $o" }; $o }
@@ -752,7 +753,7 @@ Describe 'pr-doctor.ps1 fallback helpers (t/2932)' {
         } finally { Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue }
     }
     It 'the heal reports a lock left by its own killed git (t/2971)' {
-        $ast = [System.Management.Automation.Language.Parser]::ParseFile($script:Wrapper, [ref]$null, [ref]$null)
+        $ast = [System.Management.Automation.Language.Parser]::ParseFile($script:Stages, [ref]$null, [ref]$null)
         foreach ($n in 'Repair-KilledWorktree', 'Get-WorktreeGitDir') { . ([scriptblock]::Create($ast.Find({ param($x) $x -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $x.Name -eq $n }, $true).Extent.Text)) }
         $tmp = New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ('t2971-' + [guid]::NewGuid().ToString('N').Substring(0, 8)))
         try {
@@ -772,7 +773,8 @@ Describe 'pr-doctor.ps1 fallback helpers (t/2932)' {
         $ast = [System.Management.Automation.Language.Parser]::ParseFile($script:Wrapper, [ref]$t, [ref]$e)
         $fn = { param($n) $ast.Find({ param($x) $x -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $x.Name -eq $n }, $true).Extent.Text }
         . ([scriptblock]::Create((& $fn 'Assert-TimeForNode')))
-        $script:RetryText = & $fn 'Invoke-GitFetchRetry'
+        $stagesAst = [System.Management.Automation.Language.Parser]::ParseFile($script:Stages, [ref]$t, [ref]$e)
+        $script:RetryText = $stagesAst.Find({ param($x) $x -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $x.Name -eq 'Invoke-GitFetchRetry' }, $true).Extent.Text
         $script:Source = Get-Content -Raw -LiteralPath $script:Wrapper
     }
     It 'the record age bound is 0 to 6 h exactly: 6 h runs, a second more refuses, and a timestamp even a second in the future refuses' {
