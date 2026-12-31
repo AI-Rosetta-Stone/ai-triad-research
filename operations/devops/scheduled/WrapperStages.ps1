@@ -104,7 +104,7 @@ function Assert-WorktreeIsOwnTopLevel {
 # t/1657: a fetch that fails on a benign wake-up race ('cannot lock ref': two tasks fetching at the same instant) or a DNS blip right after a wake
 # ('Could not resolve host') is retried, with a WARN per retry; anything else is returned at once. Returns { Out (lines), Code }. Runner and Sleep are injectable for the Pester test.
 # t/2118 (Lead p/233#1257): a killed git leaves lock files other than index.lock (AUTO_MERGE.lock, packed-refs.lock, a ref lock). Clear-StaleGitLocks.ps1 (installed next to this script) removes only zero-byte *.lock files
-# older than 10 min that no git process older than the file can own, and logs each; a missing or failing sweep never stops the run. Identical in all six wrappers.
+# older than 10 min that no git process older than the file can own, and logs each; a missing or failing sweep never stops the run. Shared by all six wrappers (t/2076).
 function Invoke-StaleLockSweep {
     param([string]$Dir)
     if (-not $PSScriptRoot) { return }
@@ -117,7 +117,7 @@ function Invoke-StaleLockSweep {
 # names its phase (resolving, connecting, TLS, sending, waiting for the answer). Git writes the Authorization header as <redacted> by itself (GIT_TRACE_REDACT is forced to 1 here, and was checked on a real header on 12-12); the
 # appended tail is redacted again (credentials, token shapes, cookies, userinfo in URLs). The trace never changes the fetch, its arguments, its limit or its retry. Every failure to set it up is a WARN and the fetch runs untraced.
 function Invoke-GitFetchTraced {
-    param([string]$Dir, [string]$Name = $(try { [IO.Path]::GetFileNameWithoutExtension($PSCommandPath) } catch { 'wrapper' }), [string]$TraceDir = $(if ($env:LOCALAPPDATA) { Join-Path $env:LOCALAPPDATA 'aitriad' } else { '' }), [int]$Keep = 5, [int]$TailLines = 40)
+    param([string]$Dir, [string]$Name = $(if ($script:WrapperName) { $script:WrapperName } else { 'wrapper' }), [string]$TraceDir = $(if ($env:LOCALAPPDATA) { Join-Path $env:LOCALAPPDATA 'aitriad' } else { '' }), [int]$Keep = 5, [int]$TailLines = 40)
     $fetchArgs = @('-c', 'http.lowSpeedLimit=1000', '-c', 'http.lowSpeedTime=20', '-c', 'gc.auto=0', '-c', 'maintenance.auto=false', 'fetch', '-q', 'origin', 'main')   # t/2165: no auto-gc or auto-maintenance under the wrapper's fetch (our tree-kill must never land on one)
     if (-not $script:GitTraceFile) {
         try {

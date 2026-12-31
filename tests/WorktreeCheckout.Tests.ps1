@@ -405,15 +405,10 @@ Describe 'Repair-KilledWorktree and the heal hook in Invoke-WorktreeCheckout (as
 }
 
 Describe 'the six copies' {
-    It 'are identical, so a fix to one is a fix to all' {
-        $hashes = @($script:Names) + 'WrapperStages' | ForEach-Object { $t = Get-CheckoutFunction $_; [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes(($t -replace "`r`n", "`n")))) }
-        @($hashes | Select-Object -Unique).Count | Should -Be 1
-    }
     It 'are the only checkout path: no script still runs git checkout --detach origin/main directly outside the function' {
         foreach ($n in $script:Names) {
             $text = (Get-Content -Raw -LiteralPath (Join-Path $script:Dir "$n.ps1")) -replace "`r`n", "`n"
-            $fn = (Get-CheckoutFunction $n) -replace "`r`n", "`n"
-            $outside = $text.Replace($fn, '')
+            $outside = $text
             ([regex]::Matches($outside, 'checkout -q --detach origin/main')).Count | Should -Be 0 -Because "$n.ps1 must reach origin/main through Invoke-WorktreeCheckout"
             ([regex]::Matches($outside, 'Invoke-WorktreeCheckout \$wt')).Count | Should -Be 1 -Because "$n.ps1 calls it once on its own worktree"
         }

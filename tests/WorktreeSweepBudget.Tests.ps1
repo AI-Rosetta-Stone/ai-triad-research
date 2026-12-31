@@ -7,9 +7,12 @@ BeforeAll {
     Enter-IsolatedLocalAppData   # t/2956: wrapper start markers must not reach the real logs
     $script:File = Join-Path (Split-Path $PSScriptRoot -Parent) 'operations/devops/scheduled/worktree-sweep.ps1'
     $script:Ast = [System.Management.Automation.Language.Parser]::ParseFile($script:File, [ref]$null, [ref]$null)
+    $stages = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path (Split-Path $script:File -Parent) 'WrapperStages.ps1'), [ref]$null, [ref]$null)
     foreach ($fn in 'Resolve-ProgramPath', 'Invoke-BoundedProcess', 'Add-SweepJobType', 'New-SweepJob', 'Get-SweepJobCount', 'Stop-SweepJob', 'Invoke-SweepRun', 'Invoke-SweepAndReport', 'Get-SweepBound', 'Get-SweepTimeoutText') {
-        $f = $script:Ast.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $fn }, $true)
-        if (-not $f) { throw "function $fn not found in $script:File" }
+        $isFn = { param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $fn }
+        $f = $script:Ast.Find($isFn, $true)
+        if (-not $f) { $f = $stages.Find($isFn, $true) }   # t/2076: the helpers the wrappers share
+        if (-not $f) { throw "function $fn not found in $script:File or WrapperStages.ps1" }
         . ([scriptblock]::Create($f.Extent.Text))
     }
     function Log([string]$m) { $script:Logged.Add($m) }

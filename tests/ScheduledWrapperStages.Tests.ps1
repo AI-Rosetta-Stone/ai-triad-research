@@ -488,12 +488,55 @@ Describe 'the stage limits (the functions as shipped in <_>.ps1)' -ForEach $scri
     }
 }
 
-Describe 'the six copies' {
-    It 'carry byte-identical stage functions, so a fix to one is a fix to all' {
-        $hashes = foreach ($fn in 'Get-ValidSeconds', 'Invoke-BoundedProcess', 'Invoke-GitBounded', 'Assert-NotTimedOut', 'Invoke-GitFetchTraced') {
-            $set = @($script:Names) + 'WrapperStages' | ForEach-Object { $ast = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $script:Dir "$_.ps1"), [ref]$null, [ref]$null); $t = $ast.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $fn }, $true).Extent.Text; [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes(($t -replace "`r`n", "`n")))) } | Sort-Object -Unique
-            @($set).Count | Should -Be 1 -Because "$fn differs between copies"
+Describe 'the helpers the six wrappers share (t/2076)' {
+    BeforeAll {
+        $script:Shared = 'Get-ValidSeconds', 'Resolve-ProgramPath', 'Invoke-BoundedProcess', 'Invoke-GitBounded', 'Get-StallSnapshot', 'Assert-NotTimedOut', 'Assert-WorktreeIsOwnTopLevel', 'Invoke-StaleLockSweep', 'Invoke-GitFetchTraced', 'Invoke-GitFetchRetry', 'Get-WorktreeGitDir', 'Get-GitCommandLines', 'Repair-KilledWorktree', 'Invoke-WorktreeCheckout'
+        function script:Get-Ast([string]$file) { [System.Management.Automation.Language.Parser]::ParseFile($file, [ref]$null, [ref]$null) }
+        function script:Get-FunctionNames([string]$file) { @((Get-Ast $file).FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $true) | ForEach-Object Name) }
+        # A throwaway script named as the wrapper, holding the wrapper's own load lines, so what runs is what ships.
+        function script:New-Probe([string]$Dir, [string]$Wrapper, [string[]]$After) {
+            $lines = Get-Content -LiteralPath (Join-Path $script:Dir "$Wrapper.ps1")
+            $load = @($lines | Where-Object { $_ -match '^\$script:WrapperName = |^try \{ \. \(Join-Path \$PSScriptRoot ''WrapperStages\.ps1''\)' })
+            if ($load.Count -ne 2) { throw "$Wrapper.ps1 has $($load.Count) load lines, expected 2" }
+            $probe = Join-Path $Dir "$Wrapper.ps1"
+            Set-Content -LiteralPath $probe -Value (@('function Log([string]$m) { Write-Output $m }') + $load + $After)
+            $probe
         }
+        function script:New-ProbeDir { $d = Join-Path ([IO.Path]::GetTempPath()) ('t2076-' + [guid]::NewGuid().ToString('N').Substring(0, 8)); New-Item -ItemType Directory -Path $d | Out-Null; $d }
+    }
+    It 'are each defined once, in WrapperStages.ps1: no wrapper carries its own copy' {
+        $inShared = Get-FunctionNames (Join-Path $script:Dir 'WrapperStages.ps1')
+        ($inShared | Sort-Object) -join ',' | Should -Be (($script:Shared | Sort-Object) -join ',')
+        foreach ($n in $script:Names) { @(Get-FunctionNames (Join-Path $script:Dir "$n.ps1") | Where-Object { $_ -in $script:Shared }) -join ',' | Should -Be '' -Because "$n.ps1 must use the shared copy" }
+    }
+    It 'give each wrapper its own git trace file: no two wrappers would share one' {
+        $d = New-ProbeDir
+        try {
+            Copy-Item -LiteralPath (Join-Path $script:Dir 'WrapperStages.ps1') -Destination $d
+            $leaves = foreach ($n in $script:Names) {
+                $probe = New-Probe $d $n @(
+                    'function Invoke-GitBounded { [pscustomobject]@{ Out = @(); Code = 0; TimedOut = $false } }'
+                    "`$null = Invoke-GitFetchTraced -Dir 'x' -TraceDir '$d'"
+                    'Split-Path -Leaf $script:GitTraceFile')
+                $leaf = [string](@(& pwsh -NoProfile -NonInteractive -File $probe) | Select-Object -Last 1)
+                $leaf | Should -Match ('^git-trace-' + [regex]::Escape($n) + '-\d{8}T\d{6}Z\.log$')
+                $leaf -replace '-\d{8}T\d{6}Z\.log$', ''
+            }
+            @($leaves | Sort-Object -Unique).Count | Should -Be @($script:Names).Count
+        } finally { Remove-Item -LiteralPath $d -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+    It 'a missing or broken WrapperStages.ps1 stops <_> with one ERROR line and exit 1' -ForEach 'shared-checkout-drift', 'stuck-pr-ping', 'worktree-sweep', 'pr-budget-report', 'installation-snapshot', 'pr-doctor' {
+        $d = New-ProbeDir
+        try {
+            $probe = New-Probe $d $_ @("Write-Output 'went on'")
+            foreach ($broken in $null, 'function {') {
+                if ($broken) { Set-Content -LiteralPath (Join-Path $d 'WrapperStages.ps1') -Value $broken }
+                $out = @(& pwsh -NoProfile -NonInteractive -File $probe)
+                $LASTEXITCODE | Should -Be 1
+                $out.Count | Should -Be 1
+                [string]$out[0] | Should -Match '^ERROR: WrapperStages\.ps1 could not be loaded, the run stops: '
+            }
+        } finally { Remove-Item -LiteralPath $d -Recurse -Force -ErrorAction SilentlyContinue }
     }
 }
 

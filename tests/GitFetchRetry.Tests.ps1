@@ -318,15 +318,10 @@ Describe 'Invoke-GitFetchRetry (the function as shipped in <_>.ps1)' -ForEach 'W
 }
 
 Describe 'the six copies' {
-    It 'are identical, so a fix to one is a fix to all' {
-        $hashes = @($script:Names) + 'WrapperStages' | ForEach-Object { $t = Get-FetchFunction $_; [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes(($t -replace "`r`n", "`n")))) }
-        @($hashes | Select-Object -Unique).Count | Should -Be 1
-    }
     It 'are the only fetch path: no script still calls git fetch directly outside the function' {
         foreach ($n in $script:Names) {
             $text = (Get-Content -Raw -LiteralPath (Join-Path $script:Dir "$n.ps1")) -replace "`r`n", "`n"
-            $fn = Get-FetchFunction $n; $fn = $fn -replace "`r`n", "`n"
-            $outside = $text.Replace($fn, '')
+            $outside = $text
             ([regex]::Matches($outside, 'git -C \$\w+ fetch')).Count | Should -Be 0 -Because "$n.ps1 must fetch through Invoke-GitFetchRetry"
         }
     }
