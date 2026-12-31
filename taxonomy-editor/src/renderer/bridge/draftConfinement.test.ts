@@ -2,7 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { confineDraftCalls, setDraftConfinement } from './draftConfinement';
+import { confineDraftCalls, setDraftConfinement, holdDraftWork } from './draftConfinement';
 import type { AppAPI } from './types';
 import registry from '../../../../ai-models.json';
 
@@ -61,6 +61,21 @@ describe('confineDraftCalls (t/3823)', () => {
     await api.generateText('p', GEMINI);
     await expect(api.generateText('p', GROQ)).rejects.toThrow(/another company/);
     expect(calls.generateText).toHaveBeenCalledTimes(3);
+  });
+
+  it('refuses a model that only one of two drafts in force chose', async () => {
+    const { calls, api } = bridge();
+    setDraftConfinement(() => ({ id: 'a', ...draft }));
+    let finish!: () => void;
+    const work = holdDraftWork(new Promise<void>(resolve => { finish = resolve; }));
+    setDraftConfinement(() => ({ id: 'b', use: 'test_draft', debate_model: GEMINI }));
+    await expect(api.generateText('p', CLAUDE)).rejects.toThrow(/another company/);
+    await expect(api.generateText('p', GEMINI)).rejects.toThrow(/another company/);
+    expect(calls.generateText).not.toHaveBeenCalled();
+    finish();
+    await work;
+    await api.generateText('p', GEMINI);
+    expect(calls.generateText).toHaveBeenCalledTimes(1);
   });
 
   it('changes nothing for a debate that is not a draft', async () => {

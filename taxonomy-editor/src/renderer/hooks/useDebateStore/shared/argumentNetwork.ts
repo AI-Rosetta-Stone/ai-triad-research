@@ -323,7 +323,6 @@ type NewAnEdge = _ProcessedClaims['newEdges'][number];
 type PriorClaimList = Parameters<typeof extractClaimsPrompt>[2];
 type ClaimExtractionResult = { claims?: { text: string; bdi_category?: string; base_strength?: number; bdi_sub_scores?: Record<string, number>; specificity?: string; steelman_of?: string | null; responds_to?: { prior_claim_id: string; relationship: string; attack_type?: string; weight?: number; scheme?: string; argumentation_scheme?: string; warrant?: string }[] }[] };
 
-/** One embedding call; a failure is a WARN with `failMessage` and leaves the vector unset. */
 async function computeTaxonomyAttribution(newNodes: NewAnNode[], speaker: SpeakerId, extractionTrace: ClaimExtractionTrace, debate: DebateSession): Promise<void> {
     // Per-claim taxonomy attribution (t/110): compare AN embeddings against same-POV nodes (all BDI categories)
     // t/3818: the attribution route embeds text and takes no localOnly, so a draft debate never calls it.

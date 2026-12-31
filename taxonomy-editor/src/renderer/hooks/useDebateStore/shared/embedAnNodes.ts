@@ -14,6 +14,7 @@ interface EmbeddableNode {
   attribution_embedding?: number[];
 }
 
+/** One embedding call; a failure is a WARN with `failMessage` and leaves the vector unset. */
 async function embedTextOrWarn(text: string, debateId: string, failMessage: string): Promise<number[] | undefined> {
   try {
     const { vector } = await api.computeQueryEmbedding(text.slice(0, 300));
