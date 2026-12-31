@@ -5,7 +5,7 @@
 // and for a swapped context (the proof the read is real).
 import { describe, expect, it } from 'vitest';
 import { BUILTIN_AI_CONTEXT, createTopicContext, type TopicContext } from '@lib/topic/browser';
-import { emptyPovGroups, initialExpandedPovs, povLabel, unmappedPovOrder, povView, povColorVar, skepticRolePov } from './campViews';
+import { emptyPovGroups, initialExpandedPovs, normalizeSuggestedPov, povLabel, unmappedPovOrder, povView, povColorVar, skepticRolePov } from './campViews';
 
 // A context with other camps: the built-in manifest with its first camp dropped and the last one given another short label.
 function swapped(): TopicContext {
@@ -94,5 +94,14 @@ describe('skepticRolePov', () => {
     const camps = m.camps.map((c) => ({ ...c, role: 'for' as const }));
     const topic = createTopicContext({ ...m, camps } as typeof m, { packRoot: '<test>' });
     expect(skepticRolePov(topic)).toBeUndefined();
+  });
+});
+
+describe('normalizeSuggestedPov (t/3942)', () => {
+  it('reads the pipeline sentinel "none" as no camp chosen and passes anything else through', () => {
+    expect(normalizeSuggestedPov('none')).toBe('');
+    expect(normalizeSuggestedPov('')).toBe('');
+    expect(normalizeSuggestedPov('skeptic')).toBe('skeptic');
+    expect(normalizeSuggestedPov('situations')).toBe('situations');
   });
 });

@@ -5,7 +5,7 @@ import { useState, useMemo, useRef, useEffect, useCallback } from 'react';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { useStore } from '../store/useStore';
 import { useTopic } from '../topic/TopicProvider';
-import { initialExpandedPovs, emptyPovGroups, unmappedPovOrder, povView, skepticRolePov } from '../topic/campViews';
+import { initialExpandedPovs, emptyPovGroups, unmappedPovOrder, povView, skepticRolePov, normalizeSuggestedPov } from '../topic/campViews';
 import type { KeyPoint, PipelineSummary, GraphAttributes, TaxonomyNode } from '../types/types';
 import { rankBySimilarity } from '../utils/similarity';
 import type { SemanticResult } from '../utils/similarity';
@@ -916,7 +916,7 @@ export default function KeyPointsPane() {
         summary.unmapped_concepts.forEach((uc, idx) => {
           // t/2762: the record's per-camp values are read through the topic's reader, so both stored
           // forms — the AI pack's listed names and a camp-map form — arrive as one camp-keyed record.
-          unmapped.push({ docId: sourceId, docTitle, sourceIndex: idx, ...uc, interpretations: readCampRecord(topic, 'summary.unmapped_concept', uc).values as Record<string, string> });
+          unmapped.push({ docId: sourceId, docTitle, sourceIndex: idx, ...uc, suggested_pov: normalizeSuggestedPov(uc.suggested_pov), interpretations: readCampRecord(topic, 'summary.unmapped_concept', uc).values as Record<string, string> });
         });
       }
     }
