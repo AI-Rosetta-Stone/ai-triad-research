@@ -3,8 +3,9 @@
 
 // t/3634: what the reflections run did: which model wrote it, and why a debater has no edits to show.
 
+import { draftMayCall, isDraftDebate } from '../../../bridge/draftConfinement';
 import { MODELS_BY_BACKEND } from '../../../hooks/useTaxonomyStore/slices/settingsSlice';
-import type { ReflectionResult } from '../../../hooks/useDebateStore';
+import { useDebateStore, type ReflectionResult } from '../../../hooks/useDebateStore';
 import { modelLabel } from '../../inquiry/InquiryOptionsSummary';
 import { ReflectionModelChoice } from './ReflectionModelChoice';
 
@@ -26,10 +27,15 @@ export function ReflectionModelNote({ reflections }: { reflections: readonly Ref
 
 /** t/3634 part 2: the model meant to write the reflections couldn't run (any failure, not only a missing key). Names the debaters only when some of them got it. */
 function FallbackNote({ reflections, name }: { reflections: readonly ReflectionResult[]; name: (model: string) => string }) {
+  const onDraft = useDebateStore(s => isDraftDebate(s.activeDebate));
   const fellBack = reflections.filter(r => r.unavailable_model);
   if (fellBack.length === 0) return null;
   const wanted = [...new Set(fellBack.map(r => name(r.unavailable_model!)))].join(', ');
   const whom = fellBack.length < reflections.length ? ` for ${fellBack.map(r => r.label).join(', ')}` : '';
+  // t/3938: on a draft, a writer from another company is refused, and the reason is that rule, not a fault.
+  if (onDraft && fellBack.every(r => !draftMayCall(r.unavailable_model))) {
+    return <p className="rp-order-note" role="status">{wanted} wasn&apos;t used{whom}: a debate on your own draft stays with the AI company you chose. The debate&apos;s own model was used.</p>;
+  }
   return <p className="rp-order-note" role="status">{wanted} couldn&apos;t run{whom}, so the debate&apos;s own model was used.</p>;
 }
 

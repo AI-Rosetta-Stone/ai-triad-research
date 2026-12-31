@@ -41,6 +41,15 @@ const discrepancy: FactDiscrepancy = {
 };
 
 describe('FactCheckCard (t/764)', () => {
+  it('says why no search ran without opening the details (t/3938)', () => {
+    const { container } = render(<FactCheckCard entry={factCheckEntry({
+      verdict: 'partially_accurate', discrepancy, explanation: '', checked_text: 'x', finding: 'Partly accurate.',
+      web_search_used: false, search_off: 'Web search is off for a debate on your own draft.',
+    })} />);
+    expect(container.querySelector('.debate-grounding-notice')?.textContent)
+      .toContain('No web sources for this claim check. Web search is off for a debate on your own draft.');
+  });
+
   it('shows the pill text, the checked claim in quotes and the finding', () => {
     const { container } = render(<FactCheckCard entry={factCheckEntry({
       verdict: 'supported', explanation: 'Long reasoning.', checked_text: 'Labs help', finding: 'Accurate. A 2017 study agrees.',

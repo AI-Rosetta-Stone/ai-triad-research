@@ -112,20 +112,21 @@ export function withMeaning<B extends { off: string | null; offId: string | unde
   return { ...base, className: 'btn rp-btn-approve', label: button.off || armed ? button.label : 'Change this idea anyway' };
 }
 
-/** Checks the wording this card would save, and remembers a warning it shows. */
+/** Checks the wording this card would save, and remembers what it compared and any warning it shows. */
 export function useCardMeaning({ edit, pover, editIndex, rewrite, paused, editing, editedLabel, editedDescription }: {
   edit: ReflectionEdit; pover: string; editIndex: number; rewrite: Rewrite; paused: boolean;
   /** The person's own text on a plain card, used while they are editing it. */
   editing: boolean; editedLabel: string; editedDescription: string;
 }): CardMeaning {
-  const note = useDebateStore(s => s.noteMeaningWarning);
+  const note = useDebateStore(s => s.noteMeaningCheck);
   // A rewrite compares with the idea as it was before this card's own write (`rewrite.current`).
   const current = edit.status === 'pending' && changesWording(edit) ? rewrite.current : null;
   const next = rewrite.actions?.save.text ?? (editing ? { label: editedLabel, description: editedDescription } : proposedText(edit));
   const { checking, check } = useMeaningCheck(edit.node_id, current, next, paused);
   const warned = !!check && check.rules.length > 0;
   useEffect(() => {
-    if (check) note(pover, editIndex, warned ? { similarity: check.similarity, rules: check.rules } : null);
+    // Nothing to keep when the descriptions were not compared and no rule warned.
+    if (check) note(pover, editIndex, warned || check.similarity !== null ? { similarity: check.similarity, rules: check.rules } : null);
     // Keyed on the figures: `check` is a new object after each run, and `note` rewrites `edit`.
   }, [!!check, check?.similarity, check?.rules.join()]);
   return {

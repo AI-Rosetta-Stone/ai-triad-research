@@ -8,6 +8,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { makeSession, mockApi } from './storeTestHarness';
 import { useDebateStore } from '../../useDebateStore';
+import { SEARCH_OFF_FOR_DRAFT } from '../shared/factCheckUnsearched';
 import { factCheckUsageModel, factCheckModelCandidates, isMissingKeyError, runFactCheckWithKeyFallback } from '../shared/factCheckModel';
 
 const recorderMock = vi.hoisted(() => ({ record: vi.fn() }));
@@ -83,5 +84,21 @@ describe('runFactCheckWithKeyFallback (t/2447)', () => {
     expect(isMissingKeyError({ problem: 'No API key configured for Groq.' })).toBe(true);
     expect(isMissingKeyError(new Error('rate limited'))).toBe(false);
     expect(isMissingKeyError(null)).toBe(false);
+  });
+});
+
+describe('a fact check on the author\'s own draft (t/3938)', () => {
+  it('asks for no web search, and the card says why', async () => {
+    mockApi.generateText.mockResolvedValue({ text: VERDICT });
+    mockApi.generateTextWithSearch.mockClear();
+    mockApi.generateText.mockClear();
+    const own = 'claude-sonnet-5-6'; // not the fact check's own company, which the draft rule refuses
+    const claim = setup(own);
+    useDebateStore.setState({ activeDebate: { ...useDebateStore.getState().activeDebate!, use: 'test_draft', debate_model: own } });
+    await useDebateStore.getState().factCheckSelection(claim, 'entry-1');
+    expect(mockApi.generateTextWithSearch).not.toHaveBeenCalled();
+    expect(new Set(mockApi.generateText.mock.calls.map(c => c[1]))).toEqual(new Set([own]));
+    expect(factCheckEntry()!.metadata).toMatchObject({ fact_check: { search_off: SEARCH_OFF_FOR_DRAFT } });
+    expect((factCheckEntry()!.metadata as { fact_check: { explanation: string } }).fact_check.explanation).toBe(`checked ${SEARCH_OFF_FOR_DRAFT}`);
   });
 });

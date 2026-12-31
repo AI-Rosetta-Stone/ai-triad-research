@@ -5,13 +5,14 @@
 // (or the Flash-Lite writer, D-311). Keys are only checked once the choice is opened.
 
 import { useEffect, useRef, useState } from 'react';
+import { draftMayCall } from '../../../bridge/draftConfinement';
 import { useDebateStore } from '../../../hooks/useDebateStore';
 import { reflectionWriterModel } from '../../../hooks/useDebateStore/shared/reflectionModel';
 import { useTaxonomyStore } from '../../../hooks/useTaxonomyStore';
 import type { AIBackend } from '../../../hooks/useTaxonomyStore/slices/settingsSlice';
 import { useTierInfo } from '../../../hooks/useTierInfo';
 import { useAuthStatus } from '../../../hooks/useAuthStatus';
-import { companyOf, runName, RunModelChoice, useRunFamilies } from '../RunModelChoice';
+import { companyOf, draftFamilies, runName, RunModelChoice, useRunFamilies } from '../RunModelChoice';
 import './ReflectionModelChoice.css';
 
 export const FREE_KEY_REFLECTIONS = 'Free debates run on one model. Add your own key to choose another.';
@@ -22,7 +23,8 @@ const sentTo = (family: AIBackend): string => family === 'ollama'
   : `Sends this debate’s transcript and the taxonomy items to ${companyOf(family)}, on your own key.`;
 
 function Row({ allowedBackends, hasResults, onClose }: { allowedBackends: readonly string[] | undefined; hasResults: boolean; onClose: () => void }) {
-  const families = useRunFamilies('', allowedBackends);
+  const listed = useRunFamilies('', allowedBackends);
+  const families = listed && draftFamilies(listed);
   const busy = useDebateStore(s => !!s.debateGenerating);
   const requestReflections = useDebateStore(s => s.requestReflections);
   const debateModel = useDebateStore(s => s.debateModel);
@@ -30,7 +32,9 @@ function Row({ allowedBackends, hasResults, onClose }: { allowedBackends: readon
   const loaded = families !== null;
   useEffect(() => { if (loaded) row.current?.querySelector('select')?.focus({ preventScroll: true }); }, [loaded]);
   if (!families) return <p className="rp-order-note" role="status">Checking which models you can use…</p>;
-  const current = reflectionWriterModel(debateModel || useTaxonomyStore.getState().geminiModel);
+  const own = debateModel || useTaxonomyStore.getState().geminiModel;
+  const writer = reflectionWriterModel(own);
+  const current = draftMayCall(writer) ? writer : own; // t/3938: a draft's company may not include the usual writer
   const run = (writerModel: string) => {
     onClose();
     void requestReflections({ caller: 'panel-model', instructions: 'classic', writerModel });

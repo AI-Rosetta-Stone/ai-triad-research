@@ -9,7 +9,7 @@ import { useDebateStore } from '../../hooks/useDebateStore';
 import type { AIBackend } from '../../hooks/useTaxonomyStore/slices/settingsSlice';
 import { useTierInfo } from '../../hooks/useTierInfo';
 import { useAuthStatus } from '../../hooks/useAuthStatus';
-import { companyOf, runName, RunModelChoice, useRunFamilies } from './RunModelChoice';
+import { companyOf, draftFamilies, runName, RunModelChoice, useRunFamilies } from './RunModelChoice';
 import { OwnKeyLine } from '../debate/freeKeyDebate';
 import type { SynthesisFailure } from '../../hooks/useDebateStore/slices/synthesisSlice';
 import './SynthesisModelChoice.css';
@@ -51,7 +51,8 @@ function OwnKeyChoice({ failure, allowedBackends, disabled, buttonClass }: {
 }) {
   const [open, setOpen] = useState(false);
   const opener = useRef<HTMLButtonElement>(null);
-  const families = useRunFamilies(failure.model, allowedBackends);
+  const listed = useRunFamilies(failure.model, allowedBackends);
+  const families = listed && draftFamilies(listed);
   if (!families) return null;
   const offered = families.length > 0;
   const close = () => { setOpen(false); opener.current?.focus({ preventScroll: true }); };

@@ -334,7 +334,7 @@ export function SummaryContentView({ viewMode, keyPoints, summary, summariesFlag
                 <div className="sumt-uc-desc">{uc.suggested_description}</div>
               )}
               <div className="sumt-uc-meta">
-                {uc.suggested_pov && <span>Perspective: {uc.suggested_pov}</span>}
+                {uc.suggested_pov && <span>Perspective: {uc.suggested_pov === 'none' ? 'no camp' : uc.suggested_pov}</span>}
                 {uc.suggested_category && <span>Category: {uc.suggested_category}</span>}
               </div>
               {uc.reason && (

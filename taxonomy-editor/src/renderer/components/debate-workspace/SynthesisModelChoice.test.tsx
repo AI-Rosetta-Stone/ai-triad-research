@@ -15,6 +15,14 @@ const h = vi.hoisted(() => ({
   local: [] as string[],
   requestSynthesis: vi.fn(),
   setError: vi.fn(),
+  /** The companies a draft in force allows, by model prefix; null when no draft is. */
+  draft: null as string[] | null,
+}));
+
+vi.mock('../../bridge/draftConfinement', async original => ({
+  ...(await original<Record<string, unknown>>()),
+  isDraftConfined: () => h.draft !== null,
+  draftMayCall: (m?: string) => h.draft === null || h.draft.some(company => !!m?.startsWith(company)),
 }));
 
 const reg = vi.hoisted(() => {
@@ -36,7 +44,7 @@ vi.mock('@bridge', () => ({ api: {
   getPreferences: () => Promise.resolve({}),
   refreshAIModels: () => Promise.resolve(),
 } }));
-vi.mock('../../hooks/useDebateStore', () => ({ useDebateStore: { getState: () => ({ requestSynthesis: h.requestSynthesis, setError: h.setError }) } }));
+vi.mock('../../hooks/useDebateStore', () => ({ useDebateStore: { getState: () => ({ requestSynthesis: h.requestSynthesis, setError: h.setError, activeDebate: null }) } }));
 vi.mock('../../hooks/useTaxonomyStore', () => reg);
 vi.mock('../../hooks/useTaxonomyStore/slices/settingsSlice', () => reg);
 vi.mock('../../hooks/useSettingsDialog', () => ({ useSettingsDialog: (pick: (s: unknown) => unknown) => pick({ open: vi.fn() }) }));
@@ -56,7 +64,7 @@ const company = (value: string) => fireEvent.change(select('Company'), { target:
 const run = () => screen.getByRole('button', { name: /^Run with/ });
 const open = async () => { show(); fireEvent.click(await opener()); };
 
-beforeEach(() => { h.tier = null; h.anonymous = false; h.keys = ['gemini', 'claude']; h.local = []; h.requestSynthesis.mockReset(); h.setError.mockReset(); clearOllamaModelsCache(); });
+beforeEach(() => { h.tier = null; h.anonymous = false; h.keys = ['gemini', 'claude']; h.local = []; h.draft = null; h.requestSynthesis.mockReset(); h.setError.mockReset(); clearOllamaModelsCache(); });
 afterEach(() => { cleanup(); vi.unstubAllEnvs(); });
 
 describe('choosing another model after a failed synthesis', () => {
@@ -65,6 +73,12 @@ describe('choosing another model after a failed synthesis', () => {
     expect(optionsOf('Company')).toEqual(['claude', 'ollama']); // gemini's only model is the one that failed
     expect(select('Model')).toHaveValue('claude-sonnet-5-6');
     expect(h.requestSynthesis).not.toHaveBeenCalled();
+  });
+
+  it('on a draft, lists only the chosen company (t/3938)', async () => {
+    h.keys = ['gemini', 'claude', 'groq']; h.draft = ['groq'];
+    await open();
+    expect(optionsOf('Company')).toEqual(['groq']);
   });
 
   it("keeps to the tier's allowed backends", async () => {
