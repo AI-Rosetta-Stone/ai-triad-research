@@ -29,6 +29,16 @@ Rulings by the TL (p/7#131, recorded on t/220). To change a row, get a TL ruling
 **Everything else** under `.github/workflows/` with no row here stays with the team root, whatever
 `resolve-owner` answers, until a role claims it through a TL ruling recorded here.
 
+## A data change that turns a required check red (TL ruling, t/2811#12)
+
+For the "AI pack compatibility" check, when a commit in `ai-triad-data` turns it red:
+
+- **DevOps & Release** notices it, confirms that `main` without the PR is red too, and routes it.
+- **A data check is red** (camp files, named files, schemas, loading, organization integrity): the fix goes to the assignee of the ticket named in the data commit's title, because all agents share one login. For a bot commit, it goes to DevOps Lead.
+- **A PowerShell/TypeScript parity check is red:** the fix goes to the owner of the code. An owner who can't tell which side is wrong asks the Tech Lead.
+- **Not fixed one hour after routing:** ask the Tech Lead for the go to revert the data commit through a PR in that repo. If the commit carried a PI decision, the Tech Lead tells the PI the same day.
+- **Nobody loosens a gate to get past it.**
+
 ## Refactoring exception (PI decision 2026-12-02, t/1036)
 
 Refactorer may edit any role's source files, but only for behaviour-preserving refactors (complexity, duplication, structure, naming, dead code). Ownership doesn't move: `resolve-owner` still names the owner, and the owner is a required reviewer on every Refactorer PR that touches their files. A change in behaviour, contract or schema is not a refactor and stays with the owner. Other roles don't do standalone refactors; they file a ticket for Refactorer.
