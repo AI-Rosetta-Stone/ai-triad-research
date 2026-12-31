@@ -16,6 +16,7 @@ vi.mock('remark-gfm', () => ({ default: {} }));
 vi.mock('./utils', () => ({ speakerLabel: (s: string) => s, fixMarkdownLinks: (s: string) => s }));
 vi.mock('./TopicCritique', () => ({ TopicCritiqueCard: () => null, DIMENSION_LABELS: {}, RATING_COLORS: {} }));
 vi.mock('../../utils/lineageMatcher', () => ({ lineageMarkdownComponents: {} }));
+vi.mock('../../topic/seats', () => ({ useTopicSeats: () => [] }));
 vi.mock('zustand/react/shallow', () => ({ useShallow: (fn: unknown) => fn }));
 vi.mock('../../hooks/useTaxonomyStore', () => ({
   MODELS_BY_BACKEND: { gemini: [{ value: 'gemini-flash', label: 'Flash' }] },
