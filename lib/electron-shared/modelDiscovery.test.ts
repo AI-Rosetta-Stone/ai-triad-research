@@ -549,3 +549,16 @@ describe('mergeDiscoveredModels — ADDITIVE mode (t/3551 decision 2; drops noth
     for (const m of existing) expect(byId(m.id)).toBeDefined();
   });
 });
+
+describe('mergeDiscoveredModels — retired entries (t/3872)', () => {
+  const existing = [
+    { id: 'openai-gone', apiModelId: 'gone', label: 'Gone', backend: 'openai' },
+    { id: 'openai-unlisted', apiModelId: 'unlisted', label: 'Unlisted', backend: 'openai' },
+  ] as ModelEntry[];
+  const discovered = [{ id: 'openai-new', apiModelId: 'new', label: 'New', backend: 'openai' }] as ModelEntry[];
+
+  it('keeps a retired entry the vendor no longer lists, and drops any other', () => {
+    const merged = mergeDiscoveredModels(existing, discovered, new Set(['openai']), false, new Set(['openai-gone']));
+    expect(merged.map(m => m.id).sort()).toEqual(['openai-gone', 'openai-new']);
+  });
+});
