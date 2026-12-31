@@ -97,11 +97,15 @@ let catalogSettled = false;
 /** t/3880: the catalog's retired-id map, replaced at every catalog load; empty when the field is absent. */
 let retiredModelsMap: Record<string, string> = {};
 
+/** t/3880: retired id -> its display name, kept so the note can name the retired model, not just its id. */
+let retiredLabels: Map<string, string> = new Map();
+
 const GLOBAL_DEFAULT_MODEL: AIModel = 'gemini-3.5-flash-lite';
 
 /**
  * t/785: pure model resolution, same order as taxonomy-editor's resolveStoredModel (t/3286): a known
- * stored id wins; else the backend's default if it is known; else the global default.
+ * stored id wins; a saved retired id resolves to the replacement the registry names (t/3872); else the
+ * backend's default if it is known; else the global default.
  */
 export function resolveStoredModel(
   storedId: string | null,
@@ -109,8 +113,12 @@ export function resolveStoredModel(
   defaultModels: Record<AIBackend, AIModel>,
   knownIds: { has(id: string): boolean },
   globalDefault: AIModel,
+  retiredModels?: Record<string, string>,
 ): AIModel {
   if (storedId && knownIds.has(storedId)) return storedId;
+  // t/3872: a saved retired id resolves to the replacement the registry names, not to the backend default.
+  const replacement = storedId ? retiredModels?.[storedId] : undefined;
+  if (replacement && knownIds.has(replacement)) return replacement;
   const fallback = defaultModels[backend];
   return knownIds.has(fallback) ? fallback : globalDefault;
 }
@@ -149,7 +157,7 @@ export function getStoredModel(): AIModel {
   // choice provisionally. App re-resolves through here once initAIModels() settles.
   if (!catalogSettled) return stored || DEFAULT_MODELS[getStoredBackend()];
   const known = { has: (id: string) => KNOWN_MODEL_IDS.has(id) || isOllamaOverlayId(id) };
-  const model = resolveStoredModel(stored, getStoredBackend(), DEFAULT_MODELS, known, GLOBAL_DEFAULT_MODEL);
+  const model = resolveStoredModel(stored, getStoredBackend(), DEFAULT_MODELS, known, GLOBAL_DEFAULT_MODEL, retiredModelsMap);
   if (stored && model !== stored) reportRetiredModel(stored, model);
   return model;
 }
@@ -178,6 +186,7 @@ export function computeRetiredModelNote(): string | null {
     models,
     backends: AI_BACKENDS.map(b => ({ id: b.value, label: b.label })),
     retiredModels: retiredModelsMap,
+    retiredLabels: Object.fromEntries(retiredLabels),
     knownIds: KNOWN_MODEL_IDS,
   });
 }
@@ -198,6 +207,24 @@ export async function initAIModels(): Promise<void> {
   }
 }
 
+/** t/3872/t/3880 (Quality review on #9238): retired ids stay in the catalog file for names and prices,
+ * but leave the picker list and the known set; their display names are kept for the note. */
+function splitCatalogModels(
+  models: { id: string; label: string; backend: string }[],
+  retired: Record<string, string>,
+): { live: { id: string; label: string; backend: string }[]; labels: Map<string, string> } {
+  const live: { id: string; label: string; backend: string }[] = [];
+  const labels = new Map<string, string>();
+  for (const m of models) {
+    if (retired[m.id]) {
+      labels.set(m.id, m.label);
+      continue;
+    }
+    live.push(m);
+  }
+  return { live, labels };
+}
+
 async function loadAIModelsCatalog(): Promise<void> {
   try {
     const config = await window.electronAPI.loadAIModels() as AIModelsConfig | null;
@@ -213,7 +240,13 @@ async function loadAIModelsCatalog(): Promise<void> {
     for (const key of Object.keys(MODELS_BY_BACKEND) as AIBackend[]) {
       MODELS_BY_BACKEND[key] = [];
     }
-    for (const m of config.models) {
+    // t/3872/t/3880 (Quality review on #9238): retired ids stay in the catalog file for names and prices,
+    // but leave the picker list and the known set - otherwise a saved retired id counts as known, is used
+    // as-is and never gets a note. Their display names are kept for the note.
+    const retired = config.retiredModels ?? {};
+    const split = splitCatalogModels(config.models, retired);
+    retiredLabels = split.labels;
+    for (const m of split.live) {
       const backend = m.backend as AIBackend;
       if (!MODELS_BY_BACKEND[backend]) MODELS_BY_BACKEND[backend] = [];
       MODELS_BY_BACKEND[backend].push({ value: m.id as AIModel, label: m.label });
@@ -221,10 +254,10 @@ async function loadAIModelsCatalog(): Promise<void> {
 
     // t/785: the registry's full id list is what a saved choice is validated against.
     KNOWN_MODEL_IDS.clear();
-    for (const m of config.models) KNOWN_MODEL_IDS.add(m.id);
+    for (const m of split.live) KNOWN_MODEL_IDS.add(m.id);
 
     // t/3880: the retired-id map the visible note resolves through.
-    retiredModelsMap = config.retiredModels ?? {};
+    retiredModelsMap = retired;
 
     // Update defaults
     for (const [backend, defaultId] of Object.entries(config.defaults)) {

@@ -73,6 +73,21 @@ describe('t/785 saved model validated against ai-models.json', () => {
     expect(mod.computeRetiredModelNote()).toBeNull();
   });
 
+  it('leaves retired ids out of the picker list and known set, and resolves a saved one to its replacement (t/3880)', async () => {
+    // Quality review on #9238: the real registry keeps retired entries in `models` (names and prices),
+    // so the list and the known set must drop exactly the ids the catalog maps, and a saved retired id
+    // must resolve to its replacement - not to the backend default, not to the retired id itself.
+    const mod = await loadModule({ backend: 'openai', model: 'openai-gpt-4.1' });
+    const replacement = realRegistry.retiredModels?.['openai-gpt-4.1'];
+    expect(replacement, 'the real registry maps openai-gpt-4.1').toBeTruthy();
+    expect(mod.getStoredModel()).toBe(replacement);
+    expect(mod.MODELS_BY_BACKEND.openai.map(e => e.value)).not.toContain('openai-gpt-4.1');
+    expect([...mod.KNOWN_MODEL_IDS]).not.toContain('openai-gpt-4.1');
+    const oldLabel = realRegistry.models.find(m => m.id === 'openai-gpt-4.1')?.label ?? 'openai-gpt-4.1';
+    const newLabel = realRegistry.models.find(m => m.id === replacement)?.label ?? replacement;
+    expect(mod.computeRetiredModelNote()).toBe(`${oldLabel} has been retired. Using ${newLabel} instead.`);
+  });
+
   it('a saved id the registry lists is used as-is, with no WARN', async () => {
     const mod = await loadModule({ backend: 'gemini', model: 'gemini-3.6-flash' });
     expect(mod.getStoredModel()).toBe('gemini-3.6-flash');

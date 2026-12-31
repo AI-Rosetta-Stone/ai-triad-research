@@ -57,6 +57,17 @@ describe('t/3880 buildRetiredModelNote', () => {
       .toBe('openai-gpt-4.1-mini has been retired. Using GPT-6.1 Terra instead.');
   });
 
+  it('keeps the old display name when the store kept the retired label (t/3880)', () => {
+    // Quality review on #9238: the real registry keeps retired entries for names and prices, but the
+    // picker list drops them - the store carries their display names so the note still names the old model.
+    const catalog = makeCatalog({
+      retiredModels: { 'openai-gpt-4.1': 'openai-gpt-6.1-terra' },
+      retiredLabels: { 'openai-gpt-4.1': 'GPT 4.1' },
+    });
+    expect(buildRetiredModelNote('openai-gpt-4.1', 'openai', catalog))
+      .toBe('GPT 4.1 has been retired. Using GPT-6.1 Terra instead.');
+  });
+
   it('adds the company line when the replacement changes provider', () => {
     const catalog = makeCatalog({ retiredModels: { 'openai-gpt-4.1-mini': 'moonshot-kimi-k3.1-pro' } });
     expect(buildRetiredModelNote('openai-gpt-4.1-mini', 'openai', catalog))

@@ -10,6 +10,8 @@ export interface RetiredNoteCatalog {
   backends: { id: string; label: string }[];
   /** ai-models.json's retiredModels: retired id -> replacement id. Empty when the catalog predates it. */
   retiredModels: Record<string, string>;
+  /** t/3880: retired id -> display name, kept by the store so the note can name the retired model. */
+  retiredLabels?: Record<string, string>;
   knownIds: { has(id: string): boolean };
 }
 
@@ -40,7 +42,7 @@ export function buildRetiredModelNote(
   const replacement = catalog.retiredModels[storedId];
   if (!replacement || !catalog.knownIds.has(replacement)) return null;
 
-  const oldLabel = labelOf(catalog.models, storedId) ?? storedId;
+  const oldLabel = labelOf(catalog.models, storedId) ?? catalog.retiredLabels?.[storedId] ?? storedId;
   const newLabel = labelOf(catalog.models, replacement) ?? replacement;
   let text = `${oldLabel} has been retired. Using ${newLabel} instead.`;
 
