@@ -3138,7 +3138,7 @@
       ],
       "error_types": [],
       "default_parameter_set": "",
-      "help_sha256": "b9e05c2ecf2f1eb9db5d7c8a368893008386ba995aeaf1904a3e46254192ef7e"
+      "help_sha256": "963b79c3990ae0cfc6870f159aafcbab40f7c28ae3a021be466662a5c1e196fd"
     },
     "Invoke-AphorismBatch": {
       "syntax": [
