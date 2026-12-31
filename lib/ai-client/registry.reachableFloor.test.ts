@@ -79,12 +79,12 @@ describe('findReachableModelsMissingTimeoutFloor (t/3555)', () => {
 
   it('REACHABILITY-SOURCE tripwire (SO e/207#2 cond 4): top-level sections are the known set — a new one forces a predicate review', () => {
     // "Reachable" is exactly as complete as the section list findReachableModelsMissingTimeoutFloor walks
-    // (models[].picker + defaults + debateTiers + fallbackChains). If ai-models.json gains a NEW top-level
+    // (models[].picker + defaults + debateTiers + fallbackChains + retiredModels targets). If ai-models.json gains a NEW top-level
     // section, this fails loudly so nobody discovers months later that "reachable" silently meant "the
     // sections we thought of in Sept 2026." Pin the set; adding a section is then a deliberate, reviewed act.
     const EXPECTED = [
       'backends', 'models', 'defaults', 'fallbackChains', 'contextWindows',
-      'capabilityDefaults', 'modelCapabilities', 'debateTiers', 'pricing', 'lastRefreshed',
+      'capabilityDefaults', 'modelCapabilities', 'debateTiers', 'pricing', 'lastRefreshed', 'retiredModels',
     ].sort();
     // `ignoredModels` is optional and names models to leave out, so it selects nothing (t/3378).
     const actual = Object.keys(realRegistry).filter((k) => !k.startsWith('_') && k !== 'ignoredModels').sort();

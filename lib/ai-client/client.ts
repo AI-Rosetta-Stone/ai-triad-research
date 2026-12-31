@@ -4,7 +4,7 @@
 import { ActionableError } from '../debate/errors.js';
 import type { FetchFn, GenerateOptions, ProviderResult, BackendId } from './types.js';
 import type { ModelRegistry } from './registry.js';
-import { resolveModel, resolveTimeout, estimateCost, withOverlayBaseUrl } from './registry.js';
+import { currentModelId, resolveModel, resolveTimeout, estimateCost, withOverlayBaseUrl } from './registry.js';
 import { withRetry, type RetryConfig, CLI_RETRY_CONFIG } from './retry.js';
 import { assertKeyForBackend } from './apiKeyFallback.js';
 import { generateViaGemini } from './providers/gemini.js';
@@ -118,7 +118,7 @@ export function createAIClient(
   let unpricedCalls = 0;
   return {
     getCostSummary: () => ({ accumulatedCostUsd, pricedCalls, unpricedCalls }),
-    async generateText(prompt: string, model: string, opts?: GenerateOptions): Promise<ProviderResult> {
+    async generateText(prompt: string, requested: string, opts?: GenerateOptions): Promise<ProviderResult> {
       if (opts?.maxCostUsd != null && accumulatedCostUsd >= opts.maxCostUsd) {
         throw new ActionableError({
           goal: 'Generate text via AI',
@@ -127,6 +127,7 @@ export function createAIClient(
           nextSteps: ['Increase the budget cap', 'Start a new session to reset the budget', 'Switch to a cheaper model'],
         });
       }
+      const model = currentModelId(registry, requested); // t/3872: price, limits and records follow what runs
       const { apiModelId, backend, fixedTemperature, baseUrl } = resolveModel(registry, model);
       const apiKey = await deps.resolveApiKey(backend);
       // Registry-driven per-model temperature constraint (t/2068): the model's
