@@ -328,6 +328,18 @@ describe('dismissals', () => {
     useDebateStore.getState().dismissReflectionEdit('accelerationist', 0);
     await vi.waitFor(() => expect((useDebateStore.getState().activeDebate!.transcript[0].metadata as { reflection_results: ReflectionResult[] }).reflection_results[0].edits[0].decision)
       .toMatchObject({ outcome: 'dismissed', meaning_warning: { similarity: 0.4, rules: ['distance'] } }));
+    expect(recorded('meaning warning shown')).toHaveLength(1);
+  });
+
+  it('logs no warning and saves none once the wording stops warning (t/3924)', async () => {
+    seedReflections([edit()]);
+    useDebateStore.getState().noteMeaningWarning('accelerationist', 0, { similarity: 0.4, rules: ['distance'] });
+    useDebateStore.getState().noteMeaningWarning('accelerationist', 0, { similarity: 0.5, rules: ['distance'] });
+    useDebateStore.getState().noteMeaningWarning('accelerationist', 0, null);
+    useDebateStore.getState().dismissReflectionEdit('accelerationist', 0);
+    await vi.waitFor(() => expect(mockApi.saveDebateSession).toHaveBeenCalled());
+    expect((useDebateStore.getState().activeDebate!.transcript[0].metadata as { reflection_results: ReflectionResult[] }).reflection_results[0].edits[0].decision?.meaning_warning).toBeUndefined();
+    expect(recorded('meaning warning shown')).toHaveLength(0);
   });
 
   it('dismissReflectionEdit marks only the targeted edit of the targeted pover and saves a dismissed decision', async () => {

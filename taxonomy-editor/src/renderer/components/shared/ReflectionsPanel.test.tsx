@@ -26,7 +26,7 @@ const debateStore: Record<string, any> = {
   requestReflections: vi.fn(),
   applyReflectionEdit: vi.fn(),
   retryReflectionEditAfterFix: vi.fn(),
-  dismissReflectionEdit: vi.fn(),
+  dismissReflectionEdit: vi.fn(), noteMeaningWarning: vi.fn(),
   applyReflectionProposal: vi.fn(),
   dismissReflectionProposal: vi.fn(),
   retryEnrichment: vi.fn(),

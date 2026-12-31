@@ -105,7 +105,15 @@ describe('ReflectionsPanel — meaning warning (t/3924)', () => {
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Checking…' })).not.toBeInTheDocument());
     expect(screen.queryByText(HEADING)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Save as a new idea' })).not.toBeInTheDocument();
-    expect(debateStore.noteMeaningWarning).not.toHaveBeenCalled();
+    expect(debateStore.noteMeaningWarning.mock.calls.filter(c => c[2] !== null)).toEqual([]);
+  });
+
+  it('drops the warning once the wording no longer warns', async () => {
+    renderTicked();
+    await screen.findByText(HEADING);
+    fireEvent.click(screen.getByRole('checkbox', { name: /Add “licensing”/ }));
+    await waitFor(() => expect(debateStore.noteMeaningWarning).toHaveBeenLastCalledWith('accelerationist', 0, null));
+    expect(screen.queryByText(HEADING)).not.toBeInTheDocument();
   });
 
   it('says so and still lets the edit through when the check cannot run', async () => {

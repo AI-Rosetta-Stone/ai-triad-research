@@ -136,8 +136,9 @@ export interface DebateReflectionSlice {
   /** Keep the item and save this text as a narrower one under it, instead of rewriting it (t/3622). */
   applyReflectionEditAsNewItem: (pover: string, editIndex: number, text: { label: string; description: string }, options?: { allowUnsupportedEvidence?: boolean; allowCrossTag?: boolean }) => Promise<AsNewItemResult>;
   dismissReflectionEdit: (pover: string, editIndex: number) => void;
-  /** t/3924: keeps the figures of a shown meaning warning, so the saved decision says what was chosen after it. */
-  noteMeaningWarning: (pover: string, editIndex: number, warning: MeaningWarningRecord) => void;
+  /** t/3924: keeps the figures of a shown meaning warning, so the saved decision says what was chosen after it.
+   *  `null` drops them: a later check of the wording found nothing to warn about. */
+  noteMeaningWarning: (pover: string, editIndex: number, warning: MeaningWarningRecord | null) => void;
   /** Apply a `propose_new` proposal (t/1773): create the new POV node AND persist its
    *  proposed edges atomically (one save) — no orphaned node. Edge targets are
    *  re-validated against live node ids at apply time. */
@@ -218,6 +219,8 @@ async function persistReflectionDecision(
     return;
   }
   set({ activeDebate: updated });
+  // t/3924: logged here, once per decided card, not on each recheck while the person types (Comp-Linguist counts these).
+  if (warning) getGlobalRecorder()?.record({ type: 'state.change', component: 'meaning-check', level: 'info', message: 'meaning warning shown', data: { pover, ...target, outcome: decision.outcome, ...warning } });
   await get().saveDebate('reflectionDecision');
 }
 
@@ -1266,10 +1269,10 @@ export const createDebateReflectionSlice: StateCreator<DebateStore, [], [], Deba
     return { ok: true };
   },
 
-  noteMeaningWarning: (pover: string, editIndex: number, warning: MeaningWarningRecord) => {
+  noteMeaningWarning: (pover: string, editIndex: number, warning: MeaningWarningRecord | null) => {
+    if (!warning && !get().reflections.find(r => r.pover === pover)?.edits[editIndex]?.meaning_warning) return;
     set({ reflections: get().reflections.map(r => (r.pover !== pover ? r
-      : { ...r, edits: r.edits.map((e, i) => (i === editIndex ? { ...e, meaning_warning: warning } : e)) })) });
-    getGlobalRecorder()?.record({ type: 'state.change', component: 'meaning-check', level: 'info', message: 'meaning warning shown', data: { pover, editIndex, nodeId: get().reflections.find(r => r.pover === pover)?.edits[editIndex]?.node_id, ...warning } });
+      : { ...r, edits: r.edits.map((e, i) => (i === editIndex ? { ...e, meaning_warning: warning ?? undefined } : e)) })) });
   },
 
   dismissReflectionEdit: (pover: string, editIndex: number) => {

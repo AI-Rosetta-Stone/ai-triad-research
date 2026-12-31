@@ -125,9 +125,9 @@ export function useCardMeaning({ edit, pover, editIndex, rewrite, paused, editin
   const { checking, check } = useMeaningCheck(edit.node_id, current, next, paused);
   const warned = !!check && check.rules.length > 0;
   useEffect(() => {
-    if (warned) note(pover, editIndex, { similarity: check.similarity, rules: check.rules });
+    if (check) note(pover, editIndex, warned ? { similarity: check.similarity, rules: check.rules } : null);
     // Keyed on the figures: `check` is a new object after each run, and `note` rewrites `edit`.
-  }, [warned, check?.similarity, check?.rules.join()]);
+  }, [!!check, check?.similarity, check?.rules.join()]);
   return {
     check, checking, warned,
     warningId: `${editCardId(pover, editIndex)}-meaning`,
