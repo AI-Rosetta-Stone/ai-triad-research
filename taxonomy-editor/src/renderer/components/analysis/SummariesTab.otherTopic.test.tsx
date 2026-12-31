@@ -55,6 +55,12 @@ describe('SummariesTab on another topic (t/3317)', () => {
     expect(screen.getByTitle('Add as steward Beliefs node')).toBeTruthy();
   });
 
+  it('words a concept with no camp as that, and offers no add (t/3947)', () => {
+    renderWithTopic(unmapped('none'));
+    expect(screen.getByText('Perspective: no camp')).toBeTruthy();
+    expect(screen.queryByText('+ Add to Taxonomy')).toBeNull();
+  });
+
   it('offers it on the AI topic', () => {
     renderWithTopic(unmapped('safetyist'));
     expect(screen.getByTitle('Add as safetyist Beliefs node')).toBeTruthy();
