@@ -8,6 +8,8 @@ import { useDebateStore } from '../../useDebateStore';
 import { __resetRunLeasesForTests } from '../shared/debateRunLease';
 import type { DebateSession } from '@lib/debate/types';
 
+// The run itself, with made-up model names; which models may run a draft is draftModelGuard's test (t/3868).
+vi.mock('../../../components/debate/draftParts.flag', () => ({ DRAFT_PARTS_ENABLED: false }));
 const { record, ground, summarizePart, checkPart } = vi.hoisted(() => ({ record: vi.fn(), ground: vi.fn(), summarizePart: vi.fn(), checkPart: vi.fn() }));
 vi.mock('@lib/debate/draftTest/summary', () => ({ summarizePart }));
 vi.mock('@lib/debate/draftTest/check', () => ({ checkPart }));

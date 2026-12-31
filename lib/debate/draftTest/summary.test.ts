@@ -74,6 +74,49 @@ describe('summarizePart', () => {
     expect(part.notes).toHaveLength(1);
   });
 
+  const changeListedAs = async (change: string): Promise<string> => {
+    const { test, transcript } = debated({ skeptic: objecting, safetyist: reply('none') });
+    const d = deps(answer(listed({ changes: [{ change, statements: ['S1'] }] })));
+    return (await summarizePart(test, 'P1', transcript, d.deps)).parts[0].problems![0].fixes[0].text;
+  };
+
+  it('cuts the summary\'s note on who else said it from a change (t/3878)', async () => {
+    expect(await changeListedAs('Add: "Cap the fine." S1 accepts the part on this condition; S5 and S8 also put this wording forward.')).toBe('Add: "Cap the fine."');
+    expect(await changeListedAs('Cap the fine. S5, S6 and S8 also propose this.')).toBe('Cap the fine.');
+  });
+
+  it('cuts only the note, keeping what follows it and notes after quoted words', async () => {
+    expect(await changeListedAs('Cap the fine. S1 accepts this. Also delete clause 4.')).toBe('Cap the fine. Also delete clause 4.');
+    expect(await changeListedAs('Add: "Records are kept. S3 supports exports." S5 also proposes this.')).toBe('Add: "Records are kept. S3 supports exports."');
+  });
+
+  it('keeps a sentence that carries a condition or new words, belongs to the change, or sits inside quotes', async () => {
+    for (const change of [
+      'Cap the fine. S1 accepts this only if a ceiling is added.',
+      'Cap the fine. S1 accepts this but wants a ceiling.',
+      'Cap the fine. S1 raises the ceiling to 2%.',
+      'Cap the fine. S5 also raises the ceiling.',
+      'Cap the fine. S5 also proposes a five-year limit.',
+      'Cap the fine. S5 also supports deleting clause 4.',
+      'Cap the fine. S1 accepts this with a ceiling of 2%.',
+      'Cap the fine. S1 proposes this, after a two-year pilot.',
+      'Cap the fine. S1 supports exports.',
+      'Cap the fine. S1 accepts this; the ceiling is 2%.',
+      'Adopt the S1 replacement, adding a ceiling.',
+      'Add: "Records are kept. S3 also supports this." Then cap the fine.',
+      'Add: “Records are kept. S3 also supports this.”',
+      "Add: 'Records are kept. S3 also supports this.'",
+      // The note words end mid-quotation, so only the quote protection keeps them.
+      'Add: "Records are kept. S3 also supports this. Exports are logged." Audits follow.',
+      'Add: “Records are kept. S3 also supports this. Exports are logged.” Audits follow.',
+      "Add: 'Records are kept. S3 also supports this. Exports are logged.' Audits follow.",
+      "Add: 'The system's log is kept. S3 also supports this. Exports are logged.' Audits follow.",
+      'S1 accepts this.',
+    ]) {
+      expect(await changeListedAs(change)).toBe(change);
+    }
+  });
+
   it('takes no objection to a change from the debater who proposed it', async () => {
     const { test, transcript } = debated({ skeptic: objecting, safetyist: reply('none') });
     const d = deps(answer(listed({ changes: [{ change: 'Cap the fine.', objections: [{ statement: 'S1', objection: 'A cap invites gaming.' }], statements: ['S1'] }] })));
