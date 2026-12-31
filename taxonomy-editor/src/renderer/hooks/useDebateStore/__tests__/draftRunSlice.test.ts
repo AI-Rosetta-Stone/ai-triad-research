@@ -131,10 +131,79 @@ describe('debateDraftPart and debateDraftAgenda', () => {
     summarizePart.mockImplementationOnce(async test => test);
     await store().debateDraftPart('P1');
     expect(parts()[0].problems).toBeUndefined();
+    const said = parts()[0].entry_ids;
+    mockApi.generateText.mockClear();
+    await store().debateDraftPart('P1');
+    expect(parts()[0].problems).toHaveLength(1);
+    expect(parts()[0].entry_ids).toEqual(said);
+    expect(mockApi.generateText.mock.calls.map(c => c[0])).toEqual(['summary prompt', 'check prompt']);
+  });
+
+  it('a list whose second reading did not finish is checked by "debate all", without a new debate', async () => {
+    checkPart.mockImplementationOnce(async () => undefined);
+    await store().debateDraftPart('P1');
+    expect(parts()[0].checked_by).toBeUndefined();
+    const said = parts()[0].entry_ids;
     mockApi.generateText.mockClear();
     await store().debateDraftAgenda();
-    expect(parts()[0].problems).toHaveLength(1);
-    expect(parts()[0].entry_ids).toHaveLength(2);
+    expect(parts()[0].checked_by).toBeDefined();
+    expect(parts()[0].entry_ids).toEqual(said);
+    // P1 needs its second reading only; P2 is debated, listed and read.
+    expect(mockApi.generateText).toHaveBeenCalledTimes(5);
+  });
+
+  it('a list with nothing to check is not taken for unfinished work', async () => {
+    summarizePart.mockImplementation(async (test, partId, _transcript, deps) => {
+      const next = { ...test, parts: test.parts.map((p: { id: string }) => (p.id === partId ? { ...p, problems: [] } : p)) };
+      await deps.save(next);
+      return next;
+    });
+    checkPart.mockImplementation(async () => undefined);
+    await store().debateDraftAgenda();
+    mockApi.generateText.mockClear();
+    await store().debateDraftAgenda();
+    expect(mockApi.generateText).not.toHaveBeenCalled();
+  });
+
+  it('running a finished, checked part by hand debates it again', async () => {
+    await store().debateDraftPart('P1');
+    const said = parts()[0].entry_ids;
+    await store().debateDraftPart('P1');
+    expect(parts()[0].entry_ids).not.toEqual(said);
+  });
+
+  it('what the author does on a finished part while another runs is kept', async () => {
+    await store().debateDraftPart('P1');
+    mockApi.generateText.mockImplementationOnce(async () => { store().setDraftProblemFields('P1', 'P1-1', { priority: 'high' as never }); return { text: NONE }; });
+    await store().debateDraftPart('P2');
+    expect(parts()[1].state).toBe('done');
+    expect(parts()[0].problems![0]).toMatchObject({ priority: 'high' });
+  });
+
+  it('a model switched during a run changes nothing until the next run', async () => {
+    mockApi.generateText.mockImplementationOnce(async () => { useDebateStore.setState({ debateModel: 'gemini-3.1-flash-lite' }); return { text: NONE }; });
+    await store().debateDraftAgenda();
+    expect(new Set(mockApi.generateText.mock.calls.map(c => c[1]))).toEqual(new Set(['gemini-test']));
+  });
+
+  it('gives a Flash-Lite debater no taxonomy ideas', async () => {
+    useDebateStore.setState({ debateModel: 'gemini-3.1-flash-lite' });
+    await store().debateDraftPart('P1');
+    expect(parts()[0].state).toBe('done');
+    expect(ground).not.toHaveBeenCalled();
+  });
+
+  it('writes nothing into the debate the author switched to', async () => {
+    const other = session({ id: 'd2' });
+    mockApi.generateText.mockImplementationOnce(async () => { useDebateStore.setState({ activeDebateId: 'd2', activeDebate: other }); return { text: NONE }; });
+    await store().debateDraftPart('P1');
+    expect(store().activeDebate).toBe(other);
+  });
+
+  it('never compresses a debate on the author\u2019s own draft', async () => {
+    open({ transcript: Array.from({ length: 30 }, (_, i) => ({ id: `e${i}`, speaker: 'user', type: 'statement', content: 'x', taxonomy_refs: [] })) });
+    await store().compressOldTranscript();
+    expect(mockApi.generateText).not.toHaveBeenCalled();
   });
 
   it('is not reachable yet: creating a Test my draft debate makes no draft_test (t/3810)', async () => {
