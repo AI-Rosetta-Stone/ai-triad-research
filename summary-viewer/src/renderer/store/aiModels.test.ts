@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => null }));
 
-interface Registry { backends: { id: string; label: string }[]; models: { id: string; label: string; backend: string }[]; defaults: Record<string, string> }
+interface Registry { backends: { id: string; label: string }[]; models: { id: string; label: string; backend: string }[]; defaults: Record<string, string>; retiredModels?: Record<string, string> }
 
 const registryPath = path.resolve(__dirname, '../../../../ai-models.json');
 const realRegistry = JSON.parse(fs.readFileSync(registryPath, 'utf8')) as Registry;
@@ -58,6 +58,34 @@ describe('t/785 saved model validated against ai-models.json', () => {
     const mod = await loadModule({ backend: 'gemini', model: 'made-up-model-x' });
     expect(mod.getStoredModel()).not.toBe('made-up-model-x');
     expect(warned('made-up-model-x')).toBe(true);
+  });
+
+  it('names the replacement for a saved retired id the catalog maps (t/3880)', async () => {
+    const registry: Registry = { ...postShutdownRegistry, retiredModels: { 'gemini-2.5-flash': realRegistry.defaults.gemini } };
+    const mod = await loadModule({ backend: 'gemini', model: 'gemini-2.5-flash' }, registry);
+    const newLabel = registry.models.find(m => m.id === realRegistry.defaults.gemini)?.label ?? realRegistry.defaults.gemini;
+    // Same provider: no company line; the retired id has no display name left, so it falls back to the id.
+    expect(mod.computeRetiredModelNote()).toBe(`gemini-2.5-flash has been retired. Using ${newLabel} instead.`);
+  });
+
+  it('says nothing about a retired saved id the catalog does not map (t/3880)', async () => {
+    const mod = await loadModule({ backend: 'gemini', model: 'gemini-2.5-flash' });
+    expect(mod.computeRetiredModelNote()).toBeNull();
+  });
+
+  it('leaves retired ids out of the picker list and known set, and resolves a saved one to its replacement (t/3880)', async () => {
+    // Quality review on #9238: the real registry keeps retired entries in `models` (names and prices),
+    // so the list and the known set must drop exactly the ids the catalog maps, and a saved retired id
+    // must resolve to its replacement - not to the backend default, not to the retired id itself.
+    const mod = await loadModule({ backend: 'openai', model: 'openai-gpt-4.1' });
+    const replacement = realRegistry.retiredModels?.['openai-gpt-4.1'];
+    expect(replacement, 'the real registry maps openai-gpt-4.1').toBeTruthy();
+    expect(mod.getStoredModel()).toBe(replacement);
+    expect(mod.MODELS_BY_BACKEND.openai.map(e => e.value)).not.toContain('openai-gpt-4.1');
+    expect([...mod.KNOWN_MODEL_IDS]).not.toContain('openai-gpt-4.1');
+    const oldLabel = realRegistry.models.find(m => m.id === 'openai-gpt-4.1')?.label ?? 'openai-gpt-4.1';
+    const newLabel = realRegistry.models.find(m => m.id === replacement)?.label ?? replacement;
+    expect(mod.computeRetiredModelNote()).toBe(`${oldLabel} has been retired. Using ${newLabel} instead.`);
   });
 
   it('a saved id the registry lists is used as-is, with no WARN', async () => {

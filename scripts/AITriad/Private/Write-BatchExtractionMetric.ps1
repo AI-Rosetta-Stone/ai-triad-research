@@ -31,7 +31,7 @@ function Write-BatchExtractionMetric {
 
         $ExtractionMetrics = @{
             timestamp            = (Get-Date -Format 'o')
-            model                = $Model
+            model                = Resolve-AIModelId -Model $Model
             temperature          = $Temperature
             taxonomy_version     = $TaxonomyVersion
             documents_total      = $DocumentsTotal

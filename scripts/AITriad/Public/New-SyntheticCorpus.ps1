@@ -665,7 +665,7 @@ function Add-SyntheticCorpusStatement {
             statement            = $StmtText
             archetype            = $Prompt.archetype
             audience             = $Prompt.audience
-            model                = $Model
+            model                = Resolve-AIModelId -Model $Model
             generation_timestamp = $Now
             prompt_hash          = $Prompt.prompt_hash
             description_hash     = $Prompt.description_hash

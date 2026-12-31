@@ -347,3 +347,21 @@ describe('callByUsage with a topic (t/2769)', () => {
     }
   });
 });
+
+describe('callByUsage — retired model id (t/3872)', () => {
+  beforeEach(() => {
+    clearUsageRegistryCache();
+    vi.clearAllMocks();
+    mockReadFileSync.mockImplementation((filePath: string) => {
+      if (String(filePath).includes('ai-usages.json')) return JSON.stringify({ 'old.usage': { description: 'd', model: 'gemini-old', message: 'm', tags: [] } });
+      return JSON.stringify({ ...TEST_MODELS, retiredModels: { 'gemini-old': 'gemini-2.5-flash' } });
+    });
+    mockCallProvider.mockResolvedValue(PROVIDER_RESULT);
+  });
+
+  it('records the replacement that ran', async () => {
+    await callByUsage('old.usage', {}, makeDeps());
+    const call = mockRecord.mock.calls.map(c => c[0]).find(e => e.type === 'ai.call_by_usage');
+    expect(call?.data.model).toBe('gemini-2.5-flash');
+  });
+});

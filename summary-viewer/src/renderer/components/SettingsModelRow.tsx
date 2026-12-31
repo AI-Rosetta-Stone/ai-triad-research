@@ -9,6 +9,7 @@ import { MODELS_BY_BACKEND } from '../store/aiModels';
 import type { AIBackend, AIModel } from '../store/aiModels';
 import { useOllamaModels } from '../store/ollamaModels';
 import { ollamaPickerView } from '../store/ollamaPicker';
+import RetiredModelNote, { describedByFor } from './RetiredModelNote';
 
 interface Props {
   aiBackend: AIBackend;
@@ -17,9 +18,11 @@ interface Props {
   /** The provider-API refresh (non-Ollama). */
   refreshing: boolean;
   onRefresh: () => void;
+  /** t/3880: the visible note for a saved retired model id; prop-driven so this file never pulls the store in. */
+  retiredNote?: string | null;
 }
 
-export default function SettingsModelRow({ aiBackend, aiModel, onModelChange, refreshing, onRefresh }: Props) {
+export default function SettingsModelRow({ aiBackend, aiModel, onModelChange, refreshing, onRefresh, retiredNote }: Props) {
   const isOllama = aiBackend === 'ollama';
   const ollama = useOllamaModels();
 
@@ -34,6 +37,7 @@ export default function SettingsModelRow({ aiBackend, aiModel, onModelChange, re
   });
   const options = isOllama ? view.options : (MODELS_BY_BACKEND[aiBackend] || []);
   const busy = isOllama ? ollama.status === 'loading' : refreshing;
+  const note = retiredNote ?? null;
 
   return (
     <>
@@ -44,7 +48,7 @@ export default function SettingsModelRow({ aiBackend, aiModel, onModelChange, re
             className="settings-select"
             value={isOllama ? view.value : aiModel}
             disabled={isOllama && view.disabled}
-            aria-describedby={isOllama && view.line ? 'ollama-state-line' : undefined}
+            aria-describedby={describedByFor(isOllama && !!view.line, note)}
             onChange={(e) => onModelChange(e.target.value as AIModel)}
           >
             {options.map((m) => (
@@ -61,6 +65,7 @@ export default function SettingsModelRow({ aiBackend, aiModel, onModelChange, re
           </button>
         </div>
       </div>
+      <RetiredModelNote note={note} />
       {isOllama && view.line && (
         <div id="ollama-state-line" className={`settings-state-line settings-state-line--below-row settings-state-line--${view.line.tone}`} role={view.line.role}>
           {view.line.text}

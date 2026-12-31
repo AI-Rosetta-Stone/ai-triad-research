@@ -4,6 +4,7 @@
 import type { DebateEngineInternals, DebateConfig } from './internals.js';
 import { isCompactModel } from '../prompts.js';
 import { BillingFailureError, detectBillingFailure } from '../billingFailure.js';
+import { currentModelId, type ModelRegistry } from '../../ai-client/registry.js';
 
 export function modelTierRank(model: string): number {
   const m = model.toLowerCase();
@@ -13,6 +14,25 @@ export function modelTierRank(model: string): number {
   if (m.includes('sonnet') || m.includes('llama')) return 3;
   if (m.includes('opus') || m.includes('pro')) return 4;
   return 3;
+}
+
+/**
+ * t/3872: the config with every retired model id replaced by the one that will run, so that the session, its fingerprint and the
+ * calibration row record that model. The caller's config is left as it was.
+ */
+export function withRunningModels(config: DebateConfig, registry: ModelRegistry): DebateConfig {
+  if (!registry?.retiredModels) return config;
+  const running = (id: string | undefined) => (id ? currentModelId(registry, id) : id);
+  const each = <T extends object>(models: T | undefined): T | undefined =>
+    models && (Object.fromEntries(Object.entries(models as Record<string, string | undefined>).map(([key, id]) => [key, running(id)])) as T);
+  return {
+    ...config,
+    model: currentModelId(registry, config.model),
+    ...(config.evaluatorModel ? { evaluatorModel: running(config.evaluatorModel) } : {}),
+    ...(config.stageModels ? { stageModels: each(config.stageModels) } : {}),
+    ...(config.speakerModels ? { speakerModels: each(config.speakerModels) } : {}),
+    ...(config.utilityModels ? { utilityModels: each(config.utilityModels) } : {}),
+  };
 }
 
 export function resolveStageModel(engine: DebateEngineInternals, key: keyof NonNullable<DebateConfig['stageModels']>): string {

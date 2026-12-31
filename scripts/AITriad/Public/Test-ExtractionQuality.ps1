@@ -465,7 +465,7 @@ function Invoke-EntityLinkPrecisionAudit {
             n_unresolved      = $Unresolved
             n_adjudicated     = $Adjudicated
             method            = 'llm-judge'
-            judge_model       = $Model
+            judge_model       = Resolve-AIModelId -Model $Model
             judge_criterion   = 'genuine-vs-spurious surface/alias match'
             ref_type          = 'entity'
             summaries_scanned = $SumFiles.Count

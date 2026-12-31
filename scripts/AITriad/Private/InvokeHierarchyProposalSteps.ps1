@@ -480,7 +480,7 @@ function Complete-HierarchyProposal {
     # Attach metadata
     $Proposal | Add-Member -NotePropertyName '_metadata' -NotePropertyValue ([ordered]@{
             generated_at  = (Get-Date).ToString('o')
-            model         = $Model
+            model         = Resolve-AIModelId -Model $Model
             temperature   = $Temperature
             min_similarity = $MinSimilarity
             node_count    = $NodeCount

@@ -174,7 +174,7 @@ import { TopicPipeline } from './topicPipeline.js';
 import { ClaimExtractionPipeline } from './claimExtractionPipeline.js';
 import { SynthesisPipeline } from './synthesisPipeline.js';
 import type { DebateEngineInternals, DebateConfig, DebateProgress, LifecycleStage } from './debateEngine/internals.js';
-import { resolveStageModel, resolveModelForSpeaker, buildFailoverChain, recordRateLimit, clearRateLimitBackoff, isRateLimitError, noteCallFailure } from './debateEngine/modelResolution.js';
+import { resolveStageModel, resolveModelForSpeaker, buildFailoverChain, recordRateLimit, clearRateLimitBackoff, isRateLimitError, noteCallFailure, withRunningModels } from './debateEngine/modelResolution.js';
 import { computePerturbationResult } from './debateEngine/perturbation.js';
 import { setupDoctrinalAnchoring } from './debateEngine/doctrinal.js';
 import { seedExplorationSummary, applyExplorationConfigDefaults } from './debateEngine/explorationSeeding.js';
@@ -402,7 +402,7 @@ export class DebateEngine {
 
     const derivedModeratorMode = config.moderatorMode ?? (config.protocolId === 'socratic' ? 'socratic' : undefined);
     const derivedDialecticalStyle = config.dialecticalStyle ?? (config.protocolId === 'socratic' ? 'socratic' : undefined);
-    this.config = { ...config, stageModels: merged, moderatorMode: derivedModeratorMode, dialecticalStyle: derivedDialecticalStyle };
+    this.config = withRunningModels({ ...config, stageModels: merged, moderatorMode: derivedModeratorMode, dialecticalStyle: derivedDialecticalStyle }, adapter.registry);
     this._talmudicCorpus = initTalmudicCorpusFromConfig(this.config);
     this.adapter = adapter;
     this.taxonomy = taxonomy;

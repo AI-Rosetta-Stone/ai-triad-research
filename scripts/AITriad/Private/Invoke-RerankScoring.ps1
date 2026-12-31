@@ -45,7 +45,7 @@ function Invoke-RerankScoring {
         $Payload = ([ordered]@{
                 query          = $Query
                 candidates     = @($Candidates | ForEach-Object { [ordered]@{ id = $_.id; text = $_.text } })
-                reranker_model = $RerankerModel
+                reranker_model = Resolve-AIModelId -Model $RerankerModel
             } | ConvertTo-Json -Depth 5 -Compress)
 
         $PrevEAP = $ErrorActionPreference

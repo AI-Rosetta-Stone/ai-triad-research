@@ -37,9 +37,10 @@ Export-ModuleMember -Function Get-Random, Get-Date
     @"
 . '$($script:ScFixtureDir.Replace("'", "''"))/StandInApi.ps1'
 function Set-AIDefaultCallLogger { param(`$Logger) [System.AppDomain]::CurrentDomain.GetData('ScCalls').Enqueue("LOGGER|`$Logger") }
+function Resolve-AIModelId { param([string]`$Model) `$Model }
 function Invoke-AIApi { param([string]`$SystemInstruction, [string]`$Prompt, [string]`$Model, [double]`$Temperature, [switch]`$JsonMode, [int]`$MaxTokens) Invoke-ScApi @PSBoundParameters }
 function Repair-TruncatedJson { param([string]`$Text) if (`$Text -like '{*') { '{"statements":[{"statement":"Kept.","rationale":"r"}]}' } }
-Export-ModuleMember -Function Set-AIDefaultCallLogger, Invoke-AIApi, Repair-TruncatedJson
+Export-ModuleMember -Function Set-AIDefaultCallLogger, Resolve-AIModelId, Invoke-AIApi, Repair-TruncatedJson
 "@ | Set-Content -Path (Join-Path $script:ScDrive 'scripts' 'AIEnrich.psm1')
     $script:ModuleRoot = $Fake
 }
