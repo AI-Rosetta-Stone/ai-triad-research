@@ -118,6 +118,23 @@ describe('phase 0: the file, exactly as before, and no blob call', () => {
   });
 });
 
+describe('phase 1: as phase 0, the file and no blob call', () => {
+  it('answers all three lists from their files', async () => {
+    put('authorized-users.json', users('ann'));
+    put('role-records.json', records('google:a@example.com'));
+    put('proxy-tiers.json', tierFile(true));
+    const m = await load();
+    const b = blobs();
+    b.state.down = true;
+    m.wiring.wireSiteState(PHASES(1), b.port);
+    await m.wiring.primeOperatorLists();
+    expect(names(m)).toEqual(['ann']);
+    expect(roleCount(m).records).toHaveLength(1);
+    expect(bobReadOnly(m)).toBe(true);
+    expect(b.read).not.toHaveBeenCalled();
+  });
+});
+
 describe('phase 2: the file answers; the blob is compared and never written', () => {
   it('serves the file, logs a match without any entry, and reports a difference without writing', async () => {
     put('authorized-users.json', users('ann-private-name'));
@@ -188,6 +205,21 @@ describe('phase 3: the blob answers', () => {
     b.state.down = false;
     await later(1);
     expect(names(m)).toEqual(['ann']);
+  });
+
+  it('the 90 s run from when the read started, not from when it answered', async () => {
+    const m = await load();
+    const b = blobs();
+    const slow = 3_000;
+    b.read.mockImplementationOnce(() => new Promise((resolve) => setTimeout(() => resolve({ text: users('ann'), etag: 'e' }), slow)));
+    m.wiring.wireSiteState(PHASES(3), b.port);
+    const primed = m.auth.authorizedUsersList.refresh();
+    await vi.advanceTimersByTimeAsync(slow);
+    await primed;
+    await vi.advanceTimersByTimeAsync(m.OPERATOR_MAX_AGE_MS - slow);
+    expect(names(m)).toEqual(['ann']);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(names(m)).toEqual([]);
   });
 
   it.each([['missing', null], ['malformed', '{nope'], ['the wrong shape', '{}']])('a blob that is %s denies at once', async (_case, text) => {
