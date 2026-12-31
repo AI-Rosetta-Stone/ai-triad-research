@@ -276,6 +276,14 @@ jobs:
             echo "load=true" >> $GITHUB_OUTPUT
           fi
 
+      # t/3527: the cache import never fails a build, so say it here when a cache tag cannot be read.
+      - name: WARN if the registry build cache is missing (t/3527)
+        shell: bash
+        run: |
+          for ref in ghcr.io/ai-rosetta-stone/ai-triad-base:buildcache-app ghcr.io/ai-rosetta-stone/ai-triad-base:buildcache-base; do
+            docker buildx imagetools inspect "$ref" >/dev/null 2>&1 || echo "::warning::WARN: build cache $ref is missing or unreadable; this build is slower."
+          done
+
       - name: Build and push
         id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7
@@ -293,12 +301,15 @@ jobs:
           # deploy-drift gate would then compare a WRONG running SHA vs main (t/3110 sink:
           # a misleading marker is worse than none). Keep this expression identical to `ref:`.
           build-args: BUILD_SHA=${{ inputs.sha || github.sha }}
-          cache-from: type=gha,scope=shared-docker
+          cache-from: |
+            type=registry,ref=ghcr.io/ai-rosetta-stone/ai-triad-base:buildcache-app
+            type=registry,ref=ghcr.io/ai-rosetta-stone/ai-triad-base:buildcache-base
           # t/4840 A/B (#4840#17): mode=max's extra cache-export work is a net LOSS on
           # source-only-change builds (233s median vs mode=min's 162s, 5-pair interleaved,
           # both arms confirmed warm) — it writes layers that can't be re-imported since the
           # source changed, with no offsetting import benefit. Reverted to mode=min.
-          cache-to: type=gha,scope=shared-docker,mode=min
+          # t/3527: the cache lives in the registry, so a new build replaces it instead of piling up in the 10 GB Actions cache.
+          cache-to: type=registry,ref=ghcr.io/ai-rosetta-stone/ai-triad-base:buildcache-app,mode=min,image-manifest=true,oci-mediatypes=true,ignore-error=true
 
       # t/4129: fail the BUILD, not a later deploy, if the per-SHA tag the deploys resolve is absent
       # from the registry after the push. Reads the registry (authoritative), not metadata-action output.

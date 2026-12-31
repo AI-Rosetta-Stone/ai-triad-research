@@ -95,6 +95,14 @@ jobs:
         id: date_tag
         run: echo "tag=$(date +%Y-%m-%d)" >> $GITHUB_OUTPUT
 
+      # t/3527: the cache import never fails a build, so say it here when a cache tag cannot be read.
+      - name: WARN if the registry build cache is missing (t/3527)
+        shell: bash
+        run: |
+          for ref in ghcr.io/ai-rosetta-stone/ai-triad-base:buildcache-base; do
+            docker buildx imagetools inspect "$ref" >/dev/null 2>&1 || echo "::warning::WARN: build cache $ref is missing or unreadable; this build is slower."
+          done
+
       - name: Build and push
         id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7
@@ -110,8 +118,8 @@ jobs:
           # dispatch); the in-image version tripwires catch any residual same-day no-op.
           build-args: |
             CACHE_BUST=${{ steps.date_tag.outputs.tag }}
-          cache-from: type=gha,scope=shared-docker
-          cache-to: ${{ github.event_name != 'pull_request' && 'type=gha,scope=shared-docker,mode=min' || '' }}
+          cache-from: type=registry,ref=ghcr.io/ai-rosetta-stone/ai-triad-base:buildcache-base
+          cache-to: ${{ github.event_name != 'pull_request' && 'type=registry,ref=ghcr.io/ai-rosetta-stone/ai-triad-base:buildcache-base,mode=min,image-manifest=true,oci-mediatypes=true,ignore-error=true' || '' }}
           platforms: linux/amd64
 
       - name: Smoke tests in loaded base image (t/220)
