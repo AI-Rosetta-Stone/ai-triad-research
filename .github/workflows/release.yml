@@ -60,19 +60,11 @@ jobs:
   # ── Run Pester tests ──────────────────────────────────────
   test:
     runs-on: ubuntu-latest
+    # t/2811: platform tests read the sample topic, never the AI data. Data checks: ci.yml's 'AI pack compatibility'.
+    env:
+      AI_TRIAD_DATA_ROOT: ${{ github.workspace }}/lib/topic/__fixtures__/two-pack/pack-b
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
-
-      - name: Checkout data repo
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
-        with:
-          repository: AI-Rosetta-Stone/ai-triad-data
-          path: ai-triad-data
-          # Shallow clone to save time — tests only need taxonomy files
-          fetch-depth: 1
-
-      - name: Symlink data repo to expected location
-        run: ln -s "$GITHUB_WORKSPACE/ai-triad-data" ../ai-triad-data
 
       - name: Install Pester
         shell: pwsh
@@ -84,6 +76,7 @@ jobs:
           Import-Module Pester -RequiredVersion $env:PESTER_VERSION -Force -ErrorAction Stop  # t/859: never a newer preinstalled Pester
           $config = New-PesterConfiguration
           $config.Run.Path = './tests/'
+          $config.Filter.ExcludeTag = 'ai-pack'
           $config.Output.Verbosity = 'Detailed'
           $config.Run.Exit = $true
           Invoke-Pester -Configuration $config

@@ -35,12 +35,12 @@ jobs:
   pester-74:
     name: pester (PowerShell 7.4 floor)
     runs-on: ubuntu-latest
+    # t/2811: platform tests read the sample topic, never the AI data. Data checks: ci.yml's 'AI pack compatibility'.
+    env:
+      AI_TRIAD_DATA_ROOT: ${{ github.workspace }}/lib/topic/__fixtures__/two-pack/pack-b
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
-
-      - name: Checkout data repo (cached, t/4841)
-        uses: ./.github/actions/checkout-ai-triad-data
 
       # The tarball is verified against the pinned sha256 BEFORE it is extracted or run; a mismatch fails the job.
       - name: Install PowerShell ${{ env.PWSH_VERSION }} (pinned, sha256-verified)
@@ -86,6 +86,7 @@ jobs:
             foreach ($p in $paths) { if (-not (Test-Path -LiteralPath $p)) { throw "missing suite $p" } }
             $c = New-PesterConfiguration
             $c.Run.Path = $paths
+            $c.Filter.ExcludeTag = "ai-pack"
             $c.Run.PassThru = $true
             $c.Output.Verbosity = "Normal"
             $r = Invoke-Pester -Configuration $c
