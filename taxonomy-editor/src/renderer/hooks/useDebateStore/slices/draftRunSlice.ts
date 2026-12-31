@@ -23,6 +23,7 @@ import { getModelCapabilities } from '@lib/ai-client/registry';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { backendForModelWithFallback, useTaxonomyStore } from '../../useTaxonomyStore';
 import type { RunLease } from '../shared/debateRunLease';
+import { listShortfall } from '../shared/draftList';
 import { newAbortController } from '../shared/guards';
 import { getModelRegistry } from '../shared/modelConfig';
 import { seatSouls } from '../shared/seatSouls';
@@ -80,11 +81,6 @@ function withRunResult(latest: DraftPart, ran: DraftPart): DraftPart {
 /** The part was debated as it now reads, so a run carries on from that debate instead of paying for another. */
 function debatedAsItIs(part: DraftPart): boolean {
   return part.state === 'done' && part.debated_text === part.text && (part.debated_fixed === true) === (part.fixed === true);
-}
-
-/** A list is missing, is older than the debate, or has problems nobody has checked. A problem taken from the wording needs no check. */
-function listUnfinished(part: DraftPart): boolean {
-  return !part.problems || !!part.list_stale || (!part.checked_by && part.problems.some(p => !p.from_wording));
 }
 
 /** What one run keeps from its start: the debate it was started on, and the model every one of its calls uses. */
@@ -221,7 +217,7 @@ export const createDraftRunSlice: StateCreator<DebateStore, [], [], DraftRunSlic
         if (!run.lease.isValid() || current?.id !== run.debateId) break;
         const part = current.draft_test!.parts.find(p => p.id === partId);
         // A finished debate whose list or second reading is missing is not debated again.
-        if (!part || !debatedAsItIs(part) || !listUnfinished(part)) {
+        if (!part || !debatedAsItIs(part) || !listShortfall(part)) {
           set({ debateActivity: `Debating part ${partId}` });
           await runPart(current.draft_test!, partId, current.transcript, depsFor(run, partId));
         }
@@ -261,7 +257,7 @@ export const createDraftRunSlice: StateCreator<DebateStore, [], [], DraftRunSlic
     debateDraftAgenda: () => {
       const draft = get().activeDebate?.draft_test;
       // A listed part whose words have changed since its debate is left for the author to run by hand.
-      const done = new Set(draft?.parts.filter(p => p.state === 'done' && p.problems && !(listUnfinished(p) && debatedAsItIs(p))).map(p => p.id));
+      const done = new Set(draft?.parts.filter(p => p.state === 'done' && p.problems && !(listShortfall(p) && debatedAsItIs(p))).map(p => p.id));
       return runParts((draft?.agenda ?? []).filter(id => !done.has(id)), 'debateDraftAgenda');
     },
   };
