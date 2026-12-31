@@ -126,6 +126,22 @@ describe('resolveWithEnsemble', () => {
     expect(result.signals).toHaveProperty('alignment_compliance');
   });
 
+  it('leaves out phrase matches below the noise floor', () => {
+    const sense = { ...loader.getStandardized('safety_alignment')!, characteristic_phrases: ['inner alignment', 'zebra crossing'] };
+    const matched = (phrase_noise_floor: number) => resolveWithEnsemble({
+      occurrence: { colloquial_term: 'alignment', offset: 0, length: 9, context_before: 'inner', context_after: '' },
+      candidateSenses: [sense],
+      senseEmbeddings: embMap,
+      contextEmbedding: null,
+      config: { ...DEFAULT_ENSEMBLE, phrase_noise_floor },
+      routing: DEFAULT_ROUTING,
+    }).signals.safety_alignment.phrase_matches.map(m => m.phrase);
+
+    // With no floor the unrelated phrase scores something, so it is the floor that drops it.
+    expect(matched(0)).toEqual(['inner alignment', 'zebra crossing']);
+    expect(matched(DEFAULT_ENSEMBLE.phrase_noise_floor)).toEqual(['inner alignment']);
+  });
+
   it('returns signals for all candidate senses', () => {
     const colloquial = loader.getColloquial('risk')!;
     const candidateSenses = colloquial.resolves_to
