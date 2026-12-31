@@ -13,6 +13,8 @@ import type { ExtendedAIAdapter } from './aiAdapter.js';
 import { createMockAdapter, createMinimalTaxonomy, createDefaultConfig } from './debateEngine.testHelpers.js';
 
 import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';   // t/2778: the engine's topic
+import { withRunningModels } from './debateEngine/modelResolution.js';
+import { extractCalibrationData } from './calibrationLogger/extract.js';
 // ── Hermetic isolation (t/1825 / Sage #88) ───────────────
 // Block all network calls so this test is independent of shell API keys.
 // Any secondary path that bypasses the injected adapter and reaches a live
@@ -61,6 +63,52 @@ describe('Per-speaker model routing', () => {
     expect(session.speaker_models).toEqual({ skeptic: 'openai-gpt-5.5' });
     expect(`${session.model_pool} ${session.model_api_id}`).not.toMatch(/gpt-4/);
     expect(config.model).toBe('openai-gpt-4o');   // the caller's config is not rewritten
+  });
+
+  const retiredModels = { 'openai-gpt-4o': 'openai-gpt-5.5', 'openai-gpt-4': 'openai-gpt-5.5' };
+  const retiring = () => {
+    const adapter = createMockAdapter(Array(200).fill('{}'));
+    adapter.registry = { ...adapter.registry, retiredModels };
+    return adapter;
+  };
+
+  it('moves retired utility and evaluator models, and leaves the rest (t/3883)', () => {
+    const out = withRunningModels(
+      createDefaultConfig({ evaluatorModel: 'openai-gpt-4o', utilityModels: { 'summary.a': 'openai-gpt-4', 'summary.b': 'gemini-2.5-pro' } }),
+      retiring().registry,
+    );
+    expect(out.evaluatorModel).toBe('openai-gpt-5.5');
+    expect(out.utilityModels).toEqual({ 'summary.a': 'openai-gpt-5.5', 'summary.b': 'gemini-2.5-pro' });
+  });
+
+  it('stamps the running evaluator, also when an override names a retired one (t/3883)', async () => {
+    const config = createDefaultConfig({ rounds: 1, evaluatorModel: 'openai-gpt-4' });
+    (config as { evaluatorModelOverride?: string }).evaluatorModelOverride = 'openai-gpt-4o';
+    const session = await new DebateEngine(config, retiring(), createMinimalTaxonomy(), BUILTIN_AI_CONTEXT).run();
+    expect(session.evaluator_model).toBe('openai-gpt-5.5');
+    expect(session.evaluator_model_id).toBe('openai-gpt-5.5');
+  });
+
+  it('marks a debate resumed after its model was retired as model-mixed, keeping the saved names (t/3882)', async () => {
+    const config = createDefaultConfig({ rounds: 1, model: 'openai-gpt-4o', speakerModels: { skeptic: 'openai-gpt-4' } });
+    const taxonomy = createMinimalTaxonomy();
+    const saved = await new DebateEngine(config, createMockAdapter(Array(200).fill('{}')), taxonomy, BUILTIN_AI_CONTEXT).run();
+    expect(saved.speaker_model_failovers).toBeUndefined();
+    const before = structuredClone({ debate: saved.debate_model, speakers: saved.speaker_models, pool: saved.model_pool, api: saved.model_api_id });
+
+    const resumed = await DebateEngine.resume(saved, config, retiring(), taxonomy, BUILTIN_AI_CONTEXT);
+
+    expect(resumed.speaker_model_failovers).toMatchObject({ debate_model: 'openai-gpt-5.5', skeptic: 'openai-gpt-5.5' });
+    expect({ debate: resumed.debate_model, speakers: resumed.speaker_models, pool: resumed.model_pool, api: resumed.model_api_id }).toEqual(before);
+    expect(extractCalibrationData({ ...resumed, neutral_evaluations: undefined }, 'test', config).speaker_model_failovers).toEqual(resumed.speaker_model_failovers);
+  });
+
+  it('leaves a resume with no retired model unmarked (t/3882)', async () => {
+    const config = createDefaultConfig({ rounds: 1 });
+    const taxonomy = createMinimalTaxonomy();
+    const saved = await new DebateEngine(config, createMockAdapter(Array(200).fill('{}')), taxonomy, BUILTIN_AI_CONTEXT).run();
+    const resumed = await DebateEngine.resume(saved, config, retiring(), taxonomy, BUILTIN_AI_CONTEXT);
+    expect(resumed.speaker_model_failovers).toBeUndefined();
   });
 
   it('works without speakerModels (single-model fallback)', () => {
