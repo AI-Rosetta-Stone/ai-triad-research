@@ -13,6 +13,8 @@ const h = vi.hoisted(() => ({
   list: vi.fn(),
   debateModel: 'claude-x' as string | null,
   appModel: 'groq-x',
+  /** The usual reflections writer, when it isn't the debate's own model. */
+  writer: null as string | null,
   /** The companies a draft in force allows, by model prefix; null when no draft is. */
   draft: null as string[] | null,
 }));
@@ -23,7 +25,7 @@ vi.mock('../../../bridge/draftConfinement', async original => ({
 }));
 const reg = vi.hoisted(() => {
   const AI_BACKENDS = [{ value: 'claude', label: 'Anthropic' }, { value: 'groq', label: 'Groq' }, { value: 'ollama', label: 'Ollama' }];
-  const MODELS_BY_BACKEND = { claude: [{ value: 'claude-x', label: 'Claude X' }], groq: [{ value: 'groq-x', label: 'Groq X' }], ollama: [{ value: 'ollama-gemma', label: 'Gemma' }] };
+  const MODELS_BY_BACKEND = { claude: [{ value: 'claude-x', label: 'Claude X' }], groq: [{ value: 'groq-x', label: 'Groq X' }, { value: 'groq-y', label: 'Groq Y' }], ollama: [{ value: 'ollama-gemma', label: 'Gemma' }] };
   const DEFAULT_MODELS = { claude: 'claude-x', groq: 'groq-x', ollama: 'ollama-gemma' };
   const useTaxonomyStore = Object.assign(() => undefined, { getState: () => ({ geminiModel: h.appModel }) });
   return { AI_BACKENDS, MODELS_BY_BACKEND, DEFAULT_MODELS, useTaxonomyStore, initAIModels: () => Promise.resolve() };
@@ -39,7 +41,7 @@ vi.mock('../../../hooks/useDebateStore', () => {
   const state = () => ({ debateGenerating: null, requestReflections: h.requestReflections, debateModel: h.debateModel, activeDebate: { debate_model: h.debateModel } });
   return { useDebateStore: Object.assign((pick: (s: unknown) => unknown) => pick(state()), { getState: state }) };
 });
-vi.mock('../../../hooks/useDebateStore/shared/reflectionModel', () => ({ reflectionWriterModel: (m: string) => (m === 'claude-lite' ? 'claude-x' : m) }));
+vi.mock('../../../hooks/useDebateStore/shared/reflectionModel', () => ({ reflectionWriterModel: (m: string) => h.writer ?? (m === 'claude-lite' ? 'claude-x' : m) }));
 vi.mock('../../../hooks/useTaxonomyStore', () => reg);
 vi.mock('../../../hooks/useTaxonomyStore/slices/settingsSlice', () => reg);
 vi.mock('../../../hooks/useSettingsDialog', () => ({ useSettingsDialog: (pick: (s: unknown) => unknown) => pick({ open: vi.fn() }) }));
@@ -64,6 +66,7 @@ beforeEach(() => {
   h.list.mockReset().mockResolvedValue({ models: [entry('qwen:7b')] });
   clearOllamaModelsCache();
   h.draft = null;
+  h.writer = null;
 });
 afterEach(cleanup);
 
@@ -79,10 +82,10 @@ describe('ReflectionModelChoice (t/3827, t/3889)', () => {
   });
 
   it('on a draft, lists only the chosen company and opens on the debate model when the usual writer is another company (t/3938)', async () => {
-    h.keys = ['claude', 'groq']; h.draft = ['groq']; h.debateModel = 'groq-x';
+    h.keys = ['claude', 'groq']; h.draft = ['groq']; h.debateModel = 'groq-y'; h.writer = 'claude-x';
     await open();
     expect(companies()).toEqual(['Groq']);
-    expect(screen.getByRole('combobox', { name: 'Model' })).toHaveValue('groq-x');
+    expect(screen.getByRole('combobox', { name: 'Model' })).toHaveValue('groq-y');
   });
 
   it('lists companies with a key, and Ollama without one', async () => {
