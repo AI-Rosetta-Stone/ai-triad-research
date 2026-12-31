@@ -77,3 +77,21 @@ test('t2-budget-metric warns, naming the PR, when its files cannot be read', () 
   assert.deepEqual(r.out.topT2Paths, []);
   assert.match(r.err, /WARN: .*PR #7/);
 });
+
+test('push-liveness-check warns when the activity list cannot be read', () => {
+  const r = run('./push-liveness-check.mjs', [commits[0], ['/activity', null], commits[2], ['/commits/abc', { files: [] }]]);
+  assert.equal(r.out.ok, true, r.out.error);
+  assert.match(r.err, /WARN: .*activity list/);
+});
+
+test('push-liveness-check warns, naming the commit, when its run list cannot be read', () => {
+  const r = run('./push-liveness-check.mjs', [commits[0], commits[1], ['/actions/workflows/', null], ['/commits/abc', { files: [] }]]);
+  assert.equal(r.out.ok, true, r.out.error);
+  assert.match(r.err, /WARN: .*run list of commit abc/);
+});
+
+test('t2-budget-metric warns, naming the PR, when the PR cannot be read', () => {
+  const r = run('./t2-budget-metric.mjs', [...merged, ['/pulls/7', null]]);
+  assert.equal(r.out.ok, true, r.out.error);
+  assert.match(r.err, /WARN: .*PR #7 unreadable/);
+});
