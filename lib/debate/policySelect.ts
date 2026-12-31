@@ -26,8 +26,8 @@ export function selectPolicyActions<T extends { id: string; action: string }>(
   query: string | undefined,
   limit: number,
 ): PolicySelection<T> {
-  // A caller that passes no query has not opted in (the desktop callers do not yet): registry order, as before.
-  if (query === undefined) return { policies: registry.slice(0, limit), matched: Math.min(limit, registry.length) };
+  // A caller that passes no query gets registry order. Nothing was ranked, so nothing is starred (t/3820).
+  if (query === undefined) return { policies: registry.slice(0, limit), matched: 0 };
   const words = contentWords(query);
   if (words.size === 0) {
     warnFallback('the debate topic text has no content words', registry.length);

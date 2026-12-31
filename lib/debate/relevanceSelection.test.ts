@@ -52,6 +52,19 @@ function makeInput(
   };
 }
 
+// ── Retired situations (t/3820) ──────────────────────────────────────────────
+
+describe('selectRelevantTaxonomy — retired situations', () => {
+  it('selects no situation marked [DEPRECATED], so none takes a slot or a manifest entry', async () => {
+    const situation = (id: string, description: string) => ({ id, label: id, description, interpretations: {}, linked_nodes: [], conflict_ids: [] }) as never;
+    const result = await selectRelevantTaxonomy(makeInput([makeNode('acc-beliefs-001', 'One')], {
+      situationNodes: [situation('sit-001', 'A live topic.'), situation('sit-002', '[DEPRECATED] An old topic.')],
+    }));
+    expect(result.situationNodes.map(n => n.nodeId)).toEqual(['sit-001']);
+    expect(JSON.stringify(result.injectionManifest)).not.toContain('sit-002');
+  });
+});
+
 // ── Label deduplication in selectRelevantTaxonomy (t/4352) ───────────────────
 
 describe('selectRelevantTaxonomy — label deduplication', () => {

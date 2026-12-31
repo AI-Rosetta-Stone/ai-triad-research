@@ -10,7 +10,7 @@ import { initialAgenda } from './agenda.js';
 import { ATTEMPTS, type RunPartDeps } from './runPart.js';
 import type { DraftPart, DraftSortAnswer, DraftTest } from './types.js';
 
-export type FirstLookDeps = Pick<RunPartDeps, 'camps' | 'ask' | 'grounding' | 'signal'>;
+export type FirstLookDeps = Pick<RunPartDeps, 'camps' | 'ask' | 'grounding' | 'taxonomy' | 'signal'>;
 
 export interface FirstLookResult {
   test: DraftTest;
@@ -71,7 +71,7 @@ function parseFirstLook(raw: string, parts: readonly DraftPart[]): Parsed {
 async function askCamp(test: DraftTest, camp: RunPartDeps['camps'][number], deps: FirstLookDeps): Promise<Answers> {
   const draft = test.parts.map(p => p.text).join('\n\n');
   const prompt = draftFirstLookPrompt({
-    viewpoint: camp.viewpoint, soul: camp.soul, grounding: await deps.grounding(camp.id, draft),
+    viewpoint: camp.viewpoint, soul: camp.soul, grounding: deps.taxonomy ? await deps.grounding(camp.id, draft) : '',
     numberedParts: test.parts.map(p => `PART ${numberOf(p)}\n${p.text}`).join('\n\n'),
   });
   let answers: Answers = new Map();
@@ -126,5 +126,5 @@ export async function draftFirstLook(test: DraftTest, deps: FirstLookDeps): Prom
   }
   if (deps.signal?.aborted || byCamp.length === 0) return { test, unanswered, missing };
   const parts = test.parts.map(p => sorted(p, byCamp));
-  return { test: { ...test, parts, agenda: initialAgenda(parts).filter(id => test.agenda.includes(id)) }, unanswered, missing };
+  return { test: { ...test, first_look_ideas: deps.taxonomy, parts, agenda: initialAgenda(parts).filter(id => test.agenda.includes(id)) }, unanswered, missing };
 }

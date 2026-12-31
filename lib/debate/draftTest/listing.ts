@@ -15,6 +15,8 @@ export interface PartTurn {
   failed?: string;
   /** What the camp's taxonomy nodes were matched against for this reply. */
   matched?: 'part' | 'draft';
+  /** Whether this reply's prompt held the camp's taxonomy ideas (t/3834). */
+  ideas_given?: boolean;
 }
 
 export interface ListedProblem { id: string; by: SpeakerId; quote: string; what: string; reply?: string }

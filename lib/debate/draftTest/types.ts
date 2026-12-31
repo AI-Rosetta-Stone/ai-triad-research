@@ -90,7 +90,7 @@ export interface DraftPart {
   /** Whether it was last debated as a part that can't change; when it differs from `fixed`, the debate starts again. */
   debated_fixed?: boolean;
   /** The model that checked the problems' wording against their statements (t/3777#5). */
-  checked_by?: { model: string; same_family: boolean };
+  checked_by?: { model: string; same_family: boolean; /** Items the check removed, by kind. */ dropped?: Partial<Record<DraftCheckKind, number>> };
   problems?: DraftProblem[];
   /**
    * Problems from before the part was last started again, newest last, each with the text they were about (t/3807).
@@ -110,6 +110,11 @@ export interface DraftTest {
   highest_part?: number;
   /** Part ids in the order to debate them. Starts with every part; only the author reorders or removes. */
   agenda: string[];
+  /** Whether the first look's prompts held the debaters' taxonomy ideas (t/3834). Absent = no first look. */
+  first_look_ideas?: boolean;
   /** Kinds of critic the debaters do not speak for (model's reading). */
   not_represented?: string[];
 }
+
+/** What the second reader judges, one claim each (t/3793#9). */
+export type DraftCheckKind = 'problem' | 'fix' | 'cost' | 'objection';
