@@ -88,6 +88,12 @@ function Get-AIApiCorrelationPrefix {
     return ''
 }
 
+# t/3923: the data marking shared with AITriad (dev layout: scripts/AITriad/Private/; packaged: Private/).
+$_documentDataPath = Join-Path $PSScriptRoot 'AITriad' 'Private' 'DocumentData.ps1'
+if (-not (Test-Path -LiteralPath $_documentDataPath)) { $_documentDataPath = Join-Path $PSScriptRoot 'Private' 'DocumentData.ps1' }
+# A copy of this module without it can still load; Get-AIMetadata then fails at the call, so nothing is sent unmarked.
+if (Test-Path -LiteralPath $_documentDataPath) { . $_documentDataPath }
+
 $_aiModelsPath = Join-Path (Split-Path $PSScriptRoot -Parent) 'ai-models.json'
 if (-not (Test-Path $_aiModelsPath)) {
     $_aiModelsPath = Join-Path $PSScriptRoot 'ai-models.json'
@@ -2588,11 +2594,7 @@ function Get-AIMetadata {
     $Prompt = @"
 $StaticPrompt
 
-SOURCE URL (for context): $SourceUrl
-FALLBACK TITLE (from heuristics, improve if possible): $FallbackTitle
-
-DOCUMENT EXCERPT:
-$Excerpt
+$(Format-AITDocumentData -Text "SOURCE URL (for context): $SourceUrl`nFALLBACK TITLE (from heuristics, improve if possible): $FallbackTitle`n`nDOCUMENT EXCERPT:`n$Excerpt")
 "@
 
     $InitialMaxTokens = 1024

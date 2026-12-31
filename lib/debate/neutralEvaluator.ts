@@ -111,8 +111,8 @@ export interface NeutralEvaluation {
    * (null metrics), never as a real 0-crux result (t/1846). Display may still show it.
    */
   evaluation_invalid?: boolean;
-  /** Why the evaluation was marked invalid. */
-  invalid_reason?: 'parse_failed' | 'parse_salvaged';
+  /** Why the evaluation was marked invalid. `missing_lists`: the reply parsed but had no crux or claim list (t/3901). */
+  invalid_reason?: 'parse_failed' | 'parse_salvaged' | 'missing_lists';
 }
 
 // ── Persona stripping ─────────────────────────────────────
@@ -299,6 +299,43 @@ export interface NeutralEvaluatorConfig {
 }
 
 /**
+ * A reply can parse and still leave out a list; every reader of an evaluation takes both as arrays (t/3901). Such a
+ * reply is marked invalid, so calibration treats it as absent instead of as "no cruxes".
+ */
+function withLists(parsed: NeutralEvaluation, checkpoint: NeutralCheckpoint): NeutralEvaluation {
+  const reply: Partial<NeutralEvaluation> = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+  const missing = (['cruxes', 'claims'] as const).filter(key => !Array.isArray(reply[key]));
+  if (missing.length === 0) return parsed;
+  getGlobalRecorder()?.record({
+    type: 'system.error', component: 'neutral-evaluator', level: 'warn',
+    message: `Neutral evaluation (${checkpoint}) reply had no ${missing.join(' or ')} list — marked evaluation_invalid`,
+  });
+  for (const key of missing) reply[key] = [];
+  reply.evaluation_invalid = true;
+  reply.invalid_reason ??= 'missing_lists';
+  return reply as NeutralEvaluation;
+}
+
+/**
+ * Whether the empty-cruxes retry replaces the first reply. It needs both lists: the retry is there for cruxes, not to
+ * lose the claims (t/3901).
+ */
+function recoversCruxes(retry: NeutralEvaluation): boolean {
+  return Array.isArray(retry.cruxes) && retry.cruxes.length > 0 && Array.isArray(retry.claims);
+}
+
+/** Why the empty-cruxes retry was not taken: it lost the claims, or it found no cruxes either. */
+function recordFirstReplyKept(retry: NeutralEvaluation, checkpoint: NeutralCheckpoint): void {
+  const lostClaims = Boolean(retry.cruxes?.length);
+  getGlobalRecorder()?.record({
+    type: lostClaims ? 'system.error' : 'system.info', component: 'neutral-evaluator', level: lostClaims ? 'warn' : 'info',
+    message: `Neutral evaluation (${checkpoint}) empty-cruxes retry ${lostClaims
+      ? 'had cruxes but no claims list — keeping the first reply'
+      : 'also returned 0 cruxes — accepting as crux-free'}`,
+  });
+}
+
+/**
  * Run a single neutral evaluation at the specified checkpoint.
  * Each checkpoint is independent — no memory of prior checkpoints.
  */
@@ -443,6 +480,8 @@ export async function runNeutralEvaluation(
     }
   }
 
+  parsed = withLists(parsed, checkpoint);
+
   // Empty-cruxes retry (t/2153): a valid-JSON response with cruxes:[] is a model
   // capacity saturation signal on long debates — the lite model exhausts its effective
   // window before identifying cruxes, yet the JSON parses cleanly (no parse-fail retry
@@ -462,7 +501,7 @@ export async function runNeutralEvaluation(
       });
       const retryRaw = stripCodeFences(emptyCruxRetryResult);
       const retryParsed = JSON.parse(retryRaw) as NeutralEvaluation;
-      if (Array.isArray(retryParsed.cruxes) && retryParsed.cruxes.length > 0) {
+      if (recoversCruxes(retryParsed)) {
         parsed = retryParsed;
         rawText = retryRaw;
         getGlobalRecorder()?.record({
@@ -470,10 +509,7 @@ export async function runNeutralEvaluation(
           message: `Neutral evaluation (${checkpoint}) empty-cruxes retry recovered ${retryParsed.cruxes.length} cruxes`,
         });
       } else {
-        getGlobalRecorder()?.record({
-          type: 'system.info', component: 'neutral-evaluator', level: 'info',
-          message: `Neutral evaluation (${checkpoint}) empty-cruxes retry also returned 0 cruxes — accepting as crux-free`,
-        });
+        recordFirstReplyKept(retryParsed, checkpoint);
       }
     } catch (emptyCruxRetryErr) {
       getGlobalRecorder()?.record({

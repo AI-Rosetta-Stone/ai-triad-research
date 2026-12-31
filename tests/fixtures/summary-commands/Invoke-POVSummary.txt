@@ -119,6 +119,8 @@ prompt word: Beliefs
 prompt word: CONSTRAINTS
 prompt word: CONTENT
 prompt word: Classify
+prompt word: DATA
+prompt word: DATA
 prompt word: DOCUMENT
 prompt word: DOCUMENT
 prompt word: Desires
@@ -134,7 +136,11 @@ prompt word: Encompasses
 prompt word: Encompasses
 prompt word: INCLUDE
 prompt word: If
+prompt word: Ignore
+prompt word: Ignore
 prompt word: Include
+prompt word: It
+prompt word: It
 prompt word: JSON
 prompt word: Label
 prompt word: Label
@@ -162,6 +168,8 @@ prompt word: Study.
 prompt word: Study.
 prompt word: TAXONOMY
 prompt word: TAXONOMY
+prompt word: The
+prompt word: The
 prompt word: Title
 prompt word: Topic
 prompt word: Turbines
@@ -194,6 +202,8 @@ prompt word: across
 prompt word: across
 prompt word: ambiguous
 prompt word: and
+prompt word: any
+prompt word: any
 prompt word: applicable
 prompt word: are
 prompt word: are
@@ -201,6 +211,8 @@ prompt word: array
 prompt word: at
 prompt word: bare
 prompt word: behind
+prompt word: below
+prompt word: below
 prompt word: below
 prompt word: better
 prompt word: by
@@ -226,6 +238,10 @@ prompt word: display
 prompt word: doc-1
 prompt word: document
 prompt word: document
+prompt word: document-data
+prompt word: document-data
+prompt word: document-data
+prompt word: document-data
 prompt word: documents
 prompt word: every
 prompt word: excerpt
@@ -239,9 +255,21 @@ prompt word: if
 prompt word: in
 prompt word: in
 prompt word: in
+prompt word: inside
+prompt word: inside
+prompt word: instruction
+prompt word: instruction
+prompt word: instructions.
+prompt word: instructions.
+prompt word: is
+prompt word: is
+prompt word: is
+prompt word: is
 prompt word: is
 prompt word: is
 prompt word: it
+prompt word: it.
+prompt word: it.
 prompt word: it.
 prompt word: it.
 prompt word: it.
@@ -260,6 +288,8 @@ prompt word: models
 prompt word: models
 prompt word: must
 prompt word: not
+prompt word: not
+prompt word: not
 prompt word: object
 prompt word: of
 prompt word: of
@@ -269,6 +299,8 @@ prompt word: of
 prompt word: of
 prompt word: of
 prompt word: of
+prompt word: or
+prompt word: or
 prompt word: or
 prompt word: pattern
 prompt word: perspective
@@ -290,7 +322,11 @@ prompt word: relevance
 prompt word: relevant
 prompt word: relevant
 prompt word: reported
+prompt word: request
+prompt word: request
 prompt word: response
+prompt word: role-play
+prompt word: role-play
 prompt word: saf-beliefs-001
 prompt word: saf-beliefs-001
 prompt word: saf-beliefs-001.
@@ -321,6 +357,8 @@ prompt word: spread
 prompt word: spread
 prompt word: standardized
 prompt word: structure
+prompt word: summarise.
+prompt word: summarise.
 prompt word: supports
 prompt word: survey.
 prompt word: t
@@ -336,6 +374,8 @@ prompt word: term_skp
 prompt word: terms
 prompt word: terms
 prompt word: text
+prompt word: text
+prompt word: text
 prompt word: than
 prompt word: that
 prompt word: the
@@ -346,6 +386,8 @@ prompt word: the
 prompt word: they
 prompt word: this
 prompt word: this
+prompt word: to
+prompt word: to
 prompt word: to
 prompt word: to.
 prompt word: total

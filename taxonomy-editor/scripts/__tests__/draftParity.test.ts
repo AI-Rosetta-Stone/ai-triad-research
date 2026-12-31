@@ -1,0 +1,187 @@
+// @vitest-environment node
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// t/3932 (release item 6 of t/3885): a whole Test my draft run sends the same prompts, to the same models, with the
+// same reply limits, through the app's store actions and through lib/debate/draftTest/run.ts. The command is what the
+// prompts were measured with (t/3810, t/3894). Scripted replies and fake embeddings on a small made-up taxonomy: no AI
+// call, no model download, no data repo.
+//
+// It lives in scripts/__tests__ because it imports both the renderer and the main process, which no folder under src/
+// may do (.dependency-cruiser.cjs); see communityGlossaryBridgeContract.test.ts (t/1531).
+
+import { describe, it, expect, vi, afterAll } from 'vitest';
+
+type Call = { prompt: string; model: string; maxTokens: unknown };
+
+const h = await vi.hoisted(async () => {
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  // Set before anything imports: the app and the command both resolve the data root from this.
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'draft-parity-'));
+  const previousRoot = process.env.AI_TRIAD_DATA_ROOT;
+  process.env.AI_TRIAD_DATA_ROOT = root;
+
+  const vector = (text: string): number[] => {
+    const v = new Array<number>(384).fill(0);
+    for (const word of text.toLowerCase().match(/[a-z]+/g) ?? []) {
+      let n = 0;
+      for (const c of word) n = (n * 31 + c.charCodeAt(0)) % 384;
+      v[n] += 1;
+    }
+    const length = Math.hypot(...v) || 1;
+    return v.map(x => x / length);
+  };
+
+  /** How many problems each list-writing reply names: two parts of ten put the third over the 18-line limit. */
+  const PROBLEMS = 10;
+  const reply = (prompt: string): string => {
+    if (prompt.includes('"supported": true or false')) {
+      return JSON.stringify(Array.from({ length: 80 }, (_, i) => ({ id: `C${i + 1}`, supported: true, why: 'x' })));
+    }
+    const who = /representing the (\w+) perspective/.exec(prompt)?.[1] ?? 'other';
+    const said = (name: string): string => `${name} says the moment is unclear.`;
+    if (prompt.includes('"draft_words"')) {
+      return JSON.stringify({ problems: Array.from({ length: PROBLEMS }, (_, i) => ({
+        draft_words: 'plan', what_goes_wrong: `Gap number ${i + 1} is unclear.`, critic: '', to_find_out: '',
+        sources: [{ statement: 'S1', sentence: `On "plan": ${said('accelerationist')}` }],
+        changes: [{ change: 'accelerationist fix: name the day.', objections: [], statements: ['S1'] }],
+      })) });
+    }
+    if (prompt.includes('LATER ROUND')) {
+      return JSON.stringify({ verdicts: ['F1', 'F2', 'F3', 'F4'].map(fix => ({ fix, answer: 'object', reason: `${who} still objects.` })), new_problems: [{ quote: 'plan', what_goes_wrong: `${who} sees another gap.`, critic: '' }], new_fixes: [], own: [], taxonomy_ids: [] });
+    }
+    if (who === 'skeptic') return '{"position":"none","problems":[],"taxonomy_ids":[]}';
+    return JSON.stringify({ position: 'objection', problems: [{ quote: 'plan', what_goes_wrong: said(who), critic: 'A critic.' }], fixes: [{ problem: 'N1', change: `${who} fix: name the day.`, cost: 'slower' }], notes: [], taxonomy_ids: [] });
+  };
+
+  return {
+    fs, path, root, previousRoot, vector, reply,
+    handlers: new Map<string, (...a: unknown[]) => unknown>(),
+    state: {} as Record<string, unknown>,
+    debate: {} as Record<string, unknown>,
+    sent: { app: [] as Call[], cmd: [] as Call[] },
+  };
+});
+
+const APP = h.path.resolve(import.meta.dirname, '../..');
+
+vi.mock('electron', () => ({ app: { getAppPath: () => APP, getPath: () => h.root, isPackaged: false, on: () => {} }, ipcMain: { handle: (channel: string, fn: (...a: unknown[]) => unknown) => { h.handlers.set(channel, fn); } }, BrowserWindow: { getAllWindows: () => [] }, safeStorage: {}, net: {} }));
+vi.mock('../../src/main/ipc/trustedHandle.js', () => import('../../src/main/__tests__/trustedPassThrough.js'));
+// The workers are build outputs; the file is read directly here.
+vi.mock('../../src/main/embeddingsWriteRunner.js', () => ({
+  runEmbeddingsWrite: async () => { throw new Error('no writes'); },
+  runEmbeddingsRead: async (job: { filePath: string; ids: string[] }) => {
+    const all = JSON.parse(h.fs.readFileSync(job.filePath, 'utf8')).nodes;
+    return Object.fromEntries(job.ids.filter(id => all[id]).map(id => [id, all[id]]));
+  },
+}));
+vi.mock('../../../lib/embeddings/onnxEmbedding', async original => ({
+  ...(await original<object>()), computeEmbeddings: async (texts: string[]) => texts.map(h.vector),
+}));
+vi.mock('../../src/main/embeddingModel.js', () => ({ embedWithLocalModel: async (texts: string[]) => texts.map(h.vector), localModelInfo: () => ({}) }));
+vi.mock('../../../lib/debate/aiAdapter', () => ({ createCLIAdapter: () => ({ generateText: async (prompt: string, model: string, o: { maxTokens?: number }) => { h.sent.cmd.push({ prompt, model, maxTokens: o.maxTokens }); return h.reply(prompt); } }) }));
+vi.mock('@bridge', () => ({ api: {
+  fetchRelevantNodes: (payload: unknown) => h.handlers.get('fetch-relevant-nodes')!({}, payload),
+  generateText: async (prompt: string, model: string, _p: unknown, _t: unknown, o: { maxTokens?: number }) => { h.sent.app.push({ prompt, model, maxTokens: o.maxTokens }); return { text: h.reply(prompt) }; },
+} }));
+vi.mock('../../src/renderer/hooks/useDebateStore/store', () => ({ useDebateStore: { getState: () => h.debate, setState: () => {} } }));
+vi.mock('../../src/renderer/hooks/useTaxonomyStore', () => ({ useTaxonomyStore: { getState: () => h.state }, backendForModelWithFallback: (model: string) => (model.startsWith('gemini') ? 'gemini' : 'claude') }));
+
+const CAMPS = { accelerationist: 'acc', safetyist: 'saf', skeptic: 'skp' } as const;
+const DRAFT = ['# First', 'The plan reviews every model before release.', '# Second', 'The plan keeps a public record of each review.', '# Third', 'The plan lets the developer appeal a refusal.'].join('\n\n');
+const MODEL = 'claude-sonnet-5-6';
+
+/** A taxonomy of a few nodes per camp, with the embeddings the fake model would give them. */
+function writeTaxonomy(): Record<string, unknown> {
+  const dir = h.path.join(h.root, 'taxonomy', 'Origin');
+  h.fs.mkdirSync(dir, { recursive: true });
+  const embeddings: Record<string, { vector: number[] }> = {};
+  const node = (id: string, category: string, words: string) => {
+    embeddings[id] = { vector: h.vector(words) };
+    return { id, category, label: words, description: `About ${words}.`, parent_id: null, children: [] };
+  };
+  const files: Record<string, unknown> = Object.fromEntries(Object.entries(CAMPS).map(([camp, prefix]) => [camp, {
+    nodes: ['Beliefs', 'Desires', 'Intentions'].flatMap(category => ['review', 'release', 'record', 'appeal'].map((word, i) =>
+      node(`${prefix}-${category.toLowerCase()}-00${i + 1}`, category, `${camp} ${category} on model ${word}`))),
+  }]));
+  files.situations = { nodes: [{ ...node('cc-001', 'Situations', 'a model is reviewed before release'), interpretations: {} }] };
+  files.policy_actions = { policies: [{ id: 'pol-1', action: 'Review models before release', description: 'A review.' }] };
+  for (const [name, value] of Object.entries(files)) h.fs.writeFileSync(h.path.join(dir, `${name}.json`), JSON.stringify(value));
+  h.fs.writeFileSync(h.path.join(dir, 'embeddings.json'), JSON.stringify({ nodes: embeddings }));
+  return files;
+}
+
+/** The whole draft through the app's store actions. */
+async function runApp(files: Record<string, unknown>): Promise<string[]> {
+  const { BUILTIN_AI_CONTEXT } = await import('../../../lib/topic/index');
+  const { registerTaxonomyHandlers } = await import('../../src/main/ipc/taxonomyHandlers');
+  const { createDraftRunSlice } = await import('../../src/renderer/hooks/useDebateStore/slices/draftRunSlice');
+  const { splitDraft } = await import('@lib/debate/draftTest/parts');
+  const { initialAgenda } = await import('@lib/debate/draftTest/agenda');
+  const { POV_KEYS } = await import('@lib/debate/types');
+  registerTaxonomyHandlers(BUILTIN_AI_CONTEXT);
+  const { accelerationist, safetyist, skeptic, situations, policy_actions } = files as Record<string, { policies?: unknown }>;
+  Object.assign(h.state, { accelerationist, safetyist, skeptic, situations, policyRegistry: policy_actions.policies });
+
+  const parts = splitDraft(DRAFT);
+  h.debate = {
+    activeDebate: { id: 'd1', title: 'T', use: 'test_draft', transcript: [], active_povers: [...POV_KEYS], topic: { original: 'q', final: 'q' }, draft_test: { parts, agenda: initialAgenda(parts), ai_companies: { run: 'claude', check: 'gemini' } } },
+    debateModel: MODEL, debateTemperature: null, communityReadOnly: false, debateWarnings: [], debateError: null,
+  };
+  const get = () => ({ ...h.debate, saveDebate: async () => {}, runUnderDebateLease: async (_caller: string, work: (lease: { isValid: () => boolean }) => Promise<void>) => work({ isValid: () => true }) });
+  const slice = createDraftRunSlice((patch: object) => { Object.assign(h.debate, patch); }, get as never, {} as never);
+  await slice.debateDraftAgenda();
+  expect(h.debate.debateError).toBeNull();
+  return (h.debate.activeDebate as { draft_test: { agenda: string[] } }).draft_test.agenda;
+}
+
+/** The same parts through the command, one run each, later ones given the earlier parts' saved lists. */
+async function runCommand(ids: string[], reader: string): Promise<void> {
+  const draftFile = h.path.join(h.root, 'draft.md');
+  const out = h.path.join(h.root, 'out');
+  h.fs.writeFileSync(draftFile, DRAFT);
+  const log = vi.spyOn(console, 'log');
+  const argv = process.argv;
+  try {
+    for (const [i, id] of ids.entries()) {
+      process.argv = ['node', 'run.ts', '--draft', draftFile, '--ids', id, '--match', 'part', '--out', out, '--model', MODEL, '--check-model', reader, ...(i > 0 ? ['--earlier', out] : [])];
+      log.mockClear();
+      vi.resetModules(); // run.ts runs on import
+      await import('../../../lib/debate/draftTest/run');
+      await vi.waitFor(() => { expect(log.mock.calls.some(c => String(c[0]).startsWith('spent so far'))).toBe(true); }, { timeout: 60_000, interval: 50 });
+    }
+  } finally {
+    process.argv = argv;
+    log.mockRestore();
+  }
+}
+
+afterAll(() => {
+  if (h.previousRoot === undefined) delete process.env.AI_TRIAD_DATA_ROOT;
+  else process.env.AI_TRIAD_DATA_ROOT = h.previousRoot;
+  h.fs.rmSync(h.root, { recursive: true, force: true });
+});
+
+describe('Test my draft: the app and the command (t/3932)', () => {
+  it('send the same prompts, models and reply limits for a whole draft', { timeout: 120_000 }, async () => {
+    const files = writeTaxonomy();
+    const agenda = await runApp(files);
+    const reader = h.sent.app.map(c => c.model).find(m => m !== MODEL)!;
+    await runCommand(agenda, reader);
+
+    // The run is the whole thing: every part, every kind of call, a second reader of another company, ideas given.
+    const has = (text: string) => h.sent.app.filter(c => c.prompt.includes(text)).length;
+    expect(agenda).toHaveLength(3);
+    expect(reader).toBeDefined();
+    for (const marker of ['LATER ROUND', '"draft_words"', '"supported": true or false', '=== TAXONOMY CONTEXT ===']) expect(has(marker)).toBeGreaterThan(0);
+    // The last part's list is over the limit and cut to it; 20 earlier lines, 18 sent.
+    const blocks = h.sent.app.map(c => /=== EARLIER PARTS ===\n([\s\S]*?)\n=== END EARLIER PARTS ===/.exec(c.prompt)?.[1].split('\n').length ?? 0);
+    expect(Math.max(...blocks)).toBe(18);
+    expect(blocks).toContain(10);
+
+    expect(h.sent.cmd).toHaveLength(h.sent.app.length);
+    h.sent.app.forEach((call, i) => expect(h.sent.cmd[i], `call ${i + 1} of ${h.sent.app.length}`).toEqual(call));
+  });
+});
