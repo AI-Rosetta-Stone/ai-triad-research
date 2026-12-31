@@ -583,7 +583,9 @@ export function DebateTab() {
  *  deep link to a My debate), so with a debate open the phone showed the list under the debate's
  *  URL and header. When the phone stack is on 'list' while an item is open, step into it. Back
  *  still works: DEBATE_ROUTE clears the selection and resets the stack in the same pass, so
- *  nothing is open by the time this runs again. */
+ *  nothing is open by the time this runs again.
+ *  t/3778: the other way too. When the open debate is closed from inside it ('Back to my debates'), the stack goes back
+ *  to the list; otherwise the phone showed the empty pane. */
 function usePhoneStackFollowsOpenItem(
   nav: ReturnType<typeof useMobileNav>,
   isPhone: boolean,
@@ -592,10 +594,18 @@ function usePhoneStackFollowsOpenItem(
   my: { id: string } | null,
 ): void {
   const onList = nav.current.view === 'list';
-  const { push } = nav;
+  const { push, reset } = nav;
+  const onDebate = nav.current.view === 'debate';
   const view = variant === 'community' ? 'detail' : 'debate';
   const id = (variant === 'community' ? community : my)?.id;
   useEffect(() => {
     if (isPhone && onList && id) push({ view, id });
   }, [isPhone, onList, view, id, push]);
+  // Only a debate that was open and is now gone: one still loading has never been open.
+  const wasOpen = useRef(my?.id);
+  useEffect(() => {
+    const closed = wasOpen.current !== undefined && my?.id === undefined;
+    wasOpen.current = my?.id;
+    if (isPhone && closed && onDebate) reset();
+  }, [isPhone, onDebate, my?.id, reset]);
 }
