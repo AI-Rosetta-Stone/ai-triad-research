@@ -21,7 +21,7 @@ const USES: ReadonlyArray<{ id: DebateUse; label: string }> = [
 
 /** t/3859: `draftAccess` other than open leaves Test my draft visible but off, with the reason under the choices. */
 export function DebateUseSwitch({ use, onChange, draftAccess = 'open' }: { use: DebateUse; onChange: (use: DebateUse) => void; draftAccess?: DraftAccess }) {
-  // t/3831: the website doesn't list Test my draft at all while its switch is off; the model rule (t/3868) isn't built.
+  // t/3831: the website doesn't list Test my draft at all while its switch is off (it is on in the desktop app, t/3885).
   const listed = DRAFT_PARTS_ENABLED || import.meta.env.VITE_TARGET !== 'web';
   const off = (id: DebateUse) => id === 'test_draft' && draftAccess !== 'open';
   return (

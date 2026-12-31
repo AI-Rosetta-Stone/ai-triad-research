@@ -15,6 +15,8 @@ import { POVER_INFO } from '../../../types/debate';
 import * as guards from '../shared/guards';
 
 const records = vi.hoisted(() => [] as Array<Record<string, any>>); // eslint-disable-line @typescript-eslint/no-explicit-any
+// The record only, with a made-up model name; the draft model rule is draftModelGuard's test (t/3868).
+vi.mock('../../../components/debate/draftParts.flag', () => ({ DRAFT_PARTS_ENABLED: false }));
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record: (r: Record<string, unknown>) => { records.push(r); } }), setGlobalRecorder: vi.fn() }));
 
 const s = () => useDebateStore.getState();

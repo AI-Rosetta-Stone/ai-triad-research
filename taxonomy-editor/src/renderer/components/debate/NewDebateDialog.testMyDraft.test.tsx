@@ -7,6 +7,8 @@ import { renderWithTopic } from '../../topic/testing';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { screen, fireEvent } from '@testing-library/react';
 
+// The website build: the parts switch is off there (t/3885). The desktop flow is NewDebateDialog.draftParts.
+vi.mock('./draftParts.flag', () => ({ DRAFT_PARTS_ENABLED: false }));
 const { record } = vi.hoisted(() => ({ record: vi.fn() }));
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record, setEventContext: vi.fn() }) }));
 

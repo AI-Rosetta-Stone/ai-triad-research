@@ -7,6 +7,8 @@ import { cleanup, render, renderHook, screen } from '@testing-library/react';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 
 const server = vi.hoisted(() => ({ level: 'free' }));
+// The website's tiers: the parts switch is off in that build (t/3885), so no model rule applies.
+vi.mock('./draftParts.flag', () => ({ DRAFT_PARTS_ENABLED: false }));
 vi.mock('../../hooks/useTierInfo', () => ({ useTierInfo: () => ({ tier: { level: server.level }, loading: false, refresh: vi.fn() }) }));
 vi.mock('../../hooks/useAuthStatus', () => ({ useAuthStatus: () => ({ anonymous: false }) }));
 vi.mock('../../bridge/web-bridge', () => ({ bridgeGet: vi.fn() }));

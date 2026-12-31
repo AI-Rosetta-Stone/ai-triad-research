@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Desktop app: **Test my draft** now cuts a draft into parts for you to check, then debates each part and lists the problems found, with the changes that would fix them. It runs only on the models allowed for it. The website doesn't offer it yet (t/3885).
 - Every AI request that carries a document's text (metadata, camp classification, summaries) now marks that text as data (t/3923).
 - `Invoke-AITWeeklyCuration` (t/3905): the week's source check, imports and summaries in its own data and sources copies, held to a $5 weekly limit and rerunnable; `-Preview` makes no AI call and writes nothing.
 - A spending limit for PowerShell AI calls (t/3905): with `AITRIAD_AI_SPEND_FILE` naming a `{ "limitUsd", "spentUsd" }` file, no request is sent that could take the spend past the limit, including in parallel runspaces, jobs and child PowerShell processes. Unset, nothing changes.
