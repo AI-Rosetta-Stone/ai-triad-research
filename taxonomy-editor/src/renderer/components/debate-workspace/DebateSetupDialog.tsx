@@ -290,7 +290,8 @@ function SetupRows({ d }: { d: ActiveDebateSession }) {
           {d.moderator_mode ? ` · moderator: ${d.moderator_mode}` : ''}
         </SetupRow>
       )}
-      {d.debate_temperature !== undefined && (
+      {/* t/3936: a draft debate's calls run at a fixed temperature, so a saved one would be untrue. */}
+      {d.debate_temperature !== undefined && !d.draft_test && (
         <SetupRow label="Temp">
           {d.debate_temperature}
           {d.model_tier ? ` · Tier ${d.model_tier}` : ''}

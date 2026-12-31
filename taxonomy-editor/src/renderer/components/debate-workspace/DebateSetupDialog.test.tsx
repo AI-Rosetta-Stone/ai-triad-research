@@ -5,7 +5,7 @@
 // Status, Debate date, Audience, AI model, Access, Shared by / on, Coverage, and the debate id with a Copy button.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { screen, fireEvent, within } from '@testing-library/react';
+import { screen, fireEvent, within, cleanup } from '@testing-library/react';
 import { renderWithTopic as render } from '../../topic/testing';
 
 const { mockClipboard, store } = vi.hoisted(() => ({ mockClipboard: vi.fn(), store: { communityReadOnly: false } }));
@@ -40,6 +40,14 @@ describe('DebateSetupDialog overview (t/1316)', () => {
   it('a running debate reads In progress; a cancelled one Cancelled', () => {
     render_({ phase: 'debate' });
     expect(rows()[0][1]).toBe('In progress');
+  });
+
+  it("leaves out Temp on a draft debate, whose calls run at a fixed temperature (t/3936)", () => {
+    render_({ debate_temperature: 0.8 });
+    expect(screen.getByText('Temp')).toBeInTheDocument();
+    cleanup();
+    render_({ debate_temperature: 0.8, draft_test: {} });
+    expect(screen.queryByText('Temp')).toBeNull();
   });
 
   it("an unrecorded model reads 'Not recorded', never a blank", () => {
