@@ -13,7 +13,7 @@ import { draftCheckPrompt, type DraftCheckClaim } from '../prompts/draftTest.js'
 import type { BackendId } from '../../ai-client/types.js';
 import type { TranscriptEntry } from '../types/session.js';
 import { ATTEMPTS } from './runPart.js';
-import { statementsOf, turnsOf, withUnlisted, type Statement } from './summary.js';
+import { fromWording, statementsOf, turnsOf, withUnlisted, type Statement } from './summary.js';
 import type { DraftCheckKind, DraftPart, DraftFix, DraftProblem, DraftTest } from './types.js';
 
 export interface CheckDeps {
@@ -111,6 +111,21 @@ function withoutRejected(problems: readonly DraftProblem[], rejected: readonly C
 }
 
 /**
+ * A rejected problem may have stood for a note on the same words (t/3866): that note gets its own problem back, under
+ * a number never used on this part.
+ */
+function withUncovered(part: DraftPart, problems: readonly DraftProblem[]): DraftProblem[] {
+  const listed = problems.filter(p => p.from_wording);
+  const back = fromWording(part.notes ?? [], problems.filter(p => !p.from_wording)).filter(n => !listed.some(p => p.quote.includes(n.quote)));
+  const used = new Set([...part.problems!, ...(part.earlier ?? []).flatMap(e => e.problems)].map(p => p.id));
+  let next = 0;
+  return [...problems, ...back.map(n => {
+    do next += 1; while (used.has(`${part.id}-${next}`));
+    return { ...n, id: `${part.id}-${next}` };
+  })];
+}
+
+/**
  * The check's result without losing the author's work (t/3808). A problem they worked on that was rejected, or whose
  * picked fix was, stays readable on the earlier list, and no answer is left pointing at a fix that is gone.
  */
@@ -155,7 +170,8 @@ export async function checkPart(test: DraftTest, partId: string, transcript: rea
   const { problems, dropped } = withoutRejected(found.problems, rejected);
   const after = keepingAuthorWork(found, problems);
   // A rejected problem can leave a viewpoint that still opposes the part with nothing listed.
-  const part = withUnlisted({ ...after.part, problems: after.problems, checked_by: { model: deps.model, same_family: deps.sameFamily, dropped } }, statements);
+  const listed = dropped.problem ? withUncovered(found, after.problems) : after.problems;
+  const part = withUnlisted({ ...after.part, problems: listed, checked_by: { model: deps.model, same_family: deps.sameFamily, dropped } }, statements);
   const next = { ...test, parts: test.parts.map(p => (p.id === partId ? part : p)) };
   await deps.save(next);
   return next;

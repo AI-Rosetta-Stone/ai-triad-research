@@ -101,6 +101,23 @@ describe('checkPart', () => {
     expect(part.unlisted_opposition).toEqual(['skeptic', 'safetyist', 'accelerationist']);
   });
 
+  it('gives a note its problem back when the debated problem on the same words is rejected', async () => {
+    const test = draft();
+    // The listed wording problem is about other words.
+    test.parts[0].problems![1].quote = 'at once';
+    test.parts[0].notes = [{ by: 'skeptic', quote: 'Fines', note: 'No one is named to set them.', kind: 'nobody_named', entry_ids: ['e1'] }];
+    const claims = verdicts([]);
+    // Nothing rejected: the note stays with the debated problem.
+    const kept = await checkPart(test, 'P1', transcript, deps(claims).deps);
+    expect(kept.parts[0].problems!.filter(p => p.quote === 'Fines')).toEqual([]);
+    const all = test.parts[0].problems!.filter(p => !p.from_wording);
+    const rejected = await checkPart(test, 'P1', transcript, deps(verdicts(['C1', 'C2', 'C3', 'C4', 'C5', 'C6', 'C7', 'C8'])).deps);
+    expect(rejected.parts[0].problems!.filter(p => !p.from_wording)).toEqual([]);
+    const back = rejected.parts[0].problems!.find(p => p.quote === 'Fines')!;
+    expect(back).toMatchObject({ from_wording: true, raised_by: ['skeptic'] });
+    expect(all.map(p => p.id)).not.toContain(back.id);
+  });
+
   it('asks once more for missing ids and takes them', async () => {
     const d = deps(verdicts(['C1'], ['C1', 'C2', 'C3', 'C4']), verdicts([]));
     const part = (await checkPart(draft(), 'P1', transcript, d.deps)).parts[0];
