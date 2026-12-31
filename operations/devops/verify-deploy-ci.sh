@@ -21,6 +21,7 @@
 #      t/4194: it holds the workflow-wide concurrency slot), so the wait must fit inside it.
 #
 # Inputs (env): DEPLOY_SHA (hex, validated upstream by the resolve_digest step), GH_REPO (owner/name).
+# REQUIRE_ON_MAIN=1 (t/3931, container.yml only): also refuse a commit that is not main or an ancestor of it.
 # Test-only overrides: RL_SLEEP (command used instead of sleep), RL_NOW (epoch seconds),
 # RL_MAX_WAIT_S, and RUN_WATCH (command used instead of `gh run watch`).
 # Exit 0 = container-relevant CI passed; exit 1 = blocked (with a ::error:: line saying why).
@@ -126,11 +127,25 @@ COMPARE_FILE_CAP=300
 # filter needs all 40 characters). The expansion goes through api(), so a rate limit here is
 # "cannot verify CI" too, not "cannot resolve the SHA".
 [[ "$DEPLOY_SHA" =~ ^[0-9a-fA-F]{7,40}$ ]] || block "'${DEPLOY_SHA}' is not a commit SHA (7 to 40 hex characters)."
+# t/3931: the build job checks out the raw input, and checkout reads anything but 40 hex as a ref NAME, so a
+# shorter value could name one commit here and another there.
+if [ "${REQUIRE_ON_MAIN:-}" = "1" ] && [ "${#DEPLOY_SHA}" -ne 40 ]; then
+  block "'${DEPLOY_SHA}' is not a full 40-character commit SHA. The build needs the full SHA; re-run ${RERUN_WHAT} with it."
+fi
 if [ "${#DEPLOY_SHA}" -lt 40 ]; then
   FULL_SHA=$(api "repos/${GH_REPO}/commits/${DEPLOY_SHA}" --jq '.sha') || exit 1
   [[ "$FULL_SHA" =~ ^[0-9a-f]{40}$ ]] || block "cannot verify CI (expanding the short SHA '${DEPLOY_SHA}' returned '${FULL_SHA:0:60}', not a commit SHA). This is not a CI failure."
   echo "Expanded short SHA ${DEPLOY_SHA} to ${FULL_SHA}"
   DEPLOY_SHA="$FULL_SHA"
+fi
+
+if [ "${REQUIRE_ON_MAIN:-}" = "1" ]; then
+  # t/3931: compare main...SHA is 'identical' or 'behind' only when main already contains the commit.
+  REL=$(api "repos/${GH_REPO}/compare/main...${DEPLOY_SHA}?per_page=1" --jq '.status') || exit 1
+  case "$REL" in
+    identical|behind) echo "Commit ${DEPLOY_SHA} is on main." ;;
+    *) block "commit ${DEPLOY_SHA} is not on main (compare status '${REL:0:40}'). Only commits already on main are built; merge it first, then re-run ${RERUN_WHAT}." ;;
+  esac
 fi
 
 echo "Checking CI status for ${DEPLOY_SHA}..."

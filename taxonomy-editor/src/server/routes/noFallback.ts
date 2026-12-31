@@ -33,6 +33,12 @@ export function refuseCompanySwitch(res: http.ServerResponse, req: NoFallbackReq
   return refuse(res, 422, missingApiKeyError({ backend: asked, displayName: names[asked] ?? asked, serverProvidedKey: false, haveExplicitKey: false, hasResolvedKey: false }));
 }
 
+/** t/3860: a `noFallback` call never takes a shared free key. To this caller the company has no usable key. Call before the pool is read or its budget reserved. */
+export function refuseSharedKey(res: http.ServerResponse, backend: AIBackend, names: Record<AIBackend, string>): { ok: false } {
+  refuse(res, 422, missingApiKeyError({ backend, displayName: names[backend] ?? backend, serverProvidedKey: false, haveExplicitKey: false, hasResolvedKey: false }));
+  return { ok: false };
+}
+
 function refuse(res: http.ServerResponse, status: number, body: { error: string; message?: string } | null): true {
   log.api.warn({ component: 'ai-generate', status, reason: body?.error }, 'noFallback call refused (t/3819)');
   res.writeHead(status, { 'Content-Type': 'application/json' });

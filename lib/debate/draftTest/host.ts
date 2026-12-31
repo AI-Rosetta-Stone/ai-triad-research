@@ -14,6 +14,13 @@ import type { ModelRegistry } from '../../ai-client/registry.js';
 import type { PovInfo } from '../types.js';
 import type { RunPartDeps } from './runPart.js';
 import type { DraftTest } from './types.js';
+import { DEFAULT_TEMPERATURE } from '../../ai-client/defaults.js';
+
+/**
+ * The temperature of every draft call, from the app and from the command (t/3936): the one the quality tests ran at.
+ * Always sent: the app would otherwise fill in the last debate's. Claude models that refuse a temperature drop it.
+ */
+export const DRAFT_TEMPERATURE = DEFAULT_TEMPERATURE;
 
 /** The debaters, in the topic's camp order, each opening as in an ordinary debate. `soulFor` is the host's resolved soul for a camp. */
 export function draftCamps(topic: TopicContext, soulFor: (camp: string) => PovInfo): RunPartDeps['camps'] {

@@ -575,7 +575,7 @@ Sentence 1 of a key_point `point` states more than its `verbatim` quote supports
 
 Every row below compares a cosine score from `all-MiniLM-L6-v2` (384-dim). Cosine values are not comparable across embedding models, so **each row is embedding-scale-dependent**: changing the model (t/1243, EmbeddingGemma 2) invalidates the value until it is re-derived. **These are parameters, not `CalibrationDataPoint` fields, so they are excluded from the §5 count.** The list comes from a grep of `lib/`, `scripts/AITriad/` and the tests on 2026-12-05 for constants and parameter defaults named threshold, similarity or margin with a 0.xx default. That grep missed inline literals and JSON configs; a second sweep (same day, at `origin/main` 34dca205d) covered them, and its rows are in the second table below ("Completion sweep"). Line numbers in the first table are at `origin/main` 89c8f7cc8 and will drift.
 
-**Provenance.** All rows are **stipulated** except `relevance_threshold`, which is **derived** (§1). The pairwise-distribution analysis behind it has no stored script in this register's reach. No row has a held-out validation; the 0.45 low-coverage row has n = 4 labelled selections (§21).
+**Provenance.** All rows are **stipulated** except `relevance_threshold`, which is **derived** (§1), and `MEANING_CHANGE_SIMILARITY`, which is **derived** on seen cases: 68 edits the PI made to idea descriptions, labelled by one reader who was not blind to the score (t/3918#2). Below 0.65 it flags 8 of 9 edits labelled a different idea, 2 of 25 labelled a change of scope, and 2 of 34 labelled the same idea. The value was chosen on those 68 and has not been tried on any others, so the counts are a fit, not an accuracy. It is looked at again after 30 logged warnings (`meaning_warning` on the saved decision: similarity, rules, and what the person chose). The pairwise-distribution analysis behind it has no stored script in this register's reach. No row has a held-out validation; the 0.45 low-coverage row has n = 4 labelled selections (§21).
 
 **Re-derivation, general recipe** (applies to every row unless a note says otherwise): (1) freeze a labelled pair set for the decision the constant gates (match / not match, link / not link, duplicate / not); (2) score the pairs under both models; (3) choose the new value by the same rule on each model (target precision or recall fixed in advance), with a paired interval on the pair-level difference; (4) report the count of labelled pairs behind each value. A value moved without that is stipulated again.
 
@@ -604,6 +604,7 @@ Every row below compares a cosine score from `all-MiniLM-L6-v2` (384-dim). Cosin
 | `COSMETIC_EDIT_SIMILARITY_THRESHOLD` | 0.98 | `debateTested.ts` (§1) | cosmetic edit exemption |
 | `CRUX_MATCH_SIMILARITY_THRESHOLD`, `FRAME_PRESENCE_THRESHOLD`, `FRAME_LINK_THRESHOLD` | 0.5, 0.50, 0.60 | `lib/debate/calibrationLogger/extract-metrics.ts:621,624,626` | crux match, frame presence, frame link |
 | `ATTRIBUTION_THRESHOLD` | 0.60 | `lib/debate/confidenceEvolution.ts:28`, `operationalityEvolution.ts:31` | attribution in evolution metrics (duplicated constant) |
+| `MEANING_CHANGE_SIMILARITY` | 0.65 | `lib/debate/reflectionReview/meaningChange.ts:13` | warning before a suggested edit turns an idea into a different one (t/3924); old vs new description only, Encompasses and Excludes lines included |
 | `STEELMAN_ENTAILMENT_THRESHOLD` | 0.6 | `lib/debate/steelman.ts:32` | **entailment score, not cosine**; listed to exclude it from the sweep |
 | `ENTITY_RESOLUTION_MIN_COSINE` / `ENTITY_RESOLUTION_MARGIN` | 0.60 / 0.05 | `lib/entities/nameResolver.ts:25,32` | entity name resolution |
 | `$RetrievalConfidenceThreshold`; `-Threshold` | 0.45 | `AITriad.psm1:655`; `Invoke-RetrievalConfidencePass.ps1:158` | retrieval confidence |
@@ -727,6 +728,20 @@ The plan stage's `planned_claims`, scored by `evaluateLookahead` before the stat
 | Value | Class | Notes |
 |---|---|---|
 | `EARLIER_MAX_LINES` = 18, `EARLIER_MAX_CHARS` = 8,000 (`lib/debate/draftTest/runPart.ts`) | derived from one run on four documents | A line is one earlier problem with its proposed changes. The t/3894 test used blocks of at most 18 lines and 7,913 characters; 8,000 is that rounded up. The test was Claude Sonnet 5.6 only: 36 first readings on four documents. Lines are taken whole, from the nearest parts backwards, and printed in agenda order. **Not tested:** choosing the nearest parts first. The test put lines in document order and dropped none. |
+
+## 31. Waiting-ideas preview: search size, grouping and list length (t/3908, t/3902, t/3903)
+
+| Parameter | Value | Where | Provenance |
+|---|---|---|---|
+| `duplicate_search_count` | 20 nearest by meaning plus 20 by shared words | `scripts/AITriad/Data/unmapped-concept-curation.json` | derived on seen cases (t/3903#17), then stipulated; not human-validated |
+| `-Threshold` (grouping of waiting ideas) | 0.75 cosine, single linkage | `scripts/AITriad/Private/Group-UnmappedConceptsByCluster.ps1` (default; `Invoke-UnmappedConceptCuration` passes none) | stipulated; the same value as `Merge-SimilarUnmappedConcepts.ps1` in section 24, never measured for this use |
+| `-CandidateLimit` | 75 | `scripts/AITriad/Public/Invoke-UnmappedConceptCuration.ps1` (parameter default) | stipulated (Tech Lead, t/3903#3); a display limit only |
+
+The search size rests on 33 old duplicate pairs: the wider search has the known match among its results for 32 of 33, the old top 10 by meaning for 26 of 33. The value 20 was chosen on those same 33, so the figure is a fit, not a test. A search that returns nothing is not evidence that an idea is new: the old search missed 3 of 3 real duplicates in the hand-labelled 30 (t/3903#13).
+
+The grouping line decides which waiting ideas the list shows as one group. Nobody has checked how often 0.75 joins two different ideas or splits one; t/3903's merged-claims set had 5 ideas behind it and was judged faulty (t/3903#23). Read a group as a suggestion.
+
+The 75 only shortens the printed list, after groups with independent sources are sorted first. It is not a budget: the preview makes no paid call and adds nothing. The weekly addition limit (10, D-351) and the weekly cost ceiling ($5, proposal) were removed from this command with the run history that would have enforced them (PowerShell review of #9260); they come back to this register with the code that applies them. The limits t/3903's first attempt tried and dropped (similarity ceiling, floor, +0.02 margin) are recorded with that ticket's result, not here.
 
 ## Maintenance
 

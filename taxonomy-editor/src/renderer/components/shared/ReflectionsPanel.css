@@ -376,6 +376,7 @@
 .rp-modal-header {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 12px;
   padding: 12px 16px;
   border-bottom: 1px solid var(--border-color);
@@ -408,4 +409,6 @@
   background: var(--bg-secondary);
   border-radius: 4px;
 }
-.rp-bulk-summary { font-size: 0.7rem; color: var(--text-muted); }
+/* t/3924: the Approve All summary takes its own line, under the title and the buttons. */
+.rp-bulk-row { display: flex; flex-basis: 100%; order: 1; align-items: center; flex-wrap: wrap; gap: 8px; }
+.rp-bulk-summary { font-size: var(--text-sm); color: var(--text-secondary); }

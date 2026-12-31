@@ -6,7 +6,7 @@ import { seatInfoFor } from '@lib/debate/seatInfo';
 import { storeSeatLabel } from '../shared/storeSeatLabel';
 import type { StateCreator } from 'zustand';
 import type { DebateStore } from '../types';
-import type { ReflectionEdit, ReflectionResult, ReflectionDecision } from '../types';
+import type { ReflectionEdit, ReflectionResult, ReflectionDecision, MeaningWarningRecord } from '../types';
 import { applyReflectionChangeFields, nodeHistoryFor } from './reflectionInstructions';
 import type { ReflectionInstructions, ReflectionNodeHistory } from '@lib/debate/prompts/reflectionScoped';
 import type { ReflectionChangeFields } from '@lib/debate/reflectionChange';
@@ -136,6 +136,9 @@ export interface DebateReflectionSlice {
   /** Keep the item and save this text as a narrower one under it, instead of rewriting it (t/3622). */
   applyReflectionEditAsNewItem: (pover: string, editIndex: number, text: { label: string; description: string }, options?: { allowUnsupportedEvidence?: boolean; allowCrossTag?: boolean }) => Promise<AsNewItemResult>;
   dismissReflectionEdit: (pover: string, editIndex: number) => void;
+  /** t/3924: keeps the figures of a shown meaning warning, so the saved decision says what was chosen after it.
+   *  `null` drops them: a later check of the wording found nothing to warn about. */
+  noteMeaningWarning: (pover: string, editIndex: number, warning: MeaningWarningRecord | null) => void;
   /** Apply a `propose_new` proposal (t/1773): create the new POV node AND persist its
    *  proposed edges atomically (one save) — no orphaned node. Edge targets are
    *  re-validated against live node ids at apply time. */
@@ -205,7 +208,8 @@ async function persistReflectionDecision(
   set: ReflectionSet, get: ReflectionGet,
 ): Promise<void> {
   const debate = get().activeDebate;
-  const updated = debate ? withReflectionDecision(debate, pover, target, decision) : null;
+  const warning = target.kind === 'edit' ? get().reflections.find(r => r.pover === pover)?.edits[target.index]?.meaning_warning : undefined;
+  const updated = debate ? withReflectionDecision(debate, pover, target, warning ? { ...decision, meaning_warning: warning } : decision) : null;
   if (!updated) {
     getGlobalRecorder()?.record({
       type: 'state.error', component: 'reflection-decision', level: 'warn',
@@ -215,6 +219,8 @@ async function persistReflectionDecision(
     return;
   }
   set({ activeDebate: updated });
+  // t/3924: logged here, once per decided card, not on each recheck while the person types (Comp-Linguist counts these).
+  if (warning) getGlobalRecorder()?.record({ type: 'state.change', component: 'meaning-check', level: 'info', message: 'meaning warning shown', data: { pover, ...target, outcome: decision.outcome, ...warning } });
   await get().saveDebate('reflectionDecision');
 }
 
@@ -1261,6 +1267,12 @@ export const createDebateReflectionSlice: StateCreator<DebateStore, [], [], Deba
       queueDetails(pover as Pov, edit.node_id, set, get);
     }
     return { ok: true };
+  },
+
+  noteMeaningWarning: (pover: string, editIndex: number, warning: MeaningWarningRecord | null) => {
+    if (!warning && !get().reflections.find(r => r.pover === pover)?.edits[editIndex]?.meaning_warning) return;
+    set({ reflections: get().reflections.map(r => (r.pover !== pover ? r
+      : { ...r, edits: r.edits.map((e, i) => (i === editIndex ? { ...e, meaning_warning: warning ?? undefined } : e)) })) });
   },
 
   dismissReflectionEdit: (pover: string, editIndex: number) => {

@@ -12,7 +12,7 @@
 
 import fs from 'fs';
 import path from 'path';
-import { estimateCost } from '../ai-client/registry.js';
+import { limitCost } from './servedCost.js';
 import { isKeyRoutingRefusal } from '../ai-client/apiKeyFallback.js';
 import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';
 import { createCLIAdapter } from './aiAdapter.js';
@@ -121,7 +121,7 @@ function cliDeps(repoRoot: string): ReviewDeps {
       const text = await adapter.generateText(prompt, model, { maxTokens: MAX_OUTPUT_TOKENS, noFallback: true, onUsage: u => { usage = u; } });
       return { text, usage: usage && (usage.inputTokens > 0 || usage.outputTokens > 0) ? usage : undefined };
     },
-    cost: (model, u) => estimateCost(adapter.registry, model, { promptTokens: u.inputTokens, completionTokens: u.outputTokens }),
+    cost: (model, u) => limitCost(adapter.registry, model, u.served, { promptTokens: u.inputTokens, completionTokens: u.outputTokens }),
     embed: texts => adapter.computeEmbeddings!(texts),
     refused: refusedCall,
     now: () => new Date(),

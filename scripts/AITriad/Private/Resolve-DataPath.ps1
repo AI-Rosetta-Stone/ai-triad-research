@@ -193,11 +193,19 @@ function Get-TaxonomyDir {
         Returns the absolute path to the taxonomy directory (e.g. taxonomy/Origin).
     .PARAMETER ChildPath
         Optional child path to append (e.g. 'embeddings.json').
+    .PARAMETER DataRoot
+        Optional explicit data copy. The configured default remains Get-DataRoot.
     #>
-    param([string]$ChildPath)
+    param([string]$ChildPath, [string]$DataRoot)
     Initialize-DataConfig
     $Dir = $script:DataConfig.taxonomy_dir
-    if ([System.IO.Path]::IsPathRooted($Dir)) { $Result = $Dir } else { $Result = Join-Path (Get-DataRoot) $Dir }
+    $Root = if ($DataRoot) { [System.IO.Path]::GetFullPath($DataRoot) } else { Get-DataRoot }
+    if ([System.IO.Path]::IsPathRooted($Dir) -and $DataRoot) {
+        throw (New-ActionableError -AsErrorRecord -Goal 'Read a self-contained data copy' `
+            -Problem "The configured taxonomy_dir '$Dir' is absolute and would bypass -DataRoot $DataRoot." `
+            -Location 'Get-TaxonomyDir' -NextSteps @('Use a data copy with a relative taxonomy_dir, or read the configured data root without -DataRoot.'))
+    }
+    if ([System.IO.Path]::IsPathRooted($Dir)) { $Result = $Dir } else { $Result = Join-Path $Root $Dir }
     if ($ChildPath) { return Join-Path $Result $ChildPath }
     return $Result
 }
@@ -223,13 +231,28 @@ function Get-SourcesDir {
     <#
     .SYNOPSIS
         Returns the absolute path to the sources directory.
+    .PARAMETER DataRoot
+        Optional explicit data copy for the legacy in-pack sources layout. When supplied,
+        ambient AI_TRIAD_SOURCES_ROOT and sources_root are deliberately bypassed so the
+        read cannot mix the copy with the configured source corpus.
     .DESCRIPTION
         Supports the sources repo separation (ai-triad-sources). Resolution order:
           1. $env:AI_TRIAD_SOURCES_ROOT (explicit override)
           2. .aitriad.json "sources_root" (separate sources repo path)
           3. .aitriad.json "sources_dir" relative to data_root (legacy: sources inside data repo)
     #>
+    param([string]$DataRoot)
     Initialize-DataConfig
+
+    if ($DataRoot) {
+        $Dir = $script:DataConfig.sources_dir
+        if ([System.IO.Path]::IsPathRooted($Dir)) {
+            throw (New-ActionableError -AsErrorRecord -Goal 'Read a self-contained data copy' `
+                -Problem "The configured sources_dir '$Dir' is absolute and would bypass -DataRoot $DataRoot." `
+                -Location 'Get-SourcesDir' -NextSteps @('Pass the separate source copy explicitly to the caller, or use a relative sources_dir.'))
+        }
+        return Join-Path ([System.IO.Path]::GetFullPath($DataRoot)) $Dir
+    }
 
     # Priority 1: env var override
     $EnvRoot = [Environment]::GetEnvironmentVariable('AI_TRIAD_SOURCES_ROOT')
@@ -246,7 +269,8 @@ function Get-SourcesDir {
     # Priority 3: legacy — sources_dir relative to data_root
     $Dir = $script:DataConfig.sources_dir
     if ([System.IO.Path]::IsPathRooted($Dir)) { return $Dir }
-    return Join-Path (Get-DataRoot) $Dir
+    $Root = if ($DataRoot) { [System.IO.Path]::GetFullPath($DataRoot) } else { Get-DataRoot }
+    return Join-Path $Root $Dir
 }
 
 function Assert-AITSourcesNotLinked {
@@ -261,10 +285,17 @@ function Assert-AITSourcesNotLinked {
 }
 
 function Get-SummariesDir {
+    param([string]$DataRoot)
     Initialize-DataConfig
     $Dir = $script:DataConfig.summaries_dir
+    if ([System.IO.Path]::IsPathRooted($Dir) -and $DataRoot) {
+        throw (New-ActionableError -AsErrorRecord -Goal 'Read a self-contained data copy' `
+            -Problem "The configured summaries_dir '$Dir' is absolute and would bypass -DataRoot $DataRoot." `
+            -Location 'Get-SummariesDir' -NextSteps @('Use a data copy with a relative summaries_dir, or read the configured data root without -DataRoot.'))
+    }
     if ([System.IO.Path]::IsPathRooted($Dir)) { return $Dir }
-    return Join-Path (Get-DataRoot) $Dir
+    $Root = if ($DataRoot) { [System.IO.Path]::GetFullPath($DataRoot) } else { Get-DataRoot }
+    return Join-Path $Root $Dir
 }
 
 function Get-ConflictsDir {

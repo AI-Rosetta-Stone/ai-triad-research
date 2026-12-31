@@ -26,7 +26,7 @@ const debateStore: Record<string, any> = {
   requestReflections: vi.fn(),
   applyReflectionEdit: vi.fn(),
   retryReflectionEditAfterFix: vi.fn(),
-  dismissReflectionEdit: vi.fn(),
+  dismissReflectionEdit: vi.fn(), noteMeaningWarning: vi.fn(),
   applyReflectionProposal: vi.fn(),
   dismissReflectionProposal: vi.fn(),
   retryEnrichment: vi.fn(),
@@ -677,7 +677,7 @@ describe('ReflectionsPanel — a rewrite of an existing item (t/3600)', () => {
     });
     renderWithTopic(<ReflectionsPanel onClose={vi.fn()} />);
     fireEvent.click(screen.getByRole('checkbox', { name: /Add “cheaper replication”/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Apply 1 change' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Apply 1 change' }));
     expect(await screen.findByText('disk full')).toBeInTheDocument();
     expect(screen.queryByText(/changed elsewhere|changed after the debate/)).toBeNull();
     expect(screen.getByRole('checkbox', { name: /Add “cheaper replication”/ })).toBeChecked();
@@ -699,11 +699,11 @@ describe('ReflectionsPanel — a rewrite of an existing item (t/3600)', () => {
     renderWithTopic(<ReflectionsPanel onClose={vi.fn()} />);
     fireEvent.click(screen.getByRole('checkbox', { name: /Add “cheaper replication”/ }));
     fireEvent.click(screen.getByRole('checkbox', { name: /Add “red-teaming”/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Apply 2 changes' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Apply 2 changes' }));
     await screen.findByText('disk full');
 
     fireEvent.click(screen.getByRole('checkbox', { name: /Add “red-teaming”/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Apply 1 change' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Apply 1 change' }));
 
     await waitFor(() => expect(debateStore.applyReflectionEdit).toHaveBeenLastCalledWith('accelerationist', 0,
       { label: now.label, description: 'Releasing weights widens access.\nEncompasses: audits; local use; cheaper replication.' },
@@ -749,7 +749,7 @@ describe('ReflectionsPanel — a rewrite of an existing item (t/3600)', () => {
     debateStore.applyReflectionEdit.mockResolvedValue({ ok: true });
     renderWithTopic(<ReflectionsPanel onClose={vi.fn()} />);
     fireEvent.click(screen.getByRole('checkbox', { name: /Add “cheaper replication”/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Apply 1 change' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Apply 1 change' }));
     await waitFor(() => expect(debateStore.applyReflectionEdit).toHaveBeenCalledWith('accelerationist', 0,
       { label: now.label, description: 'Releasing weights widens access.\nEncompasses: audits; local use; cheaper replication.' },
       { regeneratePhrases: true, leftOut: ['− Remove “local use”'] }));

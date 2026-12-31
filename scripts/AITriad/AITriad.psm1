@@ -187,6 +187,37 @@ class TaxonomyNode {
 }
 
 # ─────────────────────────────────────────────────────────────────────────────
+# Unmapped-concept curation — typed read-only Preview output (t/3908)
+# ─────────────────────────────────────────────────────────────────────────────
+class UnmappedConceptCurationResult {
+    [string]$RunId
+    [string]$DocId
+    [int]$ConceptIndex
+    [string]$GroupId
+    [string]$Decision
+    [string]$ReasonCode
+    [string]$Reason
+    [string]$Concept
+    [bool]$InShortlist
+    [PSObject[]]$Checks = [PSObject[]]::new(0)
+}
+
+class UnmappedConceptCurationRun {
+    [string]$RunId
+    [string]$Mode
+    [string]$DataRoot
+    [string]$SettingsHash
+    [int]$DiscoveredCount
+    [int]$ResolvedSkippedCount
+    [int]$NullSkippedCount
+    [int]$UnreadableFileCount
+    [int]$SelectedGroupCount
+    [double]$ElapsedSeconds
+    [string]$PersonReviewList
+    [UnmappedConceptCurationResult[]]$Results = [UnmappedConceptCurationResult[]]::new(0)
+}
+
+# ─────────────────────────────────────────────────────────────────────────────
 # AITClaim — typed representation of an extracted claim (factual or key point)
 # ─────────────────────────────────────────────────────────────────────────────
 class AITClaim {
@@ -1028,6 +1059,8 @@ Export-ModuleMember -Function @(
     # t/1412 step D: the multi-document pilot driver
     'Invoke-ClaimPilotRun'
     'Invoke-ConceptProposalRun'
+    # t/3908 — read-only discovery, free checks and grouped Preview for waiting ideas
+    'Invoke-UnmappedConceptCuration'
     'Publish-ClaimRunStore'
     'Test-ClaimSnapshotTrace'
     'Export-ClaimJudgeItems'

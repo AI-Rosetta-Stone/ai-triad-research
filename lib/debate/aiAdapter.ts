@@ -60,7 +60,8 @@ import type {
 
 export interface GenerateOptions extends SharedGenerateOptions {
   /** Called with the provider's token counts of a successful `generateText` call (t/3176: a setup step records what it spent). */
-  onUsage?: (usage: { inputTokens: number; outputTokens: number; model: string }) => void;
+  /** `served` is the model the provider says answered, when it says: what an Azure call is priced by (t/3912). */
+  onUsage?: (usage: { inputTokens: number; outputTokens: number; model: string; served?: string }) => void;
   /** Only the named model may answer: `generateText` does not try the registry's fallback chain (t/3563). */
   noFallback?: boolean;
   // Re-declare commonly used fields for resilience against resolution failures
@@ -182,8 +183,9 @@ function resolveApiKey(backend: string, explicitKey?: string): string {
 // ── Usage telemetry ─────────────────────────────────────
 
 /** Hand a caller that asked for them the provider's token counts (t/3176). */
-function reportUsage(options: GenerateOptions | undefined, usage: ProviderResult['usage'], model: string): void {
-  options?.onUsage?.({ inputTokens: usage?.promptTokens ?? 0, outputTokens: usage?.completionTokens ?? 0, model });
+function reportUsage(options: GenerateOptions | undefined, result: ProviderResult, model: string): void {
+  const { usage, providerReportedModel: served } = result;
+  options?.onUsage?.({ inputTokens: usage?.promptTokens ?? 0, outputTokens: usage?.completionTokens ?? 0, model, served });
 }
 
 function emitUsageTelemetry(
@@ -426,7 +428,7 @@ export function createCLIAdapter(repoRoot: string, explicitApiKey?: string): Ext
       try {
         const result = await attemptCall();
         emitUsageTelemetry(backend, apiModelId, performance.now() - t0, result.usage, model);
-        reportUsage(options, result.usage, apiModelId);
+        reportUsage(options, result, apiModelId);
         getGlobalRecorder()?.record({
           type: 'ai.response', component: 'ai-adapter', level: 'info',
           duration_ms: Math.round(performance.now() - t0),
@@ -513,7 +515,7 @@ export function createCLIAdapter(repoRoot: string, explicitApiKey?: string): Ext
           options?.signal,
         );
         emitUsageTelemetry(fb.backend, fb.apiModelId, performance.now() - t0, fbResult.usage, fbId);
-        reportUsage(options, fbResult.usage, fb.apiModelId);
+        reportUsage(options, fbResult, fb.apiModelId);
         return fbResult.text;
       } catch (err) {
         if (isKeyRoutingRefusal(err)) throw err; // cond 6: a refusal is never absorbed by the cascade

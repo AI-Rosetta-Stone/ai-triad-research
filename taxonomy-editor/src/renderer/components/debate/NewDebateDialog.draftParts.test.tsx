@@ -105,6 +105,7 @@ describe('Start a draft cut into parts', () => {
     expect(screen.getByText(new RegExp(`runs the debate and .+ checks the list of problems\\. Both receive text from your draft, under their own terms\\. ${AFTER}`))).toBeInTheDocument();
     const { model, draft } = await started();
     expect(model).toBe('gemini-flash');
+    expect(mockCreateDebate.mock.calls[0][8]).toBeUndefined(); // t/3936: no temperature is saved on a draft
     expect(draft.ai_companies).toEqual({ run: 'gemini', check: 'claude' });
     expect(draft.parts.map(p => p.text + p.after).join('')).toBe(DRAFT);
     expect(draft.agenda).toEqual(draft.parts.map(p => p.id));
@@ -144,6 +145,7 @@ describe('Start a draft cut into parts', () => {
     const call = mockCreateDebate.mock.calls[0];
     expect((call[10] as { draftTest?: unknown }).draftTest).toBeUndefined();
     expect(call[6]).toBeUndefined();
+    expect(call[8]).toBeTypeOf('number');
   });
 
   it('offers no link draft, whose text could not be cut into parts here', () => {
@@ -178,5 +180,27 @@ describe('the Google key warning (t/3858)', () => {
     ['no Google', { run: 'claude' as const }, false, false],
   ])('%s', (_case, companies, useBoth, warned) => {
     expect(shown(companies, useBoth).includes('Note: if your Google key has no billing')).toBe(warned);
+  });
+});
+
+describe('Temperature in the settings (t/3936)', () => {
+  const modelSettings = () => {
+    fireEvent.click(screen.getAllByRole('button', { name: /settings/i })[0]);
+    fireEvent.click(screen.getByRole('button', { name: /^Model & providers/ }));
+  };
+
+  it('is not offered for a draft', async () => {
+    open();
+    await vi.waitFor(() => expect(api.hasApiKey).toHaveBeenCalled());
+    modelSettings();
+    expect(screen.getByRole('heading', { name: 'Model & providers' })).toBeInTheDocument();
+    expect(screen.queryByLabelText(/temperature/i)).toBeNull();
+  });
+
+  it('is offered for an ordinary debate', async () => {
+    renderWithTopic(<NewDebateDialog onClose={() => {}} initialTopic="Does X cause Y?" />);
+    await vi.waitFor(() => expect(api.hasApiKey).toHaveBeenCalled());
+    modelSettings();
+    expect(screen.getAllByLabelText(/temperature/i).length).toBeGreaterThan(0);
   });
 });

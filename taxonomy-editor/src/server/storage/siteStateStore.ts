@@ -228,6 +228,7 @@ export class SiteStateStore {
       return { text: blob.text, source: 'blob', tag: blob.etag };
     }
     if (blob === null) {
+      file = this.boundedBehindAbsentBlob(file);
       if (this.phase === 5) return { text: null, source: 'blob', tag: null };
       const fileText = await file.read();
       if (fileText === null) { this.noteCompareEqual(); return { text: null, source: 'blob', tag: null }; } // nothing anywhere yet: the two copies agree (t/2429#53)
@@ -235,6 +236,22 @@ export class SiteStateStore {
       return this.blobFailed(file, 'the blob is absent but the file has data', fileText);
     }
     return { text: blob.text, source: 'blob', tag: blob.etag };
+  }
+
+  /** t/3852: with the blob absent, a no-fallback store asks the file only whether it has data, so a hung share must not hold the read: no answer within the limit is unreadable. */
+  private boundedBehindAbsentBlob(file: FileSide): FileSide {
+    if (!this.spec.noFallback) return file; // these stores are served from the file here, so they wait for it
+    const read = async (): Promise<string | null> => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const limit = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          this.event('fileWriteErrors', `the blob is absent and the file did not answer within ${SHADOW_COMPARE_LIMIT_MS} ms`);
+          reject(Object.assign(unreadable(this.spec.name, 'the blob is absent and the file did not answer'), { blobAbsent: true }));
+        }, SHADOW_COMPARE_LIMIT_MS);
+      });
+      try { return await Promise.race([file.read(), limit]); } finally { clearTimeout(timer); }
+    };
+    return { read, write: (text) => file.write(text) };
   }
 
   /** t/2429: the answer is the blob, so a hung file share must not hold it up. Gives up waiting on the advisory comparison after the same limit as phase 2's and drops what arrives late. */

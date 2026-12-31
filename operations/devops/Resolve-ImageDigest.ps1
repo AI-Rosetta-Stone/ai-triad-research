@@ -180,12 +180,84 @@ function Assert-ImageProvenance {
     Write-Host "Attestation verified: built by container.yml from $SourceRef."
 }
 
+function Get-ImageRevisionLabel {
+    <#
+    .SYNOPSIS
+        Read org.opencontainers.image.revision from the image at this digest (t/3931).
+    .DESCRIPTION
+        Anonymous registry read (the package is public): index -> linux/amd64 manifest -> config blob.
+        Everything below the digest is content-addressed. Throws on any failed read.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$ImageRef)
+
+    $Registry, $Rest = $ImageRef -split '/', 2
+    $Repo, $Digest   = $Rest -split '@', 2
+    $Accept = 'application/vnd.oci.image.index.v1+json,application/vnd.oci.image.manifest.v1+json,' +
+              'application/vnd.docker.distribution.manifest.list.v2+json,application/vnd.docker.distribution.manifest.v2+json'
+    $Read = {
+        param($Uri, $Headers)
+        $Content = (Invoke-WebRequest -Uri $Uri -Headers $Headers -TimeoutSec 60).Content
+        if ($Content -is [byte[]]) { $Content = [System.Text.Encoding]::UTF8.GetString($Content) }
+        $Content | ConvertFrom-Json -AsHashtable
+    }
+    $Token   = (& $Read "https://$Registry/token?scope=repository:$($Repo):pull" @{})['token']
+    $Headers = @{ Authorization = "Bearer $Token"; Accept = $Accept }
+    $Base    = "https://$Registry/v2/$Repo"
+
+    $Manifest = & $Read "$Base/manifests/$Digest" $Headers
+    if ($Manifest.ContainsKey('manifests')) {
+        $Child = @($Manifest['manifests'] | Where-Object { $_['platform']['os'] -eq 'linux' -and $_['platform']['architecture'] -eq 'amd64' })
+        if ($Child.Count -ne 1) { throw "expected one linux/amd64 manifest, found $($Child.Count)" }
+        $Manifest = & $Read "$Base/manifests/$($Child[0]['digest'])" $Headers
+    }
+    $Config = & $Read "$Base/blobs/$($Manifest['config']['digest'])" $Headers
+    $Config['config']['Labels']['org.opencontainers.image.revision']
+}
+
+function Assert-ImageRevision {
+    <#
+    .SYNOPSIS
+        Require the image to have been built from the commit being deployed (t/3931).
+    .DESCRIPTION
+        The attestation says which workflow built the image, not which commit. The revision label does, so it
+        must be a full SHA that matches -Sha. Fail-closed: a missing label or a failed read refuses.
+    .PARAMETER ReadRevision
+        Test seam: takes the image ref, returns the label.
+    #>
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory)][string]$ImageRef,
+        [Parameter(Mandatory)][ValidatePattern('^[0-9a-fA-F]{7,40}$')][string]$Sha,
+        [scriptblock]$ReadRevision = { param($Ref) Get-ImageRevisionLabel -ImageRef $Ref }
+    )
+    $Failure = $null
+    try {
+        $Revision = "$(& $ReadRevision $ImageRef)"
+        if ($Revision -notmatch '^[0-9a-f]{40}$') { $Failure = "its revision label is not a full commit SHA ('$Revision')" }
+        elseif (-not $Revision.StartsWith($Sha, [System.StringComparison]::OrdinalIgnoreCase)) { $Failure = "it was built from $Revision" }
+    }
+    catch { $Failure = "its revision label could not be read: $($_.Exception.Message)" }
+
+    if ($Failure) {
+        New-ActionableError -Goal "Confirm $ImageRef was built from commit $Sha (t/3931)" `
+            -Problem "Refusing to deploy an image that does not match the commit: $Failure" `
+            -Location 'operations/devops/Resolve-ImageDigest.ps1' `
+            -NextSteps @(
+                "Rebuild the commit with Invoke-ContainerBuild.ps1 -Sha $Sha, then deploy again.",
+                'If the registry could not be read, retry; do not bypass the check.'
+            ) -ErrorType 'ImageRevisionMismatch' -Throw
+    }
+    Write-Host "Revision label verified: built from $Revision."
+}
+
 # ── Impure entrypoint — runs ONLY when the file is invoked, not when dot-sourced (tests dot-source) ──
 if ($MyInvocation.InvocationName -ne '.') {
     Import-Module (Join-Path $PSScriptRoot '..' '..' 'scripts' 'AITriad' 'AITriad.psm1') -Force
     $Images = @(Get-TaxEditorImage -Last $Last -Package $Package)
     $Result = Resolve-ImageDigestFromImages -Sha $Sha -Images $Images -Package $Package -Registry $Registry
     Assert-ImageProvenance -ImageRef $Result.ImageRef
+    Assert-ImageRevision -ImageRef $Result.ImageRef -Sha $Sha
     if ($GitHubOutput -and $env:GITHUB_OUTPUT) {
         Add-Content -Path $env:GITHUB_OUTPUT -Value "image_ref=$($Result.ImageRef)"
         Add-Content -Path $env:GITHUB_OUTPUT -Value "digest=$($Result.Digest)"

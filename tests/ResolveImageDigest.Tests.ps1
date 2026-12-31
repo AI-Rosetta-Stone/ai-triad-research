@@ -139,18 +139,25 @@ function Get-TaxEditorImage { param(`$Last, `$Package)
     [pscustomobject]@{ Tags = @('sha-$script:FullSha'); Digest = '$script:DigestA' } }
 "@
         Set-Content (Join-Path $script:Tree 'run.ps1') @'
-param($Sha, $GhExit)
+param($Sha, $GhExit, $Revision)
+function global:Invoke-WebRequest { param($Uri, $Headers, $TimeoutSec)
+    $body = if ($Uri -like '*/token?*') { @{ token = 't' } }
+        elseif ($Uri -like '*/manifests/sha256:child') { @{ config = @{ digest = 'sha256:cfg' } } }
+        elseif ($Uri -like '*/manifests/*') { @{ manifests = @(@{ digest = 'sha256:child'; platform = @{ os = 'linux'; architecture = 'amd64' } }, @{ digest = 'sha256:att'; platform = @{ os = 'unknown'; architecture = 'unknown' } }) } }
+        else { @{ config = @{ Labels = @{ 'org.opencontainers.image.revision' = $Revision } } } }
+    [pscustomobject]@{ Content = ($body | ConvertTo-Json -Depth 6) }
+}
 function global:gh { Set-Content (Join-Path $PSScriptRoot 'gh-args.txt') ($args -join "`n"); $global:LASTEXITCODE = [int]$GhExit }
 & (Join-Path $PSScriptRoot 'operations' 'devops' 'Resolve-ImageDigest.ps1') -Sha $Sha -GitHubOutput
 '@
         function Invoke-Entry {
-            param([int]$GhExit)
-            $Out = Join-Path $script:Tree "output-$GhExit.txt"
+            param([int]$GhExit, [string]$Revision = $script:FullSha)
+            $Out = Join-Path $script:Tree "output-$GhExit-$Revision.txt"
             $null = New-Item -ItemType File -Force $Out
             $Saved = $env:GITHUB_OUTPUT
             try {
                 $env:GITHUB_OUTPUT = $Out
-                $null = & pwsh -NoProfile -File (Join-Path $script:Tree 'run.ps1') $script:FullSha $GhExit 2>&1
+                $null = & pwsh -NoProfile -File (Join-Path $script:Tree 'run.ps1') $script:FullSha $GhExit $Revision 2>&1
                 $Exit = $LASTEXITCODE
             }
             finally { $env:GITHUB_OUTPUT = $Saved }
@@ -173,5 +180,29 @@ function global:gh { Set-Content (Join-Path $PSScriptRoot 'gh-args.txt') ($args 
         $r = Invoke-Entry -GhExit 1
         $r.ExitCode | Should -Not -Be 0
         $r.Output   | Should -BeNullOrEmpty
+    }
+
+    It 'fails and writes nothing when the image was built from another commit' {
+        $r = Invoke-Entry -GhExit 0 -Revision ('d' * 40)
+        $r.ExitCode | Should -Not -Be 0
+        $r.Output   | Should -BeNullOrEmpty
+    }
+}
+
+Describe 'Assert-ImageRevision — the image must come from the deployed commit (t/3931)' {
+    BeforeAll { $script:Ref = "ghcr.io/ai-rosetta-stone/taxonomy-editor@$script:DigestA" }
+    It 'passes for the full and the short SHA' {
+        { Assert-ImageRevision -ImageRef $script:Ref -Sha $script:FullSha -ReadRevision { $script:FullSha } } | Should -Not -Throw
+        { Assert-ImageRevision -ImageRef $script:Ref -Sha '30281107' -ReadRevision { $script:FullSha } } | Should -Not -Throw
+    }
+    It 'refuses another commit' {
+        { Assert-ImageRevision -ImageRef $script:Ref -Sha $script:FullSha -ReadRevision { 'd' * 40 } } | Should -Throw '*was built from*'
+    }
+    It 'refuses a missing or short label' {
+        { Assert-ImageRevision -ImageRef $script:Ref -Sha $script:FullSha -ReadRevision { } } | Should -Throw '*not a full commit SHA*'
+        { Assert-ImageRevision -ImageRef $script:Ref -Sha '30281107' -ReadRevision { '30281107' } } | Should -Throw '*not a full commit SHA*'
+    }
+    It 'refuses when the label cannot be read' {
+        { Assert-ImageRevision -ImageRef $script:Ref -Sha $script:FullSha -ReadRevision { throw '404' } } | Should -Throw '*could not be read*'
     }
 }
