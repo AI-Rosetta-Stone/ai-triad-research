@@ -73,7 +73,7 @@ vi.mock('../../../../lib/ai-client/index.js', async (importActual) => {
 
 // ── Imports after mocks ───────────────────────────────────────────────────────
 
-import { generateText, setDebateTemperature } from '../ai/aiBackends.js';
+import { generateText } from '../ai/aiBackends.js';
 import * as aiClient from '../../../../lib/ai-client/index.js';
 import { readFileWithMtime } from '../ai/fsCache.js';
 
@@ -97,31 +97,22 @@ const optsOf = (): Record<string, unknown> => callProviderMock().mock.calls[0][5
 const run = (options?: Parameters<typeof generateText>[5], timeoutMs?: number, model = 'gemini-flash') =>
   generateText('hello', model, undefined, timeoutMs, 'fake-key', options);
 
-describe('buildGenerateOptions: temperature precedence (t/1124)', () => {
-  afterEach(() => { setDebateTemperature(null); });
+describe('buildGenerateOptions: temperature (t/1124, t/3937)', () => {
 
   it('defaults to 0.7', async () => {
     await run();
     expect(optsOf().temperature).toBe(0.7);
   });
 
-  it('a debate temperature overrides the default, including 0', async () => {
-    setDebateTemperature(0.3);
-    await run();
-    expect(optsOf().temperature).toBe(0.3);
-    callProviderMock().mockClear();
-    setDebateTemperature(0);
-    await run();
-    expect(optsOf().temperature).toBe(0);
-  });
-
-  it('an explicit temperature beats the debate one, and an explicit 0 is kept', async () => {
-    setDebateTemperature(0.3);
+  it('takes the call\'s own temperature, keeps an explicit 0, and remembers neither for the next call', async () => {
     await run({ temperature: 0.9 });
     expect(optsOf().temperature).toBe(0.9);
     callProviderMock().mockClear();
     await run({ temperature: 0 });
     expect(optsOf().temperature).toBe(0);
+    callProviderMock().mockClear();
+    await run();
+    expect(optsOf().temperature).toBe(0.7);
   });
 });
 

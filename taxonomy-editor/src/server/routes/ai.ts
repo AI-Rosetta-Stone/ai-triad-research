@@ -41,7 +41,7 @@ import { resolveGenerationContext, enforceBackendAllowed, enforceAnonDebateGate 
 import { limitFreeKeyUser, allowlistedPaidKey, freeKeyTierAnswer } from './freeKeyUser.js';
 import { warnModelSubstitution } from '../ai/modelSubstitution.js';
 import { enforceFreePoolSearchBlock } from './freePoolSearchBlock.js';
-import { refuseCompanySwitch, refuseNonBooleanSwitch, refuseSharedKey } from './noFallback.js';
+import { refuseBadTemperature, refuseCompanySwitch, refuseNonBooleanSwitch, refuseSharedKey } from './noFallback.js';
 import { getFreePoolKeys } from '../ai/freePoolKeyAccess.js';
 import {
   reserveFreePoolCall, commitFreePoolCall, releaseFreePoolCall, getFreePoolHeadroomSnapshot,
@@ -569,18 +569,19 @@ export function clampGenerateMaxTokens(raw: unknown): number | undefined {
   return raw;
 }
 
-/** POST /api/ai/generate: the provider overrides: the pinned model, the caller's timeout and (t/1906) the caller's validated, clamped maxTokens. */
-function generateUsageOverrides(effectiveModel: string | undefined, timeout: number | undefined, rawMaxTokens: unknown): Record<string, unknown> {
+/** POST /api/ai/generate: the provider overrides: the pinned model, the caller's timeout and (t/1906) the caller's validated, clamped maxTokens and (t/3937) temperature. */
+function generateUsageOverrides(effectiveModel: string | undefined, timeout: number | undefined, rawMaxTokens: unknown, temperature: number | undefined): Record<string, unknown> {
   const maxTokens = clampGenerateMaxTokens(rawMaxTokens);
   return {
     ...(effectiveModel ? { model: effectiveModel } : {}),
     ...(timeout ? { timeoutMs: timeout } : {}),
     ...(maxTokens !== undefined ? { maxTokens } : {}),
+    ...(typeof temperature === 'number' ? { temperature } : {}),
   };
 }
 
 /** t/1631: the generate body as an object. A body that is not one (malformed JSON arrives as a raw string, or null) is treated as empty. */
-function generateBodyOf(body: unknown): { noFallback?: unknown; prompt?: unknown; model?: string; timeout?: number; apiKey?: string; search?: unknown; searchQuery?: unknown; debateId?: string; maxTokens?: unknown } {
+function generateBodyOf(body: unknown): { noFallback?: unknown; prompt?: unknown; model?: string; timeout?: number; apiKey?: string; search?: unknown; searchQuery?: unknown; debateId?: string; maxTokens?: unknown; temperature?: number } {
   return body !== null && typeof body === 'object' ? body as Record<string, never> : {};
 }
 
@@ -730,7 +731,7 @@ interface GenerateCall {
   noFallback?: boolean;
 }
 
-interface GenerateInput { prompt: string; model: string | undefined; timeout: number | undefined; clientKey: string | undefined; search: boolean; debateId: string | undefined; maxTokens?: unknown; noFallback?: boolean }
+interface GenerateInput { prompt: string; model: string | undefined; timeout: number | undefined; clientKey: string | undefined; search: boolean; debateId: string | undefined; maxTokens?: unknown; temperature?: number; noFallback?: boolean }
 
 interface GenerateDeps {
   applyGeminiAllowlistFallback: (backend: AIBackend, explicitKey: string | string[] | undefined, effectiveModel: string | undefined) => Promise<string | string[] | undefined>;
@@ -816,7 +817,7 @@ async function admitGenerateCall(req: http.IncomingMessage, res: http.ServerResp
   // t/839: record the AI request/response on the happy path.
   const requestModel = deps.recordGenerateRequest(backend, effectiveModel, prompt, tier, debateId);
 
-  const usageOverrides = generateUsageOverrides(effectiveModel, timeout, maxTokens);
+  const usageOverrides = generateUsageOverrides(effectiveModel, timeout, maxTokens, input.temperature);
   return { prompt, tier, isFree, limitKey, effectiveModel, backend, explicitKey: keyed.explicitKey, requestModel, usageOverrides, promptBytes, noFallback: input.noFallback };
 }
 
@@ -951,11 +952,11 @@ export function registerAiRoutes(r: Router, ctx: ServerCtx): void {
   // ── AI generation ──
 
   post('/api/ai/generate', async (req, res, body) => {
-    const { prompt, model, timeout, apiKey: clientKey, search, searchQuery, debateId, maxTokens, noFallback } = generateBodyOf(body);
+    const { prompt, model, timeout, apiKey: clientKey, search, searchQuery, debateId, maxTokens, noFallback, temperature } = generateBodyOf(body);
     // t/1631: reject a missing, non-string or blank prompt BEFORE any access check, key choice, reservation or provider call, so an empty
     // request can never spend the free pool. The auth and anonymous-route gates run before this handler, so the gate order is unchanged.
     if (!isUsablePrompt(prompt)) { rejectGenerateInput(res); return; }
-    if (refuseNonBooleanSwitch(res, { search, noFallback })) return; // t/3822
+    if (refuseNonBooleanSwitch(res, { search, noFallback }) || refuseBadTemperature(res, temperature)) return; // t/3822, t/3937
     const wantsSearch = search === true; // the one value both the gates and the call branch read
     // Capture synchronously before any await — ALS context is available here but not
     // guaranteed across the await boundary in all Node versions.
@@ -984,7 +985,7 @@ export function registerAiRoutes(r: Router, ctx: ServerCtx): void {
     const run = newGenerateRun();
     res.on('close', () => { if (shouldAbortOnClientClose(run.finished, res.writableEnded)) abort.abort(); });
     try {
-      const call = await admitGenerateCall(req, res, { prompt, model, timeout, clientKey, search: wantsSearch, debateId, maxTokens, noFallback: noFallback === true }, run, { applyGeminiAllowlistFallback, recordGenerateRequest, topic: () => ctx.topic.current() });
+      const call = await admitGenerateCall(req, res, { prompt, model, timeout, clientKey, search: wantsSearch, debateId, maxTokens, temperature, noFallback: noFallback === true }, run, { applyGeminiAllowlistFallback, recordGenerateRequest, topic: () => ctx.topic.current() });
       if (!call) return;
       if (wantsSearch) await generateSearchResponse(res, call, run, t0, searchQueryOf(searchQuery));
       else await generateChatResponse(res, call, run, t0, { onRetry: (p) => ctx.emitToUser(userId, 'generate-text-progress', p), signal: abort.signal /* t/2510: client disconnect → abort the provider fetch */ });
@@ -1073,16 +1074,9 @@ export function registerAiRoutes(r: Router, ctx: ServerCtx): void {
     json(res, { tier: tier.level, limits: tier.limits, usage });
   });
 
-  post('/api/ai/temperature', (_req, res, body) => {
-    const { temp } = body as { temp: number | null };
-    const previous = ai.getDebateTemperature();
-    ai.setDebateTemperature(temp);
-    log.api.info({ component: 'ai-config', previous, temp }, 'Debate temperature changed');
-    getGlobalRecorder()?.record({
-      type: 'lifecycle', component: 'ai-config', level: 'info',
-      message: 'Debate temperature changed',
-      data: { previous, temp },
-    });
+  // t/3937: accepted and ignored. The server keeps no temperature (one visitor's value applied to everyone); each call sends its own.
+  // Kept until the page stops calling it.
+  post('/api/ai/temperature', (_req, res) => {
     json(res, { ok: true });
   });
 

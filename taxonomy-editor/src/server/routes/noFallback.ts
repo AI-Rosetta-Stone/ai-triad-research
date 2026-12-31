@@ -19,6 +19,13 @@ export function refuseNonBooleanSwitch(res: http.ServerResponse, body: { search?
   return bad === undefined ? false : refuse(res, 400, { error: 'invalid_request', message: `${bad} must be true or false.` });
 }
 
+/** t/3937: `temperature` is a number from 0 to 2, or absent. Anything else is refused (true after writing it). */
+export function refuseBadTemperature(res: http.ServerResponse, temperature: unknown): boolean {
+  if (temperature === undefined || temperature === null) return false;
+  if (typeof temperature === 'number' && temperature >= 0 && temperature <= 2) return false;
+  return refuse(res, 400, { error: 'invalid_request', message: 'temperature must be a number from 0 to 2.' });
+}
+
 /** True after writing a refusal. Call before any key is chosen, so nothing is taken from the free pool's budget. No prompt text is logged. */
 export function refuseCompanySwitch(res: http.ServerResponse, req: NoFallbackRequest, effectiveModel: string | undefined, names: Record<AIBackend, string>): boolean {
   if (!req.noFallback) return false;
@@ -40,7 +47,7 @@ export function refuseSharedKey(res: http.ServerResponse, backend: AIBackend, na
 }
 
 function refuse(res: http.ServerResponse, status: number, body: { error: string; message?: string } | null): true {
-  log.api.warn({ component: 'ai-generate', status, reason: body?.error }, 'noFallback call refused (t/3819)');
+  log.api.warn({ component: 'ai-generate', status, reason: body?.error }, 'AI generate call refused (t/3819, t/3937)');
   res.writeHead(status, { 'Content-Type': 'application/json' });
   res.end(JSON.stringify(body));
   return true;

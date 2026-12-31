@@ -261,3 +261,27 @@ describe('noFallback on /api/ai/generate (t/3819)', () => {
     expect(S.byUsage.mock.calls[0]).toHaveLength(6);
   });
 });
+
+describe('t/3937: the temperature belongs to the call', () => {
+  const overridesOf = (i: number) => S.byUsage.mock.calls[i][2] as { temperature?: number };
+
+  it('one caller\'s temperature does not reach another caller\'s call', async () => {
+    S.byUsage.mockResolvedValue(OK);
+    await call({ prompt: 'p', model: GEMINI, temperature: 0.2 });
+    await call({ prompt: 'p', model: GEMINI });
+    expect(overridesOf(0).temperature).toBe(0.2);
+    expect(overridesOf(1)).not.toHaveProperty('temperature');
+  });
+
+  it('keeps 0', async () => {
+    S.byUsage.mockResolvedValue(OK);
+    await call({ prompt: 'p', model: GEMINI, temperature: 0 });
+    expect(overridesOf(0).temperature).toBe(0);
+  });
+
+  it.each([-0.1, 2.1, '0.5', true, {}])('refuses %j before any provider call', async (temperature) => {
+    const res = await call({ prompt: 'p', model: GEMINI, temperature });
+    expect(res.statusCode).toBe(400);
+    noCall();
+  });
+});
