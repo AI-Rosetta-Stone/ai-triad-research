@@ -13,10 +13,10 @@
 // so it can never drain a shared pool. Run it on the reviewer App token (separate pool).
 // Usage: node pr-volume-metric.mjs <owner/repo> [--hours 6] [--max-job-calls 1200]
 
-import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkBudget, refusalError } from './gh-budget.mjs';
+import { gh as runGh } from './gh-cli.mjs';
 
 /** PURE. Median of numbers (null for none). */
 export function median(xs) {
@@ -59,7 +59,7 @@ export function peakParallelByHour(jobs, now) {
   return [...peaks].sort().map(([hour, peak]) => ({ hour, peak }));
 }
 
-const gh = (args) => execFileSync('gh', args, { encoding: 'utf8', maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'pipe'] });
+const gh = (args) => runGh(args, { maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'pipe'] });
 const ghJson = (p) => JSON.parse(gh(['api', p]));
 
 async function main() {

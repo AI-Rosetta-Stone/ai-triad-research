@@ -8,7 +8,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { findStoreMountsInStage, checkColdStoreLog, decideLogStepOutcome, shouldFallbackFromGha } from './check-dockerfile-store-mounts.mjs';
+import { findStoreMountsInStage, checkColdStoreLog, decideLogStepOutcome } from './check-dockerfile-store-mounts.mjs';
 
 const MOUNT = 'RUN --mount=type=cache,target=/root/.local/share/pnpm/store pnpm install --frozen-lockfile';
 
@@ -95,19 +95,8 @@ test('decideLogStepOutcome: --advisory softens the annotation only, exit code un
   assert.deepEqual(decideLogStepOutcome('fail', { advisory: true }), { exitCode: 1, level: 'warning' });
 });
 
-// shouldFallbackFromGha: ci.yml's first, GHA-seeded attempt probes this to decide whether to
-// fall back to the self-seeded local-export path (t/4902 TL review, cache-eviction arm).
-test('shouldFallbackFromGha: install CACHED on the GHA attempt -> no fallback needed', () => {
-  assert.equal(shouldFallbackFromGha(`${INSTALL_CACHED}\n${BUILD_RAN_OK}`), false);
-});
-
-test('shouldFallbackFromGha: install NOT cached (shared-docker evicted/missed) -> fall back', () => {
-  assert.equal(shouldFallbackFromGha(`${INSTALL_FRESH}\n${BUILD_RAN_OK}`), true);
-});
-
-// The final `log` check doesn't know or care which path produced the log -- a self-seeded
-// fallback run (lockfile PR, or eviction) is checked identically and still fails on a real
-// licenses regression, proving the fallback arm stays blocking too (TL review point 3).
+// The final `log` check doesn't know or care which path produced the log -- ci.yml's
+// self-seeded run fails on a real licenses regression (t/4902 TL review point 3).
 test('log: a self-seeded fallback run with licenses broken still fails (fallback stays blocking)', () => {
   const r = checkColdStoreLog(`${INSTALL_CACHED}\n${BUILD_RAN_FAILED}`);
   assert.equal(r.verdict, 'fail');

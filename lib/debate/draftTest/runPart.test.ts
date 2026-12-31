@@ -4,13 +4,13 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { runPart, type RunPartDeps } from './runPart.js';
+import { runPart, earlierParts, EARLIER_MAX_LINES, EARLIER_MAX_CHARS, type RunPartDeps } from './runPart.js';
 import { splitDraft } from './parts.js';
 import { parseDraftReply } from './reply.js';
 import { draftCallCounts, draftFirstLookCounts } from './callCount.js';
 import { withoutAuthorWords } from './authorWords.js';
 import { setGlobalRecorder, clearGlobalRecorder } from '../../flight-recorder/index.js';
-import { draftTurnPrompt, draftFirstLookPrompt, draftSoulBlock, type SoulValues } from '../prompts/draftTest.js';
+import { draftTurnPrompt, draftSummaryPrompt, draftFirstLookPrompt, draftSoulBlock, type SoulValues } from '../prompts/draftTest.js';
 import { NO_ANECDOTE_RULE, PROMPT_WORD_LIMIT, MUST_CORE_BEHAVIORS } from '../prompts/shared-instructions.js';
 import type { SpeakerId } from '../types/phase.js';
 import type { TranscriptEntry } from '../types/session.js';
@@ -32,6 +32,7 @@ function setup(answer: (camp: SpeakerId, call: number) => string, signal?: Abort
   const deps: RunPartDeps = {
     camps: CAMPS.map(id => ({ id, viewpoint: `You argue as ${id}.`, soul: SOUL })),
     ask: async (prompt, camp) => { prompts.push(prompt); return answer(camp, prompts.length); },
+    taxonomy: true,
     grounding: async () => '[saf-beliefs-001] Oversight decays.',
     matchAgainst: 'part',
     knownTaxonomyId: id => id === 'saf-beliefs-001',
@@ -48,6 +49,32 @@ const test_ = (): DraftTest => ({ parts: splitDraft(DRAFT), agenda: ['P1', 'P2']
 beforeEach(() => { vi.spyOn(console, 'warn').mockImplementation(() => {}); });
 
 describe('runPart', () => {
+  it('without taxonomy ideas selects no node and sends the same prompt less that block (t/3834)', async () => {
+    const given = setup(() => none);
+    await runPart(test_(), 'P1', [], given.deps);
+    const { deps, prompts } = setup(() => none);
+    const grounding = vi.fn(deps.grounding);
+    Object.assign(deps, { taxonomy: false, grounding });
+    const { added } = await runPart(test_(), 'P1', [], deps);
+    expect(grounding).not.toHaveBeenCalled();
+    const block = '\n\n=== TAXONOMY CONTEXT ===\n[saf-beliefs-001] Oversight decays.\n=== END TAXONOMY CONTEXT ===';
+    expect(given.prompts[0]).toContain(block);
+    expect(prompts).toEqual(given.prompts.map(prompt => prompt.replace(block, '')));
+    expect(added[0].metadata).toMatchObject({ draft: { ideas_given: false } });
+  });
+
+  it('without taxonomy ideas drops a cited id and keeps the answer, warning with no draft text (t/3834)', async () => {
+    const invented = JSON.stringify({ position: 'none', problems: [], fixes: [], notes: [], taxonomy_ids: [`saf-${QUOTE}`] });
+    const { deps, prompts } = setup(() => invented);
+    deps.taxonomy = false;
+    const { added } = await runPart(test_(), 'P1', [], deps);
+    expect(prompts).toHaveLength(3);
+    expect(added[0]).toMatchObject({ type: 'statement', taxonomy_refs: [], metadata: { draft: { reply: { position: 'none', taxonomy_ids: [] } } } });
+    const warnings = vi.mocked(console.warn).mock.calls.flat().join('\n');
+    expect(warnings).toContain('dropped 1 taxonomy id(s)');
+    expect(warnings).not.toContain(QUOTE);
+  });
+
   it('ends after one round when every camp passes', async () => {
     const { deps, prompts } = setup(() => none);
     const { test, added } = await runPart(test_(), 'P1', [], deps);
@@ -77,6 +104,26 @@ describe('runPart', () => {
     await runPart(test, 'P2', [], deps);
     expect(test.parts[1].text).toBe('The agency reads them.');
     expect(seen[0]).toBe('# Records\nThe agency reads them.');
+  });
+
+  it('keeps a reply that cites a policy action the prompt offered, and files it as a policy (t/3892)', async () => {
+    const cites = JSON.stringify({ position: 'none', problems: [], fixes: [], notes: [], taxonomy_ids: ['saf-beliefs-001', 'pol-1002'] });
+    const { deps, prompts } = setup(() => cites);
+    deps.grounding = async () => '[saf-beliefs-001] Oversight decays.\n[pol-1002] Grant temporary waivers.';
+    const { added } = await runPart(test_(), 'P1', [], deps);
+    expect(prompts).toHaveLength(3);
+    expect(added[0]).toMatchObject({ type: 'statement', policy_refs: ['pol-1002'], metadata: { draft: { reply: { taxonomy_ids: ['saf-beliefs-001', 'pol-1002'] } } } });
+    expect(added[0].taxonomy_refs).toEqual([{ node_id: 'saf-beliefs-001', relevance: '' }]);
+  });
+
+  it('refuses a reply that cites a policy action the prompt did not offer (t/3892)', async () => {
+    const cites = JSON.stringify({ position: 'none', problems: [], fixes: [], notes: [], taxonomy_ids: ['pol-9999'] });
+    const { deps, prompts } = setup(() => cites);
+    deps.grounding = async () => '[pol-1002] Grant temporary waivers.';
+    const { added } = await runPart(test_(), 'P1', [], deps);
+    // Each camp is asked twice, and none gets a statement.
+    expect(prompts).toHaveLength(6);
+    expect(added.map(e => e.type)).toEqual(['system', 'system', 'system']);
   });
 
   it('shows every camp in a round the same list, and ends when a round adds nothing', async () => {
@@ -278,6 +325,12 @@ describe('a part debated again', () => {
     expect(test.parts[0].earlier).toHaveLength(1);
   });
 
+  it('clears the viewpoints left unlisted by the earlier run', async () => {
+    const { deps } = setup(() => none);
+    const { test } = await runPart(done({ unlisted_opposition: ['skeptic'] }), 'P1', [], deps);
+    expect(test.parts[0]).not.toHaveProperty('unlisted_opposition');
+  });
+
   it('adds to the list rather than replacing it', async () => {
     const before = { text: 'Older words.', problems: [answered] };
     const { deps } = setup(() => none);
@@ -353,7 +406,12 @@ describe('draftTurnPrompt', () => {
     const page = readFileSync(path.join(__dirname, 'approvedWording.md'), 'utf8').replace(/\r\n/g, '\n');
     const blocks = [...page.matchAll(/```\n([\s\S]*?)\n```/g)].map(m => m[1]);
     const kinds = ['first', 'firstFixed', 'later', 'laterFixed'] as const;
-    expect(blocks).toHaveLength(kinds.length + 2);
+    expect(blocks).toHaveLength(kinds.length + 4);
+    const summary = (fixed: boolean): string => draftSummaryPrompt({ partId: 'P2', part: 'p', fixed, statements: [] });
+    expect(summary(false)).toContain(blocks[kinds.length + 2].replace('{part_number}', '2'));
+    // For a part that cannot change the page gives the two lines that differ.
+    for (const line of blocks[kinds.length + 3].split('\n')) expect(summary(true)).toContain(line);
+    expect(summary(true)).toContain('Do not add a problem, a reply or a detail');
     expect(draftFirstLookPrompt({ viewpoint: 'v', soul: SOUL, grounding: 'g', numberedParts: 'PART 1' })).toContain(blocks[kinds.length + 1]);
     // The soul block: the page shows placeholders and an ellipsis where a list runs on.
     expect(draftSoulBlock(SOUL)).toBe(blocks[kinds.length].replace(/\n…/g, ''));
@@ -370,5 +428,62 @@ describe('draftTurnPrompt', () => {
     expect(MUST_CORE_BEHAVIORS).toContain(NO_ANECDOTE_RULE);
     expect(prompt).toContain('part 2 of');
     expect(prompt).not.toContain('EARLIER PARTS');
+  });
+});
+
+describe('the length of EARLIER PARTS (t/3911)', () => {
+  // One earlier part per entry of `sizes`, each with one problem per size; a line is `T<n>: <what>` of that many characters.
+  const agenda = (...sizes: number[][]): DraftTest => {
+    const parts = sizes.map((lines, i) => ({
+      id: `E${i}`, title: `T${i}`, text: 'x', state: 'done' as const, entry_ids: [],
+      problems: lines.map((size, j) => ({ id: `E${i}-${j}`, what: `${i}.${j} `.padEnd(size - `T${i}: `.length, 'x'), fixes: [] })),
+    }));
+    return { parts: parts as unknown as DraftTest['parts'], agenda: [...parts.map(p => p.id), 'NOW'] };
+  };
+  const sent = (test: DraftTest) => {
+    const { text, leftOut } = earlierParts(test, 'NOW');
+    return { lines: text ? text.split('\n').map(l => l.split(' ')[1]) : [], chars: text.length, leftOut };
+  };
+
+  it('sends a short list unchanged, in agenda order', () => {
+    expect(earlierParts(agenda([10, 10], [10]), 'NOW')).toEqual({ text: 'T0: 0.0 xx\nT0: 0.1 xx\nT1: 1.0 xx', leftOut: 0 });
+  });
+
+  it('lists only the parts before this one, not its own or later ones', () => {
+    expect(earlierParts(agenda([10], [10], [10]), 'E1')).toEqual({ text: 'T0: 0.0 xx', leftOut: 0 });
+  });
+
+  it('sends exactly the line limit, and one over drops the furthest line', () => {
+    const full = sent(agenda(Array(EARLIER_MAX_LINES).fill(20)));
+    expect([full.lines.length, full.leftOut]).toEqual([EARLIER_MAX_LINES, 0]);
+    const over = sent(agenda([20], Array(EARLIER_MAX_LINES).fill(20)));
+    expect([over.lines.length, over.leftOut, over.lines[0]]).toEqual([EARLIER_MAX_LINES, 1, '1.0']);
+  });
+
+  it('sends exactly the character limit, and one over leaves the whole line out', () => {
+    expect(sent(agenda([4000], [EARLIER_MAX_CHARS - 4001]))).toEqual({ lines: ['0.0', '1.0'], chars: EARLIER_MAX_CHARS, leftOut: 0 });
+    expect(sent(agenda([4000], [EARLIER_MAX_CHARS - 4000]))).toEqual({ lines: ['1.0'], chars: EARLIER_MAX_CHARS - 4000, leftOut: 1 });
+  });
+
+  it('stops at the first line that does not fit, even if a further one would', () => {
+    expect(sent(agenda([10], [7000], [3000])).lines).toEqual(['2.0']);
+  });
+
+  it('says how many lines were left out, without their text', async () => {
+    vi.mocked(console.warn).mockClear();
+    const earlier = agenda(Array(EARLIER_MAX_LINES + 2).fill(20));
+    const test = test_();
+    const { deps, prompts } = setup(() => none);
+    await runPart({ parts: [...earlier.parts, ...test.parts], agenda: [...earlier.parts.map(p => p.id), 'P1'] }, 'P1', [], deps);
+    const warnings = vi.mocked(console.warn).mock.calls.flat().join(' ');
+    expect(warnings).toContain('P1: 2 line(s) from earlier parts not sent');
+    expect(warnings).not.toContain('xxx');
+    // What the model is sent is the limited list: the two furthest lines are gone, the next one is there.
+    for (const prompt of prompts) {
+      expect(prompt).not.toContain('T0: 0.0 ');
+      expect(prompt).not.toContain('T0: 0.1 ');
+      expect(prompt).toContain('T0: 0.2 ');
+    }
+    expect(prompts).toHaveLength(3);
   });
 });

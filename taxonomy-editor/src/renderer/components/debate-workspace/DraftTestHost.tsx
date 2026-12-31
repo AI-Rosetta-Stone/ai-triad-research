@@ -1,0 +1,105 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// t/3778, t/3814: a Test my draft debate's page. It wires the store to the two screens: the check of the parts, which sends nothing, and after
+// Continue the agenda and problems. It only reads and calls the store; it sends nothing itself.
+
+import { useState, useSyncExternalStore, type ReactNode } from 'react';
+import { draftCallCounts, draftFirstLookCounts, draftFurtherCounts } from '@lib/debate/draftTest/callCount';
+import { canDebateFurther } from '@lib/debate/draftTest/further';
+import type { DraftTest } from '@lib/debate/draftTest/types';
+import { POVER_INFO } from '@lib/debate/poverInfo';
+import type { DebateSession } from '@lib/debate/types';
+import { useDebateStore } from '../../hooks/useDebateStore';
+import { getModelRegistry } from '../../hooks/useDebateStore/shared/modelConfig';
+import { backendForModelWithFallback, useTaxonomyStore } from '../../hooks/useTaxonomyStore';
+import { isRunning, subscribeRunning } from '../../navigation/runningSignal';
+import { recipientWarnings } from '../debate/draftRecipients';
+import { CheckParts, type DraftRecipients } from './CheckParts';
+import { DraftTestScreen } from './DraftTestScreen';
+
+/** The model registry's name for a company; `null` is the author's own Ollama server. */
+function companyName(backend: string): string | null {
+  if (backend === 'ollama') return null;
+  return getModelRegistry().backends.find(b => b.id === backend)?.label ?? backend;
+}
+
+/** Who receives the draft: what the author was shown and kept, or the debate's model's company alone (t/3809). */
+function recipientsOf(draft: DraftTest, model: string): DraftRecipients {
+  const run = companyName(draft.ai_companies?.run ?? backendForModelWithFallback(model));
+  const check = draft.ai_companies?.check;
+  return check ? { run, check: companyName(check) ?? 'your Ollama server' } : { run };
+}
+
+/** The warnings about those companies (t/3858). A saved second company is one the author kept. */
+function warningsOf(draft: DraftTest, model: string): string[] {
+  const run = draft.ai_companies?.run ?? backendForModelWithFallback(model);
+  const check = draft.ai_companies?.check;
+  return recipientWarnings({ run, check }, !!check);
+}
+
+/** Anything already read or debated: then "nothing has been sent" is untrue, after a restart too. */
+const sentBeforeOf = (draft: DraftTest): boolean => draft.parts.some(p => p.sort !== undefined || p.state !== 'not_started');
+const unread = (draft: DraftTest): boolean => draft.parts.some(p => p.state === 'not_started' && !p.sort && draft.agenda.includes(p.id));
+
+/** A part is not finished while its list is being written: shown as running, so nothing says the list is missing or empty meanwhile. */
+function whileListing(draft: DraftTest, activity: string | null): DraftTest {
+  const id = /^Listing the problems in part (.+)$/.exec(activity ?? '')?.[1];
+  return id ? { ...draft, parts: draft.parts.map(p => (p.id === id ? { ...p, state: 'running' as const } : p)) } : draft;
+}
+
+export function DraftTestHost({ debate, draft, runOff }: {
+  debate: DebateSession;
+  draft: DraftTest;
+  /** t/3871: why this reader may not run the draft (free tier, or a model not allowed). Set = every run button is off. */
+  runOff?: ReactNode;
+}) {
+  const [checking, setChecking] = useState(!sentBeforeOf(draft));
+  const busy = useSyncExternalStore(subscribeRunning, () => isRunning('debate', debate.id));
+  const activity = useDebateStore(s => s.debateActivity);
+  const error = useDebateStore(s => s.debateError);
+  const model = useDebateStore(s => s.debateModel) || useTaxonomyStore.getState().geminiModel;
+  const store = useDebateStore.getState;
+  const camps = debate.active_povers.filter(id => id !== 'user').map(id => ({ id, label: POVER_INFO[id as keyof typeof POVER_INFO].label }));
+  const callsFor = (partIds: readonly string[]) => draftCallCounts(draft, partIds, camps.length);
+  const sent = sentBeforeOf(draft);
+  const shown = busy ? whileListing(draft, activity) : draft;
+  const further = {
+    can: (partId: string) => draft.parts.some(p => p.id === partId && canDebateFurther(p, debate.transcript)),
+    calls: draftFurtherCounts(camps.length),
+    onRun: (partId: string) => void store().debateDraftFurther(partId),
+  };
+
+  return (
+    <>
+      {error && <p className="dp-error" role="alert">{error}</p>}
+      {checking ? (
+        <CheckParts
+          draft={draft} sentBefore={sent} fixedNote={debate.author_private?.fixed}
+          recipients={recipientsOf(draft, model)} calls={draftFirstLookCounts(camps.length)} warnings={warningsOf(draft, model)} runOff={runOff}
+          actions={{
+            onJoin: id => store().mergeDraftPart(id),
+            onSplit: (id, at) => store().splitDraftPart(id, at),
+            onFixed: (id, fixed) => store().setDraftPartFixed(id, fixed),
+            onSetAgenda: ids => store().setDraftAgenda(ids),
+            onContinue: () => { setChecking(false); if (unread(draft)) void store().lookAtDraft(); },
+            onBack: () => (sent ? setChecking(false) : store().closeDebate()),
+          }}
+        />
+      ) : (
+        <DraftTestScreen
+          draft={shown} title={debate.title} camps={camps} callsFor={callsFor} busy={busy} activity={activity} runOff={runOff} further={further}
+          agenda={{
+            onSetAgenda: ids => store().setDraftAgenda(ids),
+            onDebatePart: id => void store().debateDraftPart(id),
+            onDebateAll: () => void store().debateDraftAgenda(),
+            onStop: () => store().stopDebateRun(),
+            onCheckParts: () => setChecking(true),
+          }}
+          problems={{ onAnswer: (partId, problemId, answer) => store().setDraftAnswer(partId, problemId, answer) }}
+          onFields={(partId, problemId, fields) => store().setDraftProblemFields(partId, problemId, fields)}
+        />
+      )}
+    </>
+  );
+}

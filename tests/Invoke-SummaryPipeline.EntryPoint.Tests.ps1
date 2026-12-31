@@ -9,6 +9,7 @@
 
 BeforeAll {
     . (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'Private' 'Invoke-SummaryPipeline.ps1')
+    . (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'Private' 'DocumentData.ps1')
 
     # --- external AITriad deps (all stubbed; RAG path not reached via -TaxonomyJsonOverride) ---
     function Get-TopicNodePrefixMap { @{ CampKeys = @('acc', 'saf', 'skp', 'cc') } }   # the topic's camps, which the node-count helper reads

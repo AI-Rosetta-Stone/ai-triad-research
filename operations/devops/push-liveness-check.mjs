@@ -15,8 +15,10 @@ import { execFileSync } from 'node:child_process';
 import { pushLivenessVerdict, isDocsOnlyPush, PUSH_LIVENESS_DEADLINE_MS } from './main-ci-monitor.mjs';
 
 const repo = process.argv[2] || process.env.GITHUB_REPOSITORY;
-const gh = (args) => execFileSync('gh', args, { windowsHide: true, encoding: 'utf8', timeout: 30000 });
+// t/3899: a commit or PR reply can pass Node's 1 MiB default.
+const gh = (args) => execFileSync('gh', args, { windowsHide: true, encoding: 'utf8', timeout: 30000, maxBuffer: 64 * 1024 * 1024 });
 const ghJson = (path) => JSON.parse(gh(['api', path]));
+const warn = (what, e) => process.stderr.write(`WARN: push-liveness-check: ${what}: ${String((e && e.message) || e).split('\n')[0]}\n`);
 
 let out;
 try {
@@ -33,7 +35,8 @@ try {
   try {
     const activity = ghJson(`repos/${repo}/activity?ref=refs/heads/main&per_page=30`);
     pushEventShas = new Set((Array.isArray(activity) ? activity : []).map((a) => a.after).filter(Boolean));
-  } catch {
+  } catch (e) {
+    warn('activity list unreadable; pushEventListed is false for every commit', e);
     // Activity API failure must not sink the whole check — pushEventListed degrades to
     // "unknown" (false) for observability only; it never gates the alert decision.
   }
@@ -45,14 +48,16 @@ try {
     try {
       const detail = ghJson(`repos/${repo}/commits/${sha}`);
       files = (detail.files ?? []).map((f) => f.filename);
-    } catch {
+    } catch (e) {
+      warn(`file list of commit ${sha} unreadable; checked as a code change`, e);
       files = []; // unreadable file list -> isDocsOnlyPush fails toward checking it.
     }
     let hasRun = false;
     try {
       const runs = ghJson(`repos/${repo}/actions/workflows/ci.yml/runs?event=push&head_sha=${sha}&per_page=1`);
       hasRun = Number(runs.total_count ?? 0) > 0;
-    } catch {
+    } catch (e) {
+      warn(`run list of commit ${sha} unreadable; treated as no run`, e);
       hasRun = false; // unreadable -> treated as no run (fail toward alerting, not silence).
     }
     return {

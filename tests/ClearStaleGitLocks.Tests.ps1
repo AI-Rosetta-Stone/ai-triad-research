@@ -243,22 +243,17 @@ Describe 'Clear-StaleGitLocks deletes through the file it checked (t/2971)' -Ski
 Describe 'the six wrappers and the installer (t/2118)' {
     BeforeAll {
         $script:Dir = (Resolve-Path (Join-Path $PSScriptRoot '../operations/devops/scheduled')).Path
-        $script:Six = 'shared-checkout-drift', 'stuck-pr-ping', 'worktree-sweep', 'pr-budget-report', 'installation-snapshot', 'pr-doctor'
     }
-    It 'every wrapper sweeps after a killed git (Repair-KilledWorktree) and when a fetch or a checkout fails on a named lock, through ONE helper' -ForEach @(@{ N = 'shared-checkout-drift' }, @{ N = 'stuck-pr-ping' }, @{ N = 'worktree-sweep' }, @{ N = 'pr-budget-report' }, @{ N = 'installation-snapshot' }, @{ N = 'pr-doctor' }) {
-        $t = (Get-Content -Raw -LiteralPath (Join-Path $script:Dir "$N.ps1")) -replace "`r`n", "`n"
+    It 'the one shared helper sweeps after a killed git (Repair-KilledWorktree) and when a fetch or a checkout fails on a named lock (t/2076)' {
+        $t = (Get-Content -Raw -LiteralPath (Join-Path $script:Dir 'WrapperStages.ps1')) -replace "`r`n", "`n"
         ([regex]::Matches($t, 'function Invoke-StaleLockSweep')).Count | Should -Be 1
         ([regex]::Matches($t, 'Invoke-StaleLockSweep -Dir \$Dir')).Count | Should -Be 3
         $t | Should -Match "Unable to create ''\[\^''\]\+\\\.lock'': File exists"
     }
-    It 'the helper is identical in all six wrappers' {
-        $hashes = $script:Six | ForEach-Object {
-            $t = (Get-Content -Raw -LiteralPath (Join-Path $script:Dir "$_.ps1")) -replace "`r`n", "`n"
-            $m = [regex]::Match($t, '(?s)function Invoke-StaleLockSweep \{.*?\n\}\n')
-            $m.Success | Should -BeTrue
-            [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($m.Value)))
-        }
-        @($hashes | Select-Object -Unique).Count | Should -Be 1
+    It '<N> loads the shared helpers and has no sweep of its own' -ForEach @(@{ N = 'shared-checkout-drift' }, @{ N = 'stuck-pr-ping' }, @{ N = 'worktree-sweep' }, @{ N = 'pr-budget-report' }, @{ N = 'installation-snapshot' }, @{ N = 'pr-doctor' }) {
+        $t = Get-Content -Raw -LiteralPath (Join-Path $script:Dir "$N.ps1")
+        $t | Should -Match '\. \(Join-Path \$PSScriptRoot ''WrapperStages\.ps1''\)'
+        $t | Should -Not -Match 'function Invoke-StaleLockSweep'
     }
     It 'the installer copies Clear-StaleGitLocks.ps1 next to the wrappers' {
         $t = Get-Content -Raw -LiteralPath (Join-Path $script:Dir 'Install-ScheduledTaskScripts.ps1')
@@ -345,5 +340,46 @@ Describe 'Clear-StaleGitLocks: the real process listing and the edges (t/2118, Q
         $removed.Count | Should -Be 1
         Test-Path -LiteralPath $young | Should -BeTrue
         Test-Path -LiteralPath $old | Should -BeFalse
+    }
+}
+
+Describe 'Remove-KilledGitLock (t/3066: the heal''s delete after a killed git)' {
+    BeforeEach {
+        $script:Dir = Join-Path ([IO.Path]::GetTempPath()) ('t3066-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+        New-Item -ItemType Directory -Path $script:Dir | Out-Null
+        $script:Lock = Join-Path $script:Dir 'index.lock'
+        [IO.File]::WriteAllText($script:Lock, 'half an index')
+        $script:After = [datetime]::UtcNow.AddMinutes(1)
+    }
+    AfterEach { Remove-Item -LiteralPath $script:Dir -Recurse -Force -ErrorAction SilentlyContinue }
+    It 'removes a fresh, NON-empty lock written before the kill' -Skip:(-not $IsWindows) {
+        $did = Remove-KilledGitLock -Path $script:Lock -KillTime $script:After
+        $did.Why | Should -BeNullOrEmpty
+        Test-Path -LiteralPath $script:Lock | Should -BeFalse
+    }
+    It 'removes nothing off Windows, where the file cannot be held' -Skip:$IsWindows {
+        (Remove-KilledGitLock -Path $script:Lock -KillTime $script:After).Why | Should -Match 'not Windows'
+        Test-Path -LiteralPath $script:Lock | Should -BeTrue
+    }
+    It 'keeps a lock written after the kill' -Skip:(-not $IsWindows) {
+        (Remove-KilledGitLock -Path $script:Lock -KillTime ([datetime]::UtcNow.AddMinutes(-10))).Newer | Should -BeTrue
+        Test-Path -LiteralPath $script:Lock | Should -BeTrue
+    }
+    It 'throws and keeps a lock another handle holds, even one that would allow deleting it' -Skip:(-not $IsWindows) {
+        $other = [IO.File]::Open($script:Lock, 'Open', 'Read', [IO.FileShare]'ReadWrite, Delete')
+        try { { Remove-KilledGitLock -Path $script:Lock -KillTime $script:After -Tries 2 -WaitMilliseconds 1 } | Should -Throw } finally { $other.Dispose() }
+        Test-Path -LiteralPath $script:Lock | Should -BeTrue
+    }
+    It 'holds the file from the check to the delete: nobody can delete or replace it in between' -Skip:(-not $IsWindows) {
+        $seen = @{}
+        $did = Remove-KilledGitLock -Path $script:Lock -KillTime $script:After -WhileHeld {
+            param($held)
+            try { [IO.File]::Delete($held); $seen.Delete = 'deleted' } catch { $seen.Delete = 'refused' }
+            try { [IO.File]::WriteAllText($held, 'new owner'); $seen.Write = 'written' } catch { $seen.Write = 'refused' }
+        }
+        $seen.Delete | Should -Be 'refused'
+        $seen.Write | Should -Be 'refused'
+        $did.Why | Should -BeNullOrEmpty
+        Test-Path -LiteralPath $script:Lock | Should -BeFalse
     }
 }

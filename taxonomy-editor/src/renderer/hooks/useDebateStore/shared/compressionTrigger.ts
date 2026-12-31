@@ -29,6 +29,8 @@ const KEEP_RECENT = 8;
 
 export function isCompressionDue(debate: CompressibleDebate): boolean {
   if (isPublishedCommunityCopy(debate)) return false;
+  // t/3818: a draft debate's text goes only where the author was told; no summary is made of it on the side.
+  if ((debate as { use?: string }).use === 'test_draft') return false;
   if (debate.transcript.length < MIN_TRANSCRIPT) return false;
   const summaries = debate.context_summaries ?? [];
   const last = summaries[summaries.length - 1];

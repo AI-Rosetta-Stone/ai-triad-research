@@ -305,12 +305,17 @@ function recentDebateTurns(transcript: DebateSession['transcript']) {
   return transcript.filter(e => e.speaker !== 'system' && e.speaker !== 'user').slice(-2);
 }
 
+/** t/3823: a debate on the author's draft checks its turns with its own model, never a helper from another company. */
+const draftOwnModel = (debate: DebateSession | null, fallback: string): string | undefined =>
+  debate?.use === 'test_draft' || debate?.draft_test ? debate.debate_model || fallback : undefined;
+
 /** Per-turn validation + retry loop: builds the retry callbacks and input, then runs the turn. */
 async function runTurnWithValidation(turn: _TurnCtx, base: { model: string; responderPover: _ModResult['responder']; crossRespondRound: number; intervention: _ModResult['intervention'] }, get: _Get, set: _Set, isStillValid: () => boolean): Promise<_TurnResult> {
   const { stageGenerate, pipelineInput } = turn;
   const activeSnapshot = get().activeDebate;
   const vConfig = resolveTurnValidationConfig(undefined);
   const transcript = activeSnapshot?.transcript ?? [];
+  const judgeModel = draftOwnModel(activeSnapshot, base.model) ?? vConfig.judgeModel;
 
   const retryCallbacks: TurnRetryCallbacks = {
     runPipeline: (input) => runTurnPipeline(
@@ -319,7 +324,7 @@ async function runTurnWithValidation(turn: _TurnCtx, base: { model: string; resp
     ),
     assembleResult: (result) => assemblePipelineResult(result, getAllKnownNodeIds(), undefined, getAllPolicyIds()),
     callJudge: async (jp: string, label: string) => {
-      const r = await generateTextWithProgress(jp, vConfig.judgeModel, label, set);
+      const r = await generateTextWithProgress(jp, judgeModel, label, set);
       return r.text;
     },
     isAborted: () => !isStillValid(),
@@ -1287,7 +1292,7 @@ export async function buildTurnPipelineContext(responderPover: _ModResult['respo
     docTitles: docTitles as TurnPipelineInput['docTitles'],
     background,
     topicScope,
-    preCheckModel: resolveTurnValidationConfig(undefined).preCheckModel,
+    preCheckModel: draftOwnModel(activeDebate, model) ?? resolveTurnValidationConfig(undefined).preCheckModel,
     lastOpponentStatement,
     ...opponentNodeFields(lastOpponentEntry), // t/2360 (t/2330): the nodes the opponent's last statement rests on, so the desktop app reads the same metric the engine does
   };

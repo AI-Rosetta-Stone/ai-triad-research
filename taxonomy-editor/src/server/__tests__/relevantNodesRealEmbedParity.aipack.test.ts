@@ -173,9 +173,10 @@ describeAiPack('POST /api/taxonomy/relevant-nodes — REAL-embed parity capture 
     expect(A.anchoring).toEqual(B.anchoring);
     expect(A.policyRegistry).toEqual(B.policyRegistry);
 
-    // t/3637: the data does hold retired policies (they stay in the file for old debates), and neither side offers one.
+    // t/3637: retired policies stay in the file for old debates, and neither side offers one. t/3847: data holding none only warns;
+    // the filter itself is tested on sample data in relevantNodesParity.test.ts.
     const retiredIds = new Set((policyRaw?.policies ?? []).filter(p => isRetiredPolicy(p)).map(p => p.id));
-    expect(retiredIds.size, 'the AI pack must hold a retired policy, or this filter goes untested').toBeGreaterThan(0);
+    if (retiredIds.size === 0) console.warn('[t3258-parity] WARN: the AI pack holds no retired policy, so the retired-policy check below checks nothing (t/3847).');
     for (const side of [A.policyRegistry, B.policyRegistry]) {
       expect((side as { id: string }[]).filter(p => retiredIds.has(p.id))).toEqual([]);
     }

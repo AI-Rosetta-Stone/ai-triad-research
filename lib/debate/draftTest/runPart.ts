@@ -20,12 +20,17 @@ import type { DraftPart, DraftTest } from './types.js';
 export const MAX_ROUNDS = 3;
 export const MAX_ROUNDS_FIXED = 2;
 export const ATTEMPTS = 2;
+/** The longest EARLIER PARTS block: the t/3894 test used at most 18 lines and 7,913 characters. */
+export const EARLIER_MAX_LINES = 18;
+export const EARLIER_MAX_CHARS = 8000;
 
 export interface RunPartDeps {
   camps: { id: SpeakerId; viewpoint: string; soul: SoulValues }[];
   /** One AI call. Throws on a failed call. */
   /** `maxTokens` is set when the reply may run longer than a provider's default; the host keeps it within the model's limit. */
   ask: (prompt: string, camp: SpeakerId, maxTokens?: number) => Promise<string>;
+  /** Whether the debaters are given taxonomy ideas: `draftUsesTaxonomy` for the model that runs them (t/3834). */
+  taxonomy: boolean;
   /** The camp's taxonomy context, with its nodes chosen for how well they match `matchText`. */
   grounding: (camp: SpeakerId, matchText: string) => Promise<string>;
   /** What the camp's nodes are matched against: the part under debate, or the whole draft. The trial compares the two. */
@@ -51,11 +56,13 @@ export async function runPart(test: DraftTest, partId: string, transcript: reado
   const part: DraftPart = { ...found, state: 'running', debated_text: found.text, debated_fixed: found.fixed === true, entry_ids: resume ? [...found.entry_ids] : [] };
   if (!resume) setAsideEarlier(part, found);
   const added: TranscriptEntry[] = [];
+  const { leftOut } = earlierParts(test, partId);
+  if (leftOut > 0) console.warn(`[draftTest] WARN: ${partId}: ${leftOut} line(s) from earlier parts not sent; the list is limited to what was tested (t/3911).`);
   const current = (): DraftTest => ({ ...test, parts: test.parts.map(p => (p.id === partId ? { ...part, entry_ids: [...part.entry_ids] } : p)) });
   const turns: PartTurn[] = transcript.filter(e => part.entry_ids.includes(e.id)).flatMap(e => (e.metadata?.draft ? [e.metadata.draft as PartTurn] : []));
 
-  const max = part.fixed ? MAX_ROUNDS_FIXED : MAX_ROUNDS;
-  for (let round = 1; round <= max; round++) {
+  const [first, max] = roundsToRun(part);
+  for (let round = first; round <= max; round++) {
     // Taken once per round, so the order of the camps cannot change what any of them sees (t/3792#4 term 1).
     const snapshot = listing(turns.filter(t => t.round < round));
     for (const camp of deps.camps) {
@@ -74,6 +81,8 @@ export async function runPart(test: DraftTest, partId: string, transcript: reado
     if (cutShort(round, max, deps.rounds)) return stop();
   }
   part.state = 'done';
+  if (part.further_round) part.list_stale = true;
+  delete part.further_round;
   await deps.save(current());
   return { test: current(), added };
 
@@ -82,6 +91,12 @@ export async function runPart(test: DraftTest, partId: string, transcript: reado
     await deps.save(current());
     return { test: current(), added };
   }
+}
+
+/** The ordinary rounds, or the single added one (`debateFurther`). */
+function roundsToRun(part: DraftPart): [first: number, last: number] {
+  if (part.further_round) return [part.further_round, part.further_round];
+  return [1, part.fixed ? MAX_ROUNDS_FIXED : MAX_ROUNDS];
 }
 
 /** Whether the host's round limit stops a part that had rounds left. */
@@ -101,6 +116,9 @@ function setAsideEarlier(part: DraftPart, before: DraftPart): void {
   delete part.problems;
   delete part.checked_by;
   delete part.notes;
+  delete part.unlisted_opposition;
+  delete part.further_round;
+  delete part.list_stale;
 }
 
 /** When every camp failed a round, takes those turns off the part (the transcript keeps them) and says so. */
@@ -114,25 +132,32 @@ function dropRoundNobodyAnswered(part: DraftPart, round: number, turns: readonly
 
 /**
  * Whether the debate of a part is over after `round`: everyone passed in round 1, or a later round added nothing. A
- * failed reply is not a pass and not silence, so it never ends a part early (t/3792#4 term 3).
+ * failed reply is not a pass and not silence, so it never ends a part early (t/3792#4 term 3). A round-0 turn is a
+ * change the command-line run planted (t/3854); it has not been answered, so the first reading does not end the part.
  */
 export function roundEnds(round: number, turns: readonly PartTurn[]): boolean {
   const these = turns.filter(t => t.round === round);
   if (these.some(t => !t.reply)) return false;
-  if (round === 1) return these.every(t => t.reply!.position === 'none');
+  if (round === 1) return these.every(t => t.reply!.position === 'none') && !turns.some(t => t.round === 0);
   const before = listing(turns.filter(t => t.round < round));
   const after = listing(turns.filter(t => t.round <= round));
   return after.problems.length === before.problems.length && after.fixes.length === before.fixes.length;
+}
+
+/** What a reply may cite: a known node, or an id the prompt offered (policy actions are `pol-*`, not nodes; t/3892).
+ *  With no ideas given every id passes the check, and `replyEntry` drops them all. */
+function citable(deps: RunPartDeps, offered: string): (id: string) => boolean {
+  return deps.taxonomy ? id => deps.knownTaxonomyId(id) || offered.includes(`[${id}]`) : () => true;
 }
 
 /** One camp's turn: ask, check, retry once. Nothing when the run was stopped during the call. */
 async function takeTurn(test: DraftTest, part: DraftPart, camp: RunPartDeps['camps'][number], round: number, list: Listing, deps: RunPartDeps): Promise<TranscriptEntry | undefined> {
   const kind: DraftTurnKind = round === 1 ? (part.fixed ? 'firstFixed' : 'first') : (part.fixed ? 'laterFixed' : 'later');
   const draft = joinDraft(test.parts);
-  const grounding = await deps.grounding(camp.id, deps.matchAgainst === 'draft' ? draft : withSectionHeading(test.parts, part.id));
-  const prompt = draftTurnPrompt({ kind, partId: part.id, viewpoint: camp.viewpoint, soul: camp.soul, draft, part: part.text, grounding, earlier: earlierParts(test, part.id), list: round === 1 ? undefined : list.text(part.fixed === true) });
+  const grounding = await ideasFor(camp.id, deps, () => (deps.matchAgainst === 'draft' ? draft : withSectionHeading(test.parts, part.id)));
+  const prompt = draftTurnPrompt({ kind, partId: part.id, viewpoint: camp.viewpoint, soul: camp.soul, draft, part: part.text, grounding, earlier: earlierParts(test, part.id).text, list: round === 1 ? undefined : list.text(part.fixed === true) });
   const others = (items: { id: string; by: string }[]): string[] => items.filter(i => i.by !== camp.id).map(i => i.id);
-  const context = { kind, part: part.text, toJudge: round === 1 ? [] : others(part.fixed ? list.problems : list.fixes), problemIds: list.problems.map(p => p.id), ownIds: list.problems.filter(p => p.by === camp.id).map(p => p.id), knownTaxonomyId: deps.knownTaxonomyId };
+  const context = { kind, part: part.text, toJudge: round === 1 ? [] : others(part.fixed ? list.problems : list.fixes), problemIds: list.problems.map(p => p.id), ownIds: list.problems.filter(p => p.by === camp.id).map(p => p.id), knownTaxonomyId: citable(deps, grounding) };
 
   let why = '';
   for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
@@ -161,27 +186,48 @@ async function takeTurn(test: DraftTest, part: DraftPart, camp: RunPartDeps['cam
   };
 }
 
-function replyEntry(partId: string, round: number, camp: SpeakerId, reply: DraftReply, list: Listing, given: string[], deps: RunPartDeps): TranscriptEntry {
+/** The camp's taxonomy block. Without it no node is selected or embedded at all (t/3834). */
+function ideasFor(camp: SpeakerId, deps: RunPartDeps, matchText: () => string): Promise<string> {
+  return deps.taxonomy ? deps.grounding(camp, matchText()) : Promise.resolve('');
+}
+
+function replyEntry(partId: string, round: number, camp: SpeakerId, parsed: DraftReply, list: Listing, given: string[], deps: RunPartDeps): TranscriptEntry {
+  const reply = deps.taxonomy ? parsed : { ...parsed, taxonomy_ids: [] };
+  if (!deps.taxonomy && parsed.taxonomy_ids.length > 0) {
+    // The count only: an invented id can hold words of the draft.
+    console.warn(`[draftTest] WARN: ${partId} round ${round} ${camp}: dropped ${parsed.taxonomy_ids.length} taxonomy id(s) cited with no taxonomy ideas given.`);
+  }
   // A later round may add nothing; the turn is still saved, so it is not asked again, but never as an empty statement.
   const content = renderStatement(reply, list.words) || 'Nothing to add.';
   const citations = validateCitationsAgainstBank(content, []).filter(c => !given.some(g => g.includes(c.citation)));
   const figures = checkFigures(content, given).unsupported;
   return {
     id: deps.newId(), timestamp: deps.now(), type: 'statement', speaker: camp, content,
-    taxonomy_refs: reply.taxonomy_ids.map(node_id => ({ node_id, relevance: '' })),
+    taxonomy_refs: reply.taxonomy_ids.filter(id => !id.startsWith('pol-')).map(node_id => ({ node_id, relevance: '' })),
+    ...(reply.taxonomy_ids.some(id => id.startsWith('pol-')) ? { policy_refs: reply.taxonomy_ids.filter(id => id.startsWith('pol-')) } : {}),
     metadata: {
-      draft: { part: partId, round, camp, reply, matched: deps.matchAgainst } satisfies PartTurn,
+      draft: { part: partId, round, camp, reply, matched: deps.matchAgainst, ideas_given: deps.taxonomy } satisfies PartTurn,
       ...(citations.length > 0 ? { citation_warnings: citations } : {}),
       ...(figures.length > 0 ? { unsupported_figures: figures } : {}),
     },
   };
 }
 
-/** What earlier parts on the agenda raised, in code (no AI call). Nothing the author typed is read. */
-function earlierParts(test: DraftTest, partId: string): string {
+/**
+ * What earlier parts on the agenda raised, in code (no AI call). Nothing the author typed is read. No more is sent
+ * than was tested (t/3911): whole lines, taken from the nearest parts backwards until the next one does not fit,
+ * and printed in agenda order. `leftOut` is how many earlier lines were not sent.
+ */
+export function earlierParts(test: DraftTest, partId: string): { text: string; leftOut: number } {
   const before = test.agenda.slice(0, Math.max(0, test.agenda.indexOf(partId)));
-  return before.flatMap(id => {
+  const lines = before.flatMap(id => {
     const part = test.parts.find(p => p.id === id);
     return (part?.problems ?? []).map(p => `${part!.title}: ${p.what}${p.fixes.map(f => ` Proposed change: ${f.text}`).join('')}`);
-  }).join('\n');
+  });
+  let first = lines.length;
+  let size = -1; // the joining newline is not counted before the first line taken
+  while (first > 0 && lines.length - first < EARLIER_MAX_LINES && size + 1 + lines[first - 1].length <= EARLIER_MAX_CHARS) {
+    size += 1 + lines[--first].length;
+  }
+  return { text: lines.slice(first).join('\n'), leftOut: first };
 }

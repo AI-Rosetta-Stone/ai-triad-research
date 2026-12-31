@@ -18,10 +18,10 @@
 // wait includes time before anyone asked Quality; Quality may stamp as a PR comment on the data repos (not counted, those repos are not read); a stamp can wait on the heavy-run lock queue, not on Quality's attention;
 // a head Quality never stamped (superseded by a push) has no wait and shows only in re-stamp counts; "carried" stamps (merge-approval summary records) are not counted yet: t/2058 was not merged at the first run.
 
-import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { gh as runGh } from './gh-cli.mjs';
 
 export const DEFAULT_REPO = 'AI-Rosetta-Stone/ai-triad-research';
 export const DEFAULT_CUTOFF = '2026-12-11T18:00:00Z';
@@ -188,7 +188,9 @@ const QUERY = `query($q:String!,$cursor:String){search(query:$q,type:ISSUE,first
   commits(first:100){nodes{commit{oid committedDate parents(first:2){totalCount}}}}
   timelineItems(first:50,itemTypes:[READY_FOR_REVIEW_EVENT,CONVERT_TO_DRAFT_EVENT]){nodes{__typename ... on ReadyForReviewEvent{createdAt} ... on ConvertToDraftEvent{createdAt}}}}}}}`;
 
-export function fetchPrs(repo, since, ghText = (a) => execFileSync('gh', a, { encoding: 'utf8', maxBuffer: 1 << 28 })) {
+const defaultGhText = (a) => runGh(a, { maxBuffer: 1 << 28 });
+
+export function fetchPrs(repo, since, ghText = defaultGhText) {
   const prs = []; let cursor = null;
   for (let page = 0; page < 20; page++) {
     const args = ['api', 'graphql', '-f', `query=${QUERY}`, '-f', `q=repo:${repo} is:pr updated:>=${since}`];
@@ -273,7 +275,7 @@ export function renderReport({ repo, generatedAt, cutoff, summary, first, cohort
 export async function main(argv, { ghText: ghIn = null, nowMs = null, log = console.log, errLog = console.error } = {}) {
   const arg = (k, d) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : d; };
   const repo = arg('--repo', DEFAULT_REPO); const since = arg('--since', '2026-12-09'); const cutoff = arg('--cutoff', DEFAULT_CUTOFF);
-  const ghText = ghIn ?? ((a) => execFileSync('gh', a, { encoding: 'utf8', maxBuffer: 1 << 28 }));
+  const ghText = ghIn ?? defaultGhText;
   const prs = fetchPrs(repo, since, ghText);
   const all = prs.map((pr) => stampsOf(pr));
   const stamps = all.flatMap((x) => x.stamps);

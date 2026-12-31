@@ -305,7 +305,7 @@ function Get-POVSummaryModelInfo {
     param([string]$Model, [double]$Temperature, $UsedFire, $FireStats, [switch]$FullTaxonomy, $TaxonomyNodeCount,
           [object]$MaxTokens = $null, [hashtable]$Guards = $null, [object]$Usage = $null, [int]$TotalApiCalls = 0)
     $ModelInfo = [ordered]@{
-        model             = $Model
+        model             = Resolve-AIModelId -Model $Model
         temperature       = $Temperature
         max_tokens        = $MaxTokens
         extraction_mode   = if ($UsedFire) { 'fire' } else { 'single_shot' }

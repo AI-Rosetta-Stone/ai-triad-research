@@ -35,6 +35,7 @@ import { BulkDeleteDialog } from './DebateBulkDeleteDialog';
 import './DebateTab.css';
 import { stripRestorePoint } from '@lib/debate/restorePoint'; // t/2473
 import { isDraftDebate, DRAFT_NOT_SHARED } from '../../lib/draftShare';
+import { KeptWorkspace, keptDebateId } from './KeptWorkspace';
 import { ToolbarLeftPanel, DebateTableMode, NewDebateDialogHost } from './DebateLibraryPanel';
 import type { DebatePrefill } from './DebateLibraryPanel';
 import { DebateRightPane } from './DebateDetailPane';
@@ -476,7 +477,11 @@ export function DebateTab() {
   // Phone still gets the right pane for DebateWorkspace navigation (Condition 3).
   const isTableMode = !toolbarPanel && !isPhone;
 
+  // t/3929: the open debate's workspace is one instance that the two layouts take turns showing, so typed text survives a width change.
+  const keptId = keptDebateId({ toolbarPanel, isPhone, listCollapsed, lastOpenedVariant, selectedCommunityDebate, activeDebate });
+
   return (
+    <KeptWorkspace debateId={keptId} onExport={handleExport} exportStatus={exportStatus} onDebateTopic={handleDebateTopic}>
     <div className={[
       'two-column',
       isPhone ? 'phone-mode' : '',
@@ -575,6 +580,7 @@ export function DebateTab() {
       {/* BriefTimeoutToast + BriefTimeoutDialog removed (Condition 1, t/2305).
           DebatePopoutWindow already mounts its own copies — the correct home. */}
     </div>
+    </KeptWorkspace>
   );
 }
 
@@ -583,7 +589,9 @@ export function DebateTab() {
  *  deep link to a My debate), so with a debate open the phone showed the list under the debate's
  *  URL and header. When the phone stack is on 'list' while an item is open, step into it. Back
  *  still works: DEBATE_ROUTE clears the selection and resets the stack in the same pass, so
- *  nothing is open by the time this runs again. */
+ *  nothing is open by the time this runs again.
+ *  t/3778: the other way too. When the open debate is closed from inside it ('Back to my debates'), the stack goes back
+ *  to the list; otherwise the phone showed the empty pane. */
 function usePhoneStackFollowsOpenItem(
   nav: ReturnType<typeof useMobileNav>,
   isPhone: boolean,
@@ -592,10 +600,18 @@ function usePhoneStackFollowsOpenItem(
   my: { id: string } | null,
 ): void {
   const onList = nav.current.view === 'list';
-  const { push } = nav;
+  const { push, reset } = nav;
+  const onDebate = nav.current.view === 'debate';
   const view = variant === 'community' ? 'detail' : 'debate';
   const id = (variant === 'community' ? community : my)?.id;
   useEffect(() => {
     if (isPhone && onList && id) push({ view, id });
   }, [isPhone, onList, view, id, push]);
+  // Only a debate that was open and is now gone: one still loading has never been open.
+  const wasOpen = useRef(my?.id);
+  useEffect(() => {
+    const closed = wasOpen.current !== undefined && my?.id === undefined;
+    wasOpen.current = my?.id;
+    if (isPhone && closed && onDebate) reset();
+  }, [isPhone, onDebate, my?.id, reset]);
 }

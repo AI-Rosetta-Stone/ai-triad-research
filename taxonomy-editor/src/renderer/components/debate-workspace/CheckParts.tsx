@@ -4,7 +4,7 @@
 // t/3814 (Design's sketch, t/3814#3): the author checks how the draft was cut into parts before any AI reads it. Presentational: every change and
 // "Continue" go out as callbacks, so nothing is sent from here.
 
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { DraftPart, DraftTest } from '@lib/debate/draftTest/types';
 import { scrollWithin } from '../../utils/scrollWithin';
 import { backOnAgenda, splitPieces } from './checkPartsModel';
@@ -63,10 +63,7 @@ function Controls({ part, number, leftOff, onSplitting, onFixed, onLeftOff }: Ca
       <label><input type="checkbox" checked={leftOff} onChange={e => onLeftOff(e.target.checked)} /> Leave off the agenda</label>
       {part.state === 'not_started'
         ? (
-          <>
-            <button type="button" className="btn btn-sm" disabled={!canSplit} aria-label={`Split part ${number}`} onClick={() => onSplitting(true)}>Split</button>
-            {!canSplit && <span className="cp-note">One sentence: nothing to split.</span>}
-          </>
+          canSplit && <button type="button" className="btn btn-sm" aria-label={`Split part ${number}`} onClick={() => onSplitting(true)}>Split</button>
         )
         : <span className="cp-note">{DEBATED}</span>}
     </div>
@@ -101,7 +98,7 @@ function sentTo({ run, check }: DraftRecipients): string {
   return run === null ? `Continuing sends your draft to ${first}.` : `Continuing sends your draft to ${first}, under its terms.`;
 }
 
-function Footer({ parts, kept, recipients, calls, onBack, onContinue }: { parts: number; kept: number; recipients: DraftRecipients; calls: CallCounts; onBack: () => void; onContinue: () => void }) {
+function Footer({ parts, kept, recipients, sentBefore, calls, warnings = [], runOff, onBack, onContinue }: { warnings?: readonly string[]; runOff?: ReactNode; parts: number; kept: number; sentBefore: boolean; recipients: DraftRecipients; calls: CallCounts; onBack: () => void; onContinue: () => void }) {
   return (
     <div className="cp-footer">
       <div>
@@ -110,16 +107,18 @@ function Footer({ parts, kept, recipients, calls, onBack, onContinue }: { parts:
         <p className="cp-note">The first look takes {callsText(calls)}.</p>
         <p className="cp-note">{sentTo(recipients)}</p>
         {kept === 0 && <p className="cp-note">Keep at least one part.</p>}
+        {warnings.map(note => <p key={note} className="cp-note cp-warning"><span aria-hidden="true">⚠ </span>{note}</p>)}
+        {runOff && <div className="cp-note">{runOff}</div>}
       </div>
       <div className="cp-footer-buttons">
-        <button type="button" className="btn" onClick={onBack}>Back to the draft</button>
-        <button type="button" className="btn btn-primary" disabled={kept === 0} onClick={onContinue}>Continue to the first look</button>
+        <button type="button" className="btn" onClick={onBack}>{sentBefore ? 'Back to the agenda' : 'Back to my debates'}</button>
+        <button type="button" className="btn btn-primary" disabled={kept === 0 || !!runOff} onClick={onContinue}>Continue to the first look</button>
       </div>
     </div>
   );
 }
 
-export function CheckParts({ draft, sentBefore, fixedNote, recipients, calls, actions }: {
+export function CheckParts({ draft, sentBefore, fixedNote, recipients, calls, warnings, runOff, actions }: {
   draft: DraftTest;
   /** The author is back from the agenda, so the draft has already gone to the AI. */
   sentBefore: boolean;
@@ -129,6 +128,10 @@ export function CheckParts({ draft, sentBefore, fixedNote, recipients, calls, ac
   recipients: DraftRecipients;
   /** AI calls for the first look, counted apart from the debates (t/3795). */
   calls: CallCounts;
+  /** t/3871: why this reader may not run the draft. Set = Continue is off and this line says why. */
+  runOff?: ReactNode;
+  /** t/3858: what the author must be told about who receives the draft, shown again above Continue. */
+  warnings?: readonly string[];
   actions: CheckPartsActions;
 }) {
   const [splitting, setSplitting] = useState<string | null>(null);
@@ -177,7 +180,7 @@ export function CheckParts({ draft, sentBefore, fixedNote, recipients, calls, ac
           ))}
         </div>
       </div>
-      <Footer parts={parts.length} kept={parts.filter(p => agenda.includes(p.id)).length} recipients={recipients} calls={calls} onBack={actions.onBack} onContinue={actions.onContinue} />
+      <Footer parts={parts.length} kept={parts.filter(p => agenda.includes(p.id)).length} sentBefore={sentBefore} recipients={recipients} calls={calls} warnings={warnings} runOff={runOff} onBack={actions.onBack} onContinue={actions.onContinue} />
     </div>
   );
 }

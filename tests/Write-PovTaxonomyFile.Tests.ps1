@@ -90,6 +90,17 @@ Describe 'Write-PovTaxonomyFile: canonical TS bytes on a round trip' -Tag 'write
         [Convert]::ToBase64String([System.IO.File]::ReadAllBytes($target)) | Should -BeExactly ([Convert]::ToBase64String($expected))
     }
 
+    # t/3845: the platform job's proof. It fails when the writer reorders or reformats a camp file; the real-data case below only warns.
+    It 'round-trips the sample topic''s <Name> byte-identically' -ForEach @(@{ Name = 'builder.json' }, @{ Name = 'steward-camp.json' }, @{ Name = 'witness.json' }, @{ Name = 'situations.json' }) {
+        $pack = Join-Path $TestDrive "pack-$([guid]::NewGuid())"
+        Copy-Item -LiteralPath (Join-Path $PSScriptRoot '..' 'lib' 'topic' '__fixtures__' 'two-pack' 'pack-a') -Destination $pack -Recurse
+        $target = Join-Path $pack 'taxonomy' 'data' $Name
+        $before = [System.IO.File]::ReadAllBytes($target)
+        Mock -ModuleName AITriad Assert-DataWriteAllowed { }
+        InModuleScope AITriad -Parameters @{ T = $target } { param($T) Write-PovTaxonomyFile -Path $T -Data (Read-PovTaxonomyFile -Path $T) }
+        [Convert]::ToBase64String([System.IO.File]::ReadAllBytes($target)) | Should -BeExactly ([Convert]::ToBase64String($before))
+    }
+
     It 'round-trips the real <Name> byte-identically' -Tag 'ai-pack' -ForEach @(@{ Name = 'accelerationist.json' }, @{ Name = 'safetyist.json' }) {
         $src = InModuleScope AITriad -Parameters @{ N = $Name } { param($N) Get-TaxonomyDir $N }
         if (-not (Use-AIPackData)) { return }
@@ -98,8 +109,8 @@ Describe 'Write-PovTaxonomyFile: canonical TS bytes on a round trip' -Tag 'write
         $before = [System.IO.File]::ReadAllBytes($target)
         InModuleScope AITriad -Parameters @{ T = $target } { param($T) Write-PovTaxonomyFile -Path $T -Data (Read-PovTaxonomyFile -Path $T) }
         $after = [System.IO.File]::ReadAllBytes($target)
-        $after.Length | Should -Be $before.Length
-        [System.Linq.Enumerable]::SequenceEqual($before, $after) | Should -BeTrue -Because "$Name is canonical at the data repo's head (registry: byte-identical)"
+        # t/3845: a data commit can leave a file non-canonical, so this only warns; the sample-topic case above is what fails for a code change.
+        Confirm-AIPackExpectation -Met ([System.Linq.Enumerable]::SequenceEqual($before, $after)) -What "$Name does not round-trip byte-identically ($($before.Length) bytes in the data, $($after.Length) written)"
     }
 }
 

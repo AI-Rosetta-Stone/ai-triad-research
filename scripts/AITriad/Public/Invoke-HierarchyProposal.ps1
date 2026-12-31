@@ -133,7 +133,7 @@ function Invoke-HierarchyProposal {
 
     $OutputObj = [ordered]@{
         generated_at = (Get-Date).ToString('o')
-        model        = $Model
+        model        = Resolve-AIModelId -Model $Model
         buckets      = $AllProposals.ToArray()
     }
 

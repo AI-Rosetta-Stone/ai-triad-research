@@ -1,0 +1,151 @@
+# t/3836 (t/3184#4): the new-topic rehearsal (tests/rehearsal/TopicRehearsal.Nightly.ps1) takes minutes, so it is not in the PR
+# shards. It runs here every night. A run that is not wholly green opens an `alert-escalated` issue, which ci-alert-notify.ps1
+# sends to PowerShell.
+name: new-topic-rehearsal
+
+on:
+  schedule:
+    - cron: '51 10 * * *'   # daily 10:51 UTC (05:51 EST), a minute no other daily job uses
+  workflow_dispatch:
+    inputs:
+      force_failure:
+        description: 'TEST of the alert: fail the run after the rehearsal has passed'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: new-topic-rehearsal
+  cancel-in-progress: false
+
+env:
+  PESTER_VERSION: '5.7.1'   # the same pin as ci.yml
+
+jobs:
+  rehearsal:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      forced: ${{ steps.forced.outputs.forced }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115  # v6.1.1
+        with:
+          version: '11.20.0'
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v6
+        with:
+          node-version: '26'
+          cache: 'pnpm'
+          cache-dependency-path: 'pnpm-lock.yaml'
+
+      - name: Install Node dependencies
+        timeout-minutes: 15
+        run: |
+          for i in 1 2 3; do
+            timeout 4m pnpm install --frozen-lockfile --filter taxonomy-editor && break
+            rc=$?
+            if [ "$i" -lt 3 ]; then
+              echo "pnpm install attempt $i failed (exit $rc); retry in $((i * 15))s"
+              sleep $((i * 15))
+            else
+              echo "::error::pnpm install failed after $i attempts"
+              exit 1
+            fi
+          done
+
+      - name: Cache Pester module
+        id: pester-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/.local/share/powershell/Modules/Pester
+          key: pester-${{ env.PESTER_VERSION }}-${{ runner.os }}
+
+      - name: Install Pester (pinned, retried on a cache miss)
+        if: steps.pester-cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          foreach ($attempt in 1..3) {
+            try { Install-Module Pester -RequiredVersion $env:PESTER_VERSION -Force -Scope CurrentUser -ErrorAction Stop; exit 0 }
+            catch {
+              Write-Host "::warning::Install-Module Pester attempt $attempt failed ($($_.Exception.Message))"
+              if ($attempt -lt 3) { Start-Sleep -Seconds ($attempt * 15) }
+            }
+          }
+          Write-Host '::error::Install-Module Pester failed after 3 attempts'
+          exit 1
+
+      # One run, no rerun: a failure that passes on a second try is still reported.
+      - name: Run the new-topic rehearsal
+        shell: pwsh
+        run: |
+          . ./operations/devops/Get-RehearsalVerdict.ps1
+          Import-Module Pester -RequiredVersion $env:PESTER_VERSION -Force -ErrorAction Stop
+          $config = New-PesterConfiguration
+          $config.Run.Path = './tests/rehearsal/TopicRehearsal.Nightly.ps1'
+          $config.Run.Exit = $false
+          $config.Run.PassThru = $true
+          $config.Output.Verbosity = 'Detailed'
+          $why = @(Get-RehearsalVerdict -Result (Invoke-Pester -Configuration $config))
+          if ($why.Count) {
+            Write-Host "::error::new-topic rehearsal: $($why -join '; ')"
+            exit 1
+          }
+
+      # Reached only when every step above passed, so it can turn a green run red and nothing else. `forced` tells the alert job
+      # that this red is a test.
+      - name: Forced failure (test of the alert)
+        id: forced
+        if: inputs.force_failure
+        run: |
+          echo "forced=true" >> "$GITHUB_OUTPUT"
+          echo "::error::TEST: failure forced by hand; the rehearsal itself passed"
+          exit 1
+
+  alert:
+    needs: rehearsal
+    # Anything but success is a failure here, a cancelled or timed-out rehearsal included. A run from another branch says nothing about main.
+    if: always() && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      OUTCOME: ${{ needs.rehearsal.result }}
+      FORCED: ${{ needs.rehearsal.outputs.forced }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      SHA: ${{ github.sha }}
+    steps:
+      - name: Open, update or close the rehearsal issue
+        run: |
+          set -uo pipefail
+          # A test uses its own label: a real failure is never filed as a comment on a test issue.
+          if [ "$FORCED" = true ]; then
+            label=topic-rehearsal-test
+            title="TEST: new-topic rehearsal alert (forced failure)"
+            body="This is a **test** of the alert: the failure was forced by hand and the rehearsal itself passed. Nothing is broken. Run: $RUN_URL (${SHA:0:9}). Close this issue once the ping has arrived."
+          else
+            label=topic-rehearsal-red
+            title="New-topic rehearsal on main is red (${SHA:0:9})"
+            body="The nightly new-topic rehearsal on main ended **${OUTCOME}**: $RUN_URL (head ${SHA:0:9}). Setting up a new topic may be broken. Owner: PowerShell. Close this issue if you stop working on it: once it is marked owner-acked, later red nights add comments here and send no ping."
+          fi
+          existing=$(gh issue list --repo "$REPO" --label "$label" --state open --json number --jq '.[0].number // empty' || true)
+          if [ "$OUTCOME" = success ]; then
+            if [ -n "$existing" ]; then
+              gh issue close "$existing" --repo "$REPO" --comment "The new-topic rehearsal is green again: $RUN_URL (${SHA:0:9})." || echo "::warning::could not close #$existing"
+            fi
+            echo "new-topic rehearsal: success"
+            exit 0
+          fi
+          gh label create "$label" --repo "$REPO" --color B60205 --description "New-topic rehearsal (t/3836)" --force >/dev/null 2>&1 || true
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --repo "$REPO" --body "$body" || exit 1
+          else
+            gh issue create --repo "$REPO" --title "$title" --label "$label" --label alert-escalated --body "$body" || exit 1
+          fi
+          echo "::error::new-topic rehearsal: ${OUTCOME} (${RUN_URL})"

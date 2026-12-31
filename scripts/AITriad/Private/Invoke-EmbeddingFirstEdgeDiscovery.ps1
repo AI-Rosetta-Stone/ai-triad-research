@@ -254,7 +254,7 @@ Omit pairs with no relationship. No markdown fences.
                     pair_lines     = $PairLines
                 } `
                 -Override @{
-                    model       = $Model
+                    model       = Resolve-AIModelId -Model $Model
                     temperature = $Temperature
                 } `
                 -ApiKey $ResolvedKey
@@ -347,7 +347,7 @@ Omit pairs with no relationship. No markdown fences.
     $DiscLogEntries.Add([PSCustomObject][ordered]@{
         node_id              = 'embedding-first-batch'
         timestamp            = (Get-Date).ToString('o')
-        model                = $Model
+        model                = Resolve-AIModelId -Model $Model
         mode                 = 'embedding-first'
         threshold            = $EmbeddingFirstThreshold
         candidate_pairs      = $CandidatePairs.Count

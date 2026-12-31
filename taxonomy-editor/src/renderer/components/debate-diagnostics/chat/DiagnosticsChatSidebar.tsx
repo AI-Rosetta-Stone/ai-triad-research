@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { isDraftDebate } from '../../../bridge/draftConfinement';
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { MessageBubble, ThinkingIndicator, StreamingBubble } from '../../shared/ChatBubble';
 import type { DebateSession } from '../../../types/debate';
@@ -990,6 +991,8 @@ function DiagnosticsChat({ debate, selectedEntry, currentTab, onNavigate, embedd
 
       // Primary mechanism: invoke returns the full text directly
       // Events provide progressive display but invoke is the reliable path
+      // t/3823: the chat stream cannot be kept to one company, so it is off for a debate on a draft.
+      if (isDraftDebate(debate)) throw new Error('Chat is off for a debate on your own draft, because it could send the draft to another company.');
       const fullText = await api.startChatStream(systemPrompt, apiMessages, model, 0.3);
 
       const { content: navParsed, navigation } = parseNavigation(fullText);

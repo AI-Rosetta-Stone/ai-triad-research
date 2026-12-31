@@ -108,10 +108,17 @@ describe('the base URL on the wire', () => {
   });
 });
 
+describe('the cloud flag on a registered model (t/3873)', () => {
+  it('is null when the caller says nothing: not checked must not read as local', () => {
+    const [entry] = registerDynamicModels('ollama', [{ name: 'llama3:8b' }], { baseUrl: REMOTE });
+    expect(entry.remote).toBeNull();
+  });
+});
+
 describe('listOllamaModels and discoverOllamaModels', () => {
   const tags = { models: [
     { name: 'llama3:8b', size: 4_700_000_000, details: { family: 'llama', parameter_size: '8B', quantization_level: 'Q4_0' } },
-    { name: 'tiny:1b', size: 1 },
+    { name: 'tiny:1b', size: 1, remote: null },
   ] };
   function ollamaFetch(urls: string[]): FetchFn {
     return async (url, init) => {
@@ -129,8 +136,8 @@ describe('listOllamaModels and discoverOllamaModels', () => {
     expect(urls[0]).toBe(`${REMOTE}/api/tags`);
     expect(urls.slice(1)).toEqual([`${REMOTE}/api/show`, `${REMOTE}/api/show`]);
     expect(models).toEqual([
-      { name: 'llama3:8b', size: 4_700_000_000, family: 'llama', parameter_size: '8B', quantization: 'Q4_0', num_ctx: 8192 },
-      { name: 'tiny:1b', size: 1 },
+      { name: 'llama3:8b', size: 4_700_000_000, family: 'llama', parameter_size: '8B', quantization: 'Q4_0', num_ctx: 8192, remote: false },
+      { name: 'tiny:1b', size: 1, remote: null },
     ]);
   });
   it('throws an ActionableError that names the URL when the server is unreachable or answers non-2xx', async () => {

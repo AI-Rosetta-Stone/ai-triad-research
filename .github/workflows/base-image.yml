@@ -95,6 +95,17 @@ jobs:
         id: date_tag
         run: echo "tag=$(date +%Y-%m-%d)" >> $GITHUB_OUTPUT
 
+      # t/3527: neither the cache import nor the export fails a build, so warn here and after the build.
+      - name: Read the registry build cache digest, WARN if missing (t/3527)
+        id: cache_before
+        shell: bash
+        run: |
+          if raw=$(docker buildx imagetools inspect --raw ghcr.io/ai-rosetta-stone/ai-triad-base:buildcache-base); then
+            echo "digest=$(printf '%s' "$raw" | sha256sum | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::WARN: build cache ghcr.io/ai-rosetta-stone/ai-triad-base:buildcache-base is missing or unreadable."
+          fi
+
       - name: Build and push
         id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7
@@ -110,9 +121,23 @@ jobs:
           # dispatch); the in-image version tripwires catch any residual same-day no-op.
           build-args: |
             CACHE_BUST=${{ steps.date_tag.outputs.tag }}
-          cache-from: type=gha,scope=shared-docker
-          cache-to: ${{ github.event_name != 'pull_request' && 'type=gha,scope=shared-docker,mode=min' || '' }}
+          # t/3527: only a pull-request run (never published) may import the registry cache; a publishing run must not, since
+          # any run with packages: write can overwrite the tag and the result is later pinned by digest.
+          cache-from: ${{ github.event_name == 'pull_request' && 'type=registry,ref=ghcr.io/ai-rosetta-stone/ai-triad-base:buildcache-base' || '' }}
+          cache-to: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && 'type=registry,ref=ghcr.io/ai-rosetta-stone/ai-triad-base:buildcache-base,mode=min,image-manifest=true,oci-mediatypes=true,ignore-error=true' || '' }}
           platforms: linux/amd64
+
+      - name: WARN if the registry build cache was not rewritten (t/3527)
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        shell: bash
+        env:
+          BEFORE: ${{ steps.cache_before.outputs.digest }}
+        run: |
+          if ! raw=$(docker buildx imagetools inspect --raw ghcr.io/ai-rosetta-stone/ai-triad-base:buildcache-base); then
+            echo "::warning::WARN: build cache ghcr.io/ai-rosetta-stone/ai-triad-base:buildcache-base is missing or unreadable after the build; the write did not land."
+          elif [ "$(printf '%s' "$raw" | sha256sum | cut -d' ' -f1)" = "$BEFORE" ]; then
+            echo "::warning::WARN: build cache ghcr.io/ai-rosetta-stone/ai-triad-base:buildcache-base did not change; the write failed, or this build matched the last one."
+          fi
 
       - name: Smoke tests in loaded base image (t/220)
         if: github.event_name == 'pull_request'

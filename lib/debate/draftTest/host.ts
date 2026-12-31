@@ -5,13 +5,22 @@
 // company may be sent the draft. Browser-safe: the app and the command-line run build their RunPartDeps with these.
 
 import { ActionableError } from '../errors.js';
+import { isGeminiFlashLite } from '../flashLite.js';
 import { domainPhraseOf } from '../prompts/shared-helpers.js';
 import { formatTaxonomyContext, type TaxonomyContext } from '../taxonomyContext.js';
 import type { TopicContext } from '../../topic/browser.js';
 import type { BackendId } from '../../ai-client/types.js';
+import type { ModelRegistry } from '../../ai-client/registry.js';
 import type { PovInfo } from '../types.js';
 import type { RunPartDeps } from './runPart.js';
 import type { DraftTest } from './types.js';
+import { DEFAULT_TEMPERATURE } from '../../ai-client/defaults.js';
+
+/**
+ * The temperature of every draft call, from the app and from the command (t/3936): the one the quality tests ran at.
+ * Always sent: the app would otherwise fill in the last debate's. Claude models that refuse a temperature drop it.
+ */
+export const DRAFT_TEMPERATURE = DEFAULT_TEMPERATURE;
 
 /** The debaters, in the topic's camp order, each opening as in an ordinary debate. `soulFor` is the host's resolved soul for a camp. */
 export function draftCamps(topic: TopicContext, soulFor: (camp: string) => PovInfo): RunPartDeps['camps'] {
@@ -39,6 +48,40 @@ function forDraftReply(block: string): string {
     .replace(/^\(★ = [^\n]*\)\n/m, '')
     .replace(/^★ /gm, '  ');
   return body + policies;
+}
+
+/**
+ * Whether the debaters are given their matched taxonomy ideas, from the model that will run them (t/3834, PI D-337): on
+ * Gemini Flash-Lite they made the debaters object to nearly every harmless provision. The value of `taxonomy` in
+ * RunPartDeps and FirstLookDeps.
+ */
+export function draftUsesTaxonomy(model: string, registry: Pick<ModelRegistry, 'models'> | null): boolean {
+  return !isGeminiFlashLite(model, registry);
+}
+
+/** More than any summary or check reply needs; a model that can write less is held to its own limit. */
+const READ_MAX_TOKENS = 65_536;
+
+/**
+ * The output limit for the two calls that read a part's debate: the summary and the second reader's check (t/3862).
+ * `most` is the model's `maxOutputTokens` in the registry. Without one, a thinking model can spend the provider's
+ * default on thinking and be cut off; thinking counts as output. A model with no listed limit keeps the default, since
+ * asking for more than it allows is refused by its provider.
+ */
+export function draftReadTokens(most: number | undefined): number | undefined {
+  return most === undefined ? undefined : Math.min(most, READ_MAX_TOKENS);
+}
+
+/** Whether a model may run Test my draft: it passed the last test, it is offered but untested, or it is off. */
+export type DraftModelAccess = 'passed' | 'untested' | 'off';
+
+/**
+ * The registry's `draft_test` mark on the debaters' model (t/3868#3). The app and the command both ask here. A model
+ * with no mark, or one the registry doesn't hold (a discovered or local model), is off.
+ */
+export function draftModelAccess(model: string, registry: { models: readonly { id: string; draft_test?: string }[] } | null): DraftModelAccess {
+  const mark = registry?.models.find(m => m.id === model)?.draft_test;
+  return mark === 'passed' || mark === 'untested' ? mark : 'off';
 }
 
 /** A retired node or situation can still be in the taxonomy, marked at the start of its description. */
@@ -76,4 +119,20 @@ export function assertDraftCompany(test: DraftTest, backend: BackendId): void {
       nextSteps: [`Pick a ${allowed} model, or ask the author to confirm the company again.`],
     });
   }
+}
+
+/** The second company to offer the author: the other of Claude and Gemini they hold a key for. */
+export function draftCheckCompany(run: BackendId, withKey: readonly BackendId[]): BackendId | undefined {
+  return (['claude', 'gemini'] as const).find(b => b !== run && withKey.includes(b));
+}
+
+/**
+ * The model that does the second reading (t/3793). When the author kept a second company it is that company's basic
+ * model (`debateTiers.basic` of the model registry); otherwise the debate's own model.
+ */
+export function draftCheckModel(
+  run: { model: string; backend: BackendId }, kept: BackendId | undefined, basic: Readonly<Record<string, string>>,
+): { model: string; backend: BackendId; sameFamily: boolean } {
+  const other = kept && kept !== run.backend ? basic[kept] : undefined;
+  return other ? { model: other, backend: kept!, sameFamily: false } : { model: run.model, backend: run.backend, sameFamily: true };
 }

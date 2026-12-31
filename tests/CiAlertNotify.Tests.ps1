@@ -102,6 +102,22 @@ Describe 'CI alert summary (t/3313)' {
         ($calls | Where-Object to -eq $script:Azure).body | Should -Match '#12 `alert 12`'
     }
 
+    It 'sends a red new-topic rehearsal, and a test of it, to PowerShell (t/3836)' {
+        Set-Gh 'escalated' @((New-Issue 20 @('alert-escalated', 'topic-rehearsal-red')), (New-Issue 21 @('alert-escalated', 'topic-rehearsal-test')))
+        Invoke-Notify | Should -Be 0 -Because $script:Output
+        $calls = @(Get-Call)
+        $calls.Count | Should -Be 1
+        $calls[0].to | Should -Be '73fad27e-2c27-4559-be5e-8f2757bd4c58'
+        $calls[0].body | Should -Match '2 open'
+    }
+
+    It 'says nothing is open in a dry run, and ends without error (t/3855)' {
+        Set-Gh 'escalated' @()
+        Invoke-Notify @() | Should -Be 0 -Because $script:Output
+        $script:Output | Should -Match 'nothing open'
+        @(Get-Call).Count | Should -Be 0
+    }
+
     It 'sends nothing to the human: what is assigned to them goes to the route owner only' {
         Set-Gh 'escalated' @(
             (New-Issue 10 @('alert-escalated', 'scheduled-workflow-alert') -Assignee 'jpsnover'),

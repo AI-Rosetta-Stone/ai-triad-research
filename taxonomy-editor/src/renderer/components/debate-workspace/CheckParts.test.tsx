@@ -40,7 +40,7 @@ describe('check the parts', () => {
   it('splits at a chosen boundary and joins, focusing the result and saying so', () => {
     const actions = spies();
     render(<Live actions={actions} />);
-    expect(screen.getByRole('button', { name: 'Split part 1' })).toHaveProperty('disabled', true);
+    expect(screen.queryByRole('button', { name: 'Split part 1' })).toBeNull(); // one sentence: nothing to split
     fireEvent.click(screen.getByRole('button', { name: 'Split part 2' }));
     fireEvent.click(screen.getByRole('button', { name: 'Split here, before: The agency answers within 60 days;' }));
     expect(screen.getByRole('status').textContent).toBe('Part 2 split into parts 2 and 3.');
@@ -83,5 +83,35 @@ describe('who receives the draft (t/3809)', () => {
   ])('%j', (recipients, line) => {
     render(<CheckParts draft={DRAFT} sentBefore={false} recipients={recipients} calls={{ fewest: 1, most: 1, ceiling: 1 }} actions={spies()} />);
     expect(screen.getByText(line)).toBeTruthy();
+  });
+});
+
+describe('the way back says where it goes (Design, t/3778#30)', () => {
+  it.each([[false, 'Back to my debates'], [true, 'Back to the agenda']])('sentBefore %s', (sentBefore, name) => {
+    const actions = spies();
+    render(<CheckParts draft={DRAFT} sentBefore={sentBefore} recipients={{ run: 'Google' }} calls={{ fewest: 1, most: 1, ceiling: 1 }} actions={actions} />);
+    fireEvent.click(screen.getByRole('button', { name }));
+    expect(actions.onBack).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a reader who may not run the draft (t/3871)', () => {
+  it('cannot Continue, is told why, and can still go back', () => {
+    const actions = spies();
+    render(<CheckParts draft={DRAFT} sentBefore={false} recipients={{ run: 'Google' }} calls={{ fewest: 1, most: 1, ceiling: 1 }} runOff="Not on this plan." actions={actions} />);
+    expect(screen.getByText('Not on this plan.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Continue to the first look' })).toHaveProperty('disabled', true);
+    expect(screen.getByRole('button', { name: 'Back to my debates' })).toHaveProperty('disabled', false);
+  });
+});
+
+describe('above Continue (t/3871)', () => {
+  it('shows the warnings and a reason that can hold a button', () => {
+    const add = vi.fn();
+    render(<CheckParts draft={DRAFT} sentBefore={false} recipients={{ run: 'Google' }} calls={{ fewest: 1, most: 1, ceiling: 1 }} actions={spies()}
+      warnings={['Google may read it.']} runOff={<p>Needs a key. <button type="button" onClick={add}>Add a key</button></p>} />);
+    expect(screen.getByText('Google may read it.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Add a key' }));
+    expect(add).toHaveBeenCalled();
   });
 });

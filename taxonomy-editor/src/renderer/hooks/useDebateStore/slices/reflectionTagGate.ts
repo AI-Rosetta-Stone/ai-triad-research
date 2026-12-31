@@ -10,6 +10,7 @@
 //        the reviewer overrides (`allowCrossTag`). `tension` blocks the same way while TENSION_NEEDS_CONFIRMATION
 //        holds (interim rule, t/4214#6). It fails closed: a missing or failed check blocks rather than passes.
 
+import { draftMayCall } from '../../../bridge/draftConfinement';
 import { classifyTagRelation, type PovTagEntry, type TagRelation } from '@lib/debate/reflectionScope';
 import {
   buildCustodianCheckPrompt, parseCustodianCheckOutput,
@@ -74,6 +75,10 @@ export const CUSTODIAN_CHECK_BACKEND = resolveBackend(CUSTODIAN_CHECK_MODEL, aiM
 /** The reviewer-facing reason when the backend has no key (CL p/785#38). */
 export const NO_CHECK_KEY_REASON =
   `Tag check needs a Gemini API key (the judge is pinned to ${CUSTODIAN_CHECK_MODEL}). Add GEMINI_API_KEY, or review and confirm each flagged edit.`;
+
+/** The reason on a debate on the author's draft, when the judge is a company they did not choose (t/3823). */
+export const DRAFT_CHECK_OFF_REASON =
+  'Tag check is off for this debate on your draft, because it would send the draft to another company. Review and confirm each flagged edit.';
 
 interface AnnotateContext {
   pov: string;
@@ -169,7 +174,8 @@ export async function annotateTagChecks(edits: ReflectionEdit[], ctx: AnnotateCo
     const { needsCheck, conflictNote } = relationOutcome(relation, edit, ctx.seatTag);
     let check: { verdicts?: CustodianVerdictRow[]; unchecked?: string } = {};
     if (needsCheck && custodians.length > 0) {
-      if (await hasKey()) check = await runCustodianCheck(edit, targetTags, custodians, ctx);
+      if (!draftMayCall(CUSTODIAN_CHECK_MODEL)) check = { unchecked: DRAFT_CHECK_OFF_REASON };
+      else if (await hasKey()) check = await runCustodianCheck(edit, targetTags, custodians, ctx);
       else { check = { unchecked: NO_CHECK_KEY_REASON }; skippedNoKey++; }
     }
     const stamp: ReflectionTagCheck = {

@@ -33,6 +33,11 @@ describe('isCompressionDue', () => {
     expect(isPublishedCommunityCopy({ ...community, copied_from_community: 'cid' })).toBe(false);
   });
 
+  // t/3818: a draft debate's text goes only where the author was told.
+  it('is false for a debate on the author\u2019s own draft', () => {
+    expect(isCompressionDue({ transcript: transcript(30), context_summaries: [], use: 'test_draft' } as never)).toBe(false);
+  });
+
   it('counts only entries after the last summary', () => {
     // summary up to e9 → 30 - 10 - 8 = 12 uncompressed → due
     expect(isCompressionDue({ transcript: transcript(30), context_summaries: [{ up_to_entry_id: 'e9' }] })).toBe(true);

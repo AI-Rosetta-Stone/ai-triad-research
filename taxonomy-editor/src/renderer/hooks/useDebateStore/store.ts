@@ -15,15 +15,26 @@ import { createRunLeaseSlice } from './slices/runLeaseSlice';
 import { createDebateReflectionSlice } from './slices/debateReflectionSlice';
 import { createExplorationSlice } from './slices/explorationSlice';
 import { createDraftSlice } from './slices/draftSlice';
+import { createDraftRunSlice } from './slices/draftRunSlice';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { api } from '@bridge';
 import { PHASE_ORDER } from './shared/phaseOrder';
 import { isPublishedCommunityCopy } from './shared/compressionTrigger';
+import { setDraftConfinement, holdingDraftWork, isDraftDebate } from '../../bridge/draftConfinement';
+import { offDraftModel, draftOffLine } from '../../bridge/draftModel';
+import { useTaxonomyStore } from '../useTaxonomyStore';
+
+/** t/3823: work an action started on a draft keeps the draft's rule until it finishes. Opening or making
+ *  another debate is not the draft's work, so it takes no hold. */
+function holdDraftActions<T extends object>(actions: T): T {
+  const entries = Object.entries(actions).map(([name, value]) => [name, typeof value === 'function' && name !== 'loadDebate' && name !== 'createDebate' ? holdingDraftWork(value as (...args: unknown[]) => unknown) : value]);
+  return Object.fromEntries(entries) as T;
+}
 
 /** t/4905: actions that start AI generation. A read-only community debate is someone else's —
  *  saves are already blocked, so a run would bill the viewer and then be thrown away. */
 export const COMMUNITY_READ_ONLY_BLOCKED_ACTIONS = [
-  'askQuestion', 'beginDebate', 'compressOldTranscript', 'crossRespond', 'factCheckSelection',
+  'askQuestion', 'beginDebate', 'compressOldTranscript', 'crossRespond', 'debateDraftAgenda', 'debateDraftFurther', 'debateDraftPart', 'lookAtDraft', 'factCheckSelection',
   'generateNewsReport', 'reEvaluateSuggestedTopic', 'reExtractClaims', 'requestProbingQuestions',
   'requestReflections', 'requestSynthesis', 'retryEnrichment', 'retryReflectionEditAfterFix',
   'runClarification', 'runOpeningStatements', 'runTopicCritique', 'submitAnswersAndSynthesize',
@@ -47,7 +58,26 @@ function guardCommunityReadOnly(store: DebateStore, get: () => DebateStore): Deb
   return guarded as unknown as DebateStore;
 }
 
-export const useDebateStore = create<DebateStore>()((...a) => guardCommunityReadOnly({
+/** t/3868: a draft debate runs only on a model allowed for it. Checked here as each run starts, as well as on screen. */
+function guardDraftModel(store: DebateStore, get: () => DebateStore, set: (partial: Partial<DebateStore>) => void): DebateStore {
+  const guarded = { ...store } as Record<string, unknown>;
+  for (const name of COMMUNITY_READ_ONLY_BLOCKED_ACTIONS) {
+    const action = store[name] as unknown as (...args: unknown[]) => unknown;
+    guarded[name] = (...args: unknown[]) => {
+      const { activeDebate, debateModel } = get();
+      const off = isDraftDebate(activeDebate)
+        ? offDraftModel([debateModel || useTaxonomyStore.getState().geminiModel, ...Object.values(activeDebate?.speaker_models ?? {})])
+        : undefined;
+      if (off === undefined) return action(...args);
+      getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-store', level: 'warn', debate_id: activeDebate?.id, message: `Refused ${name}: ${off} may not run Test my draft` });
+      set({ debateError: draftOffLine(off) });
+      return Promise.resolve(undefined);
+    };
+  }
+  return guarded as unknown as DebateStore;
+}
+
+export const useDebateStore = create<DebateStore>()((...a) => holdDraftActions(guardCommunityReadOnly(guardDraftModel({
   ...createConfigSlice(...a),
   ...createSessionSlice(...a),
   ...createTopicCritiqueSlice(...a),
@@ -60,7 +90,8 @@ export const useDebateStore = create<DebateStore>()((...a) => guardCommunityRead
   ...createDebateReflectionSlice(...a),
   ...createExplorationSlice(...a),
   ...createDraftSlice(...a),
-}, a[1]));
+  ...createDraftRunSlice(...a),
+}, a[1], a[0]), a[1])));
 
 ((window as unknown as { __ZUSTAND_STORES__?: Record<string, unknown> }).__ZUSTAND_STORES__ ??= {} as Record<string, unknown>).debate = useDebateStore;
 
@@ -196,3 +227,6 @@ useDebateStore.subscribe((state, prev) => {
     });
   }
 });
+
+// t/3823: every bridge call keeps a draft debate with the chosen company.
+setDraftConfinement(() => useDebateStore.getState().activeDebate);

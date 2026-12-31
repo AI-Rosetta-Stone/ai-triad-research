@@ -27,6 +27,9 @@ import { NoEditsNote, ReflectionModelNote } from '../debate-workspace/reflection
 import { DetailsLine } from '../debate-workspace/reflectionReview/DetailsLine';
 import { useBulkNewItems } from '../debate-workspace/reflectionReview/useBulkNewItems';
 import { editItemKey, NearCopiesContext, proposalItemKey } from '../debate-workspace/reflectionReview/useNearCopies';
+import { MeaningWarning, NewIdeaNote, SaveAsNewButton } from '../debate-workspace/reflectionReview/MeaningWarning';
+import { editCardId, flaggedEditCards, useCardMeaning, withMeaning, type CardMeaning } from '../debate-workspace/reflectionReview/useMeaningCheck';
+import { scrollWithin } from '../../utils/scrollWithin';
 import './ReflectionsPanel.css';
 
 /** Scroll the debate transcript to the referenced evidence entry (e.g. "S13" or "Moderator Round 4"). */
@@ -611,22 +614,29 @@ function bulkApplicable(e: ReflectionEdit): boolean {
   return !(e.tag_check && tagCheckFlagged(e.tag_check));
 }
 
+/** t/3924: scrolls to a card and puts the keyboard there. */
+function showCard(id: string): void {
+  const card = document.getElementById(id);
+  scrollWithin(card);
+  card?.focus({ preventScroll: true });
+}
+
 /** What Approve All did (CL #3314 review): a skipped edit is never silent. */
-function bulkSummaryText(applied: number, skipped: number): string {
-  return skipped > 0
-    ? `Applied ${applied}. ${skipped} left to review one by one.`
-    : `Applied ${applied}.`;
+function bulkSummaryText(applied: number, skipped: number, different: number): string {
+  if (skipped === 0) return `Applied ${applied}.`;
+  const warning = different > 0 ? ` ${different} of them may turn an idea into a different one.` : '';
+  return `Applied ${applied}. ${skipped} left to review one by one.${warning}`;
 }
 
 /** How the apply button looks and what it saves. A rewrite's own words give way to an armed override's. */
-function applyButton(rewrite: Rewrite['actions'], plain: boolean | undefined, armed: ArmedOverrides, offId: string) {
+function applyButton(rewrite: Rewrite['actions'], plain: boolean | undefined, armed: ArmedOverrides, offId: string, meaning: CardMeaning) {
   const off = rewrite?.save.offReason ?? null;
-  return {
+  return withMeaning({
     off,
     offId: off ? offId : undefined,
     className: plain || off ? 'btn rp-btn-approve' : 'btn btn-primary rp-btn-approve',
     label: rewrite && !armed.evidence && !armed.crossTag ? rewrite.save.label : applyButtonLabel(armed),
-  };
+  }, meaning, armed.evidence || armed.crossTag);
 }
 
 /** The text the apply call carries: a rewrite's built text (noted as sent, t/3618), else the person's edit, else the proposal. */
@@ -636,7 +646,7 @@ function textToSend(rewrite: Rewrite['actions'], edited: { label: string; descri
   return rewrite.save.text;
 }
 
-function EditCardActions({ resolved, editing, isModified, isNoOpEdit, applying, editType, setApplying, setApplyError, setTrackedEnrichNodeId, applyReflectionEdit, editedLabel, editedDescription, regeneratePhrases, pover, editIndex, handleReset, handleCancel, dismissReflectionEdit, unsupportedEvidence, rewrite, plain, extra }: {
+function EditCardActions({ resolved, editing, isModified, isNoOpEdit, applying, editType, setApplying, setApplyError, setTrackedEnrichNodeId, applyReflectionEdit, editedLabel, editedDescription, regeneratePhrases, pover, editIndex, handleReset, handleCancel, dismissReflectionEdit, unsupportedEvidence, rewrite, plain, extra, meaning }: {
   resolved: boolean;
   editing: boolean;
   isModified: boolean;
@@ -664,6 +674,7 @@ function EditCardActions({ resolved, editing, isModified, isNoOpEdit, applying, 
   plain?: boolean;
   /** Shown after the apply button. */
   extra?: React.ReactNode;
+  meaning: CardMeaning;
 }) {
   // Each apply-time gate (evidence t/3512, tag t/4214 R-6) refuses first; the refusal is shown and arms that gate's
   // explicit override, so the human, not the model, confirms applying a flagged edit. Armed overrides accumulate.
@@ -689,13 +700,14 @@ function EditCardActions({ resolved, editing, isModified, isNoOpEdit, applying, 
       </div>
     );
   }
-  const button = applyButton(rewrite, plain, armed, `rp-off-${pover}-${editIndex}`);
+  const button = applyButton(rewrite, plain, armed, `rp-off-${pover}-${editIndex}`, meaning);
   return (
         <div className="rp-actions-row">
+          <SaveAsNewButton meaning={meaning} disabled={applying} />
           <button
             className={button.className}
-            disabled={isEmpty || applying || !!button.off}
-            aria-describedby={button.offId}
+            disabled={isEmpty || applying || button.blocked}
+            aria-describedby={button.describedBy}
             onClick={async () => {
               setApplying(true);
               setApplyError(null);
@@ -748,6 +760,7 @@ function EditCardActions({ resolved, editing, isModified, isNoOpEdit, applying, 
             Dismiss
           </button>
           {button.off && <span className="rewrite-meta" id={button.offId}>{button.off}</span>}
+          <NewIdeaNote meaning={meaning} />
         </div>
   );
 }
@@ -950,6 +963,7 @@ function EditCard({ edit, pover, editIndex, scoped, mismatches }: {
   const complianceErrors = complianceViolations.filter(v => v.severity === 'error');
   const complianceWarnings = complianceViolations.filter(v => v.severity === 'warning');
 
+  const meaning = useCardMeaning({ edit, pover, editIndex, rewrite, paused: applying, editing, editedLabel, editedDescription });
   const handleReset = () => {
     setEditedLabel(edit.proposed_label);
     setEditedDescription(edit.proposed_description);
@@ -964,6 +978,7 @@ function EditCard({ edit, pover, editIndex, scoped, mismatches }: {
   return (
     <div
       className="rp-card"
+      id={editCardId(pover, editIndex)} tabIndex={-1}
       /* eslint-disable-next-line local/no-inline-style -- border/bg/opacity depend on resolved + typeInfo.color, passed as CSS custom properties */
       style={{ '--rp-border': resolved ? 'var(--border-color)' : typeInfo.color, '--rp-bg': resolved ? 'var(--bg-secondary)' : 'var(--bg-primary)', '--rp-opacity': resolved ? 0.6 : 1 } as React.CSSProperties}
     >
@@ -1010,6 +1025,8 @@ function EditCard({ edit, pover, editIndex, scoped, mismatches }: {
       <Unless when={rewrite.newItem.open}>
       <EditCardRegenerateToggle showRegenerateToggle={showRegenerateToggle} regeneratePhrases={regeneratePhrases} setRegeneratePhrases={setRegeneratePhrases} />
 
+      <MeaningWarning meaning={meaning} />
+
       <EditCardActions
         resolved={resolved}
         editing={editing}
@@ -1032,7 +1049,8 @@ function EditCard({ edit, pover, editIndex, scoped, mismatches }: {
         unsupportedEvidence={edit.evidence_supported === false}
         rewrite={rewrite.actions}
         plain={!!nearCopy}
-        extra={<AddInsteadButton newItem={rewrite.newItem} />}
+        extra={<AddInsteadButton newItem={meaning.addInstead} />}
+        meaning={meaning}
       />
       </Unless>
 
@@ -1291,6 +1309,7 @@ export function ReflectionsPanel({ onClose }: { onClose: () => void }) {
 
   const [bulkSummary, setBulkSummary] = useState<string | null>(null);
   const unchecked = useRef(new Set<string>()).current;
+  const [bulkFlagged, setBulkFlagged] = useState<string[]>([]);
   const approveAll = async () => {
     let applied = 0;
     let skipped = 0;
@@ -1307,7 +1326,10 @@ export function ReflectionsPanel({ onClose }: { onClose: () => void }) {
         else if (proposalIsPending(r.pover, i)) skipped++;
       }
     }
-    setBulkSummary(bulkSummaryText(applied, skipped));
+    // t/3924: Approve All never changes an existing idea; it only says which of those left would make a different one.
+    const flagged = await flaggedEditCards(reflections);
+    setBulkFlagged(flagged);
+    setBulkSummary(bulkSummaryText(applied, skipped, flagged.length));
   };
 
   // t/3022: a second run while the first is going would apply the same edits again.
@@ -1400,7 +1422,14 @@ export function ReflectionsPanel({ onClose }: { onClose: () => void }) {
           {totalApproved > 0 && (
             <span className="rp-total-applied">{totalApproved} applied</span>
           )}
-          {bulkSummary && <span className="rp-bulk-summary" role="status">{bulkSummary}</span>}
+          {bulkSummary && (
+            <div className="rp-bulk-row">
+              <span className="rp-bulk-summary" role="status">{bulkSummary}</span>
+              {bulkFlagged.length > 0 && (
+                <button type="button" className="btn rp-btn-sm" onClick={() => showCard(bulkFlagged[0])}>{bulkFlagged.length > 1 ? 'Show the first' : 'Show it'}</button>
+              )}
+            </div>
+          )}
           <button
             onClick={onClose}
             className="rp-close-btn"

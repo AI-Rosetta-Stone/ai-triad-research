@@ -36,6 +36,7 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { gh as runGh } from './gh-cli.mjs';
 import { ticketRefs, majorityOwner } from './my-prs.mjs';
 import { ENQUEUE_REMEDY } from './stuck-pr-classifier.mjs';
 import { checkLandingVehicle, classifyBranch, ROUTE_REASONS as VEHICLE_ROUTE_REASONS } from './landing-vehicle.mjs';
@@ -400,7 +401,7 @@ export function makeAppRun(daemon, { timeoutMs } = {}) {
   };
 }
 
-const gh = (args) => execFileSync('gh', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
+const gh = (args) => runGh(args, { stdio: ['ignore', 'pipe', 'pipe'] });
 const here = path.dirname(fileURLToPath(import.meta.url));
 
 export function readAlerts(repo) {

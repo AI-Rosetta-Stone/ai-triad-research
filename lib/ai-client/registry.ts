@@ -17,6 +17,9 @@ export type PickerPurpose = (typeof PICKER_PURPOSES)[number];
 /** Where a `picker.purpose` value comes from: a provider's own words and the page they are on (t/1215). */
 export interface PickerPurposeSource { quote: string; url: string }
 
+export const DRAFT_TEST_MARKS = ['passed', 'untested'] as const;
+export type DraftTestMark = (typeof DRAFT_TEST_MARKS)[number];
+
 export interface ModelEntry {
   id: string;
   apiModelId: string;
@@ -40,6 +43,10 @@ export interface ModelEntry {
    *  structured JSON and require a larger output budget for debate openings.
    *  Absent = not a thinking model (registry-authoritative; no substring fallback when present). */
   thinks_by_default?: boolean;
+  /** Whether Test my draft may run on this model (t/3869, ruling t/3868#3): offered only when 'passed'. No field means off. */
+  draft_test?: DraftTestMark;
+  /** t/3876: the day (YYYY-MM-DD) the vendor has announced it turns this model off. Hand-recorded: model lists carry no date. */
+  shutdown_date?: string;
 }
 
 export interface ModelPricing {
@@ -58,6 +65,56 @@ export interface ModelRegistry {
   capabilityDefaults?: Record<string, Partial<ModelCapabilities>>;
   modelCapabilities?: Record<string, Partial<ModelCapabilities>>;
   pricing?: Record<string, ModelPricing>;
+  /** t/3872: retired model id -> the id that answers instead. The old entry stays for its name and price. */
+  retiredModels?: Record<string, string>;
+}
+
+/**
+ * t/3872: the model that runs when `id` is asked for. A retired id is replaced at the moment of the call (nothing
+ * saved is rewritten), with a WARN. Record the returned id, not the one asked for.
+ */
+export function currentModelId(registry: Pick<ModelRegistry, 'retiredModels'>, id: string): string {
+  const replacement = registry.retiredModels?.[id];
+  if (!replacement) return id;
+  getGlobalRecorder()?.record({
+    type: 'system.error',
+    component: 'ai-client',
+    level: 'warn',
+    message: `Model "${id}" is retired; using "${replacement}" instead (t/3872)`,
+    data: { requested: id, used: replacement },
+  });
+  return replacement;
+}
+
+/** t/3872: a replacement is a live, registered model of the same backend, and nothing still offers the retired id. */
+export function findRetiredModelViolations(registry: ModelRegistry): string[] {
+  const byId = new Map(registry.models.map(m => [m.id, m]));
+  const offered = offeredModelIds(registry);
+  return Object.entries(registry.retiredModels ?? {}).flatMap(([from, to]) => {
+    const rules: readonly (readonly [boolean, string])[] = [
+      [!byId.has(to), `replacement "${to}" is not registered`],
+      [wrongBackend(byId, from, to), `replacement "${to}" is ${byId.get(to)?.backend}, not ${byId.get(from)?.backend ?? resolveBackend(from, null)}`],
+      [Boolean(registry.retiredModels?.[to]), `replacement "${to}" is itself retired`],
+      [Boolean(byId.get(from)?.picker), 'a retired model must not be in the picker'],
+      [offered.has(from), 'a default, debate tier or fallback chain still names it'],
+    ];
+    return rules.filter(([broken]) => broken).map(([, problem]) => `retiredModels.${from}: ${problem}`);
+  });
+}
+
+/** Every id a default, a debate tier or a fallback chain can select. */
+function offeredModelIds(registry: ModelRegistry): Set<string> {
+  const tiers = Object.values(registry.debateTiers ?? {}).filter(tier => typeof tier === 'object');
+  return new Set([
+    ...Object.values(registry.defaults ?? {}),
+    ...tiers.flatMap(tier => Object.values(tier)),
+    ...Object.values(registry.fallbackChains ?? {}).flat(),
+  ]);
+}
+
+function wrongBackend(byId: ReadonlyMap<string, ModelEntry>, from: string, to: string): boolean {
+  const target = byId.get(to);
+  return target !== undefined && target.backend !== (byId.get(from)?.backend ?? resolveBackend(from, null));
 }
 
 /** Id prefix -> backend. Every ai-models.json id carries its backend's prefix (checked by registry.test.ts). */
@@ -85,6 +142,8 @@ export interface DynamicModelEntry {
   minTimeoutMs: number;
   /** The server says the model reasons before it answers, so its output allowance must cover both (t/3423). */
   thinks_by_default?: boolean;
+  /** Whether the model runs away from that server, in Ollama's cloud (t/3873). `null`: not checked, so treat it as remote. */
+  remote: boolean | null;
 }
 
 /** Context window assumed for a discovered model when the server did not report one. */
@@ -105,7 +164,7 @@ export function dynamicModelId(baseUrl: string, name: string): string {
 /** Register the models found at `opts.baseUrl`. REPLACES everything previously registered for that host. */
 export function registerDynamicModels(
   backend: 'ollama',
-  models: readonly { name: string; num_ctx?: number; thinking?: boolean }[],
+  models: readonly { name: string; num_ctx?: number; thinking?: boolean; remote?: boolean | null }[],
   opts: { baseUrl: string },
 ): DynamicModelEntry[] {
   const baseUrl = normalizeOllamaBaseUrl(opts.baseUrl);
@@ -122,6 +181,7 @@ export function registerDynamicModels(
     contextWindow: m.num_ctx !== undefined && m.num_ctx > 0 ? m.num_ctx : DYNAMIC_MODEL_DEFAULT_CONTEXT_WINDOW,
     ...(m.num_ctx !== undefined && m.num_ctx > 0 ? { maxContextWindow: m.num_ctx } : {}),
     ...(m.thinking ? { thinks_by_default: true } : {}),
+    remote: m.remote ?? null,
   }));
   for (const e of entries) dynamicModels.set(e.id, e);
   return entries;
@@ -196,6 +256,7 @@ export function resolveBackend(model: string, registry: Pick<ModelRegistry, 'mod
 }
 
 export function resolveModel(registry: ModelRegistry, friendlyId: string): { apiModelId: string; backend: string; fixedTemperature?: number; baseUrl?: string } {
+  friendlyId = currentModelId(registry, friendlyId);
   const entry = registry.models.find(m => m.id === friendlyId);
   if (entry) return { apiModelId: entry.apiModelId, backend: entry.backend, fixedTemperature: entry.fixedTemperature };
   const dynamic = dynamicEntryFor(friendlyId); // t/1512: backend and wire name from the overlay, never from the prefix
@@ -690,14 +751,20 @@ export function findReachableModelsMissingTimeoutFloor(registry: ModelRegistry):
   return issues;
 }
 
+/** t/3872: a saved retired id runs its replacement, so the replacement is reachable. */
+function visitReplacements(registry: ModelRegistry, visit: (id: unknown, site: string) => void): void {
+  for (const [from, to] of Object.entries(registry.retiredModels ?? {})) visit(to, `retiredModels.${from}`);
+}
+
 /**
  * The single definition of "reachable" (user-selectable): every model id referenced from
- * `models[].picker`, `defaults`, `debateTiers` or `fallbackChains`, visited with its reference site.
+ * `models[].picker`, `defaults`, `debateTiers`, `fallbackChains` or a `retiredModels` replacement, visited with its reference site.
  * Shared by the timeout-floor gate and the pricing gate (t/3946) so the two can't disagree on what
  * reachable means. The section list is pinned by the tripwire in registry.reachableFloor.test.ts.
  * Values are passed through unvalidated; callers filter non-strings and `_` keys.
  */
 export function forEachReachableReference(registry: ModelRegistry, visit: (id: unknown, site: string) => void): void {
+  visitReplacements(registry, visit);
   // A model carrying a `picker` field is user-selectable in the UI.
   for (const m of registry.models) if (m.picker) visit(m.id, `models[].picker (${m.id})`);
   if (registry.defaults) {
@@ -775,6 +842,40 @@ function modelPurposeProblems(m: ModelEntry): { problems: string[]; purpose: Pic
     problems.push(`${m.id}: picker.purpose "${o.purpose}" has no picker.purposeSource {quote, url} (a provider quote and an https link)`);
   }
   return { problems, purpose: o.purpose as PickerPurpose };
+}
+
+/** How far ahead `models:drift` warns about a shutdown date (t/3876). */
+export const SHUTDOWN_WARNING_DAYS = 60;
+
+/** A `shutdown_date` that is not a real YYYY-MM-DD day would never warn; run by `verify:config`. */
+export function findShutdownDateViolations(registry: Pick<ModelRegistry, 'models'>): string[] {
+  const isDay = (v: unknown): boolean =>
+    typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)) && new Date(v).toISOString().startsWith(v);
+  return registry.models
+    .filter(m => 'shutdown_date' in m && !isDay(m.shutdown_date))
+    .map(m => `${m.id}: shutdown_date ${JSON.stringify(m.shutdown_date)} is not a YYYY-MM-DD day`);
+}
+
+/**
+ * t/3876: models turned off within SHUTDOWN_WARNING_DAYS of `now`, or already off, that nothing replaces yet.
+ * A model listed in `retiredModels` is handled, so it is not named.
+ */
+export function findShutdownWarnings(registry: Pick<ModelRegistry, 'models' | 'retiredModels'>, now: Date): string[] {
+  const horizon = new Date(now.getTime() + SHUTDOWN_WARNING_DAYS * 86_400_000).toISOString().slice(0, 10);
+  const today = now.toISOString().slice(0, 10);
+  const due = registry.models.filter(m => m.shutdown_date && m.shutdown_date <= horizon && !registry.retiredModels?.[m.id]);
+  const byDate = new Map<string, string[]>();
+  for (const m of due) byDate.set(m.shutdown_date!, [...(byDate.get(m.shutdown_date!) ?? []), m.id]);
+  return [...byDate].sort(([a], [b]) => a.localeCompare(b))
+    .map(([date, ids]) => `${date <= today ? 'turned off on' : 'turns off on'} ${date}: ${ids.sort().join(', ')}`);
+}
+
+/** Model entries whose draft_test is anything but the two marks (t/3869); run by `verify:config`. */
+export function findDraftTestViolations(registry: ModelRegistry): string[] {
+  const marks = DRAFT_TEST_MARKS as readonly unknown[];
+  return registry.models
+    .filter(m => 'draft_test' in m && !marks.includes(m.draft_test))
+    .map(m => `${m.id}: draft_test ${JSON.stringify(m.draft_test)} is not one of ${DRAFT_TEST_MARKS.join(' | ')}`);
 }
 
 export function findPickerPurposeViolations(registry: ModelRegistry): string[] {

@@ -19,6 +19,7 @@ function setup(answer: (camp: string) => string, signal?: AbortSignal): { deps: 
   const deps: FirstLookDeps = {
     camps: (['accelerationist', 'safetyist', 'skeptic'] as const).map(id => ({ id, viewpoint: `You argue as ${id}.`, soul: POVER_INFO[id] })),
     ask: async (prompt, camp) => { prompts.push(prompt); return answer(camp); },
+    taxonomy: true,
     grounding: async camp => `nodes of ${camp}`,
     signal,
   };
@@ -28,6 +29,16 @@ function setup(answer: (camp: string) => string, signal?: AbortSignal): { deps: 
 describe('draftFirstLook', () => {
   beforeEach(() => { vi.spyOn(console, 'warn').mockImplementation(() => {}); });
   afterEach(() => { vi.restoreAllMocks(); });
+
+  it('without taxonomy ideas selects no node, and records that none was given (t/3834)', async () => {
+    const { deps, prompts } = setup(() => reply('none', 'none', 'none'));
+    const grounding = vi.fn(deps.grounding);
+    Object.assign(deps, { taxonomy: false, grounding });
+    const result = await draftFirstLook(test_(), deps);
+    expect(grounding).not.toHaveBeenCalled();
+    expect(prompts[0]).not.toContain('=== TAXONOMY CONTEXT ===');
+    expect(result.test.first_look_ideas).toBe(false);
+  });
 
   it('asks each viewpoint once about every part, and saves the answers and needs', async () => {
     const { deps, prompts } = setup(camp => (camp === 'safetyist' ? reply('none', 'condition', 'objection') : reply('none', 'none', 'objection')));

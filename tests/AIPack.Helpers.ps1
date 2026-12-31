@@ -14,6 +14,7 @@
 #   Get-AIPackRequireMode  $true (strict) / $false (lenient); throws on an unknown value
 #   Use-AIPackData       inside an It: returns the data root, or (lenient) marks the test skipped and returns $null, or (strict) throws
 #   Assert-AIPackData    in BeforeAll: throws when strict and the data is missing; returns whether the data is there
+#   Confirm-AIPackExpectation  (t/3845) a statement that only describes the data: warns when it does not hold, never fails
 
 # Use the module's standalone resolver verbatim: relative data paths anchor at the main
 # checkout, not at a nested worktree (t/3869). No AITriad module import is needed.
@@ -77,6 +78,19 @@ function Use-AIPackData {
     if (Assert-AIPackData) { return (Resolve-AIPackDataRoot) }
     Set-ItResult -Skipped -Because "needs the AI pack data (tag 'ai-pack'; set AI_TRIAD_REQUIRE_DATA=1 to fail instead of skip)"
     return $null
+}
+
+function Confirm-AIPackExpectation {
+    <#
+    .SYNOPSIS
+        t/3845: for what only DESCRIBES the AI data (named organizations, counts). Unmet: a warning in the log and a GitHub annotation; the test still
+        passes. Never use it for a load, schema or reference check, and read the data outside it so a read error still fails.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][bool]$Met, [Parameter(Mandatory)][string]$What)
+    if ($Met) { return }
+    Write-Warning "ai-pack data expectation not met: $What"
+    Write-Host "::warning title=ai-pack data::$($What -replace '%', '%25' -replace '\r', '%0D' -replace '\n', '%0A')"
 }
 
 function Get-AIPackUntaggedFile {

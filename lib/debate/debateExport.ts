@@ -384,11 +384,28 @@ export function debateToMarkdown(input: ExportableDebateSession, options: Debate
 // HTML (for PDF rendering in both Electron and browser)
 // ═══════════════════════════════════════════════════════════════════════════════
 
+/** A link's end: sentence punctuation and a closing bracket with no opening one belong to the text around it. */
+function linkOf(found: string): { url: string; rest: string } {
+  let url = found.replace(/[.,;:!?\]*]+$/, '');
+  while (url.endsWith(')') && url.split('(').length < url.split(')').length) url = url.slice(0, -1).replace(/[.,;:!?\]*]+$/, '');
+  return { url, rest: found.slice(url.length) };
+}
+
 export function markdownToHtml(md: string): string {
   let html = md
+    .replaceAll('\u0000', '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;');
+
+  // Web addresses are set aside while the markdown rules run, so their * and _ stay as written (t/3773). The text is
+  // already escaped and a quote mark ends the address, so it cannot leave the href.
+  const links: string[] = [];
+  html = html.replace(/https?:\/\/(?:(?!&lt;|&gt;)[^\s"`|<*])(?:(?!&lt;|&gt;|\*\*)[^\s"`|<])*/g, found => {
+    const { url, rest } = linkOf(found);
+    links.push(url);
+    return `\u0000${links.length - 1}\u0000${rest}`;
+  });
 
   // Restore markdown syntax that uses > and *
   html = html.replace(/^&gt;\s?(.*)$/gm, '<blockquote>$1</blockquote>');
@@ -425,7 +442,8 @@ export function markdownToHtml(md: string): string {
     return `<p>${trimmed.replace(/\n/g, '<br>')}</p>`;
   }).join('\n');
 
-  return html;
+  // eslint-disable-next-line no-control-regex -- the marker set above
+  return html.replace(/\u0000(\d+)\u0000/g, (_, i) => `<a href="${links[Number(i)]}">${links[Number(i)]}</a>`);
 }
 
 const PDF_STYLES = `

@@ -25,6 +25,8 @@ export interface NewDebateDraft {
   linking: boolean; setLinking: (v: boolean) => void;
   link: string; setLink: (v: string) => void;
   decides: string; setDecides: (v: string) => void;
+  /** t/3809: whether the second company checks the list too. */
+  useBoth: boolean; setUseBoth: (v: boolean) => void;
   fixed: string; setFixed: (v: string) => void;
   /** Null unless Test my draft is chosen: Start then reads the dialog's own topic and source. */
   input: DraftSourceInput | null;
@@ -63,6 +65,7 @@ export function useNewDebateDraft(initialUse: DebateUse = 'explore'): NewDebateD
   const [link, setLink] = useState('');
   const [decides, setDecides] = useState('');
   const [fixed, setFixed] = useState('');
+  const [useBoth, setUseBoth] = useState(true);
   const drafting = use === 'test_draft';
 
   const pickFile = async () => {
@@ -81,7 +84,7 @@ export function useNewDebateDraft(initialUse: DebateUse = 'explore'): NewDebateD
     use, setUse, drafting, text, fileName, pickFile,
     // A draft that was typed or pasted over is no longer that file.
     setText: (v: string) => { setText(v); setFileName(''); },
-    linking, setLinking, link, setLink, decides, setDecides, fixed, setFixed,
+    linking, setLinking, link, setLink, decides, setDecides, fixed, setFixed, useBoth, setUseBoth,
     input: drafting ? source : null,
     hasDraft: (linking ? link : text).trim().length > 0,
     createOptions: { ...(use !== 'explore' && { use }), ...(authorPrivate && { authorPrivate }) },

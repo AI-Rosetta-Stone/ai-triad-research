@@ -32,6 +32,10 @@ import { GeminiOnboardingModal } from '../settings/GeminiOnboardingModal';
 import { buildDebateOptions } from './newDebateOptions';
 import { AutoGrowTextarea } from './AutoGrowTextarea';
 import { DebateUseSwitch, DraftFields } from './NewDebateUse';
+import { sendableSource, startRefusedLine, useOneAtATime } from './DraftTierGate';
+import { draftAccess } from '../../bridge/draftFreeTier';
+import { draftStartGate, DraftStartModelNotes, startAllowed } from './DraftModelLine';
+import { draftSetup, type DraftCompanies } from './draftRecipients';
 import { useNewDebateDraft, useUseFocus, type DebateUse, type NewDebateDraft } from './newDebateDraft';
 import { SettingsToggleRow } from './SettingsToggleRow';
 import { AnonPresetNote, AnonCustomiseNote, AnonStartRefusal, anonLockedProps, isAnonLockedPreset, LockedPresetTime } from './NewDebateAnon';
@@ -285,6 +289,9 @@ function PresetCards({ basePreset, isCustom, isAnonymous, onSelect: selectPreset
   );
 }
 
+/** t/3936: draft calls run at a fixed temperature, so none is saved on a draft to be shown as if it applied. */
+const savedTemperature = (drafting: boolean, chosen: number): number | undefined => (drafting ? undefined : chosen);
+
 // ── Screen B — DebateSettingsDialog (t/2201) ─────────────────────────────────
 
 type SettingsSection = 'format' | 'voices' | 'model' | 'sourcing' | 'material';
@@ -338,6 +345,8 @@ interface DebateSettingsProps {
   // Model (t/4773: a single ModelPicker; tier and multi-provider controls removed)
   customModel: string;
   temperature: number;
+  /** t/3936: a draft runs at the temperature it was tested at, so there is nothing to choose. */
+  fixedTemperature: boolean;
   globalModel: string;
   // Argument sourcing
   excludeGreatestHits: boolean;
@@ -547,11 +556,12 @@ interface ModelProvidersProps {
   localCustomFamily: AIBackend; setLocalCustomFamily: (v: AIBackend) => void;
   localCustomModel: string; setLocalCustomModel: (v: string) => void;
   localTemperature: number; setLocalTemperature: (v: number) => void;
+  fixedTemperature: boolean;
   globalModel: string;
 }
 // t/4773 AC1 (Design, p/376#141): the picker is always shown — no "Custom model" gate. The
 // global default is marked "(default)"; choosing any other model is what makes it custom.
-function ModelProvidersSection({ localCustomFamily, setLocalCustomFamily, localCustomModel, setLocalCustomModel, localTemperature, setLocalTemperature, globalModel }: ModelProvidersProps) {
+function ModelProvidersSection({ localCustomFamily, setLocalCustomFamily, localCustomModel, setLocalCustomModel, localTemperature, setLocalTemperature, fixedTemperature, globalModel }: ModelProvidersProps) {
   return (
     <>
       <h3 className="ndd-settings-section-title">Model &amp; providers</h3>
@@ -562,7 +572,7 @@ function ModelProvidersSection({ localCustomFamily, setLocalCustomFamily, localC
         onFamilyChange={setLocalCustomFamily}
         onModelChange={setLocalCustomModel}
         defaultModelId={globalModel}
-        temperature={{ value: localTemperature, onChange: setLocalTemperature }}
+        temperature={fixedTemperature ? undefined : { value: localTemperature, onChange: setLocalTemperature }}
         structuredNote="debate"
       />
     </>
@@ -631,6 +641,7 @@ function DebateSettingsDialog({
   narrativeVoicing: initNarrativeVoicing,
   customModel: initCustomModel,
   temperature: initTemperature,
+  fixedTemperature,
   globalModel,
   excludeGreatestHits: initExcludeGreatestHits,
   titleOverride: initTitleOverride,
@@ -792,7 +803,7 @@ function DebateSettingsDialog({
               activeSection,
               formatProps: { isAnonymous, localProtocolId, setLocalProtocolId, localStyle, setLocalStyle, localConfrontation, setLocalConfrontation, localArgumentation, setLocalArgumentation, localConcluding, setLocalConcluding, localStepMode, setLocalStepMode, localNarrativeVoicing, setLocalNarrativeVoicing },
               voicesProps: { isSocratic, localSelected, setLocalSelected, toggleDebater, localSeatTags, setLocalSeatTags, povTagRegistry, localUserIsPover, setLocalUserIsPover, localAudience, setLocalAudience, localSeatTagIssue },
-              modelProps: { localCustomFamily, setLocalCustomFamily, localCustomModel, setLocalCustomModel, localTemperature, setLocalTemperature, globalModel },
+              modelProps: { localCustomFamily, setLocalCustomFamily, localCustomModel, setLocalCustomModel, localTemperature, setLocalTemperature, fixedTemperature, globalModel },
               sourcingProps: { localExcludeGreatestHits, setLocalExcludeGreatestHits },
               materialProps: { localTitleOverride, setLocalTitleOverride, localBackground, setLocalBackground },
             })}
@@ -866,6 +877,7 @@ function resolvePovers(selected: Set<SpeakerId>, userIsPover: boolean): SpeakerI
 // ── DebateBodyContent — body of Screen A (local/complexity-budget t/3821) ────
 
 interface DebateBodyContentProps {
+  companies: DraftCompanies | null;
   /** t/961: anonymous debates are switched off; the preset note that promises Quick take is hidden. */
   anonDebatesOff: boolean;
   topic: string; setTopic: (v: string) => void;
@@ -886,12 +898,12 @@ interface DebateBodyContentProps {
   /** t/3772: Test my draft; its fields replace the topic and source block. */
   draft: NewDebateDraft;
 }
-function DebateBodyContent({ anonDebatesOff, topic, setTopic, activeAdder, setActiveAdder, sourceType, setSourceType, sourceRef, setSourceRef, fileName, isAnonymous, quickOnly, background, setBackground, selected, userIsPover, seatTags, povTagRegistry, audience, handleAudienceChange, basePreset, isCustom, handlePresetSelect, openSettings, handlePickFile, handleRevertToTopic, onUrlBlur, draft }: DebateBodyContentProps) {
+function DebateBodyContent({ anonDebatesOff, topic, setTopic, activeAdder, setActiveAdder, sourceType, setSourceType, sourceRef, setSourceRef, fileName, isAnonymous, quickOnly, background, setBackground, selected, userIsPover, seatTags, povTagRegistry, audience, handleAudienceChange, basePreset, isCustom, handlePresetSelect, openSettings, handlePickFile, handleRevertToTopic, onUrlBlur, draft, companies }: DebateBodyContentProps) {
   const speakerCamp = useSpeakerCamp();
   const seats = useTopicSeats();
   return (
     <div className="ndd-dialog-body">
-      {draft.drafting ? <DraftFields draft={draft} isAnonymous={isAnonymous} /> : activeAdder !== 'source' ? (
+      {draft.drafting ? <DraftFields draft={draft} isAnonymous={isAnonymous} companies={companies} /> : activeAdder !== 'source' ? (
         <>
           <label className="ndd-field-label" htmlFor="ndd-topic">
             Topic <span className="ndd-required-mark" aria-hidden="true">*</span>
@@ -1056,7 +1068,8 @@ export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialA
 
   // API key / tier (needed for canStart)
   const [hasApiKey, setHasApiKey] = useState<Record<string, boolean>>({});
-  const { tier: tierInfo, refresh: refreshTier } = useTierInfo();
+  const { tier: tierInfo, loading: tierLoading, refresh: refreshTier } = useTierInfo();
+  const access = draftAccess(tierInfo, tierLoading); // t/3859
   const freeTier = isFreeTier(tierInfo);
   const auth = useAuthStatus();
   const isAnonymous = auth?.anonymous === true;
@@ -1116,9 +1129,13 @@ export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialA
     return topic.trim().length > 0;
   }, [activeAdder, sourceType, sourceContent, sourceRef, topic]);
   const hasSource = draft.drafting ? draft.hasDraft : hasTopicOrSource;
+  const setup = draftSetup(draft, activeModel, activeModelBackend, hasApiKey, freeTier); // t/3809, t/3839
+
+  const modelGate = draftStartGate(draft.drafting, access, activeModel); // t/3868
 
   const seatTagIssue = seatKeys.map(id => seatTagRefusal(campFile(useTaxonomyStore.getState(), id)?.nodes ?? [], seatTags[id])).find(Boolean);
-  const canStart = computeCanStart(hasSource, selected.size, activeModelHasKey && !freeKeyBlocked, seatTagIssue, ollamaGate.missing);
+  const canStart = computeCanStart(sendableSource(hasSource, draft.drafting, access), selected.size, activeModelHasKey && !freeKeyBlocked, seatTagIssue, ollamaGate.missing);
+  const startable = startAllowed(canStart, modelGate);
 
   const handlePresetSelect = (id: BuiltInPresetId) => {
     setBasePreset(id);
@@ -1224,13 +1241,13 @@ export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialA
     setShowSettings(false);
   };
 
-  const handleStart = async () => {
+  const handleStart = useOneAtATime(async () => {
     // t/961: anonymous debates are OFF: say so and make no PUT (no empty shell), instead of a silent 'ready to begin'.
     if (anonDebatesOff) { setStartRefusal({ kind: 'debates_disabled' }); return; }
     const input = draft.input ?? { activeAdder, sourceType, sourceRef, fileName, sourceContent, topic }; // t/3772: a draft is a source
-    const guard = validateDebateStart(canStart, creating, isAnonymous, input.activeAdder, input.sourceType);
-    if (guard === 'blocked') return;
-    if (guard === 'sign-in') { setStartError('Sign in to use URL sources.'); return; }
+    const guard = validateDebateStart(startable, creating, isAnonymous, input.activeAdder, input.sourceType);
+    const refused = await startRefusedLine(guard, draft.drafting, activeModelBackend);
+    if (refused !== null) { if (refused) { setStartError(refused); refreshTier(); } return; }
     await checkGeminiOnboarding({ freeTier, geminiAllowlisted: userProfile?.geminiAllowlisted });
     setCreating(true);
     setStartError(null);
@@ -1240,13 +1257,13 @@ export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialA
       const { finalTopic, finalContent } = await resolveFinalTopic(input.activeAdder, input.sourceType, input.sourceRef, input.fileName, input.sourceContent, input.topic);
       const povers = resolvePovers(selected, userIsPover);
       const effectiveModel = useCustomModel ? customModel : globalModel;
-      const debateModelOverride = useCustomModel ? customModel : undefined;
+      const forDraft = setup.atStart(input.sourceContent, useCustomModel ? customModel : undefined);
       const { sourceTypeArg, sourceRefArg, contentArg } = buildDebateSourceArgs(input.activeAdder === 'source' ? input.sourceType : 'topic', input.sourceRef, finalContent, policyId);
 
       const id = await createDebate(
         finalTopic, povers, userIsPover, sourceTypeArg, sourceRefArg, contentArg,
-        debateModelOverride, protocolId, temperature, audience,
-        { ...buildDebateOptions({ debateTitle: titleOverride, background, evaluatorModel, confrontationRounds, argumentationRounds, concludingRounds, stepMode, excludeGreatestHits, narrativeVoicing, stageModels, seatTags }), ...draft.createOptions },
+        forDraft.debateModel, protocolId, savedTemperature(draft.drafting, temperature), audience,
+        { ...buildDebateOptions({ debateTitle: titleOverride, background, evaluatorModel, confrontationRounds, argumentationRounds, concludingRounds, stepMode, excludeGreatestHits, narrativeVoicing, stageModels, seatTags }), ...draft.createOptions, ...forDraft.options },
       );
       await loadDebate(id);
       const creationWeights = buildCreationWeights(confrontationRounds, argumentationRounds, concludingRounds);
@@ -1268,7 +1285,7 @@ export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialA
       else setStartError(err instanceof Error ? err.message : 'Failed to start debate. Please try again.');
       setCreating(false);
     }
-  };
+  });
 
   return (
     <OnFreeKeyContext.Provider value={!!freeKey}>
@@ -1288,11 +1305,12 @@ export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialA
           <button type="button" className="ndd-close-btn" onClick={onClose} aria-label="Close">&times;</button>
         </div>
 
-        <DebateUseSwitch use={draft.use} onChange={draft.setUse} />
+        <DebateUseSwitch use={draft.use} onChange={draft.setUse} draftAccess={access} />
 
         {/* Body — t/2199, t/2200 */}
         <DebateBodyContent
           draft={draft}
+          companies={setup.companies}
           anonDebatesOff={anonDebatesOff}
           topic={topic} setTopic={setTopic}
           activeAdder={activeAdder} setActiveAdder={setActiveAdder}
@@ -1339,6 +1357,7 @@ export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialA
                   className="btn btn-primary ndd-start-btn"
                   onClick={handleStart}
                   disabled={!canStart || creating || anonDebatesOff}
+                  {...modelGate.aria}
                   title={startTitle(hasSource, ollamaGate.missing ? ollamaGate.line : freeKeyBlocked, activeModelHasKey, draft.drafting)}
                 >
                   {creating ? 'Starting…' : 'Start debate'}
@@ -1370,6 +1389,7 @@ export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialA
             </div>
           </div>
           <FreeKeyStartLine free={freeKey} />
+          <DraftStartModelNotes gate={modelGate} hasKey={hasApiKey} onSwitch={model => { setUseCustomModel(true); setCustomModel(model); }} />
           <DebateStartHint show={!freeKeyBlocked && !canStart && !creating && hasSource && selected.size >= 1}
             modelMissingLine={ollamaGate.missing ? ollamaGate.line : undefined} hasKey={activeModelHasKey} tier={tierInfo} />
         </div>
@@ -1392,6 +1412,7 @@ export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialA
           stepMode={stepMode}
           customModel={customModel}
           temperature={temperature}
+          fixedTemperature={draft.drafting}
           globalModel={globalModel}
           excludeGreatestHits={excludeGreatestHits}
           narrativeVoicing={narrativeVoicing}

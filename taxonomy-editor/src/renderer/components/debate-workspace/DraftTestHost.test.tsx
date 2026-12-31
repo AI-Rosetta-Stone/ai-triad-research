@@ -1,0 +1,121 @@
+// @vitest-environment jsdom
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { DraftPart, DraftTest } from '@lib/debate/draftTest/types';
+import type { DebateSession } from '@lib/debate/types';
+import { useDebateStore } from '../../hooks/useDebateStore';
+import { registerRun } from '../../navigation/runningSignal';
+import { OWN_GOOGLE_KEY_NOTE } from '../debate/draftRecipients';
+import { DraftTestHost } from './DraftTestHost';
+import { MISSING_PART, STALE_PART, UNCHECKED_PART } from './draftProblemsModel';
+
+vi.mock('@lib/debate/draftTest/further', async original => ({ ...await original<object>(), canDebateFurther: () => true }));
+
+const part = (over: Partial<DraftPart> = {}): DraftPart => ({ id: 'P1', title: 'Appeals', text: 'A person has 30 days to appeal.', after: '', state: 'not_started', entry_ids: [], ...over });
+const draftOf = (p: DraftPart, over: Partial<DraftTest> = {}): DraftTest => ({ agenda: ['P1'], parts: [p], ai_companies: { run: 'gemini' }, ...over });
+const debate = { id: 'd1', title: 'My draft', active_povers: ['accelerationist', 'safetyist', 'skeptic'], transcript: [] } as unknown as DebateSession;
+
+const spies = () => {
+  const s = { lookAtDraft: vi.fn(async () => []), debateDraftPart: vi.fn(async () => {}), debateDraftAgenda: vi.fn(async () => {}), debateDraftFurther: vi.fn(async () => {}), closeDebate: vi.fn() };
+  useDebateStore.setState(s);
+  return s;
+};
+
+afterEach(() => { cleanup(); useDebateStore.setState({ debateError: null, debateActivity: null }); });
+
+describe('DraftTestHost', () => {
+  it('starts at the check of the parts, names the company, and asks no AI until Continue', () => {
+    const s = spies();
+    render(<DraftTestHost debate={debate} draft={draftOf(part())} />);
+    expect(screen.getByText('Continuing sends your draft to Google Gemini, under its terms.')).toBeTruthy();
+    expect(s.lookAtDraft).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: /Continue to the first look/ }));
+    expect(s.lookAtDraft).toHaveBeenCalledTimes(1);
+    expect(s.debateDraftPart).not.toHaveBeenCalled();
+    expect(s.debateDraftAgenda).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: /See my revised draft/ })).toBeTruthy();
+  });
+
+  it('calls a local model the author’s own Ollama server', () => {
+    spies();
+    render(<DraftTestHost debate={debate} draft={draftOf(part(), { ai_companies: { run: 'ollama' } })} />);
+    expect(screen.getByText('Continuing sends your draft to your Ollama server.')).toBeTruthy();
+  });
+
+  it('opens on the agenda once something was read, and going back there never says nothing was sent', () => {
+    const s = spies();
+    render(<DraftTestHost debate={debate} draft={draftOf(part({ sort: {} }))} />);
+    fireEvent.click(screen.getByRole('button', { name: /See my revised draft/ }));
+    cleanup();
+    render(<DraftTestHost debate={debate} draft={draftOf(part({ state: 'stopped' }))} />);
+    expect(screen.queryByRole('button', { name: /Continue to the first look/ })).toBeNull();
+    expect(s.lookAtDraft).not.toHaveBeenCalled();
+  });
+
+  it('shows why a run stopped', () => {
+    spies();
+    useDebateStore.setState({ debateError: 'The company you chose is not available.' });
+    render(<DraftTestHost debate={debate} draft={draftOf(part({ sort: {} }))} />);
+    expect(screen.getByRole('alert').textContent).toBe('The company you chose is not available.');
+  });
+});
+
+describe('DraftTestHost wiring (t/3871, #9235 review)', () => {
+  const problem = { id: 'x', title: 'T', what: 'w', quote: 'q', raised_by: [], entry_ids: [], fixes: [] };
+  const done = (over: Partial<DraftPart> = {}) => part({ state: 'done', debated_text: 'A person has 30 days to appeal.', problems: [problem], checked_by: 'gemini', ...over });
+  const off = (name: RegExp) => expect(screen.getByRole('button', { name })).toHaveProperty('disabled', true);
+
+  it('takes the reason a draft may not run to the check of the parts, with the company warnings', () => {
+    spies();
+    render(<DraftTestHost debate={debate} draft={draftOf(part())} runOff="Not on this plan." />);
+    expect(screen.getByText('Not on this plan.')).toBeTruthy();
+    off(/Continue to the first look/);
+    expect(screen.getByText(OWN_GOOGLE_KEY_NOTE)).toBeTruthy();
+  });
+
+  it('takes it to the agenda’s run buttons', () => {
+    spies();
+    render(<DraftTestHost debate={debate} draft={draftOf(part({ sort: {} }))} runOff="Not on this plan." />);
+    expect(screen.getByText('Not on this plan.')).toBeTruthy();
+    off(/^Debate this part/);
+    off(/^Run the 1 not started/);
+  });
+
+  it('debates a finished part further, not again from the start', () => {
+    const s = spies();
+    render(<DraftTestHost debate={debate} draft={draftOf(done())} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Debate this further: Part 1' }));
+    expect(s.debateDraftFurther).toHaveBeenCalledWith('P1');
+    expect(s.debateDraftPart).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['missing', { problems: undefined }, MISSING_PART, 'Part 1: no problem list.'],
+    ['out of date and unchecked', { list_stale: true, checked_by: undefined }, STALE_PART, 'Part 1: list is from before the latest debate.'],
+    ['unchecked', { checked_by: undefined }, UNCHECKED_PART, 'Part 1: not double-checked by a second AI.'],
+  ])('a list that is %s is said so, and redone without debating again', (_, over, onPart, listed) => {
+    const s = spies();
+    render(<DraftTestHost debate={debate} draft={draftOf(done(over as Partial<DraftPart>))} />);
+    expect(screen.getByText(onPart).className).toContain('dp-warning');
+    expect(screen.getByText(listed).className).toContain('dp-warning');
+    expect(screen.queryByText('No problem listed.')).toBeNull();
+    expect(screen.queryByText(/0 problems/)).toBeNull();
+    expect(screen.getByText('This doesn’t run the debate again.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Redo the problem list: Part 1' }));
+    expect(s.debateDraftPart).toHaveBeenCalledWith('P1');
+    expect(s.debateDraftFurther).not.toHaveBeenCalled();
+  });
+
+  it('shows a part whose list is being written as running, not as having none', () => {
+    spies();
+    useDebateStore.setState({ debateActivity: 'Listing the problems in part P1' });
+    const settle = registerRun('debate', 'd1', 'My draft');
+    render(<DraftTestHost debate={debate} draft={draftOf(done({ problems: undefined }))} />);
+    expect(screen.queryByText(MISSING_PART)).toBeNull();
+    expect(screen.getByText(/^Running/)).toBeTruthy();
+    settle('done');
+  });
+});

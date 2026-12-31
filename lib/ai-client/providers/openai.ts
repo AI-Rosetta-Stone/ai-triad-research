@@ -7,6 +7,13 @@ import { fetchWithDiagnostics } from '../instrumentation.js';
 import type { FetchFn, GenerateOptions, ProviderResult } from '../types.js';
 import { normalizeStopReason } from './stopReason.js';
 
+/**
+ * t/3872: the least output room a request asks for. Reasoning tokens count against `max_output_tokens`, and OpenAI
+ * says a small cap can end the response as `incomplete` before any visible text (guides/reasoning). Callers' caps go
+ * down to 80 tokens, sized for models that did not reason. A cap is a ceiling; the prompt governs the reply length.
+ */
+const MIN_OUTPUT_TOKENS = 16384;
+
 export async function generateViaOpenAI(
   fetchFn: FetchFn,
   prompt: string,
@@ -19,7 +26,7 @@ export async function generateViaOpenAI(
   const reqBody: Record<string, unknown> = {
     model: apiModelId,
     input: prompt,
-    max_output_tokens: opts.maxTokens ?? 16384,
+    max_output_tokens: Math.max(opts.maxTokens ?? 0, MIN_OUTPUT_TOKENS),
   };
   if (opts.systemMessage) {
     reqBody.instructions = opts.systemMessage;

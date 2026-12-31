@@ -478,6 +478,8 @@ export async function getRelevantTaxonomyContext(
   topic: string,
   recentTranscript: string,
   threshold: number = 0.45,
+  /** t/3818: match on this computer only. A failure is then thrown, not replaced by the unfiltered list, so nothing is sent. */
+  options?: { localOnly?: boolean },
 ): Promise<TaxonomyContextWithSources> {
   const state = useTaxonomyStore.getState();
   const { allPovNodes, allCCNodes } = readCandidateNodes(state, pov);
@@ -506,6 +508,7 @@ export async function getRelevantTaxonomyContext(
       recentTranscript,
       threshold,
       session: { anClaimEmbeddings, lineageFrame, sourceType, excludeGreatestHits, greatestHitsList },
+      ...(options?.localOnly ? { localOnly: true } : {}),
     });
 
     // ── ADR-001 graceful-empty guard (t/3258, TL t/3258#14) ──
@@ -530,6 +533,7 @@ export async function getRelevantTaxonomyContext(
 
     return mapRelevantResult(result, povById, allPovNodes, allCCNodes);
   } catch (err) {
+    if (options?.localOnly) throw err;
     getGlobalRecorder()?.record({
       type: 'system.error',
       component: 'debate-store',

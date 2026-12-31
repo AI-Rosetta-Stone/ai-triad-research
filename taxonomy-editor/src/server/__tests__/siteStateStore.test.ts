@@ -457,3 +457,81 @@ describe('phase 2: a slow blob does not hold up a read (t/3633)', () => {
     expect(s.counters).toMatchObject({ mismatches: 1, conflicts: 1, repairs: 0 });
   });
 });
+
+describe('phase 3: a hung file share does not hold up a blob read (t/2429)', () => {
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('a file read that never answers: the blob comes back at the limit, counted; a late answer changes nothing', async () => {
+    for (const spec of [SERVER, SERVER_NOFB, OPERATOR, OPERATOR_NOFB]) {
+      const port = new FakePort(); port.blobs.set(NAME(spec), { text: 'blob', etag: 'e1' }); const s = mk(spec, 3, port);
+      const file = new FakeFile(); let answer: (text: string) => void = () => {};
+      file.read = () => new Promise<string>((resolve) => { answer = resolve; });
+      let got: unknown = 'still waiting';
+      void s.read(file).then((v) => { got = v; });
+      await vi.advanceTimersByTimeAsync(SHADOW_COMPARE_LIMIT_MS - 1);
+      expect(got, spec.name).toBe('still waiting');
+      await vi.advanceTimersByTimeAsync(1);
+      expect(got, spec.name).toEqual({ text: 'blob', source: 'blob', tag: 'e1' });
+      answer('something else');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(s.counters).toMatchObject({ fileWriteErrors: 1, compares: 0, mismatches: 0 });
+    }
+  });
+
+  it('a file answer in time counts no timeout, even once the limit has passed', async () => {
+    const port = new FakePort(); port.blobs.set(NAME(SERVER), { text: 'blob', etag: 'e1' }); const s = mk(SERVER, 3, port);
+    await s.read(new FakeFile('blob'));
+    await vi.advanceTimersByTimeAsync(SHADOW_COMPARE_LIMIT_MS * 2);
+    expect(s.counters).toMatchObject({ fileWriteErrors: 0, compares: 1 });
+  });
+
+  it('a file read that fails after the limit is counted once, not twice', async () => {
+    const port = new FakePort(); port.blobs.set(NAME(SERVER), { text: 'blob', etag: 'e1' }); const s = mk(SERVER, 3, port);
+    const file = new FakeFile(); let fail: (err: Error) => void = () => {};
+    file.read = () => new Promise<string>((_, reject) => { fail = reject; });
+    const read = s.read(file);
+    await vi.advanceTimersByTimeAsync(SHADOW_COMPARE_LIMIT_MS);
+    await read;
+    fail(new Error('share down'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(s.counters.fileWriteErrors).toBe(1);
+  });
+});
+
+describe('phase 3+: a hung file share behind an absent blob (t/3852)', () => {
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+  const hung = () => { const file = new FakeFile(); file.read = () => new Promise<string>(() => {}); return file; };
+  const settled = (p: Promise<unknown>) => { const got: { value: unknown } = { value: 'still waiting' }; void p.then((v) => { got.value = v; }, (e: unknown) => { got.value = e; }); return got; };
+
+  it('a no-fallback store refuses the read at the limit, marked as a known-absent blob', async () => {
+    for (const phase of [3, 4] as Phase[]) {
+      for (const spec of [SERVER_NOFB, OPERATOR_NOFB]) {
+        const s = mk(spec, phase, new FakePort()); const got = settled(s.read(hung()));
+        await vi.advanceTimersByTimeAsync(SHADOW_COMPARE_LIMIT_MS - 1);
+        expect(got.value, spec.name).toBe('still waiting');
+        await vi.advanceTimersByTimeAsync(1);
+        expect(got.value, spec.name).toMatchObject({ code: STATE_UNREADABLE, blobAbsent: true });
+        expect(s.counters).toMatchObject({ fileWriteErrors: 1, fallbacks: 0 });
+      }
+    }
+  });
+
+  it('a file that answers in time is unchanged: nothing anywhere is empty, and no timeout is counted', async () => {
+    const s = mk(SERVER_NOFB, 3, new FakePort());
+    expect(await s.read(new FakeFile(null))).toEqual({ text: null, source: 'blob', tag: null });
+    await vi.advanceTimersByTimeAsync(SHADOW_COMPARE_LIMIT_MS * 2);
+    expect(s.counters.fileWriteErrors).toBe(0);
+  });
+
+  it('a store that may fall back still waits for the file, which is what it serves', async () => {
+    const s = mk(SERVER, 3, new FakePort()); const file = new FakeFile(); let answer: (text: string) => void = () => {};
+    file.read = () => new Promise<string>((resolve) => { answer = resolve; });
+    const got = settled(s.read(file));
+    await vi.advanceTimersByTimeAsync(SHADOW_COMPARE_LIMIT_MS * 3);
+    expect(got.value).toBe('still waiting');
+    answer('list'); await vi.advanceTimersByTimeAsync(0);
+    expect(got.value).toMatchObject({ text: 'list', source: 'file' });
+  });
+});

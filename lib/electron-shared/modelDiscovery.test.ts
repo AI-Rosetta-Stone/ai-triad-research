@@ -466,7 +466,7 @@ describe('mergeDiscoveredModels — attribute-preserving refresh (t/3551; guards
   // The registry carries curated fields the live catalog NEVER returns (discovery is {id,apiModelId,
   // label,backend} only). A bare replace wiped these, invisibly to verify:config (they're unreferenced).
   const existing = [
-    { id: 'claude-fable-5',  apiModelId: 'claude-fable-5',  label: 'Claude Fable 5',  backend: 'claude', minTimeoutMs: 300000, picker: { order: 9 } },
+    { id: 'claude-fable-5',  apiModelId: 'claude-fable-5',  label: 'Claude Fable 5',  backend: 'claude', minTimeoutMs: 300000, picker: { order: 9 }, draft_test: 'passed' },
     { id: 'claude-opus-5',   apiModelId: 'claude-opus-5',   label: 'Claude Opus 5',   backend: 'claude', minTimeoutMs: 300000, picker: { order: 5 } },
     { id: 'claude-sonnet-5', apiModelId: 'claude-sonnet-5', label: 'Claude Sonnet 5', backend: 'claude', minTimeoutMs: 300000, picker: { order: 7 } },
     { id: 'claude-retired-4', apiModelId: 'claude-retired-4', label: 'Retired', backend: 'claude' }, // de-listed: absent from discovery below
@@ -492,6 +492,10 @@ describe('mergeDiscoveredModels — attribute-preserving refresh (t/3551; guards
 
   it('picker ordering survives too (all 22 real entries carry it)', () => {
     expect(byId('claude-fable-5')?.picker).toEqual({ order: 9 });
+  });
+
+  it('the draft_test mark survives a refresh (t/3869)', () => {
+    expect(byId('claude-fable-5')?.draft_test).toBe('passed');
   });
 
   it('the live catalog still WINS on core fields (label refreshed from discovery)', () => {
@@ -543,5 +547,18 @@ describe('mergeDiscoveredModels — ADDITIVE mode (t/3551 decision 2; drops noth
 
   it('cannot drop a model → cannot dangle a default / empty a chain (guard-refusal class gone by construction)', () => {
     for (const m of existing) expect(byId(m.id)).toBeDefined();
+  });
+});
+
+describe('mergeDiscoveredModels — retired entries (t/3872)', () => {
+  const existing = [
+    { id: 'openai-gone', apiModelId: 'gone', label: 'Gone', backend: 'openai' },
+    { id: 'openai-unlisted', apiModelId: 'unlisted', label: 'Unlisted', backend: 'openai' },
+  ] as ModelEntry[];
+  const discovered = [{ id: 'openai-new', apiModelId: 'new', label: 'New', backend: 'openai' }] as ModelEntry[];
+
+  it('keeps a retired entry the vendor no longer lists, and drops any other', () => {
+    const merged = mergeDiscoveredModels(existing, discovered, new Set(['openai']), false, new Set(['openai-gone']));
+    expect(merged.map(m => m.id).sort()).toEqual(['openai-gone', 'openai-new']);
   });
 });

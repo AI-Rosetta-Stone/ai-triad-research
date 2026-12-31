@@ -41,7 +41,9 @@ export interface NewItem {
   offered: boolean;
   open: boolean;
   setOpen: (open: boolean) => void;
-  /** What the form holds: what was typed there, else the person's edited text, else the proposed text. */
+  /** Opens the form holding `text`, unless the person has already typed in it (t/3924). */
+  openWith: (text: IdeaText) => void;
+  /** What the form holds: what was typed there, else what it was opened with, else the person's edited text, else the proposed text. */
   text: IdeaText;
   setText: (text: IdeaText) => void;
   /** The form has been closed again, so focus belongs on the button that opened it. */
@@ -56,9 +58,11 @@ function useNewItem(edit: ReflectionEdit, current: IdeaText | null, save: SaveSt
   const [returned, setReturned] = useState(false);
   const setOpen = (next: boolean) => { setReturned(!next); setOpenState(next); };
   const [typed, setText] = useState<IdeaText | null>(null);
+  const [filled, setFilled] = useState<IdeaText | null>(null);
+  const openWith = (text: IdeaText) => { setFilled(text); setOpen(true); };
   const [added, setAdded] = useState<{ id: string; label: string } | null>(null);
   const offered = !!save && !!current && dropsMost(current, save.split);
-  return { offered, open, setOpen, returned, text: typed ?? edited ?? proposedText(edit), setText, added, setAdded };
+  return { offered, open, setOpen, openWith, returned, text: typed ?? filled ?? edited ?? proposedText(edit), setText, added, setAdded };
 }
 
 /** The ticks and the person's own text for one rewrite, and what they would save. */

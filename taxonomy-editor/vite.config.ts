@@ -270,7 +270,12 @@ export default defineConfig({
       '../../../lib/electron-shared/**/*.test.ts',
       '../../../lib/debate/**/*.test.ts',
       '../../../lib/oped/**/*.test.ts',
-      // dictionary lint tests excluded — data consistency checks owned by data team
+      // t/3850 — dictionary and translation code tests, named one by one so that their *.aipack.test.ts files stay out of this run
+      '../../../lib/dictionary/__tests__/dictionary.test.ts',
+      '../../../lib/dictionary/__tests__/dictionaryCode.test.ts',
+      '../../../lib/dictionary/__tests__/vocabularyBaseline.test.ts',
+      '../../../lib/translation/__tests__/translation.test.ts',
+      '../../../lib/translation/__tests__/translationCode.test.ts',
       '../../../lib/diff/**/*.test.ts',
       '../../../lib/notices/**/*.test.ts', // t/2973 — generate-notices guard unit tests
       '../../../lib/edges/**/*.test.ts',
@@ -298,7 +303,6 @@ export default defineConfig({
       '../../../lib/topic/**/*.test.ts',     // t/2073 — topic context, manifest loader and parity tests (platform/topic separation, phase 1; TL p/10#1153)
       '../../../lib/linkTargets/**/*.test.ts', // t/2073 — link-target registries (add/reverse/search, fixture-based; TL p/10#1153)
       '../../../lib/*.test.ts',
-      // translation tests excluded — depend on ai-triad-data dictionary not available in CI
     ]),
     globals: false,
     environment: 'jsdom',

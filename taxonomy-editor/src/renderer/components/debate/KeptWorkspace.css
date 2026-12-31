@@ -1,0 +1,27 @@
+/* t/3929: the slot stands where the workspace used to sit, and passes its height on. */
+.debate-workspace-slot {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+.debate-workspace-host {
+  display: contents;
+}
+.debate-workspace-slot > .debate-workspace-host > .debate-workspace-row {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: auto;
+}
+/* Beside the 'You are viewing an example' bar, take the space left (t/1773, t/1792). */
+:is(.debate-tab-table-detail, .detail-panel):has(> .home-example-bar):has(> .debate-workspace-slot) {
+  display: flex;
+  flex-direction: column;
+}
+:is(.debate-tab-table-detail, .detail-panel):has(> .debate-workspace-slot) > .home-example-bar {
+  flex: none;
+}
+:is(.debate-tab-table-detail, .detail-panel) > .home-example-bar ~ .debate-workspace-slot {
+  flex: 1 1 auto;
+  height: auto;
+}

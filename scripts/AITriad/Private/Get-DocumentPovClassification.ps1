@@ -57,7 +57,7 @@ Rules:
 - Return at minimum 1 perspective
 
 Document excerpt:
-$($QueryText.Substring(0, [Math]::Min(2000, $QueryText.Length)))
+$(Format-AITDocumentData -Text $QueryText.Substring(0, [Math]::Min(2000, $QueryText.Length)))
 "@
 
     $ClassificationSchema = @{

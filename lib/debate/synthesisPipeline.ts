@@ -31,6 +31,7 @@ import { callByUsage } from '../ai-client/usageRegistry.js';
 import { generateDialecticTraces } from './dialecticTrace.js';
 import { computeExtractionCoverage } from './calibrationLogger.js';
 import { runNeutralEvaluation, buildSpeakerMapping, resolveEvaluatorModel } from './neutralEvaluator.js';
+import { currentModelId } from '../ai-client/registry.js';
 import { buildMediumTierSummary, buildDistantTierSummary } from './tieredCompression.js';
 import { getGlobalRecorder } from '../flight-recorder/index.js';
 import { unreadableListLines } from './synthesisOrder.js';
@@ -419,9 +420,9 @@ export class SynthesisPipeline {
       // Pinned evaluator (t/1846): never the debate's own model — crux metrics are
       // evaluator-model-relative, so the evaluator is a recorded calibration invariant.
       // Experimental probes may override via config; whatever runs gets stamped.
-      const evaluatorModel = resolveEvaluatorModel(
+      const evaluatorModel = currentModelId(this.ctx.adapter.registry ?? {}, resolveEvaluatorModel(
         (this.ctx.config as { evaluatorModelOverride?: string }).evaluatorModelOverride,
-      );
+      )); // t/3872: stamp the model that runs
       this.ctx.session.evaluator_model_id = evaluatorModel;
 
       const evaluation = await runNeutralEvaluation(checkpoint, {

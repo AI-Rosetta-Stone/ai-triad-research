@@ -17,7 +17,7 @@ import { pullDataUpdatesRest } from './dataUpdatesPull'; import { sessionForUplo
 import { submitAskToCommunityRest } from './communityAskSubmit';
 import { createTaxonomyVersions } from './taxonomyVersions';
 import { exportInquiryToFileWeb } from './inquiryExportWeb';
-import { instrumentBridge } from './instrumentBridge'; import { makeCancellationError } from './cancellation';
+import { instrumentBridge } from './instrumentBridge'; import { confineDraftCalls } from './draftConfinement'; import { makeCancellationError } from './cancellation'; import { draftTierCheck } from './draftFreeTier';
 import { parseRetryAfterS, rethrowIfRateLimited } from './retryAfter';
 import { anonRefusalFromBody } from './anonLimit';
 import { ActionableError } from '@lib/debate/errors';
@@ -825,6 +825,7 @@ const rawApi: AppAPI = {
     const body: Record<string, unknown> = { prompt, model, timeout, temperature };
     // t/1906: the per-call output cap rides to the server (which validates and clamps it) so the hosted site gets the same synthesis budget, stopReason and retry as desktop.
     if (opts?.maxTokens !== undefined) body.maxTokens = opts.maxTokens;
+    if (opts?.noFallback) body.noFallback = true; // t/3818
     const byokKey = sessionStorage.getItem('byok-api-key');
     if (byokKey) body.apiKey = byokKey;
     if (_activeDebateId) body.debateId = _activeDebateId;
@@ -1421,7 +1422,7 @@ const rawApi: AppAPI = {
   onBriefRetriesExhausted: (cb) => { briefExhaustedCbs.add(cb); return () => briefExhaustedCbs.delete(cb); },
 };
 
-export const api = instrumentBridge(rawApi);
+export const api = instrumentBridge(confineDraftCalls(rawApi, ['nliClassify'], draftTierCheck(() => get('/api/proxy/tier')))); // t/3823: the server sends NLI pairs to Gemini
 
 export function isElectronMode(): boolean {
   return typeof window !== 'undefined' && 'electronAPI' in window;

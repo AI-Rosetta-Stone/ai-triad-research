@@ -204,7 +204,7 @@ $ScreenCandJson
                 candidates_json = $ScreenCandJson
             } `
             -Override @{
-                model          = $Bound.ScreenModel
+                model          = Resolve-AIModelId -Model $Bound.ScreenModel
                 responseSchema = $Bound.ScreenSchema
             } `
             -ApiKey $Bound.ScreenKey
@@ -413,7 +413,7 @@ function Invoke-PnSequentialNode {
     $Bound.DiscLogEntries.Add([PSCustomObject][ordered]@{
         node_id                = $Disc.NodeId
         discovered_at          = (Get-Date).ToString('yyyy-MM-dd')
-        model                  = $Model
+        model                  = Resolve-AIModelId -Model $Model
         edge_count             = $NodeEdgeCount
         candidates_evaluated   = if ($CandIds) { $CandIds } else { @() }
     })
@@ -515,7 +515,7 @@ function Add-PnSequentialEdge {
         rationale     = $Rationale
         status        = 'proposed'
         discovered_at = (Get-Date).ToString('yyyy-MM-dd')
-        model         = $Model
+        model         = Resolve-AIModelId -Model $Model
     }
     Add-PnSequentialEdgeExtras -Edge $Edge -EdgeObj $EdgeObj -Rationale $Rationale
 
@@ -610,7 +610,7 @@ function Invoke-PnParallelMerge {
     $Bound.DiscLogEntries.Add([PSCustomObject][ordered]@{
         node_id                = $Disc.NodeId
         discovered_at          = (Get-Date).ToString('yyyy-MM-dd')
-        model                  = $Model
+        model                  = Resolve-AIModelId -Model $Model
         edge_count             = $NodeEdgeCount
         candidates_evaluated   = if ($CandIds2) { $CandIds2 } else { @() }
     })
@@ -684,7 +684,7 @@ function Add-PnParallelEdge {
         rationale     = $Rationale
         status        = 'proposed'
         discovered_at = (Get-Date).ToString('yyyy-MM-dd')
-        model         = $Model
+        model         = Resolve-AIModelId -Model $Model
     }
     Add-PnParallelEdgeExtras -Edge $Edge -EdgeObj $EdgeObj -Rationale $Rationale
 

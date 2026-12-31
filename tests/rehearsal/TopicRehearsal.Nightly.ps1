@@ -84,14 +84,18 @@ Describe 'rehearsal: a throwaway topic from the issue to the debater voices (t/3
         (script:Get-Flow)['stages']['4']['state'] | Should -Be 'approved'
         $Integrity = Test-TaxonomyIntegrity -PassThru 6>$null
         $Integrity.Nodes | Should -Be 55
-        # No policy actions exist for a new topic, and the embeddings are stubbed here; anything else is a broken link.
-        @($Integrity.Details | Where-Object Check -NotIn 'Registry', 'Embeddings') | Should -BeNullOrEmpty
+        # The embeddings are stubbed here; anything else is a broken link (a new topic has no policy file, t/3837).
+        @($Integrity.Details | Where-Object Check -NE 'Embeddings') | Should -BeNullOrEmpty
     }
 
     It 'stage 5: drafts the voices, approves them and hears them in a short debate' {
         $Voices = New-CampPersona -Path $script:Pack
         script:Assert-AllRecorded
         $Voices.status | Should -Be 'Completed'
+        # t/3856: without this a step that asks for other camps fails below as 'Cannot index into a null array'.
+        foreach ($Camp in 'builder', 'guardian', 'skeptic') {
+            $Voices.result.PSObject.Properties[$Camp] | Should -Not -BeNullOrEmpty -Because "the voices step must answer this topic's camp '$Camp' (it answered: $(@($Voices.result.PSObject.Properties.Name) -join ', ')); a step that uses the AI topic's camps fails here"
+        }
         foreach ($Camp in 'builder', 'guardian', 'skeptic') { $null = Set-CampPersona -Path $script:Pack -Camp $Camp -Persona $Voices.result.$Camp 6>$null }
         (script:Get-Flow)['stages']['5']['state'] | Should -Be 'approved'
         $Debate = Test-CampPersona -Path $script:Pack 3>$null

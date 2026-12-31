@@ -89,9 +89,22 @@ export interface DraftPart {
   debated_text?: string;
   /** Whether it was last debated as a part that can't change; when it differs from `fixed`, the debate starts again. */
   debated_fixed?: boolean;
+  /** The added round now running or stopped (t/3808). Absent for the ordinary rounds. */
+  further_round?: number;
+  /**
+   * An added round has finished and `problems` does not yet include it: the host summarises and checks again, even
+   * though a list exists. Cleared when a new list is saved.
+   */
+  list_stale?: true;
   /** The model that checked the problems' wording against their statements (t/3777#5). */
-  checked_by?: { model: string; same_family: boolean };
+  checked_by?: { model: string; same_family: boolean; /** Items the check removed, by kind. */ dropped?: Partial<Record<DraftCheckKind, number>> };
   problems?: DraftProblem[];
+  /**
+   * Viewpoints whose latest answer still opposes the part but that no listed problem carries (t/3793): the summary left
+   * them out, or the second reader rejected what carried them. A problem found in the wording does not carry one.
+   * Camp ids; absent when there are none, or no list yet.
+   */
+  unlisted_opposition?: string[];
   /**
    * Problems from before the part was last started again, newest last, each with the text they were about (t/3807).
    * Read-only: they enter no prompt and count in no total. The author's answers stay on them.
@@ -110,6 +123,11 @@ export interface DraftTest {
   highest_part?: number;
   /** Part ids in the order to debate them. Starts with every part; only the author reorders or removes. */
   agenda: string[];
+  /** Whether the first look's prompts held the debaters' taxonomy ideas (t/3834). Absent = no first look. */
+  first_look_ideas?: boolean;
   /** Kinds of critic the debaters do not speak for (model's reading). */
   not_represented?: string[];
 }
+
+/** What the second reader judges, one claim each (t/3793#9). */
+export type DraftCheckKind = 'problem' | 'fix' | 'cost' | 'objection';

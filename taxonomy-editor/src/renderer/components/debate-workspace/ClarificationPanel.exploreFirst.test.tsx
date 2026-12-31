@@ -16,6 +16,7 @@ vi.mock('remark-gfm', () => ({ default: {} }));
 vi.mock('./utils', () => ({ speakerLabel: (s: string) => s, fixMarkdownLinks: (s: string) => s }));
 vi.mock('./TopicCritique', () => ({ TopicCritiqueCard: () => null, DIMENSION_LABELS: {}, RATING_COLORS: {} }));
 vi.mock('../../utils/lineageMatcher', () => ({ lineageMarkdownComponents: {} }));
+vi.mock('../../topic/seats', () => ({ useTopicSeats: () => [] }));
 vi.mock('zustand/react/shallow', () => ({ useShallow: (fn: unknown) => fn }));
 vi.mock('../../hooks/useTaxonomyStore', () => ({
   MODELS_BY_BACKEND: { gemini: [{ value: 'gemini-flash', label: 'Flash' }] },
@@ -44,6 +45,7 @@ vi.mock('../../hooks/useDebateStore', () => ({
 vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
 
 import { ClarificationActions } from './ClarificationPanel';
+import { setDraftConfinement } from '../../bridge/draftConfinement';
 
 const LINE = 'Anonymous debates are off right now. Sign in to run debates.';
 const exploreBtn = () => screen.getByRole('button', { name: /Explore First/i });
@@ -124,5 +126,29 @@ describe('Explore first failure paths (t/968 survivors)', () => {
     fireEvent.click(exploreBtn());
     await waitFor(() => expect(screen.queryByText(LINE)).toBeNull()); // cleared while the second attempt is still pending
     release('d2');
+  });
+});
+
+// t/3823: the copy holds the author's draft, so it is a draft debate and stays with the same company.
+describe('Explore first on a draft debate', () => {
+  it('makes a draft debate with the first debate\'s model, not the exploration pick', async () => {
+    Object.assign(debate, { id: 'd1', use: 'test_draft', debate_model: 'claude-picked' });
+    setDraftConfinement(() => debate);
+    try {
+      render(<ClarificationActions />);
+      // Design p/25#1931: the screen names the model that will be used, in the options summary and under the picker.
+      const options = screen.getByRole('button', { name: /Debate options/ });
+      expect(options.textContent).toContain('· claude-picked');
+      fireEvent.click(options);
+      expect(screen.getByText('Explore First will use claude-picked: a debate on your own draft stays with the company you chose.')).toBeTruthy();
+      fireEvent.click(exploreBtn());
+      await waitFor(() => expect(h.createDebate).toHaveBeenCalled());
+      const args = h.createDebate.mock.calls[0];
+      expect(args[6]).toBe('claude-picked');
+      expect(args[10]).toMatchObject({ use: 'test_draft' });
+    } finally {
+      setDraftConfinement(() => null);
+      Object.assign(debate, { use: undefined, debate_model: undefined });
+    }
   });
 });

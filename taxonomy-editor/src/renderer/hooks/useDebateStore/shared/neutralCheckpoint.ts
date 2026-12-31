@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { holdingDraftWork } from '../../../bridge/draftConfinement';
 import type { TaxonomyRef } from '../../../types/debate';
 import type { DebateStore } from '../types';
 import type { SpeakerMapping } from '@lib/debate/neutralEvaluator';
@@ -20,7 +21,7 @@ export function resetNeutralMapping(): void { _neutralMapping = null; }
 const checkpointModel = (synthesisModel: string | undefined): string => synthesisModel ?? getConfiguredModel();
 
 /** Fire-and-forget neutral evaluation at a checkpoint. Non-blocking, never throws. */
-export async function runNeutralCheckpoint(
+async function runCheckpoint(
   checkpoint: 'baseline' | 'midpoint' | 'final',
   get: () => DebateStore,
   set: (partial: Partial<DebateStore>) => void,
@@ -87,3 +88,5 @@ export async function runNeutralCheckpoint(
     getGlobalRecorder()?.record({ type: 'state.error', component: 'neutral-eval', level: 'warn', message: `neutral.${checkpoint}.failed`, data: { error: String(err) } });
   }
 }
+
+export const runNeutralCheckpoint = holdingDraftWork(runCheckpoint); // t/3823

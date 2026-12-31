@@ -451,7 +451,8 @@ export interface DebateSession {
   speaker_models?: Record<string, string>;
   /** Speaker model assignments captured at session init — never overwritten by failover (t/4040). Absent on pre-t/4040 sessions. */
   initial_speaker_models?: Record<string, string>;
-  /** Per-speaker failover history: speaker → final replacement model (t/4040). Absent when no failover occurred. */
+  /** Model changes during the debate: speaker → final replacement model (t/4040). A resume after a model
+   *  was retired adds `debate_model` / `evaluator_model` / `stage_models.<stage>` keys too (t/3882). Absent when none. */
   speaker_model_failovers?: Record<string, string>;
   /** Multi-provider model pool fingerprint: `"tierName|b1=registryId1:apiModelId1,..."` sorted by backend (t/4040). Absent on single-model runs. */
   model_pool?: string;

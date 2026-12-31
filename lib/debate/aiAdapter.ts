@@ -38,6 +38,7 @@ import {
   DEFAULT_MODEL,
   utf8ByteLength,
 } from '../ai-client/index.js';
+import { currentModelId } from '../ai-client/registry.js';
 import { callGeminiBatchEmbed } from '../ai-client/providers/gemini-embeddings.js';
 import { getGlobalRecorder } from '../flight-recorder/index.js';
 import { DebateRateLimiter } from './debateRateLimiter.js';
@@ -59,7 +60,8 @@ import type {
 
 export interface GenerateOptions extends SharedGenerateOptions {
   /** Called with the provider's token counts of a successful `generateText` call (t/3176: a setup step records what it spent). */
-  onUsage?: (usage: { inputTokens: number; outputTokens: number; model: string }) => void;
+  /** `served` is the model the provider says answered, when it says: what an Azure call is priced by (t/3912). */
+  onUsage?: (usage: { inputTokens: number; outputTokens: number; model: string; served?: string }) => void;
   /** Only the named model may answer: `generateText` does not try the registry's fallback chain (t/3563). */
   noFallback?: boolean;
   // Re-declare commonly used fields for resilience against resolution failures
@@ -181,8 +183,9 @@ function resolveApiKey(backend: string, explicitKey?: string): string {
 // ── Usage telemetry ─────────────────────────────────────
 
 /** Hand a caller that asked for them the provider's token counts (t/3176). */
-function reportUsage(options: GenerateOptions | undefined, usage: ProviderResult['usage'], model: string): void {
-  options?.onUsage?.({ inputTokens: usage?.promptTokens ?? 0, outputTokens: usage?.completionTokens ?? 0, model });
+function reportUsage(options: GenerateOptions | undefined, result: ProviderResult, model: string): void {
+  const { usage, providerReportedModel: served } = result;
+  options?.onUsage?.({ inputTokens: usage?.promptTokens ?? 0, outputTokens: usage?.completionTokens ?? 0, model, served });
 }
 
 function emitUsageTelemetry(
@@ -389,7 +392,8 @@ export function createCLIAdapter(repoRoot: string, explicitApiKey?: string): Ext
     process.stderr.write(`[rate-pacing] WARN ${msg}\n`);
   }
 
-  async function doGenerateText(prompt: string, model: string, options?: GenerateOptions): Promise<string> {
+  async function doGenerateText(prompt: string, asked: string, options?: GenerateOptions): Promise<string> {
+    const model = currentModelId(registry, asked); // t/3872: capabilities, usage and price follow what runs
     await rateLimiter.waitIfNeeded(rateLimiterWarn);
     stopIfCallerAborted(options);
     const { apiModelId, backend, fixedTemperature, baseUrl } = resolveModel(registry, model);
@@ -424,7 +428,7 @@ export function createCLIAdapter(repoRoot: string, explicitApiKey?: string): Ext
       try {
         const result = await attemptCall();
         emitUsageTelemetry(backend, apiModelId, performance.now() - t0, result.usage, model);
-        reportUsage(options, result.usage, apiModelId);
+        reportUsage(options, result, apiModelId);
         getGlobalRecorder()?.record({
           type: 'ai.response', component: 'ai-adapter', level: 'info',
           duration_ms: Math.round(performance.now() - t0),
@@ -483,6 +487,7 @@ export function createCLIAdapter(repoRoot: string, explicitApiKey?: string): Ext
     const chain = fallbackChain(model, options);
     for (const fbModel of chain) {
       const fb = resolveModel(registry, fbModel);
+      const fbId = currentModelId(registry, fbModel);
       if (isAuthError && fb.backend === backend) continue;
       let fbKey: string;
       try { fbKey = resolveApiKey(fb.backend, explicitApiKey); } catch (err) {
@@ -498,19 +503,19 @@ export function createCLIAdapter(repoRoot: string, explicitApiKey?: string): Ext
       }
       process.stderr.write(`[cascade] ${backend}/${apiModelId} failed, trying ${fb.backend}/${fb.apiModelId}\n`);
       try {
-        const fbTimeoutMs = getDefaultTimeout(fbModel, registry);
+        const fbTimeoutMs = getDefaultTimeout(fbId, registry);
         const fbOpts = { ...opts, timeoutMs: fbTimeoutMs, fixedTemperature: fb.fixedTemperature };
         const fbResult = await callWithLimits(
           fb.backend,
           (baseFetch) => withRetry(
-            () => ledger.track({ model: fbModel, apiModelId: fb.apiModelId, backend: fb.backend }, baseFetch, send => callProvider(send, fb.backend, prompt, fb.apiModelId, fbKey, fbOpts)),
+            () => ledger.track({ model: fbId, apiModelId: fb.apiModelId, backend: fb.backend }, baseFetch, send => callProvider(send, fb.backend, prompt, fb.apiModelId, fbKey, fbOpts)),
             { ...CLI_RETRY_CONFIG, maxRetries: 2 }, `cascade:${fb.backend}/${fb.apiModelId}`, retryLog, fbOpts.signal,
           ),
           fbTimeoutMs,
           options?.signal,
         );
-        emitUsageTelemetry(fb.backend, fb.apiModelId, performance.now() - t0, fbResult.usage, fbModel);
-        reportUsage(options, fbResult.usage, fb.apiModelId);
+        emitUsageTelemetry(fb.backend, fb.apiModelId, performance.now() - t0, fbResult.usage, fbId);
+        reportUsage(options, fbResult, fb.apiModelId);
         return fbResult.text;
       } catch (err) {
         if (isKeyRoutingRefusal(err)) throw err; // cond 6: a refusal is never absorbed by the cascade
@@ -531,7 +536,8 @@ export function createCLIAdapter(repoRoot: string, explicitApiKey?: string): Ext
     throw lastErr;
   }
 
-  async function doGenerate(request: GenerateRequest): Promise<GenerateResponse> {
+  async function doGenerate(asked: GenerateRequest): Promise<GenerateResponse> {
+    const request = { ...asked, model: currentModelId(registry, asked.model) };
     await rateLimiter.waitIfNeeded(rateLimiterWarn);
     const { apiModelId, backend, fixedTemperature, baseUrl } = resolveModel(registry, request.model);
     const apiKey = resolveApiKey(backend, explicitApiKey);
@@ -610,7 +616,7 @@ export function createCLIAdapter(repoRoot: string, explicitApiKey?: string): Ext
     factCheckModel: (debateModel: string): string => chooseFactCheckModel({ repoRoot, registry, debateModel, explicitApiKey, resolveKey: backend => resolveApiKey(backend) }),
 
     async generateTextWithSearch(prompt: string, model?: string, searchQuery?: string): Promise<{ text: string; searchQueries?: string[]; citations?: GroundingCitation[] }> {
-      const resolved = model || DEFAULT_MODEL;
+      const resolved = currentModelId(registry, model || DEFAULT_MODEL);
       const { backend, apiModelId } = resolveModel(registry, resolved);
 
       if (backend === 'gemini') {

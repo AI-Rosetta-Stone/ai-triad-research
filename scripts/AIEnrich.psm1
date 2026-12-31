@@ -17,6 +17,8 @@
 # Falls back to hardcoded defaults if the file is missing.
 # ─────────────────────────────────────────────────────────────────────────────
 $script:ModelRegistry = @{}
+$script:ModelPricing  = $null   # USD per 1M tokens by model id, for the spending limit (t/3905)
+$script:RetiredModels = @{}   # t/3872: old id -> replacement, applied when the call is made
 $script:FallbackChains = @{}
 $script:ContextWindows = @{ gemini = 1048576; claude = 200000; groq = 131072; openai = 131072; zai = 1000000; moonshot = 1000000; xai = 500000; deepseek = 65536 }
 $script:DebateTiers = @{ basic = @{}; advanced = @{} }
@@ -37,6 +39,10 @@ $script:AIApiLastCorrelationId = ''
 # here (Invoke-AIApiRequest); New-AIClaudeRequestBody then omits temperature for that model.
 # Deliberately NOT an ai-models.json field: that is a config-schema change (T2).
 $script:ClaudeSamplingRejected = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
+
+# t/3884 (ruling t/3875#3): Azure upgrades some deployments in place to reasoning models, which refuse max_tokens and temperature.
+# Per-process memo of the deployments that did; New-AIApiRequest then sends them the newer form.
+$script:AzureNewFormDeployments = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
 
 function Set-AIApiCorrelationId {
     <#
@@ -82,6 +88,12 @@ function Get-AIApiCorrelationPrefix {
     return ''
 }
 
+# t/3923: the data marking shared with AITriad (dev layout: scripts/AITriad/Private/; packaged: Private/).
+$_documentDataPath = Join-Path $PSScriptRoot 'AITriad' 'Private' 'DocumentData.ps1'
+if (-not (Test-Path -LiteralPath $_documentDataPath)) { $_documentDataPath = Join-Path $PSScriptRoot 'Private' 'DocumentData.ps1' }
+# A copy of this module without it can still load; Get-AIMetadata then fails at the call, so nothing is sent unmarked.
+if (Test-Path -LiteralPath $_documentDataPath) { . $_documentDataPath }
+
 $_aiModelsPath = Join-Path (Split-Path $PSScriptRoot -Parent) 'ai-models.json'
 if (-not (Test-Path $_aiModelsPath)) {
     $_aiModelsPath = Join-Path $PSScriptRoot 'ai-models.json'
@@ -94,6 +106,7 @@ if (-not (Test-Path $_aiModelsPath)) {
 if (Test-Path $_aiModelsPath) {
     try {
         $_aiConfig = Get-Content -Raw -Path $_aiModelsPath | ConvertFrom-Json
+        if ($_aiConfig.PSObject.Properties['pricing']) { $script:ModelPricing = $_aiConfig.pricing }
         foreach ($_m in $_aiConfig.models) {
             $script:ModelRegistry[$_m.id] = @{
                 Backend    = $_m.backend
@@ -101,6 +114,11 @@ if (Test-Path $_aiModelsPath) {
             }
             # t/3693: some providers accept only one temperature; keep the registry's value for the request builder.
             if ($_m.PSObject.Properties['fixedTemperature']) { $script:ModelRegistry[$_m.id].FixedTemperature = [double]$_m.fixedTemperature }
+        }
+        if ($_aiConfig.PSObject.Properties['retiredModels'] -and $_aiConfig.retiredModels) {
+            foreach ($_prop in $_aiConfig.retiredModels.PSObject.Properties) {
+                $script:RetiredModels[$_prop.Name] = [string]$_prop.Value
+            }
         }
         if ($_aiConfig.PSObject.Properties['fallbackChains'] -and $_aiConfig.fallbackChains) {
             foreach ($_prop in $_aiConfig.fallbackChains.PSObject.Properties) {
@@ -796,6 +814,29 @@ function Get-OllamaLiveModel {
     $models
 }
 
+function Resolve-AIModelId {
+    <#
+    .SYNOPSIS
+        The model that will run for a model id (t/3872): the ai-models.json retiredModels
+        replacement for a retired id, otherwise the id itself. Quiet; Invoke-AIApi WARNs.
+        Throws if the map would send the call to another backend (another company).
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][AllowEmptyString()][AllowNull()][string]$Model)
+    if ([string]::IsNullOrEmpty($Model) -or -not $script:RetiredModels.ContainsKey($Model)) { return $Model }
+    $New = $script:RetiredModels[$Model]
+    $From = if ($script:ModelRegistry.ContainsKey($Model)) { $script:ModelRegistry[$Model].Backend } else { $null }
+    $To = if ($script:ModelRegistry.ContainsKey($New)) { $script:ModelRegistry[$New].Backend } else { $null }
+    if (-not $To -or ($From -and $From -ne $To)) {
+        throw (New-AIEnrichActionableError -Goal "Replace the retired model '$Model'" `
+            -Problem "ai-models.json retiredModels sends '$Model' ($From) to '$New' ($(if ($To) { $To } else { 'not registered' })). A retired model is only ever replaced by a registered model of the same backend." `
+            -Location 'Resolve-AIModelId (AIEnrich.psm1)' `
+            -NextSteps @('Fix the retiredModels entry in ai-models.json', 'Or name a current model with -Model'))
+    }
+    $New
+}
+
 function Get-AIModelInfo {
     <#
     .SYNOPSIS
@@ -803,6 +844,7 @@ function Get-AIModelInfo {
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$Model)
+    $Model = Resolve-AIModelId -Model $Model
     if ($script:ModelRegistry.ContainsKey($Model)) { return $script:ModelRegistry[$Model] }
     if ($Model -match '^ollama:([0-9a-f]{8}):(.+)$') {
         $hash = $Matches[1]; $name = $Matches[2]
@@ -1035,9 +1077,10 @@ function New-AIOpenAIResponsesRequestBody {
     [OutputType([hashtable])]
     param([string]$ApiModelId, [string]$Prompt, [string]$SystemInstruction, [int]$MaxTokens,
           [switch]$JsonMode, [hashtable]$ResponseSchema)
+    # t/3879: reasoning tokens count against max_output_tokens, so a small limit can return no text.
     $OpenAIBody = @{
         model             = $ApiModelId
-        max_output_tokens = $MaxTokens
+        max_output_tokens = [Math]::Max($MaxTokens, 16384)
     }
     if ($SystemInstruction) {
         $OpenAIBody['instructions'] = $SystemInstruction
@@ -1081,6 +1124,12 @@ function New-AIApiRequest {
         $BodyObject['temperature']      = if ($Fixed.Count -gt 0) { $Fixed[0].FixedTemperature } else { 1 }
         $BodyObject['max_tokens']       = [Math]::Max($MaxTokens, 32000)
         $BodyObject['reasoning_effort'] = 'low'
+    }
+    # t/3884: a deployment that refused the older form gets max_completion_tokens (reasoning counts against it) and no temperature.
+    if ($Backend -eq 'azure' -and $script:AzureNewFormDeployments.Contains($ApiModelId)) {
+        $BodyObject.Remove('temperature')
+        $BodyObject.Remove('max_tokens')
+        $BodyObject['max_completion_tokens'] = [Math]::Max($MaxTokens, 16384)
     }
     $Request.Body = $BodyObject | ConvertTo-Json -Depth 40   # body/output_config/format/schema nests a schema 3+ levels down; a shallower depth writes inner tables as 'System.Collections.Hashtable' (400 from the API)
     return $Request
@@ -1187,6 +1236,122 @@ function Test-AIRestFailureRetryable {
     return $false
 }
 
+# -- Spending limit (t/3905) ---------------------------------------------------
+# With AITRIAD_AI_SPEND_FILE naming a JSON file { "limitUsd": n, "spentUsd": n }, no provider request is sent that could take
+# spentUsd past limitUsd. An environment variable, so parallel runspaces, jobs and child PowerShell processes inherit it.
+# The most a request can cost is added before it is sent and corrected from the reported tokens after. It fails closed: a
+# file that can't be read or written, an unpriced model or a request with no output limit means no request is sent.
+# Unset: nothing changes. Child processes that are not PowerShell (the TypeScript AI clients) do not pass through here.
+
+function New-AISpendRefusal {
+    [CmdletBinding()]
+    [OutputType([System.Management.Automation.ErrorRecord])]
+    param([Parameter(Mandatory)][string]$Problem)
+    $Record = [System.Management.Automation.ErrorRecord]::new(
+        [System.InvalidOperationException]::new((New-AIEnrichActionableError -Goal 'Send an AI request within the spending limit' -Problem $Problem `
+            -Location 'AIEnrich spending limit' -NextSteps @('Check the file named by AITRIAD_AI_SPEND_FILE', 'Raise its limitUsd, or remove the variable to run without a limit'))),
+        'AISpendRefused', [System.Management.Automation.ErrorCategory]::LimitsExceeded, $null)
+    $Record.Exception.Data['AISpendRefused'] = $true
+    $Record
+}
+
+function Update-AISpendFile {
+    # Reads, changes and rewrites the spend file while holding it exclusively, so concurrent callers take turns.
+    [CmdletBinding()]
+    [OutputType([void])]
+    param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][scriptblock]$Change, [int]$WaitSeconds = 30)
+    $Until = [datetime]::UtcNow.AddSeconds($WaitSeconds)
+    while ($true) {
+        try { $Stream = [System.IO.File]::Open($Path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None); break }
+        catch [System.IO.FileNotFoundException], [System.IO.DirectoryNotFoundException] { throw }
+        catch [System.IO.IOException] {
+            if ([datetime]::UtcNow -ge $Until) { throw }
+            Start-Sleep -Milliseconds 50   # another caller holds it
+        }
+    }
+    try {
+        $Reader = [System.IO.StreamReader]::new($Stream, [System.Text.UTF8Encoding]::new($false), $true, 4096, $true)
+        $State = $Reader.ReadToEnd() | ConvertFrom-Json -ErrorAction Stop
+        foreach ($Name in 'limitUsd', 'spentUsd') {
+            if ($null -eq $State -or -not $State.PSObject.Properties[$Name] -or $null -eq $State.$Name) { throw [System.IO.InvalidDataException]::new("it has no $Name") }
+            $State.$Name = [double]$State.$Name
+        }
+        & $Change $State
+        $Bytes = [System.Text.UTF8Encoding]::new($false).GetBytes(($State | ConvertTo-Json -Depth 5))
+        $Stream.Position = 0
+        $Stream.Write($Bytes, 0, $Bytes.Length)
+        $Stream.SetLength($Bytes.Length)
+        $Stream.Flush($true)
+    }
+    finally { $Stream.Dispose() }
+}
+
+function Request-AISpend {
+    # Before a send: $null when there is no limit; otherwise the reservation, or a refusal is thrown and nothing is sent.
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param([string]$Backend, [string]$Model, [string]$Body)
+    $Path = $env:AITRIAD_AI_SPEND_FILE
+    if ([string]::IsNullOrWhiteSpace($Path)) { return $null }
+    $In = 0.0; $Out = 0.0; $Highest = 0.0
+    if ($Backend -ne 'ollama') {   # a local model costs nothing
+        $Price = if ($Model -and $script:ModelPricing -and $script:ModelPricing.PSObject.Properties[$Model]) { $script:ModelPricing.$Model } else { $null }
+        if (-not $Price -or -not $Price.PSObject.Properties['inputPer1M'] -or -not $Price.PSObject.Properties['outputPer1M']) {
+            throw (New-AISpendRefusal -Problem "Model '$Model' has no price in ai-models.json, so its cost can't be bounded.")
+        }
+        $In = [double]$Price.inputPer1M; $Out = [double]$Price.outputPer1M
+        $Limit = [regex]::Match($Body, '"(?:maxOutputTokens|max_output_tokens|max_completion_tokens|max_tokens)"\s*:\s*(\d+)')
+        if (-not $Limit.Success) { throw (New-AISpendRefusal -Problem "The request to '$Model' states no output limit, so its cost can't be bounded.") }
+        # A token is at least one byte, so the body's bytes bound the input. 1.25: a Claude cache write costs that much more.
+        $Highest = ([System.Text.Encoding]::UTF8.GetByteCount($Body) * $In * 1.25 + [double]$Limit.Groups[1].Value * $Out) / 1e6
+    }
+    $Seen = @{ Refused = $false; Spent = 0.0; Cap = 0.0 }
+    try {
+        Update-AISpendFile -Path $Path -Change {
+            param($State)
+            $Seen.Spent = $State.spentUsd; $Seen.Cap = $State.limitUsd
+            if ($State.spentUsd + $Highest -gt $State.limitUsd) { $Seen.Refused = $true } else { $State.spentUsd += $Highest }
+        }
+    }
+    catch { throw (New-AISpendRefusal -Problem "The spend file '$Path' can't be used: $($_.Exception.Message)") }
+    if ($Seen.Refused) {
+        throw (New-AISpendRefusal -Problem ([string]::Format([cultureinfo]::InvariantCulture,
+            "The next request to '{0}' could cost {1:F4} USD; {2:F4} of the {3:F2} USD limit is already spent or reserved.", $Model, $Highest, $Seen.Spent, $Seen.Cap)))
+    }
+    [pscustomobject]@{ Path = $Path; Highest = $Highest; InputPer1M = $In; OutputPer1M = $Out }
+}
+
+function Get-AISpendActual {
+    # The cost the provider's token counts give, or $null when it reported none.
+    [CmdletBinding()]
+    [OutputType([double])]
+    param($Response, [double]$InputPer1M, [double]$OutputPer1M)
+    $Read = { param($o, $n) if ($null -ne $o -and $o.PSObject.Properties[$n] -and $null -ne $o.$n) { [double]$o.$n } }
+    $Usage = if ($Response -and $Response.PSObject.Properties['usage']) { $Response.usage }
+    $Gemini = if ($Response -and $Response.PSObject.Properties['usageMetadata']) { $Response.usageMetadata }
+    $In = @((& $Read $Gemini 'promptTokenCount'), (& $Read $Usage 'input_tokens'), (& $Read $Usage 'prompt_tokens')) | Where-Object { $null -ne $_ } | Select-Object -First 1
+    $Out = @((& $Read $Gemini 'candidatesTokenCount'), (& $Read $Usage 'output_tokens'), (& $Read $Usage 'completion_tokens')) | Where-Object { $null -ne $_ } | Select-Object -First 1
+    if ($null -eq $In -or $null -eq $Out) { return $null }
+    $Out += [double](& $Read $Gemini 'thoughtsTokenCount')
+    $In += [double](& $Read $Usage 'cache_read_input_tokens') + 1.25 * [double](& $Read $Usage 'cache_creation_input_tokens')
+    ($In * $InputPer1M + $Out * $OutputPer1M) / 1e6
+}
+
+function Complete-AISpend {
+    # After a send: -Response replaces the reservation with the reported cost; -NotBilled releases it. Otherwise it stays.
+    [CmdletBinding()]
+    [OutputType([void])]
+    param($Reservation, $Response, [switch]$NotBilled)
+    if ($null -eq $Reservation) { return }
+    $Actual = if ($NotBilled) { 0.0 } else { Get-AISpendActual -Response $Response -InputPer1M $Reservation.InputPer1M -OutputPer1M $Reservation.OutputPer1M }
+    if ($null -eq $Actual) {
+        if ($Reservation.Highest -gt 0) { Write-Warning "AI spending limit: the reply reported no token counts; the highest price ($($Reservation.Highest) USD) stays counted." }
+        return
+    }
+    try { Update-AISpendFile -Path $Reservation.Path -Change { param($State) $State.spentUsd += $Actual - $Reservation.Highest } }
+    catch { Write-Warning "AI spending limit: '$($Reservation.Path)' could not be updated, so the highest price stays counted: $($_.Exception.Message)" }
+}
+
 function Invoke-AIRestWithRetry {
     <#
     .SYNOPSIS
@@ -1203,13 +1368,15 @@ function Invoke-AIRestWithRetry {
     [CmdletBinding()]
     [OutputType([pscustomobject])]
     param([string]$Backend, [string]$Uri, [hashtable]$Headers, [string]$Body, [int]$TimeoutSec,
-          [int]$MaxRetries, [int[]]$RetryDelays)
+          [int]$MaxRetries, [int[]]$RetryDelays, [string]$Model)
     $ContentType = 'application/json; charset=utf-8'
     $Response  = $null
     $LastError = $null
     $NoResponseRetries = 0
 
     for ($Attempt = 0; $Attempt -lt $MaxRetries; $Attempt++) {
+        # t/3905: every attempt is a request the provider may bill, so each is checked. Outside the try: a refusal is not retried.
+        $Reservation = Request-AISpend -Backend $Backend -Model $Model -Body $Body
         try {
             # Encode body as UTF-8 bytes — PS 5.1's Invoke-RestMethod defaults to
             # Windows-1252, which mangles non-ASCII chars and produces invalid JSON.
@@ -1228,11 +1395,15 @@ function Invoke-AIRestWithRetry {
             }
 
             $Response  = Invoke-RestMethod @SplatParams
+            Complete-AISpend -Reservation $Reservation -Response $Response
             $LastError = $null
             break
         } catch {
             $LastError = $_
             $Failure   = Get-AIRestFailureClass -ErrorRecord $_
+            # A 4xx is refused before any work. A 5xx (a 504 above all), a timeout or a lost connection may come after the
+            # model did the work, so those stay counted.
+            if ($Failure.Kind -eq 'http' -and $Failure.StatusCode -ge 400 -and $Failure.StatusCode -lt 500) { Complete-AISpend -Reservation $Reservation -NotBilled }
             $Retryable = Test-AIRestFailureRetryable -Failure $Failure -NoResponseRetries $NoResponseRetries
             if (-not $Retryable -or $Attempt -ge ($MaxRetries - 1)) { break }
             if ($Failure.Kind -ne 'http') { $NoResponseRetries++ }
@@ -1272,6 +1443,31 @@ function Test-AIClaudeSamplingRejection {
     return ([string]$LastError.ErrorDetails.Message -match $script:ClaudeSamplingRejectionPattern)
 }
 
+function Test-AIAzureParameterRejection {
+    <#
+    .SYNOPSIS
+        True when an Azure call failed with a 400 saying max_tokens or temperature is unsupported, for a deployment
+        not yet sent the newer form (t/3884). Reads error.code and error.param; the message text only when those are absent.
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([string]$Backend, [string]$ApiModelId, $LastError)
+    if ($Backend -ne 'azure' -or -not $LastError -or $script:AzureNewFormDeployments.Contains($ApiModelId)) { return $false }
+    if ((Get-AIErrorHttpStatus -Exception $LastError.Exception) -ne 400) { return $false }
+    if (-not ($LastError.PSObject.Properties['ErrorDetails'] -and $LastError.ErrorDetails)) { return $false }
+    $Body = [string]$LastError.ErrorDetails.Message
+    $Detail = $null
+    try { $Detail = ($Body | ConvertFrom-Json -ErrorAction Stop).error }
+    catch { Write-Warning "Azure deployment '$ApiModelId': the 400 error body is not JSON; matching on its text. $($_.Exception.Message)" }
+    $Code  = if ($Detail -and $Detail.PSObject.Properties['code'])  { [string]$Detail.code }  else { '' }
+    $Param = if ($Detail -and $Detail.PSObject.Properties['param']) { [string]$Detail.param } else { '' }
+    if ($Code -and $Param) {
+        return ($Code -in 'unsupported_parameter', 'unsupported_value' -and $Param -in 'max_tokens', 'temperature')
+    }
+    $Text = if ($Detail -and $Detail.PSObject.Properties['message']) { [string]$Detail.message } else { $Body }
+    return ($Text -match "(?i)unsupported (parameter|value)\W+(max_tokens|temperature)\b|\b(max_tokens|temperature)\b\W+(is not supported|does not support)")
+}
+
 function Invoke-AIApiRequest {
     <#
     .SYNOPSIS
@@ -1291,11 +1487,20 @@ function Invoke-AIApiRequest {
     #>
     [CmdletBinding()]
     [OutputType([pscustomobject])]
-    param([Parameter(Mandatory)][hashtable]$RequestArgs, [int]$TimeoutSec, [int]$MaxRetries, [int[]]$RetryDelays)
-    $Send = @{ Backend = $RequestArgs.Backend; TimeoutSec = $TimeoutSec; MaxRetries = $MaxRetries; RetryDelays = $RetryDelays }
+    param([Parameter(Mandatory)][hashtable]$RequestArgs, [int]$TimeoutSec, [int]$MaxRetries, [int[]]$RetryDelays, [string]$Model)
+    $Send = @{ Model = $Model; Backend = $RequestArgs.Backend; TimeoutSec = $TimeoutSec; MaxRetries = $MaxRetries; RetryDelays = $RetryDelays }
     $Request = New-AIApiRequest @RequestArgs
     $Call = Invoke-AIRestWithRetry @Send -Uri $Request.Uri -Headers $Request.Headers -Body $Request.Body
     $ApiModelId = [string]$RequestArgs.ApiModelId
+    if (Test-AIAzureParameterRejection -Backend $RequestArgs.Backend -ApiModelId $ApiModelId -LastError $Call.LastError) {
+        # Remembered before the re-send, so there is at most one. Both settings change at once: the 400 may name only one.
+        [void]$script:AzureNewFormDeployments.Add($ApiModelId)
+        $Request = New-AIApiRequest @RequestArgs
+        $Call = Invoke-AIRestWithRetry @Send -Uri $Request.Uri -Headers $Request.Headers -Body $Request.Body
+        $Served = Get-AIReportedModel -Response $Call.Response
+        Write-Warning "Azure deployment '$ApiModelId' refused max_tokens or temperature; re-sent with max_completion_tokens and no temperature, and later calls in this process start that way. Model Azure says it served: $(if ($Served) { $Served } else { 'not reported' })."
+        return $Call
+    }
     if (-not (Test-AIClaudeSamplingRejection -Backend $RequestArgs.Backend -ApiModelId $ApiModelId -LastError $Call.LastError)) {
         return $Call
     }
@@ -1921,6 +2126,14 @@ function Invoke-AIApi {
             -NextSteps @('Load the application that binds your topic AFTER this module (for the AI topic, AITriad), or register a logger with Set-AIDefaultCallLogger, or pass -CallLogger', 'A caller that makes no real call (a test) may register a logger that does nothing, with Set-AIDefaultCallLogger (test code only)'))
     }
 
+    # t/3872: a retired id runs its replacement. From here $Model is the model that runs (timeout,
+    # call log, result); the result's RequestedModel keeps the id the caller named.
+    $RequestedModel = $Model
+    $Model = Resolve-AIModelId -Model $Model
+    if ($Model -cne $RequestedModel) {
+        Write-Warning "Model '$RequestedModel' is retired (ai-models.json retiredModels); using '$Model' instead."
+    }
+
     # -- Resolve model info from registry -------------------------------------
     $ModelInfo = Get-AIModelInfo -Model $Model
     if (-not $ModelInfo) {
@@ -1986,7 +2199,7 @@ function Invoke-AIApi {
     # -- Call API with retry logic (t/4135 B2: Invoke-AIRestWithRetry) ---------
     # t/4164: Invoke-AIApiRequest builds the request and, for a Claude model that rejects temperature,
     # re-sends it once without temperature (memoized per model; not counted against MaxRetries).
-    $Call = Invoke-AIApiRequest -RequestArgs $RequestArgs -TimeoutSec $TimeoutSec -MaxRetries $MaxRetries -RetryDelays $RetryDelays
+    $Call = Invoke-AIApiRequest -Model $Model -RequestArgs $RequestArgs -TimeoutSec $TimeoutSec -MaxRetries $MaxRetries -RetryDelays $RetryDelays
     $Response  = $Call.Response
     $LastError = $Call.LastError
 
@@ -2026,7 +2239,7 @@ function Invoke-AIApi {
             Backend     = $Backend
             Model       = $Model
             ServedModel = $Model
-            RequestedModel = $Model
+            RequestedModel = $RequestedModel
             FallbackUsed = $false
             ReportedModel = (Get-AIReportedModel -Response $RawResp)
             Truncated   = $ParsedEnvelope.Truncated
@@ -2038,6 +2251,16 @@ function Invoke-AIApi {
     $ParsedUsage = if ($null -ne $Parsed) { $Parsed.Usage } else { $null }
     Invoke-AICallLogHook @HookArgs -Response $Response -LastError $null -Attempt $Call.Attempt -Usage $ParsedUsage
     if ($null -ne $Parsed) { return & $BuildAIResult $Parsed $Response }
+
+    # t/3884: a reasoning model can spend the whole output budget thinking and answer with nothing. That is an error, not an empty answer.
+    if ($Backend -eq 'azure' -and $script:AzureNewFormDeployments.Contains([string]$ApiModelId) -and $Response -and
+        $Response.PSObject.Properties['choices'] -and @($Response.choices).Count -gt 0 -and
+        $Response.choices[0].PSObject.Properties['finish_reason'] -and $Response.choices[0].finish_reason -eq 'length') {
+        throw (New-AIEnrichActionableError -Goal "Get an answer from Azure deployment '$ApiModelId'" `
+            -Problem "The model spent its whole output budget ($([Math]::Max($MaxTokens, 16384)) tokens) on reasoning and returned no text (finish_reason=length)." `
+            -Location 'Invoke-AIApi (azure)' `
+            -NextSteps @('Call again with a larger -MaxTokens', 'Or send less text', 'Or use a deployment of a model that does not reason'))
+    }
 
     # t/4854: Gemini content-block (finishReason not STOP/MAX_TOKENS, e.g. RECITATION) is a
     # SUCCESSFUL HTTP call the transport-failure branch above never sees -- it used to return
@@ -2057,7 +2280,7 @@ function Invoke-AIApi {
     if (-not $BlockedReason) { return $null }
 
     Write-Warning "$($Backend): retrying $Model once after finishReason=$BlockedReason (content may have been blocked)"
-    $RetryCall = Invoke-AIApiRequest -RequestArgs $RequestArgs -TimeoutSec $TimeoutSec -MaxRetries 1 -RetryDelays @(2)
+    $RetryCall = Invoke-AIApiRequest -Model $Model -RequestArgs $RequestArgs -TimeoutSec $TimeoutSec -MaxRetries 1 -RetryDelays @(2)
     if ($null -eq $RetryCall.LastError -and $null -ne $RetryCall.Response) {
         $RetryParsed = ConvertFrom-AIResponseEnvelope -Backend $Backend -Model $Model -Response $RetryCall.Response -SchemaSent:([bool]$ResponseSchema)
         $RetryUsage = if ($null -ne $RetryParsed) { $RetryParsed.Usage } else { $null }
@@ -2328,11 +2551,7 @@ function Get-AIMetadata {
     $Prompt = @"
 $StaticPrompt
 
-SOURCE URL (for context): $SourceUrl
-FALLBACK TITLE (from heuristics, improve if possible): $FallbackTitle
-
-DOCUMENT EXCERPT:
-$Excerpt
+$(Format-AITDocumentData -Text "SOURCE URL (for context): $SourceUrl`nFALLBACK TITLE (from heuristics, improve if possible): $FallbackTitle`n`nDOCUMENT EXCERPT:`n$Excerpt")
 "@
 
     $InitialMaxTokens = 1024
@@ -2932,5 +3151,5 @@ function Test-AIDefaultCallLoggerRegistered {
     return ($null -ne $script:AIDefaultCallLogger)
 }
 
-Export-ModuleMember -Function Get-OllamaBaseUrl, Get-OllamaHostHash, Get-OllamaLiveModel, Get-AIModelInfo, Invoke-AIApi, Get-AIMetadata, Resolve-AIApiKey, Get-AIApiKeySource, Test-AIApiKeyGeminiOnlyRefusal, Repair-TruncatedJson, Measure-PromptTokens, Set-AIApiCorrelationId, Protect-SensitiveText, Set-AIDefaultCallLogger, Test-AIDefaultCallLoggerRegistered, Test-AIEnrichCallLogKeySource, Test-AIEnrichCallLogEnabled, Get-AIEnrichCallLogNextId, Write-AIEnrichCallLogEntry, Write-AIEnrichCallLogFromContext `
+Export-ModuleMember -Function Get-OllamaBaseUrl, Get-OllamaHostHash, Get-OllamaLiveModel, Get-AIModelInfo, Resolve-AIModelId, Invoke-AIApi, Get-AIMetadata, Resolve-AIApiKey, Get-AIApiKeySource, Test-AIApiKeyGeminiOnlyRefusal, Repair-TruncatedJson, Measure-PromptTokens, Set-AIApiCorrelationId, Protect-SensitiveText, Set-AIDefaultCallLogger, Test-AIDefaultCallLoggerRegistered, Test-AIEnrichCallLogKeySource, Test-AIEnrichCallLogEnabled, Get-AIEnrichCallLogNextId, Write-AIEnrichCallLogEntry, Write-AIEnrichCallLogFromContext `
                     -Alias    Invoke-GeminiApi, Get-GeminiMetadata

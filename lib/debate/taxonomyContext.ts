@@ -256,7 +256,13 @@ function nodePromptText(n: PovNode, cfg: FormatContextConfig): string | undefine
   return cfg.debateGroundingOverrides?.get(n.id) ?? n.description;
 }
 
+/** A situation retired by the mark at the start of its description, with no `superseded_by` to filter on (t/3820). */
+export function isRetiredSituation(node: { description?: string }): boolean {
+  return node.description?.startsWith('[DEPRECATED') === true;
+}
+
 export function formatTaxonomyContext(ctx: TaxonomyContext, pov: string, maxNodes?: number, config?: FormatContextConfig): string {
+  ctx = { ...ctx, situationNodes: ctx.situationNodes.filter(n => !isRetiredSituation(n)) };
   const cfg = config ?? {};
   const limit = cfg.maxNodes ?? maxNodes ?? 50;
 

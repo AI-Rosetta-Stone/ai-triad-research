@@ -46,3 +46,14 @@
 .ndd-draft-fixed {
   font-family: inherit;
 }
+
+/* t/3809: who will receive the draft */
+.ndd-recipients { border: 0; padding: 0; margin: 0; min-width: 0; }
+.ndd-recipients-warning { color: var(--warning, #f59e0b); }
+.ndd-recipients-choice { display: flex; align-items: center; gap: 8px; min-height: 32px; }
+@media (max-width: 640px) {
+  .ndd-recipients-choice { min-height: 44px; }
+}
+
+/* t/3859: the choice stays visible and reachable, but off. */
+.ndd-use-btn[aria-disabled='true'] { opacity: 0.55; cursor: not-allowed; }

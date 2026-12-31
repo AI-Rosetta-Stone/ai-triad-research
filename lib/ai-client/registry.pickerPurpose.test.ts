@@ -8,7 +8,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'fs';
 import { fileURLToPath } from 'url';
 import path from 'path';
-import { findPickerPurposeViolations, PICKER_PURPOSES, type ModelRegistry, type ModelEntry } from './registry.js';
+import { findDraftTestViolations, findRetiredModelViolations, currentModelId, resolveModel, findShutdownDateViolations, findShutdownWarnings, findPickerPurposeViolations, PICKER_PURPOSES, type ModelRegistry, type ModelEntry } from './registry.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '../../');
@@ -21,6 +21,33 @@ const reg = (models: ModelEntry[]): ModelRegistry => ({ backends: [], models });
 const SRC = { quote: 'provider words', url: 'https://example.com/models' };
 const pk = (purpose?: unknown, ...rest: unknown[]) =>
   ({ label: 'X', order: 1, ...(purpose === undefined ? {} : { purpose, purposeSource: rest.length ? rest[0] : SRC }) }) as ModelEntry['picker'];
+
+describe('draft_test contract (t/3869)', () => {
+  it('GREEN: the real ai-models.json uses only the two marks', () => {
+    expect(findDraftTestViolations(realRegistry)).toEqual([]);
+  });
+
+  it('GREEN: passed, untested and no field are all allowed', () => {
+    expect(findDraftTestViolations(reg([entry({ id: 'a', draft_test: 'passed' }), entry({ id: 'b', draft_test: 'untested' }), entry({ id: 'c' })]))).toEqual([]);
+  });
+
+  it('RED: any other value is flagged', () => {
+    const bad = ['yes', true, null, '', 'Passed'].map((value, i) => entry({ id: `m${i}`, ...({ draft_test: value } as object) }));
+    expect(findDraftTestViolations(reg(bad))).toHaveLength(bad.length);
+  });
+});
+
+describe('draft_test allow-list (t/3886)', () => {
+  it('is exactly the models the PI allowed (D-344): changing the list is a decision, not an edit', () => {
+    const marked = (mark: string) => realRegistry.models.filter(m => m.draft_test === mark).map(m => m.id).sort();
+    const hint = 'The models allowed to run Test my draft are decided under D-344 (t/3886); do not add or drop one without a ruling.';
+    expect(marked('passed'), hint).toEqual(['claude-sonnet-5-6']);
+    expect(marked('untested'), hint).toEqual([
+      'claude-fable-5-2', 'claude-opus-5-6', 'gemini-4-carbon', 'gemini-4-neon',
+      'moonshot-kimi-k3.1-pro', 'openai-gpt-6.2-astra', 'xai-grok-4-7', 'zai-glm-5-3',
+    ]);
+  });
+});
 
 describe('picker.purpose contract (t/1215)', () => {
   it('the enum is exactly fastest | balanced | best quality', () => {
@@ -108,5 +135,52 @@ describe('picker.purpose contract (t/1215)', () => {
     expect(v).toHaveLength(2);
     expect(v[0]).toContain('nopicker: "purpose" or "purposeSource" sits on the model');
     expect(v[1]).toContain('beside: "purpose" or "purposeSource" sits on the model');
+  });
+});
+
+describe('retiredModels contract (t/3872)', () => {
+  const registry = realRegistry;
+
+  it('holds for the real registry', () => {
+    expect(findRetiredModelViolations(registry)).toEqual([]);
+  });
+
+  it('never moves a retired id to another company, and the call resolves to the replacement', () => {
+    expect(Object.keys(registry.retiredModels ?? {}).length).toBeGreaterThan(0);
+    for (const [from, to] of Object.entries(registry.retiredModels ?? {})) {
+      expect(currentModelId(registry, from)).toBe(to);
+      expect(resolveModel(registry, from)).toEqual(resolveModel(registry, to));
+      expect(resolveModel(registry, to).backend).toBe(resolveModel({ ...registry, retiredModels: {} }, from).backend);
+      expect(registry.pricing?.[from] !== undefined || registry.models.some(m => m.id === from)).toBe(true);
+    }
+  });
+
+  it('refuses a replacement from another company, a missing one, and a default that still names the retired id', () => {
+    const bad = (extra: Partial<typeof registry>) => findRetiredModelViolations({ ...registry, ...extra });
+    expect(bad({ retiredModels: { 'openai-gpt-4o': 'claude-haiku-4-5' } })[0]).toContain('is claude, not openai');
+    expect(bad({ retiredModels: { 'openai-gpt-4o': 'openai-gpt-nope' } })[0]).toContain('not registered');
+    expect(bad({ defaults: { openai: 'openai-gpt-4o' } }).join()).toContain('still names it');
+  });
+});
+
+describe('shutdown_date contract (t/3876)', () => {
+  const at = (day: string) => new Date(`${day}T12:00:00Z`);
+  const reg = (date: string, retiredModels?: Record<string, string>) =>
+    ({ models: [{ id: 'openai-x', apiModelId: 'x', label: 'x', backend: 'openai', shutdown_date: date }], retiredModels });
+
+  it('holds for the real registry', () => {
+    expect(findShutdownDateViolations(realRegistry)).toEqual([]);
+  });
+
+  it('refuses a value that is not a real day', () => {
+    for (const bad of ['Jan 14, 2027', '2027-1-4', '2027-02-30', '']) expect(findShutdownDateViolations(reg(bad))).toHaveLength(1);
+    expect(findShutdownDateViolations(reg('2027-01-14'))).toEqual([]);
+  });
+
+  it('warns from 60 days ahead, keeps warning after the day, and stops once a replacement is recorded', () => {
+    expect(findShutdownWarnings(reg('2027-04-14'), at('2027-02-12'))).toEqual([]);
+    expect(findShutdownWarnings(reg('2027-04-14'), at('2027-02-13'))).toEqual(['turns off on 2027-04-14: openai-x']);
+    expect(findShutdownWarnings(reg('2027-04-14'), at('2027-05-01'))).toEqual(['turned off on 2027-04-14: openai-x']);
+    expect(findShutdownWarnings(reg('2027-04-14', { 'openai-x': 'openai-y' }), at('2027-05-01'))).toEqual([]);
   });
 });

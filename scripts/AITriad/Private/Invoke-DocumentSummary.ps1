@@ -470,10 +470,8 @@ $OutputSchema
 === TAXONOMY (version $TaxonomyVersion) ===
 $ChunkTaxonomy
 
-$DocHeader
-
---- DOCUMENT SECTION $ChunkNum OF $ChunkCount ---
-$(if ($Sentences) { Format-SentenceRequest -Context $Sentences -MarkedText $ChunkText } else { $ChunkText })
+$(if ($Sentences) { Format-SentenceRequest -Context $Sentences -MarkedText $ChunkText -Header "$DocHeader`n`n--- DOCUMENT SECTION $ChunkNum OF $ChunkCount ---" }
+  else { Format-AITDocumentData -Text "$DocHeader`n`n--- DOCUMENT SECTION $ChunkNum OF $ChunkCount ---`n$ChunkText" })
 "@
 
         Invoke-ChunkExtraction -Prompt $ChunkPrompt -SystemInstruction $ChunkSysInstruction -Model $Model -ApiKey $ApiKey -Temperature $Temperature `

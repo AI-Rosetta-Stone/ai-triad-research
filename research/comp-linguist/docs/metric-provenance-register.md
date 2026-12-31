@@ -412,6 +412,8 @@ Op-ed generation applies a conditional readability edit pass (`lib/oped/readabil
 | 2026-10-28 | defaults.moonshot | moonshot-kimi-k3 → moonshot-kimi-k3.1-pro | manual edit (PI-requested model upgrade: `apiModelId` repoints from `kimi-k3` to `kimi-k3.1-pro`, a genuinely different served model — real served-model boundary at this date) | PI request p/548#331; TL t/4613 (p/342#668); CL sign-off p/3#304 |
 | 2026-10-29 | defaults.gemini | gemini-3.1-pro-preview → gemini-3.5-flash-lite | manual edit, landed directly by the TL while Orca was down (urgent PI request); real served-model boundary — a different backend tier (flagship reasoning → fast/cheap), not a repoint of the same model | PI request (urgent, via TL); TL #4103 (p/342#670); `10a07727` |
 | 2026-11-26 | debateTiers.advanced.gemini | gemini-3.1-pro-preview → gemini-4-hydrogen | manual edit (human-approved model change; real served-model boundary at the merge date: a different model, Gemini 4 Hydrogen, 1.50/7.50 per 1M, thinking default high) | PI approval via TL p/7#307; t/781 |
+| 2026-12-31 | debateTiers.basic.openai | openai-gpt-4.1-mini → openai-gpt-6-luna | manual edit (forced: OpenAI shuts the old model down 2027-01-14; real served-model boundary at the merge date; quality of the new model unmeasured) | TL ruling t/3872#3; CL sign-off p/215#60 |
+| 2026-12-31 | debateTiers.advanced.openai | openai-gpt-4.1 → openai-gpt-6.1-terra | manual edit (forced: OpenAI shuts the old model down 2027-01-14; real served-model boundary at the merge date; quality of the new model unmeasured; OpenAI suggested gpt-6-luna, not taken so the two tiers differ) | TL ruling t/3872#3; CL sign-off p/215#60 |
 
 **Who writes the row:** nothing writes it automatically. The t/3553 refresh tool records an accepted proposal only as a flight-recorder `signoff` event, which is forensics, not this table (t/4032). So **every change to a `defaults` or `debateTiers` model, whether by accepted proposal or by hand edit, must add its row above in the same PR.**
 
@@ -431,7 +433,7 @@ Each calibration entry records what was actually served, captured **when the run
 | `model_pool` | instrument provenance (exact, not a judgment) | Multi-provider runs: `tier\|backend=registryId:apiModelId,…`, sorted, over the **eligible** backends only (those with a key and a tier entry). This is the population the per-run shuffle draws from, so permutations and subsets of it pool together, while a tier change, a repoint or an eligibility change splits it. |
 | `model_api_id` | instrument provenance | Single-model runs: `registryId:apiModelId`. |
 | `speaker_models` | forensics (not keyed) | The speaker-to-model assignment at init, for stratified analysis. **Not** in the gate key, because keying on the random assignment would fragment groups below n = 10. |
-| `speaker_model_failovers` | forensics; presence is semantic | The last failover per speaker. **Presence excludes the run from the replication count.** The full history is in the FR `ai.fallback` events. |
+| `speaker_model_failovers` | forensics; presence is semantic | The last failover per speaker. **Presence excludes the run from the replication count.** The full history is in the FR `ai.fallback` events. Since t/3882 a resume after a model was retired also adds the keys `debate_model`, `evaluator_model` and `stage_models.<stage>`, each with the replacement id; a key is then not always a speaker. |
 
 **Statistical unit (CL decision, e/265#6/#8):** the eligible pool, not the realized assignment or the realized model set. With *e* eligible backends and 3 speakers, the realized set alone gives C(e,3) groups (56 for today's `basic` tier).
 
@@ -573,7 +575,7 @@ Sentence 1 of a key_point `point` states more than its `verbatim` quote supports
 
 Every row below compares a cosine score from `all-MiniLM-L6-v2` (384-dim). Cosine values are not comparable across embedding models, so **each row is embedding-scale-dependent**: changing the model (t/1243, EmbeddingGemma 2) invalidates the value until it is re-derived. **These are parameters, not `CalibrationDataPoint` fields, so they are excluded from the §5 count.** The list comes from a grep of `lib/`, `scripts/AITriad/` and the tests on 2026-12-05 for constants and parameter defaults named threshold, similarity or margin with a 0.xx default. That grep missed inline literals and JSON configs; a second sweep (same day, at `origin/main` 34dca205d) covered them, and its rows are in the second table below ("Completion sweep"). Line numbers in the first table are at `origin/main` 89c8f7cc8 and will drift.
 
-**Provenance.** All rows are **stipulated** except `relevance_threshold`, which is **derived** (§1). The pairwise-distribution analysis behind it has no stored script in this register's reach. No row has a held-out validation; the 0.45 low-coverage row has n = 4 labelled selections (§21).
+**Provenance.** All rows are **stipulated** except `relevance_threshold`, which is **derived** (§1), and `MEANING_CHANGE_SIMILARITY`, which is **derived** on seen cases: 68 edits the PI made to idea descriptions, labelled by one reader who was not blind to the score (t/3918#2). Below 0.65 it flags 8 of 9 edits labelled a different idea, 2 of 25 labelled a change of scope, and 2 of 34 labelled the same idea. The value was chosen on those 68 and has not been tried on any others, so the counts are a fit, not an accuracy. It is looked at again after 30 logged warnings (`meaning_warning` on the saved decision: similarity, rules, and what the person chose). The pairwise-distribution analysis behind it has no stored script in this register's reach. No row has a held-out validation; the 0.45 low-coverage row has n = 4 labelled selections (§21).
 
 **Re-derivation, general recipe** (applies to every row unless a note says otherwise): (1) freeze a labelled pair set for the decision the constant gates (match / not match, link / not link, duplicate / not); (2) score the pairs under both models; (3) choose the new value by the same rule on each model (target precision or recall fixed in advance), with a paired interval on the pair-level difference; (4) report the count of labelled pairs behind each value. A value moved without that is stipulated again.
 
@@ -602,6 +604,7 @@ Every row below compares a cosine score from `all-MiniLM-L6-v2` (384-dim). Cosin
 | `COSMETIC_EDIT_SIMILARITY_THRESHOLD` | 0.98 | `debateTested.ts` (§1) | cosmetic edit exemption |
 | `CRUX_MATCH_SIMILARITY_THRESHOLD`, `FRAME_PRESENCE_THRESHOLD`, `FRAME_LINK_THRESHOLD` | 0.5, 0.50, 0.60 | `lib/debate/calibrationLogger/extract-metrics.ts:621,624,626` | crux match, frame presence, frame link |
 | `ATTRIBUTION_THRESHOLD` | 0.60 | `lib/debate/confidenceEvolution.ts:28`, `operationalityEvolution.ts:31` | attribution in evolution metrics (duplicated constant) |
+| `MEANING_CHANGE_SIMILARITY` | 0.65 | `lib/debate/reflectionReview/meaningChange.ts:13` | warning before a suggested edit turns an idea into a different one (t/3924); old vs new description only, Encompasses and Excludes lines included |
 | `STEELMAN_ENTAILMENT_THRESHOLD` | 0.6 | `lib/debate/steelman.ts:32` | **entailment score, not cosine**; listed to exclude it from the sweep |
 | `ENTITY_RESOLUTION_MIN_COSINE` / `ENTITY_RESOLUTION_MARGIN` | 0.60 / 0.05 | `lib/entities/nameResolver.ts:25,32` | entity name resolution |
 | `$RetrievalConfidenceThreshold`; `-Threshold` | 0.45 | `AITriad.psm1:655`; `Invoke-RetrievalConfidencePass.ps1:158` | retrieval confidence |
@@ -719,6 +722,12 @@ Corrections and limits. Defect D as first stated in the t/2841 review was overst
 The plan stage's `planned_claims`, scored by `evaluateLookahead` before the statement was written (`lib/debate/planLookahead.ts`, added by t/3056). Recorded only; nothing acted on it. t/3593 removes the question and the score (#8930). Debates saved with an early score still open.
 
 **Provenance: stipulated.** Self-rated strengths, never validated. The validation study stopped on 2026-12-27 as not testable (D-293): too few weak turns to compare. See `analyses/t3057/results.md`.
+
+## 30. Test my draft: the length of `EARLIER PARTS` (t/3911, t/3894)
+
+| Value | Class | Notes |
+|---|---|---|
+| `EARLIER_MAX_LINES` = 18, `EARLIER_MAX_CHARS` = 8,000 (`lib/debate/draftTest/runPart.ts`) | derived from one run on four documents | A line is one earlier problem with its proposed changes. The t/3894 test used blocks of at most 18 lines and 7,913 characters; 8,000 is that rounded up. The test was Claude Sonnet 5.6 only: 36 first readings on four documents. Lines are taken whole, from the nearest parts backwards, and printed in agenda order. **Not tested:** choosing the nearest parts first. The test put lines in document order and dropped none. |
 
 ## Maintenance
 

@@ -13,6 +13,7 @@ import type { RunLeaseSlice } from './slices/runLeaseSlice';
 import type { DebateReflectionSlice } from './slices/debateReflectionSlice';
 import type { ExplorationSlice } from './slices/explorationSlice';
 import type { DraftSlice } from './slices/draftSlice';
+import type { DraftRunSlice } from './slices/draftRunSlice';
 import type { NewPovItemProposal } from '@lib/debate/types/session';
 import type { ReflectionChangeFields } from '@lib/debate/reflectionChange';
 
@@ -28,7 +29,8 @@ export type DebateStore =
   RunLeaseSlice &
   DebateReflectionSlice &
   ExplorationSlice &
-  DraftSlice;
+  DraftSlice &
+  DraftRunSlice;
 
 // ── Shared types used across slices ──────────────────────────
 
@@ -58,6 +60,8 @@ export interface ReflectionEdit extends ReflectionChangeFields {
    *  branches on it (the R-3 gate), and it is saved in the reflection snapshot for CL's M2. Absent on edits from
    *  before this field and on edit types the gate does not check. */
   tag_check?: ReflectionTagCheck;
+  /** Set while the card warns that this edit may make a different idea (t/3924); saved with the decision. */
+  meaning_warning?: MeaningWarningRecord;
 }
 
 /** The tag check on one reflection edit (t/4214 R-2). */
@@ -88,6 +92,14 @@ export interface ReflectionDecision {
   overrides?: ('evidence' | 'cross_tag')[];
   /** Set when the rewrite was added as a new item instead (t/3622). */
   newNodeId?: string;
+  /** The warning shown that this edit may make a different idea (t/3924); `outcome` and `newNodeId` say what the person chose. */
+  meaning_warning?: MeaningWarningRecord;
+}
+
+/** Figures only, no wording. */
+export interface MeaningWarningRecord {
+  similarity: number | null;
+  rules: import('@lib/debate/reflectionReview/meaningChange').MeaningRule[];
 }
 
 export interface ReflectionResult {

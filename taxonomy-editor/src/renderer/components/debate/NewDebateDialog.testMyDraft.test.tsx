@@ -134,6 +134,15 @@ describe('NewDebateDialog, what the debate is for (t/3772)', () => {
     expect(mockCreateDebate.mock.calls[0][4]).toBe('plan.md');
   });
 
+  it('while the parts switch is off, a draft is not cut into parts and no company is asked about (t/3839)', async () => {
+    renderWithTopic(<NewDebateDialog onClose={() => {}} initialUse="test_draft" />);
+    type(/Your draft or proposal/, 'Require audits.');
+    expect(screen.getByRole('button', { name: 'Add from a link' })).toBeInTheDocument();
+    const { options } = await started();
+    expect(screen.queryByText('Who will receive your draft')).toBeNull();
+    expect(options.draftTest).toBeUndefined();
+  });
+
   it('saves the use the reader picks', async () => {
     renderWithTopic(<NewDebateDialog onClose={() => {}} initialTopic="Does X cause Y?" />);
     press('Teach an argument');

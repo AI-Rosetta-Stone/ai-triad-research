@@ -238,7 +238,7 @@ $BatchSchemaPrompt
                 rationale     = $Rationale
                 status        = 'proposed'
                 discovered_at = (Get-Date).ToString('yyyy-MM-dd')
-                model         = $Model
+                model         = Resolve-AIModelId -Model $Model
             }
             if ($Edge.PSObject.Properties['weight'] -and $null -ne $Edge.weight) {
                 $W = [double]$Edge.weight
@@ -269,7 +269,7 @@ $BatchSchemaPrompt
         $DiscLogEntries.Add([PSCustomObject][ordered]@{
             node_id              = "batch-$BatchNum"
             discovered_at        = (Get-Date).ToString('yyyy-MM-dd')
-            model                = $Model
+            model                = Resolve-AIModelId -Model $Model
             edge_count           = $BatchEdgeCount
             candidates_evaluated = $BatchNodeIds
             batch_mode           = $true

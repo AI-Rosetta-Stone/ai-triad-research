@@ -287,7 +287,7 @@ Describe 'Invoke-AIApi retry policy and empty-text handling (t/4078)' -Tag 'enri
                Envelope = [pscustomobject]@{ choices = @([pscustomobject]@{ message = [pscustomobject]@{ content = $null }; finish_reason = 'content_filter' }) } }
             @{ Name = 'chat whitespace-only text'; Model = 'groq-openai-gpt-oss-120b'; HostFrag = 'api.groq.com'; Reason = 'finish_reason=stop'
                Envelope = [pscustomobject]@{ choices = @([pscustomobject]@{ message = [pscustomobject]@{ content = "  `n " }; finish_reason = 'stop' }) } }
-            @{ Name = 'openai incomplete'; Model = 'openai-gpt-4o'; HostFrag = 'api.openai.com'; Reason = 'status=incomplete, incomplete_details.reason=max_output_tokens'
+            @{ Name = 'openai incomplete'; Model = 'openai-gpt-6.2-sol'; HostFrag = 'api.openai.com'; Reason = 'status=incomplete, incomplete_details.reason=max_output_tokens'
                Envelope = [pscustomobject]@{ output = @([pscustomobject]@{ type = 'reasoning' }); status = 'incomplete'; incomplete_details = [pscustomobject]@{ reason = 'max_output_tokens' } } }
             @{ Name = 'claude HTML body'; Model = 'claude-haiku-4-5'; HostFrag = 'api.anthropic.com'; Reason = 'no stop reason in the response'
                Envelope = '<html><body>502 Bad Gateway</body></html>' }
