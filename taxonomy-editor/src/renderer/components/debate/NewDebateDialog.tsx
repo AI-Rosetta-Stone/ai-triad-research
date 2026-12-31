@@ -289,6 +289,9 @@ function PresetCards({ basePreset, isCustom, isAnonymous, onSelect: selectPreset
   );
 }
 
+/** t/3936: draft calls run at a fixed temperature, so none is saved on a draft to be shown as if it applied. */
+const savedTemperature = (drafting: boolean, chosen: number): number | undefined => (drafting ? undefined : chosen);
+
 // ── Screen B — DebateSettingsDialog (t/2201) ─────────────────────────────────
 
 type SettingsSection = 'format' | 'voices' | 'model' | 'sourcing' | 'material';
@@ -342,6 +345,8 @@ interface DebateSettingsProps {
   // Model (t/4773: a single ModelPicker; tier and multi-provider controls removed)
   customModel: string;
   temperature: number;
+  /** t/3936: a draft runs at the temperature it was tested at, so there is nothing to choose. */
+  fixedTemperature: boolean;
   globalModel: string;
   // Argument sourcing
   excludeGreatestHits: boolean;
@@ -551,11 +556,12 @@ interface ModelProvidersProps {
   localCustomFamily: AIBackend; setLocalCustomFamily: (v: AIBackend) => void;
   localCustomModel: string; setLocalCustomModel: (v: string) => void;
   localTemperature: number; setLocalTemperature: (v: number) => void;
+  fixedTemperature: boolean;
   globalModel: string;
 }
 // t/4773 AC1 (Design, p/376#141): the picker is always shown — no "Custom model" gate. The
 // global default is marked "(default)"; choosing any other model is what makes it custom.
-function ModelProvidersSection({ localCustomFamily, setLocalCustomFamily, localCustomModel, setLocalCustomModel, localTemperature, setLocalTemperature, globalModel }: ModelProvidersProps) {
+function ModelProvidersSection({ localCustomFamily, setLocalCustomFamily, localCustomModel, setLocalCustomModel, localTemperature, setLocalTemperature, fixedTemperature, globalModel }: ModelProvidersProps) {
   return (
     <>
       <h3 className="ndd-settings-section-title">Model &amp; providers</h3>
@@ -566,7 +572,7 @@ function ModelProvidersSection({ localCustomFamily, setLocalCustomFamily, localC
         onFamilyChange={setLocalCustomFamily}
         onModelChange={setLocalCustomModel}
         defaultModelId={globalModel}
-        temperature={{ value: localTemperature, onChange: setLocalTemperature }}
+        temperature={fixedTemperature ? undefined : { value: localTemperature, onChange: setLocalTemperature }}
         structuredNote="debate"
       />
     </>
@@ -635,6 +641,7 @@ function DebateSettingsDialog({
   narrativeVoicing: initNarrativeVoicing,
   customModel: initCustomModel,
   temperature: initTemperature,
+  fixedTemperature,
   globalModel,
   excludeGreatestHits: initExcludeGreatestHits,
   titleOverride: initTitleOverride,
@@ -796,7 +803,7 @@ function DebateSettingsDialog({
               activeSection,
               formatProps: { isAnonymous, localProtocolId, setLocalProtocolId, localStyle, setLocalStyle, localConfrontation, setLocalConfrontation, localArgumentation, setLocalArgumentation, localConcluding, setLocalConcluding, localStepMode, setLocalStepMode, localNarrativeVoicing, setLocalNarrativeVoicing },
               voicesProps: { isSocratic, localSelected, setLocalSelected, toggleDebater, localSeatTags, setLocalSeatTags, povTagRegistry, localUserIsPover, setLocalUserIsPover, localAudience, setLocalAudience, localSeatTagIssue },
-              modelProps: { localCustomFamily, setLocalCustomFamily, localCustomModel, setLocalCustomModel, localTemperature, setLocalTemperature, globalModel },
+              modelProps: { localCustomFamily, setLocalCustomFamily, localCustomModel, setLocalCustomModel, localTemperature, setLocalTemperature, fixedTemperature, globalModel },
               sourcingProps: { localExcludeGreatestHits, setLocalExcludeGreatestHits },
               materialProps: { localTitleOverride, setLocalTitleOverride, localBackground, setLocalBackground },
             })}
@@ -1255,7 +1262,7 @@ export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialA
 
       const id = await createDebate(
         finalTopic, povers, userIsPover, sourceTypeArg, sourceRefArg, contentArg,
-        forDraft.debateModel, protocolId, temperature, audience,
+        forDraft.debateModel, protocolId, savedTemperature(draft.drafting, temperature), audience,
         { ...buildDebateOptions({ debateTitle: titleOverride, background, evaluatorModel, confrontationRounds, argumentationRounds, concludingRounds, stepMode, excludeGreatestHits, narrativeVoicing, stageModels, seatTags }), ...draft.createOptions, ...forDraft.options },
       );
       await loadDebate(id);
@@ -1405,6 +1412,7 @@ export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialA
           stepMode={stepMode}
           customModel={customModel}
           temperature={temperature}
+          fixedTemperature={draft.drafting}
           globalModel={globalModel}
           excludeGreatestHits={excludeGreatestHits}
           narrativeVoicing={narrativeVoicing}
