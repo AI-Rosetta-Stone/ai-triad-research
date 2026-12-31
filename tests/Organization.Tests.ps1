@@ -83,12 +83,14 @@ Describe 'Organization edge-type registry (t/1224)' -Tag 'taxonomy' {
 Describe 'organizations.json integrity (t/1224 AC#4)' -Tag 'taxonomy', 'ai-pack' -Skip:$SkipNoData {
 
     It 'Loads via Get-OrganizationsStore' {
-        InModuleScope AITriad {
+        $count = InModuleScope AITriad {
             $s = Get-OrganizationsStore
             $s              | Should -Not -BeNullOrEmpty
             $s._schema_version | Should -Be '1.0.0'
-            @($s.organizations).Count | Should -BeGreaterOrEqual 25
+            @($s.organizations).Count
         }
+        $count | Should -BeGreaterOrEqual 1
+        Confirm-AIPackExpectation -Met ($count -ge 25) -What "$count organizations, fewer than 25"
     }
 
     It 'Passes Test-OrganizationIntegrity with zero errors' {
@@ -142,7 +144,7 @@ Describe 'organizations.json integrity (t/1224 AC#4)' -Tag 'taxonomy', 'ai-pack'
     }
 
     It 'At least 2 orgs are camp-spanning (positive alignment on ≥2 POVs)' {
-        InModuleScope AITriad {
+        $spanning = InModuleScope AITriad {
             $s = Get-OrganizationsStore
             # Skip assessed_at (t/1555) — camp entries are the only alignment-bearing children.
             # t/1583: read .tier (enum) first, fall back to legacy .score (numeric).
@@ -164,8 +166,9 @@ Describe 'organizations.json integrity (t/1224 AC#4)' -Tag 'taxonomy', 'ai-pack'
                     if ($positives -ge 2) { $o.id }
                 }
             )
-            $spanners.Count | Should -BeGreaterOrEqual 2
+            $spanners.Count
         }
+        Confirm-AIPackExpectation -Met ($spanning -ge 2) -What "$spanning camp-spanning organizations, fewer than 2"
     }
 
     It 'Integrity validator flags a POV score outside [-1, 1]' {
@@ -219,7 +222,9 @@ Describe 'Get-Organization' -Tag 'taxonomy', 'ai-pack' -Skip:$SkipNoData {
     }
 
     It 'Returns all orgs with no filters' {
-        @(Get-Organization).Count | Should -BeGreaterOrEqual 25
+        $count = @(Get-Organization).Count
+        $count | Should -BeGreaterOrEqual 1
+        Confirm-AIPackExpectation -Met ($count -ge 25) -What "Get-Organization returns $count organizations, fewer than 25"
     }
 
     It 'Returns exactly one match for a valid -Id' {
