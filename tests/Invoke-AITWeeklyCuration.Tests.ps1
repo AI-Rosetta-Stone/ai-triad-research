@@ -112,6 +112,48 @@ Describe 'Invoke-AITWeeklyCuration' -Tag 'enrichment' {
         (Invoke-Run).Documents.Where({ $_.url -like '*look' }).state | Should -Be 'summarized'
     }
 
+    It 'never takes an address the source check did not open: <Name>' -ForEach @(
+        @{ Name = 'an accepted row''s pdfUrl'; Url = 'https://refused.example/paper.pdf' }
+        @{ Name = 'the same address in another case'; Url = 'https://a.example/ONE' }
+    ) {
+        $Script:Checked[0].pdfUrl = 'https://refused.example/paper.pdf'
+        Set-Chosen @{ url = $Url; pov = 'safetyist'; settled = $true }
+        $Run = Invoke-Run
+        $Run.Documents[0].state | Should -Be 'refused'
+        @($Steps | Where-Object { $_ -notlike 'Probe*' }).Count | Should -Be 0
+    }
+
+    It 'stops at a refusal during an import that <Name>' -ForEach @(
+        @{ Name = 'still made the document'; Ok = $true; State = 'incomplete'; Missing = @('metadata', 'summary') }
+        @{ Name = 'failed'; Ok = $false; State = 'failed'; Missing = @() }
+    ) {
+        $Script:ImportOk = $Ok
+        Mock -ModuleName AITriad Invoke-WeeklyStep {
+            $Script:Steps.Add($Arguments.Step)
+            if ($Arguments.Step -eq 'Probe') { return [pscustomobject]@{ ok = $false; docId = ''; refused = $true; error = 'spending limit' } }
+            [pscustomobject]@{ ok = $Script:ImportOk; docId = $(if ($Script:ImportOk) { 'one' } else { '' }); refused = $true; error = 'spending limit' }
+        }
+        Set-Chosen (New-Item1 'one'), (New-Item1 'two')
+        $Run = Invoke-Run 3>$null
+        $Steps | Should -Be @('Probe', 'Import')
+        $Run.Documents[0].state | Should -Be $State
+        @($Run.Documents[0].missing) | Should -Be $Missing
+        $Run.Documents[1].reason | Should -BeLike 'left out*'
+    }
+
+    It 'names the week by the US Eastern date' {
+        # Monday 02:00 UTC is still Sunday evening in New York.
+        InModuleScope AITriad { Get-WeeklyId -Now ([datetimeoffset]'2027-01-04T02:00:00Z') } | Should -Be '2026-W53'
+        InModuleScope AITriad { Get-WeeklyId -Now ([datetimeoffset]'2027-01-04T06:00:00Z') } | Should -Be '2027-W01'
+    }
+
+    It 'removes an e-mail address written as <Form>' -ForEach @(
+        @{ Form = 'plain'; Text = 'x?to=someone@example.org&a=1' }
+        @{ Form = 'percent-encoded'; Text = 'x?to=someone%40example.org&a=1' }
+    ) {
+        InModuleScope AITriad -Parameters @{ Text = $Text } { Hide-WeeklyEmail $Text } | Should -BeExactly 'x?to=[e-mail removed]&a=1'
+    }
+
     It 'refuses more than 12 chosen documents' {
         Set-Chosen (1..13 | ForEach-Object { New-Item1 "d$_" })
         { Invoke-Run } | Should -Throw '*limit is 12*'

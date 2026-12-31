@@ -132,7 +132,7 @@ function Resolve-WeeklyImport {
     param([string]$MarkerPath, [string]$SourcesRoot, [System.Collections.Generic.List[object]]$Documents)
     if (-not (Test-Path -LiteralPath $MarkerPath)) { return }
     $Marker = Get-Content -Raw -LiteralPath $MarkerPath | ConvertFrom-Json
-    $Entry = @($Documents | Where-Object url -eq $Marker.url) | Select-Object -First 1
+    $Entry = @($Documents | Where-Object url -ceq $Marker.url) | Select-Object -First 1
     $Left = @(Get-WeeklyDocumentFolders $SourcesRoot | Where-Object { $_ -notin @($Marker.before) })
     if (-not $Entry -or $Entry.docId -or $Left.Count -eq 0) { return }
     $Folder = Join-Path $SourcesRoot $Left[0]
@@ -152,16 +152,16 @@ function Get-WeeklyChoice {
     try { $Items = @(Get-Content -Raw -LiteralPath $Path | ConvertFrom-Json) }
     catch { throw (New-WeeklyError "The chosen list '$Path' can't be read: $($_.Exception.Message)" 'Fix the JSON.') }
     if ($Items.Count -gt 12) { throw (New-WeeklyError "The chosen list has $($Items.Count) documents; the limit is 12." 'Shorten it.') }
-    $Seen = @{}
+    $Seen = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
     foreach ($Item in $Items) {
         $Url = if ($Item.PSObject.Properties['url']) { [string]$Item.url } else { '' }
         $Pov = if ($Item.PSObject.Properties['pov']) { [string]$Item.pov } else { '' }
         if (-not $Url -or $Pov -notin $Camps) {
             throw (New-WeeklyError "An entry of the chosen list needs a url and a pov out of: $($Camps -join ', ')." 'Fix the entry.')
         }
-        if ($Seen.ContainsKey($Url)) { continue }
-        $Seen[$Url] = $true
-        $Row = @($Checked | Where-Object { $_.url -eq $Url -or $_.pdfUrl -eq $Url }) | Select-Object -First 1
+        if (-not $Seen.Add($Url)) { continue }
+        # Only the address the source check opened can be taken: a row's pdfUrl is never checked (t/3905#16).
+        $Row = @($Checked | Where-Object { $_.url -ceq $Url }) | Select-Object -First 1
         $Settled = $Item.PSObject.Properties['settled'] -and $Item.settled -eq $true
         $Refused = if (-not $Row) { 'not in this week''s checked source list' }
         elseif ($Row.status -eq 'refused') { "refused by the source check: $($Row.reason)" }

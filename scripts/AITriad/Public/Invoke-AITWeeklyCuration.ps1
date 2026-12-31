@@ -102,7 +102,7 @@ function Invoke-AITWeeklyCuration {
         $Stopped = ''
         foreach ($Item in $Choice) {
             $Key = Hide-WeeklyEmail $Item.Url
-            $Entry = @($Documents | Where-Object url -eq $Key) | Select-Object -First 1
+            $Entry = @($Documents | Where-Object url -ceq $Key) | Select-Object -First 1
             if (-not $Entry) {
                 $Entry = [pscustomobject]@{ url = $Key; pov = $Item.Pov; state = 'chosen'; docId = ''; reason = ''; missing = @(); costUsd = 0.0; lastRunUsd = 0.0 }
                 $Documents.Add($Entry)
@@ -127,7 +127,11 @@ function Invoke-AITWeeklyCuration {
                     $Entry.state = 'failed'; $Entry.reason = "import: $(Hide-WeeklyEmail $Import.error)"
                     Resolve-WeeklyImport -MarkerPath $Marker -SourcesRoot $SourcesRoot -Documents $Documents
                 }
-                if ($Import.refused) { $Stopped = 'the weekly spending limit was reached' }
+                if ($Import.refused) {
+                    $Stopped = 'the weekly spending limit was reached'
+                    # The import went on without the AI, so its metadata is not the real thing.
+                    if ($Entry.docId) { $Entry.missing = @('metadata', 'summary'); $Entry.state = 'incomplete'; $Entry.reason = "left out: $Stopped" }
+                }
                 & $Save
                 Remove-Item -LiteralPath $Marker
             }
