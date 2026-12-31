@@ -174,7 +174,7 @@ Describe 'Invoke-UnmappedConceptCuration Preview (t/3908)' {
     }
 
     It 'names a match found by words alone as a possible duplicate, without camp, quote or score' {
-        Mock -ModuleName AITriad Get-NodeEmbeddingsCache { @{ 'saf-beliefs-001' = [double[]](1, 0) } }
+        Mock -ModuleName AITriad Get-NodeEmbeddingsCache { @{ 'saf-beliefs-001' = [double[]](0, 1, 0, 0) } }
         Set-Nodes @(@{ id = 'saf-beliefs-900'; label = 'Welfare of machines'; description = 'alpha robots deserve welfare' })
         Add-Doc 'doc-a' @('alpha robots deserve welfare') @('Ann')
         $list = (Invoke-UnmappedConceptCuration -DataRoot $script:Root).PersonReviewList
@@ -183,8 +183,8 @@ Describe 'Invoke-UnmappedConceptCuration Preview (t/3908)' {
     }
 
     It 'says exactly that the search found no duplicate' {
-        # A vector of another length is skipped, so the meaning search runs and finds nothing; the taxonomy is empty.
-        Mock -ModuleName AITriad Get-NodeEmbeddingsCache { @{ 'saf-beliefs-001' = [double[]](1, 0) } }
+        # The meaning search runs on a comparable vector and returns nothing; the taxonomy is empty.
+        Mock -ModuleName AITriad Find-NearestNodeForConcept { [pscustomobject]@{ BestSimilarity = -1.0; BestNodeId = $null; Top3 = @(); Nearest = @() } }
         Add-Doc 'doc-a' @('alpha one') @('Ann')
         $list = (Invoke-UnmappedConceptCuration -DataRoot $script:Root).PersonReviewList
         ($list -split "`n") | Should -Contain '  no duplicate found by the search'
@@ -197,6 +197,47 @@ Describe 'Invoke-UnmappedConceptCuration Preview (t/3908)' {
         $list = (Invoke-UnmappedConceptCuration -DataRoot $script:Root -WarningAction SilentlyContinue).PersonReviewList
         ($list -split "`n") | Should -Contain '  no duplicate found by the shared-word search; meaning search unavailable'
         $list | Should -Not -Match 'no duplicate found by the search'
+    }
+
+    It 'reports the meaning search as unavailable when no cached vector has the claim dimension' {
+        Mock -ModuleName AITriad Get-NodeEmbeddingsCache { @{ 'saf-beliefs-001' = [double[]](1, 0) } }
+        Add-Doc 'doc-a' @('alpha one') @('Ann')
+        Add-Doc 'doc-b' @('alpha two') @('Bob')
+        $run = Invoke-UnmappedConceptCuration -DataRoot $script:Root -WarningAction SilentlyContinue
+        @($run.Results.ReasonCode | Sort-Object -Unique) | Should -Be @('meaning_search_unavailable')
+        ($run.PersonReviewList -split "`n") | Should -Contain '  no duplicate found by the shared-word search; meaning search unavailable'
+        $run.PersonReviewList | Should -Not -Match 'no duplicate found by the search'
+    }
+
+    It 'warns once when some cached vectors have another dimension, and compares the rest' {
+        Mock -ModuleName AITriad Get-NodeEmbeddingsCache { @{ 'saf-beliefs-001' = [double[]](1, 0, 0, 0); 'saf-beliefs-002' = [double[]](1, 0) } }
+        Add-Doc 'doc-a' @('alpha one', 'beta one') @('Ann')
+        $run = Invoke-UnmappedConceptCuration -DataRoot $script:Root -WarningVariable warned -WarningAction SilentlyContinue
+        @($warned | Where-Object { "$_" -match 'different dimension' }).Count | Should -Be 1
+        @($run.Results[0].Checks[0].Evidence.NodeId) | Should -Be @('saf-beliefs-001')
+    }
+
+    It 'stops, naming the run, when a run record''s measured cost is not a number' {
+        Add-Doc 'doc-a' @('alpha one') @('Ann')
+        $week = InModuleScope AITriad { (Get-CurationWeekWindow).WeekId }
+        Set-Json (Join-Path $script:Root 'curation' 'unmapped-concepts' 'runs' 'earlier.json') @{
+            run_id = 'ucr-bad-total'; week_id = $week; mode = 'Evaluate'; measured_cost_usd = 'lots'
+        }
+        { Invoke-UnmappedConceptCuration -DataRoot $script:Root } | Should -Throw '*ucr-bad-total*measured_cost_usd*'
+    }
+
+    It 'stops, naming the run, when a cached result''s cost is not a number' {
+        Add-Doc 'doc-a' @('alpha one') @('Ann')
+        Add-Doc 'doc-b' @('alpha two') @('Bob')
+        $first = Invoke-UnmappedConceptCuration -DataRoot $script:Root
+        Set-Json (Join-Path $script:Root 'curation' 'unmapped-concepts' 'runs' 'earlier.json') @{
+            run_id = 'ucr-bad-result'; week_id = '2000-01-03'; mode = 'Evaluate'; settings_sha256 = $first.SettingsHash
+            results = @($first.Results | ForEach-Object {
+                @{ is_final = $true; decision = 'attach'; cost_usd = 'free'
+                    concept_fingerprint = $_.ConceptFingerprint; group_fingerprint = $_.GroupFingerprint; nearest_fingerprint = $_.NearestFingerprint }
+            })
+        }
+        { Invoke-UnmappedConceptCuration -DataRoot $script:Root } | Should -Throw '*ucr-bad-result*cost_usd*'
     }
 
     It 'lists an independently supported group first and marks copies and shared authors' {
@@ -280,5 +321,20 @@ Describe 'Get-NodeEmbeddingsCache with a malformed entry (t/3908)' {
         $result.Ids | Should -Be @('saf-beliefs-001')
         $result.Warnings.Count | Should -Be 1
         $result.Warnings[0] | Should -Match 'saf-beliefs-002.*skipped'
+    }
+}
+
+Describe 'Get-NodeEmbeddingsCache with a JSON null file (t/3908)' {
+    It 'warns and reports the embeddings as unavailable' {
+        $path = Join-Path $script:Root 'taxonomy' 'Origin' 'embeddings.json'
+        [void][System.IO.Directory]::CreateDirectory((Split-Path -Parent $path))
+        Assert-PathUnderRoot -Path $path -Root $script:Root
+        [System.IO.File]::WriteAllText($path, 'null')
+        $result = InModuleScope AITriad -Parameters @{ Root = $script:Root } {
+            $cache = Get-NodeEmbeddingsCache -DataRoot $Root -WarningVariable warned -WarningAction SilentlyContinue
+            @{ Unavailable = $null -eq $cache; Warnings = @($warned | ForEach-Object { "$_" }) }
+        }
+        $result.Unavailable | Should -BeTrue
+        $result.Warnings[0] | Should -Match 'JSON null'
     }
 }
