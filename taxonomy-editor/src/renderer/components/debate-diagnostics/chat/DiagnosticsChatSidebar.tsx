@@ -990,6 +990,8 @@ function DiagnosticsChat({ debate, selectedEntry, currentTab, onNavigate, embedd
 
       // Primary mechanism: invoke returns the full text directly
       // Events provide progressive display but invoke is the reliable path
+      // t/3823: the chat stream cannot be kept to one company, so it is off for a debate on a draft.
+      if (debate.use === 'test_draft') throw new Error('Chat is off for a debate on your own draft, because it could send the draft to another company.');
       const fullText = await api.startChatStream(systemPrompt, apiMessages, model, 0.3);
 
       const { content: navParsed, navigation } = parseNavigation(fullText);

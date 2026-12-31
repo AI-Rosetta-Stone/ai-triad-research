@@ -10,8 +10,9 @@
  */
 import { api as rawApi } from './electron-bridge';
 import { instrumentBridge } from './instrumentBridge';
+import { confineDraftCalls } from './draftConfinement';
 
-export const api = instrumentBridge(rawApi);
+export const api = instrumentBridge(confineDraftCalls(rawApi));
 export type { AppAPI } from './types';
 
 // Brief-timeout emit surface (t/2307) — routed through @bridge so each build feeds

@@ -19,6 +19,7 @@ import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { api } from '@bridge';
 import { PHASE_ORDER } from './shared/phaseOrder';
 import { isPublishedCommunityCopy } from './shared/compressionTrigger';
+import { setDraftConfinement } from '../../bridge/draftConfinement';
 
 /** t/4905: actions that start AI generation. A read-only community debate is someone else's —
  *  saves are already blocked, so a run would bill the viewer and then be thrown away. */
@@ -196,3 +197,6 @@ useDebateStore.subscribe((state, prev) => {
     });
   }
 });
+
+// t/3823: every bridge call keeps a draft debate with the chosen company.
+setDraftConfinement(() => useDebateStore.getState().activeDebate?.use === 'test_draft');
