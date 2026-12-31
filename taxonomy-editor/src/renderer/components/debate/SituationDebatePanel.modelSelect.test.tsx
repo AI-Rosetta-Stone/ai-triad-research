@@ -1,95 +1,139 @@
+// @vitest-environment jsdom
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-// t/1515: characterisation of the "Custom model" select (taken on the code before it moved onto the shared flat model select):
-// the options are every backend's models in registry order, each labelled "<label> (<backend>)", with no title attribute; the
-// select starts on the store's model; choosing one is what Start passes as effectiveModel; unchecked it shows the current model text.
+// t/3893: the situation debate's "Custom model" is a company, then a model, with Ollama listed; what Start passes as effectiveModel.
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { SituationDebatePanel } from './SituationDebatePanel';
-import type { SituationNode } from '../../types/taxonomy';
-import { topicWrapper } from '../../topic/testing';
+import '@testing-library/jest-dom/vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react';
 
 const h = vi.hoisted(() => ({
   create: vi.fn(),
-  setActiveTab: vi.fn(),
-  open: vi.fn(),
-  models: {
-    gemini: [{ value: 'gemini-flash', label: 'Gemini Flash', title: 'fast one' }, { value: 'gemini-pro', label: 'Gemini Pro' }],
-    claude: [{ value: 'claude-haiku', label: 'Claude Haiku' }],
-    ollama: [],
-    groq: [{ value: 'llama-70b', label: 'Llama 70B' }],
-  } as Record<string, Array<{ value: string; label: string; title?: string }>>,
+  tier: null as null | { level: string; serverProvidedKey?: boolean; allowedBackends: string[] },
+  keys: ['gemini', 'claude'] as string[],
+  local: [] as string[],
 }));
 
+const reg = vi.hoisted(() => {
+  const AI_BACKENDS = [{ value: 'gemini', label: 'Gemini' }, { value: 'claude', label: 'Claude' }, { value: 'groq', label: 'Groq' }, { value: 'ollama', label: 'Ollama' }];
+  const MODELS_BY_BACKEND = {
+    gemini: [{ value: 'gemini-flash', label: 'Gemini Flash' }],
+    claude: [{ value: 'claude-haiku', label: 'Claude Haiku' }],
+    groq: [{ value: 'groq-llama', label: 'Llama' }],
+    ollama: [],
+  };
+  const DEFAULT_MODELS = { gemini: 'gemini-flash', claude: 'claude-haiku', groq: 'groq-llama' };
+  return { AI_BACKENDS, MODELS_BY_BACKEND, DEFAULT_MODELS, initAIModels: () => Promise.resolve() };
+});
+const entry = vi.hoisted(() => (name: string) => ({ id: `ollama:abc:${name}`, apiModelId: name, backend: 'ollama' as const, baseUrl: 'http://localhost:11434', label: name, supportsTools: false as const, contextWindow: 8192 }));
+
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record: vi.fn() }) }));
+vi.mock('@bridge', () => ({ api: {
+  openDebateWindow: () => Promise.resolve(undefined),
+  hasApiKey: (b: string) => Promise.resolve(h.keys.includes(b)),
+  listOllamaModels: () => Promise.resolve({ models: h.local.map(entry) }),
+  getPreferences: () => Promise.resolve({}),
+  refreshAIModels: () => Promise.resolve(),
+} }));
 vi.mock('../../hooks/useDebateStore', () => {
   const useDebateStore = (selector: (s: Record<string, unknown>) => unknown) => selector({ loadDebate: vi.fn(), createSituationDebate: h.create, activeDebate: null });
   useDebateStore.getState = () => ({ activeDebate: null });
   useDebateStore.subscribe = () => () => {};
   return { useDebateStore };
 });
-vi.mock('../../hooks/useTaxonomyStore', () => ({
-  MODELS_BY_BACKEND: h.models,
-  useTaxonomyStore: () => ({ geminiModel: 'claude-haiku', setActiveTab: h.setActiveTab }),
-}));
+vi.mock('../../hooks/useTaxonomyStore', () => ({ ...reg, useTaxonomyStore: () => ({ geminiModel: 'claude-haiku', setActiveTab: vi.fn() }) }));
+vi.mock('../../hooks/useTaxonomyStore/slices/settingsSlice', () => reg);
+vi.mock('../../hooks/useSettingsDialog', () => ({ useSettingsDialog: (pick: (s: unknown) => unknown) => pick({ open: vi.fn() }) }));
+vi.mock('../../hooks/useTierInfo', () => ({ useTierInfo: () => ({ tier: h.tier, loading: false, refresh: vi.fn() }) }));
+vi.mock('../../hooks/useAuthStatus', () => ({ useAuthStatus: () => ({ anonymous: false }) }));
 vi.mock('../../hooks/useAnonDebatesOff', () => ({ useAnonDebatesOff: () => false }));
-vi.mock('@bridge', () => ({ api: { openDebateWindow: h.open } }));
+
+import { clearOllamaModelsCache } from '../../hooks/useAvailableModels';
+import { topicWrapper } from '../../topic/testing';
+import { SituationDebatePanel } from './SituationDebatePanel';
+import { NO_CHOICES } from './SituationModelChoice';
+import { FREE_KEY_LINE_SIGNED_IN } from '../debate-workspace/SynthesisModelChoice';
+import type { SituationNode } from '../../types/taxonomy';
 
 const node = { id: 'sit-007', label: 'Test situation', debate_refs: [] } as unknown as SituationNode;
+const show = () => render(<SituationDebatePanel node={node} />, { wrapper: topicWrapper() });
+const box = () => screen.getByLabelText('Custom model');
+const select = (name: 'Company' | 'Model') => screen.getByRole('combobox', { name }) as HTMLSelectElement;
+const pick = (name: 'Company' | 'Model', value: string) => fireEvent.change(select(name), { target: { value } });
+const start = () => screen.getByRole('button', { name: 'Start Situation Debate' });
+const started = () => waitFor(() => expect(h.create).toHaveBeenCalled()).then(() => h.create.mock.calls.at(-1)![1] as { effectiveModel?: string });
+const open = async () => { show(); fireEvent.click(box()); await screen.findByRole('combobox', { name: 'Company' }); };
 
-function customSelect(): HTMLSelectElement {
-  fireEvent.click(screen.getByLabelText('Custom model'));
-  return document.querySelector('select.sit-debate-model-select') as HTMLSelectElement;
-}
+beforeEach(() => { h.tier = null; h.keys = ['gemini', 'claude']; h.local = []; h.create.mockReset(); h.create.mockResolvedValue(undefined); clearOllamaModelsCache(); });
+afterEach(() => { cleanup(); vi.unstubAllEnvs(); });
 
-describe('SituationDebatePanel custom model select (characterisation, t/1515)', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    h.create.mockResolvedValue(undefined);
-    h.open.mockResolvedValue(undefined);
-  });
-
-  it('shows the current model as text and no select until Custom model is checked', () => {
-    render(<SituationDebatePanel node={node} />, { wrapper: topicWrapper() });
-    expect(document.querySelector('select.sit-debate-model-select')).toBeNull();
+describe('SituationDebatePanel custom model (t/3893)', () => {
+  it('shows the current model as text, and no picker, until Custom model is checked', () => {
+    show();
+    expect(screen.queryByRole('combobox', { name: 'Company' })).toBeNull();
     expect(document.querySelector('.sit-debate-model-current')?.textContent).toBe('claude-haiku');
   });
 
-  it('lists every backend\'s models in registry order, labelled with the backend, with no title attribute', () => {
-    render(<SituationDebatePanel node={node} />, { wrapper: topicWrapper() });
-    const select = customSelect();
-    const opts = Array.from(select.options);
-    expect(opts.map(o => [o.value, o.textContent])).toEqual([
-      ['gemini-flash', 'Gemini Flash (gemini)'],
-      ['gemini-pro', 'Gemini Pro (gemini)'],
-      ['claude-haiku', 'Claude Haiku (claude)'],
-      ['llama-70b', 'Llama 70B (groq)'],
-    ]);
-    expect(opts.every(o => !o.hasAttribute('title'))).toBe(true);
-    expect(select.hasAttribute('id')).toBe(false);
-    expect(select.className).toBe('sit-debate-model-select');
+  it('lists companies with a saved key and Ollama, opening on the current model', async () => {
+    await open();
+    expect([...select('Company').options].map(o => o.value)).toEqual(['gemini', 'claude', 'ollama']);
+    expect(select('Company').value).toBe('claude');
+    expect(select('Model').value).toBe('claude-haiku');
+    expect(screen.getByText('Runs on your own Claude key.')).toBeTruthy();
   });
 
-  it('starts on the store model and the checkbox hides the current-model text', () => {
-    render(<SituationDebatePanel node={node} />, { wrapper: topicWrapper() });
-    const select = customSelect();
-    expect(select.value).toBe('claude-haiku');
-    expect(document.querySelector('.sit-debate-model-current')).toBeNull();
-  });
+  it('Start runs the chosen model, and no override once the box is unticked; ticking again keeps the choice', async () => {
+    await open();
+    pick('Company', 'gemini');
+    await waitFor(() => expect(select('Model').value).toBe('gemini-flash'));
+    fireEvent.click(start());
+    expect((await started()).effectiveModel).toBe('gemini-flash');
 
-  it('Start passes the chosen model as effectiveModel, and undefined when Custom model is off', async () => {
-    render(<SituationDebatePanel node={node} />, { wrapper: topicWrapper() });
-    const select = customSelect();
-    fireEvent.change(select, { target: { value: 'llama-70b' } });
-    expect(select.value).toBe('llama-70b');
-    fireEvent.click(screen.getByText('Start Situation Debate'));
-    await waitFor(() => expect(h.create).toHaveBeenCalledWith('sit-007', expect.objectContaining({ effectiveModel: 'llama-70b' })));
-
+    cleanup();
     h.create.mockClear();
-    fireEvent.click(screen.getByLabelText('Custom model'));
-    fireEvent.click(screen.getByText('Start Situation Debate'));
-    await waitFor(() => expect(h.create).toHaveBeenCalledWith('sit-007', expect.objectContaining({ effectiveModel: undefined })));
+    await open();
+    pick('Company', 'gemini');
+    fireEvent.click(box());
+    fireEvent.click(start());
+    expect((await started()).effectiveModel).toBeUndefined();
+    fireEvent.click(box());
+    await waitFor(() => expect(select('Company').value).toBe('gemini'));
+  });
+
+  it('runs an installed Ollama model by its own id', async () => {
+    h.local = ['qwen:7b'];
+    await open();
+    pick('Company', 'ollama');
+    await waitFor(() => expect(start()).toBeEnabled());
+    expect(screen.getByText('Runs on your Ollama server.')).toBeTruthy();
+    fireEvent.click(start());
+    expect((await started()).effectiveModel).toBe('ollama:abc:qwen:7b');
+  });
+
+  it('holds Start while Ollama has no model to run', async () => {
+    await open();
+    pick('Company', 'ollama');
+    await waitFor(() => expect(start()).toBeDisabled());
+    expect(start().getAttribute('aria-describedby')).toBe('sit-debate-model-state');
+  });
+
+  it('holds Start and says why when there is no company to offer', async () => {
+    h.keys = [];
+    vi.stubEnv('VITE_TARGET', 'web'); // no Ollama there
+    show();
+    fireEvent.click(box());
+    expect(await screen.findByText(NO_CHOICES)).toBeTruthy();
+    expect(start()).toBeDisabled();
+  });
+
+  it('on the free key, says so and starts without an override', async () => {
+    h.tier = { level: 'free', serverProvidedKey: true, allowedBackends: ['gemini'] };
+    show();
+    fireEvent.click(box());
+    expect(screen.getByText((_, el) => el?.tagName === 'P' && !!el.textContent?.includes(FREE_KEY_LINE_SIGNED_IN.split('.')[0]))).toBeTruthy();
+    expect(screen.queryByRole('combobox', { name: 'Company' })).toBeNull();
+    fireEvent.click(start());
+    expect((await started()).effectiveModel).toBeUndefined();
   });
 });

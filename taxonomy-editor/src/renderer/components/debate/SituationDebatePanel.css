@@ -28,7 +28,7 @@
 
 .sit-debate-model { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .sit-debate-model-toggle { font-size: var(--text-sm); display: flex; align-items: center; gap: 4px; cursor: pointer; }
-.sit-debate-model-select { font-size: var(--text-sm); padding: 3px 6px; border-radius: var(--radius-sm); border: 1px solid var(--border-color); background: var(--bg-secondary); color: var(--text-primary); max-width: 220px; }
+.sit-debate-model-note { font-size: var(--text-xs); color: var(--text-secondary); margin: 0; }
 .sit-debate-model-current { font-size: var(--text-xs); color: var(--text-muted); }
 
 .sit-debate-advanced-toggle { background: none; border: none; color: var(--text-muted); font-size: var(--text-xs); cursor: pointer; padding: 6px 0; }
