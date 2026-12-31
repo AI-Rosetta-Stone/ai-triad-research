@@ -3,7 +3,7 @@
 
 // t/3809: who will receive the draft, shown under the draft fields before Start. Design's words (t/3809#13).
 
-import { companyName, type DraftCompanies } from './draftRecipients';
+import { companyName, recipientWarnings, type DraftCompanies } from './draftRecipients';
 
 const AFTER_CHECK = 'Nothing goes to an AI company until you have checked the parts.';
 const upperFirst = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
@@ -33,6 +33,9 @@ export function DraftRecipientsNotice({ companies, useBoth, onUseBoth }: { compa
         </>
       )}
       <p className="ndd-settings-field-hint">{line(companies, useBoth)}</p>
+      {recipientWarnings(companies, useBoth).map(note => (
+        <p key={note} className="ndd-settings-field-hint ndd-recipients-warning"><span aria-hidden="true">⚠ </span>{note}</p>
+      ))}
     </fieldset>
   );
 }

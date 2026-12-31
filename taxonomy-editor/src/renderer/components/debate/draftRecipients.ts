@@ -26,6 +26,15 @@ export function companyName(backend: string): string {
   return getModelRegistry().backends.find(b => b.id === backend)?.label ?? backend;
 }
 
+/** Design's words (t/3858#3). The app can't tell whether a Google key is billed. */
+export const OWN_GOOGLE_KEY_NOTE = 'Note: if your Google key has no billing, Google may use your draft to improve its products, and people may read it. Google says not to send it confidential information.';
+
+/** What the author must be told about the companies that will receive the draft: the runner's, and a second reader they kept. */
+export function recipientWarnings({ run, check }: { run: string; check?: string }, useBoth: boolean): string[] {
+  const receivers = [run, ...(check && useBoth ? [check] : [])];
+  return receivers.includes('gemini') ? [OWN_GOOGLE_KEY_NOTE] : [];
+}
+
 /** The draft as parts, all on the agenda, with only the companies the author kept. Nothing is sent. */
 export function newDraftTest(text: string, { run, check }: DraftCompanies, useBoth: boolean): DraftTest {
   const parts = splitDraft(text);
