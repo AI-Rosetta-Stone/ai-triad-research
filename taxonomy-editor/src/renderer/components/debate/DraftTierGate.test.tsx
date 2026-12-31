@@ -3,7 +3,7 @@
 
 // t/3859: an existing draft debate opened on the free tier shows the reason where its run controls were.
 
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, renderHook, screen } from '@testing-library/react';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 
 const server = vi.hoisted(() => ({ level: 'free' }));
@@ -11,7 +11,7 @@ vi.mock('../../hooks/useTierInfo', () => ({ useTierInfo: () => ({ tier: { level:
 vi.mock('../../hooks/useAuthStatus', () => ({ useAuthStatus: () => ({ anonymous: false }) }));
 vi.mock('../../bridge/web-bridge', () => ({ bridgeGet: vi.fn() }));
 
-const { DraftRunGate } = await import('./DraftTierGate');
+const { DraftRunGate, useOneAtATime } = await import('./DraftTierGate');
 const { DRAFT_NEEDS_KEY_TO_RUN } = await import('../../bridge/draftFreeTier');
 
 const show = (debate: object) => render(<DraftRunGate debate={debate}><button type="button">Continue</button></DraftRunGate>);
@@ -31,5 +31,26 @@ describe('the run controls of a draft debate (t/3859)', () => {
     server.level = level;
     show(debate);
     expect(screen.getByRole('button', { name: 'Continue' })).toBeTruthy();
+  });
+});
+
+describe('one start at a time (t/3859)', () => {
+  it.each([
+    ['refused', () => Promise.resolve()],
+    ['failed', () => Promise.reject(new Error('no'))],
+  ])('Start works again after a %s start', async (_case, outcome) => {
+    const run = vi.fn(outcome);
+    const start = renderHook(() => useOneAtATime(run)).result.current;
+    await start().catch(() => { /* the failure is the case under test */ });
+    await start().catch(() => { /* as above */ });
+    expect(run).toHaveBeenCalledTimes(2);
+  });
+
+  it('ignores a second click while the first is waiting', async () => {
+    const run = vi.fn(() => new Promise<void>(() => {}));
+    const start = renderHook(() => useOneAtATime(run)).result.current;
+    void start();
+    await start();
+    expect(run).toHaveBeenCalledTimes(1);
   });
 });
