@@ -1098,6 +1098,8 @@ type FactCheckMeta = {
   finding?: string;
   finding_points?: string[];
   limit?: string;
+  /** t/3938: why no web search ran, saved for a draft debate. */
+  search_off?: string;
   target_an_id?: string;
   web_search_used?: boolean;
   /** t/1176: which search served the result; omitted when the server sent none (old data, desktop). Never defaulted to 'none'. */
@@ -1263,7 +1265,7 @@ function OpenFactCheck({ className, entry, factCheck, statementId, view, pill, f
       <FactCheckChecked text={factCheck?.checked_text} />
       {view.finding ? <FactCheckFinding><GlossaryText text={view.finding} /></FactCheckFinding> : null}
       {pair ? <FactCheckDiscrepancyPair discrepancy={pair} /> : <FactCheckPoints points={view.points} limit={view.limit} />}
-      <GroundingNotice grounding={groundingOf(factCheck?.web_search_grounding)} unsearchedAuto={isUnsearchedAutoCheck(entry.metadata)} noRecordedSources={hasNoRecordedSources(entry.metadata)} searchOff={typeof factCheck?.search_off === 'string' ? factCheck.search_off : undefined} />
+      <GroundingNotice grounding={groundingOf(factCheck?.web_search_grounding)} unsearchedAuto={isUnsearchedAutoCheck(entry.metadata)} noRecordedSources={hasNoRecordedSources(entry.metadata)} searchOff={factCheck?.search_off} />
       <FactCheckSourcesRow citations={citations} />
       <FactCheckDetailsToggle open={detailsOpen} onToggle={() => setShowDetails(!showDetails)} panelId={detailsId} />
       {detailsOpen && (
