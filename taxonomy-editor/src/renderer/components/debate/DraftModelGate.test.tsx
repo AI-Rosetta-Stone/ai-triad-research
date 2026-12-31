@@ -50,6 +50,23 @@ describe('the run controls of a draft debate on a model that is off (t/3868)', (
     expect(store.saveDebate).toHaveBeenCalled();
   });
 
+  it.each([['with that company\u2019s key', true], ['without it', false]])('a company with no allowed model says to start a new debate, %s', async (_case, held) => {
+    keys.gemini = held;
+    show({ use: 'test_draft' }, 'gemini-3.5-flash-lite');
+    await new Promise(r => setTimeout(r, 0));
+    expect(screen.getByRole('status').textContent).toMatch(/To run this draft with .*Claude.*, start a new Test my draft debate\. You can still read and export it\./);
+    expect(screen.queryByRole('button')).toBeNull();
+    keys.gemini = true;
+  });
+
+  it('asks for the debate\u2019s own company\u2019s key when that company has an allowed model', async () => {
+    keys.claude = false;
+    show({ use: 'test_draft' }, 'claude-haiku-4-5');
+    expect(await screen.findByRole('button', { name: 'Add a key' })).toBeTruthy();
+    expect(screen.getByRole('status').textContent).toContain('add an Anthropic Claude key');
+    keys.claude = true;
+  });
+
   it.each([['an allowed model', { use: 'test_draft' }, 'claude-sonnet-5-6'], ['another kind of debate', { use: 'explore' }, 'gemini-3.5-flash-lite']])('stay with %s', (_case, debate, model) => {
     show(debate, model);
     expect(screen.getByRole('button', { name: 'Continue' })).toBeTruthy();

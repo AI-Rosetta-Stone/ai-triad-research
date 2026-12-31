@@ -15,7 +15,7 @@ const registry = vi.hoisted(() => ({
 vi.mock('../../../../ai-models.json', () => ({ default: registry }));
 vi.mock('../components/debate/draftParts.flag', () => ({ DRAFT_PARTS_ENABLED: true }));
 
-const { draftModelOff, draftUntestedNote, draftModelRemedy } = await import('./draftModel');
+const { draftModelOff, draftUntestedNote, draftModelRemedy, existingDraftRemedy } = await import('./draftModel');
 
 describe('draftModel (t/3868)', () => {
   it('turns off a model with no mark and one the registry does not hold', () => {
@@ -29,6 +29,15 @@ describe('draftModel (t/3868)', () => {
 
   it('names every company that has an allowed model', () => {
     expect(draftModelRemedy('gemini-small', {})).toEqual({ kind: 'key', companies: 'Claude, OpenAI or Gemini' });
+  });
+
+  it('prefers the model\u2019s own company to one listed earlier', () => {
+    expect(draftModelRemedy('gemini-small', { claude: true, gemini: true })).toMatchObject({ model: 'gemini-c' });
+  });
+
+  it('keeps an existing debate with its company', () => {
+    expect(existingDraftRemedy('gemini-small', { claude: true })).toEqual({ kind: 'key', companies: 'Gemini' });
+    expect(existingDraftRemedy('ollama:mine', { claude: true })).toEqual({ kind: 'new-debate', companies: 'Claude, OpenAI or Gemini' });
   });
 
   it('names no new company when the switch stays with the same one', () => {

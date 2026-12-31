@@ -32,21 +32,39 @@ export const draftUntestedNote = (model: string): string | undefined =>
   DRAFT_PARTS_ENABLED && draftModelAccess(model, registry()) === 'untested'
     ? `Note: we haven\u2019t tested Test my draft with ${modelName(model)}, so it may miss problems.` : undefined;
 
-/** What the author can do about a model that is off: switch to one their keys reach, or add a key for one. */
+/** What the author can do about a model that is off: switch to one their keys reach, add a key for one, or for a
+ *  debate that already exists, start a new one with a company that has one. */
 export type DraftModelRemedy =
   | { kind: 'switch'; model: string; label: string; company?: string }
-  | { kind: 'key'; companies: string };
+  | { kind: 'key'; companies: string }
+  | { kind: 'new-debate'; companies: string };
 
-/** `company` is set only when the switch would send the draft somewhere else. */
+const allowedModels = (): Registry['models'] => registry().models.filter(m => m.picker && draftModelAccess(m.id, registry()) !== 'off');
+const backendOf = (model: string): string | undefined => registry().models.find(m => m.id === model)?.backend;
+
+function companiesOf(models: Registry['models']): string {
+  const names = [...new Set(models.map(m => companyName(m.backend)))];
+  return names.length > 1 ? `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}` : names[0]!;
+}
+
+/** For a new debate. The model's own company comes first; `company` is set only when the switch would send the draft
+ *  somewhere else. */
 export function draftModelRemedy(model: string, hasKey: Readonly<Record<string, boolean>>): DraftModelRemedy | undefined {
-  const { models } = registry();
-  const allowed = models.filter(m => m.picker && draftModelAccess(m.id, registry()) !== 'off');
+  const allowed = allowedModels();
   if (allowed.length === 0) return undefined;
-  const reachable = allowed.find(m => hasKey[m.backend]);
-  if (reachable) {
-    const moves = models.find(m => m.id === model)?.backend !== reachable.backend;
-    return { kind: 'switch', model: reachable.id, label: modelName(reachable.id), ...(moves && { company: companyName(reachable.backend) }) };
-  }
-  const names = [...new Set(allowed.map(m => companyName(m.backend)))];
-  return { kind: 'key', companies: names.length > 1 ? `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}` : names[0]! };
+  const own = backendOf(model);
+  const reachable = allowed.find(m => m.backend === own && hasKey[m.backend]) ?? allowed.find(m => hasKey[m.backend]);
+  if (!reachable) return { kind: 'key', companies: companiesOf(allowed) };
+  return { kind: 'switch', model: reachable.id, label: modelName(reachable.id), ...(reachable.backend !== own && { company: companyName(reachable.backend) }) };
+}
+
+/** For a debate that exists: its author chose who receives the draft, so only that company's models can run it.
+ *  `hasKey` null (still being asked) matters only when that company has an allowed model. */
+export function existingDraftRemedy(model: string, hasKey: Readonly<Record<string, boolean>> | null): DraftModelRemedy | undefined {
+  const allowed = allowedModels();
+  if (allowed.length === 0) return undefined;
+  const own = allowed.filter(m => m.backend === backendOf(model));
+  if (own.length === 0) return { kind: 'new-debate', companies: companiesOf(allowed) };
+  if (!hasKey) return undefined;
+  return hasKey[own[0]!.backend] ? { kind: 'switch', model: own[0]!.id, label: modelName(own[0]!.id) } : { kind: 'key', companies: companiesOf(own) };
 }

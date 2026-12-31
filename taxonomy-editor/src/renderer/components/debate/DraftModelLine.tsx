@@ -3,7 +3,7 @@
 
 // t/3868: why a draft debate can't run on the chosen model, and what to do about it (Design, t/3868#7).
 
-import { draftModelOff, draftModelRemedy, draftOffLine, draftUntestedNote } from '../../bridge/draftModel';
+import { draftModelOff, draftModelRemedy, draftOffLine, draftUntestedNote, existingDraftRemedy } from '../../bridge/draftModel';
 import type { DraftAccess } from '../../bridge/draftFreeTier';
 import { useSettingsDialog } from '../../hooks/useSettingsDialog';
 
@@ -54,14 +54,14 @@ export interface DraftModelLineProps {
 }
 
 export function DraftModelLine({ model, hasKey, id, onSwitch, existing }: DraftModelLineProps) {
-  const remedy = hasKey ? draftModelRemedy(model, hasKey) : undefined;
-  const canSwitch = remedy?.kind === 'switch' && !!onSwitch && !(existing && remedy.company);
+  const remedy = existing ? existingDraftRemedy(model, hasKey) : hasKey ? draftModelRemedy(model, hasKey) : undefined;
   return (
     <div id={id} role="status" className="ndd-draft-off">
       <p className="ndd-start-hint">
         {draftOffLine(model)}
         {remedy?.kind === 'key' && <> To use it, add {/^[AEIOU]/.test(remedy.companies) ? 'an' : 'a'} {remedy.companies} key. <button type="button" className="ndd-start-hint-link" onClick={() => useSettingsDialog.getState().open('apiKeys')}>Add a key</button></>}
-        {canSwitch && <> <button type="button" className="ndd-start-hint-link" onClick={() => onSwitch(remedy.model)}>Switch to {remedy.label}</button>
+        {remedy?.kind === 'new-debate' && <> To run this draft with {remedy.companies}, start a new Test my draft debate.</>}
+        {remedy?.kind === 'switch' && onSwitch && <> <button type="button" className="ndd-start-hint-link" onClick={() => onSwitch(remedy.model)}>Switch to {remedy.label}</button>
           {remedy.company && <> Switching sends your draft to {remedy.company} instead.</>}</>}
         {existing && <> You can still read and export it.</>}
       </p>
