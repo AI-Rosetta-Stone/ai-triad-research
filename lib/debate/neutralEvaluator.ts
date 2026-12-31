@@ -324,6 +324,17 @@ function recoversCruxes(retry: NeutralEvaluation): boolean {
   return Array.isArray(retry.cruxes) && retry.cruxes.length > 0 && Array.isArray(retry.claims);
 }
 
+/** Why the empty-cruxes retry was not taken: it lost the claims, or it found no cruxes either. */
+function recordFirstReplyKept(retry: NeutralEvaluation, checkpoint: NeutralCheckpoint): void {
+  const lostClaims = Boolean(retry.cruxes?.length);
+  getGlobalRecorder()?.record({
+    type: lostClaims ? 'system.error' : 'system.info', component: 'neutral-evaluator', level: lostClaims ? 'warn' : 'info',
+    message: `Neutral evaluation (${checkpoint}) empty-cruxes retry ${lostClaims
+      ? 'had cruxes but no claims list — keeping the first reply'
+      : 'also returned 0 cruxes — accepting as crux-free'}`,
+  });
+}
+
 /**
  * Run a single neutral evaluation at the specified checkpoint.
  * Each checkpoint is independent — no memory of prior checkpoints.
@@ -498,10 +509,7 @@ export async function runNeutralEvaluation(
           message: `Neutral evaluation (${checkpoint}) empty-cruxes retry recovered ${retryParsed.cruxes.length} cruxes`,
         });
       } else {
-        getGlobalRecorder()?.record({
-          type: 'system.info', component: 'neutral-evaluator', level: 'info',
-          message: `Neutral evaluation (${checkpoint}) empty-cruxes retry also returned 0 cruxes — accepting as crux-free`,
-        });
+        recordFirstReplyKept(retryParsed, checkpoint);
       }
     } catch (emptyCruxRetryErr) {
       getGlobalRecorder()?.record({

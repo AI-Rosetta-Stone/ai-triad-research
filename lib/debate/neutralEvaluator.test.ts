@@ -22,10 +22,14 @@ describe('a judge reply that parses but leaves out a list (t/3901)', () => {
     });
 
   it('keeps the first reply when the empty-cruxes retry has cruxes but no claim list', async () => {
+    const record = vi.fn();
+    setGlobalRecorder({ record, intern: () => 0 } as unknown as FlightRecorder);
     const evaluation = await evaluate('{"cruxes": [], "claims": []}', '{"cruxes": [{"description": "d"}]}');
     expect(evaluation.cruxes).toEqual([]);
     expect(evaluation.claims).toEqual([]);
     expect(evaluation.evaluation_invalid).toBeUndefined();
+    expect(record).toHaveBeenCalledWith(expect.objectContaining({ level: 'warn', message: 'Neutral evaluation (final) empty-cruxes retry had cruxes but no claims list — keeping the first reply' }));
+    expect(record).not.toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining('also returned 0 cruxes') }));
   });
 
   it('takes a retry that has both lists', async () => {
