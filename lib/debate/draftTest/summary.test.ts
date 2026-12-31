@@ -106,6 +106,10 @@ describe('summarizePart', () => {
       'Add: "Records are kept. S3 also supports this." Then cap the fine.',
       'Add: “Records are kept. S3 also supports this.”',
       "Add: 'Records are kept. S3 also supports this.'",
+      // The note words end mid-quotation, so only the quote protection keeps them.
+      'Add: "Records are kept. S3 also supports this. Exports are logged." Audits follow.',
+      'Add: “Records are kept. S3 also supports this. Exports are logged.” Audits follow.',
+      "Add: 'Records are kept. S3 also supports this. Exports are logged.' Audits follow.",
       'S1 accepts this.',
     ]) {
       expect(await changeListedAs(change)).toBe(change);
