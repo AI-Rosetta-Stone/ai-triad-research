@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- `Import-AITriadDocument -NoSummarize` returns the new document id, so the weekly curation run no longer reports each import as left incomplete (t/3905).
+- Metadata for a long document is read from its opening sent whole, followed by the sample. The sample alone cut author names at the end of a window (t/3945).
+- Summary Viewer treats a `suggested_pov` of `none` as no camp chosen (t/3942).
+
 ### Changed
 - Document summaries ask for fewer new ideas (t/3933): only a position the document argues and no existing idea states, with `suggested_pov` `none` when the document does not place it in a camp. `Repair-ResolvedBackfill` skips `none`.
 
