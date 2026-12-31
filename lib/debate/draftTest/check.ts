@@ -14,7 +14,7 @@ import type { BackendId } from '../../ai-client/types.js';
 import type { TranscriptEntry } from '../types/session.js';
 import { ATTEMPTS } from './runPart.js';
 import { statementsOf, turnsOf, withUnlisted, type Statement } from './summary.js';
-import type { DraftCheckKind, DraftFix, DraftProblem, DraftTest } from './types.js';
+import type { DraftCheckKind, DraftPart, DraftFix, DraftProblem, DraftTest } from './types.js';
 
 export interface CheckDeps {
   /** One AI call, to the checking model. Throws on a failed call. */
@@ -111,6 +111,22 @@ function withoutRejected(problems: readonly DraftProblem[], rejected: readonly C
 }
 
 /**
+ * The check's result without losing the author's work (t/3808). A problem they worked on that was rejected, or whose
+ * picked fix was, stays readable on the earlier list, and no answer is left pointing at a fix that is gone.
+ */
+function keepingAuthorWork(part: DraftPart, checked: readonly DraftProblem[]): { part: DraftPart; problems: DraftProblem[] } {
+  const lost: DraftProblem[] = [];
+  const problems = checked.map(p => {
+    if (!p.answer?.fix_id || p.fixes.some(f => f.id === p.answer!.fix_id)) return p;
+    lost.push(part.problems!.find(o => o.id === p.id)!);
+    const { fix_id: _gone, ...answer } = p.answer;
+    return { ...p, answer };
+  });
+  const rejected = part.problems!.filter(p => hasAuthorWork(p) && !checked.some(k => k.id === p.id));
+  return { part: setEarlier(part, [...rejected, ...lost]), problems };
+}
+
+/**
  * Checks a summarised part's problems and sets `checked_by`. Without an answer for every claim the test is returned
  * unchanged, so the part shows as not checked and can be checked again. Logs claim ids and kinds only.
  */
@@ -136,10 +152,9 @@ export async function checkPart(test: DraftTest, partId: string, transcript: rea
   const rejected = claims.filter(c => !verdicts.get(c.id));
   for (const c of rejected) console.warn(`[draftTest] WARN: ${partId} check: ${c.id} (${c.kind}) is not supported and is dropped`);
   const { problems, dropped } = withoutRejected(found.problems, rejected);
+  const after = keepingAuthorWork(found, problems);
   // A rejected problem can leave a viewpoint that still opposes the part with nothing listed.
-  // A rejected problem the author has worked on stays readable on the earlier list (t/3808).
-  const gone = found.problems.filter(p => hasAuthorWork(p) && !problems.some(k => k.id === p.id));
-  const part = withUnlisted({ ...setEarlier(found, gone), problems, checked_by: { model: deps.model, same_family: deps.sameFamily, dropped } }, statements);
+  const part = withUnlisted({ ...after.part, problems: after.problems, checked_by: { model: deps.model, same_family: deps.sameFamily, dropped } }, statements);
   const next = { ...test, parts: test.parts.map(p => (p.id === partId ? part : p)) };
   await deps.save(next);
   return next;

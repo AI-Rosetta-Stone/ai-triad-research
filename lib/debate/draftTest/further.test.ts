@@ -13,7 +13,7 @@ const none = { position: 'none', problems: [], taxonomy_ids: [] };
 const opposed = { position: 'objection', problems: [{ quote: 'log every use', what_goes_wrong: 'Too much work.' }], fixes: [{ problem: 'N1', change: 'Log weekly.' }], taxonomy_ids: [] };
 
 /** A stand-in debate: the safetyist objects and proposes a change; later rounds answer every listed change. */
-function stage(answer: 'accept' | 'object') {
+function stage(answer: 'accept' | 'object', addsLater = false) {
   const transcript: TranscriptEntry[] = [];
   const prompts: { camp: string; prompt: string }[] = [];
   let down = false;
@@ -28,7 +28,10 @@ function stage(answer: 'accept' | 'object') {
       prompts.push({ camp, prompt });
       if (!prompt.includes('LATER ROUND')) return JSON.stringify(camp === 'safetyist' ? opposed : none);
       const listed = camp === 'safetyist' ? [] : ['F1'];
-      return JSON.stringify({ verdicts: listed.map(fix => ({ fix, answer, reason: 'r' })), new_problems: [], new_fixes: [], own: [], taxonomy_ids: [] });
+      const added = addsLater && camp === 'skeptic' ? [{ problem: 'X1', change: `Another change number ${prompts.length}.` }] : [];
+      const ids = [...new Set(prompt.match(/\bF\d+(?=\. Change)/g) ?? [])];
+      const judged = camp === 'skeptic' ? ids.filter(id => !addsLater || id === 'F1') : addsLater ? ids : listed;
+      return JSON.stringify({ verdicts: judged.map(fix => ({ fix, answer, reason: 'r' })), new_problems: [], new_fixes: added, own: [], taxonomy_ids: [] });
     },
   };
   return { deps, transcript, prompts, fail: (v: boolean) => { down = v; } };
@@ -67,6 +70,26 @@ describe('debate this further', () => {
     expect(test.parts[0].entry_ids).toHaveLength(before + 3);
   });
 
+  it('stops after the added round even when that round adds a change', async () => {
+    const s = await debated('object');
+    const adding = stage('object', true);
+    const { test } = await debateFurther(s.test, 'P1', s.transcript, adding.deps);
+    expect(adding.prompts).toHaveLength(3);
+    expect(test.parts[0].state).toBe('done');
+  });
+
+  it('starts from the first round again when the text changed after a stopped added round', async () => {
+    const s = await debated('object');
+    s.fail(true);
+    const stopped = (await debateFurther(s.test, 'P1', s.transcript, s.deps)).test;
+    s.fail(false);
+    const edited: DraftTest = { ...stopped, parts: [{ ...stopped.parts[0], text: 'Staff must log every use. Always.' }] };
+    const { test, added } = await runPart(edited, 'P1', s.transcript, s.deps);
+    expect((added[0].metadata!.draft as { round: number }).round).toBe(1);
+    expect(added.length).toBeGreaterThan(3);
+    expect(test.parts[0]).not.toHaveProperty('further_round');
+  });
+
   it('keeps the list through a round nobody answers, and Continue finishes that round', async () => {
     const s = await debated('object');
     const listed: DraftProblem[] = [{ id: 'P1-1', title: 't', quote: 'log every use', what: 'w', raised_by: ['safetyist'], entry_ids: ['e1'], fixes: [] }];
@@ -88,6 +111,38 @@ describe('debate this further', () => {
   });
 });
 
+describe('what counts as open', () => {
+  const part: DraftPart = { id: 'P1', title: 't', text: 'T', debated_text: 'T', after: '', state: 'done', entry_ids: [] };
+  type Verdict = [camp: string, round: number, agrees: boolean];
+  /** The safetyist's change in round 1, then these answers to it. */
+  const offered = (verdicts: Verdict[], over: Partial<DraftPart> = {}): boolean => {
+    const reply = { problems: [], fixes: [], verdicts: [], notes: [], own: [], taxonomy_ids: [] };
+    const turns = [
+      { part: 'P1', round: 1, camp: 'safetyist', reply: { ...reply, problems: [{ quote: 'T', what: 'w' }], fixes: [{ problem: 'N1', change: 'c' }] } },
+      ...verdicts.map(([camp, round, agrees]) => ({ part: 'P1', round, camp, reply: { ...reply, verdicts: [{ on: 'F1', agrees }] } })),
+    ];
+    const transcript = turns.map((draft, i) => ({ id: `t${i}`, metadata: { draft } })) as unknown as TranscriptEntry[];
+    return canDebateFurther({ ...part, entry_ids: transcript.map(e => e.id), ...over }, transcript);
+  };
+
+  it('offers a change nobody has answered', () => {
+    expect(offered([])).toBe(true);
+  });
+
+  it('goes by each viewpoint\'s latest answer', () => {
+    expect(offered([['skeptic', 2, false], ['skeptic', 3, true]])).toBe(false);
+    expect(offered([['skeptic', 2, true], ['skeptic', 3, false]])).toBe(true);
+  });
+
+  it('does not count the proposer\'s answer to their own change', () => {
+    expect(offered([['skeptic', 2, true], ['safetyist', 2, false]])).toBe(false);
+  });
+
+  it('is not offered for a part last debated as one that cannot change', () => {
+    expect(offered([], { debated_fixed: true })).toBe(false);
+  });
+});
+
 describe('rebuilding a list the author has worked on', () => {
   const fix = (id: string, text: string, entry_ids: string[]) => ({ id, text, ai_drafted: false, entry_ids });
   const old: DraftProblem[] = [
@@ -102,6 +157,17 @@ describe('rebuilding a list the author has worked on', () => {
     expect(next.problems!.map(p => p.id)).toEqual(['P1-3', 'P1-1']);
     expect(next.problems![1]).toMatchObject({ owner: 'me', answer: { kind: 'changed', fix_id: 'P1-1-F2', text: 'mine' } });
     expect(next.earlier).toEqual([{ text: 'T', problems: [old[1]] }]);
+  });
+
+  it('keeps the who and kind the author edited', () => {
+    const edited: DraftPart = { ...part, problems: [{ ...old[1], who: { text: 'unions', edited: true }, kind: { text: 'Legal', edited: true } }] };
+    const next = carryOver(edited, [fresh({ quote: 'q2', entry_ids: ['e2'], who: { text: 'model' }, kind: { text: 'model' } })]);
+    expect(next.problems![0]).toMatchObject({ who: { text: 'unions', edited: true }, kind: { text: 'Legal', edited: true } });
+  });
+
+  it('gives an old id to one new problem only', () => {
+    const next = carryOver(part, [fresh({}), fresh({})]);
+    expect(next.problems!.map(p => p.id)).toEqual(['P1-1', 'P1-3']);
   });
 
   it('needs both the quote and a shared statement to match', () => {

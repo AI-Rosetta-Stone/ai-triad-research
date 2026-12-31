@@ -71,6 +71,16 @@ describe('checkPart', () => {
     expect(part.earlier![0].problems).toEqual([rejected]);
   });
 
+  it('keeps the old problem when the second reader rejects the fix the author picked', async () => {
+    const test = draft();
+    const [problem] = test.parts[0].problems!;
+    problem.answer = { kind: 'changed', fix_id: problem.fixes[0].id, text: 'mine' };
+    const part = (await checkPart(test, 'P1', transcript, deps(verdicts(['C2'])).deps)).parts[0];
+    expect(part.problems![0].fixes).toEqual([]);
+    expect(part.problems![0].answer).toEqual({ kind: 'changed', text: 'mine' });
+    expect(part.earlier![0].problems).toEqual([problem]);
+  });
+
   it('records a viewpoint left with no listed problem after the rejections; a wording problem does not carry it', async () => {
     const part = (await checkPart(draft(), 'P1', transcript, deps(verdicts(['C1', 'C5'])).deps)).parts[0];
     expect(part.problems!.map(p => p.id)).toEqual(['P1-2']);
