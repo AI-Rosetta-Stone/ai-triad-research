@@ -84,6 +84,13 @@ Describe 'Invoke-ConceptProposalRun' -Tag 'ingestion' {
         @((script:Run @{ OrderBy = 'Documents'; ExcludeClusterId = @('c003'); First = 1 }).ClusterIds) | Should -Be @('c002')
     }
 
+    It 'prices an Azure reply by the model that answered (t/3916)' {
+        $caller = { param($Prompt, $System, $Model, $Schema)
+            [pscustomobject]@{ Text = $global:CprAnswers[0]; FinishedByLength = $false; Usage = $global:CprUsage; ReportedModel = 'gpt-4.1' } }
+        $r = script:Run @{ Apply = $true; Caller = $caller; Model = 'azure-gpt-4o-mini' }
+        $r.MeasuredCostUsd | Should -Be 0.0108   # 3 calls of 1000 in at 2 and 200 out at 8 per 1M
+    }
+
     It 'refuses an -OutDir under the data root (dry run or apply), and writes nothing there' {
         $global:CprData = Join-Path $TestDrive 'dataroot'
         Mock -ModuleName AITriad Get-DataRoot { $global:CprData }

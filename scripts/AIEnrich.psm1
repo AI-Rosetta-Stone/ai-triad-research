@@ -1312,7 +1312,10 @@ function Get-AIServedPriceOverride {
     })
     $Match = $Priced | Where-Object ApiModelId -eq (& $Undated $Served) | Select-Object -First 1
     if ($Match) { return $Match }
-    if ($Priced.Count -eq 0) { return $null }
+    if ($Priced.Count -eq 0) {
+        Write-Warning "AI cost: no Azure model has a price in ai-models.json; '$Served' is counted at the price of '$Model'."
+        return $null
+    }
     $Highest = $Priced | Sort-Object { $_.InputPer1M + $_.OutputPer1M } -Descending | Select-Object -First 1
     Write-Warning "AI cost: '$Model' was answered by '$Served', which has no Azure price; its cost is unknown and the highest Azure price is counted."
     [pscustomobject]@{ ApiModelId = ''; InputPer1M = $Highest.InputPer1M; OutputPer1M = $Highest.OutputPer1M; CachedInputPer1M = $Highest.CachedInputPer1M; Known = $false }
