@@ -113,6 +113,7 @@ vi.mock('./DebateBriefExports', () => ({
 vi.mock('./ExportDropdown', () => ({ ExportDropdown: () => null }));
 
 import { DebateTab } from './DebateTab';
+import { keptDebateId } from './KeptWorkspace';
 
 import { topicWrapper } from '../../topic/testing';
 // t/2778: DebateTab reads useTopic() (an export's camps), so every render here runs inside a TopicProvider with the built-in AI context.
@@ -171,4 +172,18 @@ describe('DebateTab when the screen crosses the phone width (t/3929)', () => {
     rerender(<DebateTab />);
     expect(box().value).toBe('');
   });
+});
+
+// A pane that shows something else must keep no workspace: it would run its effects out of sight.
+describe('keptDebateId (t/3929)', () => {
+  const open = { toolbarPanel: null, isPhone: false, listCollapsed: false, lastOpenedVariant: 'my' as const, selectedCommunityDebate: null, activeDebate: { id: 'debate-1' } };
+
+  it('keeps the open debate', () => expect(keptDebateId(open)).toBe('debate-1'));
+
+  it.each([
+    ['a community debate is showing', { lastOpenedVariant: 'community' as const, selectedCommunityDebate: { id: 'cd-1' } }],
+    ['a tool panel is open', { toolbarPanel: 'search' }],
+    ['a tool panel is open on a phone', { toolbarPanel: 'search', isPhone: true }],
+    ['the list is collapsed on a wide screen', { listCollapsed: true }],
+  ])('keeps none while %s', (_, change) => expect(keptDebateId({ ...open, ...change })).toBeUndefined());
 });
