@@ -6,9 +6,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { lockChanges, manifestReasons, packageChanges, parseYaml } from './pi-package-changes.mjs';
-import { applyProblems, busyWorktrees, checkInstalled, inventory, main, parseArgs, renameAll, sharingWorktrees } from './pi-package-install.mjs';
+import { applyProblems, busyWorktrees, checkInstalled, inventory, main, parseArgs, renameAll, restorePackages, sharingWorktrees } from './pi-package-install.mjs';
 import { copyData, deleteLeftovers, MARKER, newRunId, parentProblem, RUN_ID, withDataCopy } from './pi-package-test-start.mjs';
-import { makeGit, onlyScriptLinesChanged, realFsx, run as fastForward } from './shared-checkout-ff.mjs';
+import { makeGit, onlyScriptLinesChanged, realDeps, realFsx, run as fastForward } from './shared-checkout-ff.mjs';
 import { unfinishedRuns } from './pi-package-state.mjs';
 import startScenario from './pi-package-start-scenario.mjs';
 
@@ -275,6 +275,71 @@ test('going back that git refuses, or that finds the app open, stops for a perso
   const open = await apply(g, { installFails: true, duringInstall: () => { installing = true; }, appOpen: () => installing });
   assert.equal(open.out.exit, 21);
   assert.equal(g.g('rev-parse', 'HEAD'), g.target);
+});
+
+test('going back leaves a folder this run did not put there, or one with a changed file, exactly as it is', async () => {
+  // The folder moved on to a third commit during the install.
+  const f = folder(); let third;
+  const on = await apply(f, { installFails: true, duringInstall: () => { write(f.root, 'later.txt', 'x\n'); f.g('add', 'later.txt'); f.g('commit', '-q', '-m', 'third'); third = f.g('rev-parse', 'HEAD'); } });
+  assert.equal(on.out.exit, 21, JSON.stringify(on.out));
+  assert.equal(f.g('rev-parse', 'HEAD'), third);
+  assert.equal(version(f), '1.1.0', 'no package moved either');
+
+  // A changed file that the two commits don't differ in: `reset --keep` alone would carry it along.
+  const g = folder();
+  const changed = await apply(g, { installFails: true, duringInstall: () => write(g.root, '.gitignore', 'node_modules/\n# typed\n') });
+  assert.equal(changed.out.exit, 21, JSON.stringify(changed.out));
+  assert.equal(g.g('rev-parse', 'HEAD'), g.target);
+  assert.match(changed.out.reasons[0], /changed files/);
+});
+
+test('going back uses reset --keep, never --hard', async () => {
+  const f = folder(); const changes = await changesOf(f);
+  const w = context(f, { installFails: true });
+  const calls = []; const git = w.ctx.git;
+  w.ctx.git = (argv, env) => { calls.push(argv); return git(argv, env); };
+  assert.equal((await main(APPLY(f, { changes }), w.ctx)).exit, 20);
+  const resets = calls.filter((a) => a.includes('reset'));
+  assert.equal(resets.length, 1);
+  assert.ok(resets[0].includes('--keep') && !resets[0].includes('--hard'), resets[0].join(' '));
+});
+
+test('restored packages that differ from before stop for a person', async () => {
+  const f = folder();
+  const { out, w } = await apply(f, { installFails: true, duringInstall: (_, run) => write(run, 'old/node_modules/stray.txt', 'x') });
+  assert.equal(out.exit, 21, JSON.stringify(out));
+  assert.match(out.reasons[0], /differ from before/);
+  assert.match(w.pings.at(-1), /needs a person/);
+});
+
+test('a node_modules the install created is moved away when going back', () => {
+  const root = fresh('made'); const run = fresh('run');
+  write(root, 'node_modules/new', 'n'); write(root, 'sub/node_modules/new', 'n'); write(run, 'old/node_modules/old', 'o');
+  restorePackages(run, { root, dirs: ['node_modules', 'sub/node_modules'], existing: ['node_modules'] });
+  assert.ok(!fs.existsSync(path.join(root, 'sub', 'node_modules')));
+  assert.deepEqual(fs.readdirSync(path.join(root, 'node_modules')), ['old']);
+});
+
+test('--resume-back refuses a run of another folder, and an unfinished run of another folder does not block', async () => {
+  const f = folder(); const other = folder(); const w = context(f);
+  write(w.recovery, 'run9/state.json', JSON.stringify({ root: other.root, phase: 'installing' }));
+  const out = await main({ resumeBack: true, recovery: path.join(w.recovery, 'run9') }, w.ctx);
+  assert.equal(out.exit, 2);
+  assert.match(out.reasons[0], /that run was for/);
+  assert.deepEqual(unfinishedRuns(f.root, w.recovery), []);
+  assert.equal(unfinishedRuns(other.root, w.recovery).length, 1);
+});
+
+test('the real fast-forward reads the run records (realDeps wires it)', () => {
+  const home = fresh('home'); const root = fresh('code');
+  const saved = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE };
+  process.env.HOME = home; process.env.USERPROFILE = home;
+  try {
+    write(home, '.interweave-daemon/devops-recovery/pi-package-install/run1/state.json', JSON.stringify({ root, phase: 'moved' }));
+    assert.deepEqual(realDeps(root, { lockFile: null }).unfinished(), [path.join(home, '.interweave-daemon', 'devops-recovery', 'pi-package-install', 'run1')]);
+  } finally {
+    for (const [k, v] of Object.entries(saved)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
+  }
 });
 
 test('the app opened after the rename: finish, skip the test start and say so', async () => {

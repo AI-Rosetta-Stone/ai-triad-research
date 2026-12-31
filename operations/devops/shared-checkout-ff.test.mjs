@@ -1903,3 +1903,11 @@ test('t/3857: a pin that is not a full commit id, or has not landed on main, mov
     assert.equal(sends(app).length, 0, pin);
   }
 });
+
+test('t/3857: a package install that starts during the notice wait stops the run at the re-check', async () => {
+  const w = world(); const app = fakeApp(); let started = false;
+  const { out } = await go(w, app, { depsExtra: { unfinished: () => (started ? ['run1'] : []) }, duringWait: () => { started = true; } });
+  assert.equal(out.action, 'install-unfinished');
+  assert.equal(merged(w), false);
+  assert.match(sends(app).at(-1).input.body, /STOPPED at the re-check: install-unfinished: run1/);
+});
