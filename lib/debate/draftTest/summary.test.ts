@@ -55,6 +55,14 @@ describe('summarizePart', () => {
     expect(part.checked_by).toBeUndefined();
   });
 
+  it('takes no objection to a change from the debater who proposed it', async () => {
+    const { test, transcript } = debated({ skeptic: objecting, safetyist: reply('none') });
+    const d = deps(answer(listed({ changes: [{ change: 'Cap the fine.', objections: [{ statement: 'S1', objection: 'A cap invites gaming.' }], statements: ['S1'] }] })));
+    const fix = (await summarizePart(test, 'P1', transcript, d.deps)).parts[0].problems![0].fixes[0];
+    expect(fix.text).toBe('Cap the fine.');
+    expect(fix.objection).toBeUndefined();
+  });
+
   it('drops what does not quote the part and a statement word for word, and asks again', async () => {
     const { test, transcript } = debated({ skeptic: objecting });
     const d = deps(answer(listed({ draft_words: 'Fines are large.' }), listed({ sources: [{ statement: 'S1', sentence: 'It said no such thing.' }] }), listed({ sources: [{ ...source, statement: 'S9' }] })));
