@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { runPart, type RunPartDeps } from './runPart.js';
+import { runPart, earlierParts, EARLIER_MAX_LINES, EARLIER_MAX_CHARS, type RunPartDeps } from './runPart.js';
 import { splitDraft } from './parts.js';
 import { parseDraftReply } from './reply.js';
 import { draftCallCounts, draftFirstLookCounts } from './callCount.js';
@@ -428,5 +428,51 @@ describe('draftTurnPrompt', () => {
     expect(MUST_CORE_BEHAVIORS).toContain(NO_ANECDOTE_RULE);
     expect(prompt).toContain('part 2 of');
     expect(prompt).not.toContain('EARLIER PARTS');
+  });
+});
+
+describe('the length of EARLIER PARTS (t/3911)', () => {
+  // One earlier part per entry of `sizes`, each with one problem per size; a line is `T<n>: <what>` of that many characters.
+  const agenda = (...sizes: number[][]): DraftTest => {
+    const parts = sizes.map((lines, i) => ({
+      id: `E${i}`, title: `T${i}`, text: 'x', state: 'done' as const, entry_ids: [],
+      problems: lines.map((size, j) => ({ id: `E${i}-${j}`, what: `${i}.${j} `.padEnd(size - `T${i}: `.length, 'x'), fixes: [] })),
+    }));
+    return { parts: parts as unknown as DraftTest['parts'], agenda: [...parts.map(p => p.id), 'NOW'] };
+  };
+  const sent = (test: DraftTest) => {
+    const { text, leftOut } = earlierParts(test, 'NOW');
+    return { lines: text ? text.split('\n').map(l => l.split(' ')[1]) : [], chars: text.length, leftOut };
+  };
+
+  it('sends a short list unchanged, in agenda order', () => {
+    expect(earlierParts(agenda([10, 10], [10]), 'NOW')).toEqual({ text: 'T0: 0.0 xx\nT0: 0.1 xx\nT1: 1.0 xx', leftOut: 0 });
+  });
+
+  it('sends exactly the line limit, and one over drops the furthest line', () => {
+    const full = sent(agenda(Array(EARLIER_MAX_LINES).fill(20)));
+    expect([full.lines.length, full.leftOut]).toEqual([EARLIER_MAX_LINES, 0]);
+    const over = sent(agenda([20], Array(EARLIER_MAX_LINES).fill(20)));
+    expect([over.lines.length, over.leftOut, over.lines[0]]).toEqual([EARLIER_MAX_LINES, 1, '1.0']);
+  });
+
+  it('sends exactly the character limit, and one over leaves the whole line out', () => {
+    expect(sent(agenda([4000], [EARLIER_MAX_CHARS - 4001]))).toEqual({ lines: ['0.0', '1.0'], chars: EARLIER_MAX_CHARS, leftOut: 0 });
+    expect(sent(agenda([4000], [EARLIER_MAX_CHARS - 4000]))).toEqual({ lines: ['1.0'], chars: EARLIER_MAX_CHARS - 4000, leftOut: 1 });
+  });
+
+  it('stops at the first line that does not fit, even if a further one would', () => {
+    expect(sent(agenda([10], [7000], [3000])).lines).toEqual(['2.0']);
+  });
+
+  it('says how many lines were left out, without their text', async () => {
+    vi.mocked(console.warn).mockClear();
+    const earlier = agenda(Array(EARLIER_MAX_LINES + 2).fill(20));
+    const test = test_();
+    const { deps } = setup(() => none);
+    await runPart({ parts: [...earlier.parts, ...test.parts], agenda: [...earlier.parts.map(p => p.id), 'P1'] }, 'P1', [], deps);
+    const warnings = vi.mocked(console.warn).mock.calls.flat().join(' ');
+    expect(warnings).toContain('P1: 2 line(s) from earlier parts not sent');
+    expect(warnings).not.toContain('xxx');
   });
 });
