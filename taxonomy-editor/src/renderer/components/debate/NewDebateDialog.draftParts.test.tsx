@@ -5,7 +5,7 @@
 
 import { renderWithTopic } from '../../topic/testing';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { screen, fireEvent } from '@testing-library/react';
+import { act, screen, fireEvent } from '@testing-library/react';
 
 const { record } = vi.hoisted(() => ({ record: vi.fn() }));
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record, setEventContext: vi.fn() }) }));
@@ -126,6 +126,7 @@ describe('Start a draft cut into parts', () => {
     free.tier = true;
     open();
     await vi.waitFor(() => expect(api.hasApiKey).toHaveBeenCalledWith('claude'));
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
     expect(screen.queryByRole('radio', { name: /companies/ })).toBeNull();
     expect((await started()).draft.ai_companies).toEqual({ run: 'gemini' });
   });
