@@ -1104,7 +1104,7 @@ body {
 .unmapped-popup-error {
   padding: 8px 12px;
   font-size: var(--font-size-sm);
-  color: #E74C3C;
+  color: var(--error-text);
 }
 
 .unmapped-concept {
