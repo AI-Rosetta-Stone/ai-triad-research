@@ -722,16 +722,19 @@ The plan stage's `planned_claims`, scored by `evaluateLookahead` before the stat
 
 **Provenance: stipulated.** Self-rated strengths, never validated. The validation study stopped on 2026-12-27 as not testable (D-293): too few weak turns to compare. See `analyses/t3057/results.md`.
 
-## 30. Waiting-ideas preview: search size and weekly limits (t/3908, t/3902, t/3903)
+## 30. Waiting-ideas preview: search size, grouping and list length (t/3908, t/3902, t/3903)
 
 | Parameter | Value | Where | Provenance |
 |---|---|---|---|
 | `duplicate_search_count` | 20 nearest by meaning plus 20 by shared words | `scripts/AITriad/Data/unmapped-concept-curation.json` | derived on seen cases (t/3903#17), then stipulated; not human-validated |
-| `candidate_weekly_limit` | 75 | same | stipulated (Tech Lead, t/3903#3) |
-| `addition_weekly_limit` | 10 | same | stipulated (PI, D-351) |
-| `weekly_cost_limit_usd` | 5.00 | same | stipulated (proposal; awaits D-350) |
+| `-Threshold` (grouping of waiting ideas) | 0.75 cosine, single linkage | `scripts/AITriad/Private/Group-UnmappedConceptsByCluster.ps1` (default; `Invoke-UnmappedConceptCuration` passes none) | stipulated; the same value as `Merge-SimilarUnmappedConcepts.ps1` in section 24, never measured for this use |
+| `-CandidateLimit` | 75 | `scripts/AITriad/Public/Invoke-UnmappedConceptCuration.ps1` (parameter default) | stipulated (Tech Lead, t/3903#3); a display limit only |
 
-The search size rests on 33 old duplicate pairs: the wider search has the known match among its results for 32 of 33, the old top 10 by meaning for 26 of 33. The value 20 was chosen on those same 33, so the figure is a fit, not a test; the test on new cases is t/3903's second attempt. A search that returns nothing is not evidence that an idea is new: the old search missed 3 of 3 real duplicates in the hand-labelled 30 (t/3903#13). The 75 follows from the $5 weekly budget, which also pays for summarizing new documents; no real run has measured the cost per idea. In this slice nothing is added and no paid call is made, so the two weekly limits and the cost ceiling are declared, not exercised. The limits t/3903's first attempt tried and dropped (similarity ceiling, floor, +0.02 margin) are recorded with that ticket's result, not here.
+The search size rests on 33 old duplicate pairs: the wider search has the known match among its results for 32 of 33, the old top 10 by meaning for 26 of 33. The value 20 was chosen on those same 33, so the figure is a fit, not a test. A search that returns nothing is not evidence that an idea is new: the old search missed 3 of 3 real duplicates in the hand-labelled 30 (t/3903#13).
+
+The grouping line decides which waiting ideas the list shows as one group. Nobody has checked how often 0.75 joins two different ideas or splits one; t/3903's merged-claims set had 5 ideas behind it and was judged faulty (t/3903#23). Read a group as a suggestion.
+
+The 75 only shortens the printed list, after groups with independent sources are sorted first. It is not a budget: the preview makes no paid call and adds nothing. The weekly addition limit (10, D-351) and the weekly cost ceiling ($5, proposal) were removed from this command with the run history that would have enforced them (PowerShell review of #9260); they come back to this register with the code that applies them. The limits t/3903's first attempt tried and dropped (similarity ceiling, floor, +0.02 margin) are recorded with that ticket's result, not here.
 
 ## Maintenance
 
