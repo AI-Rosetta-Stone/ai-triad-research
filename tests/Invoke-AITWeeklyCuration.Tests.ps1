@@ -11,8 +11,15 @@
 #>
 
 BeforeAll {
+    . (Join-Path $PSScriptRoot 'DataRootIsolation.Helpers.ps1')
+    $Script:IsoRoot = Enter-IsolatedDataRoot
     $Script:Root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
     Import-Module (Join-Path $Script:Root 'scripts' 'AITriad' 'AITriad.psd1') -Force -WarningAction SilentlyContinue
+    Assert-DataRootIsolated -Root $Script:IsoRoot
+}
+
+AfterAll {
+    Exit-IsolatedDataRoot
 }
 
 Describe 'Invoke-AITWeeklyCuration' -Tag 'enrichment' {

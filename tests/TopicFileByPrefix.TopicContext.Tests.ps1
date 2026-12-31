@@ -89,6 +89,7 @@ Describe 'the id prefix to file map (t/1973 slice 12)' -Tag 'unit' {
                 $script:Paths = [System.Collections.Generic.List[string]]::new()
                 Mock Get-DataRoot { $R }
                 Mock Invoke-PovTagsValidation { }
+                Mock Format-PovTaxonomyFile { }   # the edit above is mocked, so there is no file to re-format
                 Mock Save-JsonNodeFieldEdits { $script:Paths.Add([System.IO.Path]::GetFileName($Path)); [pscustomobject]@{ Applied = 1; NotFound = @() } }
                 $a = [PovTagAssignment]::new()
                 $a.NodeId = 'bl-beliefs-001'; $a.Tags = @('x')
@@ -108,6 +109,7 @@ Describe 'the id prefix to file map (t/1973 slice 12)' -Tag 'unit' {
                 $script:Paths = [System.Collections.Generic.List[string]]::new()
                 Mock Get-DataRoot { $D }
                 Mock Invoke-PovTagsValidation { }
+                Mock Format-PovTaxonomyFile { }   # the edit above is mocked, so there is no file to re-format
                 Mock Save-JsonNodeFieldEdits { $script:Paths.Add([System.IO.Path]::GetFileName($Path)); [pscustomobject]@{ Applied = 1; NotFound = @() } }
                 $a = [PovTagAssignment]::new(); $a.NodeId = 'acc-beliefs-001'; $a.Tags = @('x')
                 $null = Set-PovNodeTags -Assignment $a -TargetPath $T -Confirm:$false 3>$null
