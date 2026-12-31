@@ -8,10 +8,16 @@
     { "name": "IEEE", "kind": "journal", "domains": ["ieee.org"], "names": ["IEEE"] },
     { "name": "ACM", "kind": "journal", "domains": ["acm.org"], "names": ["ACM", "Association for Computing Machinery"] },
     { "name": "PubMed", "kind": "journal", "domains": ["pubmed.ncbi.nlm.nih.gov", "pmc.ncbi.nlm.nih.gov"], "names": ["PubMed"] },
+    { "name": "Springer Link", "kind": "journal", "domains": ["link.springer.com"], "names": ["Springer"] },
+    { "name": "Journal of Democracy", "kind": "journal", "domains": ["journalofdemocracy.org"], "names": ["Journal of Democracy"] },
+    { "name": "NeurIPS", "kind": "journal", "domains": ["neurips.cc"], "names": ["NeurIPS", "Neural Information Processing Systems"] },
+    { "name": "JSTOR", "kind": "journal", "domains": ["jstor.org"], "names": ["JSTOR"], "paywalled": true },
+    { "name": "Project MUSE", "kind": "journal", "domains": ["muse.jhu.edu"], "names": ["Project MUSE"], "paywalled": true },
     { "name": "OpenAI", "kind": "lab", "domains": ["openai.com"], "names": ["OpenAI"] },
     { "name": "Anthropic", "kind": "lab", "domains": ["anthropic.com"], "names": ["Anthropic"] },
     { "name": "Google DeepMind", "kind": "lab", "domains": ["deepmind.google"], "names": ["DeepMind"] },
     { "name": "Sakana AI", "kind": "lab", "domains": ["sakana.ai"], "names": ["Sakana"] },
+    { "name": "Goodfire", "kind": "lab", "domains": ["goodfire.ai"], "names": ["Goodfire"] },
     { "name": "Harvard Law Review", "kind": "law", "domains": ["harvardlawreview.org"], "names": ["Harvard Law Review"] },
     { "name": "Lawfare", "kind": "law", "domains": ["lawfaremedia.org"], "names": ["Lawfare"] },
     { "name": "SCOTUSblog", "kind": "law", "domains": ["scotusblog.com"], "names": ["SCOTUSblog"] },
@@ -22,7 +28,8 @@
     { "name": "Financial Times", "kind": "press", "domains": ["ft.com"], "names": ["Financial Times", "FT"], "paywalled": true },
     { "name": "Reuters", "kind": "press", "domains": ["reuters.com"], "names": ["Reuters"], "paywalled": true },
     { "name": "Bloomberg", "kind": "press", "domains": ["bloomberg.com"], "names": ["Bloomberg"], "paywalled": true },
-    { "name": "The Wall Street Journal", "kind": "press", "domains": ["wsj.com"], "names": ["Wall Street Journal", "WSJ"], "paywalled": true }
+    { "name": "The Wall Street Journal", "kind": "press", "domains": ["wsj.com"], "names": ["Wall Street Journal", "WSJ"], "paywalled": true },
+    { "name": "The New York Times", "kind": "press", "domains": ["nytimes.com"], "names": ["New York Times", "NYT"], "paywalled": true }
   ],
   "refused": [
     { "name": "AIToolsRecap", "domains": ["aitoolsrecap.com"], "why": "content mill or aggregator" },
