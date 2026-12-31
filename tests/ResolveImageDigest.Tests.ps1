@@ -91,3 +91,20 @@ Describe 'Resolve-ImageDigestFromImages — fail-closed arms (condition 4)' {
             Should -Throw -ExpectedMessage '*missing or malformed*'
     }
 }
+
+Describe 'Assert-ImageProvenance — refuses unless the attestation check passes (t/3890)' {
+    BeforeAll { $script:Ref = "ghcr.io/ai-rosetta-stone/taxonomy-editor@$script:DigestA" }
+    It 'passes when the check exits 0' {
+        { Assert-ImageProvenance -ImageRef $script:Ref -Verify { @{ ExitCode = 0; Output = '' } } } | Should -Not -Throw
+    }
+    It 'refuses a non-zero exit' {
+        { Assert-ImageProvenance -ImageRef $script:Ref -Verify { @{ ExitCode = 1; Output = 'no attestations found' } } } |
+            Should -Throw '*no attestations found*'
+    }
+    It 'refuses when the check throws' {
+        { Assert-ImageProvenance -ImageRef $script:Ref -Verify { throw 'gh not found' } } | Should -Throw '*could not run*'
+    }
+    It 'refuses when the check returns nothing' {
+        { Assert-ImageProvenance -ImageRef $script:Ref -Verify { } } | Should -Throw '*no result*'
+    }
+}
