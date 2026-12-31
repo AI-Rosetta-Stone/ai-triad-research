@@ -478,4 +478,23 @@ describe('phase 3: a hung file share does not hold up a blob read (t/2429)', () 
       expect(s.counters).toMatchObject({ fileWriteErrors: 1, compares: 0, mismatches: 0 });
     }
   });
+
+  it('a file answer in time counts no timeout, even once the limit has passed', async () => {
+    const port = new FakePort(); port.blobs.set(NAME(SERVER), { text: 'blob', etag: 'e1' }); const s = mk(SERVER, 3, port);
+    await s.read(new FakeFile('blob'));
+    await vi.advanceTimersByTimeAsync(SHADOW_COMPARE_LIMIT_MS * 2);
+    expect(s.counters).toMatchObject({ fileWriteErrors: 0, compares: 1 });
+  });
+
+  it('a file read that fails after the limit is counted once, not twice', async () => {
+    const port = new FakePort(); port.blobs.set(NAME(SERVER), { text: 'blob', etag: 'e1' }); const s = mk(SERVER, 3, port);
+    const file = new FakeFile(); let fail: (err: Error) => void = () => {};
+    file.read = () => new Promise<string>((_, reject) => { fail = reject; });
+    const read = s.read(file);
+    await vi.advanceTimersByTimeAsync(SHADOW_COMPARE_LIMIT_MS);
+    await read;
+    fail(new Error('share down'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(s.counters.fileWriteErrors).toBe(1);
+  });
 });
