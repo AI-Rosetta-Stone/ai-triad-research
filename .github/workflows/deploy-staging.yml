@@ -19,6 +19,7 @@ on:
 permissions:
   contents: read
   packages: read
+  attestations: read # t/3890: resolve_digest verifies the image's build attestation
   id-token: write  # For Azure OIDC login
   actions: read    # t/4194 SO C1: `gh run list` in the cross-workflow wait-gate step
 
@@ -320,6 +321,7 @@ jobs:
         env:
           BUILT_SHA: ${{ steps.built.outputs.sha }}
           GITHUB_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           # t/3679: resolve the BUILT commit's PERMANENT sha-<commit> tag -> the immutable @sha256 digest
           # (the TESTED artifact), NEVER :latest. Fail-closed on empty/not-found/ambiguous

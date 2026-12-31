@@ -23,7 +23,7 @@
 .dp-error:empty { position: absolute; }
 .dp-error { color: var(--error-color); font-weight: 600; }
 .dp-table .dp-chip { white-space: nowrap; }
-.dp-table-notes summary { cursor: pointer; font-size: var(--text-sm); color: var(--text-secondary); min-height: 24px; }
+.dp-table-notes summary, .dp-set-aside summary { cursor: pointer; font-size: var(--text-sm); color: var(--text-secondary); min-height: 24px; }
 .dp-aside { align-self: flex-end; }
 .dp-set-aside li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--sp-2); }
 .dp-set-aside li.dp-earlier { flex-direction: column; justify-content: flex-start; padding-block: var(--sp-2); }
@@ -32,7 +32,8 @@
 @media (max-width: 639px) { .dp-switch button, .dp-card .btn { min-height: 44px; } }
 
 /* t/3798: the table view. */
-.dp-lead { padding: var(--sp-2) var(--sp-3); border-left: 3px solid var(--focus-ring); background: var(--bg-secondary); }
+.dp-lead { display: flex; flex-direction: column; gap: 8px; font-size: var(--text-md); padding: var(--sp-2) var(--sp-3); border-left: 3px solid var(--focus-ring); background: var(--bg-secondary); }
+.dp-lead .dp-warning { font-size: var(--text-md); }
 .dp-views, .dp-grouping { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1); font-size: var(--text-sm); }
 .dp-views button, .dp-grouping button { min-height: 28px; padding: 0 var(--sp-3); border: 1px solid var(--border-color); border-radius: var(--radius-md); background: transparent; color: var(--text-primary); cursor: pointer; }
 .dp-views button[aria-pressed="true"], .dp-grouping button[aria-pressed="true"] { font-weight: 600; border-color: var(--focus-ring); background: var(--bg-tertiary); }

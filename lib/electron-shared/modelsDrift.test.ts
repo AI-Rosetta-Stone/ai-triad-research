@@ -69,7 +69,29 @@ beforeEach(() => {
 });
 afterEach(() => { vi.unstubAllGlobals(); fs.rmSync(repoRoot, { recursive: true, force: true }); });
 
+const writeRegistry = (reg: object): void => fs.writeFileSync(path.join(repoRoot, 'ai-models.json'), JSON.stringify(reg, null, 2) + '\n');
+
+describe('models:drift shutdown dates (t/3876)', () => {
+  it('a model within 60 days of shutdown: exit 1 and a WARN, even with every backend skipped', async () => {
+    const reg = registry();
+    Object.assign(reg.models[4], { shutdown_date: '2027-01-14' });
+    writeRegistry(reg);
+    const code = await runModelsDrift({ repoRoot, env: {}, now: new Date('2026-12-31T00:00:00Z'), log: l => out.push(l), warn: l => warns.push(l) });
+    expect(code).toBe(1);
+    expect(warns.some(w => w.includes('shutdown:') && w.includes('2027-01-14') && w.includes('groq-gamma-8b'))).toBe(true);
+  });
+});
+
 describe('models:drift exit-code contract (TL t/4159#10)', () => {
+  it('catalogs match but a shutdown date is due: exit 1 (t/3876)', async () => {
+    const reg = registry();
+    Object.assign(reg.models[4], { shutdown_date: '2027-01-14' });
+    writeRegistry(reg);
+    const code = await runModelsDrift({ repoRoot, env: { GEMINI_API_KEY: GEMINI_KEY, GROQ_API_KEY: GROQ_KEY }, now: new Date('2026-12-31T00:00:00Z'), log: l => out.push(l), warn: l => warns.push(l) });
+    expect(code).toBe(1);
+    expect(out.join('\n')).toContain('(gemini, groq checked');
+  });
+
   it('no keys at all: every backend skipped with a WARN, exit 2, no network call', async () => {
     expect(await run({})).toBe(2);
     expect(warns.map(w => /models:drift: (\w+) not checked/.exec(w)?.[1]).filter(Boolean).sort()).toEqual(['claude', 'deepseek', 'gemini', 'groq', 'moonshot', 'openai', 'xai']);
@@ -95,7 +117,7 @@ describe('models:drift exit-code contract (TL t/4159#10)', () => {
   const withExtra = (extra: object[]) => {
     const r = registry();
     r.models.push(...(extra as typeof r.models));
-    fs.writeFileSync(path.join(repoRoot, 'ai-models.json'), JSON.stringify(r, null, 2) + '\n');
+    writeRegistry(r);
   };
 
   it('a new text model that is not in ai-models.json: drift, exit 1, the id named, nothing written (t/3374)', async () => {

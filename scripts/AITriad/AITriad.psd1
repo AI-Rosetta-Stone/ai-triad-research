@@ -49,6 +49,8 @@
         'Invoke-TaxonomyProposal'
         'Compare-Taxonomy'
         'Get-AITSource'
+        'Test-AITSourceList'
+        'Invoke-AITWeeklyCuration'
         'Get-AITDebate'
         'Repair-PovDescriptions'
         'Repair-PovLineage'

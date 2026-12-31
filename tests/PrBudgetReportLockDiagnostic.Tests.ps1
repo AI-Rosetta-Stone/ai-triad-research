@@ -13,7 +13,8 @@ BeforeAll {
     $t = $null; $e = $null
     $ast = [System.Management.Automation.Language.Parser]::ParseFile($script:Script, [ref]$t, [ref]$e)
     $names = 'Get-IndexLockDiagnostic', 'Get-GitCommandLines', 'Invoke-WorktreeCheckout', 'Assert-NotTimedOut', 'Invoke-BoundedProcess', 'Invoke-GitBounded', 'Get-ValidSeconds', 'Get-StallSnapshot', 'Resolve-ProgramPath', 'Repair-KilledWorktree', 'Invoke-StaleLockSweep', 'Get-WorktreeGitDir'
-    $src = foreach ($n in $names) { $f = $ast.Find({ param($x) $x -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $x.Name -eq $n }, $true); if (-not $f) { throw "pr-budget-report.ps1 has no $n" }; $f.Extent.Text }
+    $shared = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path (Split-Path -Parent $script:Script) 'WrapperStages.ps1'), [ref]$null, [ref]$null)
+    $src = foreach ($n in $names) { $f = $shared.Find({ param($x) $x -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $x.Name -eq $n }, $true); if (-not $f) { $f = $ast.Find({ param($x) $x -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $x.Name -eq $n }, $true) }; if (-not $f) { throw "pr-budget-report.ps1 has no $n" }; $f.Extent.Text }
     . ([scriptblock]::Create($src -join "`n"))
     function script:Log([string]$m) { $script:Logged.Add($m) }
     $script:RealGit = { param($d, $a) $o = & git -C $d -c core.autocrlf=false @a 2>&1; [pscustomobject]@{ Out = @($o | ForEach-Object { "$_" }); Code = $LASTEXITCODE } }
@@ -169,7 +170,7 @@ Describe 'Get-IndexLockDiagnostic and the checkout stage (as shipped in pr-budge
         ([regex]::Matches($text, 'Get-IndexLockDiagnostic')).Count | Should -Be 2 -Because 'the function and the one call, in the catch block'
         $text.Substring($text.LastIndexOf('Log "ERROR: ')) | Should -Match 'Get-IndexLockDiagnostic'
         $ast = [System.Management.Automation.Language.Parser]::ParseInput($text, [ref]$null, [ref]$null)
-        $co = $ast.Find({ param($x) $x -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $x.Name -eq 'Invoke-WorktreeCheckout' }, $true)
+        $co = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path (Split-Path -Parent $script:Script) 'WrapperStages.ps1'), [ref]$null, [ref]$null).Find({ param($x) $x -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $x.Name -eq 'Invoke-WorktreeCheckout' }, $true)
         $co.Extent.Text | Should -Not -Match 'Get-IndexLockDiagnostic'
         $fn = [regex]::Match($text, '(?s)function Get-IndexLockDiagnostic.*?\n\}\n').Value
         $fn | Should -Not -Match 'Remove-Item|Move-Item|Rename-Item|Set-Content|Out-File|Clear-StaleGitLocks|\.Delete\(|\.MoveTo\('

@@ -116,7 +116,7 @@ const sub = (a: number | undefined, ...rest: (number | undefined)[]): number | n
 
 /** One record per model call (t/1474): the provider's stop reason and token counts as reported, with thinking derived
  *  (`completion_tokens` here is the answer without the thinking), null wherever the provider said nothing. */
-function callRecord(n: number, user: string, r: CallResult, maxTokens: number, cost: number): Record<string, unknown> {
+function callRecord(n: number, user: string, r: CallResult, maxTokens: number, cost: number | null): Record<string, unknown> {
   const u = r.usage ?? {};
   // The usage's completion count is billed output, thinking included (t/3615); the record keeps the two apart.
   const thoughts = r.diagnostics?.thoughtsTokenCount ?? 0;
@@ -134,7 +134,7 @@ function callRecord(n: number, user: string, r: CallResult, maxTokens: number, c
     thinking_tokens_derived: thinking,
     output_tokens_incl_thinking: sub(u.totalTokens, u.promptTokens),
     reply_chars: r.text.length,
-    cost_usd: Number(cost.toFixed(6)),
+    cost_usd: cost == null ? null : Number(cost.toFixed(6)),
   };
 }
 
@@ -162,9 +162,11 @@ async function execute(argv: readonly string[], env: Env, deps: CliDeps): Promis
   // candidatesTokenCount WITHOUT its thinking tokens, so thinking is derived as total - prompt - completion and labelled so.
   const calls: Record<string, unknown>[] = [];
   const call: JudgeCall = async (req) => {
-    const costBefore = client.getCostSummary().accumulatedCostUsd;
+    const before = client.getCostSummary();
     const r = await client.generateText(req.user, req.model, { ...callParams, systemMessage: req.system, maxCostUsd: maxUsd });
-    calls.push(callRecord(calls.length + 1, req.user, r, maxTokens, client.getCostSummary().accumulatedCostUsd - costBefore));
+    const after = client.getCostSummary();
+    const callCost = after.unpricedCalls > before.unpricedCalls ? null : after.accumulatedCostUsd - before.accumulatedCostUsd;
+    calls.push(callRecord(calls.length + 1, req.user, r, maxTokens, callCost));
     // a reply cut at the output ceiling is incomplete by definition: say so (the caller WARNs and re-asks), never parse it
     if (r.stopReason === 'max_tokens') {
       throw new ActionableError({
@@ -187,7 +189,7 @@ async function execute(argv: readonly string[], env: Env, deps: CliDeps): Promis
     fs.writeFileSync(path.join(dir, `reply-${String(unusableN).padStart(3, '0')}-${info.usable}of${info.count}.txt`), info.raw);
   };
   const { cache, save } = fileCache(argOf(argv, 'cache'));
-  const overCap = (): boolean => client.getCostSummary().accumulatedCostUsd >= maxUsd;
+  const overCap = (): boolean => client.getCostSummary().limitCostUsd >= maxUsd;
   let result;
   try {
     result = await judgeGateItems(items, { model, call, cache, callParams, shouldStop: overCap, onBatch: save, warn: deps.error, onUnusable: keepUnusable });
@@ -203,8 +205,10 @@ async function execute(argv: readonly string[], env: Env, deps: CliDeps): Promis
   log(`claimJudgeCli: ${calls.length} model calls; stop reasons ${JSON.stringify(Object.fromEntries([...new Set(calls.map((c) => String(c.stop_reason)))].map((k) => [k, calls.filter((c) => String(c.stop_reason) === k).length])))}; peak output tokens (thinking included) ${peak} of ${maxTokens}`);
   const cost = client.getCostSummary();
   // The machine-readable record of the spend (t/1460): the stdout line is not the only place the cost is written.
-  fs.writeFileSync(path.join(outDir, 'cost.json'), JSON.stringify({ usd: cost.accumulatedCostUsd, unpriced_calls: cost.unpricedCalls, priced_calls: cost.pricedCalls, model, max_usd: maxUsd, judged: Object.keys(result.verdicts).length, errors: result.errors, stopped, items: items.length }, null, 1));
-  log(`claimJudgeCli: ${Object.keys(result.verdicts).length} judged, ${result.errors} errors, cost $${cost.accumulatedCostUsd.toFixed(4)} (${cost.unpricedCalls} unpriced calls) -> ${outDir}`);
+  // All calls unpriced means the spend is unknown, not $0 (t/3875).
+  const usd = cost.pricedCalls === 0 && cost.unpricedCalls > 0 ? null : cost.accumulatedCostUsd;
+  fs.writeFileSync(path.join(outDir, 'cost.json'), JSON.stringify({ usd, unpriced_calls: cost.unpricedCalls, priced_calls: cost.pricedCalls, model, max_usd: maxUsd, judged: Object.keys(result.verdicts).length, errors: result.errors, stopped, items: items.length }, null, 1));
+  log(`claimJudgeCli: ${Object.keys(result.verdicts).length} judged, ${result.errors} errors, cost ${usd == null ? 'unknown' : `$${usd.toFixed(4)}`} (${cost.unpricedCalls} unpriced calls) -> ${outDir}`);
   if (stopped === 0) return 0;
   (deps.error ?? ((l: string) => console.error(l)))(`claimJudgeCli: STOPPED at the --max-usd cap ($${maxUsd}); ${stopped} items not judged. Results so far are written and cached.`);
   return 3;

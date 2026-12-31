@@ -17,6 +17,7 @@
 # Falls back to hardcoded defaults if the file is missing.
 # ─────────────────────────────────────────────────────────────────────────────
 $script:ModelRegistry = @{}
+$script:ModelPricing  = $null   # USD per 1M tokens by model id, for the spending limit (t/3905)
 $script:RetiredModels = @{}   # t/3872: old id -> replacement, applied when the call is made
 $script:FallbackChains = @{}
 $script:ContextWindows = @{ gemini = 1048576; claude = 200000; groq = 131072; openai = 131072; zai = 1000000; moonshot = 1000000; xai = 500000; deepseek = 65536 }
@@ -87,6 +88,12 @@ function Get-AIApiCorrelationPrefix {
     return ''
 }
 
+# t/3923: the data marking shared with AITriad (dev layout: scripts/AITriad/Private/; packaged: Private/).
+$_documentDataPath = Join-Path $PSScriptRoot 'AITriad' 'Private' 'DocumentData.ps1'
+if (-not (Test-Path -LiteralPath $_documentDataPath)) { $_documentDataPath = Join-Path $PSScriptRoot 'Private' 'DocumentData.ps1' }
+# A copy of this module without it can still load; Get-AIMetadata then fails at the call, so nothing is sent unmarked.
+if (Test-Path -LiteralPath $_documentDataPath) { . $_documentDataPath }
+
 $_aiModelsPath = Join-Path (Split-Path $PSScriptRoot -Parent) 'ai-models.json'
 if (-not (Test-Path $_aiModelsPath)) {
     $_aiModelsPath = Join-Path $PSScriptRoot 'ai-models.json'
@@ -99,6 +106,7 @@ if (-not (Test-Path $_aiModelsPath)) {
 if (Test-Path $_aiModelsPath) {
     try {
         $_aiConfig = Get-Content -Raw -Path $_aiModelsPath | ConvertFrom-Json
+        if ($_aiConfig.PSObject.Properties['pricing']) { $script:ModelPricing = $_aiConfig.pricing }
         foreach ($_m in $_aiConfig.models) {
             $script:ModelRegistry[$_m.id] = @{
                 Backend    = $_m.backend
@@ -1228,6 +1236,122 @@ function Test-AIRestFailureRetryable {
     return $false
 }
 
+# -- Spending limit (t/3905) ---------------------------------------------------
+# With AITRIAD_AI_SPEND_FILE naming a JSON file { "limitUsd": n, "spentUsd": n }, no provider request is sent that could take
+# spentUsd past limitUsd. An environment variable, so parallel runspaces, jobs and child PowerShell processes inherit it.
+# The most a request can cost is added before it is sent and corrected from the reported tokens after. It fails closed: a
+# file that can't be read or written, an unpriced model or a request with no output limit means no request is sent.
+# Unset: nothing changes. Child processes that are not PowerShell (the TypeScript AI clients) do not pass through here.
+
+function New-AISpendRefusal {
+    [CmdletBinding()]
+    [OutputType([System.Management.Automation.ErrorRecord])]
+    param([Parameter(Mandatory)][string]$Problem)
+    $Record = [System.Management.Automation.ErrorRecord]::new(
+        [System.InvalidOperationException]::new((New-AIEnrichActionableError -Goal 'Send an AI request within the spending limit' -Problem $Problem `
+            -Location 'AIEnrich spending limit' -NextSteps @('Check the file named by AITRIAD_AI_SPEND_FILE', 'Raise its limitUsd, or remove the variable to run without a limit'))),
+        'AISpendRefused', [System.Management.Automation.ErrorCategory]::LimitsExceeded, $null)
+    $Record.Exception.Data['AISpendRefused'] = $true
+    $Record
+}
+
+function Update-AISpendFile {
+    # Reads, changes and rewrites the spend file while holding it exclusively, so concurrent callers take turns.
+    [CmdletBinding()]
+    [OutputType([void])]
+    param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][scriptblock]$Change, [int]$WaitSeconds = 30)
+    $Until = [datetime]::UtcNow.AddSeconds($WaitSeconds)
+    while ($true) {
+        try { $Stream = [System.IO.File]::Open($Path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None); break }
+        catch [System.IO.FileNotFoundException], [System.IO.DirectoryNotFoundException] { throw }
+        catch [System.IO.IOException] {
+            if ([datetime]::UtcNow -ge $Until) { throw }
+            Start-Sleep -Milliseconds 50   # another caller holds it
+        }
+    }
+    try {
+        $Reader = [System.IO.StreamReader]::new($Stream, [System.Text.UTF8Encoding]::new($false), $true, 4096, $true)
+        $State = $Reader.ReadToEnd() | ConvertFrom-Json -ErrorAction Stop
+        foreach ($Name in 'limitUsd', 'spentUsd') {
+            if ($null -eq $State -or -not $State.PSObject.Properties[$Name] -or $null -eq $State.$Name) { throw [System.IO.InvalidDataException]::new("it has no $Name") }
+            $State.$Name = [double]$State.$Name
+        }
+        & $Change $State
+        $Bytes = [System.Text.UTF8Encoding]::new($false).GetBytes(($State | ConvertTo-Json -Depth 5))
+        $Stream.Position = 0
+        $Stream.Write($Bytes, 0, $Bytes.Length)
+        $Stream.SetLength($Bytes.Length)
+        $Stream.Flush($true)
+    }
+    finally { $Stream.Dispose() }
+}
+
+function Request-AISpend {
+    # Before a send: $null when there is no limit; otherwise the reservation, or a refusal is thrown and nothing is sent.
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param([string]$Backend, [string]$Model, [string]$Body)
+    $Path = $env:AITRIAD_AI_SPEND_FILE
+    if ([string]::IsNullOrWhiteSpace($Path)) { return $null }
+    $In = 0.0; $Out = 0.0; $Highest = 0.0
+    if ($Backend -ne 'ollama') {   # a local model costs nothing
+        $Price = if ($Model -and $script:ModelPricing -and $script:ModelPricing.PSObject.Properties[$Model]) { $script:ModelPricing.$Model } else { $null }
+        if (-not $Price -or -not $Price.PSObject.Properties['inputPer1M'] -or -not $Price.PSObject.Properties['outputPer1M']) {
+            throw (New-AISpendRefusal -Problem "Model '$Model' has no price in ai-models.json, so its cost can't be bounded.")
+        }
+        $In = [double]$Price.inputPer1M; $Out = [double]$Price.outputPer1M
+        $Limit = [regex]::Match($Body, '"(?:maxOutputTokens|max_output_tokens|max_completion_tokens|max_tokens)"\s*:\s*(\d+)')
+        if (-not $Limit.Success) { throw (New-AISpendRefusal -Problem "The request to '$Model' states no output limit, so its cost can't be bounded.") }
+        # A token is at least one byte, so the body's bytes bound the input. 1.25: a Claude cache write costs that much more.
+        $Highest = ([System.Text.Encoding]::UTF8.GetByteCount($Body) * $In * 1.25 + [double]$Limit.Groups[1].Value * $Out) / 1e6
+    }
+    $Seen = @{ Refused = $false; Spent = 0.0; Cap = 0.0 }
+    try {
+        Update-AISpendFile -Path $Path -Change {
+            param($State)
+            $Seen.Spent = $State.spentUsd; $Seen.Cap = $State.limitUsd
+            if ($State.spentUsd + $Highest -gt $State.limitUsd) { $Seen.Refused = $true } else { $State.spentUsd += $Highest }
+        }
+    }
+    catch { throw (New-AISpendRefusal -Problem "The spend file '$Path' can't be used: $($_.Exception.Message)") }
+    if ($Seen.Refused) {
+        throw (New-AISpendRefusal -Problem ([string]::Format([cultureinfo]::InvariantCulture,
+            "The next request to '{0}' could cost {1:F4} USD; {2:F4} of the {3:F2} USD limit is already spent or reserved.", $Model, $Highest, $Seen.Spent, $Seen.Cap)))
+    }
+    [pscustomobject]@{ Path = $Path; Highest = $Highest; InputPer1M = $In; OutputPer1M = $Out }
+}
+
+function Get-AISpendActual {
+    # The cost the provider's token counts give, or $null when it reported none.
+    [CmdletBinding()]
+    [OutputType([double])]
+    param($Response, [double]$InputPer1M, [double]$OutputPer1M)
+    $Read = { param($o, $n) if ($null -ne $o -and $o.PSObject.Properties[$n] -and $null -ne $o.$n) { [double]$o.$n } }
+    $Usage = if ($Response -and $Response.PSObject.Properties['usage']) { $Response.usage }
+    $Gemini = if ($Response -and $Response.PSObject.Properties['usageMetadata']) { $Response.usageMetadata }
+    $In = @((& $Read $Gemini 'promptTokenCount'), (& $Read $Usage 'input_tokens'), (& $Read $Usage 'prompt_tokens')) | Where-Object { $null -ne $_ } | Select-Object -First 1
+    $Out = @((& $Read $Gemini 'candidatesTokenCount'), (& $Read $Usage 'output_tokens'), (& $Read $Usage 'completion_tokens')) | Where-Object { $null -ne $_ } | Select-Object -First 1
+    if ($null -eq $In -or $null -eq $Out) { return $null }
+    $Out += [double](& $Read $Gemini 'thoughtsTokenCount')
+    $In += [double](& $Read $Usage 'cache_read_input_tokens') + 1.25 * [double](& $Read $Usage 'cache_creation_input_tokens')
+    ($In * $InputPer1M + $Out * $OutputPer1M) / 1e6
+}
+
+function Complete-AISpend {
+    # After a send: -Response replaces the reservation with the reported cost; -NotBilled releases it. Otherwise it stays.
+    [CmdletBinding()]
+    [OutputType([void])]
+    param($Reservation, $Response, [switch]$NotBilled)
+    if ($null -eq $Reservation) { return }
+    $Actual = if ($NotBilled) { 0.0 } else { Get-AISpendActual -Response $Response -InputPer1M $Reservation.InputPer1M -OutputPer1M $Reservation.OutputPer1M }
+    if ($null -eq $Actual) {
+        if ($Reservation.Highest -gt 0) { Write-Warning "AI spending limit: the reply reported no token counts; the highest price ($($Reservation.Highest) USD) stays counted." }
+        return
+    }
+    try { Update-AISpendFile -Path $Reservation.Path -Change { param($State) $State.spentUsd += $Actual - $Reservation.Highest } }
+    catch { Write-Warning "AI spending limit: '$($Reservation.Path)' could not be updated, so the highest price stays counted: $($_.Exception.Message)" }
+}
+
 function Invoke-AIRestWithRetry {
     <#
     .SYNOPSIS
@@ -1244,13 +1368,15 @@ function Invoke-AIRestWithRetry {
     [CmdletBinding()]
     [OutputType([pscustomobject])]
     param([string]$Backend, [string]$Uri, [hashtable]$Headers, [string]$Body, [int]$TimeoutSec,
-          [int]$MaxRetries, [int[]]$RetryDelays)
+          [int]$MaxRetries, [int[]]$RetryDelays, [string]$Model)
     $ContentType = 'application/json; charset=utf-8'
     $Response  = $null
     $LastError = $null
     $NoResponseRetries = 0
 
     for ($Attempt = 0; $Attempt -lt $MaxRetries; $Attempt++) {
+        # t/3905: every attempt is a request the provider may bill, so each is checked. Outside the try: a refusal is not retried.
+        $Reservation = Request-AISpend -Backend $Backend -Model $Model -Body $Body
         try {
             # Encode body as UTF-8 bytes — PS 5.1's Invoke-RestMethod defaults to
             # Windows-1252, which mangles non-ASCII chars and produces invalid JSON.
@@ -1269,11 +1395,15 @@ function Invoke-AIRestWithRetry {
             }
 
             $Response  = Invoke-RestMethod @SplatParams
+            Complete-AISpend -Reservation $Reservation -Response $Response
             $LastError = $null
             break
         } catch {
             $LastError = $_
             $Failure   = Get-AIRestFailureClass -ErrorRecord $_
+            # A 4xx is refused before any work. A 5xx (a 504 above all), a timeout or a lost connection may come after the
+            # model did the work, so those stay counted.
+            if ($Failure.Kind -eq 'http' -and $Failure.StatusCode -ge 400 -and $Failure.StatusCode -lt 500) { Complete-AISpend -Reservation $Reservation -NotBilled }
             $Retryable = Test-AIRestFailureRetryable -Failure $Failure -NoResponseRetries $NoResponseRetries
             if (-not $Retryable -or $Attempt -ge ($MaxRetries - 1)) { break }
             if ($Failure.Kind -ne 'http') { $NoResponseRetries++ }
@@ -1357,8 +1487,8 @@ function Invoke-AIApiRequest {
     #>
     [CmdletBinding()]
     [OutputType([pscustomobject])]
-    param([Parameter(Mandatory)][hashtable]$RequestArgs, [int]$TimeoutSec, [int]$MaxRetries, [int[]]$RetryDelays)
-    $Send = @{ Backend = $RequestArgs.Backend; TimeoutSec = $TimeoutSec; MaxRetries = $MaxRetries; RetryDelays = $RetryDelays }
+    param([Parameter(Mandatory)][hashtable]$RequestArgs, [int]$TimeoutSec, [int]$MaxRetries, [int[]]$RetryDelays, [string]$Model)
+    $Send = @{ Model = $Model; Backend = $RequestArgs.Backend; TimeoutSec = $TimeoutSec; MaxRetries = $MaxRetries; RetryDelays = $RetryDelays }
     $Request = New-AIApiRequest @RequestArgs
     $Call = Invoke-AIRestWithRetry @Send -Uri $Request.Uri -Headers $Request.Headers -Body $Request.Body
     $ApiModelId = [string]$RequestArgs.ApiModelId
@@ -2069,7 +2199,7 @@ function Invoke-AIApi {
     # -- Call API with retry logic (t/4135 B2: Invoke-AIRestWithRetry) ---------
     # t/4164: Invoke-AIApiRequest builds the request and, for a Claude model that rejects temperature,
     # re-sends it once without temperature (memoized per model; not counted against MaxRetries).
-    $Call = Invoke-AIApiRequest -RequestArgs $RequestArgs -TimeoutSec $TimeoutSec -MaxRetries $MaxRetries -RetryDelays $RetryDelays
+    $Call = Invoke-AIApiRequest -Model $Model -RequestArgs $RequestArgs -TimeoutSec $TimeoutSec -MaxRetries $MaxRetries -RetryDelays $RetryDelays
     $Response  = $Call.Response
     $LastError = $Call.LastError
 
@@ -2150,7 +2280,7 @@ function Invoke-AIApi {
     if (-not $BlockedReason) { return $null }
 
     Write-Warning "$($Backend): retrying $Model once after finishReason=$BlockedReason (content may have been blocked)"
-    $RetryCall = Invoke-AIApiRequest -RequestArgs $RequestArgs -TimeoutSec $TimeoutSec -MaxRetries 1 -RetryDelays @(2)
+    $RetryCall = Invoke-AIApiRequest -Model $Model -RequestArgs $RequestArgs -TimeoutSec $TimeoutSec -MaxRetries 1 -RetryDelays @(2)
     if ($null -eq $RetryCall.LastError -and $null -ne $RetryCall.Response) {
         $RetryParsed = ConvertFrom-AIResponseEnvelope -Backend $Backend -Model $Model -Response $RetryCall.Response -SchemaSent:([bool]$ResponseSchema)
         $RetryUsage = if ($null -ne $RetryParsed) { $RetryParsed.Usage } else { $null }
@@ -2421,11 +2551,7 @@ function Get-AIMetadata {
     $Prompt = @"
 $StaticPrompt
 
-SOURCE URL (for context): $SourceUrl
-FALLBACK TITLE (from heuristics, improve if possible): $FallbackTitle
-
-DOCUMENT EXCERPT:
-$Excerpt
+$(Format-AITDocumentData -Text "SOURCE URL (for context): $SourceUrl`nFALLBACK TITLE (from heuristics, improve if possible): $FallbackTitle`n`nDOCUMENT EXCERPT:`n$Excerpt")
 "@
 
     $InitialMaxTokens = 1024

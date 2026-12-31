@@ -99,7 +99,7 @@ describe('runCli (t/1282)', () => {
   it('a capped run with a stub client writes both verdict files and exits 0', async () => {
     const { items, out } = setup();
     const generateText = vi.fn(async () => ({ text: JSON.stringify({ verdicts: [{ n: 1, v: 'fail', label: 'unsupported', reason: 'r' }, { n: 2, v: 'accept' }] }) }));
-    const createClient = vi.fn(() => ({ generateText, getCostSummary: () => ({ accumulatedCostUsd: 0.01, pricedCalls: 1, unpricedCalls: 0 }) }));
+    const createClient = vi.fn(() => ({ generateText, getCostSummary: () => ({ accumulatedCostUsd: 0.01, limitCostUsd: 0.01, pricedCalls: 1, unpricedCalls: 0 }) }));
     const code = await runCli(['--items', items, '--out-dir', out, '--repo-root', repoRoot, '--confirm-spend', '--max-usd', '3.9'], { GEMINI_API_KEY: 'k' }, { createClient: createClient as never, ...io() });
     expect(code).toBe(0);
     expect(generateText).toHaveBeenCalledWith(expect.any(String), 'gemini-3.1-pro-preview', expect.objectContaining({ maxCostUsd: 3.9 }));
@@ -111,7 +111,7 @@ describe('runCli (t/1282)', () => {
     const { items, out, dir } = setup();
     const cacheFile = path.join(dir, 'cache.json');
     const generateText = vi.fn(async () => ({ text: JSON.stringify({ verdicts: [{ n: 1, v: 'accept' }, { n: 2, v: 'accept' }] }) }));
-    const createClient = () => ({ generateText, getCostSummary: () => ({ accumulatedCostUsd: 0, pricedCalls: 1, unpricedCalls: 0 }) });
+    const createClient = () => ({ generateText, getCostSummary: () => ({ accumulatedCostUsd: 0, limitCostUsd: 0, pricedCalls: 1, unpricedCalls: 0 }) });
     const code = await runCli(['--items', items, '--out-dir', out, '--repo-root', repoRoot, '--cache', cacheFile, '--confirm-spend', '--max-usd', '3.9'], { GEMINI_API_KEY: 'k' }, { createClient: createClient as never, ...io() });
     expect(code).toBe(0);
     // The options the model call actually received match the keyed parameters (not only the key).
@@ -129,7 +129,7 @@ describe('runCli (t/1282)', () => {
     const { items, out } = setup();
     const raw = JSON.stringify({ verdicts: [{ n: 1, v: 'accept' }] }); // two items asked, one answered
     const generateText = vi.fn(async () => ({ text: raw }));
-    const createClient = vi.fn(() => ({ generateText, getCostSummary: () => ({ accumulatedCostUsd: 0.01, pricedCalls: 1, unpricedCalls: 0 }) }));
+    const createClient = vi.fn(() => ({ generateText, getCostSummary: () => ({ accumulatedCostUsd: 0.01, limitCostUsd: 0.01, pricedCalls: 1, unpricedCalls: 0 }) }));
     await runCli(['--items', items, '--out-dir', out, '--repo-root', repoRoot, '--confirm-spend', '--max-usd', '3.9'], { GEMINI_API_KEY: 'k' }, { createClient: createClient as never, ...io() });
     const dir = path.join(out, 'unusable');
     const files = fs.readdirSync(dir).sort();
@@ -145,7 +145,7 @@ describe('runCli (t/1282)', () => {
       spent += 0.01;
       return { text: JSON.stringify({ verdicts: [{ n: 1, v: 'fail', label: 'unsupported', reason: 'r' }, { n: 2, v: 'accept' }] }), stopReason: 'stop', rawStopReason: 'STOP', usage: { promptTokens: 1000, completionTokens: 4300, totalTokens: 5300 }, diagnostics: { thoughtsTokenCount: 4000 } };
     });
-    const createClient = vi.fn(() => ({ generateText, getCostSummary: () => ({ accumulatedCostUsd: spent, pricedCalls: 1, unpricedCalls: 0 }) }));
+    const createClient = vi.fn(() => ({ generateText, getCostSummary: () => ({ accumulatedCostUsd: spent, limitCostUsd: spent, pricedCalls: 1, unpricedCalls: 0 }) }));
     const e = io();
     await runCli(['--items', items, '--out-dir', out, '--repo-root', repoRoot, '--confirm-spend', '--max-usd', '3.9'], { GEMINI_API_KEY: 'k' }, { createClient: createClient as never, ...e });
     const calls = JSON.parse(fs.readFileSync(path.join(out, 'calls.json'), 'utf8'));
@@ -160,15 +160,20 @@ describe('runCli (t/1282)', () => {
   it('records null, not a guess, when the provider reports no usage or stop reason', async () => {
     const { items, out } = setup();
     const generateText = vi.fn(async () => ({ text: JSON.stringify({ verdicts: [{ n: 1, v: 'accept' }, { n: 2, v: 'accept' }] }) }));
-    const createClient = vi.fn(() => ({ generateText, getCostSummary: () => ({ accumulatedCostUsd: 0, pricedCalls: 0, unpricedCalls: 1 }) }));
+    let unpriced = 0;
+    generateText.mockImplementation(async () => { unpriced++; return { text: JSON.stringify({ verdicts: [{ n: 1, v: 'accept' }, { n: 2, v: 'accept' }] }) }; });
+    const createClient = vi.fn(() => ({ generateText, getCostSummary: () => ({ accumulatedCostUsd: 0, limitCostUsd: 0, pricedCalls: 0, unpricedCalls: unpriced }) }));
     await runCli(['--items', items, '--out-dir', out, '--repo-root', repoRoot, '--confirm-spend', '--max-usd', '3.9'], { GEMINI_API_KEY: 'k' }, { createClient: createClient as never, ...io() });
     expect(JSON.parse(fs.readFileSync(path.join(out, 'calls.json'), 'utf8'))[0]).toMatchObject({ stop_reason: null, raw_stop_reason: null, prompt_tokens: null, thinking_tokens_derived: null, output_tokens_incl_thinking: null });
+    // t/3875: a call of unknown cost is recorded as unknown, never as $0.
+    expect(JSON.parse(fs.readFileSync(path.join(out, 'calls.json'), 'utf8'))[0].cost_usd).toBeNull();
+    expect(JSON.parse(fs.readFileSync(path.join(out, 'cost.json'), 'utf8'))).toMatchObject({ usd: null, unpriced_calls: 1 });
   });
 
   it('a reply the client reports as cut at the output ceiling is not parsed: the items error with the truncation reason, and the ceiling flag is honoured', async () => {
     const { items, out } = setup();
     const generateText = vi.fn(async () => ({ text: '{"verdicts": [{"n": 1, "v": "accept"}', stopReason: 'max_tokens' }));
-    const createClient = vi.fn(() => ({ generateText, getCostSummary: () => ({ accumulatedCostUsd: 0.01, pricedCalls: 1, unpricedCalls: 0 }) }));
+    const createClient = vi.fn(() => ({ generateText, getCostSummary: () => ({ accumulatedCostUsd: 0.01, limitCostUsd: 0.01, pricedCalls: 1, unpricedCalls: 0 }) }));
     const e = io();
     await runCli(['--items', items, '--out-dir', out, '--repo-root', repoRoot, '--max-output-tokens', '16384', '--confirm-spend', '--max-usd', '3.9'], { GEMINI_API_KEY: 'k' }, { createClient: createClient as never, ...e });
     expect(generateText).toHaveBeenCalledWith(expect.any(String), expect.any(String), expect.objectContaining({ maxTokens: 16384 }));
@@ -195,7 +200,7 @@ describe('runCli (t/1282)', () => {
       spent = 1;
       return { text: JSON.stringify({ verdicts: [{ n: 1, v: 'accept' }] }) };
     });
-    const createClient = () => ({ generateText, getCostSummary: () => ({ accumulatedCostUsd: spent, pricedCalls: 1, unpricedCalls: 0 }) });
+    const createClient = () => ({ generateText, getCostSummary: () => ({ accumulatedCostUsd: spent, limitCostUsd: spent, pricedCalls: 1, unpricedCalls: 0 }) });
     const e = io();
     const code = await runCli(['--items', items, '--out-dir', out, '--repo-root', repoRoot, '--confirm-spend', '--max-usd', '0.5'], { GEMINI_API_KEY: 'k' }, { createClient: createClient as never, ...e });
     expect(code).toBe(3);
@@ -203,6 +208,22 @@ describe('runCli (t/1282)', () => {
     expect(JSON.parse(fs.readFileSync(path.join(out, 'verdicts.json'), 'utf8'))).toEqual({ a: 'accept' });
     expect(JSON.parse(fs.readFileSync(path.join(out, 'cost.json'), 'utf8'))).toMatchObject({ usd: 1, max_usd: 0.5, judged: 1, stopped: 1, items: 2 });
     expect(e.error).toHaveBeenCalledWith(expect.stringContaining('STOPPED'));
+  });
+
+  it('stops on the limit total, not on spend: a call of unknown cost reaches the cap (t/3875)', async () => {
+    const { dir, out } = setup();
+    const items = path.join(dir, 'two.json');
+    const mk = (id: string, window: string) => ({ id, type: 't', claim: id, original: 'o', evidence: [{ id: 's1', text: 'x' }], window, expected: 'fail' });
+    fs.writeFileSync(items, JSON.stringify({ mutations: [mk('a', 'w1'), mk('b', 'w2')], paraphrases: [] }));
+    let calls = 0;
+    const generateText = vi.fn(async () => {
+      calls++;
+      return { text: JSON.stringify({ verdicts: [{ n: 1, v: 'accept' }] }) };
+    });
+    const createClient = () => ({ generateText, getCostSummary: () => ({ accumulatedCostUsd: 0, limitCostUsd: calls, pricedCalls: 0, unpricedCalls: calls }) });
+    const code = await runCli(['--items', items, '--out-dir', out, '--repo-root', repoRoot, '--confirm-spend', '--max-usd', '0.5'], { GEMINI_API_KEY: 'k' }, { createClient: createClient as never, ...io() });
+    expect(code).toBe(3);
+    expect(generateText).toHaveBeenCalledTimes(1);
   });
 
   it('importing the module does not run the CLI', async () => {

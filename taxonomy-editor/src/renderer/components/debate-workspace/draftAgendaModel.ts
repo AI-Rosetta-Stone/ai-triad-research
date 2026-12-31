@@ -43,7 +43,7 @@ export function firstReading(part: DraftPart, camps: readonly Camp[]): string[] 
   };
   const lines = opposing.map(c => (sort[c.id] === 'objection' ? `${c.label} opposes it.` : condition(c)));
   lines.push(...silent.map(c => `No answer from ${c.label}.`));
-  if (opposing.length > 0) lines.unshift(`${opposing.length} of ${camps.length} viewpoints oppose it as written.`);
+  if (opposing.length > 0) lines.unshift(`${opposing.length} of ${camps.length} viewpoints ${opposing.length === 1 ? 'opposes' : 'oppose'} it as written.`);
   else if (silent.length === 0) lines.push(NOTHING_OPPOSES);
   return ['First reading, before any debate:', ...lines];
 }

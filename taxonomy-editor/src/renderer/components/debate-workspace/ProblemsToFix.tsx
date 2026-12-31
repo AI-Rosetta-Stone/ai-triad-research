@@ -68,7 +68,7 @@ export function ProblemsToFix({ draft, campLabel, viewpoints, actions, onFields,
     return () => window.cancelAnimationFrame(frame);
   }, [show]);
   return (
-    <section ref={root} className="dp-panel" aria-label="Problems to fix">
+    <section ref={root} className="dp-panel" aria-label="Problems to fix" tabIndex={-1}>
       {!summaryAbove && <p className="dp-summary" role="status">{view.summary}</p>}
       <div className="dp-views" role="group" aria-label="Show as">
         <button type="button" aria-pressed={as === 'cards'} onClick={() => setAs('cards')}>Cards</button>

@@ -11,6 +11,8 @@ export type AIModel =
   | 'azure-gpt-4o-mini'
   | 'azure-gpt-4.1'
   | 'azure-gpt-4.1-mini'
+  | 'azure-gpt-6.1-terra'
+  | 'azure-gpt-6-luna'
   | 'zai-glm-5-3'
   | 'zai-glm-5-3-flash'
   | 'zai-glm-5-2'

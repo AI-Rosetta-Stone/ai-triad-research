@@ -178,18 +178,18 @@ $VocabularyBlock
 $OutputSchema
 "@
 
-    $FullPrompt = @"
-=== TAXONOMY (version $TaxonomyVersion) ===
-$TaxonomyJson
-
+    # t/3923: the title and tags come from the document too, so they sit inside the marks with its text.
+    $DocHead = @"
 === DOCUMENT: $DocId ===
 Title: $TitleLine
 POV tags (pre-classified): $PovTagLine
 Topic tags: $TopicTagLine
 
 --- DOCUMENT CONTENT ---
-$(if ($Sentences) { Format-SentenceRequest -Context $Sentences -MarkedText $Sentences.Marked } else { $SnapshotText })
 "@
+    $RequestHead = "=== TAXONOMY (version $TaxonomyVersion) ===`n$TaxonomyJson`n`n"
+    $FullPrompt = $RequestHead + $(if ($Sentences) { Format-SentenceRequest -Context $Sentences -MarkedText $Sentences.Marked -Header $DocHead }
+        else { Format-AITDocumentData -Text "$DocHead`n$SnapshotText" })
 
     Write-Verbose "Pipeline: system instruction ($([int]($SysInstruction.Length / 4)) tokens est.) + prompt ($([int]($FullPrompt.Length / 4)) tokens est.)"
 
@@ -275,8 +275,8 @@ $(if ($Sentences) { Format-SentenceRequest -Context $Sentences -MarkedText $Sent
         Add-SentenceReply -Context $Sentences -Reply $SummaryObject
         $Again = Get-SentenceFollowUp -Context $Sentences -Summary $SummaryObject
         if ($Again) {
-            $Head = $FullPrompt.Substring(0, $FullPrompt.IndexOf('--- DOCUMENT CONTENT ---'))
-            $More = Invoke-SentenceFollowUp -Context $Sentences -Summary $SummaryObject -Prompt "$Head--- DOCUMENT CONTENT ---`n$($Again.Text)" `
+            $AgainPrompt = $RequestHead + (Format-SentenceRequest -Context $Sentences -MarkedText $Again.Text -Header $DocHead)
+            $More = Invoke-SentenceFollowUp -Context $Sentences -Summary $SummaryObject -Prompt $AgainPrompt `
                 -SystemInstruction $SysInstruction -Model $Model -ApiKey $ApiKey -Temperature $Temperature -MaxTokens $ExtractionMaxTokens -DocId $DocId
             if ($More) { Add-TopicResultUsage -Total $UsageTotal -Result $More }
             $TotalApiCalls++

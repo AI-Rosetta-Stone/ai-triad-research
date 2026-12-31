@@ -94,6 +94,7 @@ Describe 'Guard: no PowerShell reader feeds snapshot text to a model unstripped 
         $script:NoModel = @{
             'AITriad/Private/Get-SourcesIndexEntry.ps1'      = 'index metadata and content hash: must read the file as written'
             'AITriad/Private/SourceIdentity.ps1'             = 'content_sha256 is over the snapshot as written (spec 1.1)'
+            'AITriad/Private/WeeklyCuration.ps1'             = 'existence check of a half-made import, no model'
             'AITriad/Private/SourceDedupe.ps1'               = 'dedupe hashes: must read the file as written'
             'AITriad/Public/Export-SourcesIndex.ps1'         = 'writes sources-index.json (hashes), no model'
             'AITriad/Private/New-AITSourceFromMetadata.ps1'  = 'builds the source object (path only), no model'

@@ -74,6 +74,7 @@ permissions:
                    # only, not granted workflow-wide (every job, including preflight which
                    # handles dispatch inputs, would otherwise get a token that can push/overwrite
                    # images).
+  attestations: read # t/3890: resolve_digest verifies the image's build attestation
   id-token: write  # For Azure OIDC login
   actions: read    # t/4194 SO C1: `gh run list` in the cross-workflow wait-gate step
   issues: write    # t/4242 SO C2: ops-alert issue when the post-deploy AC2 check fails after the existing rollback gates
@@ -196,6 +197,7 @@ jobs:
         env:
           INPUT_SHA: ${{ inputs.sha }}
           GITHUB_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           # t/3679 conditions 2/4/7: resolve the deploy commit's PERMANENT `sha-<commit>` tag to its
           # immutable @sha256 digest (the TESTED artifact) — NEVER :latest. Fail-closed: empty / invalid /

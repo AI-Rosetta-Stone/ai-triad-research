@@ -6,6 +6,9 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, cleanup, fireEvent, within } from '@testing-library/react';
 import type { DraftPart, DraftTest } from '@lib/debate/draftTest/types';
 import { DraftTestScreen } from './DraftTestScreen';
+import { scrollWithin } from '../../utils/scrollWithin';
+
+vi.mock('../../utils/scrollWithin', () => ({ scrollWithin: vi.fn() }));
 
 afterEach(cleanup);
 const part = (id: string, over: Partial<DraftPart> = {}): DraftPart => ({ id, title: `Title ${id}`, text: `Text of ${id}.`, after: '\n', state: 'done', entry_ids: [], ...over });
@@ -14,7 +17,7 @@ const DRAFT: DraftTest = {
   agenda: ['P1', 'P2'],
   parts: [part('P1', { problems: [problem('x'), problem('y', { answer: { kind: 'kept', reply: 'My reply.' } })] }), part('P2', { problems: [problem('z', { answer: { kind: 'changed', text: 't' } })] })],
 };
-const show = () => render(<DraftTestScreen draft={DRAFT} title="My draft" camps={[{ id: 'a', label: 'Ann' }]} busy={false} activity={null} callsFor={() => ({ fewest: 1, most: 1, ceiling: 1 })}
+const show = (draft = DRAFT) => render(<DraftTestScreen draft={draft} title="My draft" camps={[{ id: 'a', label: 'Ann' }]} busy={false} activity={null} callsFor={() => ({ fewest: 1, most: 1, ceiling: 1 })}
   agenda={{ onSetAgenda: vi.fn(), onDebatePart: vi.fn(), onDebateAll: vi.fn(), onStop: vi.fn() }} problems={{ onAnswer: vi.fn() }} />);
 
 describe('DraftTestScreen', () => {
@@ -23,6 +26,17 @@ describe('DraftTestScreen', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Table' }));
     fireEvent.click(screen.getByRole('button', { name: 'Show the problems of Part 2' }));
     expect(within(screen.getByRole('article', { name: 'Problem z' })).getByText('Your text')).toBeTruthy();
+  });
+  it('goes to the problems panel from the top, and takes the keyboard there', () => {
+    show();
+    fireEvent.click(screen.getByRole('button', { name: 'Go to problems (3)' }));
+    const panel = screen.getByRole('region', { name: 'Problems to fix' });
+    expect(scrollWithin).toHaveBeenCalledWith(panel, { block: 'start' });
+    expect(document.activeElement).toBe(panel);
+  });
+  it('offers no way to the problems when none is open', () => {
+    show({ agenda: ['P1'], parts: [part('P1', { problems: [] })] });
+    expect(screen.queryByRole('button', { name: /Go to problems/ })).toBeNull();
   });
   it('shows the revised draft, its change count and the prepared replies', () => {
     show();
