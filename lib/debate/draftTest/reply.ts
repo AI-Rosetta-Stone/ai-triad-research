@@ -98,6 +98,14 @@ function matchedFixes(reply: DraftReply, ctx: ReplyContext): ReplyFix[] {
   return kept;
 }
 
+/** A cited id is not shown to the author, so one nothing offered is dropped and the reply is kept (t/3892). */
+function dropUnknownIds(reply: DraftReply, ctx: ReplyContext): void {
+  const cited = reply.taxonomy_ids;
+  reply.taxonomy_ids = cited.filter(id => ctx.knownTaxonomyId(id));
+  // The count only: an invented id can hold words of the draft.
+  if (reply.taxonomy_ids.length < cited.length) console.warn(`[draftTest] WARN: dropped ${cited.length - reply.taxonomy_ids.length} cited id(s) that name no known idea.`);
+}
+
 /** Why the reply cannot be used, or nothing. The reason is logged and saved, so it never carries words of the draft. */
 function fault(reply: DraftReply, ctx: ReplyContext): string | undefined {
   const wrong = ctx.kind === 'first' || ctx.kind === 'firstFixed' ? positionFault(reply) : undefined;
@@ -112,8 +120,7 @@ function fault(reply: DraftReply, ctx: ReplyContext): string | undefined {
   const judged = new Set(reply.verdicts.map(v => v.on));
   const missing = ctx.toJudge.filter(id => !judged.has(id));
   if (missing.length > 0) return `no answer on ${missing.join(', ')}`;
-  const unknown = reply.taxonomy_ids.find(id => !ctx.knownTaxonomyId(id));
-  if (unknown) return 'an unknown taxonomy id';
+  dropUnknownIds(reply, ctx);
   const words = renderStatement(reply, () => '').split(/\s+/).length;
   if (words > PROMPT_WORD_LIMIT) return `${words} words, over the limit of ${PROMPT_WORD_LIMIT}`;
   return undefined;

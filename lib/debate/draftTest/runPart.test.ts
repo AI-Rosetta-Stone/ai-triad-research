@@ -106,6 +106,16 @@ describe('runPart', () => {
     expect(seen[0]).toBe('# Records\nThe agency reads them.');
   });
 
+  it('keeps a reply that cites a policy action the prompt offered, and files it as a policy (t/3892)', async () => {
+    const cites = JSON.stringify({ position: 'none', problems: [], fixes: [], notes: [], taxonomy_ids: ['saf-beliefs-001', 'pol-1002', 'pol-9999'] });
+    const { deps, prompts } = setup(() => cites);
+    deps.grounding = async () => '[saf-beliefs-001] Oversight decays.\n[pol-1002] Grant temporary waivers.';
+    const { added } = await runPart(test_(), 'P1', [], deps);
+    expect(prompts).toHaveLength(3);
+    expect(added[0]).toMatchObject({ type: 'statement', policy_refs: ['pol-1002'], metadata: { draft: { reply: { taxonomy_ids: ['saf-beliefs-001', 'pol-1002'] } } } });
+    expect(added[0].taxonomy_refs).toEqual([{ node_id: 'saf-beliefs-001', relevance: '' }]);
+  });
+
   it('shows every camp in a round the same list, and ends when a round adds nothing', async () => {
     const { deps, prompts } = setup((camp, call) => (call <= 3 ? (camp === 'safetyist' ? object : none) : camp === 'safetyist' ? agree() : agree('F1')));
     const { added } = await runPart(test_(), 'P1', [], deps);
@@ -372,8 +382,12 @@ describe('parseDraftReply', () => {
     expect(faultOf({ verdicts: [{ fix: 'F1', answer: 'accept' }] })).toBe('no answer on F2');
   });
 
-  it('refuses an unknown taxonomy id', () => {
-    expect(faultOf({ taxonomy_ids: ['saf-beliefs-999'] })).toBe('an unknown taxonomy id');
+  it('drops a cited id that names no known idea and keeps the reply', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const parsed = parseDraftReply(later({ taxonomy_ids: ['saf-beliefs-999', 'saf-beliefs-001'] }), ctx);
+    expect(parsed).toMatchObject({ reply: { taxonomy_ids: ['saf-beliefs-001'] } });
+    expect(warn.mock.calls.flat().join(' ')).not.toContain('saf-beliefs-999');
+    warn.mockRestore();
   });
 
   it('refuses a statement over the word limit', () => {
