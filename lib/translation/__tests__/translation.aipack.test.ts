@@ -1,8 +1,12 @@
 // t/2818 (decision t/2803#3): this file reads the real dictionary in the AI data repository, so it is a *.aipack.test.ts: the platform run excludes it, the compatibility run
-// includes only it, and an absent data root is a skip, or a failure under AI_TRIAD_REQUIRE_DATA=1 (lib/test-support/aiPackData.ts).
+// includes only it, and an absent data root is a skip, or a failure under AI_TRIAD_REQUIRE_DATA=1 (lib/test-support/aiPackData.ts). What it expects of the real data is a
+// WARN (t/3844); only data that cannot be read fails. The tests of the pipeline's code work on a small sample dictionary, so no data change can fail them.
 
-import { it, expect } from 'vitest';
-import { describeAiPack, findAiData } from '../../test-support/aiPackData';
+import { describe, it, expect, afterAll } from 'vitest';
+import { describeAiPack } from '../../test-support/aiPackData';
+import { expectOfData } from '../../test-support/dataWarning';
+import { writeSampleDictionary } from '../../dictionary/__tests__/sampleDictionary';
+import { loadDictionary } from '../../dictionary/__tests__/vocabularyBaseline';
 import path from 'path';
 import fs from 'fs';
 import { DictionaryLoader } from '../../dictionary/loader';
@@ -15,16 +19,15 @@ import { translateDocument } from '../pipeline';
 import type { TranslationPipelineConfig, EnsembleConfig, RoutingConfig } from '../types';
 import type { SenseEmbeddingsFile, StandardizedTerm, SenseEmbeddingEntry } from '../../dictionary/types';
 
-const dataRoot = findAiData().root;
-const dictionaryDir = path.join(dataRoot, 'dictionary');
+const dictionaryDir = writeSampleDictionary();
+afterAll(() => fs.rmSync(path.dirname(dictionaryDir), { recursive: true, force: true }));
 
 function makeLoader() {
   return new DictionaryLoader(dictionaryDir);
 }
 
-function loadSenseEmbeddings(): SenseEmbeddingsFile {
-  const fs = require('fs');
-  return JSON.parse(fs.readFileSync(path.join(dictionaryDir, 'sense_embeddings.json'), 'utf-8'));
+function loadSenseEmbeddings(dir = dictionaryDir): SenseEmbeddingsFile {
+  return JSON.parse(fs.readFileSync(path.join(dir, 'sense_embeddings.json'), 'utf-8'));
 }
 
 const DEFAULT_ENSEMBLE: EnsembleConfig = {
@@ -57,9 +60,30 @@ const DEFAULT_CONFIG: TranslationPipelineConfig = {
   },
 };
 
-// ── Stage 1: Locator tests (require ai-triad-data) ─────
+// ── What we expect of the real data (warns) ────────────
 
-describeAiPack('locateOccurrences', () => {
+describeAiPack('translation over the real dictionary', (dataRoot) => {
+  it('runs, and finds the terms and sense embeddings it needs', async () => {
+    const realDir = path.join(dataRoot, 'dictionary');
+    const loader = loadDictionary(realDir); // throws when the dictionary cannot be read or is empty
+    const senseEmbeddings = loadSenseEmbeddings(realDir);
+    const problems: string[] = [];
+    for (const colloquial of ['alignment', 'safety', 'risk', 'governance']) {
+      const term = loader.getColloquial(colloquial);
+      if (!term) { problems.push(`colloquial term ${colloquial} is missing`); continue; }
+      for (const { standardized_term } of term.resolves_to) {
+        if (!senseEmbeddings.entries[standardized_term]) problems.push(`no sense embedding for ${standardized_term}`);
+      }
+    }
+    const result = await translateDocument('AI alignment, safety, risk and governance are debated.', { config: DEFAULT_CONFIG, loader, senseEmbeddings, topic: BUILTIN_AI_CONTEXT });
+    if (result.records.length === 0) problems.push('the pipeline found no term in a sentence about alignment, safety, risk and governance');
+    expectOfData('Translation data is not what the tests expect', problems);
+  });
+});
+
+// ── Stage 1: Locator tests (sample dictionary) ─────
+
+describe('locateOccurrences', () => {
   const loader = makeLoader();
   const colloquials = loader.listColloquial();
 
@@ -124,9 +148,9 @@ describeAiPack('locateOccurrences', () => {
   });
 });
 
-// ── Stage 2: Ensemble tests (require ai-triad-data) ────
+// ── Stage 2: Ensemble tests (sample dictionary) ────
 
-describeAiPack('resolveWithEnsemble', () => {
+describe('resolveWithEnsemble', () => {
   const loader = makeLoader();
   const embeddings = loadSenseEmbeddings();
   const embMap = new Map(
@@ -213,9 +237,9 @@ describeAiPack('resolveWithEnsemble', () => {
   });
 });
 
-// ── Stage 3: LLM fallback prompt tests (require ai-triad-data)
+// ── Stage 3: LLM fallback prompt tests (sample dictionary)
 
-describeAiPack('buildFallbackPrompt', () => {
+describe('buildFallbackPrompt', () => {
   const loader = makeLoader();
 
   it('builds a well-formed prompt with candidate senses', () => {
@@ -291,9 +315,9 @@ describeAiPack('buildFallbackPrompt', () => {
   });
 });
 
-// ── Pipeline integration tests (require ai-triad-data) ─
+// ── Pipeline integration tests (sample dictionary) ─
 
-describeAiPack('translateDocument', () => {
+describe('translateDocument', () => {
   it('runs full pipeline in LLM-disabled mode', async () => {
     const loader = makeLoader();
     const senseEmbeddings = loadSenseEmbeddings();
@@ -378,9 +402,9 @@ balance transparency requirements with capabilities development.
   });
 });
 
-// ── Lint constraint 4 tests (require ai-triad-data) ────
+// ── Lint constraint 4 tests (sample dictionary) ────
 
-describeAiPack('lintText constraint 4', () => {
+describe('lintText constraint 4', () => {
   it('detects bare colloquial terms in plain text', () => {
     const loader = makeLoader();
     const violations = lintText('The alignment problem is critical.', loader, { constraints: [4] });
@@ -439,9 +463,9 @@ describeAiPack('lintText constraint 4', () => {
   });
 });
 
-// ── Lint constraints 7-10 tests (require ai-triad-data)
+// ── Lint constraints 7-10 tests (sample dictionary)
 
-describeAiPack('lintDictionary constraints 7-8', () => {
+describe('lintDictionary constraints 7-8', () => {
   it('constraint 7: accepted terms all have coinage_log_ref', () => {
     const loader = makeLoader();
     const violations = lintDictionary(loader, undefined, { constraints: [7] });
@@ -455,7 +479,7 @@ describeAiPack('lintDictionary constraints 7-8', () => {
   });
 });
 
-describeAiPack('lintText constraint 10', () => {
+describe('lintText constraint 10', () => {
   it('detects unmatched closing tag', () => {
     const loader = makeLoader();
     const violations = lintText('text </q> more', loader, { constraints: [10] });
