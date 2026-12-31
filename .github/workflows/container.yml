@@ -147,23 +147,21 @@ jobs:
           fi
           echo "All FROM lines are digest-pinned."
 
+      # Ask the registry for the pinned tag and digest themselves. A version listing is paged, so a pinned tag can
+      # drop off the first page while the image is still there (t/3527).
       - name: Verify base image exists
         run: |
-          BASE_TAG=$(grep -oP 'FROM ghcr\.io/ai-rosetta-stone/ai-triad-base:\K[^@ ]+' taxonomy-editor/Dockerfile | head -1)
-          echo "Base image tag: $BASE_TAG"
-          if [ "$BASE_TAG" = "latest" ]; then
-            echo "Using :latest — checking it exists..."
-          fi
-          TAGS=$(gh api orgs/ai-rosetta-stone/packages/container/ai-triad-base/versions --jq '.[].metadata.container.tags[]' 2>/dev/null || echo "")
-          if echo "$TAGS" | grep -qx "$BASE_TAG"; then
-            echo "Base image ghcr.io/ai-rosetta-stone/ai-triad-base:$BASE_TAG exists"
-          else
-            echo "::error::Base image tag '$BASE_TAG' not found in GHCR. Available tags: $(echo $TAGS | tr '\n' ', ')"
-            echo "Run the base-image workflow first, or update the Dockerfile to use an existing tag."
-            exit 1
-          fi
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PIN=$(grep -oP '^FROM \Kghcr\.io/ai-rosetta-stone/ai-triad-base:\S+' taxonomy-editor/Dockerfile | head -1)
+          IMAGE=ghcr.io/ai-rosetta-stone/ai-triad-base
+          TAG="${PIN#*:}"; TAG="${TAG%@*}"
+          DIGEST="${PIN#*@}"
+          for ref in "$IMAGE:$TAG" "$IMAGE@$DIGEST"; do
+            if ! docker buildx imagetools inspect "$ref" >/dev/null; then
+              echo "::error::Goal: build on the pinned base image. Problem: the registry did not return '$ref' (missing, or unreadable). Location: container.yml 'Verify base image exists', pin in taxonomy-editor/Dockerfile. Next steps: run the base-image workflow, or pin a tag and digest that exist."
+              exit 1
+            fi
+            echo "Base image present: $ref"
+          done
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4
@@ -293,14 +291,8 @@ jobs:
           # deploy-drift gate would then compare a WRONG running SHA vs main (t/3110 sink:
           # a misleading marker is worse than none). Keep this expression identical to `ref:`.
           build-args: BUILD_SHA=${{ inputs.sha || github.sha }}
-          # t/3527: no cache-from, on purpose. A registry tag can be overwritten by any run with packages: write, so a build
-          # that ships must not import one. CI reads this cache; nothing CI builds ships.
-          # t/4840 A/B (#4840#17): mode=max's extra cache-export work is a net LOSS on
-          # source-only-change builds (233s median vs mode=min's 162s, 5-pair interleaved,
-          # both arms confirmed warm) — it writes layers that can't be re-imported since the
-          # source changed, with no offsetting import benefit. Reverted to mode=min.
-          # t/3527: the cache lives in the registry, so a new build replaces it instead of piling up in the 10 GB Actions cache.
-          cache-to: type=registry,ref=ghcr.io/ai-rosetta-stone/ai-triad-base:buildcache-app,mode=min,image-manifest=true,oci-mediatypes=true,ignore-error=true
+          # t/3527: no cache-from and no cache-to. A registry tag can be overwritten by any run with packages: write, so a
+          # build that ships must not import one, and nothing else would read what this build wrote.
 
       # t/4129: fail the BUILD, not a later deploy, if the per-SHA tag the deploys resolve is absent
       # from the registry after the push. Reads the registry (authoritative), not metadata-action output.

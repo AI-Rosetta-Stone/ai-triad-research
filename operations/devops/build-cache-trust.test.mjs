@@ -38,3 +38,18 @@ test('t/3527: the rule fails on an added or widened import', () => {
   assert.notEqual(widened, read('base-image.yml'));
   assert.equal(importViolations('base-image.yml', widened).length, 1);
 });
+
+test('t/3527: container.yml writes no registry cache either (nothing reads an app cache)', () => {
+  assert.doesNotMatch(read('container.yml'), /cache-to|buildcache/);
+});
+
+// A version listing is paged: the pinned tag drops off page one as cache writes add versions, and website builds fail.
+test('t/3527: the base-image check asks for the pinned tag and digest, never a version listing', () => {
+  const text = read('container.yml');
+  assert.doesNotMatch(text, /packages\/container\/ai-triad-base\/versions/);
+  assert.match(text, /for ref in "\$IMAGE:\$TAG" "\$IMAGE@\$DIGEST"; do\s+if ! docker buildx imagetools inspect "\$ref"/);
+});
+
+test('t/3527: the base cache is written only from main, outside pull requests', () => {
+  assert.match(read('base-image.yml'), /cache-to: \$\{\{ github\.event_name != 'pull_request' && github\.ref == 'refs\/heads\/main' && '/);
+});
