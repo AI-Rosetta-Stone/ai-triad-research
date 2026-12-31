@@ -6,6 +6,8 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '@bridge';
+import { draftMayCall, isDraftConfined } from '../../bridge/draftConfinement';
+import { useDebateStore } from '../../hooks/useDebateStore';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { AI_BACKENDS, MODELS_BY_BACKEND } from '../../hooks/useTaxonomyStore';
 import { DEFAULT_MODELS, type AIBackend } from '../../hooks/useTaxonomyStore/slices/settingsSlice';
@@ -51,6 +53,14 @@ export function useRunFamilies(excludeModel: string, allowedBackends: readonly s
 const familyOfModel = (model: string): AIBackend | undefined => (model.startsWith('ollama')
   ? 'ollama'
   : (Object.keys(MODELS_BY_BACKEND) as AIBackend[]).find(f => MODELS_BY_BACKEND[f].some(m => m.value === model)));
+
+/** t/3938: while a draft debate is in force, only the companies its author chose; the others would be refused. */
+export function draftFamilies(families: readonly AIBackend[]): AIBackend[] {
+  if (!isDraftConfined()) return [...families];
+  // An Ollama model found on the server is not in the built-in list, so the debate's own model is asked about too.
+  const own = useDebateStore.getState().activeDebate?.debate_model ?? '';
+  return families.filter(f => [...(MODELS_BY_BACKEND[f] ?? []).map(m => m.value), ...(familyOfModel(own) === f ? [own] : [])].some(draftMayCall));
+}
 
 /** Where the picker opens: the model that would be used now; when that one is excluded or not offered, a family's default. */
 function opening(families: readonly AIBackend[], current: string, excludeModel: string): { family: AIBackend; model: string } {

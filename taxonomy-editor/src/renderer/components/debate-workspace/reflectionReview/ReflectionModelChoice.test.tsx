@@ -13,6 +13,13 @@ const h = vi.hoisted(() => ({
   list: vi.fn(),
   debateModel: 'claude-x' as string | null,
   appModel: 'groq-x',
+  /** The companies a draft in force allows, by model prefix; null when no draft is. */
+  draft: null as string[] | null,
+}));
+vi.mock('../../../bridge/draftConfinement', async original => ({
+  ...(await original<Record<string, unknown>>()),
+  isDraftConfined: () => h.draft !== null,
+  draftMayCall: (m?: string) => h.draft === null || h.draft.some(company => !!m?.startsWith(company)),
 }));
 const reg = vi.hoisted(() => {
   const AI_BACKENDS = [{ value: 'claude', label: 'Anthropic' }, { value: 'groq', label: 'Groq' }, { value: 'ollama', label: 'Ollama' }];
@@ -28,9 +35,10 @@ vi.mock('@bridge', () => ({ api: {
   getPreferences: () => Promise.resolve({}),
   refreshAIModels: () => Promise.resolve(),
 } }));
-vi.mock('../../../hooks/useDebateStore', () => ({
-  useDebateStore: (pick: (s: unknown) => unknown) => pick({ debateGenerating: null, requestReflections: h.requestReflections, debateModel: h.debateModel }),
-}));
+vi.mock('../../../hooks/useDebateStore', () => {
+  const state = () => ({ debateGenerating: null, requestReflections: h.requestReflections, debateModel: h.debateModel, activeDebate: { debate_model: h.debateModel } });
+  return { useDebateStore: Object.assign((pick: (s: unknown) => unknown) => pick(state()), { getState: state }) };
+});
 vi.mock('../../../hooks/useDebateStore/shared/reflectionModel', () => ({ reflectionWriterModel: (m: string) => (m === 'claude-lite' ? 'claude-x' : m) }));
 vi.mock('../../../hooks/useTaxonomyStore', () => reg);
 vi.mock('../../../hooks/useTaxonomyStore/slices/settingsSlice', () => reg);
@@ -55,6 +63,7 @@ beforeEach(() => {
   h.requestReflections.mockClear(); h.tier = { tier: null, loading: false }; h.keys = ['claude']; h.debateModel = 'claude-x';
   h.list.mockReset().mockResolvedValue({ models: [entry('qwen:7b')] });
   clearOllamaModelsCache();
+  h.draft = null;
 });
 afterEach(cleanup);
 
@@ -67,6 +76,13 @@ describe('ReflectionModelChoice (t/3827, t/3889)', () => {
     fireEvent.click(write());
     expect(h.requestReflections).toHaveBeenCalledWith({ caller: 'panel-model', instructions: 'classic', writerModel: 'claude-x' });
     expect(screen.queryByRole('combobox')).toBeNull();
+  });
+
+  it('on a draft, lists only the chosen company and opens on the debate model when the usual writer is another company (t/3938)', async () => {
+    h.keys = ['claude', 'groq']; h.draft = ['groq']; h.debateModel = 'groq-x';
+    await open();
+    expect(companies()).toEqual(['Groq']);
+    expect(screen.getByRole('combobox', { name: 'Model' })).toHaveValue('groq-x');
   });
 
   it('lists companies with a key, and Ollama without one', async () => {
