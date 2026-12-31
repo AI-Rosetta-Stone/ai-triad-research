@@ -6,6 +6,9 @@
 // same reply limits, through the app's store actions and through lib/debate/draftTest/run.ts. The command is what the
 // prompts were measured with (t/3810, t/3894). Scripted replies and fake embeddings on a small made-up taxonomy: no AI
 // call, no model download, no data repo.
+//
+// It lives in scripts/__tests__ because it imports both the renderer and the main process, which no folder under src/
+// may do (.dependency-cruiser.cjs); see communityGlossaryBridgeContract.test.ts (t/1531).
 
 import { describe, it, expect, vi, afterAll } from 'vitest';
 
@@ -62,29 +65,29 @@ const h = await vi.hoisted(async () => {
   };
 });
 
-const APP = h.path.resolve(import.meta.dirname, '../../../../..');
+const APP = h.path.resolve(import.meta.dirname, '../..');
 
 vi.mock('electron', () => ({ app: { getAppPath: () => APP, getPath: () => h.root, isPackaged: false, on: () => {} }, ipcMain: { handle: (channel: string, fn: (...a: unknown[]) => unknown) => { h.handlers.set(channel, fn); } }, BrowserWindow: { getAllWindows: () => [] }, safeStorage: {}, net: {} }));
-vi.mock('../../../../main/ipc/trustedHandle.js', () => import('../../../../main/__tests__/trustedPassThrough.js'));
+vi.mock('../../src/main/ipc/trustedHandle.js', () => import('../../src/main/__tests__/trustedPassThrough.js'));
 // The workers are build outputs; the file is read directly here.
-vi.mock('../../../../main/embeddingsWriteRunner.js', () => ({
+vi.mock('../../src/main/embeddingsWriteRunner.js', () => ({
   runEmbeddingsWrite: async () => { throw new Error('no writes'); },
   runEmbeddingsRead: async (job: { filePath: string; ids: string[] }) => {
     const all = JSON.parse(h.fs.readFileSync(job.filePath, 'utf8')).nodes;
     return Object.fromEntries(job.ids.filter(id => all[id]).map(id => [id, all[id]]));
   },
 }));
-vi.mock('../../../../../../lib/embeddings/onnxEmbedding', async original => ({
+vi.mock('../../../lib/embeddings/onnxEmbedding', async original => ({
   ...(await original<object>()), computeEmbeddings: async (texts: string[]) => texts.map(h.vector),
 }));
-vi.mock('../../../../main/embeddingModel.js', () => ({ embedWithLocalModel: async (texts: string[]) => texts.map(h.vector), localModelInfo: () => ({}) }));
-vi.mock('../../../../../../lib/debate/aiAdapter', () => ({ createCLIAdapter: () => ({ generateText: async (prompt: string, model: string, o: { maxTokens?: number }) => { h.sent.cmd.push({ prompt, model, maxTokens: o.maxTokens }); return h.reply(prompt); } }) }));
+vi.mock('../../src/main/embeddingModel.js', () => ({ embedWithLocalModel: async (texts: string[]) => texts.map(h.vector), localModelInfo: () => ({}) }));
+vi.mock('../../../lib/debate/aiAdapter', () => ({ createCLIAdapter: () => ({ generateText: async (prompt: string, model: string, o: { maxTokens?: number }) => { h.sent.cmd.push({ prompt, model, maxTokens: o.maxTokens }); return h.reply(prompt); } }) }));
 vi.mock('@bridge', () => ({ api: {
   fetchRelevantNodes: (payload: unknown) => h.handlers.get('fetch-relevant-nodes')!({}, payload),
   generateText: async (prompt: string, model: string, _p: unknown, _t: unknown, o: { maxTokens?: number }) => { h.sent.app.push({ prompt, model, maxTokens: o.maxTokens }); return { text: h.reply(prompt) }; },
 } }));
-vi.mock('../store', () => ({ useDebateStore: { getState: () => h.debate, setState: () => {} } }));
-vi.mock('../../useTaxonomyStore', () => ({ useTaxonomyStore: { getState: () => h.state }, backendForModelWithFallback: (model: string) => (model.startsWith('gemini') ? 'gemini' : 'claude') }));
+vi.mock('../../src/renderer/hooks/useDebateStore/store', () => ({ useDebateStore: { getState: () => h.debate, setState: () => {} } }));
+vi.mock('../../src/renderer/hooks/useTaxonomyStore', () => ({ useTaxonomyStore: { getState: () => h.state }, backendForModelWithFallback: (model: string) => (model.startsWith('gemini') ? 'gemini' : 'claude') }));
 
 const CAMPS = { accelerationist: 'acc', safetyist: 'saf', skeptic: 'skp' } as const;
 const DRAFT = ['# First', 'The plan reviews every model before release.', '# Second', 'The plan keeps a public record of each review.', '# Third', 'The plan lets the developer appeal a refusal.'].join('\n\n');
@@ -112,9 +115,9 @@ function writeTaxonomy(): Record<string, unknown> {
 
 /** The whole draft through the app's store actions. */
 async function runApp(files: Record<string, unknown>): Promise<string[]> {
-  const { BUILTIN_AI_CONTEXT } = await import('../../../../../../lib/topic/index');
-  const { registerTaxonomyHandlers } = await import('../../../../main/ipc/taxonomyHandlers');
-  const { createDraftRunSlice } = await import('../slices/draftRunSlice');
+  const { BUILTIN_AI_CONTEXT } = await import('../../../lib/topic/index');
+  const { registerTaxonomyHandlers } = await import('../../src/main/ipc/taxonomyHandlers');
+  const { createDraftRunSlice } = await import('../../src/renderer/hooks/useDebateStore/slices/draftRunSlice');
   const { splitDraft } = await import('@lib/debate/draftTest/parts');
   const { initialAgenda } = await import('@lib/debate/draftTest/agenda');
   const { POV_KEYS } = await import('@lib/debate/types');
@@ -146,7 +149,7 @@ async function runCommand(ids: string[], reader: string): Promise<void> {
       process.argv = ['node', 'run.ts', '--draft', draftFile, '--ids', id, '--match', 'part', '--out', out, '--model', MODEL, '--check-model', reader, ...(i > 0 ? ['--earlier', out] : [])];
       log.mockClear();
       vi.resetModules(); // run.ts runs on import
-      await import('../../../../../../lib/debate/draftTest/run');
+      await import('../../../lib/debate/draftTest/run');
       await vi.waitFor(() => { expect(log.mock.calls.some(c => String(c[0]).startsWith('spent so far'))).toBe(true); }, { timeout: 60_000, interval: 50 });
     }
   } finally {
