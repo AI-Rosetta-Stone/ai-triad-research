@@ -238,9 +238,9 @@ export class SiteStateStore {
     return { text: blob.text, source: 'blob', tag: blob.etag };
   }
 
-  /** t/3852: with the blob absent, a no-fallback store asks the file only whether it has data, so a hung share must not hold the read: no answer within the limit is unreadable. */
+  /** t/3852, t/3943: with the blob absent, a no-fallback store, and every store from phase 4, asks the file only whether it has data, so a hung share must not hold the read: no answer within the limit is unreadable. */
   private boundedBehindAbsentBlob(file: FileSide): FileSide {
-    if (!this.spec.noFallback) return file; // these stores are served from the file here, so they wait for it
+    if (this.phase === 3 && !this.spec.noFallback) return file; // only these are served from the file here, so they wait for it
     const read = async (): Promise<string | null> => {
       let timer: ReturnType<typeof setTimeout> | undefined;
       const limit = new Promise<never>((_, reject) => {

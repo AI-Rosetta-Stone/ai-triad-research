@@ -115,6 +115,16 @@ export function is429Error(err: unknown): boolean {
     || /\bquota\b/i.test(s) || /too many requests/i.test(s);
 }
 
+/** t/3956: the company that rejected the API key (its HTTP 401, or Gemini's invalid-key reply), else null. The provider's
+ *  own text is never returned. */
+export function rejectedKeyProvider(err: unknown): string | null {
+  const e = err as { problem?: unknown; message?: unknown } | null;
+  const text = String(e?.problem ?? e?.message ?? err);
+  // Gemini's grounded search names no company: its message starts "API error <status>:".
+  if (/^(Gemini\b|API error 400:).*(API_KEY_INVALID|API key not valid)/s.test(text) || text.startsWith('API error 401:')) return 'Gemini';
+  return /^([A-Za-z][A-Za-z.() ]{0,30}?)(?: API error)? 401:/.exec(text)?.[1] ?? null;
+}
+
 /** Best-effort retry-after (ms) parsed from a provider error; defaults to 30s. */
 export function retryAfterMs(err: unknown): number {
   const s = String((err as Error)?.message ?? err);

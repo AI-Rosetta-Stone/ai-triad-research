@@ -525,7 +525,18 @@ describe('phase 3+: a hung file share behind an absent blob (t/3852)', () => {
     expect(s.counters.fileWriteErrors).toBe(0);
   });
 
-  it('a store that may fall back still waits for the file, which is what it serves', async () => {
+  it('from phase 4 a store that may fall back is refused at the limit too (t/3943)', async () => {
+    for (const spec of [SERVER, OPERATOR]) {
+      const s = mk(spec, 4, new FakePort()); const got = settled(s.read(hung()));
+      await vi.advanceTimersByTimeAsync(SHADOW_COMPARE_LIMIT_MS - 1);
+      expect(got.value, spec.name).toBe('still waiting');
+      await vi.advanceTimersByTimeAsync(1);
+      expect(got.value, spec.name).toMatchObject({ code: STATE_UNREADABLE, blobAbsent: true });
+      expect(s.counters).toMatchObject({ fileWriteErrors: 1, fallbacks: 0 });
+    }
+  });
+
+  it('a store that may fall back still waits for the file at phase 3, which is what it serves', async () => {
     const s = mk(SERVER, 3, new FakePort()); const file = new FakeFile(); let answer: (text: string) => void = () => {};
     file.read = () => new Promise<string>((resolve) => { answer = resolve; });
     const got = settled(s.read(file));

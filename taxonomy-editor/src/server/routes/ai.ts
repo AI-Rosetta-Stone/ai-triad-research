@@ -50,6 +50,7 @@ import {
 
 import * as fileIO from '../storage/fileIO.js';
 import { createTopicEmbeddingsCorpora, resolveRequestCorpusOrRefuse } from './topicEmbeddingsCorpus.js';
+import { providerErrorDetail, rejectedKeyProvider } from '../ai/providerErrors.js';
 import { anonDebateLimitsApply, refuseAnonDebateCall, refuseFreeKeyDebateCall } from './anonDebateLimits.js';
 import { beginEmbeddingCompute, endEmbeddingCompute, embeddingLoadSnapshot, evaluateEmbeddingLoadShed, isEmbeddingModelWarm, markEmbeddingModelWarm } from '../embeddingsLoad.js';
 
@@ -518,6 +519,20 @@ function respondIfContextTooLong(res: http.ServerResponse, err: unknown, modelLa
   });
   res.writeHead(400, { 'Content-Type': 'application/json' });
   res.end(JSON.stringify({ error: 'context_too_long', message: 'Input exceeds the model context window — try a shorter prompt or a model with a larger context window' }));
+  return true;
+}
+
+/** t/3956: a provider that rejects the caller's own key is a 424 naming it, not an opaque 500. The provider's own text stays in
+ *  the log. Not a 422 or 400: the page reads those bodies itself, and the message would be lost. A rejected server-owned key
+ *  (t/3958) is left to the 500 path, so it is logged as an error and counted by the 5xx alert. */
+function respondIfKeyRejected(res: http.ServerResponse, err: unknown, modelLabel: string): boolean {
+  const provider = rejectedKeyProvider(err);
+  const keySource = currentKeySource();
+  if (!provider || keySource === 'pool' || keySource === 'platform') return false;
+  log.server.warn({ component: 'ai-generate', model: modelLabel, providerDetail: providerErrorDetail(err) }, 'AI generate: the provider rejected the API key');
+  getGlobalRecorder()?.record({ type: 'ai.error', component: 'ai-generate', level: 'warn', message: `AI generate: ${provider} rejected the API key`, data: { model: modelLabel, source: 'upstream' } });
+  res.writeHead(424, { 'Content-Type': 'application/json' });
+  res.end(JSON.stringify({ error: 'api_key_rejected', message: `${provider} rejected your API key for this model. Check it in Settings.` }));
   return true;
 }
 
@@ -999,6 +1014,7 @@ export function registerAiRoutes(r: Router, ctx: ServerCtx): void {
       if (isAbortError(err)) { recordGenerateCancelled(req, modelLabel, t0); return; }
       if (respondIfContextTooLong(res, err, modelLabel)) return; // t/997 → context_too_long 400
       if (respondIfUpstream429(res, err, modelLabel)) return;    // t/920 → retryable 429
+      if (respondIfKeyRejected(res, err, modelLabel)) return;    // t/3956 → 424
       // t/1362: also log at error level via Pino so the 500 is visible in
       // `az containerapp logs show` — the FR record alone requires a browser-
       // triggered dump, which may be impossible if the UI is broken.
