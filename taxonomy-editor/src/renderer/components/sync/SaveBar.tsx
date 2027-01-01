@@ -11,6 +11,7 @@ import { useOnlineStatus } from '../../hooks/useOnlineStatus';
 import { useFlag } from '../../hooks/useFeatureFlags';
 import { isElectronMode } from '@bridge';
 import { DiskReloadControls } from './DiskReloadControls';
+import { useDebateStore } from '../../hooks/useDebateStore';
 import { useDiskReloadStore } from '../../hooks/useTaxonomyStore/slices/diskReload';
 import { usePreferencesStore } from '../../store/preferencesStore';
 import { TheoryLink } from '../shared';
@@ -35,13 +36,25 @@ function nothingToReport(s: { isDirty: boolean; saveError: unknown; hasErrors: b
   return !s.saveError && !s.hasErrors && s.integrityIssues.length === 0 && !s.staleBranchHint && !s.resyncNote;
 }
 
+/** t/3964 (Design): the website's sync has something waiting for the user. */
+function syncHasNews(s: SyncStatus): boolean {
+  return s.enabled && (s.unsynced_count > 0 || !!s.has_conflicts || !!s.main_updated_available || !!s.rebase_in_progress);
+}
+
+/** Whether a bar with nothing to report stays out of the way: in Simple view (t/1305), and on a Test my draft screen,
+ *  which has its own save buttons (t/3964, Design). */
+function useQuietWhenClean(activeTab: string, sync: SyncStatus): boolean {
+  const simple = usePreferencesStore((st) => st.viewMode) === 'simple';
+  const draftOpen = useDebateStore((st) => !!st.activeDebate?.draft_test);
+  return simple || (draftOpen && activeTab === 'debate' && !syncHasNews(sync));
+}
+
 export function SaveBar() {
-  const { dirty, save, saveError, dismissSaveError, validationErrors, integrityIssues, fixIntegrityErrors, staleBranchHint } = useTaxonomyStore();
+  const { activeTab, dirty, save, saveError, dismissSaveError, validationErrors, integrityIssues, fixIntegrityErrors, staleBranchHint } = useTaxonomyStore();
   const adminFlag = useFlag('permission-admin-features');
   // t/3558: the desktop has the bar without the admin flag (it is how hand edits are saved). The website's sync parts stay off there.
   const desktop = isElectronMode();
   const isOnline = useOnlineStatus() || desktop; // a desktop save writes local files
-  const simple = usePreferencesStore((st) => st.viewMode) === 'simple'; // t/1305
   const isDirty = dirty.size > 0;
   const [showErrors, setShowErrors] = useState(false);
   const [syncDrawerOpen, setSyncDrawerOpen] = useState(false);
@@ -102,6 +115,7 @@ export function SaveBar() {
   }, [dirty.size, syncStatus.enabled, refreshSync]);
 
   const hasErrors = Object.keys(validationErrors).length > 0;
+  const quiet = useQuietWhenClean(activeTab, syncStatus);
   const topic = useTopic();
 
   const dirtyList = useMemo(() => [...dirty].map(formatFileKey).join(', '), [dirty]);
@@ -135,7 +149,7 @@ export function SaveBar() {
   if (!adminFlag && !desktop) return null;
   // t/1305 (the human, Design spec): in Simple view the bar says nothing while everything is saved. It shows for unsaved changes,
   // a failed save or validation problem, a stale branch, a resync note, or being offline: a problem is never hidden in Simple.
-  if (simple && nothingToReport({ isDirty, saveError, hasErrors, integrityIssues, staleBranchHint, resyncNote, isOnline })) {
+  if (quiet && nothingToReport({ isDirty, saveError, hasErrors, integrityIssues, staleBranchHint, resyncNote, isOnline })) {
     // t/1466 (PI): admins keep the dashboards one click away in Simple view: a slim bar, buttons only, no save status.
     if (!adminFlag) return null;
     return <div className="save-bar save-bar-slim"><div className="save-bar-right"><SaveBarAnalyticsButtons /></div></div>;
