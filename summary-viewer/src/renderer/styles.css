@@ -2801,6 +2801,13 @@ body {
   font-weight: 600;
 }
 
+.kp-removed-flagged-label {
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+  font-weight: 600;
+  margin-top: 4px;
+}
+
 .kp-shortened-mark:hover {
   background: var(--bg-hover);
 }

@@ -20,7 +20,11 @@ const MARK_TEXT: Record<string, string> = {
 
 function reasonLine(mark?: string): string | null {
   if (!mark) return null;
-  return MARK_TEXT[mark] ?? mark;
+  const known = MARK_TEXT[mark];
+  if (known) return known;
+  // Design asked for no field values on screen (t/3961#6); an unknown mark shows nothing.
+  console.warn(`[SummaryViewer] unknown fidelity mark "${mark}"; showing no reason line`);
+  return null;
 }
 
 /** The removed sentences of one key point, with the checker's reason. */
@@ -38,30 +42,36 @@ export function RemovedPanel({ entry, note }: { entry: FidelityRemovedEntry; not
           {s.passage ? <div className="kp-removed-passage">Closest passage in the paper: {s.passage}</div> : null}
         </div>
       ))}
-      {entry.action === 'point' && entry.key_point ? (
-        <div className="kp-removed-point">Whole key point removed: {entry.key_point.point}</div>
-      ) : null}
     </div>
   );
 }
 
 /** The key points the checker removed whole: a camp and the original text of each. */
-function RemovedPointsList({ entries, note }: { entries: FidelityRemovedEntry[]; note?: string }) {
+function RemovedPointsList({ entries }: { entries: FidelityRemovedEntry[] }) {
   return (
     <div className="kp-removed-panel">
-      <div className="kp-removed-heading">Key points removed because the paper does not support them</div>
-      {note ? <div className="kp-removed-note">{note}</div> : null}
+      <div className="kp-removed-heading">Key points removed whole</div>
+      <div className="kp-removed-note">Shown for review only. Do not cite.</div>
       {entries.map((entry) => (
         <div className="kp-removed-point-entry" key={entry.id}>
           {entry.camp ? <div className="kp-removed-camp">Camp: {entry.camp}</div> : null}
-          {entry.key_point ? <div className="kp-removed-text">{entry.key_point.point}</div> : null}
-          {(entry.sentences ?? []).map((s, i) => (
-            <div key={`${entry.id ?? ''}-${i}`}>
-              {reasonLine(s.mark) ? <div className="kp-removed-reason">{reasonLine(s.mark)}</div> : null}
-              {s.words ? <div className="kp-removed-reason">Words the paper does not support: {s.words}</div> : null}
-              {s.passage ? <div className="kp-removed-passage">Closest passage in the paper: {s.passage}</div> : null}
-            </div>
-          ))}
+          {entry.key_point ? (
+            <>
+              <div className="kp-removed-flagged-label">The key point as it was:</div>
+              <div className="kp-removed-text">{entry.key_point.point}</div>
+            </>
+          ) : null}
+          {(entry.sentences ?? [])
+            .filter((s) => s.mark)
+            .map((s, i) => (
+              <div key={`${entry.id ?? ''}-${i}`}>
+                <div className="kp-removed-flagged-label">Flagged by the check:</div>
+                <div className="kp-removed-text">{s.text}</div>
+                {reasonLine(s.mark) ? <div className="kp-removed-reason">{reasonLine(s.mark)}</div> : null}
+                {s.words ? <div className="kp-removed-reason">Words the paper does not support: {s.words}</div> : null}
+                {s.passage ? <div className="kp-removed-passage">Closest passage in the paper: {s.passage}</div> : null}
+              </div>
+            ))}
         </div>
       ))}
     </div>
@@ -111,7 +121,11 @@ function SummaryFidelityLines({ summary, title }: { summary: PipelineSummary | u
       {uncheckedLine ? <div className="kp-fidelity-notice">{uncheckedLine}</div> : null}
       {removedPoints.length > 0 ? (
         <div className="kp-fidelity-notice">
-          {title}: {removedPoints.length === 1 ? '1 key point removed' : `${removedPoints.length} key points removed`} because the paper does not support them.{' '}
+          {title}:{' '}
+          {removedPoints.length === 1
+            ? '1 key point removed. The paper does not support its first sentence.'
+            : `${removedPoints.length} key points removed. In each, the paper does not support the first sentence.`}
+          {' '}
           <button
             type="button"
             className="kp-fidelity-link"
@@ -125,9 +139,7 @@ function SummaryFidelityLines({ summary, title }: { summary: PipelineSummary | u
           </button>
         </div>
       ) : null}
-      {pointsOpen && removedPoints.length > 0 ? (
-        <RemovedPointsList entries={removedPoints} note={fidelity.note} />
-      ) : null}
+      {pointsOpen && removedPoints.length > 0 ? <RemovedPointsList entries={removedPoints} /> : null}
     </>
   );
 }

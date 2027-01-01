@@ -336,7 +336,10 @@ describe('KeyPointsPane: fidelity checker marks (t/3961)', () => {
     camp: 'skeptic',
     original_index: 2,
     action: 'point',
-    sentences: [{ n: 1, text: 'The removed point sentence.', mark: 'not_in_document', passage: 'The point passage.', words: 'point words' }],
+    sentences: [
+      { n: 1, text: 'The removed point sentence.', mark: 'not_in_document', passage: 'The point passage.', words: 'point words' },
+      { n: 4, text: 'The unflagged sentence.' },
+    ],
     key_point: { taxonomy_node_id: null, category: 'Beliefs', point: 'The whole removed point.', excerpt_context: 'Intro', stance: 'aligned' },
   };
   const FIDELITY = {
@@ -365,7 +368,8 @@ describe('KeyPointsPane: fidelity checker marks (t/3961)', () => {
     expect(html).toContain('aria-expanded="false"');
     expect(html).not.toContain('The removed sentence.');
     expect(html).not.toContain(NOTE);
-    fire('kp-shortened-mark');
+    const ev = fire('kp-shortened-mark');
+    expect(ev.stopPropagation).toHaveBeenCalled();
     const open = render();
     expect(open).toContain('Hide removed text');
     expect(open).toContain('aria-expanded="true"');
@@ -377,17 +381,49 @@ describe('KeyPointsPane: fidelity checker marks (t/3961)', () => {
     expect(open).toContain(NOTE);
   });
 
-  it('lists the key points removed whole, with camp, original text, reason and passage', () => {
+  it('lists the key points removed whole, with camp, original text and only the flagged sentences', () => {
     const html = showWith(FIDELITY, [kp()]);
-    expect(html).toContain('The Title: 1 key point removed because the paper does not support them.');
+    expect(html).toContain('The Title: 1 key point removed. The paper does not support its first sentence.');
     expect(html).not.toContain('Camp: skeptic');
     fire('kp-fidelity-link');
     const open = render();
+    expect(open).toContain('Key points removed whole');
+    expect(open).toContain('Shown for review only. Do not cite.');
+    expect(open).not.toContain(NOTE);
     expect(open).toContain('Camp: skeptic');
+    expect(open).toContain('The key point as it was:');
     expect(open).toContain('The whole removed point.');
+    expect(open.split('Flagged by the check:')).toHaveLength(2);
+    expect(open).toContain('The removed point sentence.');
     expect(open).toContain('Not in the paper.');
     expect(open).toContain('Words the paper does not support: point words');
     expect(open).toContain('Closest passage in the paper: The point passage.');
+    expect(open).not.toContain('The unflagged sentence.');
+  });
+
+  it('marks a shortened key point in the viewpoint view too', () => {
+    h.state = {
+      ...h.state,
+      selectedSourceIds: new Set(['doc-1']),
+      summaries: { 'doc-1': { pov_summaries: { safetyist: { key_points: [{ ...kp(), shortened: 'r1' }, kp()] } }, fidelity: FIDELITY } },
+    };
+    h.slots.set(1, 'pov');
+    const html = render();
+    expect(html).toContain('Shortened: show what was removed');
+    fire('kp-shortened-mark');
+    const open = render();
+    expect(open).toContain('Hide removed text');
+    expect(open).toContain('The removed sentence.');
+  });
+
+  it('shows no not-checked line for a summary the check ran fully on, and no notice for an unselected summary', () => {
+    const checked = showWith(FIDELITY, [kp()]);
+    expect(checked).not.toContain('not checked against the paper');
+    expect(checked).not.toContain('not fully checked against');
+    h.state = { ...h.state, selectedSourceIds: new Set() };
+    const unselected = render();
+    expect(unselected).not.toContain('kp-fidelity-notice');
+    expect(unselected).not.toContain('Key points removed whole');
   });
 
   it('says so in plain words when a summary was not fully checked, and never appends the note', () => {
