@@ -28,12 +28,12 @@
           "InputTokens": 1054,
           "ExpectedOutputTokens": 2000,
           "MaxOutputTokens": 8000,
-          "CostUsdLow": 0.0082905,
-          "CostUsdHigh": 0.0307905
+          "CostUsdLow": 0.016581,
+          "CostUsdHigh": 0.061581
         }
       ],
-      "CostUsdLow": 0.00829,
-      "CostUsdHigh": 0.03079,
+      "CostUsdLow": 0.016581,
+      "CostUsdHigh": 0.061581,
       "BudgetUsd": 0.0,
       "SpentUsd": 0.0,
       "WithinBudget": true
