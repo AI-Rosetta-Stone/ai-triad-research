@@ -8,7 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- The weekly curation report lists the targeted gaps and whether a summary now links each (`Invoke-AITWeeklyCuration -GapsPath`), and heads each waiting idea with the short name its summary saved (t/3955).
+- The weekly curation report lists the targeted gaps and whether a summary now links each, beside how many uncited ideas nobody targeted gained a link (`Invoke-AITWeeklyCuration -GapsPath`), and heads each waiting idea with the short name its summary saved (t/3955).
 
 ### Fixed
 - `Set-PovNodeTags` leaves camp files in their canonical format; it wrote a new tag list on one line (t/3950).

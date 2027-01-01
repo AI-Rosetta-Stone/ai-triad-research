@@ -377,17 +377,29 @@ Describe 'The weekly report' -Tag 'enrichment' {
     }
 
     It 'says of each targeted gap whether a key point of its document links it' {
-        Set-Content (Join-Path $Data 'summaries' 'doc-a.json') (@{ pov_summaries = @{ skeptic = @{ key_points = @(@{ taxonomy_node_id = 'skp-1' }, @{ point = 'no node' }) } }
+        Set-Content (Join-Path $Data 'summaries' 'doc-a.json') (@{ pov_summaries = @{ skeptic = @{ key_points = @(@{ taxonomy_node_id = 'skp-1' }, @{ taxonomy_node_id = 'saf-7' }, @{ point = 'no node' }) } }
                 unmapped_concepts = @() } | ConvertTo-Json -Depth 6)
+        Set-Content (Join-Path $Data 'summaries' 'older-doc.json') (@{ pov_summaries = @{ skeptic = @{ key_points = @(@{ taxonomy_node_id = 'skp-5' }) } } } | ConvertTo-Json -Depth 6)
+        # Older summaries with a camp, or everything, missing its key points.
+        Set-Content (Join-Path $Data 'summaries' 'bare.json') '{ "pov_summaries": { "skeptic": {} } }'
+        Set-Content (Join-Path $Data 'summaries' 'empty.json') '{ "doc_id": "empty" }'
+        $Tax = New-Item -ItemType Directory -Force (Join-Path $Data 'taxonomy')
+        Set-Content (Join-Path $Tax 'skeptic.json') (@{ nodes = @(@{ id = 'skp-1' }, @{ id = 'skp-5' }, @{ id = 'skp-6' }) } | ConvertTo-Json -Depth 3)
+        Set-Content (Join-Path $Tax 'safetyist.json') (@{ nodes = @(@{ id = 'saf-7' }) } | ConvertTo-Json -Depth 3)
+        Mock -ModuleName AITriad Get-TaxonomyDir { Join-Path $Script:Data 'taxonomy' }
+        Mock -ModuleName AITriad Get-TopicFileByPrefix { [ordered]@{ skp = 'skeptic.json'; saf = 'safetyist.json' } }
         ConvertTo-Json @(
             @{ id = 'skp-1'; url = 'https://a.example/one' }
+            @{ id = 'skp-1'; url = 'https://a.example/big' }
             @{ id = 'skp-2'; url = 'https://a.example/one' }
             @{ id = 'skp-3'; url = 'https://a.example/big' }
             @{ id = 'skp-4'; url = '' }
         ) | Set-Content (Join-Path $RunDir '2026-W53.gaps.json')
         $Page = Script:Get-Page
         $Page | Should -BeLike '*Linked: 1 of 4 targeted.*'
-        $Page.Contains('- skp-1: `https://a.example/one` has a key point linked to it. It counts as shrunk only once a person has read that claim.') | Should -BeTrue
+        # Uncited before the run and not targeted: skp-6 and saf-7, of which this week's document linked saf-7.
+        $Page | Should -BeLike '*Comparison: 1 of 2 uncited ideas that were not targeted gained a link.*'
+        $Page.Contains('- skp-1: `https://a.example/one` has a key point linked to it.') | Should -BeTrue
         $Page.Contains('- skp-2: `https://a.example/one` was imported but not linked.') | Should -BeTrue
         $Page.Contains('- skp-3: `https://a.example/big` was not summarized.') | Should -BeTrue
         $Page | Should -BeLike '*- skp-4: nothing found.*'

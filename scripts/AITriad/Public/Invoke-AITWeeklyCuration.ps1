@@ -32,8 +32,9 @@ function Invoke-AITWeeklyCuration {
         The documents to take: JSON [{ "url", "pov", "reason", "settled" }], at most 12. A document the source check did not
         accept needs "settled": true; a refused one is never taken. Required unless -Preview or -ReportOnly.
     .PARAMETER GapsPath
-        The ideas the documents were picked for: JSON [{ "id", "url" }], url empty when the search found nothing. The
-        report says which of them a summary now links. A copy is kept as runs/<week>.gaps.json, so -ReportOnly shows it
+        The ideas the documents were picked for: JSON [{ "id", "url" }], url empty when the search found nothing, a row
+        per chosen document. The report says which of them a summary now links, and beside it how many uncited camp ideas
+        nobody targeted gained a link. A copy is kept as runs/<week>.gaps.json, so -ReportOnly shows it
         again; pass -GapsPath with -ReportOnly to add or replace it.
     .PARAMETER Preview
         Makes the checks and lists what would be taken. No AI call and no write.
