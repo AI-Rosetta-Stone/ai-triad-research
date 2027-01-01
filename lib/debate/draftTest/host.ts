@@ -127,12 +127,25 @@ export function draftCheckCompany(run: BackendId, withKey: readonly BackendId[])
 }
 
 /**
- * The model that does the second reading (t/3793). When the author kept a second company it is that company's basic
- * model (`debateTiers.basic` of the model registry); otherwise the debate's own model.
+ * The second reader when the kept company is Google: the one the quality tests measured (t/3810, t/3971#3). Not the
+ * basic tier, which is a different model and was never measured for this. To move into `purposeModels`.
+ */
+export const DRAFT_CHECK_GEMINI_MODEL = 'gemini-3.8-flash';
+
+/**
+ * The model that does the second reading (t/3793). When the author kept a second company it is Google's measured model,
+ * or for another company its basic model (`debateTiers.basic`); otherwise the debate's own model. Undefined when the
+ * registry no longer lists the measured model: the list is then left unchecked, and the screen says so.
  */
 export function draftCheckModel(
-  run: { model: string; backend: BackendId }, kept: BackendId | undefined, basic: Readonly<Record<string, string>>,
-): { model: string; backend: BackendId; sameFamily: boolean } {
-  const other = kept && kept !== run.backend ? basic[kept] : undefined;
-  return other ? { model: other, backend: kept!, sameFamily: false } : { model: run.model, backend: run.backend, sameFamily: true };
+  run: { model: string; backend: BackendId }, kept: BackendId | undefined, registry: Pick<ModelRegistry, 'models' | 'debateTiers'>,
+): { model: string; backend: BackendId; sameFamily: boolean } | undefined {
+  const own = { model: run.model, backend: run.backend, sameFamily: true };
+  if (!kept || kept === run.backend) return own;
+  const other = kept === 'gemini' ? DRAFT_CHECK_GEMINI_MODEL : registry.debateTiers?.basic?.[kept];
+  if (kept === 'gemini' && !registry.models.some(m => m.id === other)) {
+    console.warn(`[draftTest] WARN: ${DRAFT_CHECK_GEMINI_MODEL} is not in the model registry; the list is not checked`);
+    return undefined;
+  }
+  return other ? { model: other, backend: kept, sameFamily: false } : own;
 }

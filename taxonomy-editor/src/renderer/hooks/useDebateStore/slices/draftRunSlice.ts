@@ -217,7 +217,8 @@ export const createDraftRunSlice: StateCreator<DebateStore, [], [], DraftRunSlic
   async function checkList(run: Run, partId: string, before: DraftTest): Promise<void> {
     const { signal, useModel } = run;
     const debater = { model: useModel, backend: backendForModelWithFallback(useModel) };
-    const reader = draftCheckModel(debater, before.ai_companies?.check, getModelRegistry().debateTiers?.basic ?? {});
+    const reader = draftCheckModel(debater, before.ai_companies?.check, getModelRegistry());
+    if (!reader) return;
     await checkPart(before, partId, get().activeDebate!.transcript, {
       ...reader,
       ask: prompt => askModel(run, reader.model, prompt, 'draft-check', readRoom(reader.model)),

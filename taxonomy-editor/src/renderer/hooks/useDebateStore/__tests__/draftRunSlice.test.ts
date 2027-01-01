@@ -129,6 +129,15 @@ describe('debateDraftPart and debateDraftAgenda', () => {
     expect(parts()[0].problems![0]).toMatchObject({ id: 'P1-1', priority: 'high' });
   });
 
+  it('a Claude debate with Google kept is checked by the measured Google model, not the basic tier (t/3971)', async () => {
+    open({ draft_test: { ...session().draft_test, ai_companies: { run: 'claude', check: 'gemini' } } });
+    useDebateStore.setState({ debateModel: 'claude-sonnet-5-6' });
+    mockApi.generateText.mockResolvedValue({ text: NONE });
+    await store().debateDraftPart('P1');
+    expect(mockApi.generateText.mock.calls.find(c => c[0] === 'check prompt')![1]).toBe('gemini-3.8-flash');
+    expect(parts()[0].checked_by).toEqual({ model: 'gemini-3.8-flash', same_family: false });
+  });
+
   it('a part that is done but has no list yet gets one, without being debated again', async () => {
     summarizePart.mockImplementationOnce(async test => test);
     await store().debateDraftPart('P1');
