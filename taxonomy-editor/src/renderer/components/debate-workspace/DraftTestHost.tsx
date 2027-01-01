@@ -22,7 +22,7 @@ import { DraftDebatePage } from './DraftDebate';
 import { DraftResults, type ResultsView } from './DraftResults';
 import { DraftRunning } from './DraftRunning';
 import { DraftTestScreen } from './DraftTestScreen';
-import { draftSections } from './draftDebateModel';
+import { draftSections, numberedProblems } from './draftDebateModel';
 
 /** The model registry's name for a company; `null` is the author's own Ollama server. */
 function companyName(backend: string): string | null {
@@ -56,6 +56,12 @@ const needsAgenda = (draft: DraftTest): boolean => draft.agenda.every(id => draf
 function whileListing(draft: DraftTest, activity: string | null): DraftTest {
   const id = /^Listing the problems in part (.+)$/.exec(activity ?? '')?.[1];
   return id ? { ...draft, parts: draft.parts.map(p => (p.id === id ? { ...p, state: 'running' as const } : p)) } : draft;
+}
+
+/** t/3964: from a turn in the debate to the problem it raised. Not while a run, or the agenda screen, stands where it would open. */
+function problemOpener(draft: DraftTest, busy: boolean, show: (at: number) => void) {
+  if (busy || needsAgenda(draft)) return undefined;
+  return (partId: string, problemId: string) => show(numberedProblems(draft).findIndex(p => p.part.id === partId && p.problem.id === problemId));
 }
 
 export function DraftTestHost({ debate, draft, runOff }: {
@@ -94,13 +100,15 @@ export function DraftTestHost({ debate, draft, runOff }: {
     void store().askDraftReasons(partId).finally(() => setAskingWhy(false));
   };
 
+  const openProblem = problemOpener(draft, busy, at => { setView({ name: 'problem', at }); setTable(false); setReading(false); });
+
   return (
     <>
       {error && <p className="dp-error" role="alert">{error}</p>}
       {busy && !askingWhy ? (
         <DraftRunning draft={shown} transcript={debate.transcript} camps={camps} asking={asking} activity={activity} onStop={() => store().stopDebateRun()} />
       ) : reading ? (
-        <DraftDebatePage sections={draftSections(draft, debate.transcript)} campLabel={campLabel} readers={camps.length} numbered={draft.parts.length > 1} onBack={() => setReading(false)} />
+        <DraftDebatePage sections={draftSections(draft, debate.transcript)} campLabel={campLabel} readers={camps.length} numbered={draft.parts.length > 1} onBack={() => setReading(false)} onOpenProblem={openProblem} />
       ) : checking ? (
         <CheckParts
           draft={draft} sentBefore={sent} fixedNote={debate.author_private?.fixed} readers={camps.length}
