@@ -17,7 +17,7 @@ import http from 'http';
 import type { Router } from '../httpKit.js';
 import type { ServerCtx } from './context.js';
 import type { TopicContext } from '../../../../lib/topic/context.js';
-import { json, error, param, limiterKeyIp, withEndpointTimeout } from '../httpKit.js';
+import { codeForError, json, error, param, limiterKeyIp, withEndpointTimeout } from '../httpKit.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { callerTierIdentity, missingApiKeyError, expiredAuthCookies } from '../security/accessControl.js';
 import { getCurrentUser, getCurrentUserId, getStorageUserId } from '../security/userContext.js';
@@ -522,6 +522,15 @@ function respondIfContextTooLong(res: http.ServerResponse, err: unknown, modelLa
   return true;
 }
 
+/** t/3976: same body as the noFallback path's refusal of an unlisted model. */
+function respondIfUnknownModel(res: http.ServerResponse, err: unknown, modelLabel: string): boolean {
+  if (codeForError(err)?.code !== 'unknown_model') return false;
+  getGlobalRecorder()?.record({ type: 'ai.error', component: 'ai-generate', level: 'warn', message: 'AI generate: unknown model', data: { model: modelLabel } });
+  res.writeHead(400, { 'Content-Type': 'application/json' });
+  res.end(JSON.stringify({ error: 'unknown_model', message: 'Choose an AI model from the list for this call.' }));
+  return true;
+}
+
 /** t/3956: a provider that rejects the caller's own key is a 424 naming it, not an opaque 500. The provider's own text stays in
  *  the log. Not a 422 or 400: the page reads those bodies itself, and the message would be lost. A rejected server-owned key
  *  (t/3958) is left to the 500 path, so it is logged as an error and counted by the 5xx alert. */
@@ -1015,6 +1024,7 @@ export function registerAiRoutes(r: Router, ctx: ServerCtx): void {
       if (respondIfContextTooLong(res, err, modelLabel)) return; // t/997 → context_too_long 400
       if (respondIfUpstream429(res, err, modelLabel)) return;    // t/920 → retryable 429
       if (respondIfKeyRejected(res, err, modelLabel)) return;    // t/3956 → 424
+      if (respondIfUnknownModel(res, err, modelLabel)) return;   // t/3976 → 400
       // t/1362: also log at error level via Pino so the 500 is visible in
       // `az containerapp logs show` — the FR record alone requires a browser-
       // triggered dump, which may be impossible if the UI is broken.

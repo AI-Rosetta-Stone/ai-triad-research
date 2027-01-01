@@ -11,6 +11,7 @@
 // copies previously duplicated in routes/ai.ts and routes/chat.ts.
 
 import http from 'http';
+import { ActionableError } from '../../../../lib/debate/errors.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { DEFAULT_MODEL } from '../../../../lib/ai-client/index.js';
 import * as proxyTiers from '../ai/proxyTiers.js';
@@ -64,12 +65,28 @@ export function resolveGenerationContext(req: http.IncomingMessage, model: strin
   // no getModelRegistry) across many route-level test suites; wiring the real registry through
   // here has a blast radius disproportionate to a routing decision that's already prefix-correct
   // for every registered model today. Prefix-only, acknowledged.
-  const backend = ai.resolveBackend(effectiveModel || DEFAULT_MODEL, null);
+  const backend = backendFor(effectiveModel || DEFAULT_MODEL);
   // t/201: which key tier serves this request. Fields only: never the key or any part of it.
   try {
     log.api.info({ component: 'ai-generate', event: 'ai-key-tier', ...keyTierFields(tier.level), backend, model: effectiveModel ?? null }, 'AI request key tier');
   } catch { /* telemetry — silent by design: the key-tier line must never fail a generation request */ }
   return { tier, isFree, limitKey, effectiveModel, backend };
+}
+
+/** t/3976: a model id that names no backend is the caller's mistake, so it carries HTTP 400 and `unknown_model`, not a 500. */
+function backendFor(model: string): AIBackend {
+  try {
+    return ai.resolveBackend(model, null);
+  } catch (err) {
+    log.api.warn({ component: 'ai-generate', model: model.slice(0, 100), err }, 'AI request names no known model');
+    throw new ActionableError({
+      goal: 'Generate AI response',
+      problem: 'The requested AI model is not one this site knows.',
+      location: 'routes/generationContext.resolveGenerationContext',
+      nextSteps: ['Choose an AI model from the list'],
+      httpStatus: 400, code: 'unknown_model', innerError: err,
+    });
+  }
 }
 
 /** 403 + record when the resolved backend isn't allowed on the caller's tier.
