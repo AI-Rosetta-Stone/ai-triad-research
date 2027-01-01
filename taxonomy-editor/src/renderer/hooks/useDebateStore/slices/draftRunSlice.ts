@@ -23,7 +23,7 @@ import { getModelCapabilities } from '@lib/ai-client/registry';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { backendForModelWithFallback, useTaxonomyStore } from '../../useTaxonomyStore';
 import type { RunLease } from '../shared/debateRunLease';
-import { listShortfall } from '../shared/draftList';
+import { debatedAsItIs, listShortfall, needsRun } from '../shared/draftList';
 import { newAbortController } from '../shared/guards';
 import { getModelRegistry } from '../shared/modelConfig';
 import { seatSouls } from '../shared/seatSouls';
@@ -37,7 +37,8 @@ export interface DraftRunSlice {
   debateDraftPart: (partId: string) => Promise<void>;
   /** t/3808: one more round on a finished part, then its list is rebuilt. Offered when `canDebateFurther` says so. */
   debateDraftFurther: (partId: string) => Promise<void>;
-  /** Debates, in agenda order, every part that is not done or has no up-to-date list of problems yet. */
+  /** Debates, in agenda order, every part that is not done, has changed since its debate, or has no up-to-date list of
+   *  problems yet. */
   debateDraftAgenda: () => Promise<void>;
   /** Reads the whole draft once per debater and orders the agenda. Returns the debaters that gave no usable answer:
    *  they are absent from each part's `sort`, so don't show them as 'none'. */
@@ -81,11 +82,6 @@ function readRoom(model: string): number | undefined {
 /** What the run owns on a part. Everything else (the text, the mark, the sorting) is the author's and may change meanwhile. */
 function withRunResult(latest: DraftPart, ran: DraftPart): DraftPart {
   return { ...ran, title: latest.title, text: latest.text, after: latest.after, fixed: latest.fixed, sort: latest.sort };
-}
-
-/** The part was debated as it now reads, so a run carries on from that debate instead of paying for another. */
-function debatedAsItIs(part: DraftPart): boolean {
-  return part.state === 'done' && part.debated_text === part.text && (part.debated_fixed === true) === (part.fixed === true);
 }
 
 /** What one run keeps from its start: the debate it was started on, and the model every one of its calls uses. */
@@ -261,9 +257,8 @@ export const createDraftRunSlice: StateCreator<DebateStore, [], [], DraftRunSlic
     debateDraftPart: (partId) => runParts([partId], 'debateDraftPart'),
     debateDraftAgenda: () => {
       const draft = get().activeDebate?.draft_test;
-      // A listed part whose words have changed since its debate is left for the author to run by hand.
-      const done = new Set(draft?.parts.filter(p => p.state === 'done' && p.problems && !(listShortfall(p) && debatedAsItIs(p))).map(p => p.id));
-      return runParts((draft?.agenda ?? []).filter(id => !done.has(id)), 'debateDraftAgenda');
+      const toRun = new Set(draft?.parts.filter(needsRun).map(p => p.id));
+      return runParts((draft?.agenda ?? []).filter(id => toRun.has(id)), 'debateDraftAgenda');
     },
   };
 };

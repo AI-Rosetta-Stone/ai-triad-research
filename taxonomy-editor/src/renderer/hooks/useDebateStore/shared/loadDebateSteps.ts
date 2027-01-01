@@ -13,6 +13,7 @@ import { rememberedSpentPool } from '../../../utils/freePoolNotice';
 import { reportRetiredModel } from '../../../utils/retiredModelNotice';
 import { liveModelId } from '../../useTaxonomyStore/slices/settingsSlice';
 import { api } from '@bridge';
+import { getRemoteRunLeaseHolder, isRunLeaseHeldLocally } from './debateRunLease';
 
 // t/1590 step 3: the steps loadDebate (its runLoad) and loadDebateFromData share or split out, so neither method
 // is over the complexity budget. A leaf: slices/sessionSlice.ts imports it, never the reverse (dependency-cruiser
@@ -48,10 +49,20 @@ function normalizeSynthesisLayers(session: DebateSession): void {
   }
 }
 
-/** The legacy-id and BDI-layer migration both load paths apply to a freshly read session. */
+/** t/3963: a draft section saved as running with nobody running it (the app closed, or the author left the debate) is
+ *  stopped. Continue carries it on. */
+function stopAbandonedSections(session: DebateSession): void {
+  if (isRunLeaseHeldLocally(session.id) || getRemoteRunLeaseHolder(session.id)) return;
+  for (const part of session.draft_test?.parts ?? []) {
+    if (part.state === 'running') part.state = 'stopped';
+  }
+}
+
+/** The legacy-id, BDI-layer and abandoned-run fixes both load paths apply to a freshly read session. */
 export function migrateLoadedSession(session: DebateSession): void {
   migrateSpeakers(session);
   normalizeSynthesisLayers(session);
+  stopAbandonedSections(session);
 }
 
 /** t/2326 load-guard: the in-memory session is the same debate and already AHEAD of the loaded snapshot, so applying the snapshot would regress it. */
