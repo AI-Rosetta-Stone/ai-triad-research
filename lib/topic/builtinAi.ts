@@ -31,16 +31,19 @@ const RAW = {
     {
       key: 'accelerationist', slot: 'orange', prefix: 'acc', label: 'Accelerationist', shortLabel: 'Acc', role: 'for',
       description: 'Confident, forward-looking, frames risk as cost-of-inaction', color: '#16a34a', glyph: 'flame',
+      wants: 'An AI that wants useful AI put to work quickly',
       taxonomyFile: 'accelerationist.json', persona: 'personas/accelerationist.soul.json',
     },
     {
       key: 'safetyist', slot: 'blue', prefix: 'saf', label: 'Safetyist', shortLabel: 'Saf', role: 'against',
       description: 'Methodical, evidence-driven, frames progress as conditional-on-safeguards', color: '#dc2626', glyph: 'shield',
+      wants: 'An AI that wants safeguards proven before AI is put to work',
       taxonomyFile: 'safetyist.json', persona: 'personas/safetyist.soul.json',
     },
     {
       key: 'skeptic', slot: 'purple', prefix: 'skp', label: 'Skeptic', shortLabel: 'Skp', role: 'skeptic',
       description: 'Grounded, dry, unmoved by both utopia and apocalypse; asks what is actually happening and who answers for it', color: '#ca8a04', glyph: 'question',
+      wants: 'An AI that doubts big claims about AI, hopeful or fearful, and asks for evidence',
       taxonomyFile: 'skeptic.json', persona: 'personas/skeptic.soul.json',
       variants: [
         {
