@@ -104,6 +104,44 @@ Reply with one JSON object and nothing else, in this shape. Quotes are copied wo
 ${FIELDS[p.kind]}`;
 }
 
+// Why a reader holds the problems the list credits to it (t/3962). The block is the measured one (t/3952#14); the frame
+// is the one checked on saved runs (t/3962#7 and #9). Do not reword either without measuring again.
+const WHY_BLOCK = `WHY. For each problem you raised, say why you hold it. Use plain words, one sentence for each item.
+- belief: what you take to be true that these words deny or leave unshown.
+- desire: what you want that these words put at risk.
+- intention: what you would do instead.
+Each of the three must rest on one idea listed in the taxonomy context above (a belief on a "-beliefs-" id, a desire on a "-desires-" id, an intention on an "-intentions-" id) or on one line of YOUR VALUES AND HOW YOU REASON or YOUR BOUNDARIES. Put the id in "id", or copy the line into "id". If nothing listed fits, leave both "text" and "id" empty. Do not fill an item to complete the three, and do not stretch an idea to fit.
+- words_take_for_granted: what the quoted words take for granted that you do not. Describe the words, not the author: you do not know what the author believes or wants.
+- must_achieve: what any change to these words has to achieve for you to drop the problem. Name the result, not a wording or a mechanism.`;
+
+const WHY_TASK = (n: string): string => `PURPOSE: TEST A DRAFT, YOUR REASONS. You examined part ${n} of this draft, quoted below, and discussed it with the other debaters. Your own statements are under YOUR STATEMENTS. Under LISTED PROBLEMS are the problems the summary of that discussion lists as raised by you, in the summary's words. Give one entry in "why" for each listed problem, under its label. Do not add, merge or reword a problem. If you no longer hold a problem, return it with all fields empty. Give the same reasons you would give if the author were not reading.`;
+
+const WHY_SHAPE = `{"why":[{"problem":"L1","belief":{"text":"","id":""},"desire":{"text":"","id":""},"intention":{"text":"","id":""},"words_take_for_granted":"","must_achieve":""}]}`;
+
+export interface DraftWhyPrompt extends Pick<DraftTurnPrompt, 'partId' | 'viewpoint' | 'soul' | 'grounding' | 'draft' | 'part'> {
+  /** This reader's own statements on the part, in order, as saved. */
+  statements: { round: number; text: string }[];
+  /** The listed problems credited to this reader. Their labels are L1 up, in this order. */
+  listed: { quote: string; what: string }[];
+}
+
+export function draftWhyPrompt(p: DraftWhyPrompt): string {
+  const section = (title: string, body: string): string => (body.trim() ? `\n\n=== ${title} ===\n${body}\n=== END ${title} ===` : '');
+  // Round 0 is a change the reader was asked for after its first reading (the command's planted change, t/3854).
+  const statements = p.statements.map(s => `${s.round ? `Round ${s.round}:` : 'After round 1, a change you proposed:'}\n${s.text.trim()}`).join('\n\n');
+  const listed = p.listed.map((l, i) => `L${i + 1}. On "${l.quote}": ${l.what}`).join('\n');
+  return `${p.viewpoint}
+${NO_ANECDOTE_RULE}
+
+${draftSoulBlock(p.soul)}${section('TAXONOMY CONTEXT', p.grounding)}${section('THE WHOLE DRAFT (background)', p.draft)}
+
+${WHY_TASK(p.partId.replace(/^P/, ''))}
+${WHY_BLOCK}${section('THE PART', p.part)}${section('YOUR STATEMENTS', statements)}${section('LISTED PROBLEMS', listed)}
+
+Reply with one JSON object and nothing else, in this shape. An id is one shown in the taxonomy context above; do not invent one.
+${WHY_SHAPE}`;
+}
+
 // The first look at the whole draft (t/3791), section 0 of the approved page. Its answers order the agenda and feed a
 // preview; no part is skipped on them.
 const FIRST_LOOK_TASK = `PURPOSE: TEST A DRAFT, FIRST LOOK. Below is someone's whole draft, cut into numbered parts. Hold your usual position; you are not assigned to attack the draft or to defend it. For EACH part give one answer:
