@@ -7,6 +7,7 @@ import { mockApi } from './storeTestHarness';
 import { useDebateStore } from '../../useDebateStore';
 import { lastResult, needsRun } from '../shared/draftList';
 import { migrateLoadedSession } from '../shared/loadDebateSteps';
+import { __resetRunLeasesForTests, acquireRunLease } from '../shared/debateRunLease';
 import type { DraftPart } from '@lib/debate/draftTest/types';
 import type { DebateSession } from '@lib/debate/types';
 
@@ -141,5 +142,16 @@ describe('what a run picks up', () => {
     loaded.draft_test!.parts[0].state = 'running';
     migrateLoadedSession(loaded);
     expect(loaded.draft_test!.parts.map(p => p.state)).toEqual(['stopped', 'not_started']);
+  });
+
+  it('leaves a section running while this window holds the run', async () => {
+    __resetRunLeasesForTests();
+    const got = await acquireRunLease('d1', 'debateDraftPart');
+    expect(got.ok).toBe(true);
+    const loaded = session();
+    loaded.draft_test!.parts[0].state = 'running';
+    migrateLoadedSession(loaded);
+    expect(loaded.draft_test!.parts[0].state).toBe('running');
+    __resetRunLeasesForTests();
   });
 });
