@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- The weekly curation report lists the targeted gaps and whether a summary now links each, beside how many uncited ideas nobody targeted gained a link (`Invoke-AITWeeklyCuration -GapsPath`), and heads each waiting idea with the short name its summary saved (t/3955).
+
 ### Fixed
 - `Set-PovNodeTags` leaves camp files in their canonical format; it wrote a new tag list on one line (t/3950).
 - A new idea that a summary marks as belonging to no camp (`none`) is no longer treated as a camp by the health report, the width signal or the proposal prompt (t/3947). In Summary Viewer its card draws no empty camp pill, and Add to Taxonomy says a camp is needed (t/3947).

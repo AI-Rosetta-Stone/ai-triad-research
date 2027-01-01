@@ -288,6 +288,29 @@ Describe 'Invoke-AITWeeklyCuration' -Tag 'enrichment' {
         { Invoke-AITWeeklyCuration @Run } | Should -Throw $Message
     }
 
+    It 'keeps the gap list of a run, and replaces it when -ReportOnly is given another' {
+        Script:Set-Chosen @((Script:New-Item1 'one'))
+        $Gaps = Join-Path $Dir 'gaps.json'
+        Set-Content $Gaps '[{ "id": "skp-1", "url": "" }]'
+        $null = Script:Invoke-Run @{ GapsPath = $Gaps }
+        $Kept = Join-Path $Dir 'runs' "$(InModuleScope AITriad { Get-WeeklyId }).gaps.json"
+        Get-Content -Raw $Kept | Should -BeLike '*skp-1*'
+        Set-Content $Gaps '[{ "id": "skp-2", "url": "" }]'
+        $null = Invoke-AITWeeklyCuration -ReportPath $Report -DataRoot $Data -SourcesRoot $Sources -ReportOnly -GapsPath $Gaps
+        Get-Content -Raw $Kept | Should -BeLike '*skp-2*'
+    }
+
+    It 'refuses a gap list that is <Name>, before any paid step' -ForEach @(
+        @{ Name = 'not JSON'; Text = 'no'; Message = "*can't be read*" }
+        @{ Name = 'without an id'; Text = '[{ "url": "" }]'; Message = '*has no id*' }
+    ) {
+        Script:Set-Chosen @((Script:New-Item1 'one'))
+        $Gaps = Join-Path $Dir 'gaps.json'
+        Set-Content $Gaps $Text
+        { Script:Invoke-Run @{ GapsPath = $Gaps } } | Should -Throw $Message
+        $Script:Steps.Count | Should -Be 0
+    }
+
     It 'puts the environment back' {
         $Before = $env:AI_TRIAD_DATA_ROOT
         Set-Chosen (New-Item1 'one')
@@ -337,6 +360,55 @@ Describe 'The weekly report' -Tag 'enrichment' {
             $Path = InModuleScope AITriad -Parameters @{ R = $Script:RunDir; D = $Script:Data; S = $Script:Sources } { Write-WeeklyReport -RunDir $R -Week '2026-W53' -DataRoot $D -SourcesRoot $S }
             Get-Content -Raw $Path
         }
+    }
+
+    It 'heads a waiting idea with the short name the summary saved, and keeps the claim' {
+        Set-Content (Join-Path $Data 'summaries' 'doc-a.json') (@{ unmapped_concepts = @(
+                    @{ concept = 'Agents hide costs from their users'; suggested_label = 'Hidden <b> Agent Costs'; suggested_pov = 'skeptic' }
+                    @{ concept = 'A moved key point'; reason = "Hallucinated node ID 'x' not found in taxonomy" }
+                ) } | ConvertTo-Json -Depth 4)
+        $Page = Script:Get-Page
+        $Page | Should -Match '\*\*1\. Hidden &lt;b> Agent Costs\*\*\r?\nAgents hide costs from '
+        Get-Content -Raw (Join-Path $RunDir '2026-W53.duplicates.md') | Should -BeLike '*## 1. Hidden &lt;b> Agent Costs*'
+    }
+
+    It 'says when no gap list was given' {
+        Script:Get-Page | Should -BeLike '*## Targeted gaps?*No list of targeted gaps was given for this week.*'
+    }
+
+    It 'says of each targeted gap whether a key point of its document links it' {
+        Set-Content (Join-Path $Data 'summaries' 'doc-a.json') (@{ pov_summaries = @{ skeptic = @{ key_points = @(@{ taxonomy_node_id = 'skp-1' }, @{ taxonomy_node_id = 'saf-7' }, @{ point = 'no node' }) } }
+                unmapped_concepts = @() } | ConvertTo-Json -Depth 6)
+        Set-Content (Join-Path $Data 'summaries' 'older-doc.json') (@{ pov_summaries = @{ skeptic = @{ key_points = @(@{ taxonomy_node_id = 'skp-5' }) } } } | ConvertTo-Json -Depth 6)
+        # Older summaries with a camp, or everything, missing its key points.
+        Set-Content (Join-Path $Data 'summaries' 'bare.json') '{ "pov_summaries": { "skeptic": {} } }'
+        Set-Content (Join-Path $Data 'summaries' 'empty.json') '{ "doc_id": "empty" }'
+        $Tax = New-Item -ItemType Directory -Force (Join-Path $Data 'taxonomy')
+        Set-Content (Join-Path $Tax 'skeptic.json') (@{ nodes = @(@{ id = 'skp-1' }, @{ id = 'skp-5' }, @{ id = 'skp-6' }) } | ConvertTo-Json -Depth 3)
+        Set-Content (Join-Path $Tax 'safetyist.json') (@{ nodes = @(@{ id = 'saf-7' }) } | ConvertTo-Json -Depth 3)
+        Mock -ModuleName AITriad Get-TaxonomyDir { Join-Path $Script:Data 'taxonomy' }
+        Mock -ModuleName AITriad Get-TopicFileByPrefix { [ordered]@{ skp = 'skeptic.json'; saf = 'safetyist.json' } }
+        ConvertTo-Json @(
+            @{ id = 'skp-1'; url = 'https://a.example/one' }
+            @{ id = 'skp-1'; url = 'https://a.example/big' }
+            @{ id = 'skp-2'; url = 'https://a.example/one' }
+            @{ id = 'skp-3'; url = 'https://a.example/big' }
+            @{ id = 'skp-4'; url = '' }
+        ) | Set-Content (Join-Path $RunDir '2026-W53.gaps.json')
+        $Page = Script:Get-Page
+        $Page | Should -BeLike '*Linked: 1 of 4 targeted.*'
+        # Uncited before the run and not targeted: skp-6 and saf-7, of which this week's document linked saf-7.
+        $Page | Should -BeLike '*Comparison: 1 of 2 uncited ideas that were not targeted gained a link.*'
+        $Page.Contains('- skp-1: `https://a.example/one` has a key point linked to it.') | Should -BeTrue
+        $Page.Contains('- skp-2: `https://a.example/one` was imported but not linked.') | Should -BeTrue
+        $Page.Contains('- skp-3: `https://a.example/big` was not summarized.') | Should -BeTrue
+        $Page | Should -BeLike '*- skp-4: nothing found.*'
+    }
+
+    It 'still makes the report when the gap list is broken, and says so' {
+        Set-Content (Join-Path $RunDir '2026-W53.gaps.json') 'not json'
+        $Page = InModuleScope AITriad -Parameters @{ R = $Script:RunDir; D = $Script:Data; S = $Script:Sources } { Get-Content -Raw (Write-WeeklyReport -RunDir $R -Week '2026-W53' -DataRoot $D -SourcesRoot $S 3>$null) }
+        $Page | Should -BeLike '*The gap list could not be read this run.*## Checks*'
     }
 
     It 'says that nothing is published, why, and what it cost' {

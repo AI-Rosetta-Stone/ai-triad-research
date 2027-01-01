@@ -76,6 +76,8 @@ function Get-WeeklyWaitingIdea {
             }
         }
         [pscustomobject]@{
+            # The short name the summary already saved; no AI call is made for one.
+            Title = & $Field (& $Concept $Real[0]) 'suggested_label'
             Claim = $Real[0].Concept
             Camp = if (-not $Camp -or $Camp -eq 'none') { 'no camp' } else { $Camp }
             Documents = @($Group.Group.DocId | Sort-Object -Unique)
@@ -86,6 +88,61 @@ function Get-WeeklyWaitingIdea {
     $Result.Ideas = @($Ideas | Sort-Object @{ Expression = { -$_.Documents.Count } }, Claim)
     $Result.NotIdeas = $NotIdeas
     $Result
+}
+
+function Get-WeeklyLinkedId {
+    # The ideas a summary's key points name. Comparing targeted and untargeted ideas counts these links only (t/3906).
+    param([string]$SummaryPath)
+    $Summary = Get-Content -Raw -LiteralPath $SummaryPath | ConvertFrom-Json
+    # Older summaries leave a camp, or the whole section, without key points.
+    $Povs = if ($Summary.PSObject.Properties['pov_summaries']) { @($Summary.pov_summaries.PSObject.Properties.Value) } else { @() }
+    $Points = @(foreach ($Pov in $Povs) { if ($Pov -and $Pov.PSObject.Properties['key_points']) { $Pov.key_points } })
+    @($Points | Where-Object { $_ -and $_.PSObject.Properties['taxonomy_node_id'] -and $_.taxonomy_node_id } | ForEach-Object { [string]$_.taxonomy_node_id })
+}
+
+function Get-WeeklyGapLine {
+    # The ideas the week's documents were picked for (t/3906), from runs/<week>.gaps.json: [{ id, url }], url empty when
+    # the search found nothing, and a row per document. 'Linked' is a key point naming the idea; whether the claim is
+    # about it is for a person. The comparison: camp ideas that no earlier summary named and nobody targeted.
+    param([string]$Path, [object[]]$Documents, [string]$DataRoot)
+    $Gaps = @(Get-Content -Raw -LiteralPath $Path | ConvertFrom-Json)
+    $Summaries = Get-SummariesDir -DataRoot $DataRoot
+    $Linked = [System.Collections.Generic.HashSet[string]]::new()
+    $Targeted = [System.Collections.Generic.HashSet[string]]::new()
+    $Lines = foreach ($Gap in $Gaps) {
+        $null = $Targeted.Add([string]$Gap.id)
+        $Id = ConvertTo-WeeklyReportText $Gap.id
+        $Url = if ($Gap.PSObject.Properties['url']) { Hide-WeeklyEmail ([string]$Gap.url) } else { '' }
+        if (-not $Url) { "- ${Id}: nothing found."; continue }
+        $Shown = "``$($Url -replace '`|\s', '')``"
+        $Document = @($Documents | Where-Object url -ceq $Url) | Select-Object -First 1
+        $Summary = if ($Document -and $Document.docId) { Join-Path $Summaries "$($Document.docId).json" }
+        if (-not $Summary -or -not (Test-Path -LiteralPath $Summary)) { "- ${Id}: $Shown was not summarized."; continue }
+        if (@(Get-WeeklyLinkedId $Summary) -ccontains [string]$Gap.id) {
+            $null = $Linked.Add([string]$Gap.id)
+            "- ${Id}: $Shown has a key point linked to it."
+        }
+        else { "- ${Id}: $Shown was imported but not linked." }
+    }
+
+    $Mine = @($Documents | Where-Object docId | ForEach-Object docId)
+    $Before = [System.Collections.Generic.HashSet[string]]::new()
+    $Gained = [System.Collections.Generic.HashSet[string]]::new()
+    foreach ($File in @(Get-ChildItem -LiteralPath $Summaries -Filter '*.json' -File)) {
+        # Not one variable for both sets: assigning an empty set out of an if statement gives $null.
+        $Ids = [string[]]@(Get-WeeklyLinkedId $File.FullName)
+        if ($File.BaseName -in $Mine) { $Gained.UnionWith($Ids) } else { $Before.UnionWith($Ids) }
+    }
+    $Taxonomy = Get-TaxonomyDir -DataRoot $DataRoot
+    $Other = @(foreach ($File in (Get-TopicFileByPrefix -CampsOnly -DataRoot $DataRoot).Values) {
+            foreach ($Node in (Get-Content -Raw -LiteralPath (Join-Path $Taxonomy $File) | ConvertFrom-Json).nodes) {
+                if (-not $Before.Contains($Node.id) -and -not $Targeted.Contains($Node.id)) { $Node.id }
+            }
+        })
+    [pscustomobject]@{
+        Lines = [string[]]@($Lines); Linked = $Linked.Count; Total = $Targeted.Count
+        OtherLinked = @($Other | Where-Object { $Gained.Contains($_) }).Count; Other = $Other.Count
+    }
 }
 
 function Get-WeeklyCheckLine {
@@ -149,6 +206,24 @@ function Write-WeeklyReport {
             $Title = if ($_.PSObject.Properties['title'] -and $_.title) { ConvertTo-WeeklyReportText $_.title } else { 'No title saved' }
             "- $Title, $(& $Address $_.url): no reason for leaving it out was saved." })
 
+    $Lines.Add(''); $Lines.Add('## Targeted gaps'); $Lines.Add('')
+    $GapFile = Join-Path $RunDir "$Week.gaps.json"
+    if (-not (Test-Path -LiteralPath $GapFile)) { $Lines.Add('No list of targeted gaps was given for this week.') }
+    else {
+        try {
+            $Gaps = Get-WeeklyGapLine -Path $GapFile -Documents $Documents -DataRoot $DataRoot
+            $Lines.Add("Linked: $($Gaps.Linked) of $($Gaps.Total) targeted.")
+            $Lines.Add("Comparison: $($Gaps.OtherLinked) of $($Gaps.Other) uncited ideas that were not targeted gained a link.")
+            $Lines.Add('Both count key-point links only; uncited means before this week''s documents. A link does not show the claim is about the idea, so linked is not shrunk.')
+            $Lines.Add('')
+            $Lines.AddRange($Gaps.Lines)
+        }
+        catch {
+            Write-Warning "Invoke-AITWeeklyCuration: the targeted gaps could not be read: $($_.Exception.Message)"
+            $Lines.Add('**The gap list could not be read this run.**')
+        }
+    }
+
     $Lines.Add(''); $Lines.Add('## Added to the taxonomy'); $Lines.Add('')
     $Lines.Add('Nothing. The weekly run adds and attaches no ideas during the trial.')
 
@@ -166,10 +241,15 @@ function Write-WeeklyReport {
             $Lines.Add('')
             # Uncut: a person can't judge half a sentence.
             $Claim = ConvertTo-WeeklyReportText $Idea.Claim -Max ([int]::MaxValue)
-            $Lines.Add("**$Number. $Claim**")
+            if ($Idea.Title) {
+                $Title = ConvertTo-WeeklyReportText $Idea.Title -Max 90
+                $Lines.Add("**$Number. $Title**")
+                $Lines.Add($Claim)
+            }
+            else { $Lines.Add("**$Number. $Claim**") }
             $Lines.Add("Suggested camp: $(ConvertTo-WeeklyReportText $Idea.Camp). Supported by $($Idea.Documents.Count) document(s), $($Idea.ThisWeek.Count) of them from this week.")
             foreach ($DocId in $Idea.Documents) { $Lines.Add("Source: $(Get-WeeklyDocumentTitle $SourcesRoot $DocId) (``$DocId``)") }
-            $Full.Add("## $Number. $Claim")
+            $Full.Add("## $Number. $(if ($Idea.Title) { $Title } else { $Claim })")
             $Nearest = @($Idea.Nearest)
             if ($Nearest.Count -eq 0) { $Lines.Add('No duplicate found by the search.'); $Full.Add('- none found'); $Full.Add(''); continue }
             $Lines.Add('Nearest existing ideas:')

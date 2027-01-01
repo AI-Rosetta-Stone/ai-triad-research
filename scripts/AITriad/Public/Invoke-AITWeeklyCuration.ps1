@@ -31,6 +31,11 @@ function Invoke-AITWeeklyCuration {
     .PARAMETER ChosenPath
         The documents to take: JSON [{ "url", "pov", "reason", "settled" }], at most 12. A document the source check did not
         accept needs "settled": true; a refused one is never taken. Required unless -Preview or -ReportOnly.
+    .PARAMETER GapsPath
+        The ideas the documents were picked for: JSON [{ "id", "url" }], url empty when the search found nothing, a row
+        per chosen document. The report says which of them a summary now links, and beside it how many uncited camp ideas
+        nobody targeted gained a link. A copy is kept as runs/<week>.gaps.json, so -ReportOnly shows it
+        again; pass -GapsPath with -ReportOnly to add or replace it.
     .PARAMETER Preview
         Makes the checks and lists what would be taken. No AI call and no write.
     .PARAMETER BudgetUsd
@@ -45,6 +50,7 @@ function Invoke-AITWeeklyCuration {
         [Parameter(Mandatory)][string]$DataRoot,
         [Parameter(Mandatory)][string]$SourcesRoot,
         [string]$ChosenPath,
+        [string]$GapsPath,
         [switch]$Preview,
         [switch]$ReportOnly,
         [ValidatePattern('^\d{4}-W\d{2}$')][string]$Week,
@@ -66,6 +72,8 @@ function Invoke-AITWeeklyCuration {
         throw (New-WeeklyError 'No chosen list was given.' @('Run with -Preview to see the accepted documents', 'Pass the list as -ChosenPath'))
     }
     $ReportPath = (Resolve-Path -LiteralPath $ReportPath).Path
+    # Checked before anything is paid for.
+    if ($GapsPath) { $GapsPath = (Resolve-WeeklyGapFile $GapsPath) }
     if ($ChosenPath) { $ChosenPath = (Resolve-Path -LiteralPath $ChosenPath).Path }
     Assert-WeeklyWorkCopy -Path $DataRoot -Name 'data' -ReadOnly:$ReportOnly
     Assert-WeeklyWorkCopy -Path $SourcesRoot -Name 'sources' -ReadOnly:$ReportOnly
@@ -85,11 +93,15 @@ function Invoke-AITWeeklyCuration {
         $env:AI_TRIAD_DATA_ROOT = [System.IO.Path]::GetFullPath($DataRoot)
         $env:AI_TRIAD_SOURCES_ROOT = [System.IO.Path]::GetFullPath($SourcesRoot)
         if ($ReportOnly) {
+            if ($GapsPath) { Copy-Item -LiteralPath $GapsPath -Destination (Join-Path $RunDir "$Week.gaps.json") -Force }
             $Kept = Get-Content -Raw -LiteralPath $RecordPath | ConvertFrom-Json
             $Page = Write-WeeklyReport -RunDir $RunDir -Week $Week -DataRoot $env:AI_TRIAD_DATA_ROOT -SourcesRoot $env:AI_TRIAD_SOURCES_ROOT
             return [pscustomobject]@{ Week = $Week; Preview = $false; SpentUsd = [double]$Kept.spentUsd; RecordPath = $RecordPath; ReportPath = $Page; Documents = @($Kept.documents) }
         }
-        if (-not $Preview) { $null = New-Item -ItemType Directory -Force -Path $RunDir }
+        if (-not $Preview) {
+            $null = New-Item -ItemType Directory -Force -Path $RunDir
+            if ($GapsPath) { Copy-Item -LiteralPath $GapsPath -Destination (Join-Path $RunDir "$Week.gaps.json") -Force }
+        }
         $CheckArgs = @{ Path = $ReportPath; OutFile = Join-Path $RunDir "$Week.checked.json"; WhatIf = [bool]$Preview }
         $Checked = @((Test-AITSourceList @CheckArgs).sources)
         $Choice = if ($ChosenPath) { @(Get-WeeklyChoice -Path $ChosenPath -Checked $Checked -Camps $Camps) }
