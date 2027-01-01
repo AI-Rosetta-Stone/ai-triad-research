@@ -87,11 +87,21 @@ describe('DraftRunning', () => {
 
   it('shows none of the old turns or numbers for a section being tested again (t/3964#32)', () => {
     const changed = { ...draft.parts[0], text: 'New words.', debated_text: 'Old words.' };
-    const view = render(<DraftRunning draft={{ ...draft, parts: [changed, draft.parts[1]] }} transcript={transcript} camps={camps} asking="safetyist" activity={null} onStop={vi.fn()} />);
+    const view = render(<DraftRunning draft={{ ...draft, parts: [changed, draft.parts[1]] }} transcript={transcript} camps={camps} asking="safetyist" activity="Debating part P1" onStop={vi.fn()} />);
     const sections = [...view.container.querySelectorAll('.dd-debate section')];
     expect(sections[0].textContent).toContain('Waiting for the first answer.');
     expect(sections[0].querySelector('.dd-turn:not(.dd-quiet)')).toBeNull();
     expect(sections[0].textContent).not.toContain('Became problem');
+  });
+
+  it('promises no answer for a changed section the run is not on (t/3964#34)', () => {
+    const changed = { ...draft.parts[0], text: 'New words.', debated_text: 'Old words.' };
+    const other = { ...draft.parts[1], state: 'running' as const, entry_ids: ['a1'] };
+    const view = render(<DraftRunning draft={{ ...draft, parts: [changed, other] }} transcript={transcript} camps={camps} asking="safetyist" activity={`Debating part ${other.id}`} onStop={vi.fn()} />);
+    const [first] = [...view.container.querySelectorAll('.dd-debate section')];
+    expect(first.textContent).toContain('Changed since the readers read it.');
+    expect(first.textContent).not.toContain('Waiting for the first answer.');
+    expect(first.querySelector('.dd-turn:not(.dd-quiet)')).toBeNull();
   });
 
   it('says where the run is and who is answering, and can stop it', () => {

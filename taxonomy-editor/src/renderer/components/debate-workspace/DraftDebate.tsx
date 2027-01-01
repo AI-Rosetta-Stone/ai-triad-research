@@ -62,10 +62,10 @@ export interface DraftDebateProps {
 export function DraftDebate({ sections, campLabel, numbered, onOpenProblem, headingId }: DraftDebateProps) {
   return (
     <div className="dd-debate">
-      {sections.filter(s => s.turns.length > 0 || s.waiting).map(section => (
+      {sections.filter(s => s.turns.length > 0 || s.instead).map(section => (
         <section key={section.part.id}>
           {numbered && <h3 id={headingId(section.part.id)} tabIndex={-1} className="dd-section">Section {section.number}, {section.part.title}</h3>}
-          {section.waiting && <p className="dd-turn dd-quiet">Waiting for the first answer.</p>}
+          {section.instead && <p className="dd-turn dd-quiet">{section.instead}</p>}
           {section.quiet
             ? <p className="dd-turn dd-quiet">No reader objected, so there was no debate.</p>
             : <Rounds section={section} campLabel={campLabel} onOpenProblem={onOpenProblem} />}

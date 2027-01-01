@@ -26,8 +26,8 @@ export interface DraftSection {
   turns: DraftTurn[];
   /** Finished, and every reader's first answer was no objection: there was no debate to show. */
   quiet: boolean;
-  /** Being tested again and no reader has answered yet: the saved turns were about the old wording (t/3964#32). */
-  waiting?: boolean;
+  /** Said in place of turns that were about the old wording (t/3964#32, #34). */
+  instead?: string;
 }
 
 interface SavedTurn { round: number; camp: string; failed?: string; reply?: { position?: string; problems?: unknown[]; notes?: unknown[] } }
@@ -62,13 +62,19 @@ function turnOf(entry: TranscriptEntry, saved: SavedTurn): DraftTurn {
   };
 }
 
-/** The running screen's sections: one whose new wording has no answer yet shows none of the old turns, and no problem numbers. */
-export function runningSections(draft: DraftTest, transcript: readonly TranscriptEntry[]): DraftSection[] {
+/**
+ * The running screen's sections. A changed section shows none of the old turns and no problem numbers. The one the run is on says its first
+ * answer is coming; the run saves a section only with that answer, so `activity` is what says which one it is. Any other has only changed.
+ */
+export function runningSections(draft: DraftTest, transcript: readonly TranscriptEntry[], activity: string | null): DraftSection[] {
+  const on = /^Debating part (.+)$/.exec(activity ?? '')?.[1];
   return draftSections(draft, transcript).map(section => {
     const { part, turns } = section;
     const changed = part.debated_text !== undefined && part.debated_text !== part.text;
     const restarted = part.state === 'running' && turns.length === 0 && !!part.earlier?.length;
-    return changed || restarted ? { ...section, turns: [], quiet: false, waiting: true } : section;
+    if (!changed && !restarted) return section;
+    const coming = part.id === on || part.state === 'running';
+    return { ...section, turns: [], quiet: false, instead: coming ? 'Waiting for the first answer.' : 'Changed since the readers read it.' };
   });
 }
 

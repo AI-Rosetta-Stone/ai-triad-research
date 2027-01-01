@@ -29,7 +29,7 @@ export interface DraftRunningProps {
 export function DraftRunning({ draft, transcript, camps, asking, activity, onStop }: DraftRunningProps) {
   const [whole, setWhole] = useState(false);
   const base = useId();
-  const sections = runningSections(draft, transcript);
+  const sections = runningSections(draft, transcript, activity);
   const progress = runProgress(draft, sections, camps.map(c => c.id), asking);
   const label = (id: string) => camps.find(c => c.id === id)?.label ?? id;
   const many = draft.parts.length > 1;
