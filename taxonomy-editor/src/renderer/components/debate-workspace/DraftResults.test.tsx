@@ -96,6 +96,20 @@ describe('the problem screen (t/3964, r1)', () => {
     expect(actions.onTest).toHaveBeenCalledWith('P1');
   });
 
+  it('with a ready-made sentence, shows what the change is before the words the button puts in (t/3975)', () => {
+    show(draftOf(problem({ fixes: [{ id: 'f0', text: 'Only described.', ai_drafted: true, entry_ids: [] }, { id: 'f1', text: 'Name who is responsible.', revised: 'The City is responsible.', ai_drafted: true, entry_ids: ['t2'] }] })));
+    const box = screen.getByText('With it, your words could read:').parentElement!;
+    expect([...box.children].map(c => c.textContent)).toEqual(['One possible change, written by AI for the Skeptic', 'Name who is responsible.', 'With it, your words could read:', 'The City is responsible.', 'Use this change']);
+  });
+
+  it('shows a change that has no ready-made sentence as a description, with no button to put it in (t/3975)', () => {
+    show(draftOf(problem({ fixes: [{ id: 'f1', text: 'Require the review to finish 30 days before first use', ai_drafted: true, entry_ids: ['t2'] }] })));
+    const described = screen.getByText('Require the review to finish 30 days before first use');
+    expect(described.tagName).toBe('P');
+    expect(screen.getByText('This describes a change. The wording is yours to write.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Use this change' })).toBeNull();
+  });
+
   it('saves without testing, and stays on the editor when nothing could be saved', () => {
     const actions = { ...spies(), onAnswer: vi.fn(() => false) };
     show(draftOf(problem()), { name: 'answer', at: 0 }, actions);

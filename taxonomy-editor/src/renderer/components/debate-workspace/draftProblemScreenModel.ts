@@ -69,9 +69,9 @@ export interface OfferedChange {
   camp?: string;
 }
 
-/** The change offered under a problem: the first one that comes with the sentence it would leave. */
+/** The change offered under a problem: the first with the sentence it would leave, else the first that only describes itself (t/3975). */
 export function offeredChange(problem: DraftProblem, transcript: readonly TranscriptEntry[]): OfferedChange | undefined {
-  const fix = problem.fixes.find(f => f.revised?.trim());
+  const fix = problem.fixes.find(f => f.revised?.trim()) ?? problem.fixes.find(f => f.text?.trim());
   if (!fix) return undefined;
   const camps = new Set(transcript
     .filter(e => fix.entry_ids.includes(e.id))
