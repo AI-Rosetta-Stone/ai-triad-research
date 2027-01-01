@@ -38,7 +38,7 @@ import { readSavedLists, withEarlierLists } from './earlier.js';
 import { limitCost } from '../servedCost.js';
 import { loadFirstReading, plantChange, savedModel, type FirstReading, type Plant } from './continueRun.js';
 import { draftFirstLook } from './firstLook.js';
-import { assertDraftCompany, draftCamps, draftGrounding, draftModelAccess, draftReadTokens, draftUsesTaxonomy } from './host.js';
+import { DRAFT_CHECK_TIMEOUT_MS, assertDraftCompany, draftCamps, draftGrounding, draftModelAccess, draftReadTokens, draftUsesTaxonomy } from './host.js';
 import { localNodeSelection } from './nodeSelection.js';
 import { splitDraft } from './parts.js';
 import { runPart } from './runPart.js';
@@ -232,7 +232,8 @@ async function summarize(
       n += 1;
       fs.writeFileSync(path.join(dir, `${step}-${n}.prompt.txt`), prompt);
       const most = getModelCapabilities(loadModelRegistry(s.repoRoot), stepModel).maxOutputTokens;
-      const reply = await paidReply(prompt, stepModel, s.adapter!, s.ledger, s.stop, { name, step, run: s.run, n }, draftReadTokens(most));
+      const reply = await paidReply(prompt, stepModel, s.adapter!, s.ledger, s.stop, { name, step, run: s.run, n }, draftReadTokens(most),
+        step === 'check' ? { timeoutMs: DRAFT_CHECK_TIMEOUT_MS, retryTimeout: false } : undefined);
       fs.writeFileSync(path.join(dir, `${step}-${n}.reply.txt`), reply);
       return reply;
     };

@@ -11,7 +11,8 @@ import type { DebateSession } from '@lib/debate/types';
 // The run itself, with made-up model names; which models may run a draft is draftModelGuard's test (t/3868).
 vi.mock('../../../components/debate/draftParts.flag', () => ({ DRAFT_PARTS_ENABLED: false }));
 const { record, ground, summarizePart, checkPart } = vi.hoisted(() => ({ record: vi.fn(), ground: vi.fn(), summarizePart: vi.fn(), checkPart: vi.fn() }));
-vi.mock('@lib/debate/draftTest/summary', () => ({ summarizePart }));
+// The real module apart from the summary itself: the second reading (t/3974) reads the turns through it.
+vi.mock('@lib/debate/draftTest/summary', async importOriginal => ({ ...await importOriginal<object>(), summarizePart }));
 vi.mock('@lib/debate/draftTest/check', () => ({ checkPart }));
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record, setEventContext: vi.fn() }) }));
 vi.mock('../shared/taxonomyContext', async orig => ({ ...await orig<object>(), getRelevantTaxonomyContext: ground, getAllKnownNodeIds: () => new Set<string>() }));
@@ -136,6 +137,22 @@ describe('debateDraftPart and debateDraftAgenda', () => {
     await store().debateDraftPart('P1');
     expect(mockApi.generateText.mock.calls.find(c => c[0] === 'check prompt')![1]).toBe('gemini-3.8-flash');
     expect(parts()[0].checked_by).toEqual({ model: 'gemini-3.8-flash', same_family: false });
+  });
+
+  it('the second reading is sent with its own time limit, twice at most, and a part that times out stays unchecked (t/3974)', async () => {
+    const actual = await vi.importActual<typeof import('@lib/debate/draftTest/check')>('@lib/debate/draftTest/check');
+    checkPart.mockImplementation(actual.checkPart);
+    mockApi.generateText.mockImplementation(async (_prompt: string, _model: string, _timeout: unknown, _temperature: unknown, o: { purpose: string }) => {
+      if (o.purpose === 'draft-check') throw new DOMException('The operation was aborted due to timeout', 'TimeoutError');
+      return { text: NONE };
+    });
+    await store().debateDraftPart('P1');
+    const checks = mockApi.generateText.mock.calls.filter(c => c[4].purpose === 'draft-check');
+    expect(checks.map(c => c[2])).toEqual([300_000, 300_000]);
+    // Every other call keeps the model's own limit.
+    expect(mockApi.generateText.mock.calls.filter(c => c[4].purpose !== 'draft-check').every(c => c[2] === undefined)).toBe(true);
+    expect(parts()[0].problems).toHaveLength(1);
+    expect(parts()[0].checked_by).toBeUndefined();
   });
 
   it('a part that is done but has no list yet gets one, without being debated again', async () => {

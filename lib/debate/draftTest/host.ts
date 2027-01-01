@@ -127,6 +127,12 @@ export function draftCheckCompany(run: BackendId, withKey: readonly BackendId[])
 }
 
 /**
+ * How long one send of the second reading may take (t/3974): it can write far more than Gemini's default 120 seconds
+ * allows. A part gets two sends in all (`ATTEMPTS`), so a caller must not also re-send one that timed out.
+ */
+export const DRAFT_CHECK_TIMEOUT_MS = 300_000;
+
+/**
  * The second reader for each company that can be kept: the models the quality tests measured (t/3867; t/3971#3,
  * t/3972). Not `debateTiers.basic`, whose models were never measured for this. To move into `purposeModels`.
  */

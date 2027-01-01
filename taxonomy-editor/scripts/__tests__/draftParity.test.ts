@@ -13,7 +13,7 @@
 import { describe, it, expect, vi, afterAll } from 'vitest';
 import { DEFAULT_TEMPERATURE } from '../../../lib/ai-client/defaults';
 
-type Call = { prompt: string; model: string; maxTokens: unknown; temperature: unknown };
+type Call = { prompt: string; model: string; maxTokens: unknown; temperature: unknown; timeoutMs: unknown };
 
 const h = await vi.hoisted(async () => {
   const fs = await import('node:fs');
@@ -67,6 +67,8 @@ const h = await vi.hoisted(async () => {
     state: {} as Record<string, unknown>,
     debate: {} as Record<string, unknown>,
     sent: { app: [] as Call[], cmd: [] as Call[] },
+    /** The limit of each command call that asked the adapter not to send it again. */
+    once: [] as unknown[],
   };
 });
 
@@ -86,10 +88,10 @@ vi.mock('../../../lib/embeddings/onnxEmbedding', async original => ({
   ...(await original<object>()), computeEmbeddings: async (texts: string[]) => texts.map(h.vector),
 }));
 vi.mock('../../src/main/embeddingModel.js', () => ({ embedWithLocalModel: async (texts: string[]) => texts.map(h.vector), localModelInfo: () => ({}) }));
-vi.mock('../../../lib/debate/aiAdapter', () => ({ createCLIAdapter: () => ({ generateText: async (prompt: string, model: string, o: { maxTokens?: number; temperature?: number }) => { h.sent.cmd.push({ prompt, model, maxTokens: o.maxTokens, temperature: o.temperature }); return h.reply(prompt); } }) }));
+vi.mock('../../../lib/debate/aiAdapter', () => ({ createCLIAdapter: () => ({ generateText: async (prompt: string, model: string, o: { maxTokens?: number; temperature?: number; timeoutMs?: number; retryTimeout?: boolean }) => { if (o.retryTimeout === false) h.once.push(o.timeoutMs); h.sent.cmd.push({ prompt, model, maxTokens: o.maxTokens, temperature: o.temperature, timeoutMs: o.timeoutMs }); return h.reply(prompt); } }) }));
 vi.mock('@bridge', () => ({ api: {
   fetchRelevantNodes: (payload: unknown) => h.handlers.get('fetch-relevant-nodes')!({}, payload),
-  generateText: async (prompt: string, model: string, _p: unknown, temperature: unknown, o: { maxTokens?: number }) => { h.sent.app.push({ prompt, model, maxTokens: o.maxTokens, temperature }); return { text: h.reply(prompt) }; },
+  generateText: async (prompt: string, model: string, timeoutMs: unknown, temperature: unknown, o: { maxTokens?: number }) => { h.sent.app.push({ prompt, model, maxTokens: o.maxTokens, temperature, timeoutMs }); return { text: h.reply(prompt) }; },
 } }));
 vi.mock('../../src/renderer/hooks/useDebateStore/store', () => ({ useDebateStore: { getState: () => h.debate, setState: () => {} } }));
 vi.mock('../../src/renderer/hooks/useTaxonomyStore', () => ({ useTaxonomyStore: { getState: () => h.state }, backendForModelWithFallback: (model: string) => (model.startsWith('gemini') ? 'gemini' : 'claude') }));
@@ -199,6 +201,10 @@ describe('Test my draft: the app and the command (t/3932)', () => {
     h.sent.app.forEach((call, i) => expect(h.sent.cmd[i], `call ${i + 1} of ${h.sent.app.length}`).toEqual(call));
     // Not the dialog's value, and never left out (t/3936).
     expect(new Set(h.sent.app.map(c => c.temperature))).toEqual(new Set([DEFAULT_TEMPERATURE]));
+    // The second reading's longer limit (t/3974), compared call by call above.
+    expect(new Set(h.sent.app.map(c => c.timeoutMs))).toEqual(new Set([undefined, 300_000]));
+    // The command's adapter re-sends a timed-out call unless told not to: told so for the second readings alone.
+    expect(h.once).toEqual(h.sent.cmd.filter(c => c.timeoutMs === 300_000).map(() => 300_000));
 
     h.sent.app.length = 0;
     h.sent.cmd.length = 0;

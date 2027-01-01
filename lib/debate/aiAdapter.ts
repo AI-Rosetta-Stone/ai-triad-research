@@ -68,6 +68,8 @@ export interface GenerateOptions extends SharedGenerateOptions {
   temperature?: number;
   maxTokens?: number;
   timeoutMs?: number;
+  /** False: a `generateText` call that times out, or meets a network error, is not sent again. For a caller that counts its own tries (t/3974). */
+  retryTimeout?: boolean;
   responseSchema?: Record<string, unknown>;
   signal?: AbortSignal;
 }
@@ -326,6 +328,11 @@ export function createCLIAdapter(repoRoot: string, explicitApiKey?: string): Ext
     return isTimeoutOrNetworkError(err) && !(backend === 'ollama' && err instanceof ActionableError);
   }
 
+  /** Whether a failed `generateText` send is made once more: after a timeout or a network error, unless the caller counts its own tries. */
+  function resendsAfter(options: GenerateOptions | undefined, backend: string, err: unknown): boolean {
+    return options?.retryTimeout !== false && reportsAsTimeout(backend, err) && !is4xxError(err);
+  }
+
   /** t/3443: a call its caller stopped is neither sent, retried nor handed to a fallback model; the caller gets its own abort. */
   function stopIfCallerAborted(options?: GenerateOptions): void {
     const signal = options?.signal;
@@ -456,7 +463,7 @@ export function createCLIAdapter(repoRoot: string, explicitApiKey?: string): Ext
       } catch (err) {
         lastErr = err;
         stopIfCallerAborted(options);
-        if (attempt === 0 && reportsAsTimeout(backend, err) && !is4xxError(err)) {
+        if (attempt === 0 && resendsAfter(options, backend, err)) {
           const elapsed = Math.round(performance.now() - t0);
           getGlobalRecorder()?.record({
             type: 'ai.retry', component: 'ai-adapter', level: 'warn',

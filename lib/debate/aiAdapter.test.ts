@@ -454,6 +454,22 @@ describe('aiAdapter', () => {
 
   // ── AbortController timeout + retry ───────────────────
 
+  describe('retryTimeout: false (t/3974)', () => {
+    it('sends a call that times out once only, with the limit asked for', async () => {
+      process.env.GEMINI_API_KEY = 'test-key';
+      mockFetch.mockImplementation(async () => new Promise(() => {}));
+
+      const mod = await getModule();
+      const adapter = mod.createCLIAdapter('/fake/root');
+
+      const err = await runWithTimers(
+        adapter.generateText('test', 'gemini-2.5-flash', { timeoutMs: 300_000, retryTimeout: false, noFallback: true }),
+      ).catch((e: unknown) => e);
+      expect((err as Error).message).toMatch(/timed out after 300s|300/i);
+      expect(mockFetch).toHaveBeenCalledTimes(1);
+    });
+  });
+
   describe('AbortController timeout with one retry (t/1068)', () => {
     it('retries once on timeout then throws ActionableError', async () => {
       process.env.GEMINI_API_KEY = 'test-key';
