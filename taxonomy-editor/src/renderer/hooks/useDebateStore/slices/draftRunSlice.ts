@@ -14,7 +14,7 @@ import { ActionableError } from '@lib/debate/errors';
 import { checkPart } from '@lib/debate/draftTest/check';
 import { draftFirstLook } from '@lib/debate/draftTest/firstLook';
 import { debateFurther } from '@lib/debate/draftTest/further';
-import { assertDraftCompany, DRAFT_TEMPERATURE, draftCamps, draftCheckModel, draftGrounding, draftReadTokens, draftUsesTaxonomy } from '@lib/debate/draftTest/host';
+import { assertDraftCompany, DRAFT_CHECK_TIMEOUT_MS, DRAFT_TEMPERATURE, draftCamps, draftCheckModel, draftGrounding, draftReadTokens, draftUsesTaxonomy } from '@lib/debate/draftTest/host';
 import { runPart, type RunPartDeps } from '@lib/debate/draftTest/runPart';
 import { summarizePart } from '@lib/debate/draftTest/summary';
 import { askReasons } from '@lib/debate/draftTest/why';
@@ -134,10 +134,10 @@ export const createDraftRunSlice: StateCreator<DebateStore, [], [], DraftRunSlic
 
   /** One call of a run, with no fallback to another company. The run's model was checked against the author's choice
    *  when the run started (`underRun`); the second reader is checked by `checkPart`. */
-  async function askModel(run: Run, useModel: string, prompt: string, purpose: string, maxTokens?: number): Promise<string> {
+  async function askModel(run: Run, useModel: string, prompt: string, purpose: string, maxTokens?: number, timeoutMs?: number): Promise<string> {
     assertRunsDebateOpen(run);
     const { signal } = run;
-    const reply = await api.generateText(prompt, useModel, undefined, DRAFT_TEMPERATURE, { signal, noFallback: true, purpose, maxTokens });
+    const reply = await api.generateText(prompt, useModel, timeoutMs, DRAFT_TEMPERATURE, { signal, noFallback: true, purpose, maxTokens });
     return reply.text;
   }
 
@@ -221,7 +221,7 @@ export const createDraftRunSlice: StateCreator<DebateStore, [], [], DraftRunSlic
     if (!reader) return;
     await checkPart(before, partId, get().activeDebate!.transcript, {
       ...reader,
-      ask: prompt => askModel(run, reader.model, prompt, 'draft-check', readRoom(reader.model)),
+      ask: prompt => askModel(run, reader.model, prompt, 'draft-check', readRoom(reader.model), DRAFT_CHECK_TIMEOUT_MS),
       save: test => saveRun(run, partId, test, undefined, before),
       signal,
     });
