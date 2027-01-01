@@ -104,6 +104,13 @@ describe('DraftRunning', () => {
     expect(first.querySelector('.dd-turn:not(.dd-quiet)')).toBeNull();
   });
 
+  it('waits for the first answer on a section debated again with the same words (t/3964#37)', () => {
+    const before = { text: 'Text of P1.', problems: [], result: { positions: {}, entry_ids: [] } };
+    const again = { ...draft.parts[0], state: 'running' as const, entry_ids: [], debated_text: 'Text of P1.', earlier: [before] };
+    const view = render(<DraftRunning draft={{ ...draft, parts: [again] }} transcript={transcript} camps={camps} asking="safetyist" activity={null} onStop={vi.fn()} />);
+    expect(view.container.querySelector('.dd-debate section')!.textContent).toContain('Waiting for the first answer.');
+  });
+
   it('says where the run is and who is answering, and can stop it', () => {
     const stop = vi.fn();
     const running: DraftTest = { ...draft, parts: [draft.parts[0], { ...draft.parts[1], state: 'running', entry_ids: ['a1'] }] };

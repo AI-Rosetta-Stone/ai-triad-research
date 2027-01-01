@@ -141,6 +141,18 @@ describe('a section tested again (t/3964, r4 and r6)', () => {
     expect(screen.getByRole('heading', { name: 'Two readers ask for a change' })).toBeTruthy();
   });
 
+  it('opens the answer for the problem whose button was pressed, not the first on the section', () => {
+    const listed = [problem({ raised_by: ['skeptic'] }), problem({ id: 'p2', title: 'Second now', quote: 'Use it.', raised_by: ['accelerationist'] })];
+    const draft: DraftTest = { agenda: ['P1'], parts: [part(listed, { text: 'New.', debated_text: 'New.', checked_by: { model: 'm', same_family: false }, earlier: [before] })] };
+    function Screen() {
+      const [view, setView] = useState<ResultsView>({ name: 'retest', partId: 'P1' });
+      return <DraftResults title="My draft" draft={draft} transcript={transcript} camps={camps} view={view} onView={setView} asking={false} runNote={noteFor(null, { fewest: 3, most: 14, ceiling: 28 })} actions={spies()} />;
+    }
+    render(<Screen />);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Write my own answer' })[1]);
+    expect(screen.getByText(/^The problem: Second now\./)).toBeTruthy();
+  });
+
   it('shows the full reasons of a reader that still asks for a change', () => {
     now({ accelerationist: 'none', skeptic: 'objection', safetyist: 'none' }, [problem({ raised_by: ['skeptic'], from_wording: undefined })], { checked_by: { model: 'm', same_family: false } });
     expect(screen.getByRole('heading', { name: 'One reader asks for a change' })).toBeTruthy();
