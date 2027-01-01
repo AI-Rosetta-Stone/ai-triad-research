@@ -1,11 +1,11 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-// t/3778, t/3814: a Test my draft debate's page. It wires the store to the two screens: the check of the parts, which sends nothing, and after
-// Continue the agenda and problems. It only reads and calls the store; it sends nothing itself.
+// t/3778, t/3814: a Test my draft debate's page. It wires the store to its screens: the start, which sends nothing, the running test, and after
+// it the results. It only reads and calls the store; it sends nothing itself.
 
 import { useState, useSyncExternalStore, type ReactNode } from 'react';
-import { draftCallCounts, draftFirstLookCounts, draftFurtherCounts } from '@lib/debate/draftTest/callCount';
+import { draftCallCounts, draftFurtherCounts } from '@lib/debate/draftTest/callCount';
 import { canDebateFurther } from '@lib/debate/draftTest/further';
 import type { DraftTest } from '@lib/debate/draftTest/types';
 import { POVER_INFO } from '@lib/debate/poverInfo';
@@ -43,7 +43,6 @@ function warningsOf(draft: DraftTest, model: string): string[] {
 
 /** Anything already read or debated: then "nothing has been sent" is untrue, after a restart too. */
 const sentBeforeOf = (draft: DraftTest): boolean => draft.parts.some(p => p.sort !== undefined || p.state !== 'not_started');
-const unread = (draft: DraftTest): boolean => draft.parts.some(p => p.state === 'not_started' && !p.sort && draft.agenda.includes(p.id));
 
 /** A part is not finished while its list is being written: shown as running, so nothing says the list is missing or empty meanwhile. */
 function whileListing(draft: DraftTest, activity: string | null): DraftTest {
@@ -87,14 +86,14 @@ export function DraftTestHost({ debate, draft, runOff }: {
         <DraftDebatePage sections={draftSections(draft, debate.transcript)} campLabel={campLabel} readers={camps.length} numbered={draft.parts.length > 1} onBack={() => setReading(false)} />
       ) : checking ? (
         <CheckParts
-          draft={draft} sentBefore={sent} fixedNote={debate.author_private?.fixed}
-          recipients={recipientsOf(draft, model)} calls={draftFirstLookCounts(camps.length)} warnings={warningsOf(draft, model)} runOff={runOff}
+          draft={draft} sentBefore={sent} fixedNote={debate.author_private?.fixed} readers={camps.length}
+          recipients={recipientsOf(draft, model)} calls={callsFor(draft.agenda)} warnings={warningsOf(draft, model)} runOff={runOff}
           actions={{
             onJoin: id => store().mergeDraftPart(id),
             onSplit: (id, at) => store().splitDraftPart(id, at),
             onFixed: (id, fixed) => store().setDraftPartFixed(id, fixed),
             onSetAgenda: ids => store().setDraftAgenda(ids),
-            onContinue: () => { setChecking(false); if (unread(draft)) void store().lookAtDraft(); },
+            onStart: () => { setChecking(false); void store().debateDraftAgenda(); },
             onBack: () => (sent ? setChecking(false) : store().closeDebate()),
           }}
         />

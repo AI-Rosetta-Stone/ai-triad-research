@@ -27,22 +27,21 @@ const spies = () => {
 afterEach(() => { cleanup(); useDebateStore.setState({ debateError: null, debateActivity: null }); });
 
 describe('DraftTestHost', () => {
-  it('starts at the check of the parts, names the company, and asks no AI until Continue', () => {
+  it('starts at the start screen, names the company, and asks no AI until Start', () => {
     const s = spies();
     render(<DraftTestHost debate={debate} draft={draftOf(part())} />);
-    expect(screen.getByText('Continuing sends your draft to Google Gemini, under its terms.')).toBeTruthy();
-    expect(s.lookAtDraft).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: /Continue to the first look/ }));
-    expect(s.lookAtDraft).toHaveBeenCalledTimes(1);
-    expect(s.debateDraftPart).not.toHaveBeenCalled();
+    expect(screen.getByText('Starting sends your draft to Google Gemini, under its terms.')).toBeTruthy();
     expect(s.debateDraftAgenda).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: /Start the test/ }));
+    expect(s.debateDraftAgenda).toHaveBeenCalledTimes(1);
+    expect(s.lookAtDraft).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: /See my revised draft/ })).toBeTruthy();
   });
 
   it('calls a local model the author’s own Ollama server', () => {
     spies();
     render(<DraftTestHost debate={debate} draft={draftOf(part(), { ai_companies: { run: 'ollama' } })} />);
-    expect(screen.getByText('Continuing sends your draft to your Ollama server.')).toBeTruthy();
+    expect(screen.getByText('Starting sends your draft to your Ollama server.')).toBeTruthy();
   });
 
   it('opens on the agenda once something was read, and going back there never says nothing was sent', () => {
@@ -51,7 +50,7 @@ describe('DraftTestHost', () => {
     fireEvent.click(screen.getByRole('button', { name: /See my revised draft/ }));
     cleanup();
     render(<DraftTestHost debate={debate} draft={draftOf(part({ state: 'stopped' }))} />);
-    expect(screen.queryByRole('button', { name: /Continue to the first look/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Start the test/ })).toBeNull();
     expect(s.lookAtDraft).not.toHaveBeenCalled();
   });
 
@@ -72,7 +71,7 @@ describe('DraftTestHost wiring (t/3871, #9235 review)', () => {
     spies();
     render(<DraftTestHost debate={debate} draft={draftOf(part())} runOff="Not on this plan." />);
     expect(screen.getByText('Not on this plan.')).toBeTruthy();
-    off(/Continue to the first look/);
+    off(/Start the test/);
     expect(screen.getByText(OWN_GOOGLE_KEY_NOTE)).toBeTruthy();
   });
 
