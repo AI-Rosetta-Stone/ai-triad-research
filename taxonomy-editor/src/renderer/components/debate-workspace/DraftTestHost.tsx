@@ -20,6 +20,7 @@ import { recipientWarnings } from '../debate/draftRecipients';
 import { CheckParts, type DraftRecipients } from './CheckParts';
 import { DraftDebatePage } from './DraftDebate';
 import { DraftResults, type ResultsView } from './DraftResults';
+import { DraftRunNote } from './DraftRunNote';
 import { DraftRunning } from './DraftRunning';
 import { DraftTestScreen } from './DraftTestScreen';
 import { draftSections, numberedProblems } from './draftDebateModel';
@@ -125,7 +126,8 @@ export function DraftTestHost({ debate, draft, runOff }: {
       ) : !table && !needsAgenda(draft) ? (
         <DraftResults
           draft={draft} title={debate.title} transcript={debate.transcript} camps={camps} view={view} onView={setView}
-          callsFor={(changed, ids) => draftCallCounts(changed, ids, camps.length)} company={recipientsOf(draft, model).run} asking={askingWhy} runOff={runOff}
+          runNote={(changed, ids, lead) => <DraftRunNote recipients={recipientsOf(changed, model)} warnings={warningsOf(changed, model)} calls={draftCallCounts(changed, ids, camps.length)} lead={lead} />}
+          asking={askingWhy} runOff={runOff}
           actions={{
             onAnswer: (partId, problemId, answer) => store().setDraftAnswer(partId, problemId, answer),
             onTest: id => void store().debateDraftPart(id),

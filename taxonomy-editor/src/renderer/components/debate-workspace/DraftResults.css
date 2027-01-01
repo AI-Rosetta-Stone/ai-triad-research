@@ -4,6 +4,11 @@
 .dr-page blockquote { padding-left: var(--sp-3); border-left: 3px solid var(--border-color); white-space: pre-wrap; overflow-wrap: anywhere; }
 .dr-state, .dr-label, .dr-foot { color: var(--text-secondary); font-size: var(--text-sm); }
 .dr-muted { color: var(--text-secondary); font-style: italic; }
+/* A reader with no reasons is said quietly, not as the card's headline (t/3964#18). */
+.dr-unheard { color: var(--text-secondary); font-weight: 400; }
+.dr-unheard .dp-link { font: inherit; }
+.dr-warning { padding: var(--sp-1) var(--sp-2); border-left: 3px solid var(--warning-border); color: var(--warning-text); background: var(--warning-bg); }
+.dr-main, .dr-rest { display: contents; }
 .dr-card { display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-3); border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--bg-secondary); }
 .dr-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); }
 .dr-card > ul { margin: 0; padding-left: var(--sp-4); }
@@ -35,15 +40,21 @@
 .dr-idea, .dr-next { padding: var(--sp-3); border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--bg-secondary); }
 .dr-draft { white-space: pre-wrap; overflow-wrap: anywhere; }
 .dr-edit { display: flex; flex-direction: column; gap: var(--sp-1); }
-.dr-edit textarea { width: 100%; font: inherit; }
+.dr-edit textarea { width: 100%; box-sizing: border-box; padding: var(--sp-2); font: inherit; }
 
 @container (max-width: 639px) {
   .dr-table { display: none; }
   .dr-cards { display: flex; }
 }
 @media (max-width: 639px) { .dr-actions button, .dr-list button, .dr-offered button, .dr-muted button, .dr-own, .dr-back { min-height: 44px; } }
-/* The pinned row stays on a phone (t/3951); no space between its wrapped lines, so it covers less of the text. */
-@media (max-width: 639px) { .dr-actions.dr-pinned { row-gap: 0; } }
+/* On a phone only the main button is pinned, on one line; the rest sit at the end of the card (t/3964#18). It reaches into the
+   scroller's 16px bottom padding so no text shows under it. */
+@media (max-width: 639px) {
+  .dr-actions.dr-pinned { display: contents; }
+  .dr-main { display: flex; position: sticky; bottom: -16px; z-index: 1; padding: var(--sp-2) 0 calc(var(--sp-2) + 16px); background: var(--bg-secondary); }
+  .dr-rest { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); order: 1; }
+  .dr-main button, .dr-rest button { min-height: 44px; }
+}
 .dr-own, .dr-back { align-self: flex-start; }
 
 .dr-readers { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: var(--sp-2); list-style: none; margin: 0; padding: 0; }

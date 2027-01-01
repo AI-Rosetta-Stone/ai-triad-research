@@ -10,6 +10,7 @@ import { scrollWithin } from '../../utils/scrollWithin';
 import { backOnAgenda, splitPieces } from './checkPartsModel';
 import type { CallCounts } from './callCounts';
 import { countWord } from './draftDebateModel';
+import { keyLine, usually, type DraftRecipients } from './draftRunWords';
 import './CheckParts.css';
 
 export interface CheckPartsActions {
@@ -109,7 +110,7 @@ function PartCard(props: CardProps) {
 }
 
 /** Who receives the draft, by the model registry's company names (t/3809). `run: null` is the author's own Ollama server. */
-export interface DraftRecipients { run: string | null; check?: string }
+export type { DraftRecipients };
 
 /** Design's wording (t/3809#13). */
 function sentTo({ run, check }: DraftRecipients): string {
@@ -120,12 +121,6 @@ function sentTo({ run, check }: DraftRecipients): string {
 }
 
 /** Whose keys pay, as far as the run says (t/3951#9). */
-const keyLine = ({ run, check }: DraftRecipients): string =>
-  `${run === null ? 'Runs on your Ollama server' : `Uses your ${run} key`}${check ? `, and your ${check} key to double-check what the readers find` : ''}.`;
-
-const usually = ({ fewest, most, ceiling }: CallCounts): string =>
-  `Usually ${fewest === most ? most : `${fewest} to ${most}`} AI calls, never more than ${ceiling}.`;
-
 function Footer({ sections, kept, recipients, sentBefore, calls, warnings = [], runOff, onBack, onStart }: { warnings?: readonly string[]; runOff?: ReactNode; sections: number; kept: number; sentBefore: boolean; recipients: DraftRecipients; calls: CallCounts; onBack: () => void; onStart: () => void }) {
   return (
     <div className="cp-footer">

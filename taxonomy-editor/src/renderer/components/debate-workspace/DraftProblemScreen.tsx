@@ -30,6 +30,8 @@ export interface DraftProblemScreenProps {
   offered?: OfferedChange;
   asking: boolean;
   runOff?: ReactNode;
+  /** What testing this section takes; shown beside "Test this section". */
+  runNote?: ReactNode;
   actions: ProblemScreenActions;
   notPeople: string;
 }
@@ -37,10 +39,10 @@ export interface DraftProblemScreenProps {
 /** What a column says when it has no reasons to show. */
 function Unheard({ column, label, asking, actions }: { column: ReaderColumn; label: string; asking: boolean; actions: ProblemScreenActions }): ReactNode {
   if (column.state === 'why') return null;
-  if (column.state === 'dropped') return <p className="dr-muted">{NO_REASONS.dropped}</p>;
+  if (column.state === 'dropped') return <p className="dr-unheard">{NO_REASONS.dropped}</p>;
   const again = column.state === 'unread';
   return (
-    <p className="dr-muted">
+    <p className="dr-unheard">
       {NO_REASONS[again ? 'unread' : 'unasked']}{' '}
       <button type="button" className="dp-link" disabled={asking} aria-label={`${again ? 'Try again' : 'Ask for its reasons'}: ${label}`} onClick={actions.onAskReasons}>
         {again ? 'Try again' : 'Ask for its reasons'}
@@ -77,7 +79,7 @@ export function ReasonTable({ columns, label, asking, actions }: ReasonsProps) {
         {REASON_ROWS.map((row, i) => (
           <tr key={row.key} className={i === 0 ? 'dr-first' : undefined}>
             <th scope="row">{row.label}{row.hint && <small>{row.hint}</small>}</th>
-            {rowIsEmpty(row, columns)
+            {columns.length > 1 && rowIsEmpty(row, columns)
               ? <td colSpan={columns.length}><span className="dr-muted">{row.none}</span></td>
               : columns.map(c => {
                 if (c.state === 'why') return <td key={c.camp}><Reason row={row} column={c} /></td>;
@@ -141,15 +143,20 @@ function Buttons({ at, of, runOff, actions, fixed, answer, untested, save }: But
   const keepFirst = fixed && !answer;
   return (
     <div className="dr-actions dr-pinned">
+      <div className="dr-main">
       {keepFirst && <button type="button" className="btn btn-primary" onClick={() => save({ kind: 'kept' })}>Keep mine as it is</button>}
       {untested
         ? <button type="button" className="btn btn-primary" disabled={!!runOff} onClick={actions.onTest}>Test this section</button>
-        : <button type="button" className={keepFirst ? 'btn' : 'btn btn-primary'} onClick={() => actions.onWrite()}>Write my own answer</button>}
+        : !keepFirst && <button type="button" className="btn btn-primary" onClick={() => actions.onWrite()}>Write my own answer</button>}
+      </div>
+      <div className="dr-rest">
+      {keepFirst && <button type="button" className="btn" onClick={() => actions.onWrite()}>Write my own answer</button>}
       {answer && <button type="button" className="dp-link" onClick={() => save(undefined)}>{answer.kind === 'changed' ? 'Undo my change' : 'Undo'}</button>}
       {!answer && !fixed && <button type="button" className="dp-link" onClick={() => save({ kind: 'kept' })}>Keep mine as it is</button>}
       <button type="button" className="dp-link" onClick={actions.onReadDebate}>Read the debate</button>
       {at < of && <button type="button" className="dp-link" onClick={() => actions.onGo(1)}>Next problem</button>}
       {at > 1 && <button type="button" className="dp-link" onClick={() => actions.onGo(-1)}>Previous problem</button>}
+      </div>
     </div>
   );
 }
@@ -171,13 +178,18 @@ const Answered = ({ answer }: { answer: DraftAnswer }) => (
   </div>
 );
 
-export function DraftProblemScreen({ part, problem, at, of, camps, state, columns, offered, asking, runOff, actions, notPeople }: DraftProblemScreenProps) {
+/** Why the run buttons on this screen are off, when it has one that would run. */
+function WhyOff({ runOff, untested, columns }: { runOff?: ReactNode; untested: boolean; columns: readonly ReaderColumn[] }) {
+  const canAsk = columns.some(c => c.state === 'unasked' || c.state === 'unread');
+  return runOff && (untested || canAsk) ? <div className="dr-next">{runOff}</div> : null;
+}
+
+export function DraftProblemScreen({ part, problem, at, of, camps, state, columns, offered, asking, runOff, runNote, actions, notPeople }: DraftProblemScreenProps) {
   const [refused, setRefused] = useState(false);
   const label = (id: string) => camps.find(c => c.id === id)?.label ?? id;
   const answer = problem.answer;
   const save = (next: DraftAnswer | undefined) => setRefused(!actions.onAnswer(next));
   const untested = answer?.kind === 'changed' && part.debated_text !== part.text;
-  const canAsk = columns.some(c => c.state === 'unasked' || c.state === 'unread');
   return (
     <div className="dr-page">
       <button type="button" className="dp-link dr-back" onClick={actions.onAll}>‹ All problems</button>
@@ -191,8 +203,9 @@ export function DraftProblemScreen({ part, problem, at, of, camps, state, column
         <ReasonTable columns={columns} label={label} asking={asking || !!runOff} actions={actions} />
         <ReasonCards columns={columns} label={label} asking={asking || !!runOff} actions={actions} />
         {asking && <p role="status" className="dr-muted">Asking the readers why…</p>}
-        {(untested || canAsk) && runOff && <div className="dr-next">{runOff}</div>}
+        <WhyOff runOff={runOff} untested={untested} columns={columns} />
         <Buttons at={at} of={of} runOff={runOff} actions={actions} fixed={part.fixed === true} answer={answer} untested={untested} save={save} />
+        {untested && runNote}
         <p className="dp-error" role="alert">{refused ? NOT_SAVED : ''}</p>
         {offered && !answer && <Offered offered={offered} label={label} onWrite={actions.onWrite} />}
       </div>

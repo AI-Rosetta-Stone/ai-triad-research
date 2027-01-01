@@ -12,10 +12,9 @@ import type { TranscriptEntry } from '@lib/debate/types';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { DraftExportButtons } from './DraftExportButtons';
 import { DraftOldResults } from './DraftOldResult';
-import type { CallCounts } from './callCounts';
 import { countWord, draftSections, numberedProblems } from './draftDebateModel';
-import { changedSinceRead } from './draftProblemScreenModel';
-import { needsRun } from '../../hooks/useDebateStore/shared/draftList';
+import { joinNames, changedSinceRead } from './draftProblemScreenModel';
+import { lastResult, needsRun } from '../../hooks/useDebateStore/shared/draftList';
 import { draftingNotesOf } from './draftProblemsModel';
 
 export interface ReaderInfo { id: string; label: string; wants?: string }
@@ -38,7 +37,7 @@ const SAVED = 'This test is saved. You can open it again from the Debate list.';
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
 /** Design's words (t/3964#14): the results below are about wording the draft no longer has, with the way to test what it has. */
-export function DraftChangedSections({ draft, runOff, onTest }: { draft: DraftTest; runOff?: ReactNode; onTest: (partId: string) => void }) {
+export function DraftChangedSections({ draft, runNote, runOff, onTest }: { draft: DraftTest; runNote: RunNoteFor; runOff?: ReactNode; onTest: (partId: string) => void }) {
   const changed = changedSinceRead(draft);
   if (changed.length === 0) return null;
   return (
@@ -50,6 +49,7 @@ export function DraftChangedSections({ draft, runOff, onTest }: { draft: DraftTe
           <div key={part.id} className="dr-idea">
             <p>{one ? 'Your draft has' : `Section ${number} has`} changed since the readers read it. The results here are about the wording they read.</p>
             <button type="button" className="btn btn-sm dr-own" aria-label={one ? undefined : `Test this section: section ${number}`} disabled={!!runOff} onClick={() => onTest(part.id)}>Test this section</button>
+            {runNote(draft, [part.id])}
           </div>
         );
       })}
@@ -58,10 +58,23 @@ export function DraftChangedSections({ draft, runOff, onTest }: { draft: DraftTe
   );
 }
 
+/** What is left to do, and its button. A section being tested again is named: it is not "the other" one (t/3964#18). */
+function nextStep(draft: DraftTest, rest: readonly DraftPart[], changed: number): { todo: string; button: string } {
+  if (changed > 0) return { todo: `read ${rest.length === 1 ? 'the other section' : `the other ${rest.length} sections`}`, button: `Test ${plural(rest.length + changed, 'section')}` };
+  if (rest.every(p => !p.problems && lastResult(p))) {
+    const numbers = rest.map(p => String(draft.parts.indexOf(p) + 1));
+    const named = `section${rest.length === 1 ? '' : 's'} ${joinNames(numbers)}`;
+    return { todo: `finish ${named}`, button: `Test ${named}` };
+  }
+  const others = rest.length === 1 ? 'the other section' : `the other ${rest.length} sections`;
+  return { todo: `read ${others}`, button: `Test ${others}` };
+}
+
+type RunNoteFor = (draft: DraftTest, partIds: readonly string[]) => ReactNode;
+
 export interface UnfinishedProps {
   draft: DraftTest;
-  callsFor: (draft: DraftTest, partIds: readonly string[]) => CallCounts;
-  company: string | null;
+  runNote: RunNoteFor;
   /** Why this reader may not run the draft. Set = the run button is off. */
   runOff?: ReactNode;
   onOpen: (problemAt: number) => void;
@@ -73,17 +86,16 @@ export interface UnfinishedProps {
 }
 
 /** s14: what has been read so far, and the button that reads the rest. */
-export function DraftUnfinished({ draft, callsFor, company, runOff, onOpen, onTest, onTestRest, onReadDebate, onShowTable, onClose }: UnfinishedProps) {
+export function DraftUnfinished({ draft, runNote, runOff, onOpen, onTest, onTestRest, onReadDebate, onShowTable, onClose }: UnfinishedProps) {
   const { said, copy } = useCopy(draft);
   const problems = numberedProblems(draft);
   const onAgenda = draft.agenda.map(id => draft.parts.find(p => p.id === id)).filter((p): p is DraftPart => !!p);
   const rest = onAgenda.filter(p => p.state !== 'done');
   const read = onAgenda.length - rest.length;
   // The run also redoes a finished section whose text has since changed, so the button and the cost count it.
-  const calls = callsFor(draft, onAgenda.filter(needsRun).map(p => p.id));
+  const runs = onAgenda.filter(needsRun).map(p => p.id);
   const changed = changedSinceRead(draft).length;
-  const testLabel = changed > 0 ? `Test ${plural(rest.length + changed, 'section')}`
-    : rest.length === 1 ? 'Test the other section' : `Test the other ${rest.length} sections`;
+  const next = nextStep(draft, rest, changed);
   const kept = changed === 0 ? 'What has been read is kept and not asked again.'
     : `What has been read is kept, except that the ${changed === 1 ? 'section you changed is' : 'sections you changed are'} read again.`;
   const status = (part: DraftPart): string => {
@@ -108,11 +120,11 @@ export function DraftUnfinished({ draft, callsFor, company, runOff, onOpen, onTe
           );
         })}
       </ol>
-      <DraftChangedSections draft={draft} onTest={onTest} runOff={runOff} />
+      <DraftChangedSections draft={draft} onTest={onTest} runNote={runNote} runOff={runOff} />
       <DraftOldResults draft={draft} />
-      <p className="dr-next"><strong>What to do now:</strong> have the readers read {rest.length === 1 ? 'the other section' : `the other ${rest.length} sections`}. {kept}</p>
+      <p className="dr-next"><strong>What to do now:</strong> have the readers {next.todo}. {kept}</p>
       <div className="dr-actions">
-        <button type="button" className="btn btn-primary" disabled={!!runOff} onClick={onTestRest}>{testLabel}</button>
+        <button type="button" className="btn btn-primary" disabled={!!runOff} onClick={onTestRest}>{next.button}</button>
         {onReadDebate && <button type="button" className="dp-link" onClick={onReadDebate}>Read the debate so far</button>}
         <button type="button" className="dp-link" onClick={() => void copy()}>Copy my draft</button>
         <button type="button" className="dp-link" onClick={onShowTable}>Agenda, table and export</button>
@@ -121,7 +133,7 @@ export function DraftUnfinished({ draft, callsFor, company, runOff, onOpen, onTe
       {runOff && changed === 0 && <div className="dr-next">{runOff}</div>}
       <p role="status">{said}</p>
       <p className="dr-foot">{SAVED}</p>
-      <p className="dr-foot">{company ? `Uses your ${company} key. ` : ''}Usually {calls.fewest} to {calls.most} AI calls, never more than {calls.ceiling}.</p>
+      {runNote(draft, runs)}
       <p className="dr-foot">These are AI readers, not people. Real readers may find problems they missed.</p>
     </div>
   );
@@ -184,7 +196,7 @@ export function DraftNoObjection({ draft, title, transcript, camps, onEdit, onCl
           ))}
         </>
       )}
-      <p className="dr-next"><strong>What to do now:</strong> you can stop here and copy your draft{notes.length > 0 ? ', or change those sentences first' : `. If you change anything, you can have the ${count} readers read it again`}.</p>
+      <p className="dr-next"><strong>What to do now:</strong> you can stop here and copy your draft{notes.length > 0 ? `, or change ${notes.length === 1 ? 'that sentence' : 'those sentences'} first` : `. If you change anything, you can have the ${count} readers read it again`}.</p>
       <div className="dr-actions">
         <button type="button" className="btn btn-primary" onClick={() => void copy()}>Copy my draft</button>
         {draft.agenda.length === 1 && <button type="button" className="dp-link" onClick={() => onEdit(draft.agenda[0])}>Edit my draft</button>}

@@ -7,7 +7,9 @@ import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DraftPart, DraftProblem, DraftTest, DraftWhy } from '@lib/debate/draftTest/types';
 import type { TranscriptEntry } from '@lib/debate/types';
+import type { CallCounts } from './callCounts';
 import { DraftResults, type ResultsActions, type ResultsView } from './DraftResults';
+import { DraftRunNote } from './DraftRunNote';
 
 const camps = [{ id: 'accelerationist', label: 'Accelerationist' }, { id: 'safetyist', label: 'Safetyist' }, { id: 'skeptic', label: 'Skeptic' }];
 const why = (over: Partial<DraftWhy> = {}): DraftWhy => ({ must_achieve: 'Staff carry no contract risk.', belief: { text: 'Terms go unread.' }, ...over });
@@ -24,11 +26,15 @@ const transcript = [turn('t1', 'accelerationist', 'condition'), turn('t2', 'skep
 
 const spies = (): ResultsActions => ({ onAnswer: vi.fn(() => true), onTest: vi.fn(), onEditSection: vi.fn(() => true), onTestRest: vi.fn(), onUndo: vi.fn(() => true), onAskReasons: vi.fn(), onReadDebate: vi.fn(), onShowTable: vi.fn(), onClose: vi.fn() });
 
+const noteFor = (company: string | null, calls: CallCounts) => (_d: DraftTest, _ids: readonly string[], lead?: string) => (
+  <DraftRunNote recipients={{ run: company, check: 'Google Gemini' }} warnings={['Google may read it.']} calls={calls} lead={lead} />
+);
+
 function show(draft: DraftTest, start: ResultsView = { name: 'problem', at: 0 }, actions = spies()) {
   function Screen() {
     const [view, setView] = useState(start);
-    return <DraftResults title="My draft" draft={draft} transcript={transcript} camps={camps} view={view} onView={setView} asking={false} company="Anthropic"
-      callsFor={() => ({ fewest: 3, most: 14, ceiling: 28 })} actions={actions} />;
+    return <DraftResults title="My draft" draft={draft} transcript={transcript} camps={camps} view={view} onView={setView} asking={false} runNote={noteFor('Anthropic', { fewest: 3, most: 14, ceiling: 28 })}
+       actions={actions} />;
   }
   render(<Screen />);
   return actions;
@@ -83,7 +89,7 @@ describe('the problem screen (t/3964, r1)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Use this change' }));
     expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe('The City is responsible.');
     expect(actions.onAnswer).not.toHaveBeenCalled();
-    expect(screen.getByText(/Uses your Anthropic key\. Usually 3 to 14 AI calls, never more than 28\./)).toBeTruthy();
+    expect(screen.getByText(/Uses your Anthropic key, and your Google Gemini key to double-check what the readers find\. Usually 3 to 14 AI calls, never more than 28\./)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Save and test this section' }));
     expect(actions.onAnswer).toHaveBeenCalledWith('P1', 'p1', { kind: 'changed', text: 'The City is responsible.' });
     expect(actions.onTest).toHaveBeenCalledWith('P1');
@@ -105,8 +111,8 @@ describe('a section tested again (t/3964, r4 and r6)', () => {
     const entries = Object.entries(positions).map(([camp, position]) => turn(`n-${camp}`, camp, position));
     const draft: DraftTest = { agenda: ['P1'], parts: [part(problems, { text: 'New.', debated_text: 'New.', entry_ids: entries.map(e => e.id), earlier: [before], ...over })], changes: [{ id: 'c1', part_id: 'P1', before: before.text, after: 'New.', at: 'x' }] };
     const actions = spies();
-    render(<DraftResults title="My draft" draft={draft} transcript={entries} camps={camps} view={{ name: 'retest', partId: 'P1' }} onView={vi.fn()} asking={false} company={null}
-      callsFor={() => ({ fewest: 3, most: 14, ceiling: 28 })} actions={actions} />);
+    render(<DraftResults title="My draft" draft={draft} transcript={entries} camps={camps} view={{ name: 'retest', partId: 'P1' }} onView={vi.fn()} asking={false} runNote={noteFor(null, { fewest: 3, most: 14, ceiling: 28 })}
+       actions={actions} />);
     return actions;
   };
 
@@ -136,8 +142,7 @@ describe('a section tested again (t/3964, r4 and r6)', () => {
 describe('a test not finished, and a draft nobody objected to (t/3964, s05, s06 and s14)', () => {
   const open = (draft: DraftTest, entries: TranscriptEntry[] = transcript) => {
     const actions = spies();
-    render(<DraftResults title="My draft" draft={draft} transcript={entries} camps={camps} view={{ name: 'overview' }} onView={vi.fn()} asking={false} company="Google"
-      callsFor={() => ({ fewest: 6, most: 22, ceiling: 44 })} actions={actions} />);
+    render(<DraftResults title="My draft" draft={draft} transcript={entries} camps={camps} view={{ name: 'overview' }} onView={vi.fn()} asking={false} runNote={noteFor('Google', { fewest: 6, most: 22, ceiling: 44 })} actions={actions} />);
     return actions;
   };
   const clear = camps.map(c => turn(`t-${c.id}`, c.id, 'none'));
@@ -195,8 +200,7 @@ describe('a section changed since it was read (t/3964#13)', () => {
   const clear = camps.map(c => turn(`t-${c.id}`, c.id, 'none'));
   const open = (draft: DraftTest, entries: TranscriptEntry[], view: ResultsView = { name: 'overview' }, runOff?: string) => {
     const actions = spies();
-    render(<DraftResults title="My draft" draft={draft} transcript={entries} camps={camps} view={view} onView={vi.fn()} asking={false} company={null} runOff={runOff}
-      callsFor={() => ({ fewest: 3, most: 14, ceiling: 28 })} actions={actions} />);
+    render(<DraftResults title="My draft" draft={draft} transcript={entries} camps={camps} view={view} onView={vi.fn()} asking={false} runNote={noteFor(null, { fewest: 3, most: 14, ceiling: 28 })} runOff={runOff} actions={actions} />);
     return actions;
   };
 
@@ -259,5 +263,43 @@ describe('the overview (t/3964, r5)', () => {
   it('has no idea box when no idea repeats', () => {
     show(draftOf(problem()), { name: 'overview' });
     expect(screen.queryByText(/One idea is behind/)).toBeNull();
+  });
+});
+
+describe('what Design changed after seeing it built (t/3964#18)', () => {
+  const clear = camps.map(c => turn(`t-${c.id}`, c.id, 'none'));
+  const open = (draft: DraftTest, view: ResultsView = { name: 'overview' }) => render(
+    <DraftResults title="My draft" draft={draft} transcript={transcript} camps={camps} view={view} onView={vi.fn()} asking={false}
+      runNote={noteFor('Anthropic Claude', { fewest: 3, most: 14, ceiling: 28 })} actions={spies()} />,
+  );
+
+  it('names both companies and gives the warning wherever a run starts', () => {
+    open(draftOf(problem()), { name: 'answer', at: 0 });
+    expect(screen.getByText(/Uses your Anthropic Claude key, and your Google Gemini key to double-check what the readers find\./)).toBeTruthy();
+    expect(screen.getByText('Google may read it.')).toBeTruthy();
+  });
+
+  it('says in the overview only what is true of the readers', () => {
+    open(draftOf(problem({ raised_by: ['skeptic'] })));
+    expect(screen.getByText('The Skeptic objects.')).toBeTruthy();
+    cleanup();
+    open(draftOf(problem({ raised_by: ['accelerationist'] })));
+    expect(screen.getByText('The Accelerationist accepts only with a change.')).toBeTruthy();
+    cleanup();
+    open(draftOf(problem({ raised_by: ['accelerationist', 'skeptic'] })));
+    expect(screen.getByText('Accelerationist and Skeptic object, or accept only with a change.')).toBeTruthy();
+  });
+
+  it('names the section to finish when it is one the author changed', () => {
+    const before = { text: 'Was.', problems: [problem()], result: { positions: {}, entry_ids: [] } };
+    open({ agenda: ['P1'], parts: [part([], { state: 'stopped', problems: undefined, text: 'New.', debated_text: 'New.', earlier: [before], entry_ids: clear.map(e => e.id) })] });
+    expect(screen.getByRole('button', { name: 'Test section 1' })).toBeTruthy();
+    expect(screen.getByText(/have the readers finish section 1\./)).toBeTruthy();
+  });
+
+  it('speaks of one reader when a card has one', () => {
+    open(draftOf(problem({ raised_by: ['skeptic'], why: { skeptic: why({ belief: undefined }) } })), { name: 'problem', at: 0 });
+    expect(within(screen.getByRole('table')).getByText('It stated no belief about this.')).toBeTruthy();
+    expect(screen.queryByText(/No reader stated/)).toBeNull();
   });
 });
