@@ -146,6 +146,7 @@ function Copy-FidelityObject {
 
 function Set-FidelityPointText {
     # A point that lost a sentence: the kept sentences, unreworded. The restatements nobody checked go (t/3960#3).
+    # With attribution_text gone, the later retrieval-confidence step skips the point, so its link is not checked there.
     param($Point, [string]$Text, [string]$RemovedId)
     if ($Point -is [System.Collections.IDictionary]) {
         $Point['point'] = $Text; $Point['shortened'] = $RemovedId
@@ -180,6 +181,8 @@ function Edit-FidelitySummary {
         $Removed.Add([ordered]@{
                 id             = $Id
                 camp           = $P.Camp
+                # The point's place among the points this check saw: for a summary made in parts, its place in its part,
+                # not in the combined summary. Do not use it to put a point back.
                 original_index = $P.Index
                 action         = $(if ($Whole) { 'point' } else { 'sentence' })
                 sentences      = @($Bad | ForEach-Object { [ordered]@{ n = $_.N; text = $_.Text; mark = $Answers[$_.Id].Mark; passage = Limit-FidelityPassage $Answers[$_.Id].Passage; words = $Answers[$_.Id].Words } })

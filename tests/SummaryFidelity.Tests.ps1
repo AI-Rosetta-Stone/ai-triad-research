@@ -322,6 +322,53 @@ Describe 'A fault in the fidelity check itself (t/3960)' {
     }
 }
 
+Describe 'Whose key the checker gets (t/3960)' {
+    BeforeAll {
+        function script:Get-KeyFor {
+            param([string]$CheckerBackend)
+            InModuleScope AITriad -Parameters @{ CheckerBackend = $CheckerBackend } {
+                param($CheckerBackend)
+                $script:CheckerBackend = $CheckerBackend
+                Mock Get-AIModelBackend {
+                    if ($Model -ne 'checker') { return 'claude' }
+                    if ($script:CheckerBackend -eq 'unknown') { throw 'no such model' }
+                    $script:CheckerBackend
+                }
+                $Out = @(Get-FidelityApiKey -ApiKey 'callers-key' -SummaryModel 'summary' -CheckerModel 'checker' 3>&1)
+                @{ Key = @($Out | Where-Object { $_ -is [string] }) -join ''; Warned = @($Out | Where-Object { $_ -is [System.Management.Automation.WarningRecord] }) -join '' }
+            }
+        }
+    }
+
+    It 'passes the key when both models run on the same backend' {
+        (Get-KeyFor 'claude').Key | Should -Be 'callers-key'
+    }
+
+    It 'passes no key to a checker on another backend' {
+        $r = Get-KeyFor 'gemini'
+        $r.Key | Should -Be ''
+        $r.Warned | Should -Be ''
+    }
+
+    It 'passes no key, and says so, when a backend cannot be looked up' {
+        $r = Get-KeyFor 'unknown'
+        $r.Key | Should -Be ''
+        $r.Warned | Should -BeLike '*reads its key from the environment*no such model*'
+    }
+
+    It 'sends the checker of a one-call summary no key from another backend' {
+        InModuleScope AITriad {
+            Mock Get-FidelityModel { 'checker' }
+            Mock Get-AIModelBackend { if ($Model -eq 'checker') { 'gemini' } else { 'claude' } }
+            Mock Invoke-SummaryFidelityCheck { @{ Block = $null; Results = @() } }
+            Mock Set-FidelityBlock { }
+            $Result = [pscustomobject]@{ Summary = [pscustomobject]@{} }
+            Invoke-ResultFidelityCheck -PipelineResult $Result -DocumentText 'x' -DocId 'd' -ApiKey 'callers-key' -SummaryModel 'summary'
+            Should -Invoke Invoke-SummaryFidelityCheck -Times 1 -Exactly -ParameterFilter { $ApiKey -eq '' }
+        }
+    }
+}
+
 Describe 'What the public file says about removed text (t/3960#6)' {
     It 'carries the note in the block, on one part and on joined parts' {
         $r = InModuleScope AITriad {
