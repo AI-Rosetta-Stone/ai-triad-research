@@ -7,6 +7,10 @@ import { renderWithTopic } from '../../topic/testing';
 
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => null }));
 
+let mockActiveDebate: { draft_test?: object } | null = null;
+vi.mock('../../hooks/useDebateStore', () => ({ useDebateStore: (select: (s: { activeDebate: unknown }) => unknown) => select({ activeDebate: mockActiveDebate }) }));
+let mockActiveTab = 'debate';
+
 // Stub heavy child components to isolate SaveBar logic.
 const mockDrawer = vi.fn(() => null);
 vi.mock('./UnsyncedChangesDrawer', () => ({ UnsyncedChangesDrawer: (props: unknown) => mockDrawer(props) }));
@@ -34,6 +38,7 @@ const mockReloadKeepingEdits = vi.fn();
 
 vi.mock('../../hooks/useTaxonomyStore', () => {
   const state = () => ({
+    activeTab: mockActiveTab,
     dirty: mockDirty,
     save: vi.fn(),
     saveError: mockSaveError,
@@ -51,6 +56,7 @@ vi.mock('../../hooks/useTaxonomyStore', () => {
 
 const mockRefreshSync = vi.fn();
 const mockSyncActive = vi.fn();
+let mockSyncNews: Record<string, unknown> = {};
 vi.mock('../../hooks/useSyncStatus', () => ({
   useSyncStatus: (active?: boolean) => (mockSyncActive(active), {
     status: {
@@ -64,6 +70,7 @@ vi.mock('../../hooks/useSyncStatus', () => ({
       main_updated_available: false,
       rebase_in_progress: false,
       has_conflicts: false,
+      ...mockSyncNews,
     },
     refresh: mockRefreshSync,
   }),
@@ -344,5 +351,65 @@ describe('SaveBar resync button (t/4346)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Resync' }));
     await waitFor(() => expect(screen.getByRole('button', { name: 'Resyncing…' })).toBeDisabled());
     resolveCall({ ok: true, mode: 'rebase', session_ahead: 0, main_sha: 'abc', conflicts: false, message: 'Resynced' });
+  });
+});
+
+describe('on a Test my draft screen (t/3964)', () => {
+  beforeEach(() => {
+    mockDesktop = true;
+    mockDirty = new Set<string>();
+    mockSaveError = null;
+    mockValidationErrors = {};
+    mockIntegrityIssues = [];
+    mockStaleBranchHint = null;
+    mockUseFlag.mockReturnValue(false);
+    mockActiveTab = 'debate';
+    mockActiveDebate = { draft_test: {} };
+  });
+  afterEach(() => { mockActiveDebate = null; mockDesktop = false; mockSyncNews = {}; });
+  const save = () => screen.queryByRole('button', { name: 'Save' });
+
+  it('is gone while everything is saved', () => {
+    renderWithTopic(<SaveBar />);
+    expect(save()).toBeNull();
+  });
+
+  it('shows unsaved changes', () => {
+    mockDirty = new Set(['safetyist']);
+    renderWithTopic(<SaveBar />);
+    expect(save()).not.toBeNull();
+  });
+
+  // The website, as an admin: the only place the bar has sync news.
+  it.each([
+    ['pending changes', { unsynced_count: 2 }],
+    ['conflicts', { has_conflicts: true }],
+    ['an upstream update', { main_updated_available: true }],
+    ['a paused rebase', { rebase_in_progress: true }],
+  ])('shows for %s to sync', (_name, news) => {
+    mockDesktop = false;
+    mockUseFlag.mockImplementation((flag: string) => flag === 'permission-admin-features');
+    mockSyncNews = { enabled: true, ...news };
+    renderWithTopic(<SaveBar />);
+    expect(save()).not.toBeNull();
+  });
+
+  it('is gone on the website too when sync has no news', () => {
+    mockDesktop = false;
+    mockUseFlag.mockImplementation((flag: string) => flag === 'permission-admin-features');
+    mockSyncNews = { enabled: true };
+    renderWithTopic(<SaveBar />);
+    expect(save()).toBeNull();
+  });
+
+  it('stays on other tabs and for an ordinary debate', () => {
+    mockActiveTab = 'situations';
+    const other = renderWithTopic(<SaveBar />);
+    expect(save()).not.toBeNull();
+    other.unmount();
+    mockActiveTab = 'debate';
+    mockActiveDebate = {};
+    renderWithTopic(<SaveBar />);
+    expect(save()).not.toBeNull();
   });
 });

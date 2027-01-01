@@ -81,6 +81,8 @@ const ALLOWED_DIFFERENCES = [
   'license', 'camps[0].slot', 'camps[1].slot', 'camps[2].slot', 'compat',
   // t/3476 (D-265): the pack names its own wording and home-page files; the built-in's words are in code, so it names none.
   'topic.framing.examples', 'topic.intro',
+  // t/3965: until the AI data's topic.json carries the reader lines, then remove these (and update the fixture).
+  'camps[0].wants', 'camps[1].wants', 'camps[2].wants',
 ];
 
 /** Every leaf path where two parsed manifests differ, with both values (arrays by index, objects by key). */

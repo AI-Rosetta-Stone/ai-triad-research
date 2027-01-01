@@ -1,22 +1,29 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-// t/3778, t/3814: a Test my draft debate's page. It wires the store to the two screens: the check of the parts, which sends nothing, and after
-// Continue the agenda and problems. It only reads and calls the store; it sends nothing itself.
+// t/3778, t/3814: a Test my draft debate's page. It wires the store to its screens: the start, which sends nothing, the running test, and after
+// it the results. It only reads and calls the store; it sends nothing itself.
 
 import { useState, useSyncExternalStore, type ReactNode } from 'react';
-import { draftCallCounts, draftFirstLookCounts, draftFurtherCounts } from '@lib/debate/draftTest/callCount';
+import { draftCallCounts, draftFurtherCounts } from '@lib/debate/draftTest/callCount';
 import { canDebateFurther } from '@lib/debate/draftTest/further';
 import type { DraftTest } from '@lib/debate/draftTest/types';
 import { POVER_INFO } from '@lib/debate/poverInfo';
 import type { DebateSession } from '@lib/debate/types';
 import { useDebateStore } from '../../hooks/useDebateStore';
+import { listShortfall } from '../../hooks/useDebateStore/shared/draftList';
 import { getModelRegistry } from '../../hooks/useDebateStore/shared/modelConfig';
 import { backendForModelWithFallback, useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import { isRunning, subscribeRunning } from '../../navigation/runningSignal';
+import { useTopic } from '../../topic/TopicProvider';
 import { recipientWarnings } from '../debate/draftRecipients';
 import { CheckParts, type DraftRecipients } from './CheckParts';
+import { DraftDebatePage } from './DraftDebate';
+import { DraftResults, type ResultsView } from './DraftResults';
+import { DraftRunNote } from './DraftRunNote';
+import { DraftRunning } from './DraftRunning';
 import { DraftTestScreen } from './DraftTestScreen';
+import { draftSections, numberedProblems } from './draftDebateModel';
 
 /** The model registry's name for a company; `null` is the author's own Ollama server. */
 function companyName(backend: string): string | null {
@@ -40,12 +47,22 @@ function warningsOf(draft: DraftTest, model: string): string[] {
 
 /** Anything already read or debated: then "nothing has been sent" is untrue, after a restart too. */
 const sentBeforeOf = (draft: DraftTest): boolean => draft.parts.some(p => p.sort !== undefined || p.state !== 'not_started');
-const unread = (draft: DraftTest): boolean => draft.parts.some(p => p.state === 'not_started' && !p.sort && draft.agenda.includes(p.id));
+
+/** A debated section whose list is missing, old or unchecked: the agenda screen says so and can redo it (t/3964#9, point 4). Anything
+ *  else has a results screen, an unfinished test included. */
+const needsAgenda = (draft: DraftTest): boolean => draft.agenda.every(id => draft.parts.find(p => p.id === id)?.state === 'done')
+  && draft.parts.some(p => draft.agenda.includes(p.id) && listShortfall(p) !== null);
 
 /** A part is not finished while its list is being written: shown as running, so nothing says the list is missing or empty meanwhile. */
 function whileListing(draft: DraftTest, activity: string | null): DraftTest {
   const id = /^Listing the problems in part (.+)$/.exec(activity ?? '')?.[1];
   return id ? { ...draft, parts: draft.parts.map(p => (p.id === id ? { ...p, state: 'running' as const } : p)) } : draft;
+}
+
+/** t/3964: from a turn in the debate to the problem it raised. Not while a run, or the agenda screen, stands where it would open. */
+function problemOpener(draft: DraftTest, busy: boolean, show: (at: number) => void) {
+  if (busy || needsAgenda(draft)) return undefined;
+  return (partId: string, problemId: string) => show(numberedProblems(draft).findIndex(p => p.part.id === partId && p.problem.id === problemId));
 }
 
 export function DraftTestHost({ debate, draft, runOff }: {
@@ -55,12 +72,18 @@ export function DraftTestHost({ debate, draft, runOff }: {
   runOff?: ReactNode;
 }) {
   const [checking, setChecking] = useState(!sentBeforeOf(draft));
+  const [reading, setReading] = useState(false);
+  const [view, setView] = useState<ResultsView>({ name: 'overview' });
+  const [table, setTable] = useState(false);
+  const [askingWhy, setAskingWhy] = useState(false);
   const busy = useSyncExternalStore(subscribeRunning, () => isRunning('debate', debate.id));
   const activity = useDebateStore(s => s.debateActivity);
+  const asking = useDebateStore(s => s.debateGenerating);
   const error = useDebateStore(s => s.debateError);
   const model = useDebateStore(s => s.debateModel) || useTaxonomyStore.getState().geminiModel;
   const store = useDebateStore.getState;
-  const camps = debate.active_povers.filter(id => id !== 'user').map(id => ({ id, label: POVER_INFO[id as keyof typeof POVER_INFO].label }));
+  const topic = useTopic();
+  const camps = debate.active_povers.filter(id => id !== 'user').map(id => ({ id, label: POVER_INFO[id as keyof typeof POVER_INFO].label, wants: topic.camps.find(c => c.key === id)?.wants }));
   const callsFor = (partIds: readonly string[]) => draftCallCounts(draft, partIds, camps.length);
   const sent = sentBeforeOf(draft);
   const shown = busy ? whileListing(draft, activity) : draft;
@@ -70,23 +93,56 @@ export function DraftTestHost({ debate, draft, runOff }: {
     onRun: (partId: string) => void store().debateDraftFurther(partId),
   };
 
+  const campLabel = (id: string) => camps.find(c => c.id === id)?.label ?? id;
+  const debated = draft.parts.some(p => p.entry_ids.length > 0);
+
+  const askReasons = (partId: string) => {
+    setAskingWhy(true);
+    void store().askDraftReasons(partId).finally(() => setAskingWhy(false));
+  };
+
+  const openProblem = problemOpener(draft, busy, at => { setView({ name: 'problem', at }); setTable(false); setReading(false); });
+
   return (
     <>
       {error && <p className="dp-error" role="alert">{error}</p>}
-      {checking ? (
+      {busy && !askingWhy ? (
+        <DraftRunning draft={shown} transcript={debate.transcript} camps={camps} asking={asking} activity={activity} onStop={() => store().stopDebateRun()} />
+      ) : reading ? (
+        <DraftDebatePage sections={draftSections(draft, debate.transcript)} campLabel={campLabel} readers={camps.length} numbered={draft.parts.length > 1} onBack={() => setReading(false)} onOpenProblem={openProblem} />
+      ) : checking ? (
         <CheckParts
-          draft={draft} sentBefore={sent} fixedNote={debate.author_private?.fixed}
-          recipients={recipientsOf(draft, model)} calls={draftFirstLookCounts(camps.length)} warnings={warningsOf(draft, model)} runOff={runOff}
+          draft={draft} sentBefore={sent} fixedNote={debate.author_private?.fixed} readers={camps.length}
+          recipients={recipientsOf(draft, model)} calls={callsFor(draft.agenda)} warnings={warningsOf(draft, model)} runOff={runOff}
           actions={{
             onJoin: id => store().mergeDraftPart(id),
             onSplit: (id, at) => store().splitDraftPart(id, at),
             onFixed: (id, fixed) => store().setDraftPartFixed(id, fixed),
             onSetAgenda: ids => store().setDraftAgenda(ids),
-            onContinue: () => { setChecking(false); if (unread(draft)) void store().lookAtDraft(); },
+            onStart: () => { setChecking(false); void store().debateDraftAgenda(); },
             onBack: () => (sent ? setChecking(false) : store().closeDebate()),
           }}
         />
+      ) : !table && !needsAgenda(draft) ? (
+        <DraftResults
+          draft={draft} title={debate.title} transcript={debate.transcript} camps={camps} view={view} onView={setView}
+          runNote={(changed, ids, buttons, lead) => <DraftRunNote recipients={recipientsOf(changed, model)} warnings={warningsOf(changed, model)} calls={draftCallCounts(changed, ids, camps.length)} lead={lead}>{buttons}</DraftRunNote>}
+          asking={askingWhy} runOff={runOff}
+          actions={{
+            onAnswer: (partId, problemId, answer) => store().setDraftAnswer(partId, problemId, answer),
+            onTest: id => void store().debateDraftPart(id),
+            onTestRest: () => void store().debateDraftAgenda(),
+            onEditSection: (id, text) => store().editDraftText(id, text),
+            onUndo: id => store().undoDraftChange(id).undone,
+            onAskReasons: askReasons,
+            onReadDebate: () => setReading(true),
+            onShowTable: () => setTable(true),
+            onClose: () => store().closeDebate(),
+          }}
+        />
       ) : (
+        <>
+        {table && !needsAgenda(draft) && <button type="button" className="dp-link" onClick={() => setTable(false)}>Back to what the readers raised</button>}
         <DraftTestScreen
           draft={shown} title={debate.title} camps={camps} callsFor={callsFor} busy={busy} activity={activity} runOff={runOff} further={further}
           agenda={{
@@ -98,7 +154,9 @@ export function DraftTestHost({ debate, draft, runOff }: {
           }}
           problems={{ onAnswer: (partId, problemId, answer) => store().setDraftAnswer(partId, problemId, answer) }}
           onFields={(partId, problemId, fields) => store().setDraftProblemFields(partId, problemId, fields)}
+          onReadDebate={debated ? () => setReading(true) : undefined}
         />
+        </>
       )}
     </>
   );

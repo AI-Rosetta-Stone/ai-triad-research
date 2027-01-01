@@ -43,6 +43,7 @@ import { localNodeSelection } from './nodeSelection.js';
 import { splitDraft } from './parts.js';
 import { runPart } from './runPart.js';
 import { checkPart } from './check.js';
+import { askReasons } from './why.js';
 import { summarizePart } from './summary.js';
 import { paidReply, spendLedger } from './spendLedger.js';
 import type { DraftPart, DraftTest } from './types.js';
@@ -220,10 +221,11 @@ interface Setup {
   rounds: number | undefined;
 }
 
-/** The finished part's list of problems, then the second reader's check, each with its own prompt and reply saved. */
+/** The finished part's list of problems, the second reader's check and each reader's reasons, each with its own prompt and reply saved. */
 async function summarize(
-  test: DraftTest, partId: string, transcript: TranscriptEntry[], { dir, model, name, planted }: { dir: string; model: string; name: string; planted?: object }, s: Setup,
+  test: DraftTest, partId: string, transcript: TranscriptEntry[], saveAs: Summarising, s: Setup,
 ): Promise<void> {
+  const { dir, model, name, planted } = saveAs;
   const call = (step: 'summary' | 'check', stepModel: string) => {
     let n = 0;
     return async (prompt: string): Promise<string> => {
@@ -235,7 +237,11 @@ async function summarize(
       return reply;
     };
   };
-  const save = async (saved: DraftTest): Promise<void> => { fs.writeFileSync(path.join(dir, 'session.json'), JSON.stringify({ model, draft_test: saved, transcript, planted }, null, 2)); };
+  let latest = test;
+  const save = async (saved: DraftTest): Promise<void> => {
+    latest = saved;
+    fs.writeFileSync(path.join(dir, 'session.json'), JSON.stringify({ model, draft_test: saved, transcript, planted }, null, 2));
+  };
   const summarised = await summarizePart(test, partId, transcript, { signal: s.stop.signal, ask: call('summary', model), save });
   if (!summarised.parts.find(p => p.id === partId)!.problems) return;
   const checkModel = arg('check-model') ?? model;
@@ -246,6 +252,31 @@ async function summarize(
   const kept = summarised.ai_companies ?? { run: runBackend, ...(backend === runBackend ? {} : { check: backend }) };
   await checkPart({ ...summarised, ai_companies: kept }, partId, transcript, {
     signal: s.stop.signal, ask: call('check', checkModel), save, model: checkModel, backend, sameFamily: backend === runBackend,
+  });
+  await reasons(latest, partId, transcript, saveAs, save, s);
+}
+
+interface Summarising { dir: string; model: string; name: string; ideas: boolean; planted?: object }
+
+/** Each reader's reasons, asked of the debaters' model once the list is checked. */
+async function reasons(
+  test: DraftTest, partId: string, transcript: TranscriptEntry[], { dir, model, name, ideas }: Summarising,
+  write: (saved: DraftTest) => Promise<void>, s: Setup,
+): Promise<void> {
+  let latest = test;
+  const calls = new Map<string, number>();
+  await askReasons(test, partId, transcript, {
+    camps: s.camps, grounding: s.grounding, taxonomy: ideas, matchAgainst: s.match, signal: s.stop.signal,
+    ask: async (prompt, camp) => {
+      const n = (calls.get(camp) ?? 0) + 1;
+      calls.set(camp, n);
+      fs.writeFileSync(path.join(dir, `why-${camp}-${n}.prompt.txt`), prompt);
+      const most = getModelCapabilities(loadModelRegistry(s.repoRoot), model).maxOutputTokens;
+      const reply = await paidReply(prompt, model, s.adapter!, s.ledger, s.stop, { name, step: 'why', run: s.run, camp, n }, draftReadTokens(most));
+      fs.writeFileSync(path.join(dir, `why-${camp}-${n}.reply.txt`), reply);
+      return reply;
+    },
+    save: async change => { latest = change(latest); await write(latest); return latest; },
   });
 }
 
@@ -324,7 +355,7 @@ async function runDraft({ name, partId, test }: ReturnType<typeof drafts>[number
     },
   });
   const state = result.test.parts.find(p => p.id === partId)!.state;
-  if (model && state === 'done') await summarize(result.test, partId, transcript, { dir, model, name, planted }, s);
+  if (model && state === 'done') await summarize(result.test, partId, transcript, { dir, model, name, planted, ideas: opened.ideas }, s);
   console.log(`${name}: ${model ? state : 'printed'}, ${[...calls.values()].reduce((a, b) => a + b, 0)} debater prompts in ${dir}`);
   if (model) console.log(`spent so far: $${s.ledger.spent().toFixed(4)}`);
 }

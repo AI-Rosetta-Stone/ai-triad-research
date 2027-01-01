@@ -109,7 +109,7 @@ export const PLAIN_TEXT = /^[^<>\u0000-\u001f\u007f-\u009f\u2028\u2029]+$/;
 /** The bounds of the manifest's public fields, defined once: the manifest schema and the page's public form (pageContext.ts) both read them. */
 export const TOPIC_LIMITS = {
   name: 80, issue: 300, summary: 140, domainPhrase: 60, subtopic: 80, subtopics: 50,
-  campLabel: 40, campShortLabel: 8, campDescription: 600, camps: { min: 2, max: 5 }, variants: 10, variantLabel: 40, variantDescription: 600, glyphPaths: 6,
+  campLabel: 40, campShortLabel: 8, campDescription: 600, campWants: 140, camps: { min: 2, max: 5 }, variants: 10, variantLabel: 40, variantDescription: 600, glyphPaths: 6,
 } as const;
 /** The camp roles; the manifest's camp and the page's public camp both use this one list. */
 export const CAMP_ROLES = ['for', 'against', 'skeptic', 'other'] as const;
@@ -150,6 +150,9 @@ const camp = z.looseObject({
   shortLabel: plainText(TOPIC_LIMITS.campShortLabel).optional(),
   role: z.enum(CAMP_ROLES),
   description: plainText(TOPIC_LIMITS.campDescription),
+  /** t/3965: one line on what this viewpoint wants, shown to a reader beside its name. Screen text only: it goes into no
+   *  prompt (feeding it to a model is a prompt change, Comp-Linguist reviews). Absent: show the name only, never `description`. */
+  wants: plainText(TOPIC_LIMITS.campWants).optional(),
   color: z.string().regex(COLOR),
   glyph,
   /** The palette slot the screens draw this camp in (t/2740#7). Either every camp declares one or none does; absent means the camp's position. */

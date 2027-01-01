@@ -31,6 +31,8 @@ export interface DraftTestScreenProps {
   problems: ProblemProps['actions'];
   onFields?: ProblemProps['onFields'];
   sources?: ProblemProps['sources'];
+  /** t/3964: opens the debate page. Absent until something has been debated. */
+  onReadDebate?: () => void;
 }
 
 /** The draft as it now reads, and the replies prepared for the parts kept as they were. */
@@ -51,7 +53,7 @@ function RevisedDraft({ draft }: { draft: DraftTest }) {
 
 const changesIn = (draft: DraftTest): number => draft.parts.reduce((n, p) => n + (p.problems ?? []).filter(x => x.answer?.kind === 'changed').length, 0);
 
-export function DraftTestScreen({ draft, title, camps, agenda, callsFor, busy, activity, runOff, further, problems, onFields, sources }: DraftTestScreenProps) {
+export function DraftTestScreen({ draft, title, camps, agenda, callsFor, busy, activity, runOff, further, problems, onFields, sources, onReadDebate }: DraftTestScreenProps) {
   const [revised, setRevised] = useState(false);
   const [show, setShow] = useState<{ partId: string } | null>(null);
   const columns = useRef<HTMLDivElement>(null);
@@ -67,6 +69,7 @@ export function DraftTestScreen({ draft, title, camps, agenda, callsFor, busy, a
   return (
     <div className="dt-screen">
       <div className="dt-top">
+        {onReadDebate && <button type="button" className="btn btn-sm" onClick={onReadDebate}>Read the debate</button>}
         <button type="button" className="btn btn-sm" aria-pressed={revised} onClick={() => setRevised(v => !v)}>
           {revised ? 'Back to the problems' : `See my revised draft (${changes} ${changes === 1 ? 'change' : 'changes'})`}
         </button>

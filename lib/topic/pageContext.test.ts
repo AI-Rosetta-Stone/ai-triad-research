@@ -18,7 +18,7 @@ describe('public form (strict)', () => {
   it('pins the key set', () => {
     expect(Object.keys(PublicTopicSchema.shape).sort()).toEqual(['camps', 'compat', 'domainPhrase', 'intro', 'issue', 'modules', 'name', 'subtopics', 'summary']);
     expect(Object.keys(PublicTopicSchema.shape.camps.element.shape).sort()).toEqual(
-      ['color', 'description', 'glyph', 'key', 'label', 'prefix', 'role', 'shortLabel', 'slot', 'variants'],
+      ['color', 'description', 'glyph', 'key', 'label', 'prefix', 'role', 'shortLabel', 'slot', 'variants', 'wants'],
     );
     expect(Object.keys(PublicTopicSchema.shape.camps.element.shape.variants.element.shape).sort()).toEqual(['description', 'id', 'label']);
     expect(Object.keys(PublicTopicSchema.shape.modules.shape).sort()).toEqual(['empiricalFactCheck', 'policyActions']);
@@ -186,5 +186,21 @@ describe('public form: pins for the surviving mutants', () => {
     const c = createPageTopicContext('ai-policy', f);
     expect(c.subtopics).toEqual([]);
     expect(toPublicTopic(c).subtopics).toEqual([]);
+  });
+});
+
+describe('a viewpoint\'s wants line (t/3965)', () => {
+  it('reaches the page for the AI topic', () => {
+    expect(page().camps.map((c) => c.wants)).toEqual([
+      'An AI that wants useful AI put to work quickly',
+      'An AI that wants safeguards proven before AI is put to work',
+      'An AI that doubts big claims about AI, hopeful or fearful, and asks for evidence',
+    ]);
+  });
+  it('is optional: a topic without it loads and has none, never the description', () => {
+    const camps = form.camps.map(({ wants: _wants, ...c }) => c);
+    const bare = createPageTopicContext('ai-policy', { ...form, camps });
+    expect(bare.camps.map((c) => c.wants)).toEqual([undefined, undefined, undefined]);
+    expect(toPublicTopic(bare).camps.some((c) => 'wants' in c)).toBe(false);
   });
 });

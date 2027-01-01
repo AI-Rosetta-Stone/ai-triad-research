@@ -1,0 +1,29 @@
+/* t/3964: the debate on a draft, on the running screen and the debate page. */
+.dd-page { display: flex; flex-direction: column; gap: var(--sp-3); width: 100%; max-width: 780px; margin: 0 auto; container-type: inline-size; }
+.dd-page h2, .dd-page p { margin: 0; }
+.dd-lead { font-size: var(--text-md); }
+.dd-state, .dd-note { color: var(--text-secondary); font-size: var(--text-sm); }
+.dd-section { margin: var(--sp-3) 0 var(--sp-2); font-size: var(--text-sm); font-weight: 600; color: var(--text-secondary); }
+.dd-round { margin: var(--sp-3) 0 var(--sp-1); font-size: var(--text-xs); color: var(--text-secondary); }
+.dd-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); }
+
+.dd-readers { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: var(--sp-2); list-style: none; margin: 0; padding: 0; }
+.dd-readers li { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3); border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--bg-secondary); }
+.dd-status { font-weight: 600; color: var(--text-secondary); }
+.dd-status-answering { color: var(--text-primary); }
+
+.dd-row { display: grid; grid-template-columns: 1fr; gap: var(--sp-1) var(--sp-3); margin-bottom: var(--sp-2); }
+.dd-turn { padding: var(--sp-2) var(--sp-3); border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--bg-secondary); min-width: 0; }
+.dd-turn p { margin: var(--sp-1) 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.dd-failed p, .dd-quiet, .dd-now { color: var(--text-secondary); }
+.dd-now { font-style: italic; }
+.dd-aside { font-size: var(--text-sm); color: var(--text-secondary); }
+.dd-aside > div { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-1); margin-bottom: var(--sp-2); }
+.dd-aside blockquote { margin: 0; padding-left: var(--sp-2); border-left: 3px solid var(--border-color); color: var(--text-primary); }
+
+@container (min-width: 640px) {
+  .dd-beside { grid-template-columns: 14rem minmax(0, 1fr); }
+  .dd-beside .dd-aside { grid-column: 1; }
+  .dd-beside .dd-turn { grid-column: 2; }
+}
+@media (max-width: 639px) { .dd-actions button { min-height: 44px; } }

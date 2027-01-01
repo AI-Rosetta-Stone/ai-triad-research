@@ -127,12 +127,28 @@ export function draftCheckCompany(run: BackendId, withKey: readonly BackendId[])
 }
 
 /**
- * The model that does the second reading (t/3793). When the author kept a second company it is that company's basic
- * model (`debateTiers.basic` of the model registry); otherwise the debate's own model.
+ * The second reader for each company that can be kept: the models the quality tests measured (t/3867; t/3971#3,
+ * t/3972). Not `debateTiers.basic`, whose models were never measured for this. To move into `purposeModels`.
+ */
+export const DRAFT_CHECK_GEMINI_MODEL = 'gemini-3.8-flash';
+export const DRAFT_CHECK_CLAUDE_MODEL = 'claude-sonnet-5-6';
+const DRAFT_CHECK_MODELS: Partial<Record<BackendId, string>> = { gemini: DRAFT_CHECK_GEMINI_MODEL, claude: DRAFT_CHECK_CLAUDE_MODEL };
+
+/**
+ * The model that does the second reading (t/3793). When the author kept a second company it is that company's measured
+ * model; otherwise the debate's own model. Undefined when the registry no longer lists the measured model: the list is
+ * then left unchecked, and the screen says so.
  */
 export function draftCheckModel(
-  run: { model: string; backend: BackendId }, kept: BackendId | undefined, basic: Readonly<Record<string, string>>,
-): { model: string; backend: BackendId; sameFamily: boolean } {
-  const other = kept && kept !== run.backend ? basic[kept] : undefined;
-  return other ? { model: other, backend: kept!, sameFamily: false } : { model: run.model, backend: run.backend, sameFamily: true };
+  run: { model: string; backend: BackendId }, kept: BackendId | undefined, registry: Pick<ModelRegistry, 'models'>,
+): { model: string; backend: BackendId; sameFamily: boolean } | undefined {
+  const own = { model: run.model, backend: run.backend, sameFamily: true };
+  if (!kept || kept === run.backend) return own;
+  const other = DRAFT_CHECK_MODELS[kept];
+  if (!other) return own;
+  if (!registry.models.some(m => m.id === other)) {
+    console.warn(`[draftTest] WARN: ${other} is not in the model registry; the list is not checked`);
+    return undefined;
+  }
+  return { model: other, backend: kept, sameFamily: false };
 }

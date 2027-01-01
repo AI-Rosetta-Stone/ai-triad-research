@@ -41,9 +41,9 @@ async function call(opts: { request: () => Promise<TopicContext>; open?: boolean
 
 const KEYS = ['id', 'isDefault', 'manifest', 'tools'];
 const MANIFEST_KEYS = ['camps', 'domainPhrase', 'issue', 'modules', 'name', 'subtopics'];
-// t/2771 (Shared Lib p/76#99): the public form may also carry `compat` (the manifest) and `slot` (each camp), optional keys of lib/topic's PublicTopicSchema; valid before and after that change.
+// t/2771 (Shared Lib p/76#99): the public form may also carry `compat` (the manifest) and `slot` (each camp), optional keys of lib/topic's PublicTopicSchema; valid before and after that change. t/3965: a camp may also carry `wants`, optional too.
 const OPTIONAL_MANIFEST_KEYS = ['compat'];
-const CAMP_KEYS = ['color', 'description', 'glyph', 'key', 'label', 'prefix', 'role', 'shortLabel', 'slot', 'variants'];
+const CAMP_KEYS = ['color', 'description', 'glyph', 'key', 'label', 'prefix', 'role', 'shortLabel', 'slot', 'variants', 'wants'];
 
 describe('GET /api/topic (t/2603)', () => {
   it('the default topic: id, isDefault, tools and the allow-listed manifest; cacheable', async () => {

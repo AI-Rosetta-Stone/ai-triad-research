@@ -7,14 +7,23 @@
 
 import type { StateCreator } from 'zustand';
 import { mergeWithNext, splitPartAt } from '@lib/debate/draftTest/parts';
-import type { DraftAnswer, DraftPart, DraftProblem, DraftTest } from '@lib/debate/draftTest/types';
+import { restoresAnswer } from '@lib/debate/draftTest/changes';
+import type { DraftAnswer, DraftChange, DraftPart, DraftProblem, DraftTest } from '@lib/debate/draftTest/types';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
-import { nowISO } from '@lib/debate/helpers';
+import { generateId, nowISO } from '@lib/debate/helpers';
 import type { DebateStore } from '../types';
 
 export type DraftProblemFields = Partial<Pick<DraftProblem, 'who' | 'kind' | 'priority' | 'owner'>>;
 
+/** `blockedBy`: the later change to the same section that has to be undone first. Without it, the section or the change
+ *  is gone, or its text is no longer what that change left. */
+export type DraftUndoResult = { undone: true } | { undone: false; blockedBy?: DraftChange };
+
 export interface DraftSlice {
+  /** t/3963: changes a section's whole text without a listed problem. Section borders stay put. False = refused (empty). */
+  editDraftText: (partId: string, text: string) => boolean;
+  /** t/3963: undoes a text change. Only a section's newest change can go (t/3962#5). */
+  undoDraftChange: (changeId: string) => DraftUndoResult;
   /** Saves (or with `undefined` removes) what the author did about a problem. A `changed` answer puts `answer.text` in
    *  the part's text in place of the quoted sentence; removing or replacing it puts the quote back. False = nothing was
    *  saved, because that sentence is no longer in the part's text (or appears more than once, so which one is unknown). */
@@ -50,6 +59,39 @@ function withPart(draft: DraftTest, part: DraftPart): DraftTest {
   return { ...draft, parts: draft.parts.map(p => (p.id === part.id ? part : p)) };
 }
 
+function withAnswer(problem: DraftProblem, answer: DraftAnswer | undefined): DraftProblem {
+  const { answer: _was, ...rest } = problem;
+  return answer ? { ...rest, answer } : rest;
+}
+
+const newestChange = (draft: DraftTest, partId: string): DraftChange | undefined =>
+  [...(draft.changes ?? [])].reverse().find(c => c.part_id === partId);
+
+/** The record after a section's text went from `before.text` to `after`. A change that exactly takes back the newest
+ *  one removes it instead of adding a second. */
+function recorded(draft: DraftTest, before: DraftPart, after: string, problem?: DraftProblem): DraftChange[] {
+  const changes = draft.changes ?? [];
+  const newest = newestChange(draft, before.id);
+  if (newest && newest.after === before.text && newest.before === after && newest.problem_id === problem?.id) {
+    return changes.filter(c => c !== newest);
+  }
+  return [...changes, {
+    id: generateId(), part_id: before.id, before: before.text, after,
+    ...(problem ? { problem_id: problem.id, ...(problem.answer ? { answer_before: problem.answer } : {}) } : {}),
+    ...(before.run ? { run: before.run } : {}),
+    at: nowISO(),
+  }];
+}
+
+/** The draft with one of its changes taken back. The earlier answer returns only to the problem it was given on. */
+function withoutChange(draft: DraftTest, part: DraftPart, change: DraftChange): DraftTest {
+  const problems = restoresAnswer(part, change)
+    ? part.problems!.map(p => (p.id === change.problem_id ? withAnswer(p, change.answer_before) : p))
+    : part.problems;
+  const back: DraftPart = { ...part, text: change.before, ...(problems ? { problems } : {}) };
+  return { ...withPart(draft, back), changes: draft.changes!.filter(c => c.id !== change.id) };
+}
+
 export const createDraftSlice: StateCreator<DebateStore, [], [], DraftSlice> = (set, get) => {
   /** The open debate's draft, unless this is someone else's read-only copy. */
   const openDraft = (): DraftTest | undefined => (get().communityReadOnly ? undefined : get().activeDebate?.draft_test);
@@ -70,12 +112,16 @@ export const createDraftSlice: StateCreator<DebateStore, [], [], DraftSlice> = (
     return false;
   };
 
-  /** Groups or splits; the library throws on what it refuses, which is a `false` here. */
+  /** Groups or splits; the library throws on what it refuses, which is a `false` here. The reshaped sections' undo
+   *  records go: their text stays, but it is no longer that section's. */
   const reshape = (action: string, partId: string, change: (draft: DraftTest) => DraftTest): boolean => {
     const draft = openDraft();
     if (!draft) return false;
     try {
-      save(change(draft), action);
+      const next = change(draft);
+      const kept = new Map(next.parts.map(p => [p.id, p.text]));
+      const same = new Set(draft.parts.filter(p => kept.get(p.id) === p.text).map(p => p.id));
+      save(next.changes ? { ...next, changes: next.changes.filter(c => same.has(c.part_id)) } : next, action);
       return true;
     } catch (err) {
       getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-store', level: 'warn', debate_id: get().activeDebate?.id, message: `WARN: ${action} refused for part ${partId}`, error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
@@ -94,14 +140,37 @@ export const createDraftSlice: StateCreator<DebateStore, [], [], DraftSlice> = (
       save(withPart(draft, fixed ? { ...rest, fixed: true } : rest), 'setDraftPartFixed');
     },
 
+    editDraftText: (partId, text) => {
+      const draft = openDraft();
+      const found = draft?.parts.find(p => p.id === partId);
+      if (!draft || !found || !text.trim()) {
+        getGlobalRecorder()?.record({ type: 'state.change', component: 'debate-store', level: 'warn', debate_id: get().activeDebate?.id, message: `WARN: editDraftText saved nothing (part ${partId})` });
+        return false;
+      }
+      if (text !== found.text) save({ ...withPart(draft, { ...found, text }), changes: recorded(draft, found, text) }, 'editDraftText');
+      return true;
+    },
+
+    undoDraftChange: (changeId) => {
+      const draft = openDraft();
+      const change = draft?.changes?.find(c => c.id === changeId);
+      const part = draft?.parts.find(p => p.id === change?.part_id);
+      if (!draft || !change || !part) return { undone: false };
+      const newest = newestChange(draft, part.id)!;
+      if (newest.id !== change.id) return { undone: false, blockedBy: newest };
+      if (part.text !== change.after) return { undone: false };
+      save(withoutChange(draft, part, change), 'undoDraftChange');
+      return { undone: true };
+    },
+
     setDraftAnswer: (partId, problemId, answer) => {
       const found = find(partId, problemId);
       const text = found && answeredText(found.part, found.problem, answer);
       if (!found || text === null || text === undefined) return refuse('setDraftAnswer', partId, problemId);
-      const { answer: _earlier, ...rest } = found.problem;
-      const problem: DraftProblem = answer ? { ...rest, answer } : rest;
+      const problem = withAnswer(found.problem, answer);
       const part = { ...found.part, text, problems: found.part.problems!.map(p => (p.id === problemId ? problem : p)) };
-      save(withPart(found.draft, part), 'setDraftAnswer');
+      const next = withPart(found.draft, part);
+      save(text === found.part.text ? next : { ...next, changes: recorded(found.draft, found.part, text, found.problem) }, 'setDraftAnswer');
       return true;
     },
 

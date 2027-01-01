@@ -7,7 +7,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { runPart, earlierParts, EARLIER_MAX_LINES, EARLIER_MAX_CHARS, type RunPartDeps } from './runPart.js';
 import { splitDraft } from './parts.js';
 import { parseDraftReply } from './reply.js';
-import { draftCallCounts, draftFirstLookCounts } from './callCount.js';
+import { draftCallCounts, draftFirstLookCounts, draftReasonsCounts, draftRelistCounts } from './callCount.js';
+import { restoresAnswer } from './changes.js';
 import { withoutAuthorWords } from './authorWords.js';
 import { setGlobalRecorder, clearGlobalRecorder } from '../../flight-recorder/index.js';
 import { draftTurnPrompt, draftSummaryPrompt, draftFirstLookPrompt, draftSoulBlock, type SoulValues } from '../prompts/draftTest.js';
@@ -311,7 +312,8 @@ describe('a part debated again', () => {
   it('keeps the old problems, with the author\'s answers and the text they were about, and puts none in a prompt', async () => {
     const { deps, prompts } = setup(() => none);
     const { test } = await runPart(done({ debated_text: 'The old words.' }), 'P1', [], deps);
-    expect(test.parts[0].earlier).toEqual([{ text: 'The old words.', problems: [answered] }]);
+    expect(test.parts[0].earlier).toEqual([{ text: 'The old words.', problems: [answered], result: { positions: {}, checked_by: { model: 'm', same_family: true }, entry_ids: [] } }]);
+    expect(test.parts[0].run).toBe(1);
     expect(test.parts[0].problems).toBeUndefined();
     expect(test.parts[0].checked_by).toBeUndefined();
     expect(test.parts[0].notes).toBeUndefined();
@@ -339,6 +341,55 @@ describe('a part debated again', () => {
     expect(test.parts[0].earlier![0]).toBe(before);
   });
 
+  it('keeps a result nobody objected in, so an older one is not taken for the last', async () => {
+    const older = { text: 'Older words.', problems: [answered], result: { positions: {}, entry_ids: [] } };
+    const { deps } = setup(() => none);
+    const { test } = await runPart(done({ problems: [], earlier: [older] }), 'P1', [], deps);
+    expect(test.parts[0].earlier!.filter(e => e.result).at(-1)).toMatchObject({ problems: [] });
+  });
+
+  it('still holds the last finished result after a retest is stopped and the words are changed again', async () => {
+    const down = setup(() => { throw new Error('down'); });
+    const first = await runPart(done({}), 'P1', [], down.deps);
+    expect(first.test.parts[0].state).toBe('stopped');
+    first.test.parts[0].text = `${first.test.parts[0].text} Changed again.`;
+    const second = await runPart(first.test, 'P1', first.added, down.deps);
+    expect(second.test.parts[0].earlier).toHaveLength(1);
+    expect(second.test.parts[0].earlier![0].result).toBeDefined();
+    expect(second.test.parts[0].run).toBe(2);
+  });
+
+  it('saves each reader\'s answer with the result, and what no listed problem carries', async () => {
+    const { deps } = setup(camp => (camp === 'skeptic' ? object : none));
+    const debated = await runPart(test_(), 'P1', [], deps);
+    Object.assign(debated.test.parts[0], { problems: [{ ...answered, raised_by: ['safetyist'] }], unlisted_opposition: ['skeptic'] });
+    debated.test.parts[0].text = `${debated.test.parts[0].text} Changed.`;
+    const next = await runPart(debated.test, 'P1', debated.added, deps);
+    expect(next.test.parts[0].earlier![0].result).toMatchObject({
+      positions: { skeptic: 'objection', safetyist: 'objection', accelerationist: 'none' },
+      unlisted_opposition: ['skeptic'], entry_ids: debated.test.parts[0].entry_ids,
+    });
+  });
+
+  it('gets the answer back on undo only within the same run', async () => {
+    const change = { id: 'c1', part_id: 'P1', before: 'a', after: 'b', problem_id: 'X1', at: '' };
+    const debated = done({}).parts[0];
+    expect(restoresAnswer(debated, change)).toBe(true);
+    // The same id listed again after a retest is not taken for the same problem.
+    const { deps } = setup(() => none);
+    const again = (await runPart(done({}), 'P1', [], deps)).test.parts[0];
+    expect(restoresAnswer({ ...again, problems: [answered] }, change)).toBe(false);
+    expect(restoresAnswer({ ...again, problems: [answered] }, { ...change, run: again.run })).toBe(true);
+    expect(restoresAnswer(debated, { ...change, problem_id: 'gone' })).toBe(false);
+  });
+
+  it('gives an AI reader no part of the change record', () => {
+    const test = { ...done({}), changes: [{ id: 'c1', part_id: 'P1', before: 'ZZBEFORE', after: 'ZZAFTER', at: '' }] };
+    const shown = withoutAuthorWords({ draft_test: { ...test, parts: [] } });
+    expect(JSON.stringify(shown)).not.toContain('ZZ');
+    expect(shown.draft_test).not.toHaveProperty('changes');
+  });
+
   it('drops what the author typed from the earlier list too, for an AI reader', () => {
     const test = done({ problems: undefined, earlier: [{ text: 'Old.', problems: [answered] }] });
     expect(JSON.stringify(withoutAuthorWords({ draft_test: test }))).not.toContain('ZZ');
@@ -348,11 +399,14 @@ describe('a part debated again', () => {
 describe('draft call counts', () => {
   it('gives the fewest, the most and the ceiling for the named parts, from the number of debaters', () => {
     const test = test_();
-    expect(draftCallCounts(test, ['P1'], 3)).toEqual({ fewest: 3, most: 11, ceiling: 22 });
-    expect(draftCallCounts(test, ['P1'], 5)).toEqual({ fewest: 5, most: 17, ceiling: 34 });
+    expect(draftCallCounts(test, ['P1'], 3)).toEqual({ fewest: 3, most: 14, ceiling: 28 });
+    expect(draftCallCounts(test, ['P1'], 5)).toEqual({ fewest: 5, most: 22, ceiling: 44 });
     test.parts[1].fixed = true;
-    expect(draftCallCounts(test, ['P2'], 5)).toEqual({ fewest: 5, most: 12, ceiling: 24 });
-    expect(draftCallCounts(test, ['P1', 'P2', 'P9'], 3)).toEqual({ fewest: 6, most: 19, ceiling: 38 });
+    expect(draftCallCounts(test, ['P2'], 5)).toEqual({ fewest: 5, most: 17, ceiling: 34 });
+    expect(draftCallCounts(test, ['P1', 'P2', 'P9'], 3)).toEqual({ fewest: 6, most: 25, ceiling: 50 });
+    expect(draftRelistCounts(3)).toEqual({ fewest: 1, most: 5, ceiling: 10 });
+    expect(draftReasonsCounts(2)).toEqual({ fewest: 1, most: 2, ceiling: 4 });
+    expect(draftReasonsCounts(0)).toEqual({ fewest: 0, most: 0, ceiling: 0 });
     expect(draftFirstLookCounts(4)).toEqual({ fewest: 4, most: 4, ceiling: 8 });
   });
 

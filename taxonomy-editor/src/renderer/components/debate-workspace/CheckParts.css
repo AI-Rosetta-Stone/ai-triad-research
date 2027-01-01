@@ -1,6 +1,11 @@
 .cp-screen { display: flex; flex-direction: column; gap: var(--sp-3); container-type: inline-size; }
-.cp-screen h3, .cp-screen h4, .cp-screen p { margin: 0; }
-.cp-screen h3, .cp-screen h4 { font-family: var(--font-prose); }
+.cp-screen { width: 100%; max-width: 780px; margin: 0 auto; }
+.cp-screen h2, .cp-screen h3, .cp-screen h4, .cp-screen p { margin: 0; }
+.cp-screen h3 { font-size: var(--text-md); }
+.cp-steps { margin: var(--sp-1) 0 0; padding: var(--sp-3) var(--sp-3) var(--sp-3) var(--sp-6); background: var(--bg-secondary); border-radius: var(--radius-md); }
+.cp-title { min-width: 0; flex: 1 1 14rem; }
+.cp-fix { display: inline-flex; align-items: center; gap: var(--sp-1); min-height: 28px; font-size: var(--text-sm); }
+.cp-todo { padding: var(--sp-3); background: var(--bg-secondary); border-radius: var(--radius-md); }
 .cp-said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .cp-columns { display: flex; flex-direction: column; gap: var(--sp-4); }
 .cp-list { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; }
@@ -12,20 +17,16 @@
 .cp-chip { padding: 0 var(--sp-2); border: 1px solid var(--border-color); border-radius: 999px; font-size: var(--text-sm); color: var(--text-secondary); white-space: nowrap; }
 .cp-text { font-family: var(--font-prose); white-space: pre-wrap; overflow-wrap: anywhere; }
 .cp-note { font-size: var(--text-sm); color: var(--text-secondary); }
-.cp-controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); padding-top: var(--sp-2); border-top: 1px solid var(--border-color); }
-.cp-controls label { display: inline-flex; align-items: center; gap: var(--sp-1); min-height: 28px; }
-.cp-join { align-self: center; }
+.cp-controls { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); }
 .cp-cut { display: flex; justify-content: center; border-top: 1px dashed var(--border-color); padding-top: 6px; }
 .cp-screen .cp-cut { margin: 6px 0; }
 .cp-cancel { margin-top: var(--sp-2); }
-.cp-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-3); padding: var(--sp-3) 0; border-top: 1px solid var(--border-color); background: var(--bg-primary); }
-.cp-footer-buttons { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.cp-footer { display: flex; flex-direction: column; gap: var(--sp-2); }
+.cp-footer-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); }
 @container (min-width: 900px) {
   .cp-columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(14rem, 18rem); align-items: start; }
   .cp-list { grid-column: 1; grid-row: 1; }
   .cp-fixed { grid-column: 2; grid-row: 1; }
 }
-/* The scroller pads its bottom by 16px and sticky stops above padding, so the next part showed under the footer (t/3778). */
-@media (min-width: 640px) { .cp-footer { position: sticky; bottom: -16px; } }
-@media (max-width: 639px) { .cp-controls label, .cp-screen .btn { min-height: 44px; } }
+@media (max-width: 639px) { .cp-fix, .cp-screen button { min-height: 44px; } }
 .cp-warning { color: var(--warning-text); background: var(--warning-bg); border-left: 3px solid var(--warning-border); padding: var(--sp-1) var(--sp-2); }

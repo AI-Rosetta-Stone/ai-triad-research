@@ -3,6 +3,7 @@
 
 // Splits a draft into parts that are exact slices of the author's text (t/3790). No AI call: the draft leaves the machine at the sort, not here. Browser-safe.
 
+import { splitSentences } from '../claimSentences.js';
 import { ActionableError } from '../errors.js';
 import type { DraftPart, DraftTest } from './types.js';
 
@@ -86,6 +87,12 @@ export function partTitle(text: string): string {
   const line = (text.trim().split('\n')[0] ?? '').replace(/^#+\s*/, '').replace(LIST_ITEM, '').trim();
   const words = line.split(/\s+/);
   return words.length > TITLE_WORDS ? `${words.slice(0, TITLE_WORDS).join(' ')}…` : line;
+}
+
+/** A listed problem's title (t/3971): the whole first sentence of its description, never cut, without its full stop. */
+export function problemTitle(what: string): string {
+  const first = splitSentences(what.trim())[0]?.text ?? '';
+  return first.replace(/(?<!\.)\.$/, '');
 }
 
 function makePart(id: string, slice: string): DraftPart {

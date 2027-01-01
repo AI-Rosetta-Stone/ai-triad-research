@@ -7,7 +7,8 @@
 
 import type { DraftFix, DraftPart, DraftProblem } from './types.js';
 
-type Fresh = Omit<DraftProblem, 'id'>;
+// A rebuilt list never inherits reasons: they are asked again (t/3962).
+type Fresh = Omit<DraftProblem, 'id' | 'why' | 'why_asked_again'>;
 
 const shared = (a: readonly string[], b: readonly string[]): number => a.filter(x => b.includes(x)).length;
 

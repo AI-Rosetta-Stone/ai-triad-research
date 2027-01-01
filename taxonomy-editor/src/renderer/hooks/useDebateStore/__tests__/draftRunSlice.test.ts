@@ -129,6 +129,15 @@ describe('debateDraftPart and debateDraftAgenda', () => {
     expect(parts()[0].problems![0]).toMatchObject({ id: 'P1-1', priority: 'high' });
   });
 
+  it('a Claude debate with Google kept is checked by the measured Google model, not the basic tier (t/3971)', async () => {
+    open({ draft_test: { ...session().draft_test, ai_companies: { run: 'claude', check: 'gemini' } } });
+    useDebateStore.setState({ debateModel: 'claude-sonnet-5-6' });
+    mockApi.generateText.mockResolvedValue({ text: NONE });
+    await store().debateDraftPart('P1');
+    expect(mockApi.generateText.mock.calls.find(c => c[0] === 'check prompt')![1]).toBe('gemini-3.8-flash');
+    expect(parts()[0].checked_by).toEqual({ model: 'gemini-3.8-flash', same_family: false });
+  });
+
   it('a part that is done but has no list yet gets one, without being debated again', async () => {
     summarizePart.mockImplementationOnce(async test => test);
     await store().debateDraftPart('P1');
@@ -330,5 +339,78 @@ describe('debateDraftFurther and a list older than its debate (t/3808)', () => {
     await store().debateDraftFurther('P1');
     expect(mockApi.generateText).not.toHaveBeenCalled();
     expect(store().debateError).toContain('anything left open');
+  });
+});
+
+describe('each reader\u2019s reasons (t/3962)', () => {
+  const WHY = '{"why":[{"problem":"L1","words_take_for_granted":"x"}]}';
+  const isWhy = (prompt: string) => prompt.includes('YOUR REASONS');
+  const asked = () => mockApi.generateText.mock.calls.filter(c => isWhy(c[0])).length;
+  const problem = () => parts()[0].problems![0];
+  const answers = (why: string, during?: () => void) => mockApi.generateText.mockImplementation(async (prompt: string) => {
+    if (!isWhy(prompt)) return { text: NONE };
+    during?.();
+    return { text: why };
+  });
+  beforeEach(() => {
+    summarizePart.mockImplementation(async (test, partId, _transcript, deps) => {
+      const next = { ...test, parts: test.parts.map((p: { id: string }) => (p.id === partId ? { ...p, list_stale: undefined, problems: [{ id: `${partId}-1`, what: 'x', quote: 'x', raised_by: ['accelerationist', 'safetyist'], entry_ids: [], fixes: [] }] } : p)) };
+      await deps.save(next);
+      return next;
+    });
+    answers(WHY);
+  });
+
+  it('asks each reader once after the debate, with no fallback model', async () => {
+    await store().debateDraftPart('P1');
+    expect(asked()).toBe(2);
+    expect(mockApi.generateText.mock.calls.filter(c => isWhy(c[0])).every(c => c[4].noFallback === true)).toBe(true);
+    expect(problem().why).toEqual({ accelerationist: { takes_for_granted: 'x' }, safetyist: { takes_for_granted: 'x' } });
+    expect(problem().why_asked_again).toBeUndefined();
+  });
+
+  it('gives the reasons call the same room to answer as the second reading', async () => {
+    open({ active_povers: ['accelerationist'] });
+    // A model the registry knows, so it has a reply limit to state.
+    useDebateStore.setState({ debateModel: 'claude-sonnet-5-6' });
+    await store().debateDraftPart('P1');
+    const limit = (match: (prompt: string) => boolean) => mockApi.generateText.mock.calls.find(c => match(c[0]))![4].maxTokens;
+    expect(limit(isWhy)).toBeGreaterThan(0);
+    expect(limit(isWhy)).toBe(limit(p => p === 'check prompt'));
+  });
+
+  it('asks them when the second reading did not finish', async () => {
+    checkPart.mockImplementation(async () => undefined);
+    await store().debateDraftPart('P1');
+    expect(asked()).toBe(2);
+  });
+
+  it('asks only again where an answer was unreadable, keeping what the author did meanwhile', async () => {
+    answers('not an answer');
+    await store().debateDraftPart('P1');
+    expect(problem().why).toEqual({ accelerationist: 'unread', safetyist: 'unread' });
+    const said = parts()[0].entry_ids;
+    mockApi.generateText.mockClear();
+    answers(WHY, () => store().setDraftProblemFields('P1', 'P1-1', { priority: 'high' as never }));
+    await store().askDraftReasons('P1');
+    expect(mockApi.generateText).toHaveBeenCalledTimes(2);
+    expect(parts()[0].entry_ids).toEqual(said);
+    expect(problem()).toMatchObject({ priority: 'high', why_asked_again: ['accelerationist', 'safetyist'] });
+    expect(problem().why!.safetyist).toEqual({ takes_for_granted: 'x' });
+  });
+
+  it('marks reasons asked when a finished part is picked up later', async () => {
+    summarizePart.mockImplementationOnce(async test => test);
+    await store().debateDraftPart('P1');
+    await store().debateDraftPart('P1');
+    expect(problem().why_asked_again).toEqual(['accelerationist', 'safetyist']);
+  });
+
+  it('missing reasons alone never run a part', async () => {
+    answers('not an answer');
+    await store().debateDraftAgenda();
+    mockApi.generateText.mockClear();
+    await store().debateDraftAgenda();
+    expect(mockApi.generateText).not.toHaveBeenCalled();
   });
 });

@@ -38,6 +38,7 @@ const h = await vi.hoisted(async () => {
   /** How many problems each list-writing reply names: two parts of ten put the third over the 18-line limit. */
   const PROBLEMS = 10;
   const reply = (prompt: string): string => {
+    if (prompt.includes('YOUR REASONS')) return '{"why":[{"problem":"L1","words_take_for_granted":"x"}]}';
     if (prompt.includes('"answer":"objection|condition|none"')) {
       return JSON.stringify({ parts: [1, 2, 3].map(part => ({ part, answer: part === 2 ? 'none' : 'objection', need: 'A named day.' })), taxonomy_ids: [] });
     }
@@ -188,7 +189,7 @@ describe('Test my draft: the app and the command (t/3932)', () => {
     const has = (text: string) => h.sent.app.filter(c => c.prompt.includes(text)).length;
     expect(agenda).toHaveLength(3);
     expect(reader).toBeDefined();
-    for (const marker of ['LATER ROUND', '"draft_words"', '"supported": true or false', '=== TAXONOMY CONTEXT ===']) expect(has(marker)).toBeGreaterThan(0);
+    for (const marker of ['LATER ROUND', '"draft_words"', '"supported": true or false', 'YOUR REASONS', '=== TAXONOMY CONTEXT ===']) expect(has(marker)).toBeGreaterThan(0);
     // The last part's list is over the limit and cut to it; 20 earlier lines, 18 sent.
     const blocks = h.sent.app.map(c => /=== EARLIER PARTS ===\n([\s\S]*?)\n=== END EARLIER PARTS ===/.exec(c.prompt)?.[1].split('\n').length ?? 0);
     expect(Math.max(...blocks)).toBe(18);

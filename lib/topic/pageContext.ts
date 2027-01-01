@@ -43,6 +43,7 @@ const PublicCampSchema = z.strictObject({
   shortLabel: plainText(TOPIC_LIMITS.campShortLabel).optional(),
   role: z.enum(CAMP_ROLES),
   description: plainText(TOPIC_LIMITS.campDescription),
+  wants: plainText(TOPIC_LIMITS.campWants).optional(),
   color: z.string().regex(CAMP_COLOR_PATTERN),
   glyph: PublicGlyphSchema,
   /** The palette slot, present only when the manifest declares them (all camps or none); absent means the camp's position. */
@@ -103,7 +104,7 @@ export interface PageTopicContext extends TopicContext {
 }
 
 const PAGE_USE =
-  'id, name, issue, domainPhrase, subtopics, modules, camps (key, prefix, label, shortLabel, role, description, color, glyph, cssVar, nodePrefix, variants with id, label and description), ' +
+  'id, name, issue, domainPhrase, subtopics, modules, camps (key, prefix, label, shortLabel, role, description, wants, color, glyph, cssVar, nodePrefix, variants with id, label and description), ' +
   'campKeys, campByKey, campByPrefix, campOfNodeId, isNodeId, nodeIdPattern, campKeyList';
 
 function noPackLayout(member: string): ActionableError {
@@ -135,6 +136,7 @@ function pageCamp(c: PublicCamp): PageCampInfo {
   const out = {
     key: c.key, prefix: c.prefix, label: c.label, shortLabel: c.shortLabel ?? capitalise(c.prefix),
     role: c.role, description: c.description, color: c.color, glyph: c.glyph,
+    ...(c.wants !== undefined ? { wants: c.wants } : {}),
     variants: Object.freeze(c.variants.map(pageVariant)),
     cssVar: `--color-${c.prefix}`, nodePrefix: `${c.prefix}-`,
     ...(c.slot !== undefined ? { slot: c.slot } : {}),
@@ -222,6 +224,7 @@ export function toPublicTopic(ctx: TopicContext): PublicTopic {
       key: c.key, prefix: c.prefix, label: c.label, shortLabel: c.shortLabel, role: c.role, description: c.description, color: c.color,
       glyph: typeof c.glyph === 'string' ? c.glyph : { paths: [...c.glyph.paths] },
       ...(c.slot !== undefined ? { slot: c.slot } : {}),
+      ...(c.wants !== undefined ? { wants: c.wants } : {}),
       variants: c.variants.map((v) => ({ id: v.id, label: v.label, description: v.description })),
     })),
   });

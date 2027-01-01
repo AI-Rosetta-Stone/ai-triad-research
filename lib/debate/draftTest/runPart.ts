@@ -15,7 +15,8 @@ import type { TranscriptEntry } from '../types/session.js';
 import { joinDraft, withSectionHeading } from './parts.js';
 import { parseDraftReply, renderStatement, type DraftReply } from './reply.js';
 import { listing, type Listing, type PartTurn } from './listing.js';
-import type { DraftPart, DraftTest } from './types.js';
+import { draftPositions } from './positions.js';
+import type { DraftPart, DraftResult, DraftTest } from './types.js';
 
 export const MAX_ROUNDS = 3;
 export const MAX_ROUNDS_FIXED = 2;
@@ -47,14 +48,14 @@ export interface RunPartDeps {
 
 /**
  * Debates one part, or carries on a stopped one. Returns the test with that part updated and the entries added. A part
- * already done, or whose text changed, starts again and keeps its old problems under `earlier`. Problems are written by the summary step (t/3793), not here.
+ * already done, or whose text changed, starts again and keeps its last result under `earlier`. Problems are written by the summary step (t/3793), not here.
  */
 export async function runPart(test: DraftTest, partId: string, transcript: readonly TranscriptEntry[], deps: RunPartDeps): Promise<{ test: DraftTest; added: TranscriptEntry[] }> {
   const found = test.parts.find(p => p.id === partId);
   if (!found) throw new ActionableError({ goal: 'Debate a part', problem: `There is no part ${partId}.`, location: 'lib/debate/draftTest/runPart.ts', nextSteps: ['Use an id from draft_test.parts.'] });
   const resume = resumes(found);
   const part: DraftPart = { ...found, state: 'running', debated_text: found.text, debated_fixed: found.fixed === true, entry_ids: resume ? [...found.entry_ids] : [] };
-  if (!resume) setAsideEarlier(part, found);
+  if (!resume) setAsideEarlier(part, found, transcript);
   const added: TranscriptEntry[] = [];
   const { leftOut } = earlierParts(test, partId);
   if (leftOut > 0) console.warn(`[draftTest] WARN: ${partId}: ${leftOut} line(s) from earlier parts not sent; the list is limited to what was tested (t/3911).`);
@@ -110,9 +111,21 @@ function resumes(part: DraftPart): boolean {
   return unfinished && part.debated_text === part.text && (part.debated_fixed === true) === (part.fixed === true);
 }
 
-/** Starting again: the old problems move to the earlier list, with the text they were about, so no answer is lost. */
-function setAsideEarlier(part: DraftPart, before: DraftPart): void {
-  if (before.problems?.length) part.earlier = [...(before.earlier ?? []), { text: before.debated_text ?? before.text, problems: before.problems }];
+/**
+ * Starting again: the last finished result moves to the earlier list, with the text it was about, so it can still be
+ * shown until the new one is saved and no answer is lost. A result with no problems is kept too (t/3962).
+ */
+function setAsideEarlier(part: DraftPart, before: DraftPart, transcript: readonly TranscriptEntry[]): void {
+  if (before.debated_text !== undefined) part.run = (before.run ?? 0) + 1;
+  if (before.problems) {
+    const result: DraftResult = {
+      positions: draftPositions(before, transcript),
+      ...(before.unlisted_opposition ? { unlisted_opposition: before.unlisted_opposition } : {}),
+      ...(before.checked_by ? { checked_by: before.checked_by } : {}),
+      entry_ids: before.entry_ids,
+    };
+    part.earlier = [...(before.earlier ?? []), { text: before.debated_text ?? before.text, problems: before.problems, result }];
+  }
   delete part.problems;
   delete part.checked_by;
   delete part.notes;

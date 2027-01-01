@@ -65,6 +65,7 @@ Reference index of the key modules in `lib/debate/` (the debate engine core). **
 - `run.ts` runs parts from the command line; `continueRun.ts` carries on from a saved first reading and plants a change for the last test (command line only, t/3854).
 - `further.ts` adds one later round to a finished part; `carryOver.ts` keeps the author's answers when a part's list is rebuilt (t/3808).
 - `summary.ts` writes a part's problem list and `check.ts` has a second model check it; `printCheck.ts` prints that check's prompt for a saved part, sending nothing.
+- The second reader (`draftCheckModel`): a kept second company checks with its measured model, `gemini-3.8-flash` or `claude-sonnet-5-6`, never the basic tier (t/3971, t/3972).
 - `earlier.ts` (command only, t/3894): `--earlier` puts other runs' saved lists on the draft, so `runPart` writes the app's EARLIER PARTS block.
 - `authorWords.ts` drops what the author typed. Prompts: `prompts/draftTest.ts` (wording approved, D-334; not reachable by users until the last test passes, t/3810).
 - Gemini Flash-Lite debaters get no taxonomy block (t/3834): `draftUsesTaxonomy` in `host.ts`, on the shared `../flashLite.ts` test. A host sets `taxonomy` in the run and first-look deps from it.
