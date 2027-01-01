@@ -17,7 +17,7 @@ export const POWERSHELL_CATALOG_ENTRIES: PromptCatalogEntry[] = [
     group: 'powershell',
     purpose: 'Used by Invoke-POVSummary. Reads a source document snapshot and produces structured key_points and factual_claims mapped to the taxonomy. The primary ingestion prompt.',
     applicableDataSources: ['sourceDocument', 'taxonomyNodes'],
-    promptFiles: ['pov-summary-system', 'pov-summary-schema', 'pov-summary-sentences-system', 'pov-summary-sentences-schema', 'document-data-rule'],
+    promptFiles: ['pov-summary-system', 'pov-summary-schema', 'pov-summary-sentences-system', 'pov-summary-sentences-schema', 'document-data-rule', 'summary-fidelity-check'],
     psParameters: [
       { name: '-Model', type: 'string', default: DEFAULT_MODEL, description: 'AI model to use for summarization' },
       { name: '-Temperature', type: 'number', default: '0.1', description: 'Sampling temperature (0-2)' },
@@ -51,7 +51,7 @@ export const POWERSHELL_CATALOG_ENTRIES: PromptCatalogEntry[] = [
     group: 'powershell',
     purpose: 'Used for large document summarization. Processes one chunk at a time, then results are merged. Same structure as POV Summary but scoped to a document section.',
     applicableDataSources: ['sourceDocument', 'taxonomyNodes'],
-    promptFiles: ['pov-summary-chunk-system', 'pov-summary-schema', 'document-data-rule'],
+    promptFiles: ['pov-summary-chunk-system', 'pov-summary-schema', 'document-data-rule', 'summary-fidelity-check'],
     psParameters: [
       { name: '-Model', type: 'string', default: DEFAULT_MODEL, description: 'AI model' },
       { name: '-Temperature', type: 'number', default: '0.1', description: 'Sampling temperature' },

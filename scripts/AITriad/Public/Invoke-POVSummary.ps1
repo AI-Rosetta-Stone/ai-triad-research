@@ -199,6 +199,9 @@ function Invoke-POVSummary {
         throw $rec
     }
 
+    # t/3960: check the points against the document before anything copies their text.
+    Invoke-ResultFidelityCheck -PipelineResult $pipelineResult -DocumentText $snapshotText -DocId $DocId -ApiKey $ApiKey -SummaryModel $Model
+
     # Extract results from pipeline
     $summaryObject        = $pipelineResult.Summary
     $factualClaimCount    = $pipelineResult.FactualCount

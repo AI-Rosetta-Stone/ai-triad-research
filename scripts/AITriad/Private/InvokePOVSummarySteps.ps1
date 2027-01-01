@@ -368,6 +368,7 @@ function Write-POVSummaryFile {
     }
     # t/3437: what a new topic's summary left out, for the person who reviews it.
     if ($SummaryObject.PSObject.Properties['review_notes']) { $FinalSummary['review_notes'] = $SummaryObject.review_notes }
+    if ($SummaryObject.PSObject.Properties['fidelity']) { $FinalSummary['fidelity'] = $SummaryObject.fidelity }   # t/3960
     $SummaryJson = $FinalSummary | ConvertTo-Json -Depth 20
     $Degraded = Get-SummaryDegradation -Path $Path -Json $SummaryJson
     if ($Degraded) {

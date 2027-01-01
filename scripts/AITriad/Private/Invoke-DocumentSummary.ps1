@@ -153,6 +153,9 @@ function Invoke-DocumentSummary {
     $Elapsed = [TimeSpan]::FromSeconds($PipelineResult.ElapsedSeconds)
     Write-Host "  │  ✓ Pipeline complete ($($PipelineResult.Backend)): $([int]$Elapsed.TotalSeconds)s" -ForegroundColor Green
 
+    # t/3960: check the points against the document before anything copies their text.
+    Invoke-ResultFidelityCheck -PipelineResult $PipelineResult -DocumentText $SnapshotText -DocId $ThisDocId -ApiKey $ApiKey -SummaryModel $Model
+
     return Finalize-Summary -SummaryObject $PipelineResult.Summary -ThisDocId $ThisDocId `
         -TaxonomyVersion $TaxonomyVersion -Model $Model -Temperature $Temperature `
         -Now $Now -SummariesDir $SummariesDir -Doc $Doc -Elapsed $Elapsed `
@@ -281,7 +284,7 @@ function Write-ChunkPointsLine {
 
 function Invoke-ChunkExtraction {
     # One chunk's extraction call, parse and bookkeeping; a failed chunk is counted in $State.Failed. Mutates $ChunkResults, $ExtractionStats and $State in place.
-    param($Prompt, $SystemInstruction, $Model, $ApiKey, $Temperature, $MaxTokens, $ThisDocId, [int]$ChunkNum, $SummariesDir, $ChunkResults, $ExtractionStats, $State)
+    param($Prompt, $SystemInstruction, $Model, $ApiKey, $Temperature, $MaxTokens, $ThisDocId, [int]$ChunkNum, $SummariesDir, $ChunkResults, $ExtractionStats, $State, $Check)
     try {
         $__ApiSw = [System.Diagnostics.Stopwatch]::StartNew()
         $AIResult = Invoke-AIApi `
@@ -320,6 +323,15 @@ function Invoke-ChunkExtraction {
             Write-Host " ✗ bad JSON" -ForegroundColor Red
             $State.Failed++
             return
+        }
+
+        # t/3960: each part is checked against its own text, before the parts are combined.
+        if ($Check) {
+            $FirstId = 1; foreach ($Done in @($Check.Blocks | Where-Object { $_ })) { $FirstId += @($Done.removed).Count }
+            $Checked = Invoke-SummaryFidelityCheck -Summary $ChunkObj -DocumentText $Check.Text -DocId "$ThisDocId-chunk$ChunkNum" `
+                -Model $Check.Model -ApiKey $Check.ApiKey -FirstId $FirstId
+            $Check.Blocks.Add($Checked.Block)
+            foreach ($CheckResult in $Checked.Results) { Add-TopicResultUsage -Total $State.Usage -Result $CheckResult }
         }
 
         $ChunkResults.Add($ChunkObj)
@@ -446,6 +458,10 @@ function Invoke-ChunkedSummary {
     $ChunkRAGMetrics = [System.Collections.Generic.List[object]]::new()
     $ChunkExtractionStats = @{ TotalPoints = 0; NullNodes = 0; FactualClaims = 0; UnmappedConcepts = 0; PromptChars = 0 }
     $ChunkMaxTokens = 65536   # every chunk's extraction call; recorded as model_info.max_tokens (t/4079)
+    # t/3960: each part's points are checked against that part. Copied-sentence topics have nothing to check.
+    $FidelityBlocks = [System.Collections.Generic.List[object]]::new()
+    $CheckerModel = if (-not $Sentences) { Get-FidelityModel }
+    $CheckerKey = if ($CheckerModel) { Get-FidelityApiKey -ApiKey $ApiKey -SummaryModel $Model -CheckerModel $CheckerModel } else { '' }
     # t/4479: aggregated across chunks, forensic/additive, nothing branches on them -- the
     # exemption lapses the moment a consumer branches on json_repaired/truncated/output_tokens.
 
@@ -474,7 +490,8 @@ $(if ($Sentences) { Format-SentenceRequest -Context $Sentences -MarkedText $Chun
   else { Format-AITDocumentData -Text "$DocHeader`n`n--- DOCUMENT SECTION $ChunkNum OF $ChunkCount ---`n$ChunkText" })
 "@
 
-        Invoke-ChunkExtraction -Prompt $ChunkPrompt -SystemInstruction $ChunkSysInstruction -Model $Model -ApiKey $ApiKey -Temperature $Temperature `
+        $Check = if (-not $Sentences) { @{ Text = $ChunkText; Model = $CheckerModel; ApiKey = $CheckerKey; Blocks = $FidelityBlocks } }
+        Invoke-ChunkExtraction -Check $Check -Prompt $ChunkPrompt -SystemInstruction $ChunkSysInstruction -Model $Model -ApiKey $ApiKey -Temperature $Temperature `
             -MaxTokens $ChunkMaxTokens -ThisDocId $ThisDocId -ChunkNum $ChunkNum -SummariesDir $SummariesDir `
             -ChunkResults $ChunkResults -ExtractionStats $ChunkExtractionStats -State $ChunkState
     }
@@ -510,6 +527,7 @@ $(if ($Sentences) { Format-SentenceRequest -Context $Sentences -MarkedText $Chun
 
     # Convert ordered hashtable to PSCustomObject for consistent downstream handling
     $SummaryObject = [PSCustomObject]$MergedObject
+    Set-FidelityBlock -Summary $SummaryObject -Block (Join-FidelityBlock -Blocks @($FidelityBlocks))
     if ($Sentences) {
         $SummaryObject = $SummaryObject | ConvertTo-Json -Depth 30 | ConvertFrom-Json
         $Again = Get-SentenceFollowUp -Context $Sentences -Summary $SummaryObject

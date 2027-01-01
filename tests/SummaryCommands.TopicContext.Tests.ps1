@@ -132,6 +132,9 @@ BeforeAll {
         }
         Mock Get-AIModelKeyStatus -ModuleName AITriad { [pscustomobject]@{ HasKey = $true; Backend = 'stub'; EnvHint = 'STUB' } }
         Mock Get-Prompt -ModuleName AITriad { "PROMPT:$Name" }   # the prompt files' own wording is not pinned here
+        # The summary check (t/3960) makes its own call; it has its own tests, and the golden transcripts predate it.
+        Mock Get-FidelityModel -ModuleName AITriad { 'gemini-3.8-flash' }   # the same whether or not ai-models.json names one yet
+        Mock Invoke-SummaryFidelityCheck -ModuleName AITriad { @{ Block = $null; Results = @() } }
         # A new topic's replies name sentences (t/3437, tested in SentenceSummary.Tests.ps1). This file pins which topic's camps the
         # commands follow, so both topics answer in the same form.
         Mock Get-SentenceSummaryContext -ModuleName AITriad { $null }

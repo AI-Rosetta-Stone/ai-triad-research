@@ -326,6 +326,7 @@ Topic tags: $TopicTagLine
     Add-PipelineLastRagMetrics
 
     return @{
+        SentenceMode   = [bool]$Sentences
         Success        = $true
         DocId          = $DocId
         Summary        = $SummaryObject

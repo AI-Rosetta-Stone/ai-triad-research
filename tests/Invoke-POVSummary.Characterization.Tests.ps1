@@ -419,6 +419,10 @@ AfterAll {
 }
 
 Describe 'Invoke-POVSummary characterization (t/3910)' -Tag 'summary' {
+    BeforeEach {   # t/3960: the fidelity check has its own tests (SummaryFidelity.Tests.ps1); here it is a stand-in that adds nothing.
+        Mock Get-FidelityModel -ModuleName AITriad { 'gemini-3.5-flash-lite' }
+        Mock Invoke-SummaryFidelityCheck -ModuleName AITriad { @{ Block = $null; Results = @() } }
+    }
 
     It 'matches the golden transcript: <Name>' -ForEach $script:Scenarios {
         $actual = script:Invoke-Scenario $_
@@ -505,6 +509,10 @@ Describe 'Invoke-POVSummary characterization (t/3910)' -Tag 'summary' {
 }
 
 Describe 'Invoke-POVSummary persists factual_claims and unmapped_concepts as arrays (t/4070)' -Tag 'summary' {
+    BeforeEach {   # t/3960: the fidelity check has its own tests (SummaryFidelity.Tests.ps1); here it is a stand-in that adds nothing.
+        Mock Get-FidelityModel -ModuleName AITriad { 'gemini-3.5-flash-lite' }
+        Mock Invoke-SummaryFidelityCheck -ModuleName AITriad { @{ Block = $null; Results = @() } }
+    }
 
     # A bare if-expression in the summary literal unrolled: 0 items persisted as null and 1 item as a
     # bare object. Readers expect arrays (t/1726), which is what 869 of 870 summaries on disk hold.
