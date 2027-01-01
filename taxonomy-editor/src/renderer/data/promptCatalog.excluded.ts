@@ -82,5 +82,5 @@ export const PROMPT_CATALOG_EXCLUDED: PromptExclusion[] = [
   { name: 'draftFirstLookPrompt', reason: 'Test my draft first look (t/3791); no screen runs it yet. Replace with a catalog entry when the run actions ship.' },
   { name: 'draftSummaryPrompt', reason: 'Test my draft part summary (t/3793); no screen runs it yet. Replace with a catalog entry when the run actions ship.' },
   { name: 'draftCheckPrompt', reason: 'Test my draft second reader (t/3793); no screen runs it yet. Replace with a catalog entry when the run actions ship.' },
-  { name: 'draftWhyPrompt', reason: 'Test my draft reader reasons (t/3962); not called by the app until the paid check passes. Replace with a catalog entry when it is wired in.' },
+  { name: 'draftWhyPrompt', reason: 'Test my draft reader reasons (t/3962); run by draftRunSlice with no prompt of its own to set. Catalog entry due with the other Test my draft prompts.' },
 ];

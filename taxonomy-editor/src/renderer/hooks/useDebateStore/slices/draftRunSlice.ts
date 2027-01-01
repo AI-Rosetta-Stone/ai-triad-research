@@ -17,6 +17,7 @@ import { debateFurther } from '@lib/debate/draftTest/further';
 import { assertDraftCompany, DRAFT_TEMPERATURE, draftCamps, draftCheckModel, draftGrounding, draftReadTokens, draftUsesTaxonomy } from '@lib/debate/draftTest/host';
 import { runPart, type RunPartDeps } from '@lib/debate/draftTest/runPart';
 import { summarizePart } from '@lib/debate/draftTest/summary';
+import { askReasons } from '@lib/debate/draftTest/why';
 import type { DraftPart, DraftProblem, DraftTest } from '@lib/debate/draftTest/types';
 import { generateId, nowISO } from '@lib/debate/helpers';
 import { getModelCapabilities } from '@lib/ai-client/registry';
@@ -40,6 +41,9 @@ export interface DraftRunSlice {
   /** Debates, in agenda order, every part that is not done, has changed since its debate, or has no up-to-date list of
    *  problems yet. */
   debateDraftAgenda: () => Promise<void>;
+  /** t/3962: asks each reader of a finished part why it holds its problems, where there is no answer or it was
+   *  unreadable: both "Ask for its reasons" and "Try again". */
+  askDraftReasons: (partId: string) => Promise<void>;
   /** Reads the whole draft once per debater and orders the agenda. Returns the debaters that gave no usable answer:
    *  they are absent from each part's `sort`, so don't show them as 'none'. */
   lookAtDraft: () => Promise<string[]>;
@@ -158,10 +162,39 @@ export const createDraftRunSlice: StateCreator<DebateStore, [], [], DraftRunSlic
     await get().saveDebate('debateDraftPart');
   }
 
-  /** After a part's debate ends: list its problems, then have them read a second time. A step already done is skipped. */
-  async function listProblems(run: Run, partId: string): Promise<void> {
-    const { debateId, lease, signal, useModel } = run;
-    const open = (): DraftTest | undefined => (get().activeDebate?.id === debateId && lease.isValid() ? get().activeDebate!.draft_test : undefined);
+  /** The open debate's test, while the run may still write to it. */
+  const openTest = ({ debateId, lease }: Run): DraftTest | undefined =>
+    (get().activeDebate?.id === debateId && lease.isValid() ? get().activeDebate!.draft_test : undefined);
+
+  /** Each reader's reasons, asked of the debaters' model. `again`: not the call that follows the debate. Each reader's
+   *  answers go onto the test as it is then, so what the author did during the call is kept. */
+  async function askWhy(run: Run, partId: string, again: boolean): Promise<void> {
+    const test = openTest(run);
+    if (!test || run.signal.aborted) return;
+    const { camps, grounding, taxonomy, matchAgainst, signal } = depsFor(run, partId);
+    await askReasons(test, partId, get().activeDebate!.transcript, {
+      camps, grounding, taxonomy, matchAgainst, signal, again,
+      ask: async (prompt, camp) => {
+        assertRunsDebateOpen(run);
+        set({ debateGenerating: camp, debateGeneratingStartedAt: Date.now(), debateActivity: `Asking why, part ${partId}` });
+        return askModel(run, run.useModel, prompt, 'draft-why');
+      },
+      save: async change => {
+        const now = openTest(run);
+        if (!now) return change(test);
+        const next = change(now);
+        set({ activeDebate: { ...get().activeDebate!, draft_test: next, updated_at: nowISO() } });
+        await get().saveDebate('debateDraftPart');
+        return next;
+      },
+    });
+  }
+
+  /** After a part's debate ends: list its problems, have them read a second time, then ask each reader why. A step
+   *  already done is skipped. */
+  async function listProblems(run: Run, partId: string, again: boolean): Promise<void> {
+    const { signal, useModel } = run;
+    const open = () => openTest(run);
     const part = () => open()?.parts.find(p => p.id === partId);
     if (part()?.state !== 'done') return;
     set({ debateGenerating: null, debateActivity: `Listing the problems in part ${partId}` });
@@ -175,7 +208,14 @@ export const createDraftRunSlice: StateCreator<DebateStore, [], [], DraftRunSlic
       });
     }
     const before = open();
-    if (!before || signal.aborted || !part()?.problems || part()!.checked_by) return;
+    if (!before || signal.aborted || !part()?.problems) return;
+    if (!part()!.checked_by) await checkList(run, partId, before);
+    await askWhy(run, partId, again);
+  }
+
+  /** The second reader's pass over a part's list. */
+  async function checkList(run: Run, partId: string, before: DraftTest): Promise<void> {
+    const { signal, useModel } = run;
     const debater = { model: useModel, backend: backendForModelWithFallback(useModel) };
     const reader = draftCheckModel(debater, before.ai_companies?.check, getModelRegistry().debateTiers?.basic ?? {});
     await checkPart(before, partId, get().activeDebate!.transcript, {
@@ -218,11 +258,14 @@ export const createDraftRunSlice: StateCreator<DebateStore, [], [], DraftRunSlic
         if (!run.lease.isValid() || current?.id !== run.debateId) break;
         const part = current.draft_test!.parts.find(p => p.id === partId);
         // A finished debate whose list or second reading is missing is not debated again.
-        if (!part || !debatedAsItIs(part) || !listShortfall(part)) {
+        const debates = !part || !debatedAsItIs(part) || !listShortfall(part);
+        // A finished part handed to the run is not debated by it, so asking for its reasons then is asking again.
+        const finished = part?.state === 'done' && debatedAsItIs(part);
+        if (debates) {
           set({ debateActivity: `Debating part ${partId}` });
           await runPart(current.draft_test!, partId, current.transcript, depsFor(run, partId));
         }
-        await listProblems(run, partId);
+        await listProblems(run, partId, finished);
       }
     });
   }
@@ -232,7 +275,7 @@ export const createDraftRunSlice: StateCreator<DebateStore, [], [], DraftRunSlic
       const { draft_test: draft, transcript } = get().activeDebate!;
       set({ debateActivity: `Debating part ${partId}` });
       await debateFurther(draft!, partId, transcript, depsFor(run, partId));
-      await listProblems(run, partId);
+      await listProblems(run, partId, false);
     });
   }
 
@@ -255,6 +298,7 @@ export const createDraftRunSlice: StateCreator<DebateStore, [], [], DraftRunSlic
     lookAtDraft,
     debateDraftFurther,
     debateDraftPart: (partId) => runParts([partId], 'debateDraftPart'),
+    askDraftReasons: (partId) => underRun('askDraftReasons', run => askWhy(run, partId, true)),
     debateDraftAgenda: () => {
       const draft = get().activeDebate?.draft_test;
       const toRun = new Set(draft?.parts.filter(needsRun).map(p => p.id));
