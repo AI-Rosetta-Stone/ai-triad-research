@@ -145,6 +145,19 @@ Describe 'Invoke-ChunkedSummary' {
         }
     }
 
+    Context 'whose key the checker of a part gets (t/3960)' {
+        It 'hands a checker on <Backend> the key <Expected>' -ForEach @(
+            @{ Backend = 'gemini'; Expected = 'key' }
+            @{ Backend = 'claude'; Expected = '' }
+        ) {
+            InModuleScope AITriad -Parameters @{ B = $Backend } { param($B) $script:CheckerBackend = $B }
+            Mock Get-FidelityModel -ModuleName AITriad { 'checker' }
+            Mock Get-AIModelBackend -ModuleName AITriad { if ($Model -eq 'checker') { $script:CheckerBackend } else { 'gemini' } }
+            $null = script:Run (script:One)
+            Should -Invoke Invoke-SummaryFidelityCheck -ModuleName AITriad -Times 1 -Exactly -ParameterFilter { $ApiKey -ceq $Expected }
+        }
+    }
+
     Context 'splitting and the chunking metric' {
         It 'announces the chunk count in cyan' {
             $r = script:Run (script:One @{ Chunks = @('a text', 'b text'); Windows = @{}; AiQueue = @((script:Ai), (script:Ai)); ParseQueue = @(@{ Obj = (script:Obj 4) }, @{ Obj = (script:Obj 4) }) })
@@ -476,3 +489,17 @@ Describe 'Invoke-ChunkedSummary' {
 }
 
 AfterAll { Exit-IsolatedDataRoot }
+
+Describe 'Record ids across the parts of a summary (t/3960)' {
+    It 'numbers the removed records on from the parts before' {
+        Mock Get-FidelityModel -ModuleName AITriad { 'gemini-3.5-flash-lite' }
+        Mock Get-FidelityAnswer -ModuleName AITriad { @{ Answers = @{ '1.1' = [pscustomobject]@{ Mark = 'not_in_document'; Passage = ''; Words = '' } }; Results = @() } }
+        $Parts = foreach ($N in 1, 2) {
+            $Obj = script:Obj 1
+            $Obj | Add-Member -NotePropertyName pov_summaries -NotePropertyValue ('{"skeptic":{"key_points":[{"point":"A claim."}]}}' | ConvertFrom-Json)
+            @{ Obj = $Obj }
+        }
+        $r = script:Run (script:One @{ Chunks = @('a text', 'b text'); Windows = @{}; AiQueue = @((script:Ai), (script:Ai)); ParseQueue = @($Parts) })
+        @($r.Finalize[0].Summary.fidelity.removed.id) | Should -Be @('r1', 'r2')
+    }
+}
