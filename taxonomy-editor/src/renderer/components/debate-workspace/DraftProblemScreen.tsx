@@ -1,0 +1,193 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// t/3964 (Design t/3951, r1 and r2): one problem: the author's sentence, each reader's reasons in its own words, and what the author can do.
+
+import { useState, type ReactNode } from 'react';
+import type { DraftAnswer, DraftPart, DraftProblem } from '@lib/debate/draftTest/types';
+import { NOT_SAVED } from './ProblemCard';
+import { REASON_ROWS, VERDICT_WORDS, rowIsEmpty, type OfferedChange, type ReaderColumn, type ReasonRow } from './draftProblemScreenModel';
+
+export interface ProblemScreenActions {
+  onAnswer: (answer: DraftAnswer | undefined) => boolean;
+  /** Opens the editor, on `start` when a suggested change is taken. */
+  onWrite: (start?: string) => void;
+  onTest: () => void;
+  onAskReasons: () => void;
+  onReadDebate: () => void;
+  onGo: (step: 1 | -1) => void;
+  onAll: () => void;
+}
+
+export interface DraftProblemScreenProps {
+  part: DraftPart;
+  problem: DraftProblem;
+  at: number;
+  of: number;
+  camps: readonly { id: string; label: string }[];
+  state: string;
+  columns: readonly ReaderColumn[];
+  offered?: OfferedChange;
+  asking: boolean;
+  runOff?: boolean;
+  actions: ProblemScreenActions;
+  notPeople: string;
+}
+
+const DROPPED = "Asked for its reasons, it said it doesn't hold this problem.";
+
+/** What a column says when it has no reasons to show. */
+function Unheard({ column, label, asking, actions }: { column: ReaderColumn; label: string; asking: boolean; actions: ProblemScreenActions }): ReactNode {
+  if (column.state === 'why') return null;
+  if (column.state === 'dropped') return <p className="dr-muted">{DROPPED}</p>;
+  const again = column.state === 'unread';
+  return (
+    <p className="dr-muted">
+      {again ? 'Its reasons could not be read. ' : 'Its reasons have not been asked for. '}
+      <button type="button" className="dp-link" disabled={asking} aria-label={`${again ? 'Try again' : 'Ask for its reasons'}: ${label}`} onClick={actions.onAskReasons}>
+        {again ? 'Try again' : 'Ask for its reasons'}
+      </button>
+    </p>
+  );
+}
+
+const Verdict = ({ column }: { column: ReaderColumn }) =>
+  column.state === 'dropped' ? null : <span className={`dr-verdict dr-verdict-${column.verdict}`}>{VERDICT_WORDS[column.verdict]}</span>;
+
+const Reason = ({ row, column }: { row: ReasonRow; column: ReaderColumn & { state: 'why' } }) => {
+  const text = row.of(column.why);
+  return text ? <>{text}</> : <span className="dr-muted">{row.empty}</span>;
+};
+
+interface ReasonsProps {
+  columns: readonly ReaderColumn[];
+  label: (id: string) => string;
+  asking: boolean;
+  actions: ProblemScreenActions;
+}
+
+function ReasonTable({ columns, label, asking, actions }: ReasonsProps) {
+  return (
+    <table className="dr-table">
+      <thead>
+        <tr>
+          <td />
+          {columns.map(c => <th key={c.camp} scope="col">{label(c.camp)}<Verdict column={c} /></th>)}
+        </tr>
+      </thead>
+      <tbody>
+        {REASON_ROWS.map((row, i) => (
+          <tr key={row.key} className={i === 0 ? 'dr-first' : undefined}>
+            <th scope="row">{row.label}{row.hint && <small>{row.hint}</small>}</th>
+            {rowIsEmpty(row, columns)
+              ? <td colSpan={columns.length}><span className="dr-muted">{row.none}</span></td>
+              : columns.map(c => {
+                if (c.state === 'why') return <td key={c.camp}><Reason row={row} column={c} /></td>;
+                // A reader with no reasons says so once, down its whole column.
+                return i === 0 ? <td key={c.camp} rowSpan={REASON_ROWS.length}><Unheard column={c} label={label(c.camp)} asking={asking} actions={actions} /></td> : null;
+              })}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+/** Under 640px: what each reader needs, together, so they can be compared; then one card each with the rest. */
+function ReasonCards({ columns, label, asking, actions }: ReasonsProps) {
+  const [must, ...rest] = REASON_ROWS;
+  return (
+    <div className="dr-cards">
+      <ul>
+        {columns.map(c => (
+          <li key={c.camp}>
+            <strong>{label(c.camp)}</strong> <Verdict column={c} />
+            {c.state === 'why' ? <p>{must.label}: <Reason row={must} column={c} /></p> : <Unheard column={c} label={label(c.camp)} asking={asking} actions={actions} />}
+          </li>
+        ))}
+      </ul>
+      {columns.map(c => c.state === 'why' && (
+        <section key={c.camp}>
+          <h3>{label(c.camp)}</h3>
+          <dl>
+            {rest.map(row => (
+              <div key={row.key}>
+                <dt>{row.label}{row.hint && <small> {row.hint}</small>}</dt>
+                <dd><Reason row={row} column={c} /></dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      ))}
+    </div>
+  );
+}
+
+const ANSWERED: Record<DraftAnswer['kind'], string> = {
+  changed: 'You changed this sentence. The change has not been tested.',
+  kept: 'You kept this sentence as it is.',
+  not_a_problem: 'You set this aside.',
+};
+
+interface ButtonsProps extends Pick<DraftProblemScreenProps, 'at' | 'of' | 'runOff' | 'actions'> {
+  answer: DraftAnswer | undefined;
+  /** A change the readers have not read yet. */
+  untested: boolean;
+  save: (next: DraftAnswer | undefined) => void;
+}
+
+/** The row that stays at the bottom of the window. */
+function Buttons({ at, of, runOff, actions, answer, untested, save }: ButtonsProps) {
+  return (
+    <div className="dr-actions dr-pinned">
+      {untested
+        ? <button type="button" className="btn btn-primary" disabled={runOff} onClick={actions.onTest}>Test this section</button>
+        : <button type="button" className="btn btn-primary" onClick={() => actions.onWrite()}>Write my own answer</button>}
+      {answer
+        ? <button type="button" className="dp-link" onClick={() => save(undefined)}>{answer.kind === 'changed' ? 'Undo my change' : 'Undo'}</button>
+        : <button type="button" className="dp-link" onClick={() => save({ kind: 'kept' })}>Keep mine as it is</button>}
+      <button type="button" className="dp-link" onClick={actions.onReadDebate}>Read the debate</button>
+      {at < of && <button type="button" className="dp-link" onClick={() => actions.onGo(1)}>Next problem</button>}
+      {at > 1 && <button type="button" className="dp-link" onClick={() => actions.onGo(-1)}>Previous problem</button>}
+      <button type="button" className="dp-link" onClick={actions.onAll}>All problems</button>
+    </div>
+  );
+}
+
+export function DraftProblemScreen({ part, problem, at, of, camps, state, columns, offered, asking, runOff, actions, notPeople }: DraftProblemScreenProps) {
+  const [refused, setRefused] = useState(false);
+  const label = (id: string) => camps.find(c => c.id === id)?.label ?? id;
+  const answer = problem.answer;
+  const save = (next: DraftAnswer | undefined) => setRefused(!actions.onAnswer(next));
+  const untested = answer?.kind === 'changed' && part.debated_text !== part.text;
+  return (
+    <div className="dr-page">
+      <p className="dr-state">{state} · Problem {at} of {of}</p>
+      <h2>{problem.title}</h2>
+      <div className="dr-card">
+        <p className="dr-label">{answer?.kind === 'changed' ? 'Your draft said' : 'Your draft says'}</p>
+        <blockquote>“{problem.quote}”</blockquote>
+        {answer && (
+          <div className="dr-answered">
+            <p role="status"><strong>{ANSWERED[answer.kind]}</strong></p>
+            {answer.kind === 'changed' && <blockquote>“{answer.text}”</blockquote>}
+          </div>
+        )}
+        <p className="dr-label">Below, each reader’s answer in its own words.</p>
+        <ReasonTable columns={columns} label={label} asking={asking} actions={actions} />
+        <ReasonCards columns={columns} label={label} asking={asking} actions={actions} />
+        {asking && <p role="status" className="dr-muted">Asking the readers why…</p>}
+        <Buttons at={at} of={of} runOff={runOff} actions={actions} answer={answer} untested={untested} save={save} />
+        <p className="dp-error" role="alert">{refused ? NOT_SAVED : ''}</p>
+        {offered && !answer && (
+          <div className="dr-offered">
+            <p className="dr-label">One possible change, written by AI{offered.camp ? ` for the ${label(offered.camp)}` : ''}</p>
+            <blockquote>{offered.fix.revised}</blockquote>
+            <button type="button" className="dp-link" onClick={() => actions.onWrite(offered.fix.revised)}>Use this change</button>
+          </div>
+        )}
+      </div>
+      <p className="dr-foot">{notPeople}</p>
+    </div>
+  );
+}

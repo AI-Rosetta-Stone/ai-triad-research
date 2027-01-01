@@ -1,0 +1,179 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// t/3964 (Design t/3951, r1, r3 and r5): what the readers raised: the overview, one problem with each reader's reasons, and the author's own
+// answer to it. Presentational: everything that saves or runs comes in as a callback.
+
+import { useState } from 'react';
+import { joinDraft } from '@lib/debate/draftTest/parts';
+import type { DraftAnswer, DraftTest } from '@lib/debate/draftTest/types';
+import type { TranscriptEntry } from '@lib/debate/types';
+import type { CallCounts } from './callCounts';
+import { countWord, numberedProblems } from './draftDebateModel';
+import { NOT_SAVED } from './ProblemCard';
+import { DraftProblemScreen } from './DraftProblemScreen';
+import { unlistedLine } from './draftProblemsModel';
+import { joinNames, offeredChange, readerColumns, repeatedIdea, verdictLine } from './draftProblemScreenModel';
+import './DraftResults.css';
+
+export type ResultsView = { name: 'overview' } | { name: 'problem'; at: number } | { name: 'answer'; at: number; start?: string };
+
+export interface ResultsActions {
+  /** `false` = nothing was saved. `undefined` removes the answer. */
+  onAnswer: (partId: string, problemId: string, answer: DraftAnswer | undefined) => boolean;
+  onTest: (partId: string) => void;
+  onAskReasons: (partId: string) => void;
+  onReadDebate: () => void;
+  /** The agenda, the table and its exports. */
+  onShowTable: () => void;
+  onClose: () => void;
+}
+
+export interface DraftResultsProps {
+  draft: DraftTest;
+  transcript: readonly TranscriptEntry[];
+  camps: readonly { id: string; label: string }[];
+  view: ResultsView;
+  onView: (view: ResultsView) => void;
+  /** What testing these parts again can take. */
+  callsFor: (draft: DraftTest, partIds: readonly string[]) => CallCounts;
+  /** The company whose key a run uses. Null = the author's own server. */
+  company: string | null;
+  /** Readers are being asked for their reasons. */
+  asking: boolean;
+  runOff?: boolean;
+  actions: ResultsActions;
+}
+
+const NOT_PEOPLE = 'These are AI readers, not people. Their reasons are what they say, and may not be why a person would object.';
+
+const capital = (word: string): string => word.charAt(0).toUpperCase() + word.slice(1);
+
+export const stateLine = (readers: number): string =>
+  `Finished. ${capital(countWord(readers))} AI ${readers === 1 ? 'reader' : 'readers'} read your draft and argued about it.`;
+
+function Overview({ draft, transcript, camps, onView, actions }: Pick<DraftResultsProps, 'draft' | 'transcript' | 'camps' | 'onView' | 'actions'>) {
+  const [whole, setWhole] = useState(false);
+  const problems = numberedProblems(draft);
+  const label = (id: string) => camps.find(c => c.id === id)?.label ?? id;
+  const rows = problems.map(p => ({ ...p, columns: readerColumns(p.part, p.problem, transcript) }));
+  const against = camps.filter(c => rows.some(r => r.columns.some(col => col.camp === c.id && col.state !== 'dropped')));
+  const idea = repeatedIdea(problems);
+  let summary = '';
+  if (against.length === camps.length && camps.length > 1) summary = `All ${countWord(camps.length)} readers object, or accept only with a change.`;
+  else if (against.length > 0) summary = `${joinNames(against.map(c => c.label))} ${against.length === 1 ? 'objects, or accepts' : 'object, or accept'} only with a change.`;
+
+  return (
+    <div className="dr-page">
+      <p className="dr-state">{stateLine(camps.length)}</p>
+      <h2>{problems.length} {problems.length === 1 ? 'problem' : 'problems'} the readers raised</h2>
+      {summary && <p>{summary}</p>}
+      {draft.parts.map((part, i) => {
+        const line = unlistedLine(part, label, 'it');
+        return line && <p key={part.id} className="dr-next">Section {i + 1}: {line}</p>;
+      })}
+      {idea && (
+        <p className="dr-idea">
+          <strong>One idea is behind problems {joinNames(idea.numbers.map(String))} for the {label(idea.camp)}:</strong> “{idea.sentence}”
+        </p>
+      )}
+      <ol className="dr-list">
+        {rows.map((row, at) => (
+          <li key={`${row.part.id}/${row.problem.id}`}>
+            <div>
+              <strong>{row.number}. {row.problem.title}</strong>
+              <span>{verdictLine(row.columns, label)}</span>
+            </div>
+            <button type="button" className="dp-link" aria-label={`Open problem ${row.number}`} onClick={() => onView({ name: 'problem', at })}>Open</button>
+          </li>
+        ))}
+      </ol>
+      <p className="dr-next"><strong>What to do now:</strong> open problem 1. Your draft changes only when you choose.</p>
+      <div className="dr-actions">
+        <button type="button" className="btn btn-primary" onClick={() => onView({ name: 'problem', at: 0 })}>Open problem 1</button>
+        <button type="button" className="dp-link" onClick={actions.onReadDebate}>Read the debate</button>
+        <button type="button" className="dp-link" aria-expanded={whole} onClick={() => setWhole(v => !v)}>Show my whole draft</button>
+        <button type="button" className="dp-link" onClick={actions.onShowTable}>Agenda, table and export</button>
+        <button type="button" className="dp-link" onClick={actions.onClose}>Close</button>
+      </div>
+      {whole && <p className="dr-draft">{joinDraft(draft.parts)}</p>}
+      <p className="dr-foot">{NOT_PEOPLE}</p>
+    </div>
+  );
+}
+
+/** r3: the author's own words in place of the sentence, with what each reader asked of any change beside them. */
+function Answer({ draft, transcript, camps, view, onView, callsFor, company, runOff, actions }: DraftResultsProps & { view: { name: 'answer'; at: number; start?: string } }) {
+  const problems = numberedProblems(draft);
+  const { part, problem } = problems[view.at];
+  const [text, setText] = useState(view.start ?? (problem.answer?.kind === 'changed' ? problem.answer.text : undefined) ?? problem.quote);
+  const [refused, setRefused] = useState(false);
+  const label = (id: string) => camps.find(c => c.id === id)?.label ?? id;
+  const asked = readerColumns(part, problem, transcript).flatMap(c => (c.state === 'why' && c.why.must_achieve ? [{ camp: c.camp, must: c.why.must_achieve }] : []));
+  const calls = callsFor({ ...draft, parts: draft.parts.map(p => (p.id === part.id ? { ...p, text: `${p.text} ` } : p)) }, [part.id]);
+  const back = () => onView({ name: 'problem', at: view.at });
+  const save = (test: boolean) => {
+    if (!actions.onAnswer(part.id, problem.id, { kind: 'changed', text })) { setRefused(true); return; }
+    back();
+    if (test) actions.onTest(part.id);
+  };
+  const unchanged = !text.trim() || text === problem.quote;
+
+  return (
+    <div className="dr-page">
+      <p className="dr-state">Problem {view.at + 1} of {problems.length} · your answer</p>
+      <h2>Write your own answer</h2>
+      <p>The problem: {problem.title}. Change the sentence, or add to it. Nothing is sent until you choose to test it.</p>
+      <div className="dr-card">
+        <p className="dr-label">Your sentence was</p>
+        <blockquote>“{problem.quote}”</blockquote>
+        <label className="dr-edit">
+          <span className="dr-label">Change it to</span>
+          <textarea rows={4} value={text} onChange={e => { setText(e.target.value); setRefused(false); }} />
+        </label>
+        {asked.length > 0 && (
+          <>
+            <p className="dr-label">What each reader asked any change to achieve</p>
+            {asked.map(a => <p key={a.camp}><strong>{label(a.camp)}:</strong> {a.must}</p>)}
+          </>
+        )}
+        <div className="dr-actions dr-rule">
+          <button type="button" className="btn btn-primary" disabled={unchanged || runOff} onClick={() => save(true)}>Save and test this section</button>
+          <button type="button" className="dp-link" disabled={unchanged} onClick={() => save(false)}>Save without testing</button>
+          <button type="button" className="dp-link" onClick={back}>Cancel</button>
+        </div>
+        <p className="dp-error" role="alert">{refused ? NOT_SAVED : ''}</p>
+        <p className="dr-foot">
+          The {countWord(camps.length)} readers read this section again. {company ? `Uses your ${company} key. ` : ''}Usually {calls.fewest} to {calls.most} AI calls, never more than {calls.ceiling}.
+        </p>
+      </div>
+    </div>
+  );
+}
+
+export function DraftResults(props: DraftResultsProps) {
+  const { draft, transcript, camps, view, onView, actions, asking, runOff } = props;
+  const problems = numberedProblems(draft);
+  // A re-listed section can leave the open problem behind.
+  if (view.name === 'overview' || view.at >= problems.length) return <Overview {...props} />;
+  const { part, problem } = problems[view.at];
+  const key = `${part.id}/${problem.id}`;
+  if (view.name === 'answer') return <Answer key={key} {...props} view={view} />;
+  return (
+    <DraftProblemScreen
+      key={key} part={part} problem={problem} at={view.at + 1} of={problems.length} camps={camps}
+      state={stateLine(camps.length)} columns={readerColumns(part, problem, transcript)} offered={offeredChange(problem, transcript)}
+      asking={asking} runOff={runOff}
+      actions={{
+        onAnswer: answer => actions.onAnswer(part.id, problem.id, answer),
+        onWrite: start => onView({ name: 'answer', at: view.at, ...(start ? { start } : {}) }),
+        onTest: () => actions.onTest(part.id),
+        onAskReasons: () => actions.onAskReasons(part.id),
+        onReadDebate: actions.onReadDebate,
+        onGo: step => onView({ name: 'problem', at: view.at + step }),
+        onAll: () => onView({ name: 'overview' }),
+      }}
+      notPeople={NOT_PEOPLE}
+    />
+  );
+}

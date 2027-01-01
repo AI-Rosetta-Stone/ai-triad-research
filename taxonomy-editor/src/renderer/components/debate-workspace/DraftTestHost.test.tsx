@@ -86,9 +86,14 @@ describe('DraftTestHost wiring (t/3871, #9235 review)', () => {
   it('debates a finished part further, not again from the start', () => {
     const s = spies();
     render(<DraftTestHost debate={debate} draft={draftOf(done())} />);
+    // t/3964: a finished draft opens on what the readers raised; the agenda is a click away.
+    expect(screen.getByRole('heading', { name: '1 problem the readers raised' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Agenda, table and export' }));
     fireEvent.click(screen.getByRole('button', { name: 'Debate this further: Part 1' }));
     expect(s.debateDraftFurther).toHaveBeenCalledWith('P1');
     expect(s.debateDraftPart).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Back to what the readers raised' }));
+    expect(screen.getByRole('heading', { name: '1 problem the readers raised' })).toBeTruthy();
   });
 
   it.each([

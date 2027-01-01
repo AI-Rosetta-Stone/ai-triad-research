@@ -1,0 +1,43 @@
+/* t/3964: the overview, one problem, and the author's own answer. */
+.dr-page { display: flex; flex-direction: column; gap: var(--sp-3); width: 100%; max-width: 920px; margin: 0 auto; container-type: inline-size; }
+.dr-page h2, .dr-page h3, .dr-page p, .dr-page blockquote { margin: 0; }
+.dr-page blockquote { padding-left: var(--sp-3); border-left: 3px solid var(--border-color); white-space: pre-wrap; overflow-wrap: anywhere; }
+.dr-state, .dr-label, .dr-foot { color: var(--text-secondary); font-size: var(--text-sm); }
+.dr-muted { color: var(--text-secondary); font-style: italic; }
+.dr-card { display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-3); border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--bg-secondary); }
+.dr-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); }
+.dr-rule { padding-top: var(--sp-3); border-top: 1px solid var(--border-color); }
+.dr-pinned { position: sticky; bottom: 0; z-index: 1; padding: var(--sp-2) 0; border-top: 1px solid var(--border-color); background: var(--bg-secondary); }
+/* Keeps the focused element clear of the pinned row. */
+.dr-card button, .dr-card textarea { scroll-margin-bottom: 6rem; }
+
+.dr-table { width: 100%; table-layout: fixed; border-collapse: collapse; }
+.dr-table th, .dr-table td { padding: var(--sp-2); border-bottom: 1px solid var(--border-color); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+.dr-table thead td, .dr-table tbody th { width: 8rem; }
+.dr-table tbody th { font-size: var(--text-sm); color: var(--text-secondary); }
+.dr-table small { display: block; font-weight: 400; font-size: var(--text-xs); }
+.dr-first td { font-weight: 600; background: var(--bg-primary); }
+.dr-verdict { display: block; font-size: var(--text-sm); font-weight: 400; color: var(--text-secondary); }
+.dr-verdict-objection { color: var(--text-primary); font-weight: 600; }
+
+.dr-cards { display: none; flex-direction: column; gap: var(--sp-3); }
+.dr-cards ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
+.dr-cards .dr-verdict { display: inline; }
+.dr-cards dl { margin: var(--sp-1) 0 0; }
+.dr-cards dt { font-size: var(--text-sm); font-weight: 600; color: var(--text-secondary); }
+.dr-cards dd { margin: 0 0 var(--sp-2); overflow-wrap: anywhere; }
+
+.dr-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
+.dr-list li { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-3); padding: var(--sp-3); border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--bg-secondary); }
+.dr-list li > div { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; }
+.dr-list span { color: var(--text-secondary); font-size: var(--text-sm); }
+.dr-idea, .dr-next { padding: var(--sp-3); border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--bg-secondary); }
+.dr-draft { white-space: pre-wrap; overflow-wrap: anywhere; }
+.dr-edit { display: flex; flex-direction: column; gap: var(--sp-1); }
+.dr-edit textarea { width: 100%; font: inherit; }
+
+@container (max-width: 639px) {
+  .dr-table { display: none; }
+  .dr-cards { display: flex; }
+}
+@media (max-width: 639px) { .dr-actions button, .dr-list button, .dr-offered button, .dr-muted button { min-height: 44px; } }
