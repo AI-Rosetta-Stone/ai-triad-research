@@ -750,3 +750,12 @@ The 75 only shortens the printed list, after groups with independent sources are
 - Every PR adding or modifying a metric, threshold, weight, or lexicon must state its provenance class and update this register in the same PR (CL review checklist item).
 - When a validation study lands (e.g., t/1342), move the affected rows and update the headline counts.
 - Sentinel candidates (metrics that must stay OUT of every auto-tune objective so drift is detectable): `entailment_pass_rate`, human spot-ratings, golden-set scores.
+
+## 32. Summary check against the paper (t/3960, t/3944, D-373)
+
+| Value | Class | Notes |
+|---|---|---|
+| Marks `goes_further` and `not_in_document` remove a sentence; checker `gemini-3.8-flash` (`purposeModels.summaryFidelityCheck`), temperature 0 (`scripts/AITriad/Private/SummaryFidelity.ps1`) | derived from one test on six papers; pass marks stipulated | t/3944: 24 fresh summaries of six papers, 473 sentences, truth from fresh readers. Faults flagged 62 of 81 (77%; mark at least 80%, **missed**). Sound sentences flagged 9 of 372 (2%; mark at most 10%). Planted faults caught 20 of 20 (mark at least 90%). Passages found 355 of 355. The PI chose to ship it knowing the miss (D-373). On week 1's real summaries, two fresh readers agreed with 16 of 19 flags; the check flagged 16 of the 20 sentences they called faults and 3 of 64 they called sound (t/3960#8). Figures hold for this model and this prompt only: Sonnet 5.6 flagged 44 of 372 sound sentences (12%). **Not tested:** a summary made in parts, where each part is checked against its own text; the second ask, which sends only the unanswered sentences. |
+| A faulty first sentence removes the whole key point | stipulated | Not measured before it was built. Week 1: 6 of 21 points went whole, and 14 sentences nobody flagged went with them (9 supported, 4 labelled camp readings, 1 fault). Looked at again after week 3 (t/3968). |
+| Passage rule: each part of six words or more needs a six-word run in the paper; a shorter passage must be there word for word | stipulated | The rule the t/3944 scoring used. It shows the passage is in the paper, not that it supports the sentence. An answer that fails it counts as not checked. |
+| `FidelityPassageWords` = 25 | stipulated | How much of a passage is saved in the public file (t/3960#6). A publication limit, not a quality measure. |
