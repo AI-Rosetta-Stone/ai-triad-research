@@ -67,6 +67,8 @@ export interface DraftProblem {
   from_wording?: true;
   /** By camp id (t/3962). A camp with no entry was never asked. A rebuilt list starts without any. */
   why?: Record<string, DraftReaderWhy>;
+  /** Camps whose entry in `why` came from asking again, not from the call that follows the debate (t/3962#17). */
+  why_asked_again?: string[];
   answer?: DraftAnswer;
   /** The author's; the app never fills them, and they reach no prompt. */
   priority?: string;

@@ -131,6 +131,20 @@ describe('askReasons', () => {
     expect(none.prompts).toHaveLength(0);
   });
 
+  it('marks reasons from asking again, and not those from the call after the debate', async () => {
+    const first = await setup([reply(answer('L1'))]).run(draft([problem('P1-1')]));
+    expect(first.parts[0].problems![0].why_asked_again).toBeUndefined();
+
+    const unread = await setup([reply(answer('L1'))]).run(draft([problem('P1-1', { why: { skeptic: 'unread' } })]));
+    expect(unread.parts[0].problems![0].why_asked_again).toEqual(['skeptic']);
+
+    // The first call was stopped, so nothing was saved: only the host knows this one comes later.
+    const s = setup([reply(answer('L1'))]);
+    s.deps.again = true;
+    const later = await s.run(draft([problem('P1-1')]));
+    expect(later.parts[0].problems![0].why_asked_again).toEqual(['skeptic']);
+  });
+
   it('keeps what the author did during the call', async () => {
     const s = setup([]);
     s.deps.ask = async () => {

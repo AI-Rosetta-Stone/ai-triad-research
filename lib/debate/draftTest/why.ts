@@ -22,6 +22,8 @@ export interface ReasonsDeps extends Pick<RunPartDeps, 'camps' | 'grounding' | '
    * call is kept, and returns the result.
    */
   save: (change: (latest: DraftTest) => DraftTest) => Promise<DraftTest>;
+  /** Set when this is not the call that follows the debate, so the reasons are marked for counting (t/3962#17). */
+  again?: boolean;
 }
 
 type Row = Record<string, unknown>;
@@ -121,8 +123,11 @@ async function askReader(prompt: string, offered: Offered, count: number, label:
 }
 
 /** The test with this reader's answers on the problems that are still listed. */
-function withAnswers(partId: string, camp: string, byProblem: ReadonlyMap<string, DraftReaderWhy>): (latest: DraftTest) => DraftTest {
-  const answered = (p: DraftProblem): DraftProblem => (byProblem.has(p.id) ? { ...p, why: { ...p.why, [camp]: byProblem.get(p.id)! } } : p);
+function withAnswers(partId: string, camp: string, byProblem: ReadonlyMap<string, DraftReaderWhy>, again: boolean): (latest: DraftTest) => DraftTest {
+  // An answer after an unreadable one is an ask-again even if the host did not say so.
+  const mark = (p: DraftProblem): Pick<DraftProblem, 'why_asked_again'> =>
+    (again || p.why?.[camp] === 'unread' ? { why_asked_again: [...new Set([...(p.why_asked_again ?? []), camp])] } : {});
+  const answered = (p: DraftProblem): DraftProblem => (byProblem.has(p.id) ? { ...p, ...mark(p), why: { ...p.why, [camp]: byProblem.get(p.id)! } } : p);
   return latest => ({ ...latest, parts: latest.parts.map(p => (p.id === partId && p.problems ? { ...p, problems: p.problems.map(answered) } : p)) });
 }
 
@@ -140,7 +145,7 @@ export async function askReasons(test: DraftTest, partId: string, transcript: re
     const { prompt, offered } = await promptFor(current, part, camp, mine, transcript, deps);
     const answers = await askReader(prompt, offered, mine.length, `${partId} ${camp.id}`, camp.id, deps);
     if (!answers) break;
-    current = await deps.save(withAnswers(partId, camp.id, new Map(mine.map((p, i) => [p.id, answers[i] ?? 'unread']))));
+    current = await deps.save(withAnswers(partId, camp.id, new Map(mine.map((p, i) => [p.id, answers[i] ?? 'unread'])), deps.again === true));
   }
   return current;
 }
