@@ -2762,6 +2762,94 @@ body {
   font-size: var(--font-size-xs);
 }
 
+/* t/3961: fidelity checker marks (reading only). */
+.kp-fidelity-mark-wrap {
+  margin-bottom: 6px;
+}
+
+.kp-shortened-mark {
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: 3px;
+  padding: 1px 6px;
+  min-height: 24px;
+  cursor: pointer;
+}
+
+.kp-fidelity-link {
+  background: none;
+  border: none;
+  padding: 0;
+  font-size: var(--font-size-xs);
+  color: var(--color-warning);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.kp-removed-note {
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+  font-style: italic;
+  margin-bottom: 4px;
+}
+
+.kp-removed-camp {
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
+.kp-shortened-mark:hover {
+  background: var(--bg-hover);
+}
+
+.kp-removed-panel {
+  margin-top: 6px;
+  padding: 6px 8px;
+  border-left: 3px solid var(--color-warning);
+  background: var(--bg-card);
+  border-radius: 3px;
+}
+
+.kp-removed-heading {
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+  margin-bottom: 4px;
+}
+
+.kp-removed-sentence + .kp-removed-sentence {
+  margin-top: 6px;
+}
+
+.kp-removed-text {
+  font-size: var(--font-size-sm);
+  color: var(--text-primary);
+}
+
+.kp-removed-reason,
+.kp-removed-passage,
+.kp-removed-point {
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+  margin-top: 2px;
+}
+
+.kp-removed-passage {
+  font-style: italic;
+}
+
+.kp-fidelity-notices {
+  margin-bottom: 8px;
+}
+
+.kp-fidelity-notice {
+  font-size: var(--font-size-xs);
+  color: var(--color-warning);
+  margin-bottom: 4px;
+}
+
 .kp-candidates-toggle {
   background: none;
   border: none;

@@ -321,3 +321,91 @@ describe('KeyPointsPane: a suggested_pov of "none" is no camp chosen (t/3942)', 
     expect(render()).toContain('A camp is needed to add this concept to the taxonomy.');
   });
 });
+
+describe('KeyPointsPane: fidelity checker marks (t/3961)', () => {
+  const NOTE = 'A check found that the paper does not support these sentences.';
+  const REMOVED_SENTENCE = {
+    id: 'r1',
+    camp: 'safetyist',
+    original_index: 0,
+    action: 'sentence',
+    sentences: [{ n: 4, text: 'The removed sentence.', mark: 'goes_further', passage: 'The paper passage.', words: 'unsupported words' }],
+  };
+  const REMOVED_POINT = {
+    id: 'r2',
+    camp: 'skeptic',
+    original_index: 2,
+    action: 'point',
+    sentences: [{ n: 1, text: 'The removed point sentence.', mark: 'not_in_document', passage: 'The point passage.', words: 'point words' }],
+    key_point: { taxonomy_node_id: null, category: 'Beliefs', point: 'The whole removed point.', excerpt_context: 'Intro', stance: 'aligned' },
+  };
+  const FIDELITY = {
+    note: NOTE,
+    status: 'checked',
+    model: 'gemini-3.8-flash',
+    sentences: 4,
+    not_checked: 0,
+    removed: [REMOVED_SENTENCE, REMOVED_POINT],
+  };
+
+  const showWith = (fidelity: unknown, kps: Record<string, unknown>[]): string => {
+    h.state = {
+      ...h.state,
+      selectedSourceIds: new Set(['doc-1']),
+      summaries: { 'doc-1': { pov_summaries: { safetyist: { key_points: kps } }, fidelity } },
+    };
+    h.slots.set(3, new Set(['doc-1']));
+    h.slots.set(4, new Set(['doc-1::Intro']));
+    return render();
+  };
+
+  it('marks a shortened key point and reveals the removed sentence with the checker reason', () => {
+    const html = showWith(FIDELITY, [{ ...kp(), shortened: 'r1' }]);
+    expect(html).toContain('Shortened: show what was removed');
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).not.toContain('The removed sentence.');
+    expect(html).not.toContain(NOTE);
+    fire('kp-shortened-mark');
+    const open = render();
+    expect(open).toContain('Hide removed text');
+    expect(open).toContain('aria-expanded="true"');
+    expect(open).toContain('Removed from this key point');
+    expect(open).toContain('The removed sentence.');
+    expect(open).toContain('Says more than the paper does.');
+    expect(open).toContain('Words the paper does not support: unsupported words');
+    expect(open).toContain('Closest passage in the paper: The paper passage.');
+    expect(open).toContain(NOTE);
+  });
+
+  it('lists the key points removed whole, with camp, original text, reason and passage', () => {
+    const html = showWith(FIDELITY, [kp()]);
+    expect(html).toContain('The Title: 1 key point removed because the paper does not support them.');
+    expect(html).not.toContain('Camp: skeptic');
+    fire('kp-fidelity-link');
+    const open = render();
+    expect(open).toContain('Camp: skeptic');
+    expect(open).toContain('The whole removed point.');
+    expect(open).toContain('Not in the paper.');
+    expect(open).toContain('Words the paper does not support: point words');
+    expect(open).toContain('Closest passage in the paper: The point passage.');
+  });
+
+  it('says so in plain words when a summary was not fully checked, and never appends the note', () => {
+    const partial = showWith({ ...FIDELITY, status: 'partial', not_checked: 2, sentences: 5 }, [kp()]);
+    expect(partial).toContain('The Title: not fully checked against the paper. 2 of 5 sentences were not checked.');
+    expect(partial).not.toContain(NOTE);
+    const notRun = showWith({ ...FIDELITY, status: 'not_run', not_checked: 4, sentences: 4 }, [kp()]);
+    expect(notRun).toContain('The Title: not checked against the paper.');
+  });
+
+  it('renders nothing extra when the summary has no fidelity block', () => {
+    const html = showWith(undefined, [kp(), { ...kp(), shortened: 'r1' }]);
+    expect(html).not.toContain('kp-shortened-mark');
+    expect(html).not.toContain('kp-fidelity-notice');
+  });
+
+  it('drops the mark when the shortened id names no removed entry', () => {
+    const html = showWith(FIDELITY, [{ ...kp(), shortened: 'r9' }]);
+    expect(html).not.toContain('kp-shortened-mark');
+  });
+});
