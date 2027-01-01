@@ -2,7 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { withRetry, parseRateLimitHeaders, parseRateLimitType, retryableFetch, makeFetchSignal, CLI_RETRY_CONFIG } from './retry.js';
+import { withTimeout, withRetry, parseRateLimitHeaders, parseRateLimitType, retryableFetch, makeFetchSignal, CLI_RETRY_CONFIG } from './retry.js';
 import type { RetryConfig } from './retry.js';
 import { KeyRoutingRefusal } from './apiKeyFallback.js';
 
@@ -563,5 +563,24 @@ describe('rate-limit retry budget cap (t/3232)', () => {
     await expect(retryableFetch({ label: 'test', url: 'https://x', init: { method: 'POST' }, timeoutMs: 5000, fetchFn, config: SERVER_CAP }))
       .rejects.toThrow(/exhausted/);
     expect(calls).toBe(1);
+  });
+});
+
+describe('withTimeout leaves no timer behind (t/3970)', () => {
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('clears the timer when the work resolves or rejects first', async () => {
+    vi.useFakeTimers();
+    await expect(withTimeout(Promise.resolve('ok'), 60_000, 'work')).resolves.toBe('ok');
+    await expect(withTimeout(Promise.reject(new Error('boom')), 60_000, 'work')).rejects.toThrow('boom');
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('still rejects when the limit passes first', async () => {
+    vi.useFakeTimers();
+    const result = expect(withTimeout(new Promise(() => {}), 2000, 'work')).rejects.toThrow('work timed out after 2s');
+    await vi.advanceTimersByTimeAsync(2000);
+    await result;
+    expect(vi.getTimerCount()).toBe(0);
   });
 });
