@@ -2,13 +2,13 @@
 //
 // t/1877 (RefactorerComplex's gate, #6743 range e): the small config routes of routes/ai.ts that sit between the refactored handlers.
 // GET /api/proxy/tier names the caller (principalName, null when anonymous), GET /api/proxy/usage reads the usage of the caller's
-// principal ('_anonymous' without one), POST /api/ai/temperature logs the change on stdout and in the flight recorder at info.
+// principal ('_anonymous' without one), POST /api/ai/temperature answers ok and stores nothing (t/3937).
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import http from 'http';
 
 const S = vi.hoisted(() => ({
-  principal: '' as string, getUsage: undefined as any, resolveTier: undefined as any, setTemp: undefined as any, apiInfo: undefined as any,
+  principal: '' as string, getUsage: undefined as any, resolveTier: undefined as any, apiInfo: undefined as any,
 }));
 const records: Array<Record<string, any>> = [];
 
@@ -29,12 +29,6 @@ S.resolveTier = vi.fn(() => ({ level: 'byok', limits: { requestsPerMinute: 5, to
 vi.mock('../ai/proxyTiers.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../ai/proxyTiers.js')>()),
   resolveTier: (...a: unknown[]) => S.resolveTier(...a),
-}));
-S.setTemp = vi.fn();
-vi.mock('../ai/aiBackends.js', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../ai/aiBackends.js')>()),
-  setDebateTemperature: (t: unknown) => S.setTemp(t),
-  getDebateTemperature: () => 0.4,
 }));
 vi.mock('../routes/dailyTokenGate.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../routes/dailyTokenGate.js')>()),
@@ -72,7 +66,7 @@ async function call(method: string, path: string, body?: unknown) {
   return res;
 }
 
-beforeEach(() => { records.length = 0; S.principal = ''; S.getUsage.mockClear(); S.resolveTier.mockClear(); S.setTemp.mockClear(); S.apiInfo.mockClear(); });
+beforeEach(() => { records.length = 0; S.principal = ''; S.getUsage.mockClear(); S.resolveTier.mockClear(); S.apiInfo.mockClear(); });
 
 describe('t/1877: GET /api/proxy/tier', () => {
   it('names the caller: the principal, or null for an anonymous caller (not an empty string)', async () => {
@@ -97,18 +91,12 @@ describe('t/1877: GET /api/proxy/usage', () => {
   });
 });
 
-describe('t/1877: POST /api/ai/temperature', () => {
-  it('sets the temperature, logs the change on stdout at info and records a lifecycle event at info with the previous and the new value', async () => {
+describe('t/3937: POST /api/ai/temperature', () => {
+  it('still answers ok to an older page, and records no setting', async () => {
     const res = await call('POST', '/api/ai/temperature', { temp: 0.9 });
     expect(res.statusCode).toBe(200);
-    expect(S.setTemp).toHaveBeenCalledWith(0.9);
-    expect(S.apiInfo).toHaveBeenCalledTimes(1);
-    expect(S.apiInfo).toHaveBeenCalledWith({ component: 'ai-config', previous: 0.4, temp: 0.9 }, 'Debate temperature changed');
-    const rec = records.find((r) => r.component === 'ai-config');
-    expect(rec).toMatchObject({ type: 'lifecycle', level: 'info', message: 'Debate temperature changed', data: { previous: 0.4, temp: 0.9 } });
-  });
-  it('null clears the override', async () => {
-    await call('POST', '/api/ai/temperature', { temp: null });
-    expect(S.setTemp).toHaveBeenCalledWith(null);
+    expect(JSON.parse(res.body)).toEqual({ ok: true });
+    expect(S.apiInfo).not.toHaveBeenCalled();
+    expect(records.find((r) => r.component === 'ai-config')).toBeUndefined();
   });
 });

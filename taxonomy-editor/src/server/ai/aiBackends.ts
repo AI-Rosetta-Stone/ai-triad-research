@@ -89,19 +89,6 @@ export function computeAvailableBackends(
   });
 }
 
-// ── Temperature state ──
-
-let _debateTemperature: number | null = null;
-
-export function setDebateTemperature(temp: number | null): void {
-  if (temp === _debateTemperature) return;
-  _debateTemperature = temp;
-}
-
-export function getDebateTemperature(): number | null {
-  return _debateTemperature;
-}
-
 // ── Re-export shared types ──
 
 export type { RateLimitType };
@@ -330,7 +317,7 @@ function normalizeExplicitKeys(explicitApiKey: string | string[] | undefined): s
   return Array.isArray(explicitApiKey) ? explicitApiKey.filter(Boolean) : [explicitApiKey];
 }
 
-// Per-attempt generation options: explicit temperature > debate override > 0.7;
+// Per-attempt generation options: explicit temperature, else 0.7;
 // explicit timeout > backend default. entryMap is the full model registry keyed by
 // friendly id — fixedTemperature is resolved for currentModel on each attempt so
 // fallback models get their own value, not the primary's (t/2108).
@@ -340,7 +327,7 @@ function buildGenerateOptions(
 ): GenerateOptions {
   const entry = entryMap[currentModel];
   return {
-    temperature: resolveTemperature(options?.temperature),
+    temperature: resolveTemperature(options?.temperature, currentModel),
     timeoutMs: resolveTimeout(timeoutMs, currentModel, getModelRegistry()), // t/3644: floor-enforced
     ...(entry?.fixedTemperature != null ? { fixedTemperature: entry.fixedTemperature } : {}),
     // t/2510: caller cancellation (client disconnect) → callProvider passes this into
@@ -355,7 +342,11 @@ function buildGenerateOptions(
     identityRegistry: getModelRegistry(), // t/4019: served-identity classifier cross-check
   };
 }
-function resolveTemperature(explicit: number | undefined): number { return explicit ?? _debateTemperature ?? 0.7; } // explicit > debate override > 0.7
+/** The call's own temperature, else 0.7 (t/3937). Claude takes 0 to 1, so a higher value is sent to it as 1. */
+function resolveTemperature(explicit: number | undefined, model: string): number {
+  const temperature = explicit ?? 0.7;
+  return resolveBackend(model, getModelRegistry()) === 'claude' ? Math.min(temperature, 1) : temperature;
+}
 
 export async function generateText(
   prompt: string,
