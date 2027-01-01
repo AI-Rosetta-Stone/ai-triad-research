@@ -134,6 +134,8 @@ Describe 'Repair-ResolvedBackfill (t/3900)' -Tag 'summary' {
             pov_summaries = [ordered]@{
                 skeptic = [ordered]@{ key_points = @() }
             }
+            # The summary check's record must come through a rewrite at full depth (t/3960).
+            fidelity = [ordered]@{ status = 'checked'; removed = @([ordered]@{ id = 'r1'; key_point = [ordered]@{ point = 'Gone.'; evidence_spans = @([ordered]@{ verbatim = 'kept quote' }) } }) }
         }
         $summary | ConvertTo-Json -Depth 10 | Set-Content -Path $docPath -Encoding utf8
 
@@ -145,6 +147,7 @@ Describe 'Repair-ResolvedBackfill (t/3900)' -Tag 'summary' {
         $updated = Get-Content -Raw -Path $docPath | ConvertFrom-Json
         $updated.pov_summaries.skeptic.key_points.Count | Should -Be 1
         $updated.pov_summaries.skeptic.key_points[0].taxonomy_node_id | Should -Be 'skp-intentions-050'
+        $updated.fidelity.removed[0].key_point.evidence_spans[0].verbatim | Should -Be 'kept quote'
     }
 
     It 'does NOT re-append when a LIVE id''s concept already has a null-linked backfill entry with the same point text (dedupe-by-text, independent of the dead-id skip)' {

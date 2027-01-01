@@ -27,6 +27,7 @@ function Invoke-TopicPackGit {
 
 function Get-TopicQuoteText {
     # The source text a saved summary repeats: verbatim of every point and claim, and of the quotes folded into them.
+    # What the summary check removed is still published with the file, so its quotes and passages count too (t/3960).
     param($Summary)
     Set-StrictMode -Version Latest
     $items = @()
@@ -34,6 +35,11 @@ function Get-TopicQuoteText {
         $items += @($Summary.pov_summaries.PSObject.Properties | ForEach-Object { $_.Value } | Where-Object { $_ -and $_.PSObject.Properties['key_points'] } | ForEach-Object { $_.key_points })
     }
     if ($Summary.PSObject.Properties['factual_claims']) { $items += @($Summary.factual_claims) }
+    $removed = @(if ($Summary.PSObject.Properties['fidelity'] -and $Summary.fidelity.PSObject.Properties['removed']) { $Summary.fidelity.removed })
+    $items += @($removed | Where-Object { $_ -and $_.PSObject.Properties['key_point'] } | ForEach-Object { $_.key_point })
+    foreach ($sentence in @($removed | Where-Object { $_ -and $_.PSObject.Properties['sentences'] } | ForEach-Object { $_.sentences })) {
+        if ($sentence -and $sentence.PSObject.Properties['passage'] -and "$($sentence.passage)".Trim()) { "$($sentence.passage)" -replace "`r`n", "`n" }
+    }
     $items += @($items | Where-Object { $_ -and $_.PSObject.Properties['evidence_spans'] } | ForEach-Object { $_.evidence_spans })
     foreach ($item in @($items | Where-Object { $_ -and $_.PSObject.Properties['verbatim'] })) {
         foreach ($quote in @($item.verbatim)) { if ("$quote".Trim()) { "$quote" -replace "`r`n", "`n" } }

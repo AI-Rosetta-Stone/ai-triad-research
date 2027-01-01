@@ -124,6 +124,8 @@ BeforeAll {
                 [ordered]@{ action = 'NEW'; suggested_id = 'sit-009'; label = 'A new situation'; pov = 'situations'; category = $null; description = 'New.'; rationale = 'r' }
                 [ordered]@{ action = 'NEW'; suggested_id = 'zzz-beliefs-001'; label = 'Nobody'; pov = 'nobody'; category = 'Beliefs'; description = 'New.'; rationale = 'r' }) } | ConvertTo-Json -Depth 10
         Mock Get-Prompt -ModuleName AITriad { 'STUB PROMPT' }
+        # The summary check (t/3960) makes its own call; it has its own tests, and the recorded transcripts predate it.
+        Mock Invoke-SummaryFidelityCheck -ModuleName AITriad { @{ Block = $null; Results = @() } }
         Mock Get-TextEmbedding -ModuleName AITriad { $null }   # no Python model: the unmapped concept stays unmapped
         Mock Get-AIModelKeyStatus -ModuleName AITriad { [pscustomobject]@{ HasKey = $true; Backend = 'stub'; EnvHint = 'STUB' } }
         Mock Invoke-AIApi -ModuleName AITriad { $script:Prompts.Add([string]$Prompt); [pscustomobject]@{ Text = $script:Response; Backend = 'stub' } }

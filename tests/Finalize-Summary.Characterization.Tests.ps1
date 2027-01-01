@@ -644,6 +644,10 @@ AfterAll {
 }
 
 Describe 'Finalize-Summary characterization (t/4136)' -Tag 'summarization' {
+    BeforeEach {   # t/3960: the fidelity check has its own tests (SummaryFidelity.Tests.ps1); here it is a stand-in that adds nothing.
+        Mock Get-FidelityModel -ModuleName AITriad { 'gemini-3.5-flash-lite' }
+        Mock Invoke-SummaryFidelityCheck -ModuleName AITriad { @{ Block = $null; Results = @() } }
+    }
 
     It 'matches the golden transcript: <Name>' -ForEach $script:Scenarios {
         # metadata-missing used to need its platform-specific Get-Content failure text normalized here. Since
@@ -746,6 +750,10 @@ Describe 'Finalize-Summary characterization (t/4136)' -Tag 'summarization' {
 }
 
 Describe 'Finalize-Summary end to end via Invoke-DocumentSummary, Invoke-AIApi mocked (t/4136 real run)' -Tag 'summarization' {
+    BeforeEach {   # t/3960: the fidelity check has its own tests (SummaryFidelity.Tests.ps1); here it is a stand-in that adds nothing.
+        Mock Get-FidelityModel -ModuleName AITriad { 'gemini-3.5-flash-lite' }
+        Mock Invoke-SummaryFidelityCheck -ModuleName AITriad { @{ Block = $null; Results = @() } }
+    }
 
     BeforeAll {
         function script:Invoke-E2E([string]$DocId) {
@@ -754,6 +762,8 @@ Describe 'Finalize-Summary end to end via Invoke-DocumentSummary, Invoke-AIApi m
             $doc = script:New-E2EDoc $DocId
             Register-FrozenClock
             Register-HostCaptureMock
+            Mock Get-FidelityModel -ModuleName AITriad { 'gemini-3.5-flash-lite' }   # t/3960: a stand-in that adds nothing
+            Mock Invoke-SummaryFidelityCheck -ModuleName AITriad { @{ Block = $null; Results = @() } }
             Mock Invoke-AIApi -ModuleName AITriad {
                 $isChess = $PesterBoundParameters.ContainsKey('ResponseSchema')
                 if (-not $isChess) {
@@ -791,6 +801,11 @@ Describe 'Finalize-Summary end to end via Invoke-DocumentSummary, Invoke-AIApi m
     It 'writes the summary byte-for-byte as the golden (flags blocks sorted)' {
         $actual = script:Read-E2EBytes (Join-Path $script:E2ERoot 'summaries' 'e2e-doc.json')
         script:Compare-Golden 'e2e-single-call.summary.json' $actual
+    }
+
+    It 'checks the single-call path points against the snapshot (t/3960)' {
+        $snapshot = (Get-Content -Raw -LiteralPath $script:E2E.Doc.SnapshotFile).Trim()
+        Should -Invoke Invoke-SummaryFidelityCheck -ModuleName AITriad -Scope Describe -ParameterFilter { $DocumentText.Trim() -eq $snapshot -and $DocId -eq 'e2e-doc' }
     }
 
     It 'rewrites metadata.json byte-for-byte as the golden (no normalization since t/4079)' {
@@ -836,6 +851,10 @@ Describe 'Finalize-Summary end to end via Invoke-DocumentSummary, Invoke-AIApi m
 }
 
 Describe 'Finalize-Summary inside ForEach-Object -Parallel runspaces (t/4136, TL condition 2)' -Tag 'summarization' {
+    BeforeEach {   # t/3960: the fidelity check has its own tests (SummaryFidelity.Tests.ps1); here it is a stand-in that adds nothing.
+        Mock Get-FidelityModel -ModuleName AITriad { 'gemini-3.5-flash-lite' }
+        Mock Invoke-SummaryFidelityCheck -ModuleName AITriad { @{ Block = $null; Results = @() } }
+    }
 
     It 'the production parallel block summarizes each doc through a freshly imported module, matching the e2e golden' {
         # Lift the -Parallel scriptblock out of the production function, unmodified except for one inserted
@@ -850,7 +869,9 @@ Describe 'Finalize-Summary inside ForEach-Object -Parallel runspaces (t/4136, TL
         $anchor = 'Import-Module $using:ModulePath -Force'
         $body | Should -Match ([regex]::Escape($anchor)) -Because 'the stub insertion point must still exist in the production block'
         $body | Should -Match 'Invoke-DocSummaryWithCapture' -Because 'the production block must still route through the capture wrapper'
-        $inject = $anchor + "`n        & (Get-Module AITriad) ([scriptblock]::Create(`$using:RunspaceStubSource)) `$using:CannedJson"
+        $inject = $anchor + "`n        & (Get-Module AITriad) ([scriptblock]::Create(`$using:RunspaceStubSource)) `$using:CannedJson" +
+            # t/3960: the same stand-in checker as the in-process run (mocks don't reach a runspace).
+            "`n        & (Get-Module AITriad) { function script:Get-FidelityModel { 'gemini-3.5-flash-lite' }; function script:Invoke-SummaryFidelityCheck { @{ Block = `$null; Results = @() } } }"
         $parallelBody = [scriptblock]::Create($body.Substring(1, $body.Length - 2).Replace($anchor, $inject))
 
         # The $using: variables the production block reads, exactly as Invoke-BatchParallelSummarySet binds them.

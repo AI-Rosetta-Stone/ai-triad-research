@@ -42,7 +42,12 @@ function Get-SummaryDegradation {
         return $null
     }
     $Before = Get-SummaryContentCount -Summary $Old
-    $After = Get-SummaryContentCount -Summary ($Json | ConvertFrom-Json)
+    $New = $Json | ConvertFrom-Json
+    $After = Get-SummaryContentCount -Summary $New
+    # t/3960: points the fidelity check took out were written by the model, so their removal is not lost content.
+    if ($New.PSObject.Properties['fidelity'] -and $New.fidelity) {
+        $After.KeyPoints += @($New.fidelity.removed | Where-Object { $_ -and $_.action -eq 'point' }).Count
+    }
     $Lost = @(
         if ($Before.KeyPoints -gt 0 -and $After.KeyPoints -eq 0) { "$($Before.KeyPoints) key point(s)" }
         if ($Before.Claims -gt 0 -and $After.Claims -eq 0) { "$($Before.Claims) factual claim(s)" }

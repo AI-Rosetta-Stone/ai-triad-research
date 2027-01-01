@@ -1025,6 +1025,8 @@ function New-SummaryDocument {
     }
     # t/3437: what a new topic's summary left out, for the person who reviews it.
     if ($SummaryObject.PSObject.Properties['review_notes']) { $FinalSummary['review_notes'] = $SummaryObject.review_notes }
+    # t/3960: whether the points were checked against the document, and what was taken out.
+    if ($SummaryObject.PSObject.Properties['fidelity']) { $FinalSummary['fidelity'] = $SummaryObject.fidelity }
     $AllWarnings = [System.Collections.Generic.List[string]]::new()
     foreach ($e in $SchemaErrors)       { $AllWarnings.Add("Schema: $e") }
     foreach ($n in $InvalidNodeIds)     { $AllWarnings.Add("Hallucinated node ID: $n") }

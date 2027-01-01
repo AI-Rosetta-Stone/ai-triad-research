@@ -34,6 +34,10 @@ AfterAll {
 }
 
 Describe 'Invoke-POVSummary -- conflict linked_taxonomy_nodes shape' -Tag 'conflict' {
+    BeforeEach {   # t/3960: the fidelity check has its own tests (SummaryFidelity.Tests.ps1); here it is a stand-in that adds nothing.
+        Mock Get-FidelityModel -ModuleName AITriad { 'gemini-3.5-flash-lite' }
+        Mock Invoke-SummaryFidelityCheck -ModuleName AITriad { @{ Block = $null; Results = @() } }
+    }
 
     BeforeEach {
         $script:root        = Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))

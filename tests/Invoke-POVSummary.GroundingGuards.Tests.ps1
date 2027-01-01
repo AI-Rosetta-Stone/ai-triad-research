@@ -29,6 +29,12 @@ Describe 'Invoke-POVSummary runs the grounding guards (t/2926)' -Tag 'summary' {
                     SnapshotFile = "$Root/sources/doc-1/snapshot.md"; MetadataFile = "$Root/sources/doc-1/metadata.json"; SummaryFile = "$Root/summaries/doc-1.json" }
             }
             Mock Assert-POVSummaryInput { }
+            # t/3960: a stand-in checker that records what it was given and returns a block.
+            Mock Get-FidelityModel { 'gemini-3.5-flash-lite' }
+            Mock Invoke-SummaryFidelityCheck {
+                $global:T3960Text = $DocumentText
+                @{ Block = [ordered]@{ status = 'checked'; model = 'checker'; sentences = 3; not_checked = 0; removed = @() }; Results = @() }
+            }
             Mock Resolve-POVSummaryApiKey { 'test-key' }
             Mock Get-POVSummaryTaxonomyVersion { '1.0' }
             Mock Get-TaxonomyNodeIdSet { $s = [System.Collections.Generic.HashSet[string]]::new(); , $s }
@@ -62,6 +68,11 @@ Describe 'Invoke-POVSummary runs the grounding guards (t/2926)' -Tag 'summary' {
     }
     AfterAll { Remove-Variable -Name T2926Warnings -Scope Global -ErrorAction SilentlyContinue }
 
+    It 'checks the points against the snapshot before writing, and saves the block (t/3960)' {
+        $global:T3960Text.Trim() | Should -BeExactly $script:Snapshot.Trim()
+        $script:Out.fidelity.status | Should -Be 'checked'
+        $script:Out.fidelity.sentences | Should -Be 3
+    }
     It 'drops a quote the source does not hold, keeps the point, and warns' {
         $kps = @($script:Out.pov_summaries.accelerationist.key_points)
         $kps[0].verbatim | Should -BeExactly 'Open models spread quickly across small laboratories.'

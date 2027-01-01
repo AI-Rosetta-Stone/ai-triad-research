@@ -41,6 +41,49 @@ function Get-WeeklyDocumentTitle {
     $DocId
 }
 
+function Get-WeeklyFidelityLine {
+    # What the summary check did to each of the week's documents (t/3960): counts only, never the removed text. A document
+    # that is not fully checked is held back on its own; the others are not affected.
+    param([string]$DataRoot, [string]$SourcesRoot, [string[]]$DocIds)
+    foreach ($DocId in $DocIds) {
+        $Title = Get-WeeklyDocumentTitle $SourcesRoot $DocId
+        try {
+            $Summary = Get-Content -Raw -LiteralPath (Join-Path (Get-SummariesDir -DataRoot $DataRoot) "$DocId.json") -ErrorAction Stop | ConvertFrom-Json -Depth 30
+            $Block = Get-SummaryProp $Summary 'fidelity'
+            if ($null -eq $Block) {
+                # Copied-sentence summaries quote the paper, so they are not checked and nothing holds them back.
+                $Points = @(foreach ($Camp in @(Get-FidelityCampName -PovSummaries (Get-SummaryProp $Summary 'pov_summaries'))) { Get-SummaryProp (Get-SummaryProp $Summary.pov_summaries $Camp) 'key_points' | Where-Object { $null -ne $_ } })
+                if ($Points.Count -and -not @($Points | Where-Object { $null -eq (Get-SummaryProp $_ 'sentence_ids') }).Count) {
+                    "- $Title (``$DocId``): not checked, its key points are sentences copied from the document."
+                }
+                else { "- $Title (``$DocId``): **held back**, its summary has no record of the check." }
+                continue
+            }
+            $Removed = @(Get-SummaryProp $Block 'removed' | Where-Object { $null -ne $_ })
+            $Dropped = @($Removed | Where-Object { $_.action -eq 'point' })
+            # A dropped point takes the sentences nobody flagged with it; they are counted apart (t/3960#8).
+            $Sentences = 0; $Unflagged = 0
+            foreach ($Record in $Removed) {
+                $Gone = @($Record.sentences).Count
+                if ($Record.action -eq 'point') {
+                    $All = @(Split-FidelitySentence ([string]$Record.key_point.point)).Count
+                    $Unflagged += [Math]::Max(0, $All - $Gone); $Gone = $All
+                }
+                $Sentences += $Gone
+            }
+            $Emptied = @($Dropped | ForEach-Object { [string]$_.camp } | Select-Object -Unique | Where-Object {
+                    -not @(Get-SummaryProp (Get-SummaryProp $Summary.pov_summaries $_) 'key_points' | Where-Object { $null -ne $_ }).Count })
+            $Held = if ($Block.status -ne 'checked') { " **Held back:** $($Block.not_checked) of $($Block.sentences) sentences could not be checked." } else { '' }
+            $Empty = if ($Emptied.Count) { " No key point is left for: $($Emptied -join ', ')." } else { '' }
+            "- $Title (``$DocId``): $($Block.sentences - $Block.not_checked) of $($Block.sentences) sentences checked, $Sentences removed; $($Removed.Count - $Dropped.Count) key point(s) shortened, $($Dropped.Count) dropped whole, taking $Unflagged unflagged sentence(s) with them.$Empty$Held"
+        }
+        catch {
+            Write-Warning "Invoke-AITWeeklyCuration: the summary check of '$DocId' could not be read: $($_.Exception.Message)"
+            "- $Title (``$DocId``): **held back**, the record of the check could not be read."
+        }
+    }
+}
+
 function Get-WeeklyWaitingIdea {
     # The waiting ideas that this week's documents support, from the free preview over the whole copy, so a document
     # from an earlier week counts as support too.
@@ -188,6 +231,7 @@ function Write-WeeklyReport {
     $In = @($Documents | Where-Object state -eq 'summarized')
     & $Section 'Came in: imported and summarized' @($In | ForEach-Object {
             "- $(Get-WeeklyDocumentTitle $SourcesRoot $_.docId) (camp: $($_.pov); ``$($_.docId)``; $(& $Money $_.costUsd))" })
+    & $Section 'Summary check against the paper' @(Get-WeeklyFidelityLine -DataRoot $DataRoot -SourcesRoot $SourcesRoot -DocIds @($In | ForEach-Object docId))
     $LeftOut = @($Documents | Where-Object { $_.state -ne 'summarized' -and [string]$_.reason -like 'left out:*' })
     & $Section 'Not finished for lack of budget' @($LeftOut | ForEach-Object {
             "- $(& $Address $_.url): $(if ($_.docId) { "imported as ``$($_.docId)``, no summary" } else { 'not started' })" })

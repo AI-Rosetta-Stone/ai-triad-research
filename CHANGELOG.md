@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- New summaries are checked against their paper: a second model marks each key-point sentence, unsupported ones are taken out and kept in a `fidelity` block, and a summary that could not be fully checked says so. The weekly report counts what was removed per document (t/3960).
 - The weekly curation report lists the targeted gaps and whether a summary now links each, beside how many uncited ideas nobody targeted gained a link (`Invoke-AITWeeklyCuration -GapsPath`), and heads each waiting idea with the short name its summary saved (t/3955).
 
 ### Fixed

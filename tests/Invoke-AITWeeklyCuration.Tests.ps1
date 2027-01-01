@@ -372,6 +372,38 @@ Describe 'The weekly report' -Tag 'enrichment' {
         Get-Content -Raw (Join-Path $RunDir '2026-W53.duplicates.md') | Should -BeLike '*## 1. Hidden &lt;b> Agent Costs*'
     }
 
+    It 'counts what the summary check removed, names an emptied camp and never prints the removed text' {
+        Set-Content (Join-Path $Data 'summaries' 'doc-a.json') (@{ unmapped_concepts = @()
+                pov_summaries = @{ skeptic = @{ key_points = @(@{ point = 'Kept sentence.' }) }; safetyist = @{ key_points = @() } }
+                fidelity = @{ status = 'checked'; sentences = 6; not_checked = 0; removed = @(
+                        @{ id = 'r1'; camp = 'skeptic'; action = 'sentence'; sentences = @(@{ n = 2; text = 'SECRET one.' }); key_point = @{ point = 'Kept sentence. SECRET one.' } }
+                        @{ id = 'r2'; camp = 'safetyist'; action = 'point'; sentences = @(@{ n = 1; text = 'SECRET two.' }); key_point = @{ point = 'SECRET two. SECRET three.' } }
+                    ) } } | ConvertTo-Json -Depth 8)
+        $Page = Get-Page
+        $Page | Should -Match '6 of 6 sentences checked, 3 removed; 1 key point\(s\) shortened, 1 dropped whole, taking 1 unflagged sentence\(s\) with them\. No key point is left for: safetyist\.'
+        $Page | Should -Not -Match 'SECRET'
+        $Page | Should -Not -Match 'held back'
+    }
+
+    It 'holds back only the document that is not fully checked, and says why' {
+        Set-Content (Join-Path $Data 'summaries' 'doc-a.json') (@{ unmapped_concepts = @(); pov_summaries = @{}
+                fidelity = @{ status = 'partial'; sentences = 5; not_checked = 2; removed = @() } } | ConvertTo-Json -Depth 5)
+        (Get-Page) | Should -Match '\(`doc-a`\): 3 of 5 sentences checked, 0 removed; .*\*\*Held back:\*\* 2 of 5 sentences could not be checked\.'
+    }
+
+    It 'holds back a summary with no record of the check, or one that cannot be read' {
+        (Get-Page) | Should -Match '\(`doc-a`\): \*\*held back\*\*, its summary has no record of the check\.'
+        Set-Content (Join-Path $Data 'summaries' 'doc-a.json') 'not json'
+        (Get-Page 3>$null) | Should -Match '\(`doc-a`\): \*\*held back\*\*, the record of the check could not be read\.'
+    }
+
+    It 'does not hold back a summary whose key points are copied sentences' {
+        Set-Content (Join-Path $Data 'summaries' 'doc-a.json') (@{ unmapped_concepts = @(); pov_summaries = @{ skeptic = @{ key_points = @(@{ point = 'Copied.'; sentence_ids = @('s1') }) } } } | ConvertTo-Json -Depth 6)
+        $Page = Get-Page
+        $Page | Should -Match '\(`doc-a`\): not checked, its key points are sentences copied from the document\.'
+        $Page | Should -Not -Match 'held back'
+    }
+
     It 'says when no gap list was given' {
         Script:Get-Page | Should -BeLike '*## Targeted gaps?*No list of targeted gaps was given for this week.*'
     }
