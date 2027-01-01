@@ -288,6 +288,29 @@ Describe 'Invoke-AITWeeklyCuration' -Tag 'enrichment' {
         { Invoke-AITWeeklyCuration @Run } | Should -Throw $Message
     }
 
+    It 'keeps the gap list of a run, and replaces it when -ReportOnly is given another' {
+        Script:Set-Chosen @((Script:New-Item1 'one'))
+        $Gaps = Join-Path $Dir 'gaps.json'
+        Set-Content $Gaps '[{ "id": "skp-1", "url": "" }]'
+        $null = Script:Invoke-Run @{ GapsPath = $Gaps }
+        $Kept = Join-Path $Dir 'runs' "$(InModuleScope AITriad { Get-WeeklyId }).gaps.json"
+        Get-Content -Raw $Kept | Should -BeLike '*skp-1*'
+        Set-Content $Gaps '[{ "id": "skp-2", "url": "" }]'
+        $null = Invoke-AITWeeklyCuration -ReportPath $Report -DataRoot $Data -SourcesRoot $Sources -ReportOnly -GapsPath $Gaps
+        Get-Content -Raw $Kept | Should -BeLike '*skp-2*'
+    }
+
+    It 'refuses a gap list that is <Name>, before any paid step' -ForEach @(
+        @{ Name = 'not JSON'; Text = 'no'; Message = "*can't be read*" }
+        @{ Name = 'without an id'; Text = '[{ "url": "" }]'; Message = '*has no id*' }
+    ) {
+        Script:Set-Chosen @((Script:New-Item1 'one'))
+        $Gaps = Join-Path $Dir 'gaps.json'
+        Set-Content $Gaps $Text
+        { Script:Invoke-Run @{ GapsPath = $Gaps } } | Should -Throw $Message
+        $Script:Steps.Count | Should -Be 0
+    }
+
     It 'puts the environment back' {
         $Before = $env:AI_TRIAD_DATA_ROOT
         Set-Chosen (New-Item1 'one')
@@ -337,6 +360,43 @@ Describe 'The weekly report' -Tag 'enrichment' {
             $Path = InModuleScope AITriad -Parameters @{ R = $Script:RunDir; D = $Script:Data; S = $Script:Sources } { Write-WeeklyReport -RunDir $R -Week '2026-W53' -DataRoot $D -SourcesRoot $S }
             Get-Content -Raw $Path
         }
+    }
+
+    It 'heads a waiting idea with the short name the summary saved, and keeps the claim' {
+        Set-Content (Join-Path $Data 'summaries' 'doc-a.json') (@{ unmapped_concepts = @(
+                    @{ concept = 'Agents hide costs from their users'; suggested_label = 'Hidden <b> Agent Costs'; suggested_pov = 'skeptic' }
+                    @{ concept = 'A moved key point'; reason = "Hallucinated node ID 'x' not found in taxonomy" }
+                ) } | ConvertTo-Json -Depth 4)
+        $Page = Script:Get-Page
+        $Page | Should -Match '\*\*1\. Hidden &lt;b> Agent Costs\*\*\r?\nAgents hide costs from '
+        Get-Content -Raw (Join-Path $RunDir '2026-W53.duplicates.md') | Should -BeLike '*## 1. Hidden &lt;b> Agent Costs*'
+    }
+
+    It 'says when no gap list was given' {
+        Script:Get-Page | Should -BeLike '*## Targeted gaps?*No list of targeted gaps was given for this week.*'
+    }
+
+    It 'says of each targeted gap whether a key point of its document links it' {
+        Set-Content (Join-Path $Data 'summaries' 'doc-a.json') (@{ pov_summaries = @{ skeptic = @{ key_points = @(@{ taxonomy_node_id = 'skp-1' }, @{ point = 'no node' }) } }
+                unmapped_concepts = @() } | ConvertTo-Json -Depth 6)
+        ConvertTo-Json @(
+            @{ id = 'skp-1'; url = 'https://a.example/one' }
+            @{ id = 'skp-2'; url = 'https://a.example/one' }
+            @{ id = 'skp-3'; url = 'https://a.example/big' }
+            @{ id = 'skp-4'; url = '' }
+        ) | Set-Content (Join-Path $RunDir '2026-W53.gaps.json')
+        $Page = Script:Get-Page
+        $Page | Should -BeLike '*Linked: 1 of 4 targeted.*'
+        $Page.Contains('- skp-1: `https://a.example/one` has a key point linked to it. It counts as shrunk only once a person has read that claim.') | Should -BeTrue
+        $Page.Contains('- skp-2: `https://a.example/one` was imported but not linked.') | Should -BeTrue
+        $Page.Contains('- skp-3: `https://a.example/big` was not summarized.') | Should -BeTrue
+        $Page | Should -BeLike '*- skp-4: nothing found.*'
+    }
+
+    It 'still makes the report when the gap list is broken, and says so' {
+        Set-Content (Join-Path $RunDir '2026-W53.gaps.json') 'not json'
+        $Page = InModuleScope AITriad -Parameters @{ R = $Script:RunDir; D = $Script:Data; S = $Script:Sources } { Get-Content -Raw (Write-WeeklyReport -RunDir $R -Week '2026-W53' -DataRoot $D -SourcesRoot $S 3>$null) }
+        $Page | Should -BeLike '*The gap list could not be read this run.*## Checks*'
     }
 
     It 'says that nothing is published, why, and what it cost' {

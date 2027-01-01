@@ -148,6 +148,20 @@ function Resolve-WeeklyImport {
     Write-Warning "Invoke-AITWeeklyCuration: '$($Entry.docId)' was left incomplete by its import; missing $($Entry.missing -join ', ')."
 }
 
+function Resolve-WeeklyGapFile {
+    # [{ id, url }]: every entry needs an idea id.
+    param([string]$Path)
+    try {
+        $Full = (Resolve-Path -LiteralPath $Path).Path
+        $Items = @(Get-Content -Raw -LiteralPath $Full | ConvertFrom-Json)
+    }
+    catch { throw (New-WeeklyError "The gap list '$Path' can't be read: $($_.Exception.Message)" 'Pass a JSON file of [{ "id", "url" }].') }
+    if (@($Items | Where-Object { -not $_ -or -not $_.PSObject.Properties['id'] -or -not $_.id }).Count -gt 0) {
+        throw (New-WeeklyError "An entry of the gap list '$Path' has no id." 'Give every entry the id of the idea searched for.')
+    }
+    $Full
+}
+
 function Get-WeeklyChoice {
     # The chosen list (t/3906): [{ url, pov, reason, settled }], at most 12, matched against the source check.
     param([string]$Path, [object[]]$Checked, [string[]]$Camps)

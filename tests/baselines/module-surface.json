@@ -3152,17 +3152,18 @@
     },
     "Invoke-AITWeeklyCuration": {
       "syntax": [
-        "Invoke-AITWeeklyCuration [-ReportPath] <string> [-DataRoot] <string> [-SourcesRoot] <string> [[-ChosenPath] <string>] [[-Week] <string>] [[-BudgetUsd] <double>] [-Preview] [-ReportOnly] [<CommonParameters>]"
+        "Invoke-AITWeeklyCuration [-ReportPath] <string> [-DataRoot] <string> [-SourcesRoot] <string> [[-ChosenPath] <string>] [[-GapsPath] <string>] [[-Week] <string>] [[-BudgetUsd] <double>] [-Preview] [-ReportOnly] [<CommonParameters>]"
       ],
       "parameters": [
-        "BudgetUsd:System.Double aliases=[] sets=[__AllParameterSets(m=False p=5 pipe=False/False rem=False)] checks=[ValidateRange[0.01..5]] default=<5.0>",
+        "BudgetUsd:System.Double aliases=[] sets=[__AllParameterSets(m=False p=6 pipe=False/False rem=False)] checks=[ValidateRange[0.01..5]] default=<5.0>",
         "ChosenPath:System.String aliases=[] sets=[__AllParameterSets(m=False p=3 pipe=False/False rem=False)] checks=[]",
         "DataRoot:System.String aliases=[] sets=[__AllParameterSets(m=True p=1 pipe=False/False rem=False)] checks=[]",
+        "GapsPath:System.String aliases=[] sets=[__AllParameterSets(m=False p=4 pipe=False/False rem=False)] checks=[]",
         "Preview:System.Management.Automation.SwitchParameter aliases=[] sets=[__AllParameterSets(m=False p=-2147483648 pipe=False/False rem=False)] checks=[]",
         "ReportOnly:System.Management.Automation.SwitchParameter aliases=[] sets=[__AllParameterSets(m=False p=-2147483648 pipe=False/False rem=False)] checks=[]",
         "ReportPath:System.String aliases=[] sets=[__AllParameterSets(m=True p=0 pipe=False/False rem=False)] checks=[]",
         "SourcesRoot:System.String aliases=[] sets=[__AllParameterSets(m=True p=2 pipe=False/False rem=False)] checks=[]",
-        "Week:System.String aliases=[] sets=[__AllParameterSets(m=False p=4 pipe=False/False rem=False)] checks=[ValidatePattern[^\\d{4}-W\\d{2}$]]"
+        "Week:System.String aliases=[] sets=[__AllParameterSets(m=False p=5 pipe=False/False rem=False)] checks=[ValidatePattern[^\\d{4}-W\\d{2}$]]"
       ],
       "output_types": [
         "System.Management.Automation.PSObject"
@@ -3174,7 +3175,7 @@
       ],
       "error_types": [],
       "default_parameter_set": "",
-      "help_sha256": "bd5874319b469ba7f77311037625537ab48e1cd21c3e0c8eb786bab99661dcf8"
+      "help_sha256": "e8ba08acc481bbfc4950f48bafdd6124c8f21ebeae0b69563dad6909555be516"
     },
     "Invoke-AphorismBatch": {
       "syntax": [
