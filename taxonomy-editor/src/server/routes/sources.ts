@@ -42,6 +42,7 @@ import { readDataFile } from '../storage/readDataFile.js';
 import { greatestHitsPath } from '../../../../lib/debate/corpusCoverage.js';
 import * as fileIO from '../storage/fileIO.js';
 import { topicReaders } from './topicReaders.js';
+import { withoutRemovedSentences } from './summaryResponse.js';
 import { readPackFileFor, resolveSourceDocumentFor, readSourceDocumentPdfFor } from '../storage/topicPackFileReaders.js';
 import { BASE_BRANCH_REF } from '../storage/baseBranchRef.js';
 import { createTopicEvidenceIndexCache } from './topicEvidenceIndexCache.js';
@@ -274,7 +275,7 @@ export function registerSourcesRoutes(r: Router, ctx: ServerCtx): void {
     try {
       const data = await fileIO.loadSummary(docId);
       if (data === null) { error(res, `Summary not found: ${docId}`, 404); return; }
-      json(res, data);
+      json(res, withoutRemovedSentences(data)); // t/3967
     } catch (err) {
       getGlobalRecorder()?.record({ type: 'system.error', component: 'server', level: 'warn', message: 'summary read failed', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
       if (refuseTransientSourceRead(res, err)) return; // t/2845 (Second Opinion): a degraded duplicate_of read is a retryable 503, not a 500

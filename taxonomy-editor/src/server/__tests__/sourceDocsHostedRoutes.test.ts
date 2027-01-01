@@ -9,7 +9,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { IncomingMessage, ServerResponse } from 'http';
 
-const h = vi.hoisted(() => ({ err: null as unknown, pdf: Buffer.from('%PDF-1.4 x'), anon: false, cardCalls: 0 }));
+const h = vi.hoisted(() => ({ err: null as unknown, pdf: Buffer.from('%PDF-1.4 x'), anon: false, cardCalls: 0, summary: { ok: true } as unknown }));
 vi.mock('../security/userContext.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../security/userContext.js')>()),
   isHostedAnonymousRequest: () => h.anon,
@@ -17,7 +17,7 @@ vi.mock('../security/userContext.js', async (importOriginal) => ({
 vi.mock('../storage/fileIO.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../storage/fileIO.js')>()),
   loadSourceCard: vi.fn(async () => { h.cardCalls++; if (h.err) throw h.err; return { id: 'd', title: 'T' }; }),
-  loadSummary: vi.fn(async () => { if (h.err) throw h.err; return { ok: true }; }),
+  loadSummary: vi.fn(async () => { if (h.err) throw h.err; return h.summary; }),
   loadSnapshot: vi.fn(async () => { if (h.err) throw h.err; return '# s'; }),
   resolveSourceDocument: vi.fn(async () => { if (h.err) throw h.err; return { available: true, type: 'markdown', content: 'c' }; }),
   readSourceDocumentPdf: vi.fn(async () => { if (h.err) throw h.err; return h.pdf; }),
@@ -52,7 +52,7 @@ const ROUTES = [
   ['/api/source-documents/:docId/file', '/api/source-documents/doc-1/file', { docId: 'doc-1' }],
 ] as const;
 
-beforeEach(() => { h.err = null; h.anon = false; h.cardCalls = 0; resetAnonSourceLimitsForTest(); });
+beforeEach(() => { h.summary = { ok: true }; h.err = null; h.anon = false; h.cardCalls = 0; resetAnonSourceLimitsForTest(); });
 
 describe('transient sources-repo reads (t/2845)', () => {
   it.each(ROUTES)('%s: a transient failure is a 503 with the repo Retry-After, not an absent document', async (p, url, params) => {
@@ -149,5 +149,26 @@ describe('the signed-in per-user limit (t/2858)', () => {
   it('a signed-in user is not counted by address, and a request with no user (a local operator) is never limited', async () => {
     const card = ROUTES[0];
     for (let i = 0; i < SIGNED_IN_SOURCE_PER_USER_PER_MINUTE + 5; i++) expect((await call(card[0], card[1], card[2])).status).toBe(200);
+  });
+});
+
+describe('GET /api/summaries/:docId and removed sentences (t/3967)', () => {
+  const get = async () => JSON.parse((await call('/api/summaries/:docId', '/api/summaries/doc-1', { docId: 'doc-1' })).raw);
+  const points = { skeptic: { key_points: [{ point: 'kept', shortened: 'r1' }] } };
+
+  it('leaves fidelity.removed out and keeps the rest of the block and the shortened marks', async () => {
+    h.summary = { doc_id: 'doc-1', pov_summaries: points, fidelity: { status: 'checked', model: 'm', sentences: 3, note: 'n', removed: [{ id: 'r1', sentences: [{ text: 'REMOVED-TEXT' }] }] } };
+    const body = await get();
+    expect(JSON.stringify(body)).not.toContain('REMOVED-TEXT');
+    expect(body).toEqual({ doc_id: 'doc-1', pov_summaries: points, fidelity: { status: 'checked', model: 'm', sentences: 3, note: 'n' } });
+  });
+
+  it.each([
+    ['no fidelity block', { doc_id: 'doc-1', pov_summaries: points }],
+    ['a block with nothing removed', { doc_id: 'doc-1', fidelity: { status: 'not_run' } }],
+    ['a null block', { doc_id: 'doc-1', fidelity: null }],
+  ])('answers a summary with %s unchanged', async (_name, summary) => {
+    h.summary = summary;
+    expect(await get()).toEqual(summary);
   });
 });
