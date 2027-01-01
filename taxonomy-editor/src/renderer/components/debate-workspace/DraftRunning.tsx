@@ -8,6 +8,7 @@ import { joinDraft } from '@lib/debate/draftTest/parts';
 import type { DraftTest } from '@lib/debate/draftTest/types';
 import type { TranscriptEntry } from '@lib/debate/types';
 import { DraftDebate } from './DraftDebate';
+import { DraftOldResults } from './DraftOldResult';
 import { draftSections, runProgress } from './draftDebateModel';
 import type { Camp } from './draftAgendaModel';
 import './DraftDebate.css';
@@ -57,6 +58,7 @@ export function DraftRunning({ draft, transcript, camps, asking, activity, onSto
       <p className="dd-note">If you stop, what has been debated so far is kept.</p>
       {whole && <p className="dt-draft">{joinDraft(draft.parts)}</p>}
       <h3 className="dd-section">The debate so far · newest at the bottom</h3>
+      <DraftOldResults draft={draft} />
       <DraftDebate sections={sections} campLabel={label} numbered={many} headingId={id => `${base}-${id}`} />
       <p className="dd-now" role="status">
         {asking ? `The ${label(asking)} is answering…` : listing ? 'Writing the list of problems…' : 'Working…'}

@@ -11,6 +11,7 @@ import type { DraftPart, DraftTest } from '@lib/debate/draftTest/types';
 import type { TranscriptEntry } from '@lib/debate/types';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { DraftExportButtons } from './DraftExportButtons';
+import { DraftOldResults } from './DraftOldResult';
 import type { CallCounts } from './callCounts';
 import { countWord, draftSections, numberedProblems } from './draftDebateModel';
 import { draftingNotesOf } from './draftProblemsModel';
@@ -77,6 +78,7 @@ export function DraftUnfinished({ draft, callsFor, company, runOff, onOpen, onTe
           );
         })}
       </ol>
+      <DraftOldResults draft={draft} />
       <p className="dr-next"><strong>What to do now:</strong> have the readers read {rest.length === 1 ? 'the other section' : `the other ${rest.length} sections`}. What has been read is kept and not asked again.</p>
       <div className="dr-actions">
         <button type="button" className="btn btn-primary" disabled={!!runOff} onClick={onTestRest}>{rest.length === 1 ? 'Test the other section' : `Test the other ${rest.length} sections`}</button>

@@ -153,6 +153,14 @@ describe('a test not finished, and a draft nobody objected to (t/3964, s05, s06 
     expect(actions.onTestRest).toHaveBeenCalled();
   });
 
+  it('keeps the old result in view while a changed section has no new list', () => {
+    const before = { text: 'Use it. You are responsible.', problems: [problem()], result: { positions: {}, entry_ids: [] } };
+    open({ agenda: ['P1'], parts: [part([], { state: 'stopped', problems: undefined, text: 'New.', earlier: [before] })] });
+    const old = screen.getByRole('region', { name: 'Before your change, section 1' });
+    expect(old.textContent).toContain('Each employee carries the terms alone');
+    expect(old.textContent).toContain('about the old wording');
+  });
+
   it('says nobody objected only when every reader said so', () => {
     open(quiet(), clear);
     expect(screen.getByRole('heading', { name: 'None of the three readers objected to your draft' })).toBeTruthy();
