@@ -40,4 +40,5 @@
   .dr-table { display: none; }
   .dr-cards { display: flex; }
 }
-@media (max-width: 639px) { .dr-actions button, .dr-list button, .dr-offered button, .dr-muted button { min-height: 44px; } }
+@media (max-width: 639px) { .dr-actions button, .dr-list button, .dr-offered button, .dr-muted button, .dr-own, .dr-back { min-height: 44px; } }
+.dr-own, .dr-back { align-self: flex-start; }

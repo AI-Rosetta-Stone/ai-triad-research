@@ -66,7 +66,7 @@ interface ReasonsProps {
   actions: ProblemScreenActions;
 }
 
-function ReasonTable({ columns, label, asking, actions }: ReasonsProps) {
+export function ReasonTable({ columns, label, asking, actions }: ReasonsProps) {
   return (
     <table className="dr-table">
       <thead>
@@ -94,7 +94,7 @@ function ReasonTable({ columns, label, asking, actions }: ReasonsProps) {
 }
 
 /** Under 640px: what each reader needs, together, so they can be compared; then one card each with the rest. */
-function ReasonCards({ columns, label, asking, actions }: ReasonsProps) {
+export function ReasonCards({ columns, label, asking, actions }: ReasonsProps) {
   const [must, ...rest] = REASON_ROWS;
   return (
     <div className="dr-cards">
@@ -149,7 +149,6 @@ function Buttons({ at, of, runOff, actions, answer, untested, save }: ButtonsPro
       <button type="button" className="dp-link" onClick={actions.onReadDebate}>Read the debate</button>
       {at < of && <button type="button" className="dp-link" onClick={() => actions.onGo(1)}>Next problem</button>}
       {at > 1 && <button type="button" className="dp-link" onClick={() => actions.onGo(-1)}>Previous problem</button>}
-      <button type="button" className="dp-link" onClick={actions.onAll}>All problems</button>
     </div>
   );
 }
@@ -162,6 +161,7 @@ export function DraftProblemScreen({ part, problem, at, of, camps, state, column
   const untested = answer?.kind === 'changed' && part.debated_text !== part.text;
   return (
     <div className="dr-page">
+      <button type="button" className="dp-link dr-back" onClick={actions.onAll}>‹ All problems</button>
       <p className="dr-state">{state} · Problem {at} of {of}</p>
       <h2>{problem.title}</h2>
       <div className="dr-card">

@@ -4,8 +4,9 @@
 // t/3964 (Design t/3951, r1 and r5): what the problem screen and the overview show, read from the saved draft. No rendering.
 
 import { draftPositions } from '@lib/debate/draftTest/positions';
-import type { DraftFix, DraftPart, DraftProblem, DraftTest, DraftWhy } from '@lib/debate/draftTest/types';
+import type { DraftEarlier, DraftFix, DraftPart, DraftProblem, DraftTest, DraftWhy } from '@lib/debate/draftTest/types';
 import type { TranscriptEntry } from '@lib/debate/types';
+import { lastResult, listShortfall } from '../../hooks/useDebateStore/shared/draftList';
 
 /** One reader's column. `dropped`: asked for its reasons, it no longer holds the problem, so it has no verdict. */
 export type ReaderColumn = { camp: string } & (
@@ -113,4 +114,46 @@ export function repeatedIdea(problems: readonly { number: number; problem: Draft
     }
   }
   return [...seen.values()].find(r => r.numbers.length > 1);
+}
+
+/** What one reader says about a section now, and what it had asked before. */
+export interface ReaderNow {
+  camp: string;
+  /** `unheard`: no usable answer, which is never "no objection". */
+  now: Verdict | 'none' | 'unheard';
+  /** It objected or asked for a change in the reading before. */
+  objectedBefore: boolean;
+  /** What it had said any change must achieve. */
+  asked: string[];
+}
+
+export interface Retest {
+  part: DraftPart;
+  before: DraftEarlier;
+  readers: ReaderNow[];
+}
+
+/** t/3964 (r4, r6): a section whose changed wording has been debated and listed, beside its last finished result. The app
+ *  knows only what each reader answers now, so nothing here pairs an old problem with a new one. */
+export function retestOf(part: DraftPart, camps: readonly string[], transcript: readonly TranscriptEntry[]): Retest | undefined {
+  const before = lastResult(part);
+  if (!before?.result || before.text === part.text || part.debated_text !== part.text || part.state !== 'done' || listShortfall(part)) return undefined;
+  const positions = draftPositions(part, transcript);
+  const readers = camps.map((camp): ReaderNow => {
+    const was = before.result!.positions[camp];
+    const asked = before.problems.flatMap(p => {
+      const why = p.why?.[camp];
+      return why && why !== 'dropped' && why !== 'unread' && why.must_achieve ? [why.must_achieve] : [];
+    });
+    return { camp, now: positions[camp] ?? 'unheard', objectedBefore: !!was && was !== 'none', asked };
+  });
+  return { part, before, readers };
+}
+
+export const asksForChange = (r: ReaderNow): boolean => r.now === 'objection' || r.now === 'condition';
+
+export function retestHeadline(readers: readonly ReaderNow[]): string {
+  const asking = readers.filter(asksForChange).length;
+  if (asking > 0) return asking === 1 ? 'One reader asks for a change' : `${asking} readers ask for a change`;
+  return readers.some(r => r.now === 'unheard') ? 'Not every reader answered' : 'No reader objects to this section now';
 }

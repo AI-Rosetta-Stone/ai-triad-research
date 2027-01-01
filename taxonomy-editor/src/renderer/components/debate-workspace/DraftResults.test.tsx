@@ -22,7 +22,7 @@ const part = (problems: DraftProblem[], over: Partial<DraftPart> = {}): DraftPar
 const turn = (id: string, camp: string, position: string): TranscriptEntry => ({ id, content: '', metadata: { draft: { part: 'P1', round: 1, camp, reply: { position } } } } as unknown as TranscriptEntry);
 const transcript = [turn('t1', 'accelerationist', 'condition'), turn('t2', 'skeptic', 'objection')];
 
-const spies = (): ResultsActions => ({ onAnswer: vi.fn(() => true), onTest: vi.fn(), onAskReasons: vi.fn(), onReadDebate: vi.fn(), onShowTable: vi.fn(), onClose: vi.fn() });
+const spies = (): ResultsActions => ({ onAnswer: vi.fn(() => true), onTest: vi.fn(), onEditSection: vi.fn(() => true), onUndo: vi.fn(() => true), onAskReasons: vi.fn(), onReadDebate: vi.fn(), onShowTable: vi.fn(), onClose: vi.fn() });
 
 function show(draft: DraftTest, start: ResultsView = { name: 'problem', at: 0 }, actions = spies()) {
   function Screen() {
@@ -96,6 +96,40 @@ describe('the problem screen (t/3964, r1)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save without testing' }));
     expect(screen.getByRole('alert').textContent).toContain('Not saved');
     expect(actions.onTest).not.toHaveBeenCalled();
+  });
+});
+
+describe('a section tested again (t/3964, r4 and r6)', () => {
+  const before = { text: 'Use it. You are responsible.', problems: [problem()], result: { positions: { accelerationist: 'condition' as const, skeptic: 'objection' as const, safetyist: 'none' as const }, entry_ids: [] } };
+  const now = (positions: Record<string, string>, problems: DraftProblem[], over: Partial<DraftPart> = {}) => {
+    const entries = Object.entries(positions).map(([camp, position]) => turn(`n-${camp}`, camp, position));
+    const draft: DraftTest = { agenda: ['P1'], parts: [part(problems, { text: 'New.', debated_text: 'New.', entry_ids: entries.map(e => e.id), earlier: [before], ...over })], changes: [{ id: 'c1', part_id: 'P1', before: before.text, after: 'New.', at: 'x' }] };
+    const actions = spies();
+    render(<DraftResults draft={draft} transcript={entries} camps={camps} view={{ name: 'retest', partId: 'P1' }} onView={vi.fn()} asking={false} company={null}
+      callsFor={() => ({ fewest: 3, most: 14, ceiling: 28 })} actions={actions} />);
+    return actions;
+  };
+
+  it('says what each reader answers now, and never that a problem is solved', () => {
+    const actions = now({ accelerationist: 'none', skeptic: 'none', safetyist: 'none' }, []);
+    expect(screen.getByRole('heading', { name: 'No reader objects to this section now' })).toBeTruthy();
+    expect(screen.getAllByText('It had asked that any change meet this:')).toHaveLength(2);
+    expect(screen.getByText('Safetyist').parentElement?.textContent).toContain('No objection, as before');
+    expect(document.body.textContent).not.toMatch(/solved|resolved|new problem/i);
+    fireEvent.click(screen.getByRole('button', { name: 'Undo my change' }));
+    expect(actions.onUndo).toHaveBeenCalledWith('c1');
+  });
+
+  it('never reads a reader that gave no answer as having no objection', () => {
+    now({ accelerationist: 'none', safetyist: 'none' }, []);
+    expect(screen.getByRole('heading', { name: 'Not every reader answered' })).toBeTruthy();
+    expect(screen.getByText('Skeptic').parentElement?.textContent).toContain('Gave no usable answer');
+  });
+
+  it('shows the full reasons of a reader that still asks for a change', () => {
+    now({ accelerationist: 'none', skeptic: 'objection', safetyist: 'none' }, [problem({ raised_by: ['skeptic'], from_wording: undefined })], { checked_by: { model: 'm', same_family: false } });
+    expect(screen.getByRole('heading', { name: 'One reader asks for a change' })).toBeTruthy();
+    expect(within(screen.getByRole('table')).getByText('A named authority answers.')).toBeTruthy();
   });
 });
 

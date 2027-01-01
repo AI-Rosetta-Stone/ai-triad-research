@@ -11,7 +11,7 @@ import type { DraftTest } from '@lib/debate/draftTest/types';
 import { POVER_INFO } from '@lib/debate/poverInfo';
 import type { DebateSession } from '@lib/debate/types';
 import { useDebateStore } from '../../hooks/useDebateStore';
-import { listShortfall } from '../../hooks/useDebateStore/shared/draftList';
+import { lastResult, listShortfall } from '../../hooks/useDebateStore/shared/draftList';
 import { getModelRegistry } from '../../hooks/useDebateStore/shared/modelConfig';
 import { backendForModelWithFallback, useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import { isRunning, subscribeRunning } from '../../navigation/runningSignal';
@@ -48,7 +48,7 @@ const sentBeforeOf = (draft: DraftTest): boolean => draft.parts.some(p => p.sort
 
 /** Every agenda part was debated, its list is current and checked, and there is something to open. Until then the agenda screen says
  *  where things stand and offers what is still to do. */
-const hasResults = (draft: DraftTest): boolean => numberedProblems(draft).length > 0
+const hasResults = (draft: DraftTest): boolean => (numberedProblems(draft).length > 0 || draft.parts.some(p => lastResult(p)))
   && draft.agenda.every(id => draft.parts.some(p => p.id === id && p.state === 'done' && listShortfall(p) === null));
 
 /** A part is not finished while its list is being written: shown as running, so nothing says the list is missing or empty meanwhile. */
@@ -119,6 +119,8 @@ export function DraftTestHost({ debate, draft, runOff }: {
           actions={{
             onAnswer: (partId, problemId, answer) => store().setDraftAnswer(partId, problemId, answer),
             onTest: id => void store().debateDraftPart(id),
+            onEditSection: (id, text) => store().editDraftText(id, text),
+            onUndo: id => store().undoDraftChange(id).undone,
             onAskReasons: askReasons,
             onReadDebate: () => setReading(true),
             onShowTable: () => setTable(true),

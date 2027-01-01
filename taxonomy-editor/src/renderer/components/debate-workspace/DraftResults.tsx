@@ -12,16 +12,24 @@ import type { CallCounts } from './callCounts';
 import { countWord, numberedProblems } from './draftDebateModel';
 import { NOT_SAVED } from './ProblemCard';
 import { DraftProblemScreen } from './DraftProblemScreen';
+import { DraftRetest } from './DraftRetest';
 import { unlistedLine } from './draftProblemsModel';
-import { joinNames, offeredChange, readerColumns, repeatedIdea, verdictLine } from './draftProblemScreenModel';
+import { joinNames, offeredChange, readerColumns, repeatedIdea, retestOf, verdictLine } from './draftProblemScreenModel';
 import './DraftResults.css';
 
-export type ResultsView = { name: 'overview' } | { name: 'problem'; at: number } | { name: 'answer'; at: number; start?: string };
+export type ResultsView = { name: 'overview' } | { name: 'problem'; at: number } | { name: 'answer'; at: number; start?: string }
+  | { name: 'retest'; partId: string }
+  /** The whole section's text, when it has no problem to answer. */
+  | { name: 'section'; partId: string };
 
 export interface ResultsActions {
   /** `false` = nothing was saved. `undefined` removes the answer. */
   onAnswer: (partId: string, problemId: string, answer: DraftAnswer | undefined) => boolean;
   onTest: (partId: string) => void;
+  /** `false` = nothing was saved. */
+  onEditSection: (partId: string, text: string) => boolean;
+  /** Takes back the section's newest change. `false` = it could not be. */
+  onUndo: (changeId: string) => boolean;
   onAskReasons: (partId: string) => void;
   onReadDebate: () => void;
   /** The agenda, the table and its exports. */
@@ -63,10 +71,17 @@ function Overview({ draft, transcript, camps, onView, actions }: Pick<DraftResul
   if (against.length === camps.length && camps.length > 1) summary = `All ${countWord(camps.length)} readers object, or accept only with a change.`;
   else if (against.length > 0) summary = `${joinNames(against.map(c => c.label))} ${against.length === 1 ? 'objects, or accepts' : 'object, or accept'} only with a change.`;
 
+  const retested = draft.parts.flatMap((part, i) => (retestOf(part, camps.map(c => c.id), transcript) ? [{ id: part.id, number: i + 1 }] : []));
+
   return (
     <div className="dr-page">
       <p className="dr-state">{stateLine(camps.length)}</p>
-      <h2>{problems.length} {problems.length === 1 ? 'problem' : 'problems'} the readers raised</h2>
+      <h2>{problems.length === 0 ? 'No problem is listed now' : `${problems.length} ${problems.length === 1 ? 'problem' : 'problems'} the readers raised`}</h2>
+      {retested.map(r => (
+        <p key={r.id} className="dr-next">
+          Section {r.number} was tested again. <button type="button" className="dp-link" onClick={() => onView({ name: 'retest', partId: r.id })}>See what the readers say now</button>
+        </p>
+      ))}
       {summary && <p>{summary}</p>}
       {draft.parts.map((part, i) => {
         const line = unlistedLine(part, label, 'it');
@@ -88,9 +103,9 @@ function Overview({ draft, transcript, camps, onView, actions }: Pick<DraftResul
           </li>
         ))}
       </ol>
-      <p className="dr-next"><strong>What to do now:</strong> open problem 1. Your draft changes only when you choose.</p>
+      {problems.length > 0 && <p className="dr-next"><strong>What to do now:</strong> open problem 1. Your draft changes only when you choose.</p>}
       <div className="dr-actions">
-        <button type="button" className="btn btn-primary" onClick={() => onView({ name: 'problem', at: 0 })}>Open problem 1</button>
+        {problems.length > 0 && <button type="button" className="btn btn-primary" onClick={() => onView({ name: 'problem', at: 0 })}>Open problem 1</button>}
         <button type="button" className="dp-link" onClick={actions.onReadDebate}>Read the debate</button>
         <button type="button" className="dp-link" aria-expanded={whole} onClick={() => setWhole(v => !v)}>Show my whole draft</button>
         <button type="button" className="dp-link" onClick={actions.onShowTable}>Agenda, table and export</button>
@@ -114,8 +129,9 @@ function Answer({ draft, transcript, camps, view, onView, callsFor, company, run
   const back = () => onView({ name: 'problem', at: view.at });
   const save = (test: boolean) => {
     if (!actions.onAnswer(part.id, problem.id, { kind: 'changed', text })) { setRefused(true); return; }
-    back();
-    if (test) actions.onTest(part.id);
+    if (!test) { back(); return; }
+    onView({ name: 'retest', partId: part.id });
+    actions.onTest(part.id);
   };
   const unchanged = !text.trim() || text === problem.quote;
 
@@ -151,9 +167,72 @@ function Answer({ draft, transcript, camps, view, onView, callsFor, company, run
   );
 }
 
+/** The section's whole text, once no problem is left to hang a sentence on. */
+function SectionEditor({ draft, camps, partId, onView, callsFor, company, runOff, actions }: DraftResultsProps & { partId: string }) {
+  const part = draft.parts.find(p => p.id === partId)!;
+  const [text, setText] = useState(part.text);
+  const [refused, setRefused] = useState(false);
+  const calls = callsFor({ ...draft, parts: draft.parts.map(p => (p.id === part.id ? { ...p, text: `${p.text} ` } : p)) }, [part.id]);
+  const back = () => onView({ name: 'retest', partId });
+  const save = (test: boolean) => {
+    if (!actions.onEditSection(partId, text)) { setRefused(true); return; }
+    if (!test) { onView({ name: 'overview' }); return; }
+    back();
+    actions.onTest(partId);
+  };
+  const unchanged = !text.trim() || text === part.text;
+  return (
+    <div className="dr-page">
+      <h2>Change this section</h2>
+      <p>Nothing is sent until you choose to test it.</p>
+      <div className="dr-card">
+        <label className="dr-edit">
+          <span className="dr-label">Your section</span>
+          <textarea rows={8} value={text} onChange={e => { setText(e.target.value); setRefused(false); }} />
+        </label>
+        <div className="dr-actions dr-rule">
+          <button type="button" className="btn btn-primary" disabled={unchanged || runOff} onClick={() => save(true)}>Save and test this section</button>
+          <button type="button" className="dp-link" disabled={unchanged} onClick={() => save(false)}>Save without testing</button>
+          <button type="button" className="dp-link" onClick={back}>Cancel</button>
+        </div>
+        <p className="dp-error" role="alert">{refused ? 'Not saved: the section cannot be left empty.' : ''}</p>
+        <p className="dr-foot">
+          The {countWord(camps.length)} readers read this section again. {company ? `Uses your ${company} key. ` : ''}Usually {calls.fewest} to {calls.most} AI calls, never more than {calls.ceiling}.
+        </p>
+      </div>
+    </div>
+  );
+}
+
+/** r4 and r6, for the section in view; anything else once it is no longer a retest. */
+function Retested(props: DraftResultsProps & { partId: string }) {
+  const { draft, transcript, camps, partId, onView, actions, asking } = props;
+  const part = draft.parts.find(p => p.id === partId);
+  const retest = part && retestOf(part, camps.map(c => c.id), transcript);
+  if (!retest) return <Overview {...props} />;
+  const newest = [...(draft.changes ?? [])].reverse().find(c => c.part_id === partId);
+  const numbered = numberedProblems(draft);
+  return (
+    <DraftRetest
+      retest={retest} transcript={transcript} asking={asking} label={id => camps.find(c => c.id === id)?.label ?? id} notPeople={NOT_PEOPLE}
+      actions={{
+        onWrite: problemId => onView(problemId
+          ? { name: 'answer', at: numbered.findIndex(p => p.part.id === partId && p.problem.id === problemId) }
+          : { name: 'section', partId }),
+        onKeep: () => onView({ name: 'overview' }),
+        ...(newest ? { onUndo: () => { const done = actions.onUndo(newest.id); if (done) onView({ name: 'overview' }); return done; } } : {}),
+        onAskReasons: () => actions.onAskReasons(partId),
+        onReadDebate: actions.onReadDebate,
+      }}
+    />
+  );
+}
+
 export function DraftResults(props: DraftResultsProps) {
   const { draft, transcript, camps, view, onView, actions, asking, runOff } = props;
   const problems = numberedProblems(draft);
+  if (view.name === 'retest') return <Retested {...props} partId={view.partId} />;
+  if (view.name === 'section') return <SectionEditor key={view.partId} {...props} partId={view.partId} />;
   // A re-listed section can leave the open problem behind.
   if (view.name === 'overview' || view.at >= problems.length) return <Overview {...props} />;
   const { part, problem } = problems[view.at];
@@ -167,7 +246,7 @@ export function DraftResults(props: DraftResultsProps) {
       actions={{
         onAnswer: answer => actions.onAnswer(part.id, problem.id, answer),
         onWrite: start => onView({ name: 'answer', at: view.at, ...(start ? { start } : {}) }),
-        onTest: () => actions.onTest(part.id),
+        onTest: () => { onView({ name: 'retest', partId: part.id }); actions.onTest(part.id); },
         onAskReasons: () => actions.onAskReasons(part.id),
         onReadDebate: actions.onReadDebate,
         onGo: step => onView({ name: 'problem', at: view.at + step }),
