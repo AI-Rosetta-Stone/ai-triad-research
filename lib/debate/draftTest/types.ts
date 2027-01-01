@@ -29,6 +29,22 @@ export interface DraftAnswer {
   reply?: string;
 }
 
+/** One reason a reader gave, and what it rests on: a taxonomy id, or a value or boundary line it copied. */
+export interface DraftReason { text: string; idea?: string; line?: string }
+
+/** Why a reader holds a problem, in its own words (t/3962). An absent field: it gave no such reason. */
+export interface DraftWhy {
+  belief?: DraftReason;
+  desire?: DraftReason;
+  intention?: DraftReason;
+  takes_for_granted?: string;
+  /** What any change has to achieve for the reader to drop the problem. */
+  must_achieve?: string;
+}
+
+/** 'dropped': asked, the reader no longer holds the problem. 'unread': asked, no usable reply. */
+export type DraftReaderWhy = DraftWhy | 'dropped' | 'unread';
+
 export interface DraftProblem {
   id: string;
   /** Agenda and table line. */
@@ -49,6 +65,8 @@ export interface DraftProblem {
   reply_draft?: { text: string; does_not_answer: string; entry_ids: string[] };
   /** Added by code from a drafting note, not raised by the summary: 'found in the wording' (t/3776#18). */
   from_wording?: true;
+  /** By camp id (t/3962). A camp with no entry was never asked. A rebuilt list starts without any. */
+  why?: Record<string, DraftReaderWhy>;
   answer?: DraftAnswer;
   /** The author's; the app never fills them, and they reach no prompt. */
   priority?: string;
@@ -65,6 +83,26 @@ export interface DraftNote {
   kind: DraftNoteKind;
   entry_ids: string[];
 }
+
+/** The model that checked the problems' wording against their statements (t/3777#5). */
+export interface DraftCheckedBy {
+  model: string;
+  same_family: boolean;
+  /** Items the check removed, by kind. */
+  dropped?: Partial<Record<DraftCheckKind, number>>;
+}
+
+/** What a whole finished result held besides its problems, kept while the part is debated again (t/3962). */
+export interface DraftResult {
+  /** Each reader's last answer in the rounds that the list covers, by camp id. */
+  positions: Record<string, DraftSortAnswer>;
+  unlisted_opposition?: string[];
+  checked_by?: DraftCheckedBy;
+  entry_ids: string[];
+}
+
+/** `result` marks an entry that is a whole result; without it, problems a rebuilt list no longer holds. */
+export interface DraftEarlier { text: string; problems: DraftProblem[]; result?: DraftResult }
 
 export interface DraftPart {
   /** 'P1'. Stays the same when the text is edited. */
@@ -96,8 +134,9 @@ export interface DraftPart {
    * though a list exists. Cleared when a new list is saved.
    */
   list_stale?: true;
-  /** The model that checked the problems' wording against their statements (t/3777#5). */
-  checked_by?: { model: string; same_family: boolean; /** Items the check removed, by kind. */ dropped?: Partial<Record<DraftCheckKind, number>> };
+  checked_by?: DraftCheckedBy;
+  /** How often the part was debated again from the start (t/3962). Problem ids are only compared within one run. */
+  run?: number;
   problems?: DraftProblem[];
   /**
    * Viewpoints whose latest answer still opposes the part but that no listed problem carries (t/3793): the summary left
@@ -107,9 +146,26 @@ export interface DraftPart {
   unlisted_opposition?: string[];
   /**
    * Problems from before the part was last started again, newest last, each with the text they were about (t/3807).
-   * Read-only: they enter no prompt and count in no total. The author's answers stay on them.
+   * Read-only: they enter no prompt and count in no total. The author's answers stay on them. The last finished result
+   * is the newest entry that has `result`.
    */
-  earlier?: { text: string; problems: DraftProblem[] }[];
+  earlier?: DraftEarlier[];
+}
+
+/** One change the author made to a section's text, oldest first. The author's work: reaches no prompt (t/3962#5). */
+export interface DraftChange {
+  id: string;
+  part_id: string;
+  /** The section's whole text, before and after. */
+  before: string;
+  after: string;
+  /** Set when the change came from answering a listed problem. */
+  problem_id?: string;
+  /** That problem's answer before this change. Absent = it had none. */
+  answer_before?: DraftAnswer;
+  /** The part's `run` when the change was made: the answer is put back only if it is still the same. */
+  run?: number;
+  at: string;
 }
 
 export interface DraftTest {
@@ -127,6 +183,8 @@ export interface DraftTest {
   first_look_ideas?: boolean;
   /** Kinds of critic the debaters do not speak for (model's reading). */
   not_represented?: string[];
+  /** The author's text changes, for undo. Absent on drafts saved before this: nothing to undo. */
+  changes?: DraftChange[];
 }
 
 /** What the second reader judges, one claim each (t/3793#9). */
