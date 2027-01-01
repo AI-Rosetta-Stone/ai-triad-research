@@ -760,3 +760,16 @@ The 75 only shortens the printed list, after groups with independent sources are
 | A faulty first sentence removes the whole key point | stipulated | Not measured before it was built. Week 1: 6 of 21 points went whole, and 14 sentences nobody flagged went with them (9 supported, 4 labelled camp readings, 1 fault). Looked at again after week 3 (t/3968). |
 | Passage rule: each part of six words or more needs a six-word run in the paper; a shorter passage must be there word for word | stipulated | The rule the t/3944 scoring used. It shows the passage is in the paper, not that it supports the sentence. An answer that fails it counts as not checked. |
 | `FidelityPassageWords` = 25 | stipulated | How much of a passage is saved in the public file (t/3960#6). A publication limit, not a quality measure. |
+
+## 33. New-idea checks: limits tried and not adopted (t/3903, t/3920)
+
+These were tried for adding ideas automatically and dropped (t/3903#25). None is in the code as a gate. They are listed so that nobody takes one up again as if it had been checked.
+
+| Parameter | Provenance | Evidence / notes | Last validated |
+|---|---|---|---|
+| "New" ceiling: top cosine below 0.375 | **stipulated**; tried, not adopted | Computed from the tuning half of t/3903 attempt 1 by a stipulated rule, and set by one case (W03, where the right idea was not retrieved). Almost nothing could count as new. t/3903#13. | none |
+| "Attach" floor: top cosine above 0.754, with its +0.02 margin | **stipulated**; tried, not adopted | The highest tuning-half score of a non-duplicate (case A32) plus 0.02. With the floor above the ceiling, attaching was switched off. t/3903#13. | none |
+| Search size: 20 by meaning plus 20 by shared words | **derived on seen cases, then stipulated**; not adopted for automatic adding; **in use** for the waiting-ideas preview list, see section 31 | Chosen on 33 seen duplicates (32 of 33, against 26 of 33 for the top 10 by meaning). Attempt 2: 30 of 30 new rewordings retrieved (constructed, one writer). t/3903#17, #23. | none |
+| Camp agreement needs exactly the proposed camp and the same kind | **stipulated**; tried, not adopted | Tech Lead's rule (t/3903#18). One of the 2 eligible real ideas (N17) waited on kind alone. t/3903#23, #25. | none |
+
+Both attempts failed their marks: in attempt 2, 0 of 21 real ideas passed, and the merged-claims set was judged faulty (t/3903#23). A new limit for automatic adding is a new test with marks fixed first, not a reuse of a row above.
