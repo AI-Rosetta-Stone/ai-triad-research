@@ -150,9 +150,9 @@ Describe 'Invoke-ChunkedSummary' {
             @{ Backend = 'gemini'; Expected = 'key' }
             @{ Backend = 'claude'; Expected = '' }
         ) {
-            InModuleScope AITriad -Parameters @{ B = $Backend } { param($B) $script:CheckerBackend = $B }
-            Mock Get-FidelityModel -ModuleName AITriad { 'checker' }
-            Mock Get-AIModelBackend -ModuleName AITriad { if ($Model -eq 'checker') { $script:CheckerBackend } else { 'gemini' } }
+            $script:CheckerBackend = $Backend
+            Mock Get-FidelityModel -ModuleName AITriad { 'gemini-3.8-flash' }
+            Mock Get-AIModelBackend -ModuleName AITriad { if ($Model -eq 'gemini-3.8-flash') { $script:CheckerBackend } else { 'gemini' } }
             $null = script:Run (script:One)
             Should -Invoke Invoke-SummaryFidelityCheck -ModuleName AITriad -Times 1 -Exactly -ParameterFilter { $ApiKey -ceq $Expected }
         }

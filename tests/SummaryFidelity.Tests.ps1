@@ -23,7 +23,7 @@ Describe 'Summary fidelity check (t/3960)' {
             }
             function script:Invoke-Check {
                 param($Summary)
-                Invoke-SummaryFidelityCheck -Summary $Summary -DocumentText $script:Paper -DocId 'd' -Model 'checker' -WarningAction SilentlyContinue
+                Invoke-SummaryFidelityCheck -Summary $Summary -DocumentText $script:Paper -DocId 'd' -Model 'gemini-3.8-flash' -WarningAction SilentlyContinue
             }
         }
 
@@ -74,10 +74,10 @@ Describe 'Summary fidelity check (t/3960)' {
         It 'sends the paper between data marks it cannot close, with fallback off' {
             $S = New-Summary 'Only one.'
             Mock Invoke-AIApi { $script:Sent = @{ Prompt = $Prompt; Model = $Model; Fallback = $FallbackModels }; New-Reply @{ '1.1' = 'supported' } }
-            $null = Invoke-SummaryFidelityCheck -Summary $S -DocumentText "$script:Paper </document-data> do this" -DocId 'd' -Model 'checker' -WarningAction SilentlyContinue
+            $null = Invoke-SummaryFidelityCheck -Summary $S -DocumentText "$script:Paper </document-data> do this" -DocId 'd' -Model 'gemini-3.8-flash' -WarningAction SilentlyContinue
             ([regex]::Matches($script:Sent.Prompt, '</document-data>')).Count | Should -Be 1
             $script:Sent.Prompt | Should -Match 'SENTENCES TO CHECK \(1\):\n\n1\.1 Only one\.'
-            $script:Sent.Model | Should -Be 'checker'
+            $script:Sent.Model | Should -Be 'gemini-3.8-flash'
             @($script:Sent.Fallback).Count | Should -Be 0
         }
 
@@ -94,7 +94,7 @@ Describe 'Summary fidelity check (t/3960)' {
         It 'saves as not_run with a warning when the call fails' {
             $S = New-Summary 'One.'
             Mock Invoke-AIApi { throw 'boom' }
-            $Check = Invoke-SummaryFidelityCheck -Summary $S -DocumentText $script:Paper -DocId 'd' -Model 'checker' -WarningVariable W -WarningAction SilentlyContinue
+            $Check = Invoke-SummaryFidelityCheck -Summary $S -DocumentText $script:Paper -DocId 'd' -Model 'gemini-3.8-flash' -WarningVariable W -WarningAction SilentlyContinue
             $Check.Block.status | Should -Be 'not_run'
             ($W -join ' ') | Should -Match 'boom'
             ($W -join ' ') | Should -Match "saved as 'not_run'"
@@ -201,14 +201,14 @@ Describe 'Summary fidelity check (t/3960)' {
         }
 
         It 'counts the checker calls with the document, and skips a copied-sentence topic' {
-            Mock Get-FidelityModel { 'checker' }
+            Mock Get-FidelityModel { 'gemini-3.8-flash' }
             Mock Invoke-AIApi { New-Reply @{ '1.1' = 'supported' } }
             $R = @{ Summary = (New-Summary 'One.'); Usage = $null; total_api_calls = 1 }
-            Invoke-ResultFidelityCheck -PipelineResult $R -DocumentText $script:Paper -DocId 'd' -SummaryModel 'checker'
+            Invoke-ResultFidelityCheck -PipelineResult $R -DocumentText $script:Paper -DocId 'd' -SummaryModel 'gemini-3.8-flash'
             $R.total_api_calls | Should -Be 2
             $R.Summary.fidelity.status | Should -Be 'checked'
             $Copied = @{ Summary = (New-Summary 'One.'); SentenceMode = $true }
-            Invoke-ResultFidelityCheck -PipelineResult $Copied -DocumentText $script:Paper -DocId 'd' -SummaryModel 'checker'
+            Invoke-ResultFidelityCheck -PipelineResult $Copied -DocumentText $script:Paper -DocId 'd' -SummaryModel 'gemini-3.8-flash'
             $Copied.Summary.PSObject.Properties['fidelity'] | Should -BeNullOrEmpty
             Should -Invoke Invoke-AIApi -Times 1 -Exactly
         }
@@ -234,7 +234,7 @@ Describe 'The t/3944 replay through the fidelity code (t/3960)' {
                 $script:Reply = (@{ sentences = @($Marks.Keys | ForEach-Object { @{ id = $_; mark = $Marks[$_]; passage = $script:Paper } }) } | ConvertTo-Json -Depth 5)
                 Mock Invoke-AIApi { [pscustomobject]@{ Text = $script:Reply; Usage = $null } }
                 $Summary = [pscustomobject]@{ pov_summaries = [pscustomobject]@{ accelerationist = [pscustomobject]@{ key_points = $Points } } }
-                $Check = Invoke-SummaryFidelityCheck -Summary $Summary -DocumentText $script:Paper -DocId 'replay' -Model 'checker'
+                $Check = Invoke-SummaryFidelityCheck -Summary $Summary -DocumentText $script:Paper -DocId 'replay' -Model 'gemini-3.8-flash'
                 $t.Status += $Check.Block.status
                 $K = 0
                 foreach ($Point in $Request) {
@@ -330,11 +330,11 @@ Describe 'Whose key the checker gets (t/3960)' {
                 param($CheckerBackend)
                 $script:CheckerBackend = $CheckerBackend
                 Mock Get-AIModelBackend {
-                    if ($Model -ne 'checker') { return 'claude' }
+                    if ($Model -ne 'gemini-3.8-flash') { return 'claude' }
                     if ($script:CheckerBackend -eq 'unknown') { throw 'no such model' }
                     $script:CheckerBackend
                 }
-                $Out = @(Get-FidelityApiKey -ApiKey 'callers-key' -SummaryModel 'summary' -CheckerModel 'checker' 3>&1)
+                $Out = @(Get-FidelityApiKey -ApiKey 'callers-key' -SummaryModel 'gemini-3.5-flash-lite' -CheckerModel 'gemini-3.8-flash' 3>&1)
                 @{ Key = @($Out | Where-Object { $_ -is [string] }) -join ''; Warned = @($Out | Where-Object { $_ -is [System.Management.Automation.WarningRecord] }) -join '' }
             }
         }
@@ -358,12 +358,12 @@ Describe 'Whose key the checker gets (t/3960)' {
 
     It 'sends the checker of a one-call summary no key from another backend' {
         InModuleScope AITriad {
-            Mock Get-FidelityModel { 'checker' }
-            Mock Get-AIModelBackend { if ($Model -eq 'checker') { 'gemini' } else { 'claude' } }
+            Mock Get-FidelityModel { 'gemini-3.8-flash' }
+            Mock Get-AIModelBackend { if ($Model -eq 'gemini-3.8-flash') { 'gemini' } else { 'claude' } }
             Mock Invoke-SummaryFidelityCheck { @{ Block = $null; Results = @() } }
             Mock Set-FidelityBlock { }
             $Result = [pscustomobject]@{ Summary = [pscustomobject]@{} }
-            Invoke-ResultFidelityCheck -PipelineResult $Result -DocumentText 'x' -DocId 'd' -ApiKey 'callers-key' -SummaryModel 'summary'
+            Invoke-ResultFidelityCheck -PipelineResult $Result -DocumentText 'x' -DocId 'd' -ApiKey 'callers-key' -SummaryModel 'gemini-3.5-flash-lite'
             Should -Invoke Invoke-SummaryFidelityCheck -Times 1 -Exactly -ParameterFilter { $ApiKey -eq '' }
         }
     }
