@@ -359,7 +359,7 @@ async function handleRateLimitResponse(res: Response, budgetWarning: string | nu
 /** post's 400 interceptor for /api/ai/generate: context_too_long / free-tier max_prompt_chars (t/86). */
 async function handleGenerateBadRequest(res: Response, path: string): Promise<void> {
   if (res.status !== 400 || path !== '/api/ai/generate') return;
-  const data = await res.json().catch(bridgeWarn('Failed to parse 400 response body', {})) as Record<string, unknown>;
+  const data = await res.clone().json().catch(bridgeWarn('Failed to parse 400 response body', {})) as Record<string, unknown>;
   if (data.error === 'context_too_long') {
     const err = new ActionableError({
       goal: 'Generate AI response',
@@ -383,7 +383,7 @@ async function handleGenerateBadRequest(res: Response, path: string): Promise<vo
 /** post's 422 interceptor for /api/ai/generate: missing_api_key (t/86). */
 async function handleMissingApiKey(res: Response, path: string): Promise<void> {
   if (res.status !== 422 || path !== '/api/ai/generate') return;
-  const data = await res.json().catch(bridgeWarn('Failed to parse 422 response body', {})) as Record<string, unknown>;
+  const data = await res.clone().json().catch(bridgeWarn('Failed to parse 422 response body', {})) as Record<string, unknown>;
   if (data.error === 'missing_api_key') {
     throwHttpError(422, new ActionableError({
       goal: 'Generate AI response',
