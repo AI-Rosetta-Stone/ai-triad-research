@@ -3,8 +3,6 @@
 
 # The one-page report of Invoke-AITWeeklyCuration (t/3905 part (c)). It reads; it changes no data and makes no AI call.
 
-# Why the summaries' key points stay unpublished. Remove when t/3944 is fixed.
-$script:WeeklyPublishHold = 'The key points in this week''s summaries are not published: they say more than the papers do (t/3944).'
 $script:WeeklyNearestShown = 5
 
 function ConvertTo-WeeklyReportText {
@@ -62,26 +60,69 @@ function Get-WeeklyFidelityLine {
             $Removed = @(Get-SummaryProp $Block 'removed' | Where-Object { $null -ne $_ })
             $Dropped = @($Removed | Where-Object { $_.action -eq 'point' })
             # A dropped point takes the sentences nobody flagged with it; they are counted apart (t/3960#8).
-            $Sentences = 0; $Unflagged = 0
+            $Flagged = 0; $Unflagged = 0
             foreach ($Record in $Removed) {
                 $Gone = @($Record.sentences).Count
-                if ($Record.action -eq 'point') {
-                    $All = @(Split-FidelitySentence ([string]$Record.key_point.point)).Count
-                    $Unflagged += [Math]::Max(0, $All - $Gone); $Gone = $All
-                }
-                $Sentences += $Gone
+                $Flagged += $Gone
+                if ($Record.action -eq 'point') { $Unflagged += [Math]::Max(0, @(Split-FidelitySentence ([string]$Record.key_point.point)).Count - $Gone) }
             }
             $Emptied = @($Dropped | ForEach-Object { [string]$_.camp } | Select-Object -Unique | Where-Object {
                     -not @(Get-SummaryProp (Get-SummaryProp $Summary.pov_summaries $_) 'key_points' | Where-Object { $null -ne $_ }).Count })
             $Held = if ($Block.status -ne 'checked') { " **Held back:** $($Block.not_checked) of $($Block.sentences) sentences could not be checked." } else { '' }
             $Empty = if ($Emptied.Count) { " No key point is left for: $($Emptied -join ', ')." } else { '' }
-            "- $Title (``$DocId``): $($Block.sentences - $Block.not_checked) of $($Block.sentences) sentences checked, $Sentences removed; $($Removed.Count - $Dropped.Count) key point(s) shortened, $($Dropped.Count) dropped whole, taking $Unflagged unflagged sentence(s) with them.$Empty$Held"
+            "- $Title (``$DocId``): $($Block.sentences - $Block.not_checked) of $($Block.sentences) sentences checked, $Flagged flagged and removed; $($Removed.Count - $Dropped.Count) key point(s) shortened, $($Dropped.Count) dropped whole, taking $Unflagged unflagged sentence(s) with them.$Empty$Held"
         }
         catch {
             Write-Warning "Invoke-AITWeeklyCuration: the summary check of '$DocId' could not be read: $($_.Exception.Message)"
             "- $Title (``$DocId``): **held back**, the record of the check could not be read."
         }
     }
+}
+
+function Get-WeeklyPublished {
+    # What of this week is on the data repository's main (t/3905#44): which summaries, under which pull request, how many
+    # claims of the run's own copy were left out of them, and how many the evidence index names. $null when git can't say.
+    param([string]$DataRoot, [string[]]$DocIds)
+    if ((Invoke-WeeklyGit $DataRoot @('fetch', '-q', 'origin', 'main')).Code -ne 0) {
+        Write-Warning 'Invoke-AITWeeklyCuration: the data repository could not be fetched; the report uses the main it already has.'
+    }
+    $Result = [pscustomobject]@{ Documents = 0; PullRequests = @(); LeftOut = 0; Checked = 0; Indexed = 0 }
+    $Numbers = [System.Collections.Generic.SortedSet[int]]::new()
+    foreach ($DocId in $DocIds) {
+        $File = "summaries/$DocId.json"
+        $Listed = Invoke-WeeklyGit $DataRoot @('ls-tree', '--name-only', 'origin/main', '--', "./$File")
+        if ($Listed.Code -ne 0) { Write-Warning "Invoke-AITWeeklyCuration: git could not say whether '$File' is on main."; return $null }
+        if (-not $Listed.Output.Count) { continue }
+        try {
+            $Main = (Invoke-WeeklyGit $DataRoot @('show', "origin/main:./$File")).Output -join "`n" | ConvertFrom-Json -Depth 30
+            $Mine = Get-Content -Raw -LiteralPath (Join-Path (Get-SummariesDir -DataRoot $DataRoot) "$DocId.json") | ConvertFrom-Json -Depth 30
+        }
+        catch { Write-Warning "Invoke-AITWeeklyCuration: the published summary of '$DocId' could not be read: $($_.Exception.Message)"; return $null }
+        $Result.Documents++
+        $Claims = { param($Summary) @(Get-SummaryProp $Summary 'factual_claims' | Where-Object { $null -ne $_ }).Count }
+        $Result.LeftOut += [Math]::Max(0, (& $Claims $Mine) - (& $Claims $Main))
+        $Block = Get-SummaryProp $Main 'fidelity'
+        if ($null -ne $Block -and (Get-SummaryProp $Block 'status') -eq 'checked') { $Result.Checked++ }
+        $Added = (Invoke-WeeklyGit $DataRoot @('log', '-1', '--diff-filter=A', '--format=%s', 'origin/main', '--', "./$File")).Output -join ' '
+        if ($Added -match '\(#(\d+)\)\s*$') { $null = $Numbers.Add([int]$Matches[1]) }
+        if ((Invoke-WeeklyGit $DataRoot @('grep', '-q', '-F', '-e', "`"doc_id`": `"$DocId`"", 'origin/main', '--', '*source_evidence_index.json')).Code -eq 0) { $Result.Indexed++ }
+    }
+    $Result.PullRequests = @($Numbers)
+    $Result
+}
+
+function Get-WeeklyPublishLine {
+    # The report's first lines: published or not, read from the week's data, so the text is right for any week.
+    param($Published, [int]$Summaries)
+    $NoPr = 'This command opens no pull request.'
+    if ($null -eq $Published) { return "**Whether this week is published could not be checked.** $NoPr" }
+    if ($Published.Documents -eq 0) { return "**Nothing from this week is published.** $NoPr" }
+    $Where = if ($Published.PullRequests.Count) { " (data pull request $(($Published.PullRequests | ForEach-Object { "#$_" }) -join ', '))" } else { '' }
+    $After = if ($Published.Checked -eq $Published.Documents) { ', after the check against their papers' } else { '' }
+    $Head = if ($Published.Documents -eq $Summaries) { "**Published.** The $Summaries summaries are" }
+    else { "**Partly published.** $($Published.Documents) of $Summaries summaries are" }
+    "$Head on main in the data repository$Where$After."
+    if ($Published.LeftOut) { "$($Published.LeftOut) claim(s) in these summaries were left out by hand before publishing." }
 }
 
 function Get-WeeklyWaitingIdea {
@@ -224,11 +265,12 @@ function Write-WeeklyReport {
 
     $Lines.Add("# Weekly curation, week $Week")
     $Lines.Add('')
-    $Lines.Add("**Nothing from this week is published.** This command opens no pull request. $script:WeeklyPublishHold")
+    $In = @($Documents | Where-Object state -eq 'summarized')
+    $Published = Get-WeeklyPublished -DataRoot $DataRoot -DocIds @($In | ForEach-Object docId)
+    $Lines.AddRange([string[]]@(Get-WeeklyPublishLine -Published $Published -Summaries $In.Count))
     $Lines.Add('')
     $Lines.Add("AI cost: $(& $Money $Record.spentUsd) of the $(& $Money $Record.budgetUsd) weekly limit.")
 
-    $In = @($Documents | Where-Object state -eq 'summarized')
     & $Section 'Came in: imported and summarized' @($In | ForEach-Object {
             "- $(Get-WeeklyDocumentTitle $SourcesRoot $_.docId) (camp: $($_.pov); ``$($_.docId)``; $(& $Money $_.costUsd))" })
     & $Section 'Summary check against the paper' @(Get-WeeklyFidelityLine -DataRoot $DataRoot -SourcesRoot $SourcesRoot -DocIds @($In | ForEach-Object docId))
@@ -318,7 +360,9 @@ function Write-WeeklyReport {
     $Lines.Add(''); $Lines.Add('## Checks'); $Lines.Add('')
     $Lines.Add('These figures are for the whole taxonomy, not for this week.')
     $Lines.AddRange([string[]]@(Get-WeeklyCheckLine))
-    $Lines.Add('- Evidence index: this week''s documents are not in it. It is rebuilt after they are merged.')
+    if ($null -eq $Published) { $Lines.Add('- Evidence index: could not be checked.') }
+    elseif ($Published.Documents -eq 0) { $Lines.Add('- Evidence index: this week''s documents are not in it. It is rebuilt after they are merged.') }
+    else { $Lines.Add("- Evidence index: it names $($Published.Indexed) of the $($Published.Documents) published documents.$(if ($Published.Indexed -lt $Published.Documents) { ' It has not been rebuilt for all of them since the merge.' })") }
 
     $Path = Join-Path $RunDir "$Week.report.md"
     Write-Utf8NoBom -Path (Join-Path $RunDir "$Week.duplicates.md") -Value (($Full -join "`n") + "`n")
