@@ -165,8 +165,14 @@ function Offered({ offered, label, onWrite }: { offered: OfferedChange; label: (
   return (
     <div className="dr-offered">
       <p className="dr-label">One possible change, written by AI{offered.camp ? ` for the ${label(offered.camp)}` : ''}</p>
-      <blockquote>{offered.fix.revised}</blockquote>
-      <button type="button" className="dp-link" onClick={() => onWrite(offered.fix.revised)}>Use this change</button>
+      {offered.fix.text?.trim() && <p>{offered.fix.text}</p>}
+      {offered.fix.revised?.trim() ? (
+        <>
+          <p className="dr-label">With it, your words could read:</p>
+          <blockquote>{offered.fix.revised}</blockquote>
+          <button type="button" className="dp-link" onClick={() => onWrite(offered.fix.revised)}>Use this change</button>
+        </>
+      ) : <p className="dr-foot">This describes a change. The wording is yours to write.</p>}
     </div>
   );
 }
