@@ -5,7 +5,7 @@ sections 1 and 2, in order: first, first (can't change), later, later (can't cha
 first look (section 0), then the two summary blocks (section 3: the block, and the lines for a part that cannot change). The page is not in git, so this copy
 is what `runPart.test.ts` compares the prompts with. Change it only when the page changes.
 
-**On this branch the summary blocks carry t/3940's proposed label lines, which the PI has not approved yet.**
+The summary blocks also carry t/3940's label lines, which the PI approved (D-375); the page above predates them.
 
 ```
 PURPOSE: TEST A DRAFT. You are examining part {part_number} of someone's draft, quoted below. Hold your usual position; you are not assigned to attack the draft or to defend it. Answer two separate questions.
