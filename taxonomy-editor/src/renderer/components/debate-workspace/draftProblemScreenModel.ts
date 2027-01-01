@@ -157,3 +157,12 @@ export function retestHeadline(readers: readonly ReaderNow[]): string {
   if (asking > 0) return asking === 1 ? 'One reader asks for a change' : `${asking} readers ask for a change`;
   return readers.some(r => r.now === 'unheard') ? 'Not every reader answered' : 'No reader objects to this section now';
 }
+
+/** t/3964 (s05): every debated section was heard from every reader, and none objected, so there is nothing to list. */
+export function noObjection(draft: DraftTest, camps: readonly string[], transcript: readonly TranscriptEntry[]): boolean {
+  const read = draft.parts.filter(p => draft.agenda.includes(p.id) || p.state === 'done');
+  return read.length > 0 && read.every(part => {
+    const positions = draftPositions(part, transcript);
+    return part.state === 'done' && !lastResult(part) && !part.unlisted_opposition?.length && camps.every(c => positions[c] === 'none');
+  });
+}

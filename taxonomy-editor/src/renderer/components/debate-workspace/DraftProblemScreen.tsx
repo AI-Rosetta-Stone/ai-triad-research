@@ -29,7 +29,7 @@ export interface DraftProblemScreenProps {
   columns: readonly ReaderColumn[];
   offered?: OfferedChange;
   asking: boolean;
-  runOff?: boolean;
+  runOff?: ReactNode;
   actions: ProblemScreenActions;
   notPeople: string;
 }
@@ -141,7 +141,7 @@ function Buttons({ at, of, runOff, actions, answer, untested, save }: ButtonsPro
   return (
     <div className="dr-actions dr-pinned">
       {untested
-        ? <button type="button" className="btn btn-primary" disabled={runOff} onClick={actions.onTest}>Test this section</button>
+        ? <button type="button" className="btn btn-primary" disabled={!!runOff} onClick={actions.onTest}>Test this section</button>
         : <button type="button" className="btn btn-primary" onClick={() => actions.onWrite()}>Write my own answer</button>}
       {answer
         ? <button type="button" className="dp-link" onClick={() => save(undefined)}>{answer.kind === 'changed' ? 'Undo my change' : 'Undo'}</button>
@@ -177,6 +177,7 @@ export function DraftProblemScreen({ part, problem, at, of, camps, state, column
         <ReasonTable columns={columns} label={label} asking={asking} actions={actions} />
         <ReasonCards columns={columns} label={label} asking={asking} actions={actions} />
         {asking && <p role="status" className="dr-muted">Asking the readers why…</p>}
+        {untested && runOff && <div className="dr-next">{runOff}</div>}
         <Buttons at={at} of={of} runOff={runOff} actions={actions} answer={answer} untested={untested} save={save} />
         <p className="dp-error" role="alert">{refused ? NOT_SAVED : ''}</p>
         {offered && !answer && (

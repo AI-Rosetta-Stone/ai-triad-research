@@ -22,12 +22,12 @@ const part = (problems: DraftProblem[], over: Partial<DraftPart> = {}): DraftPar
 const turn = (id: string, camp: string, position: string): TranscriptEntry => ({ id, content: '', metadata: { draft: { part: 'P1', round: 1, camp, reply: { position } } } } as unknown as TranscriptEntry);
 const transcript = [turn('t1', 'accelerationist', 'condition'), turn('t2', 'skeptic', 'objection')];
 
-const spies = (): ResultsActions => ({ onAnswer: vi.fn(() => true), onTest: vi.fn(), onEditSection: vi.fn(() => true), onUndo: vi.fn(() => true), onAskReasons: vi.fn(), onReadDebate: vi.fn(), onShowTable: vi.fn(), onClose: vi.fn() });
+const spies = (): ResultsActions => ({ onAnswer: vi.fn(() => true), onTest: vi.fn(), onEditSection: vi.fn(() => true), onTestRest: vi.fn(), onUndo: vi.fn(() => true), onAskReasons: vi.fn(), onReadDebate: vi.fn(), onShowTable: vi.fn(), onClose: vi.fn() });
 
 function show(draft: DraftTest, start: ResultsView = { name: 'problem', at: 0 }, actions = spies()) {
   function Screen() {
     const [view, setView] = useState(start);
-    return <DraftResults draft={draft} transcript={transcript} camps={camps} view={view} onView={setView} asking={false} company="Anthropic"
+    return <DraftResults title="My draft" draft={draft} transcript={transcript} camps={camps} view={view} onView={setView} asking={false} company="Anthropic"
       callsFor={() => ({ fewest: 3, most: 14, ceiling: 28 })} actions={actions} />;
   }
   render(<Screen />);
@@ -105,7 +105,7 @@ describe('a section tested again (t/3964, r4 and r6)', () => {
     const entries = Object.entries(positions).map(([camp, position]) => turn(`n-${camp}`, camp, position));
     const draft: DraftTest = { agenda: ['P1'], parts: [part(problems, { text: 'New.', debated_text: 'New.', entry_ids: entries.map(e => e.id), earlier: [before], ...over })], changes: [{ id: 'c1', part_id: 'P1', before: before.text, after: 'New.', at: 'x' }] };
     const actions = spies();
-    render(<DraftResults draft={draft} transcript={entries} camps={camps} view={{ name: 'retest', partId: 'P1' }} onView={vi.fn()} asking={false} company={null}
+    render(<DraftResults title="My draft" draft={draft} transcript={entries} camps={camps} view={{ name: 'retest', partId: 'P1' }} onView={vi.fn()} asking={false} company={null}
       callsFor={() => ({ fewest: 3, most: 14, ceiling: 28 })} actions={actions} />);
     return actions;
   };
@@ -130,6 +130,42 @@ describe('a section tested again (t/3964, r4 and r6)', () => {
     now({ accelerationist: 'none', skeptic: 'objection', safetyist: 'none' }, [problem({ raised_by: ['skeptic'], from_wording: undefined })], { checked_by: { model: 'm', same_family: false } });
     expect(screen.getByRole('heading', { name: 'One reader asks for a change' })).toBeTruthy();
     expect(within(screen.getByRole('table')).getByText('A named authority answers.')).toBeTruthy();
+  });
+});
+
+describe('a test not finished, and a draft nobody objected to (t/3964, s05, s06 and s14)', () => {
+  const open = (draft: DraftTest, entries: TranscriptEntry[] = transcript) => {
+    const actions = spies();
+    render(<DraftResults title="My draft" draft={draft} transcript={entries} camps={camps} view={{ name: 'overview' }} onView={vi.fn()} asking={false} company="Google"
+      callsFor={() => ({ fewest: 6, most: 22, ceiling: 44 })} actions={actions} />);
+    return actions;
+  };
+  const clear = camps.map(c => turn(`t-${c.id}`, c.id, 'none'));
+  const quiet = (over: Partial<DraftPart> = {}): DraftTest => ({ agenda: ['P1'], parts: [part([], { entry_ids: clear.map(e => e.id), ...over })] });
+
+  it('says what is unread and tests only the rest', () => {
+    const rest: DraftPart = { id: 'P2', title: 'Inspectors', text: 'They may.', after: '', state: 'not_started', entry_ids: [] };
+    const actions = open({ agenda: ['P1', 'P2'], parts: [part([problem()]), rest] });
+    expect(screen.getByRole('heading', { name: '1 problem so far, with 1 section still unread' })).toBeTruthy();
+    expect(screen.getByText('Not read')).toBeTruthy();
+    expect(screen.queryByText(/No reader objected|None of the/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Test the other section' }));
+    expect(actions.onTestRest).toHaveBeenCalled();
+  });
+
+  it('says nobody objected only when every reader said so', () => {
+    open(quiet(), clear);
+    expect(screen.getByRole('heading', { name: 'None of the three readers objected to your draft' })).toBeTruthy();
+    cleanup();
+    open(quiet({ entry_ids: ['t-accelerationist', 't-safetyist'] }), clear);
+    expect(screen.queryByText(/None of the/)).toBeNull();
+    expect(screen.getByText(/That is not the same as no objection/)).toBeTruthy();
+  });
+
+  it('shows hard sentences as optional, not as objections', () => {
+    open(quiet({ notes: [{ by: 'skeptic', quote: 'Use it.', note: 'Use what?', kind: 'unclear', entry_ids: [] }] }), clear);
+    expect(screen.getByRole('heading', { name: 'Optional: one sentence was hard to understand. These are not objections.' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Change this sentence: Use it.' })).toBeTruthy();
   });
 });
 
