@@ -522,14 +522,17 @@ function respondIfContextTooLong(res: http.ServerResponse, err: unknown, modelLa
   return true;
 }
 
-/** t/3956: a provider that rejects the key is a 422 naming it, not an opaque 500. The provider's own text stays in the log. */
+/** t/3956: a provider that rejects the caller's own key is a 424 naming it, not an opaque 500. The provider's own text stays in
+ *  the log. Not a 422 or 400: the page reads those bodies itself, and the message would be lost. A rejected server-owned key
+ *  (t/3958) is left to the 500 path, so it is logged as an error and counted by the 5xx alert. */
 function respondIfKeyRejected(res: http.ServerResponse, err: unknown, modelLabel: string): boolean {
   const provider = rejectedKeyProvider(err);
-  if (!provider) return false;
+  const keySource = currentKeySource();
+  if (!provider || keySource === 'pool' || keySource === 'platform') return false;
   log.server.warn({ component: 'ai-generate', model: modelLabel, providerDetail: providerErrorDetail(err) }, 'AI generate: the provider rejected the API key');
   getGlobalRecorder()?.record({ type: 'ai.error', component: 'ai-generate', level: 'warn', message: `AI generate: ${provider} rejected the API key`, data: { model: modelLabel, source: 'upstream' } });
-  res.writeHead(422, { 'Content-Type': 'application/json' });
-  res.end(JSON.stringify({ error: 'api_key_rejected', message: `${provider} rejected the API key for this model. If it is your own key, check it in Settings.` }));
+  res.writeHead(424, { 'Content-Type': 'application/json' });
+  res.end(JSON.stringify({ error: 'api_key_rejected', message: `${provider} rejected your API key for this model. Check it in Settings.` }));
   return true;
 }
 
@@ -1011,7 +1014,7 @@ export function registerAiRoutes(r: Router, ctx: ServerCtx): void {
       if (isAbortError(err)) { recordGenerateCancelled(req, modelLabel, t0); return; }
       if (respondIfContextTooLong(res, err, modelLabel)) return; // t/997 → context_too_long 400
       if (respondIfUpstream429(res, err, modelLabel)) return;    // t/920 → retryable 429
-      if (respondIfKeyRejected(res, err, modelLabel)) return;    // t/3956 → 422
+      if (respondIfKeyRejected(res, err, modelLabel)) return;    // t/3956 → 424
       // t/1362: also log at error level via Pino so the 500 is visible in
       // `az containerapp logs show` — the FR record alone requires a browser-
       // triggered dump, which may be impossible if the UI is broken.

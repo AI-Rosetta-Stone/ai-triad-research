@@ -218,11 +218,19 @@ describe('t/1877: POST /api/ai/generate (arms the other tests do not pin)', () =
     expect((S.settle as any).mock.calls.at(-1)[1]).toBeNull(); // the hold is released with zero usage
   });
 
-  it('t/3956: a key the provider rejects answers 422 and does not repeat the provider\'s text', async () => {
+  it('t/3956: the caller\'s own rejected key answers 424 and does not repeat the provider\'s text', async () => {
     (S.generateTextByUsage as any).mockRejectedValue(new Error('OpenAI API error 401: Incorrect API key provided: sk-abc123456789'));
+    const res = await call({ prompt: 'hi', model: MODEL, apiKey: 'sk-abc123456789' });
+    expect(res.statusCode).toBe(424); // not 400 or 422: the page consumes those bodies and loses the message
+    expect(JSON.parse(res.body)).toEqual({ error: 'api_key_rejected', message: 'OpenAI rejected your API key for this model. Check it in Settings.' });
+  });
+
+  it('t/3958: a rejected server-owned key stays a 500 recorded as an error, so the alert sees it', async () => {
+    S.tier = PLATFORM;
+    (S.generateTextByUsage as any).mockRejectedValue(new Error('OpenAI API error 401: x'));
     const res = await call({ prompt: 'hi', model: MODEL });
-    expect(res.statusCode).toBe(422);
-    expect(JSON.parse(res.body)).toEqual({ error: 'api_key_rejected', message: 'OpenAI rejected the API key for this model. If it is your own key, check it in Settings.' });
+    expect(res.statusCode).toBe(500);
+    expect(records.find(r => r.type === 'system.error')).toMatchObject({ level: 'error', component: 'ai-generate' });
   });
 
   it('an unexpected failure answers 500 and records the error with the model and the prompt length', async () => {

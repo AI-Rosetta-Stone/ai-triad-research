@@ -120,9 +120,9 @@ export function is429Error(err: unknown): boolean {
 export function rejectedKeyProvider(err: unknown): string | null {
   const e = err as { problem?: unknown; message?: unknown } | null;
   const text = String(e?.problem ?? e?.message ?? err);
-  const status = /^([A-Za-z][A-Za-z.() ]{0,30}?)(?: API error)? 401:/.exec(text);
-  if (status) return status[1];
-  return /^Gemini\b.*(API_KEY_INVALID|API key not valid)/s.test(text) ? 'Gemini' : null;
+  // Gemini's grounded search names no company: its message starts "API error <status>:".
+  if (/^(Gemini\b|API error 400:).*(API_KEY_INVALID|API key not valid)/s.test(text) || text.startsWith('API error 401:')) return 'Gemini';
+  return /^([A-Za-z][A-Za-z.() ]{0,30}?)(?: API error)? 401:/.exec(text)?.[1] ?? null;
 }
 
 /** Best-effort retry-after (ms) parsed from a provider error; defaults to 30s. */
