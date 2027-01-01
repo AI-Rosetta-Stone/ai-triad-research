@@ -13,12 +13,12 @@ import { isKeyRoutingRefusal } from './apiKeyFallback.js';
 const MAX_RESPONSE_BYTES = 25 * 1024 * 1024;
 
 export function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
-  return Promise.race([
-    promise,
-    new Promise<never>((_, reject) =>
-      setTimeout(() => reject(new Error(`${label} timed out after ${ms / 1000}s`)), ms),
-    ),
-  ]);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const limit = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`${label} timed out after ${ms / 1000}s`)), ms);
+  });
+  // t/3970: a timer left running keeps a Node process alive for the rest of `ms` after the work is done.
+  return Promise.race([promise, limit]).finally(() => clearTimeout(timer));
 }
 
 /**

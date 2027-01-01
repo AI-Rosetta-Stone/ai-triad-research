@@ -42,6 +42,7 @@ export interface PolicyConfig {
   defaults: Record<string, string>;
   debateTiers?: Record<string, string | Record<string, string>>;
   fallbackChains?: Record<string, string[]>;
+  purposeModels?: Record<string, string>;
 }
 
 // ── Family keys ──────────────────────────────────────────────────────────────────────────────────
@@ -116,6 +117,11 @@ function isNewer(a: { model: PolicyModel; f: Family }, b: { model: PolicyModel; 
 /** The slot a code-referenced pin is reported under (TL checklist e/271#12 item 1). */
 export const CODE_LITERAL_SLOT = 'code-literal';
 
+/** `<section>.<key>` -> id, for the sections that name one model per key. */
+function namedSlots(section: string, map: Record<string, string> = {}): [string, string][] {
+  return Object.entries(map).map(([key, id]) => [`${section}.${key}`, id]);
+}
+
 /**
  * id -> the slots that reference it. The config surfaces are exactly the ones findDanglingRefs scans (chain KEYS are
  * inert). `codeReferenced` is `lib/ai-config/codeReferencedModels.json`'s `ids`: every registered id written as a
@@ -125,7 +131,8 @@ export const CODE_LITERAL_SLOT = 'code-literal';
 export function referenceSlots(config: PolicyConfig, codeReferenced: readonly string[] = []): Map<string, string[]> {
   const slots = new Map<string, string[]>();
   const add = (id: string, slot: string) => slots.set(id, [...(slots.get(id) ?? []), slot]);
-  for (const [backend, id] of Object.entries(config.defaults ?? {})) add(id, `defaults.${backend}`);
+  // Purpose models are pinned too, and never repointed: the job's prompt was tested on that model (t/3960).
+  for (const [slot, id] of [...namedSlots('defaults', config.defaults), ...namedSlots('purposeModels', config.purposeModels)]) add(id, slot);
   for (const [tier, value] of Object.entries(config.debateTiers ?? {})) {
     if (tier === '_comment' || value === null || typeof value !== 'object') continue;
     for (const [backend, id] of Object.entries(value)) add(id, `debateTiers.${tier}.${backend}`);

@@ -53,6 +53,11 @@ export interface ModelPricing {
   inputPer1M: number;
   outputPer1M: number;
   cachedInputPer1M?: number;
+  /** t/3922: the vendor charges this many times the input price to write the cache and reports no write
+   *  count, so all non-cached input is priced at it (never under-count). Applies from `cacheWriteFrom`. */
+  uncountedCacheWriteMultiplier?: number;
+  /** First UTC day (YYYY-MM-DD) the write charge applies. */
+  cacheWriteFrom?: string;
 }
 
 export interface ModelRegistry {
@@ -62,6 +67,8 @@ export interface ModelRegistry {
   defaults?: Record<string, string>;
   contextWindows?: Record<string, number>;
   debateTiers?: Record<string, Record<string, string>>;
+  /** t/3960: job name -> the model id that job runs on. Read by id; no per-backend fallback. */
+  purposeModels?: Record<string, string>;
   capabilityDefaults?: Record<string, Partial<ModelCapabilities>>;
   modelCapabilities?: Record<string, Partial<ModelCapabilities>>;
   pricing?: Record<string, ModelPricing>;
@@ -102,13 +109,14 @@ export function findRetiredModelViolations(registry: ModelRegistry): string[] {
   });
 }
 
-/** Every id a default, a debate tier or a fallback chain can select. */
+/** Every id a default, a debate tier, a fallback chain or a purpose model can select. */
 function offeredModelIds(registry: ModelRegistry): Set<string> {
   const tiers = Object.values(registry.debateTiers ?? {}).filter(tier => typeof tier === 'object');
   return new Set([
     ...Object.values(registry.defaults ?? {}),
     ...tiers.flatMap(tier => Object.values(tier)),
     ...Object.values(registry.fallbackChains ?? {}).flat(),
+    ...Object.values(registry.purposeModels ?? {}),
   ]);
 }
 
@@ -610,6 +618,8 @@ export function validateModelConfig(registry: ModelRegistry): ConfigIssue[] {
     }
   }
 
+  visitPurposeModels(registry, checkReference);
+
   if (registry.pricing) {
     // Pricing is keyed by models[].id (t/3946, SO e/248). Readers resolve to an id first — TS from the
     // model it called, PS from the usage record's modelId or its (backend, apiModelId) pair — so a key
@@ -756,15 +766,23 @@ function visitReplacements(registry: ModelRegistry, visit: (id: unknown, site: s
   for (const [from, to] of Object.entries(registry.retiredModels ?? {})) visit(to, `retiredModels.${from}`);
 }
 
+/** t/3960: a purpose model is selected by job name, not by backend or tier. */
+function visitPurposeModels(registry: ModelRegistry, visit: (id: unknown, site: string) => void): void {
+  for (const [job, id] of Object.entries(registry.purposeModels ?? {})) {
+    if (!job.startsWith('_')) visit(id, `purposeModels.${job}`);
+  }
+}
+
 /**
  * The single definition of "reachable" (user-selectable): every model id referenced from
- * `models[].picker`, `defaults`, `debateTiers`, `fallbackChains` or a `retiredModels` replacement, visited with its reference site.
+ * `models[].picker`, `defaults`, `debateTiers`, `fallbackChains`, `purposeModels` or a `retiredModels` replacement, visited with its reference site.
  * Shared by the timeout-floor gate and the pricing gate (t/3946) so the two can't disagree on what
  * reachable means. The section list is pinned by the tripwire in registry.reachableFloor.test.ts.
  * Values are passed through unvalidated; callers filter non-strings and `_` keys.
  */
 export function forEachReachableReference(registry: ModelRegistry, visit: (id: unknown, site: string) => void): void {
   visitReplacements(registry, visit);
+  visitPurposeModels(registry, visit);
   // A model carrying a `picker` field is user-selectable in the UI.
   for (const m of registry.models) if (m.picker) visit(m.id, `models[].picker (${m.id})`);
   if (registry.defaults) {
@@ -1033,6 +1051,23 @@ function warnFullRateCachedTokens(apiModelId: string, cachedTokens: number): voi
   });
 }
 
+function cacheWriteFactor(p: ModelPricing, at: Date): number {
+  const { uncountedCacheWriteMultiplier: factor, cacheWriteFrom: from } = p;
+  return factor != null && from != null && at.getTime() >= Date.parse(`${from}T00:00:00Z`) ? factor : 1;
+}
+
+/** Rows whose cache-write fields would be silently ignored or would lower a cost (t/3922). */
+export function findCacheWritePricingViolations(registry: ModelRegistry): string[] {
+  return Object.entries(registry.pricing ?? {}).flatMap(([key, p]) => {
+    if (key.startsWith('_') || typeof p !== 'object' || p === null) return [];
+    const { uncountedCacheWriteMultiplier: factor, cacheWriteFrom: from } = p;
+    if (factor === undefined && from === undefined) return [];
+    const factorOk = typeof factor === 'number' && Number.isFinite(factor) && factor >= 1;
+    const fromOk = typeof from === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(from) && !Number.isNaN(Date.parse(`${from}T00:00:00Z`));
+    return factorOk && fromOk ? [] : [`Pricing "${key}": uncountedCacheWriteMultiplier (a number >= 1) and cacheWriteFrom (YYYY-MM-DD) must both be set and valid (t/3922).`];
+  });
+}
+
 /**
  * Estimated USD cost of one call. `modelId` is the friendly `models[].id` (or alias) the caller
  * invoked, NOT the apiModelId: pricing is keyed by id (t/3946), and an apiModelId can be shared by
@@ -1043,6 +1078,7 @@ export function estimateCost(
   registry: ModelRegistry,
   modelId: string,
   usage: TokenUsage,
+  at: Date = new Date(),
 ): number | undefined {
   const key = resolvePricingKey(registry, modelId);
   if (!key) return undefined;
@@ -1055,7 +1091,7 @@ export function estimateCost(
   const cachedCost = p.cachedInputPer1M != null
     ? (cachedTokens / 1_000_000) * p.cachedInputPer1M
     : (cachedTokens / 1_000_000) * p.inputPer1M;
-  const inputCost = (nonCachedInput / 1_000_000) * p.inputPer1M;
+  const inputCost = (nonCachedInput / 1_000_000) * p.inputPer1M * cacheWriteFactor(p, at);
   const outputCost = (outputTokens / 1_000_000) * p.outputPer1M;
   return inputCost + cachedCost + outputCost;
 }
