@@ -2,6 +2,8 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { splitDraft } from './parts.js';
+import { runPart } from './runPart.js';
 import { askReasons, type ReasonsDeps } from './why.js';
 import type { TranscriptEntry } from '../types/session.js';
 import type { SpeakerId } from '../types/phase.js';
@@ -40,9 +42,37 @@ function setup(answers: string[], camps: string[] = ['skeptic'], signal?: AbortS
 }
 const whyOf = (test: DraftTest, at = 0) => test.parts[0].problems![at].why?.skeptic;
 
+const ideasIn = (prompt: string): string => /=== TAXONOMY CONTEXT ===\n([\s\S]*?)\n=== END TAXONOMY CONTEXT ===/.exec(prompt)![1];
+
 afterEach(() => vi.restoreAllMocks());
 
 describe('askReasons', () => {
+  it.each(['part', 'draft'] as const)('shows each reader the ideas its debate prompt held (matched against the %s)', async matchAgainst => {
+    const camps = (['accelerationist', 'safetyist', 'skeptic'] as const).map(id => ({ id, viewpoint: `You are ${id}.`, soul: SOUL }));
+    // The block depends on who asks and on what it is matched against, as the real selection does.
+    const grounding = async (camp: SpeakerId, matchText: string) => `[skp-beliefs-001] ${camp}: ${matchText}`;
+    const transcript: TranscriptEntry[] = [];
+    const debated = new Map<string, string>();
+    let n = 0;
+    const base = { camps, grounding, taxonomy: true, matchAgainst };
+    const ran = await runPart({ parts: splitDraft('A caseworker reviews every refusal.\n\nThe vendor keeps records.'), agenda: ['P1', 'P2'] }, 'P1', [], {
+      ...base, rounds: 1, newId: () => `e${++n}`, now: () => '',
+      ask: async (prompt, camp) => { debated.set(camp, ideasIn(prompt)); return '{"position":"none","problems":[],"taxonomy_ids":[]}'; },
+      save: async (_saved, added) => { if (added) transcript.push(added); },
+    });
+    const problems = [problem('P1-1', { raised_by: camps.map(c => c.id) })];
+    // The author edits the part after the debate: the selection still goes by the words that were debated.
+    let latest: DraftTest = { ...ran.test, parts: ran.test.parts.map(p => (p.id === 'P1' ? { ...p, state: 'done' as const, problems, debated_text: p.text, text: 'Other words.' } : p)) };
+    const asked = new Map<string, string>();
+    await askReasons(latest, 'P1', transcript, {
+      ...base,
+      ask: async (prompt, camp) => { asked.set(camp, ideasIn(prompt)); return reply(answer('L1')); },
+      save: async change => (latest = change(latest)),
+    });
+    expect(asked.size).toBe(3);
+    expect(asked).toEqual(debated);
+  });
+
   it('shows the reader the debated words, its own statements and the problems credited to it, and nothing of others', async () => {
     const s = setup([reply(answer('L1'))]);
     await s.run(draft([problem('P1-1', { fixes: [{ id: 'f', text: 'ZZFIX', ai_drafted: false, entry_ids: [] }], answer: { kind: 'kept', reply: 'ZZAUTHOR' } }), problem('P1-2', { raised_by: ['safetyist'] }), problem('P1-3', { from_wording: true, quote: 'ZZNOTE' })]));
