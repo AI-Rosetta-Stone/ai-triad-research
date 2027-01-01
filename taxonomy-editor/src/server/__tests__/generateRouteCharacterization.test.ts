@@ -45,7 +45,7 @@ vi.mock('../ai/proxyTiers.js', () => ({
 S.generateTextByUsage = vi.fn();
 S.generateTextWithSearchByUsage = vi.fn();
 vi.mock('../ai/aiBackends.js', () => ({
-  resolveBackend: () => 'gemini',
+  resolveBackend: (m: string) => { if (m === 'no-such-model') throw new Error('names no backend'); return 'gemini'; },
   generateTextByUsage: (...a: unknown[]) => (S.generateTextByUsage as any)(...a),
   generateTextWithSearchByUsage: (...a: unknown[]) => (S.generateTextWithSearchByUsage as any)(...a),
   is429Error: () => false,
@@ -216,6 +216,14 @@ describe('t/1877: POST /api/ai/generate (arms the other tests do not pin)', () =
     });
     expect(records.some(r => r.type === 'system.error')).toBe(false);
     expect((S.settle as any).mock.calls.at(-1)[1]).toBeNull(); // the hold is released with zero usage
+  });
+
+  it('t/3976: a model id that names no backend answers 400 unknown_model, calls no provider and records no error', async () => {
+    const res = await call({ prompt: 'hi', model: 'no-such-model' });
+    expect(res.statusCode).toBe(400);
+    expect(JSON.parse(res.body)).toEqual({ error: 'unknown_model', message: 'Choose an AI model from the list for this call.' });
+    expect(S.generateTextByUsage).not.toHaveBeenCalled();
+    expect(records.some(r => r.level === 'error')).toBe(false);
   });
 
   it('t/3956: the caller\'s own rejected key answers 424 and does not repeat the provider\'s text', async () => {
