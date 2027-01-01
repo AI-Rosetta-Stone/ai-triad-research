@@ -30,6 +30,37 @@ export interface KeyPoint {
   retrieval_low_confidence?: boolean;
   taxonomy_node_candidates?: Array<{ id: string; label: string; score: number }>;
   veto_reason?: string;
+  /** t/3960: id of the fidelity.removed entry when the checker removed a sentence or the whole point from this key point. Absent on older summaries and on checked-unchanged ones. */
+  shortened?: string;
+}
+
+/** One removed sentence, as kept by the t/3960 fidelity checker. */
+export interface FidelityRemovedSentence {
+  n: number;
+  text: string;
+  mark?: string;
+  passage?: string;
+  words?: string;
+}
+
+/** One removed entry: a sentence cut from a kept key point, or a whole key point (t/3960). */
+export interface FidelityRemovedEntry {
+  id?: string;
+  camp?: string;
+  original_index?: number;
+  action?: string;
+  sentences?: FidelityRemovedSentence[];
+  key_point?: KeyPoint;
+}
+
+/** The t/3960 fidelity block on a summary. Absent on summaries made before the checker existed. */
+export interface SummaryFidelity {
+  note?: string;
+  status?: string;
+  model?: string;
+  sentences?: number;
+  not_checked?: number;
+  removed?: FidelityRemovedEntry[];
 }
 
 export interface PovSummary {
@@ -60,6 +91,8 @@ export interface PipelineSummary {
     /** Per-camp values of the record's interpretations, in either stored form (t/2762). */
     interpretations?: Record<string, string>;
   }>;
+  /** t/3960: the fidelity checker's block. Absent on summaries made before the checker existed. */
+  fidelity?: SummaryFidelity;
 }
 
 export interface PolicyAction {

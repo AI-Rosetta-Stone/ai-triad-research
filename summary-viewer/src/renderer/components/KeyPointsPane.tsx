@@ -8,6 +8,7 @@ import { useTopic } from '../topic/TopicProvider';
 import { initialExpandedPovs, emptyPovGroups, unmappedPovOrder, povView, skepticRolePov, normalizeSuggestedPov } from '../topic/campViews';
 import type { KeyPoint, PipelineSummary, GraphAttributes, TaxonomyNode } from '../types/types';
 import { rankBySimilarity } from '../utils/similarity';
+import { ShortenedMark, FidelityNotices } from './FidelityMarks';
 import type { SemanticResult } from '../utils/similarity';
 
 // ── Lightweight DOLCE compliance check ──
@@ -738,6 +739,8 @@ interface DocPointCardProps extends DocNodeOpen {
   isSelected: boolean;
   node: DocNodeView;
   taxonomy: Record<string, TaxonomyNode>;
+  /** The summary the point came from, for the t/3961 fidelity mark. */
+  summary: PipelineSummary | undefined;
   onSelect: () => void;
   onContextMenu: (e: React.MouseEvent) => void;
   onOverride: (nodeId: string) => void;
@@ -781,6 +784,8 @@ function DocPointCard({ config, isSelected, onSelect, onContextMenu, ...chip }: 
       <DocBadgeRow point={point} config={config} taxNode={node.taxNode} />
 
       <div className="key-point-text">{point.keyPoint.point}</div>
+
+      <ShortenedMark summary={chip.summary} kp={point.keyPoint} />
 
       {(node.nodeId || node.hasCandidates) && <DocNodeChip {...chip} />}
 
@@ -1078,6 +1083,7 @@ export default function KeyPointsPane() {
             Select one or more sources to see key points
           </div>
         )}
+        <FidelityNotices summaries={summaries} selected={selectedSourceIds} sources={sources} />
 
         {/* === POV View === */}
         {viewMode === 'pov' && unmappedPovOrder(topic).map((pov) => {
@@ -1176,6 +1182,8 @@ export default function KeyPointsPane() {
 
                         <div className="key-point-text">{gp.keyPoint.point}</div>
 
+                        <ShortenedMark summary={summaries[gp.docId]} kp={gp.keyPoint} />
+
                         <div className="key-point-meta">
                           <span className="key-point-source">{gp.docTitle}</span>
                           <span
@@ -1237,6 +1245,7 @@ export default function KeyPointsPane() {
                                 <DocPointCard
                                   key={`${dg.docId}-${pt.pov}-${pt.index}`}
                                   point={pt}
+                                  summary={summaries[dg.docId]}
                                   config={povView(topic, pt.pov)}
                                   isSelected={isSelectedPoint(selectedKeyPoint, dg.docId, pt)}
                                   node={docNodeView(pt.keyPoint, overrides.get(docOverrideKey), taxonomy)}
