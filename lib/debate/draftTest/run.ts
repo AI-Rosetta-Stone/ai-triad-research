@@ -271,7 +271,8 @@ async function reasons(
       const n = (calls.get(camp) ?? 0) + 1;
       calls.set(camp, n);
       fs.writeFileSync(path.join(dir, `why-${camp}-${n}.prompt.txt`), prompt);
-      const reply = await paidReply(prompt, model, s.adapter!, s.ledger, s.stop, { name, step: 'why', run: s.run, camp, n });
+      const most = getModelCapabilities(loadModelRegistry(s.repoRoot), model).maxOutputTokens;
+      const reply = await paidReply(prompt, model, s.adapter!, s.ledger, s.stop, { name, step: 'why', run: s.run, camp, n }, draftReadTokens(most));
       fs.writeFileSync(path.join(dir, `why-${camp}-${n}.reply.txt`), reply);
       return reply;
     },

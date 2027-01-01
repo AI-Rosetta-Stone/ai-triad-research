@@ -160,6 +160,16 @@ describe('each reader\'s answer', () => {
     expect(draftPositions(part, transcript)).toEqual({ skeptic: 'objection', accelerationist: 'none' });
     expect(draftPositions(part, transcript.slice(0, 2))).toEqual(draftPositions(part, transcript));
   });
+
+  it('does not count a problem its reader has since said they do not hold', () => {
+    const problem = { id: 'P1-1', title: '', quote: 'q', what: 'w', raised_by: ['skeptic', 'safetyist'], entry_ids: [], fixes: [], why: { skeptic: 'dropped' as const, safetyist: 'unread' as const } };
+    const part: DraftPart = { id: 'P1', title: 't', text: 'T', after: '', state: 'done', entry_ids: ['a', 'b'], problems: [problem] };
+    const transcript = [entry('a', 'skeptic', 1, 'none'), entry('b', 'safetyist', 1, 'none')];
+    expect(draftPositions(part, transcript)).toEqual({ skeptic: 'none', safetyist: 'objection' });
+    // One they still hold counts, whatever they dropped.
+    const held = { ...problem, id: 'P1-2', why: undefined };
+    expect(draftPositions({ ...part, problems: [problem, held] }, transcript)).toEqual({ skeptic: 'objection', safetyist: 'objection' });
+  });
 });
 
 describe('rebuilding a list the author has worked on', () => {
