@@ -3,7 +3,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DraftPart, DraftProblem, DraftTest, DraftWhy } from '@lib/debate/draftTest/types';
 import type { TranscriptEntry } from '@lib/debate/types';
@@ -26,9 +26,10 @@ const transcript = [turn('t1', 'accelerationist', 'condition'), turn('t2', 'skep
 
 const spies = (): ResultsActions => ({ onAnswer: vi.fn(() => true), onTest: vi.fn(), onEditSection: vi.fn(() => true), onTestRest: vi.fn(), onUndo: vi.fn(() => true), onAskReasons: vi.fn(), onReadDebate: vi.fn(), onShowTable: vi.fn(), onClose: vi.fn() });
 
-const noteFor = (company: string | null, calls: CallCounts) => (_d: DraftTest, _ids: readonly string[], lead?: string) => (
-  <DraftRunNote recipients={{ run: company, check: 'Google Gemini' }} warnings={['Google may read it.']} calls={calls} lead={lead} />
+const noteFor = (company: string | null, calls: CallCounts) => (_d: DraftTest, _ids: readonly string[], buttons: ReactNode, lead?: string) => (
+  <DraftRunNote recipients={{ run: company, check: 'Google Gemini' }} warnings={['Google may read it.']} calls={calls} lead={lead}>{buttons}</DraftRunNote>
 );
+const readBefore = (button: HTMLElement) => !!(screen.getByText('Google may read it.').compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING);
 
 function show(draft: DraftTest, start: ResultsView = { name: 'problem', at: 0 }, actions = spies()) {
   function Screen() {
@@ -132,6 +133,14 @@ describe('a section tested again (t/3964, r4 and r6)', () => {
     expect(screen.getByText('Skeptic').parentElement?.textContent).toContain('Gave no usable answer');
   });
 
+  it('counts the readers in words, and says when it is all of them (t/3964#31)', () => {
+    now({ accelerationist: 'condition', skeptic: 'objection', safetyist: 'objection' }, []);
+    expect(screen.getByRole('heading', { name: 'All three readers ask for a change' })).toBeTruthy();
+    cleanup();
+    now({ accelerationist: 'none', skeptic: 'objection', safetyist: 'objection' }, []);
+    expect(screen.getByRole('heading', { name: 'Two readers ask for a change' })).toBeTruthy();
+  });
+
   it('shows the full reasons of a reader that still asks for a change', () => {
     now({ accelerationist: 'none', skeptic: 'objection', safetyist: 'none' }, [problem({ raised_by: ['skeptic'], from_wording: undefined })], { checked_by: { model: 'm', same_family: false } });
     expect(screen.getByRole('heading', { name: 'One reader asks for a change' })).toBeTruthy();
@@ -223,7 +232,8 @@ describe('a section changed since it was read (t/3964#13)', () => {
   it('says of an earlier problem only what is known of each reader', () => {
     const before = { text: 'Use it. You are responsible.', problems: [problem({ why: { accelerationist: 'unread' } })], result: { positions: {}, entry_ids: [] } };
     open({ agenda: ['P1'], parts: [part([], { text: 'New.', debated_text: 'New.', checked_by: { model: 'm', same_family: false }, earlier: [before], entry_ids: clear.map(e => e.id) })] }, clear, { name: 'retest', partId: 'P1' });
-    fireEvent.click(screen.getByRole('button', { name: /^Look again/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Look again' }));
+    expect(screen.getByRole('button', { name: 'Hide' }).getAttribute('aria-expanded')).toBe('true');
     expect(screen.getByText('Accelerationist:').parentElement?.textContent).toContain('Its reasons could not be read.');
     expect(screen.getByText('Skeptic:').parentElement?.textContent).toContain('Its reasons have not been asked for.');
   });
@@ -255,14 +265,22 @@ describe('the overview (t/3964, r5)', () => {
     show(two, { name: 'overview' });
     expect(screen.getByRole('heading', { name: '2 problems the readers raised' })).toBeTruthy();
     expect(screen.getByText('Skeptic objects · Accelerationist accepts only with a change')).toBeTruthy();
-    expect(screen.getByText('One idea is behind problems 1 and 2 for the Accelerationist:').parentElement?.textContent).toContain('“Waiting has a cost.”');
+    const box = screen.getByText('The Accelerationist’s reasons on problems 1 and 2 rest on the same idea.').parentElement!;
+    expect([...box.querySelectorAll('p')].map(p => p.textContent)).toEqual(['On 1: “Waiting has a cost.”', 'On 2: “Delay is harm.”']);
     fireEvent.click(screen.getByRole('button', { name: 'Open problem 2' }));
     expect(screen.getByRole('heading', { name: 'Checks slow services' })).toBeTruthy();
   });
 
+  it('names every problem that shares the idea and shows the first three sentences', () => {
+    const four = [1, 2, 3, 4].map(n => problem({ id: `p${n}`, raised_by: ['accelerationist'], why: idea(`Sentence ${n}.`) }));
+    show(draftOf(...four), { name: 'overview' });
+    const box = screen.getByText('The Accelerationist’s reasons on problems 1, 2, 3 and 4 rest on the same idea.').parentElement!;
+    expect([...box.querySelectorAll('p')].map(p => p.textContent)).toEqual(['On 1: “Sentence 1.”', 'On 2: “Sentence 2.”', 'On 3: “Sentence 3.”']);
+  });
+
   it('has no idea box when no idea repeats', () => {
     show(draftOf(problem()), { name: 'overview' });
-    expect(screen.queryByText(/One idea is behind/)).toBeNull();
+    expect(screen.queryByText(/rest on the same idea/)).toBeNull();
   });
 });
 
@@ -277,6 +295,32 @@ describe('what Design changed after seeing it built (t/3964#18)', () => {
     open(draftOf(problem()), { name: 'answer', at: 0 });
     expect(screen.getByText(/Uses your Anthropic Claude key, and your Google Gemini key to double-check what the readers find\./)).toBeTruthy();
     expect(screen.getByText('Google may read it.')).toBeTruthy();
+  });
+
+  it('puts the warning above every button that sends the draft (t/3964#31)', () => {
+    open(draftOf(problem()), { name: 'answer', at: 0 });
+    expect(readBefore(screen.getByRole('button', { name: 'Save and test this section' }))).toBe(true);
+    cleanup();
+    open({ agenda: ['P1'], parts: [part([problem()], { text: 'Rewritten.' })] });
+    expect(readBefore(screen.getByRole('button', { name: 'Test this section' }))).toBe(true);
+    cleanup();
+    open({ agenda: ['P1'], parts: [part([], { state: 'stopped', problems: undefined, entry_ids: [] })] });
+    expect(readBefore(screen.getByRole('button', { name: /^Test / }))).toBe(true);
+    cleanup();
+    open({ agenda: ['P1'], parts: [part([problem({ answer: { kind: 'changed', text: 'Mine.' } })], { text: 'Mine.' })] }, { name: 'problem', at: 0 });
+    expect(readBefore(screen.getByRole('button', { name: 'Test this section' }))).toBe(true);
+  });
+
+  it('folds several earlier problems into one box, and keeps one main button off the cards (t/3964#31)', () => {
+    const earlier = [{ text: 'Was.', problems: [problem({ title: 'First old' }), problem({ id: 'p2', title: 'Second old' })], result: { positions: {}, entry_ids: [] } }];
+    const listed = [problem({ raised_by: ['skeptic'] }), problem({ id: 'p2', raised_by: ['accelerationist'] })];
+    open({ agenda: ['P1'], parts: [part(listed, { text: 'New.', debated_text: 'New.', checked_by: { model: 'm', same_family: false }, earlier })] }, { name: 'retest', partId: 'P1' });
+    expect(screen.getByText('Before your change: 2 problems')).toBeTruthy();
+    expect(screen.queryByText('Second old')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Look again' }));
+    expect(screen.getByText('First old')).toBeTruthy();
+    expect(screen.getByText('Second old')).toBeTruthy();
+    for (const write of screen.getAllByRole('button', { name: 'Write my own answer' })) expect(write.className).not.toContain('btn-primary');
   });
 
   it('says in the overview only what is true of the readers', () => {

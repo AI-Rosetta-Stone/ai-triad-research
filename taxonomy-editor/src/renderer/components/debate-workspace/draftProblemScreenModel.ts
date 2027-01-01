@@ -7,6 +7,7 @@ import { draftPositions } from '@lib/debate/draftTest/positions';
 import type { DraftEarlier, DraftFix, DraftPart, DraftProblem, DraftTest, DraftWhy } from '@lib/debate/draftTest/types';
 import type { TranscriptEntry } from '@lib/debate/types';
 import { lastResult, listShortfall } from '../../hooks/useDebateStore/shared/draftList';
+import { countWord } from './draftDebateModel';
 
 /** One reader's column. `dropped`: asked for its reasons, it no longer holds the problem, so it has no verdict. */
 export type ReaderColumn = { camp: string } & (
@@ -98,8 +99,8 @@ export interface RepeatedIdea {
   camp: string;
   /** The problems' numbers, in order. */
   numbers: number[];
-  /** The sentence the reader wrote for that reason on the first of them. Never the idea's label. */
-  sentence: string;
+  /** The sentence the reader wrote for that reason on each, in the same order. One problem's sentence is never claimed for another. Never the idea's label. */
+  sentences: string[];
 }
 
 const REASON_SLOTS = ['belief', 'desire', 'intention'] as const;
@@ -115,8 +116,8 @@ export function repeatedIdea(problems: readonly { number: number; problem: Draft
         if (!reason?.idea) continue;
         const key = `${camp} ${reason.idea}`;
         const held = seen.get(key);
-        if (!held) seen.set(key, { camp, numbers: [number], sentence: reason.text });
-        else if (!held.numbers.includes(number)) held.numbers.push(number);
+        if (!held) seen.set(key, { camp, numbers: [number], sentences: [reason.text] });
+        else if (!held.numbers.includes(number)) { held.numbers.push(number); held.sentences.push(reason.text); }
       }
     }
   }
@@ -161,7 +162,9 @@ export const asksForChange = (r: ReaderNow): boolean => r.now === 'objection' ||
 
 export function retestHeadline(readers: readonly ReaderNow[]): string {
   const asking = readers.filter(asksForChange).length;
-  if (asking > 0) return asking === 1 ? 'One reader asks for a change' : `${asking} readers ask for a change`;
+  if (asking === 1) return 'One reader asks for a change';
+  const word = countWord(asking);
+  if (asking > 0) return `${asking === readers.length ? `All ${word}` : word.replace(/^./, c => c.toUpperCase())} readers ask for a change`;
   return readers.some(r => r.now === 'unheard') ? 'Not every reader answered' : 'No reader objects to this section now';
 }
 

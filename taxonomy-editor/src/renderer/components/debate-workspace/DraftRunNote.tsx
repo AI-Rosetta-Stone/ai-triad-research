@@ -9,16 +9,19 @@ import type { CallCounts } from './callCounts';
 import { keyLine, usually, type DraftRecipients } from './draftRunWords';
 import './DraftResults.css';
 
-export function DraftRunNote({ recipients, warnings, calls, lead }: {
+export function DraftRunNote({ recipients, warnings, calls, lead, children }: {
   recipients: DraftRecipients;
   warnings: readonly string[];
   calls: CallCounts;
   /** A sentence before the key line. */
   lead?: ReactNode;
+  /** The buttons that start the run: the warnings are read before them (t/3964#31). */
+  children: ReactNode;
 }) {
   return (
     <>
       {warnings.map(note => <p key={note} className="dr-warning"><span aria-hidden="true">⚠ </span>{note}</p>)}
+      {children}
       <p className="dr-foot">{lead}{keyLine(recipients)} {usually(calls)}</p>
     </>
   );

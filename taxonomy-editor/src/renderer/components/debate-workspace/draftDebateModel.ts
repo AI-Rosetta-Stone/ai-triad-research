@@ -26,6 +26,8 @@ export interface DraftSection {
   turns: DraftTurn[];
   /** Finished, and every reader's first answer was no objection: there was no debate to show. */
   quiet: boolean;
+  /** Being tested again and no reader has answered yet: the saved turns were about the old wording (t/3964#32). */
+  waiting?: boolean;
 }
 
 interface SavedTurn { round: number; camp: string; failed?: string; reply?: { position?: string; problems?: unknown[]; notes?: unknown[] } }
@@ -58,6 +60,16 @@ function turnOf(entry: TranscriptEntry, saved: SavedTurn): DraftTurn {
     text: failed ? 'Gave no usable answer.' : inSectionWords(entry.content),
     raised: [],
   };
+}
+
+/** The running screen's sections: one whose new wording has no answer yet shows none of the old turns, and no problem numbers. */
+export function runningSections(draft: DraftTest, transcript: readonly TranscriptEntry[]): DraftSection[] {
+  return draftSections(draft, transcript).map(section => {
+    const { part, turns } = section;
+    const changed = part.debated_text !== undefined && part.debated_text !== part.text;
+    const restarted = part.state === 'running' && turns.length === 0 && !!part.earlier?.length;
+    return changed || restarted ? { ...section, turns: [], quiet: false, waiting: true } : section;
+  });
 }
 
 export function draftSections(draft: DraftTest, transcript: readonly TranscriptEntry[]): DraftSection[] {

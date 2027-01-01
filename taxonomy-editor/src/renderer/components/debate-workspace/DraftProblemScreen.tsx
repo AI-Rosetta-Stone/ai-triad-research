@@ -31,7 +31,7 @@ export interface DraftProblemScreenProps {
   asking: boolean;
   runOff?: ReactNode;
   /** What testing this section takes; shown beside "Test this section". */
-  runNote?: ReactNode;
+  runNote?: (buttons: ReactNode) => ReactNode;
   actions: ProblemScreenActions;
   notPeople: string;
 }
@@ -178,6 +178,9 @@ const Answered = ({ answer }: { answer: DraftAnswer }) => (
   </div>
 );
 
+/** The button row, with what a run sends and costs around it when one of the buttons starts a run. */
+const RunRow = ({ runNote, children }: { runNote?: (buttons: ReactNode) => ReactNode; children: ReactNode }) => <>{runNote ? runNote(children) : children}</>;
+
 /** Why the run buttons on this screen are off, when it has one that would run. */
 function WhyOff({ runOff, untested, columns }: { runOff?: ReactNode; untested: boolean; columns: readonly ReaderColumn[] }) {
   const canAsk = columns.some(c => c.state === 'unasked' || c.state === 'unread');
@@ -204,8 +207,9 @@ export function DraftProblemScreen({ part, problem, at, of, camps, state, column
         <ReasonCards columns={columns} label={label} asking={asking || !!runOff} actions={actions} />
         {asking && <p role="status" className="dr-muted">Asking the readers why…</p>}
         <WhyOff runOff={runOff} untested={untested} columns={columns} />
-        <Buttons at={at} of={of} runOff={runOff} actions={actions} fixed={part.fixed === true} answer={answer} untested={untested} save={save} />
-        {untested && runNote}
+        <RunRow runNote={untested ? runNote : undefined}>
+          <Buttons at={at} of={of} runOff={runOff} actions={actions} fixed={part.fixed === true} answer={answer} untested={untested} save={save} />
+        </RunRow>
         <p className="dp-error" role="alert">{refused ? NOT_SAVED : ''}</p>
         {offered && !answer && <Offered offered={offered} label={label} onWrite={actions.onWrite} />}
       </div>

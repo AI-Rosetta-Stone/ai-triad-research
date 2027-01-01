@@ -47,7 +47,7 @@ export interface DraftResultsProps {
   view: ResultsView;
   onView: (view: ResultsView) => void;
   /** Said wherever a run starts: warnings, keys and AI calls for testing these parts. */
-  runNote: (draft: DraftTest, partIds: readonly string[], lead?: string) => ReactNode;
+  runNote: (draft: DraftTest, partIds: readonly string[], buttons: ReactNode, lead?: string) => ReactNode;
   /** Readers are being asked for their reasons. */
   asking: boolean;
   runOff?: ReactNode;
@@ -103,9 +103,10 @@ function Overview({ draft, transcript, camps, onView, runNote, runOff, actions }
         return line && <p key={part.id} className="dr-next">Section {i + 1}: {line}</p>;
       })}
       {idea && (
-        <p className="dr-idea">
-          <strong>One idea is behind problems {joinNames(idea.numbers.map(String))} for the {label(idea.camp)}:</strong> “{idea.sentence}”
-        </p>
+        <div className="dr-idea">
+          <strong>The {label(idea.camp)}’s reasons on problems {joinNames(idea.numbers.map(String))} rest on the same idea.</strong>
+          {idea.sentences.slice(0, 3).map((sentence, i) => <p key={idea.numbers[i]}>On {idea.numbers[i]}: “{sentence}”</p>)}
+        </div>
       )}
       <ol className="dr-list">
         {rows.map((row, at) => (
@@ -168,14 +169,15 @@ function Answer({ draft, transcript, camps, view, onView, runNote, runOff, actio
             {asked.map(a => <p key={a.camp}><strong>{label(a.camp)}:</strong> {a.must}</p>)}
           </>
         )}
-        <div className="dr-actions dr-rule">
-          <button type="button" className="btn btn-primary" disabled={unchanged || !!runOff} onClick={() => save(true)}>Save and test this section</button>
-          <button type="button" className="dp-link" disabled={unchanged} onClick={() => save(false)}>Save without testing</button>
-          <button type="button" className="dp-link" onClick={back}>Cancel</button>
-        </div>
+        {runNote(edited, [part.id], (
+          <div className="dr-actions dr-rule">
+            <button type="button" className="btn btn-primary" disabled={unchanged || !!runOff} onClick={() => save(true)}>Save and test this section</button>
+            <button type="button" className="dp-link" disabled={unchanged} onClick={() => save(false)}>Save without testing</button>
+            <button type="button" className="dp-link" onClick={back}>Cancel</button>
+          </div>
+        ), `The ${countWord(camps.length)} readers read this section again. `)}
         {runOff && <div className="dr-next">{runOff}</div>}
         <p className="dp-error" role="alert">{refused ? NOT_SAVED : ''}</p>
-        {runNote(edited, [part.id], `The ${countWord(camps.length)} readers read this section again. `)}
       </div>
     </div>
   );
@@ -205,14 +207,15 @@ function SectionEditor(props: DraftResultsProps & { partId: string }) {
           <span className="dr-label">Your section</span>
           <textarea rows={8} value={text} onChange={e => { setText(e.target.value); setRefused(false); }} />
         </label>
-        <div className="dr-actions dr-rule">
-          <button type="button" className="btn btn-primary" disabled={unchanged || !!runOff} onClick={() => save(true)}>Save and test this section</button>
-          <button type="button" className="dp-link" disabled={unchanged} onClick={() => save(false)}>Save without testing</button>
-          <button type="button" className="dp-link" onClick={back}>Cancel</button>
-        </div>
+        {runNote(edited, [part.id], (
+          <div className="dr-actions dr-rule">
+            <button type="button" className="btn btn-primary" disabled={unchanged || !!runOff} onClick={() => save(true)}>Save and test this section</button>
+            <button type="button" className="dp-link" disabled={unchanged} onClick={() => save(false)}>Save without testing</button>
+            <button type="button" className="dp-link" onClick={back}>Cancel</button>
+          </div>
+        ), `The ${countWord(camps.length)} readers read this section again. `)}
         {runOff && <div className="dr-next">{runOff}</div>}
         <p className="dp-error" role="alert">{refused ? 'Not saved: the section cannot be left empty.' : ''}</p>
-        {runNote(edited, [part.id], `The ${countWord(camps.length)} readers read this section again. `)}
       </div>
     </div>
   );
@@ -276,7 +279,7 @@ export function DraftResults(props: DraftResultsProps) {
     <DraftProblemScreen
       key={key} part={part} problem={problem} at={view.at + 1} of={problems.length} camps={camps}
       state={stateLine(camps.length)} columns={readerColumns(part, problem, transcript)} offered={offeredChange(problem, transcript)}
-      asking={asking} runOff={runOff} runNote={props.runNote(draft, [part.id])}
+      asking={asking} runOff={runOff} runNote={buttons => props.runNote(draft, [part.id], buttons)}
       actions={{
         onAnswer: answer => actions.onAnswer(part.id, problem.id, answer),
         onWrite: start => onView({ name: 'answer', at: view.at, ...(start ? { start } : {}) }),

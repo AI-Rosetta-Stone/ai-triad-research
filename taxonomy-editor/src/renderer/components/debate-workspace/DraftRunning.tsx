@@ -9,7 +9,7 @@ import type { DraftTest } from '@lib/debate/draftTest/types';
 import type { TranscriptEntry } from '@lib/debate/types';
 import { DraftDebate } from './DraftDebate';
 import { DraftOldResults } from './DraftOldResult';
-import { draftSections, runProgress } from './draftDebateModel';
+import { runningSections, runProgress } from './draftDebateModel';
 import type { Camp } from './draftAgendaModel';
 import './DraftDebate.css';
 
@@ -29,7 +29,7 @@ export interface DraftRunningProps {
 export function DraftRunning({ draft, transcript, camps, asking, activity, onStop }: DraftRunningProps) {
   const [whole, setWhole] = useState(false);
   const base = useId();
-  const sections = draftSections(draft, transcript);
+  const sections = runningSections(draft, transcript);
   const progress = runProgress(draft, sections, camps.map(c => c.id), asking);
   const label = (id: string) => camps.find(c => c.id === id)?.label ?? id;
   const many = draft.parts.length > 1;

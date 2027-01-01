@@ -85,6 +85,15 @@ describe('DraftRunning', () => {
     expect(screen.getByRole('region', { name: 'Before your change, section 1' }).textContent).toContain('The old problem');
   });
 
+  it('shows none of the old turns or numbers for a section being tested again (t/3964#32)', () => {
+    const changed = { ...draft.parts[0], text: 'New words.', debated_text: 'Old words.' };
+    const view = render(<DraftRunning draft={{ ...draft, parts: [changed, draft.parts[1]] }} transcript={transcript} camps={camps} asking="safetyist" activity={null} onStop={vi.fn()} />);
+    const sections = [...view.container.querySelectorAll('.dd-debate section')];
+    expect(sections[0].textContent).toContain('Waiting for the first answer.');
+    expect(sections[0].querySelector('.dd-turn:not(.dd-quiet)')).toBeNull();
+    expect(sections[0].textContent).not.toContain('Became problem');
+  });
+
   it('says where the run is and who is answering, and can stop it', () => {
     const stop = vi.fn();
     const running: DraftTest = { ...draft, parts: [draft.parts[0], { ...draft.parts[1], state: 'running', entry_ids: ['a1'] }] };

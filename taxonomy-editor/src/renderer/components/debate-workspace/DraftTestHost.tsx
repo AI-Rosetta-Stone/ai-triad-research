@@ -126,7 +126,7 @@ export function DraftTestHost({ debate, draft, runOff }: {
       ) : !table && !needsAgenda(draft) ? (
         <DraftResults
           draft={draft} title={debate.title} transcript={debate.transcript} camps={camps} view={view} onView={setView}
-          runNote={(changed, ids, lead) => <DraftRunNote recipients={recipientsOf(changed, model)} warnings={warningsOf(changed, model)} calls={draftCallCounts(changed, ids, camps.length)} lead={lead} />}
+          runNote={(changed, ids, buttons, lead) => <DraftRunNote recipients={recipientsOf(changed, model)} warnings={warningsOf(changed, model)} calls={draftCallCounts(changed, ids, camps.length)} lead={lead}>{buttons}</DraftRunNote>}
           asking={askingWhy} runOff={runOff}
           actions={{
             onAnswer: (partId, problemId, answer) => store().setDraftAnswer(partId, problemId, answer),

@@ -46,23 +46,26 @@ function Quiet({ reader, label }: { reader: ReaderNow; label: string }) {
   );
 }
 
-/** The earlier problem, folded to one line. */
-function Before({ problem, transcript, part, label }: { problem: DraftProblem; transcript: readonly TranscriptEntry[]; part: Retest['part']; label: (id: string) => string }) {
+/** What was listed before the change, folded to one line however many there were (t/3964#31). */
+function Before({ problems, transcript, part, label }: { problems: readonly DraftProblem[]; transcript: readonly TranscriptEntry[]; part: Retest['part']; label: (id: string) => string }) {
   const [open, setOpen] = useState(false);
+  if (problems.length === 0) return null;
+  const one = problems.length === 1;
   return (
     <div className="dr-card">
       <div className="dr-actions">
-        <strong>Before your change: {problem.title}</strong>
-        <button type="button" className="dp-link" aria-expanded={open} aria-label={`Look again: ${problem.title}`} onClick={() => setOpen(v => !v)}>Look again</button>
+        <strong>Before your change: {one ? problems[0].title : `${problems.length} problems`}</strong>
+        <button type="button" className="dp-link" aria-expanded={open} onClick={() => setOpen(v => !v)}>{open ? 'Hide' : 'Look again'}</button>
       </div>
-      {open && (
-        <>
+      {open && problems.map(problem => (
+        <div key={problem.id}>
+          {!one && <p><strong>{problem.title}</strong></p>}
           <blockquote>“{problem.quote}”</blockquote>
           {readerColumns({ ...part, problems: [problem] }, problem, transcript).map(c => (
             <p key={c.camp}><strong>{label(c.camp)}:</strong> {c.state === 'why' ? (c.why.must_achieve ?? REASON_ROWS[0].empty) : NO_REASONS[c.state]}</p>
           ))}
-        </>
-      )}
+        </div>
+      ))}
     </div>
   );
 }
@@ -82,7 +85,7 @@ export function DraftRetest({ retest, transcript, label, asking, runOff, actions
       <h2>{retestHeadline(readers)}</h2>
       <p>This is what each reader says about the section now.</p>
       <p className="dr-foot">A reader can answer differently even when nothing changed.</p>
-      {before.problems.filter(p => !p.from_wording).map(p => <Before key={p.id} problem={p} part={part} transcript={transcript} label={label} />)}
+      <Before problems={before.problems.filter(p => !p.from_wording)} part={part} transcript={transcript} label={label} />
       {readers.filter(r => !asksForChange(r)).map(r => <Quiet key={r.camp} reader={r} label={label(r.camp)} />)}
       {readers.filter(r => asksForChange(r) && !listed.has(r.camp)).map(r => (
         <div className="dr-card" key={r.camp}>
@@ -100,7 +103,7 @@ export function DraftRetest({ retest, transcript, label, asking, runOff, actions
             <ReasonTable columns={columns} label={label} asking={asking || !!runOff} actions={table} />
             <ReasonCards columns={columns} label={label} asking={asking || !!runOff} actions={table} />
             {runOff && columns.some(c => c.state === 'unasked' || c.state === 'unread') && <div className="dr-next">{runOff}</div>}
-            <button type="button" className="btn btn-primary dr-own" onClick={() => actions.onWrite(problem.id)}>Write my own answer</button>
+            <button type="button" className={problems.length > 1 ? 'btn dr-own' : 'btn btn-primary dr-own'} onClick={() => actions.onWrite(problem.id)}>Write my own answer</button>
           </div>
         );
       })}

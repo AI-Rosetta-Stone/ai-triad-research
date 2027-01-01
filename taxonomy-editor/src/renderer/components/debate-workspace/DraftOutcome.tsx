@@ -48,8 +48,9 @@ export function DraftChangedSections({ draft, runNote, runOff, onTest }: { draft
         return (
           <div key={part.id} className="dr-idea">
             <p>{one ? 'Your draft has' : `Section ${number} has`} changed since the readers read it. The results here are about the wording they read.</p>
-            <button type="button" className="btn btn-sm dr-own" aria-label={one ? undefined : `Test this section: section ${number}`} disabled={!!runOff} onClick={() => onTest(part.id)}>Test this section</button>
-            {runNote(draft, [part.id])}
+            {runNote(draft, [part.id], (
+              <button type="button" className="btn btn-sm dr-own" aria-label={one ? undefined : `Test this section: section ${number}`} disabled={!!runOff} onClick={() => onTest(part.id)}>Test this section</button>
+            ))}
           </div>
         );
       })}
@@ -70,7 +71,7 @@ function nextStep(draft: DraftTest, rest: readonly DraftPart[], changed: number)
   return { todo: `read ${others}`, button: `Test ${others}` };
 }
 
-type RunNoteFor = (draft: DraftTest, partIds: readonly string[]) => ReactNode;
+type RunNoteFor = (draft: DraftTest, partIds: readonly string[], buttons: ReactNode) => ReactNode;
 
 export interface UnfinishedProps {
   draft: DraftTest;
@@ -123,17 +124,18 @@ export function DraftUnfinished({ draft, runNote, runOff, onOpen, onTest, onTest
       <DraftChangedSections draft={draft} onTest={onTest} runNote={runNote} runOff={runOff} />
       <DraftOldResults draft={draft} />
       <p className="dr-next"><strong>What to do now:</strong> have the readers {next.todo}. {kept}</p>
-      <div className="dr-actions">
-        <button type="button" className="btn btn-primary" disabled={!!runOff} onClick={onTestRest}>{next.button}</button>
-        {onReadDebate && <button type="button" className="dp-link" onClick={onReadDebate}>Read the debate so far</button>}
-        <button type="button" className="dp-link" onClick={() => void copy()}>Copy my draft</button>
-        <button type="button" className="dp-link" onClick={onShowTable}>Agenda, table and export</button>
-        <button type="button" className="dp-link" onClick={onClose}>Close</button>
-      </div>
+      {runNote(draft, runs, (
+        <div className="dr-actions">
+          <button type="button" className="btn btn-primary" disabled={!!runOff} onClick={onTestRest}>{next.button}</button>
+          {onReadDebate && <button type="button" className="dp-link" onClick={onReadDebate}>Read the debate so far</button>}
+          <button type="button" className="dp-link" onClick={() => void copy()}>Copy my draft</button>
+          <button type="button" className="dp-link" onClick={onShowTable}>Agenda, table and export</button>
+          <button type="button" className="dp-link" onClick={onClose}>Close</button>
+        </div>
+      ))}
       {runOff && changed === 0 && <div className="dr-next">{runOff}</div>}
       <p role="status">{said}</p>
       <p className="dr-foot">{SAVED}</p>
-      {runNote(draft, runs)}
       <p className="dr-foot">These are AI readers, not people. Real readers may find problems they missed.</p>
     </div>
   );
