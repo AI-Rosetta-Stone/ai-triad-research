@@ -225,8 +225,8 @@ describe('t/1877: POST /api/ai/generate (arms the other tests do not pin)', () =
     expect(JSON.parse(res.body)).toEqual({ error: 'api_key_rejected', message: 'OpenAI rejected your API key for this model. Check it in Settings.' });
   });
 
-  it('t/3958: a rejected server-owned key stays a 500 recorded as an error, so the alert sees it', async () => {
-    S.tier = PLATFORM;
+  it.each(['platform', 'free', 'anonymous'])('t/3958: a rejected server-owned key (%s tier) stays a 500 recorded as an error, so the alert sees it', async (level) => {
+    S.tier = { ...BYOK, level };
     (S.generateTextByUsage as any).mockRejectedValue(new Error('OpenAI API error 401: x'));
     const res = await call({ prompt: 'hi', model: MODEL });
     expect(res.statusCode).toBe(500);
