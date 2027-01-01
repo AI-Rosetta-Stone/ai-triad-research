@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { TranscriptEntry } from '../types/session.js';
 import { checkPart, type CheckDeps } from './check.js';
-import { DRAFT_CHECK_GEMINI_MODEL, draftCheckCompany, draftCheckModel } from './host.js';
+import { DRAFT_CHECK_CLAUDE_MODEL, DRAFT_CHECK_GEMINI_MODEL, draftCheckCompany, draftCheckModel } from './host.js';
 import { loadModelRegistry } from '../../ai-client/index.js';
 import type { PartTurn } from './listing.js';
 import { splitDraft } from './parts.js';
@@ -291,28 +291,36 @@ describe('checkPart', () => {
 });
 
 describe('the checking model', () => {
-  const registry = { models: [{ id: 'gemini-3.8-flash' }], debateTiers: { basic: { claude: 'small-claude', gemini: 'small-gemini' } } } as never;
+  const registry = {
+    models: [{ id: 'gemini-3.8-flash' }, { id: 'claude-sonnet-5-6' }],
+    debateTiers: { basic: { claude: 'small-claude', gemini: 'small-gemini' } },
+  } as never;
   const run = { model: 'big-gemini', backend: 'gemini' as const };
   const claude = { model: 'big-claude', backend: 'claude' as const };
 
-  it('is the measured Google model, whatever the basic tier names', () => {
+  it('is the measured model of the other company, whatever the basic tier names', () => {
     expect(draftCheckModel(claude, 'gemini', registry)).toEqual({ model: 'gemini-3.8-flash', backend: 'gemini', sameFamily: false });
+    expect(draftCheckModel(run, 'claude', registry)).toEqual({ model: 'claude-sonnet-5-6', backend: 'claude', sameFamily: false });
   });
 
-  it('is another company\'s basic model, else the debate model', () => {
-    expect(draftCheckModel(run, 'claude', registry)).toEqual({ model: 'small-claude', backend: 'claude', sameFamily: false });
-    for (const kept of [undefined, 'gemini' as const, 'groq' as const]) expect(draftCheckModel(run, kept, registry)).toEqual({ ...run, sameFamily: true });
+  it('is the debate model when no second company is kept', () => {
+    for (const kept of [undefined, 'gemini' as const]) expect(draftCheckModel(run, kept, registry)).toEqual({ ...run, sameFamily: true });
   });
 
   it('is none, with a warning, when the registry no longer lists the measured model', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    expect(draftCheckModel(claude, 'gemini', { models: [], debateTiers: { basic: { gemini: 'small-gemini' } } } as never)).toBeUndefined();
+    const empty = { models: [], debateTiers: { basic: { claude: 'small-claude', gemini: 'small-gemini' } } } as never;
+    expect(draftCheckModel(claude, 'gemini', empty)).toBeUndefined();
+    expect(draftCheckModel(run, 'claude', empty)).toBeUndefined();
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('WARN: gemini-3.8-flash is not in the model registry'));
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('WARN: claude-sonnet-5-6 is not in the model registry'));
     warn.mockRestore();
   });
 
   it('is listed in the shipped registry', () => {
-    expect(loadModelRegistry(process.cwd() + '/..').models.map(m => m.id)).toContain(DRAFT_CHECK_GEMINI_MODEL);
+    const ids = loadModelRegistry(process.cwd() + '/..').models.map(m => m.id);
+    expect(ids).toContain(DRAFT_CHECK_GEMINI_MODEL);
+    expect(ids).toContain(DRAFT_CHECK_CLAUDE_MODEL);
   });
 
   it('offers only another company the author has a key for', () => {
