@@ -1,7 +1,7 @@
 .cp-screen { display: flex; flex-direction: column; gap: var(--sp-3); container-type: inline-size; }
 .cp-screen { width: 100%; max-width: 780px; margin: 0 auto; }
 .cp-screen h2, .cp-screen h3, .cp-screen h4, .cp-screen p { margin: 0; }
-.cp-screen h3 { font-size: var(--text-base); }
+.cp-screen h3 { font-size: var(--text-md); }
 .cp-steps { margin: var(--sp-1) 0 0; padding: var(--sp-3) var(--sp-3) var(--sp-3) var(--sp-6); background: var(--bg-secondary); border-radius: var(--radius-md); }
 .cp-title { min-width: 0; flex: 1 1 14rem; }
 .cp-fix { display: inline-flex; align-items: center; gap: var(--sp-1); min-height: 28px; font-size: var(--text-sm); }
