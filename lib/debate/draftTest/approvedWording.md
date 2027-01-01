@@ -5,6 +5,8 @@ sections 1 and 2, in order: first, first (can't change), later, later (can't cha
 first look (section 0), then the two summary blocks (section 3: the block, and the lines for a part that cannot change). The page is not in git, so this copy
 is what `runPart.test.ts` compares the prompts with. Change it only when the page changes.
 
+**On this branch the summary blocks carry t/3940's proposed label lines, which the PI has not approved yet.**
+
 ```
 PURPOSE: TEST A DRAFT. You are examining part {part_number} of someone's draft, quoted below. Hold your usual position; you are not assigned to attack the draft or to defend it. Answer two separate questions.
 1. Would you oppose this part because of what it does? Answer "objection" only if, holding your position, you would argue against this part as written. Answer "condition" if you would accept it only on a stated condition. Otherwise answer "none" in one sentence and add nothing to that answer. A gap in the wording is not by itself an objection.
@@ -82,9 +84,9 @@ A debater who answered "none" raised no problem. For each problem give:
 - what goes wrong, in one or two sentences, using only details the cited statements contain;
 - the statements it comes from, each with one sentence copied exactly from that statement;
 - the kind of outside critic a debater named for it, if one did;
-- each change a debater proposed or condition a debater set: the change, its cost as stated, and the statements these come from. List an objection to a change only if another debater made one in these statements; otherwise leave that list empty. Do not say that a change works or that nobody objected to it;
+- each change a debater proposed or condition a debater set: the change, written out in full so that someone who has not seen the statements can act on it; its cost as stated; and the statements these come from. List an objection to a change only if another debater made one in these statements; otherwise leave that list empty. Do not say that a change works or that nobody objected to it;
 - what a debater said still has to be found out, if anything.
-Every statement that objects or sets a condition must appear under some problem. Put two statements under one problem only if they object to the same thing for the same reason; an objection that the part goes too far and one that it does not go far enough are two problems even when they quote the same words. Do not rank the problems or score how serious they are. Do not add a problem, a change or a detail of your own. If no debater raised a problem with this part, return an empty list.
+Every statement that objects or sets a condition must appear under some problem. Put two statements under one problem only if they object to the same thing for the same reason; an objection that the part goes too far and one that it does not go far enough are two problems even when they quote the same words. Do not rank the problems or score how serious they are. Do not add a problem, a change or a detail of your own. If no debater raised a problem with this part, return an empty list. The author reads what you write without the statements. In what goes wrong, a change, its cost, an objection or a reply, never refer to a statement or to a numbered item in one by its label (such as S1, F1, N1 or X1); say what it says instead. Give a label only where the reply shape asks for a statement.
 ```
 
 ```
