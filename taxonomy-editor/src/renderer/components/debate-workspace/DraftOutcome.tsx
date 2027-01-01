@@ -14,6 +14,8 @@ import { DraftExportButtons } from './DraftExportButtons';
 import { DraftOldResults } from './DraftOldResult';
 import type { CallCounts } from './callCounts';
 import { countWord, draftSections, numberedProblems } from './draftDebateModel';
+import { changedSinceRead } from './draftProblemScreenModel';
+import { needsRun } from '../../hooks/useDebateStore/shared/draftList';
 import { draftingNotesOf } from './draftProblemsModel';
 
 export interface ReaderInfo { id: string; label: string; wants?: string }
@@ -35,6 +37,27 @@ function useCopy(draft: DraftTest) {
 const SAVED = 'This test is saved. You can open it again from the Debate list.';
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
+/** Design's words (t/3964#14): the results below are about wording the draft no longer has, with the way to test what it has. */
+export function DraftChangedSections({ draft, runOff, onTest }: { draft: DraftTest; runOff?: ReactNode; onTest: (partId: string) => void }) {
+  const changed = changedSinceRead(draft);
+  if (changed.length === 0) return null;
+  return (
+    <>
+      {changed.map(part => {
+        const number = draft.parts.indexOf(part) + 1;
+        const one = draft.parts.length === 1;
+        return (
+          <div key={part.id} className="dr-idea">
+            <p>{one ? 'Your draft has' : `Section ${number} has`} changed since the readers read it. The results here are about the wording they read.</p>
+            <button type="button" className="btn btn-sm dr-own" aria-label={one ? undefined : `Test this section: section ${number}`} disabled={!!runOff} onClick={() => onTest(part.id)}>Test this section</button>
+          </div>
+        );
+      })}
+      {runOff && <div className="dr-next">{runOff}</div>}
+    </>
+  );
+}
+
 export interface UnfinishedProps {
   draft: DraftTest;
   callsFor: (draft: DraftTest, partIds: readonly string[]) => CallCounts;
@@ -42,6 +65,7 @@ export interface UnfinishedProps {
   /** Why this reader may not run the draft. Set = the run button is off. */
   runOff?: ReactNode;
   onOpen: (problemAt: number) => void;
+  onTest: (partId: string) => void;
   onTestRest: () => void;
   onReadDebate?: () => void;
   onShowTable: () => void;
@@ -49,13 +73,14 @@ export interface UnfinishedProps {
 }
 
 /** s14: what has been read so far, and the button that reads the rest. */
-export function DraftUnfinished({ draft, callsFor, company, runOff, onOpen, onTestRest, onReadDebate, onShowTable, onClose }: UnfinishedProps) {
+export function DraftUnfinished({ draft, callsFor, company, runOff, onOpen, onTest, onTestRest, onReadDebate, onShowTable, onClose }: UnfinishedProps) {
   const { said, copy } = useCopy(draft);
   const problems = numberedProblems(draft);
   const onAgenda = draft.agenda.map(id => draft.parts.find(p => p.id === id)).filter((p): p is DraftPart => !!p);
   const rest = onAgenda.filter(p => p.state !== 'done');
   const read = onAgenda.length - rest.length;
-  const calls = callsFor(draft, rest.map(p => p.id));
+  // The run also redoes a finished section whose text has since changed.
+  const calls = callsFor(draft, onAgenda.filter(needsRun).map(p => p.id));
   const status = (part: DraftPart): string => {
     if (part.state === 'stopped') return 'Stopped part way through';
     if (part.state !== 'done') return 'Not read';
@@ -78,6 +103,7 @@ export function DraftUnfinished({ draft, callsFor, company, runOff, onOpen, onTe
           );
         })}
       </ol>
+      <DraftChangedSections draft={draft} onTest={onTest} runOff={runOff} />
       <DraftOldResults draft={draft} />
       <p className="dr-next"><strong>What to do now:</strong> have the readers read {rest.length === 1 ? 'the other section' : `the other ${rest.length} sections`}. What has been read is kept and not asked again.</p>
       <div className="dr-actions">
@@ -87,7 +113,7 @@ export function DraftUnfinished({ draft, callsFor, company, runOff, onOpen, onTe
         <button type="button" className="dp-link" onClick={onShowTable}>Agenda, table and export</button>
         <button type="button" className="dp-link" onClick={onClose}>Close</button>
       </div>
-      {runOff && <div className="dr-next">{runOff}</div>}
+      {runOff && changedSinceRead(draft).length === 0 && <div className="dr-next">{runOff}</div>}
       <p role="status">{said}</p>
       <p className="dr-foot">{SAVED}</p>
       <p className="dr-foot">{company ? `Uses your ${company} key. ` : ''}Usually {calls.fewest} to {calls.most} AI calls, never more than {calls.ceiling}.</p>

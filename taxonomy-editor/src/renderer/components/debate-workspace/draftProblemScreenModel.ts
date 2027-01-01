@@ -30,6 +30,13 @@ export function readerColumns(part: DraftPart, problem: DraftProblem, transcript
   });
 }
 
+/** What is said of a reader with no reasons, by why it has none. */
+export const NO_REASONS = {
+  dropped: "Asked for its reasons, it said it doesn't hold this problem.",
+  unread: 'Its reasons could not be read.',
+  unasked: 'Its reasons have not been asked for.',
+} as const;
+
 export interface ReasonRow {
   key: 'must' | 'belief' | 'desire' | 'intention' | 'granted';
   label: string;
@@ -158,10 +165,14 @@ export function retestHeadline(readers: readonly ReaderNow[]): string {
   return readers.some(r => r.now === 'unheard') ? 'Not every reader answered' : 'No reader objects to this section now';
 }
 
+/** t/3964#13: sections whose wording is no longer the wording the readers read: changed and not tested, or a change undone. */
+export const changedSinceRead = (draft: DraftTest): DraftPart[] =>
+  draft.parts.filter(p => p.state === 'done' && p.debated_text !== undefined && p.debated_text !== p.text);
+
 /** t/3964 (s05): every debated section was heard from every reader, and none objected, so there is nothing to list. */
 export function noObjection(draft: DraftTest, camps: readonly string[], transcript: readonly TranscriptEntry[]): boolean {
   const read = draft.parts.filter(p => draft.agenda.includes(p.id) || p.state === 'done');
-  return read.length > 0 && read.every(part => {
+  return read.length > 0 && changedSinceRead(draft).length === 0 && read.every(part => {
     const positions = draftPositions(part, transcript);
     return part.state === 'done' && !lastResult(part) && !part.unlisted_opposition?.length && camps.every(c => positions[c] === 'none');
   });

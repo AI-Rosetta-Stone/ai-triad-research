@@ -4,18 +4,20 @@
 // t/3964 (Design t/3951, r4 and r6): a section read again after the author changed it: what each reader says now. It never says a problem is
 // gone, solved or new, since the app cannot tell.
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { DraftProblem } from '@lib/debate/draftTest/types';
 import type { TranscriptEntry } from '@lib/debate/types';
 import { countWord } from './draftDebateModel';
 import { ReasonCards, ReasonTable, type ProblemScreenActions } from './DraftProblemScreen';
-import { VERDICT_WORDS, asksForChange, readerColumns, retestHeadline, type ReaderNow, type Retest } from './draftProblemScreenModel';
+import { NO_REASONS, REASON_ROWS, VERDICT_WORDS, asksForChange, readerColumns, retestHeadline, type ReaderNow, type Retest } from './draftProblemScreenModel';
 
 export interface DraftRetestProps {
   retest: Retest;
   transcript: readonly TranscriptEntry[];
   label: (id: string) => string;
   asking: boolean;
+  /** Why this reader may not run the draft: asking for reasons is an AI call. */
+  runOff?: ReactNode;
   actions: {
     /** Opens the editor: on a problem of the new list, or on the whole section when it has none. */
     onWrite: (problemId?: string) => void;
@@ -57,7 +59,7 @@ function Before({ problem, transcript, part, label }: { problem: DraftProblem; t
         <>
           <blockquote>“{problem.quote}”</blockquote>
           {readerColumns({ ...part, problems: [problem] }, problem, transcript).map(c => (
-            <p key={c.camp}><strong>{label(c.camp)}:</strong> {c.state === 'why' && c.why.must_achieve ? c.why.must_achieve : 'It stated nothing a change has to achieve.'}</p>
+            <p key={c.camp}><strong>{label(c.camp)}:</strong> {c.state === 'why' ? (c.why.must_achieve ?? REASON_ROWS[0].empty) : NO_REASONS[c.state]}</p>
           ))}
         </>
       )}
@@ -65,7 +67,7 @@ function Before({ problem, transcript, part, label }: { problem: DraftProblem; t
   );
 }
 
-export function DraftRetest({ retest, transcript, label, asking, actions, notPeople }: DraftRetestProps) {
+export function DraftRetest({ retest, transcript, label, asking, runOff, actions, notPeople }: DraftRetestProps) {
   const [refused, setRefused] = useState(false);
   const { part, before, readers } = retest;
   const problems = (part.problems ?? []).filter(p => !p.from_wording);
@@ -95,8 +97,9 @@ export function DraftRetest({ retest, transcript, label, asking, actions, notPeo
             <h3>{problem.title}</h3>
             <p className="dr-label">Your draft says</p>
             <blockquote>“{problem.quote}”</blockquote>
-            <ReasonTable columns={columns} label={label} asking={asking} actions={table} />
-            <ReasonCards columns={columns} label={label} asking={asking} actions={table} />
+            <ReasonTable columns={columns} label={label} asking={asking || !!runOff} actions={table} />
+            <ReasonCards columns={columns} label={label} asking={asking || !!runOff} actions={table} />
+            {runOff && columns.some(c => c.state === 'unasked' || c.state === 'unread') && <div className="dr-next">{runOff}</div>}
             <button type="button" className="btn btn-primary dr-own" onClick={() => actions.onWrite(problem.id)}>Write my own answer</button>
           </div>
         );

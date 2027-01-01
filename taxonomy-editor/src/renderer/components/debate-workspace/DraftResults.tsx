@@ -13,9 +13,9 @@ import { countWord, numberedProblems } from './draftDebateModel';
 import { NOT_SAVED } from './ProblemCard';
 import { DraftProblemScreen } from './DraftProblemScreen';
 import { DraftRetest } from './DraftRetest';
-import { DraftNoObjection, DraftUnfinished, type ReaderInfo } from './DraftOutcome';
+import { DraftChangedSections, DraftNoObjection, DraftUnfinished, type ReaderInfo } from './DraftOutcome';
 import { unlistedLine } from './draftProblemsModel';
-import { joinNames, offeredChange, readerColumns, noObjection, repeatedIdea, retestOf, verdictLine } from './draftProblemScreenModel';
+import { joinNames, offeredChange, readerColumns, changedSinceRead, noObjection, repeatedIdea, retestOf, verdictLine } from './draftProblemScreenModel';
 import './DraftResults.css';
 
 export type ResultsView = { name: 'overview' } | { name: 'problem'; at: number } | { name: 'answer'; at: number; start?: string }
@@ -64,7 +64,7 @@ const capital = (word: string): string => word.charAt(0).toUpperCase() + word.sl
 export const stateLine = (readers: number): string =>
   `Finished. ${capital(countWord(readers))} AI ${readers === 1 ? 'reader' : 'readers'} read your draft and argued about it.`;
 
-function Overview({ draft, transcript, camps, onView, actions }: Pick<DraftResultsProps, 'draft' | 'transcript' | 'camps' | 'onView' | 'actions'>) {
+function Overview({ draft, transcript, camps, onView, runOff, actions }: Pick<DraftResultsProps, 'draft' | 'transcript' | 'camps' | 'onView' | 'runOff' | 'actions'>) {
   const [whole, setWhole] = useState(false);
   const problems = numberedProblems(draft);
   const label = (id: string) => camps.find(c => c.id === id)?.label ?? id;
@@ -87,7 +87,8 @@ function Overview({ draft, transcript, camps, onView, actions }: Pick<DraftResul
         </p>
       ))}
       {summary && <p>{summary}</p>}
-      {problems.length === 0 && retested.length === 0 && <p>That is not the same as no objection: not every reader said it had none. Read the debate to see what each said.</p>}
+      <DraftChangedSections draft={draft} runOff={runOff} onTest={partId => { onView({ name: 'retest', partId }); actions.onTest(partId); }} />
+      {problems.length === 0 && retested.length === 0 && changedSinceRead(draft).length === 0 && <p>That is not the same as no objection: not every reader said it had none. Read the debate to see what each said.</p>}
       {draft.parts.map((part, i) => {
         const line = unlistedLine(part, label, 'it');
         return line && <p key={part.id} className="dr-next">Section {i + 1}: {line}</p>;
@@ -214,7 +215,7 @@ function SectionEditor(props: DraftResultsProps & { partId: string }) {
 
 /** r4 and r6, for the section in view; anything else once it is no longer a retest. */
 function Retested(props: DraftResultsProps & { partId: string }) {
-  const { draft, transcript, camps, partId, onView, actions, asking } = props;
+  const { draft, transcript, camps, partId, onView, actions, asking, runOff } = props;
   const part = draft.parts.find(p => p.id === partId);
   const retest = part && retestOf(part, camps.map(c => c.id), transcript);
   if (!retest) return <Home {...props} />;
@@ -222,7 +223,7 @@ function Retested(props: DraftResultsProps & { partId: string }) {
   const numbered = numberedProblems(draft);
   return (
     <DraftRetest
-      retest={retest} transcript={transcript} asking={asking} label={id => camps.find(c => c.id === id)?.label ?? id} notPeople={NOT_PEOPLE}
+      retest={retest} transcript={transcript} asking={asking} runOff={runOff} label={id => camps.find(c => c.id === id)?.label ?? id} notPeople={NOT_PEOPLE}
       actions={{
         onWrite: problemId => onView(problemId
           ? { name: 'answer', at: numbered.findIndex(p => p.part.id === partId && p.problem.id === problemId) }
@@ -244,6 +245,7 @@ function Home(props: DraftResultsProps) {
       <DraftUnfinished
         draft={draft} callsFor={callsFor} company={company} runOff={runOff}
         onOpen={at => onView({ name: 'problem', at })} onTestRest={actions.onTestRest}
+        onTest={partId => { onView({ name: 'retest', partId }); actions.onTest(partId); }}
         onReadDebate={draft.parts.some(p => p.entry_ids.length > 0) ? actions.onReadDebate : undefined}
         onShowTable={actions.onShowTable} onClose={actions.onClose}
       />

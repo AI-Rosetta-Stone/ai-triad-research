@@ -177,6 +177,55 @@ describe('a test not finished, and a draft nobody objected to (t/3964, s05, s06 
   });
 });
 
+describe('a section changed since it was read (t/3964#13)', () => {
+  const clear = camps.map(c => turn(`t-${c.id}`, c.id, 'none'));
+  const open = (draft: DraftTest, entries: TranscriptEntry[], view: ResultsView = { name: 'overview' }, runOff?: string) => {
+    const actions = spies();
+    render(<DraftResults title="My draft" draft={draft} transcript={entries} camps={camps} view={view} onView={vi.fn()} asking={false} company={null} runOff={runOff}
+      callsFor={() => ({ fewest: 3, most: 14, ceiling: 28 })} actions={actions} />);
+    return actions;
+  };
+
+  it('never says nobody objected about words nobody read, and offers to test them', () => {
+    const actions = open({ agenda: ['P1'], parts: [part([], { text: 'Rewritten.', entry_ids: clear.map(e => e.id) })] }, clear);
+    expect(screen.queryByText(/None of the/)).toBeNull();
+    expect(screen.queryByText(/That is not the same/)).toBeNull();
+    expect(screen.getByText('Your draft has changed since the readers read it. The results here are about the wording they read.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Test this section' }));
+    expect(actions.onTest).toHaveBeenCalledWith('P1');
+  });
+
+  it('says it over the list, with one button for each changed section', () => {
+    const second = part([], { id: 'P2', title: 'Two', text: 'Changed.', debated_text: 'Was.', entry_ids: [] });
+    open({ agenda: ['P1', 'P2'], parts: [part([problem()], { text: 'Rewritten.' }), second] }, transcript);
+    expect(screen.getByRole('button', { name: 'Test this section: section 1' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Test this section: section 2' })).toBeTruthy();
+  });
+
+  it('says of an earlier problem only what is known of each reader', () => {
+    const before = { text: 'Use it. You are responsible.', problems: [problem({ why: { accelerationist: 'unread' } })], result: { positions: {}, entry_ids: [] } };
+    open({ agenda: ['P1'], parts: [part([], { text: 'New.', debated_text: 'New.', checked_by: { model: 'm', same_family: false }, earlier: [before], entry_ids: clear.map(e => e.id) })] }, clear, { name: 'retest', partId: 'P1' });
+    fireEvent.click(screen.getByRole('button', { name: /^Look again/ }));
+    expect(screen.getByText('Accelerationist:').parentElement?.textContent).toContain('Its reasons could not be read.');
+    expect(screen.getByText('Skeptic:').parentElement?.textContent).toContain('Its reasons have not been asked for.');
+  });
+
+  it('turns asking for reasons off, and says why, when the draft may not run', () => {
+    open(draftOf(problem({ why: {} })), transcript, { name: 'problem', at: 0 }, 'Not on this plan.');
+    expect(within(screen.getByRole('table')).getByRole('button', { name: 'Ask for its reasons: Skeptic' })).toHaveProperty('disabled', true);
+    expect(screen.getByText('Not on this plan.')).toBeTruthy();
+  });
+
+  it('puts keeping first on a section the author cannot change', () => {
+    open({ agenda: ['P1'], parts: [part([problem()], { fixed: true })] }, transcript, { name: 'problem', at: 0 });
+    const keep = screen.getByRole('button', { name: 'Keep mine as it is' });
+    const write = screen.getByRole('button', { name: 'Write my own answer' });
+    expect(keep.className).toContain('btn-primary');
+    expect(write.className).not.toContain('btn-primary');
+    expect(keep.compareDocumentPosition(write) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});
+
 describe('the overview (t/3964, r5)', () => {
   const idea = (text: string) => ({ accelerationist: why({ belief: { text, idea: 'acc-1' } }) });
   const two = draftOf(
