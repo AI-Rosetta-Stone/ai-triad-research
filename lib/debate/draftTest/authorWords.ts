@@ -28,5 +28,7 @@ function partForAi(part: DraftPart): DraftPart {
 export function withoutAuthorWords<T extends Pick<DebateSession, 'draft_test'>>(session: T): T {
   const draft = session.draft_test;
   if (!draft) return session;
-  return { ...session, draft_test: { ...draft, parts: draft.parts.map(partForAi) } };
+  // The change record is the author's own sentences, before and after: none of it goes (t/3962#5).
+  const { changes: _changes, ...test } = draft;
+  return { ...session, draft_test: { ...test, parts: draft.parts.map(partForAi) } };
 }

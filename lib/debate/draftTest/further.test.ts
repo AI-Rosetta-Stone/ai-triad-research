@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { TranscriptEntry } from '../types/session.js';
 import { draftFurtherCounts } from './callCount.js';
+import { draftPositions } from './positions.js';
 import { carryOver } from './carryOver.js';
 import { canDebateFurther, debateFurther } from './further.js';
 import { runPart, type RunPartDeps } from './runPart.js';
@@ -111,8 +112,8 @@ describe('debate this further', () => {
     expect(done.test.parts[0]).not.toHaveProperty('earlier');
   });
 
-  it('counts the round, the summary and the check', () => {
-    expect(draftFurtherCounts(3)).toEqual({ fewest: 4, most: 5, ceiling: 10 });
+  it('counts the round, the summary, the check and the reasons', () => {
+    expect(draftFurtherCounts(3)).toEqual({ fewest: 4, most: 8, ceiling: 16 });
   });
 });
 
@@ -148,6 +149,19 @@ describe('what counts as open', () => {
   });
 });
 
+describe('each reader\'s answer', () => {
+  const entry = (id: string, camp: string, round: number, position?: string): TranscriptEntry =>
+    ({ id, timestamp: '', type: 'statement', speaker: camp, content: '', taxonomy_refs: [], metadata: { draft: { part: 'P1', round, camp, reply: { ...(position ? { position } : {}) } } } }) as unknown as TranscriptEntry;
+
+  it('comes from the first reading and the saved list, so a round the list lacks changes nothing', () => {
+    const problem = { id: 'P1-1', title: '', quote: 'q', what: 'w', raised_by: ['skeptic'], entry_ids: [], fixes: [] };
+    const part: DraftPart = { id: 'P1', title: 't', text: 'T', after: '', state: 'done', entry_ids: ['a', 'b', 'c'], problems: [problem, { ...problem, id: 'P1-2', raised_by: ['accelerationist'], from_wording: true }] };
+    const transcript = [entry('a', 'skeptic', 1, 'none'), entry('b', 'accelerationist', 1, 'none'), entry('c', 'skeptic', 2)];
+    expect(draftPositions(part, transcript)).toEqual({ skeptic: 'objection', accelerationist: 'none' });
+    expect(draftPositions(part, transcript.slice(0, 2))).toEqual(draftPositions(part, transcript));
+  });
+});
+
 describe('rebuilding a list the author has worked on', () => {
   const fix = (id: string, text: string, entry_ids: string[]) => ({ id, text, ai_drafted: false, entry_ids });
   const old: DraftProblem[] = [
@@ -162,6 +176,8 @@ describe('rebuilding a list the author has worked on', () => {
     expect(next.problems!.map(p => p.id)).toEqual(['P1-3', 'P1-1']);
     expect(next.problems![1]).toMatchObject({ owner: 'me', answer: { kind: 'changed', fix_id: 'P1-1-F2', text: 'mine' } });
     expect(next.earlier).toEqual([{ text: 'T', problems: [old[1]] }]);
+    // What a rebuilt list drops is not a result: the screens never show it as one.
+    expect(next.earlier![0]).not.toHaveProperty('result');
   });
 
   it('keeps the who and kind the author edited', () => {
