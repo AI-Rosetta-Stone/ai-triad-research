@@ -6,7 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { ActionableError } from '../errors.js';
-import type { ExtendedAIAdapter } from '../aiAdapter.js';
+import type { ExtendedAIAdapter, GenerateOptions } from '../aiAdapter.js';
 import { DRAFT_TEMPERATURE } from './host.js';
 
 /** A token is taken as this many characters, fewer than measured (3.1), so an estimate is high. */
@@ -54,6 +54,7 @@ export function spendLedger(file: string, cap: number | undefined, price: (model
 export async function paidReply(
   prompt: string, model: string, adapter: Pick<ExtendedAIAdapter, 'generateText' | 'usageTotals'>,
   ledger: ReturnType<typeof spendLedger>, stop: AbortController, call: object, maxTokens?: number,
+  limits?: Pick<GenerateOptions, 'timeoutMs' | 'retryTimeout'>,
 ): Promise<string> {
   const refusal = ledger.refuses(model, prompt, maxTokens);
   if (refusal) {
@@ -67,7 +68,7 @@ export async function paidReply(
   let used: Used | undefined;
   try {
     // Only the named model: a fallback model may belong to a company the author did not keep.
-    return await adapter.generateText(prompt, model, { noFallback: true, temperature: DRAFT_TEMPERATURE, maxTokens, onUsage: u => { used = u; } });
+    return await adapter.generateText(prompt, model, { noFallback: true, temperature: DRAFT_TEMPERATURE, maxTokens, ...limits, onUsage: u => { used = u; } });
   } finally {
     ledger.record(call, model, prompt, used, { maxTokens, sent: before === undefined || requests() !== before });
   }
