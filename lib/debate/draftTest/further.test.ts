@@ -175,6 +175,8 @@ describe('rebuilding a list the author has worked on', () => {
     const next = carryOver(part, [fresh({ quote: 'new words', entry_ids: ['e7'] }), fresh({ fixes: [fix('', 'Other.', ['e9']), fix('', 'Log weekly.', ['e9'])] })]);
     expect(next.problems!.map(p => p.id)).toEqual(['P1-3', 'P1-1']);
     expect(next.problems![1]).toMatchObject({ owner: 'me', answer: { kind: 'changed', fix_id: 'P1-1-F2', text: 'mine' } });
+    // Reasons belong to the list they were given for: a rebuilt one is asked again (t/3962).
+    expect(carryOver({ ...part, problems: old.map(p => ({ ...p, why: { skeptic: 'dropped' as const } })) }, [fresh({})]).problems![0]).not.toHaveProperty('why');
     expect(next.earlier).toEqual([{ text: 'T', problems: [old[1]] }]);
     // What a rebuilt list drops is not a result: the screens never show it as one.
     expect(next.earlier![0]).not.toHaveProperty('result');

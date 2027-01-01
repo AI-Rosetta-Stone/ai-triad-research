@@ -3,7 +3,7 @@
 
 // t/3792: parity cases for draftTest (see ../harness.ts, ../registry.ts).
 import type { CaseMap } from '../harness.js';
-import { draftTurnPrompt, draftSoulBlock, draftFirstLookPrompt, draftSummaryPrompt, draftCheckPrompt, type DraftTurnKind, type SoulValues } from '../../prompts/draftTest.js';
+import { draftTurnPrompt, draftSoulBlock, draftFirstLookPrompt, draftSummaryPrompt, draftCheckPrompt, draftWhyPrompt, type DraftTurnKind, type SoulValues } from '../../prompts/draftTest.js';
 
 const SOUL: SoulValues = { value_hierarchy: ['Safety before speed'], epistemic_stance: ['Treat absence of proof as open'], boundaries: { hardcoded: ['No irreversible deployment'], softcoded: ['Licensing is needed'] } };
 
@@ -24,6 +24,12 @@ export const cases: CaseMap = {
     claims: [{ id: 'C1', kind: 'problem', statements: ['S1'], text: 'No one reads the records.' }, { id: 'C2', kind: 'fix', statements: ['S1', 'S3'], text: 'Name a reader.' }],
   }),
   'draftTest.draftSoulBlock': () => draftSoulBlock(SOUL),
+  'draftTest.draftWhyPrompt': () => draftWhyPrompt({
+    partId: 'P2', viewpoint: 'You argue as the safetyist.', soul: SOUL, grounding: '[saf-beliefs-001] Oversight decays.',
+    draft: 'A caseworker reviews every refusal.\n\nThe vendor keeps records.', part: 'The vendor keeps records.',
+    statements: [{ round: 1, text: 'I object to this part.' }, { round: 0, text: 'Change: Name a reader.' }, { round: 2, text: 'Nothing to add.' }],
+    listed: [{ quote: 'keeps records', what: 'No one reads them.' }, { quote: 'The vendor', what: 'No one checks the vendor.' }],
+  }),
   'draftTest.draftSummaryPrompt': () => summary(false),
   'draftTest.draftSummaryPrompt@fixed': () => summary(true),
   'draftTest.draftFirstLookPrompt': () => draftFirstLookPrompt({
