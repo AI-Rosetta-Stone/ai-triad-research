@@ -177,7 +177,7 @@ export const createDraftRunSlice: StateCreator<DebateStore, [], [], DraftRunSlic
       ask: async (prompt, camp) => {
         assertRunsDebateOpen(run);
         set({ debateGenerating: camp, debateGeneratingStartedAt: Date.now(), debateActivity: `Asking why, part ${partId}` });
-        return askModel(run, run.useModel, prompt, 'draft-why');
+        return askModel(run, run.useModel, prompt, 'draft-why', readRoom(run.useModel));
       },
       save: async change => {
         const now = openTest(run);

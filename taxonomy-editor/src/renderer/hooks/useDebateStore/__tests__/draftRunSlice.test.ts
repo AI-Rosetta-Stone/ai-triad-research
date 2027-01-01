@@ -360,6 +360,16 @@ describe('each reader\u2019s reasons (t/3962)', () => {
     expect(problem().why_asked_again).toBeUndefined();
   });
 
+  it('gives the reasons call the same room to answer as the second reading', async () => {
+    open({ active_povers: ['accelerationist'] });
+    // A model the registry knows, so it has a reply limit to state.
+    useDebateStore.setState({ debateModel: 'claude-sonnet-5-6' });
+    await store().debateDraftPart('P1');
+    const limit = (match: (prompt: string) => boolean) => mockApi.generateText.mock.calls.find(c => match(c[0]))![4].maxTokens;
+    expect(limit(isWhy)).toBeGreaterThan(0);
+    expect(limit(isWhy)).toBe(limit(p => p === 'check prompt'));
+  });
+
   it('asks them when the second reading did not finish', async () => {
     checkPart.mockImplementation(async () => undefined);
     await store().debateDraftPart('P1');
