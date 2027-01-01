@@ -37,6 +37,7 @@ export interface AIModelsConfig {
   // per-tier backend maps.
   debateTiers?: Record<string, string | Record<string, string>>;
   fallbackChains?: Record<string, string[]>;
+  purposeModels?: Record<string, string>;
   /** t/3872: retired id -> replacement. Hand-edited; a refresh keeps the retired entries. */
   retiredModels?: Record<string, string>;
   lastRefreshed: string | null;

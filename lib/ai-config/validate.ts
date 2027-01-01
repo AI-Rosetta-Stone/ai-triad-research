@@ -27,6 +27,7 @@ export interface ValidatableRegistry {
   /** Carries a leading "_comment" STRING key alongside the per-tier backend maps. */
   debateTiers?: Record<string, string | Record<string, string>>;
   fallbackChains?: Record<string, string[]>;
+  purposeModels?: Record<string, string>;
 }
 
 // KNOWN_VERBATIM — documented exempt friendlyIds (Gate Co-Location, t/1589):
@@ -46,6 +47,7 @@ export const CHAIN_EXEMPT_BACKENDS: ReadonlySet<string> = new Set<string>(['olla
  *   - `defaults.*`
  *   - `debateTiers.{tier}.{backend}` (skips the "_comment" string key)
  *   - `fallbackChains` string[] VALUES
+ *   - `purposeModels.*`
  * A `fallbackChains` KEY is NOT checked: it is never a selection value and never a
  * failover target, so an orphan key is inert (the documented deviation). Returns
  * sorted unique ids; `[]` means the config is referentially clean.
@@ -71,6 +73,8 @@ export function findDanglingRefs(registry: ValidatableRegistry): string[] {
   for (const chain of Object.values(registry.fallbackChains ?? {})) {
     for (const modelId of chain) referenced.push(modelId);
   }
+
+  referenced.push(...Object.values(registry.purposeModels ?? {}));
 
   return [...new Set(referenced)]
     .filter((id) => !modelIds.has(id) && !KNOWN_VERBATIM.has(id))
