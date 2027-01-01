@@ -16,7 +16,10 @@ import { backendForModelWithFallback, useTaxonomyStore } from '../../hooks/useTa
 import { isRunning, subscribeRunning } from '../../navigation/runningSignal';
 import { recipientWarnings } from '../debate/draftRecipients';
 import { CheckParts, type DraftRecipients } from './CheckParts';
+import { DraftDebatePage } from './DraftDebate';
+import { DraftRunning } from './DraftRunning';
 import { DraftTestScreen } from './DraftTestScreen';
+import { draftSections } from './draftDebateModel';
 
 /** The model registry's name for a company; `null` is the author's own Ollama server. */
 function companyName(backend: string): string | null {
@@ -55,8 +58,10 @@ export function DraftTestHost({ debate, draft, runOff }: {
   runOff?: ReactNode;
 }) {
   const [checking, setChecking] = useState(!sentBeforeOf(draft));
+  const [reading, setReading] = useState(false);
   const busy = useSyncExternalStore(subscribeRunning, () => isRunning('debate', debate.id));
   const activity = useDebateStore(s => s.debateActivity);
+  const asking = useDebateStore(s => s.debateGenerating);
   const error = useDebateStore(s => s.debateError);
   const model = useDebateStore(s => s.debateModel) || useTaxonomyStore.getState().geminiModel;
   const store = useDebateStore.getState;
@@ -70,10 +75,17 @@ export function DraftTestHost({ debate, draft, runOff }: {
     onRun: (partId: string) => void store().debateDraftFurther(partId),
   };
 
+  const campLabel = (id: string) => camps.find(c => c.id === id)?.label ?? id;
+  const debated = draft.parts.some(p => p.entry_ids.length > 0);
+
   return (
     <>
       {error && <p className="dp-error" role="alert">{error}</p>}
-      {checking ? (
+      {busy ? (
+        <DraftRunning draft={shown} transcript={debate.transcript} camps={camps} asking={asking} activity={activity} onStop={() => store().stopDebateRun()} />
+      ) : reading ? (
+        <DraftDebatePage sections={draftSections(draft, debate.transcript)} campLabel={campLabel} readers={camps.length} numbered={draft.parts.length > 1} onBack={() => setReading(false)} />
+      ) : checking ? (
         <CheckParts
           draft={draft} sentBefore={sent} fixedNote={debate.author_private?.fixed}
           recipients={recipientsOf(draft, model)} calls={draftFirstLookCounts(camps.length)} warnings={warningsOf(draft, model)} runOff={runOff}
@@ -98,6 +110,7 @@ export function DraftTestHost({ debate, draft, runOff }: {
           }}
           problems={{ onAnswer: (partId, problemId, answer) => store().setDraftAnswer(partId, problemId, answer) }}
           onFields={(partId, problemId, fields) => store().setDraftProblemFields(partId, problemId, fields)}
+          onReadDebate={debated ? () => setReading(true) : undefined}
         />
       )}
     </>

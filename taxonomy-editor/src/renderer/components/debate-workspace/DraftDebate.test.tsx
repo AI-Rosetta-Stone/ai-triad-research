@@ -1,0 +1,94 @@
+// @vitest-environment jsdom
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// t/3964: what the running screen and the debate page show, read from saved turns.
+
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { DraftPart, DraftProblem, DraftTest } from '@lib/debate/draftTest/types';
+import type { TranscriptEntry } from '@lib/debate/types';
+import { DraftDebatePage } from './DraftDebate';
+import { DraftRunning } from './DraftRunning';
+import { draftSections, numberedProblems, runProgress } from './draftDebateModel';
+
+const turn = (id: string, camp: string, round: number, content: string, position?: string, failed?: string) => ({
+  id, timestamp: '', type: failed ? 'system' : 'statement', speaker: camp, content, taxonomy_refs: [],
+  metadata: { draft: { part: 'P2', round, camp, ...(failed ? { failed } : { reply: { position, problems: [], notes: [] } }) } },
+} as unknown as TranscriptEntry);
+
+const part = (id: string, over: Partial<DraftPart> = {}): DraftPart => ({ id, title: `Title ${id}`, text: `Text of ${id}.`, after: '', state: 'done', entry_ids: [], ...over });
+const problem = (id: string, entries: string[], over: Partial<DraftProblem> = {}): DraftProblem => ({ id, title: id, quote: 'Applicants will not see their score.', what: '', raised_by: ['safetyist'], entry_ids: entries, fixes: [], ...over });
+
+const transcript = [
+  turn('q1', 'accelerationist', 1, 'No objection to this part.', 'none'),
+  turn('a1', 'accelerationist', 1, 'No objection to this part.', 'none'),
+  turn('s1', 'safetyist', 1, 'I object to this part.\n\nOn "x": hidden.', 'objection'),
+  turn('a2', 'accelerationist', 2, 'Accept: the change.'),
+];
+const draft: DraftTest = {
+  agenda: ['P1', 'P2'],
+  parts: [part('P1', { entry_ids: ['q1'] }), part('P2', { entry_ids: ['a1', 's1', 'a2'], problems: [problem('w', ['a1'], { from_wording: true }), problem('p', ['s1', 'a2'])] })],
+};
+const camps = [{ id: 'accelerationist', label: 'Accelerationist' }, { id: 'safetyist', label: 'Safetyist' }];
+const label = (id: string) => camps.find(c => c.id === id)!.label;
+
+afterEach(cleanup);
+
+describe('draftDebateModel', () => {
+  it('numbers objections only, and marks the turn that first raised each', () => {
+    expect(numberedProblems(draft).map(n => [n.number, n.problem.id])).toEqual([[1, 'p']]);
+    const [first, second] = draftSections(draft, transcript);
+    expect(first.quiet).toBe(true);
+    expect(second.quiet).toBe(false);
+    expect(second.turns.map(t => t.raised.map(r => r.number))).toEqual([[], [1], []]);
+  });
+
+  it('says who has answered, and starts a new round when a reader is asked again', () => {
+    const running: DraftTest = { ...draft, parts: [draft.parts[0], { ...draft.parts[1], state: 'running', entry_ids: ['a1', 's1'] }] };
+    const sections = draftSections(running, transcript);
+    expect(runProgress(running, sections, ['accelerationist', 'safetyist', 'skeptic'], 'skeptic')).toEqual({
+      round: 1, status: { accelerationist: 'answered', safetyist: 'answered', skeptic: 'answering' }, section: { number: 2, at: 2, of: 2 },
+    });
+    expect(runProgress(running, sections, ['accelerationist', 'safetyist'], 'accelerationist')).toMatchObject({ round: 2, status: { safetyist: 'waiting' } });
+  });
+});
+
+describe('DraftDebatePage', () => {
+  const page = (onOpenProblem?: () => void) => render(
+    <DraftDebatePage sections={draftSections(draft, transcript)} campLabel={label} readers={3} numbered onBack={() => {}} onOpenProblem={onOpenProblem} />,
+  );
+
+  it('shows each section by round, in section words, with the sentence beside the objection', () => {
+    page();
+    expect(screen.getByRole('heading', { name: 'What the three readers said about your draft' })).toBeTruthy();
+    expect(screen.getByText('No reader objected, so there was no debate.')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Round 2 · they answer each other' })).toBeTruthy();
+    expect(screen.getByText(/^I object to this section\./)).toBeTruthy();
+    expect(screen.getByText('“Applicants will not see their score.”')).toBeTruthy();
+    expect(screen.getByText('Became problem 1')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Open problem/ })).toBeNull();
+  });
+
+  it('opens the problem where the host can', () => {
+    const open = vi.fn();
+    page(open);
+    fireEvent.click(screen.getByRole('button', { name: 'Open problem 1' }));
+    expect(open).toHaveBeenCalledWith('P2', 'p');
+  });
+});
+
+describe('DraftRunning', () => {
+  it('says where the run is and who is answering, and can stop it', () => {
+    const stop = vi.fn();
+    const running: DraftTest = { ...draft, parts: [draft.parts[0], { ...draft.parts[1], state: 'running', entry_ids: ['a1'] }] };
+    render(<DraftRunning draft={running} transcript={transcript} camps={camps} asking="safetyist" activity="Debating part P2" onStop={stop} />);
+    expect(screen.getByText('Running now · section 2 of 2, round 1')).toBeTruthy();
+    expect(screen.getByRole('status').textContent).toBe('The Safetyist is answering…');
+    expect(screen.getByText('Has answered')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Stop the test' }));
+    expect(stop).toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Show my whole draft' }));
+    expect(screen.getByText(/Text of P1\./)).toBeTruthy();
+  });
+});
