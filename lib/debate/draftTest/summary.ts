@@ -11,7 +11,7 @@ import { parseAIJson } from '../helpers.js';
 import { draftSummaryPrompt } from '../prompts/draftTest.js';
 import type { TranscriptEntry } from '../types/session.js';
 import type { PartTurn } from './listing.js';
-import { partTitle } from './parts.js';
+import { problemTitle } from './parts.js';
 import { renderStatement } from './reply.js';
 import { ATTEMPTS } from './runPart.js';
 import type { DraftFix, DraftNote, DraftPart, DraftProblem, DraftTest } from './types.js';
@@ -82,7 +82,7 @@ export function fromWording(notes: readonly DraftNote[], debated: readonly { quo
     if (same) {
       same.raised_by = unique([...same.raised_by, n.by]);
       same.entry_ids = unique([...same.entry_ids, ...n.entry_ids]);
-    } else kept.push({ title: partTitle(n.note), quote: n.quote, what: n.note, raised_by: [n.by], entry_ids: [...n.entry_ids], fixes: [], from_wording: true });
+    } else kept.push({ title: problemTitle(n.note), quote: n.quote, what: n.note, raised_by: [n.by], entry_ids: [...n.entry_ids], fixes: [], from_wording: true });
   }
   const order = (quote: string): number => faults.findIndex(n => n.quote === quote);
   return kept.sort((a, b) => order(a.quote) - order(b.quote));
@@ -166,7 +166,7 @@ function readProblem(row: Row, part: DraftPart, statements: readonly Statement[]
   const fixes = part.fixed ? [] : rows(row.changes).flatMap(c => readFix(c, statements) ?? []);
   const reply = part.fixed ? readReplyDraft(row.replies, statements) : undefined;
   return {
-    title: partTitle(what), quote, what,
+    title: problemTitle(what), quote, what,
     raised_by: unique(sources.map(s => s.camp)), entry_ids: unique(sources.map(s => s.entry)),
     fixes: fixes.map(f => ({ ...f, id: '' })),
     ...(text(row.to_find_out) ? { open_question: text(row.to_find_out) } : {}),

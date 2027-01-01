@@ -2,7 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { describe, it, expect } from 'vitest';
-import { splitDraft, joinDraft, mergeWithNext, splitPartAt, partTitle } from './parts.js';
+import { splitDraft, joinDraft, mergeWithNext, splitPartAt, partTitle, problemTitle } from './parts.js';
 import { initialAgenda } from './agenda.js';
 import { withoutAuthorWords } from './authorWords.js';
 import type { DraftPart, DraftSortAnswer, DraftTest } from './types.js';
@@ -100,6 +100,13 @@ describe('splitDraft', () => {
   it('has no parts for an empty draft', () => {
     expect(splitDraft('')).toEqual([]);
     expect(splitDraft(' \n\n ')).toEqual([]);
+  });
+
+  it('titles a problem by the whole first sentence of its description, however long (t/3971)', () => {
+    const first = 'Nobody is required to examine records across cases, e.g. by office or month, so a repeated fault in the U.S. system can run unseen';
+    expect(problemTitle(`${first}. A second sentence says why.`)).toBe(first);
+    expect(problemTitle(first)).toBe(first);
+    expect(problemTitle('Who acts on a missed deadline? Nothing says.')).toBe('Who acts on a missed deadline?');
   });
 
   it('titles a long line by its first words', () => {
