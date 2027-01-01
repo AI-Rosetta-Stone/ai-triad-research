@@ -89,7 +89,7 @@ export function warnIfStale(sourceDate: string): void {
   if (ageDays > STALENESS_WARN_DAYS) {
     log.api.warn(
       { component: 'free-pool-geo', sourceDate, ageDays },
-      `Free-pool geo database is ${ageDays} days old (> ${STALENESS_WARN_DAYS}d) — the monthly refresh job may be stuck`,
+      `Free-pool geo database is ${ageDays} days old (> ${STALENESS_WARN_DAYS}d) — rebuild it (see ai/data/README.md)`,
     );
     getGlobalRecorder()?.record({
       type: 'system.error', component: 'free-pool-geo', level: 'warn',
