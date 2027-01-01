@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { findDanglingRefs } from '../ai-config/validate.js';
 import { referenceSlots } from '../electron-shared/refreshPolicy.js';
 import realRegistry from '../../ai-models.json';
-import { forEachReachableReference, type ModelRegistry } from './registry.js';
+import { findRetiredModelViolations, forEachReachableReference, validateModelConfig, type ModelRegistry } from './registry.js';
 
 const registry: ModelRegistry = {
   backends: [],
@@ -25,6 +25,17 @@ describe('purposeModels', () => {
 
   it('is refused when it names no registered model', () => {
     expect(findDanglingRefs({ ...registry, defaults: {} })).toEqual(['gemini-gone']);
+  });
+
+  it('is reported by validateModelConfig when unknown, with its site', () => {
+    expect(validateModelConfig(registry).map((i) => i.referenceSite)).toContain('purposeModels.job');
+  });
+
+  // Refresh Models never repoints a purpose model, so this gate is what stops a job from staying on a retired id.
+  it('refuses a retired id that a purpose model still names', () => {
+    const retired: ModelRegistry = { ...registry, retiredModels: { 'gemini-gone': 'gemini-a' } };
+    expect(findRetiredModelViolations(retired)).toEqual([expect.stringContaining('retiredModels.gemini-gone')]);
+    expect(findRetiredModelViolations({ ...retired, purposeModels: { job: 'gemini-a' } })).toEqual([]);
   });
 
   it('is pinned against a Refresh Models run', () => {

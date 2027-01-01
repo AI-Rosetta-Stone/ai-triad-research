@@ -44,6 +44,7 @@ describe('cache-write surcharge (t/3922)', () => {
       { cacheWriteFrom: '2027-01-12' },
       { uncountedCacheWriteMultiplier: 0.5, cacheWriteFrom: '2027-01-12' },
       { uncountedCacheWriteMultiplier: 1.25, cacheWriteFrom: 'Jan 12' },
+      { uncountedCacheWriteMultiplier: 1.25, cacheWriteFrom: '2027-13-45' },
     ]) expect(findCacheWritePricingViolations(priced(bad))).toHaveLength(1);
   });
 });
