@@ -153,6 +153,20 @@ describe('a test not finished, and a draft nobody objected to (t/3964, s05, s06 
     expect(actions.onTestRest).toHaveBeenCalled();
   });
 
+  it('counts the changed section in what the button runs, and says it is read again', () => {
+    const rest: DraftPart = { id: 'P2', title: 'Inspectors', text: 'They may.', after: '', state: 'not_started', entry_ids: [] };
+    open({ agenda: ['P1', 'P2'], parts: [part([problem()], { text: 'Rewritten.' }), rest] });
+    expect(screen.getByRole('button', { name: 'Test 2 sections' })).toBeTruthy();
+    expect(screen.getByText(/What has been read is kept, except that the section you changed is read again\./)).toBeTruthy();
+  });
+
+  it('says no problem was listed when the old list held only wording notes', () => {
+    const before = { text: 'Was.', problems: [problem({ from_wording: true })], result: { positions: {}, entry_ids: [] } };
+    open({ agenda: ['P1'], parts: [part([], { state: 'stopped', problems: undefined, text: 'New.', earlier: [before] })] });
+    const old = screen.getByRole('region', { name: 'Before your change, section 1' });
+    expect(old.textContent).toContain('No problem was listed.');
+  });
+
   it('keeps the old result in view while a changed section has no new list', () => {
     const before = { text: 'Use it. You are responsible.', problems: [problem()], result: { positions: {}, entry_ids: [] } };
     open({ agenda: ['P1'], parts: [part([], { state: 'stopped', problems: undefined, text: 'New.', earlier: [before] })] });

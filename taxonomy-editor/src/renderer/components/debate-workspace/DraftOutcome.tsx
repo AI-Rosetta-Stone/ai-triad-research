@@ -79,8 +79,13 @@ export function DraftUnfinished({ draft, callsFor, company, runOff, onOpen, onTe
   const onAgenda = draft.agenda.map(id => draft.parts.find(p => p.id === id)).filter((p): p is DraftPart => !!p);
   const rest = onAgenda.filter(p => p.state !== 'done');
   const read = onAgenda.length - rest.length;
-  // The run also redoes a finished section whose text has since changed.
+  // The run also redoes a finished section whose text has since changed, so the button and the cost count it.
   const calls = callsFor(draft, onAgenda.filter(needsRun).map(p => p.id));
+  const changed = changedSinceRead(draft).length;
+  const testLabel = changed > 0 ? `Test ${plural(rest.length + changed, 'section')}`
+    : rest.length === 1 ? 'Test the other section' : `Test the other ${rest.length} sections`;
+  const kept = changed === 0 ? 'What has been read is kept and not asked again.'
+    : `What has been read is kept, except that the ${changed === 1 ? 'section you changed is' : 'sections you changed are'} read again.`;
   const status = (part: DraftPart): string => {
     if (part.state === 'stopped') return 'Stopped part way through';
     if (part.state !== 'done') return 'Not read';
@@ -105,15 +110,15 @@ export function DraftUnfinished({ draft, callsFor, company, runOff, onOpen, onTe
       </ol>
       <DraftChangedSections draft={draft} onTest={onTest} runOff={runOff} />
       <DraftOldResults draft={draft} />
-      <p className="dr-next"><strong>What to do now:</strong> have the readers read {rest.length === 1 ? 'the other section' : `the other ${rest.length} sections`}. What has been read is kept and not asked again.</p>
+      <p className="dr-next"><strong>What to do now:</strong> have the readers read {rest.length === 1 ? 'the other section' : `the other ${rest.length} sections`}. {kept}</p>
       <div className="dr-actions">
-        <button type="button" className="btn btn-primary" disabled={!!runOff} onClick={onTestRest}>{rest.length === 1 ? 'Test the other section' : `Test the other ${rest.length} sections`}</button>
+        <button type="button" className="btn btn-primary" disabled={!!runOff} onClick={onTestRest}>{testLabel}</button>
         {onReadDebate && <button type="button" className="dp-link" onClick={onReadDebate}>Read the debate so far</button>}
         <button type="button" className="dp-link" onClick={() => void copy()}>Copy my draft</button>
         <button type="button" className="dp-link" onClick={onShowTable}>Agenda, table and export</button>
         <button type="button" className="dp-link" onClick={onClose}>Close</button>
       </div>
-      {runOff && changedSinceRead(draft).length === 0 && <div className="dr-next">{runOff}</div>}
+      {runOff && changed === 0 && <div className="dr-next">{runOff}</div>}
       <p role="status">{said}</p>
       <p className="dr-foot">{SAVED}</p>
       <p className="dr-foot">{company ? `Uses your ${company} key. ` : ''}Usually {calls.fewest} to {calls.most} AI calls, never more than {calls.ceiling}.</p>
