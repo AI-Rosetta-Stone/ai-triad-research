@@ -58,7 +58,7 @@ export function DraftRunning({ draft, transcript, camps, asking, activity, onSto
       <p className="dd-note">If you stop, what has been debated so far is kept.</p>
       {whole && <p className="dt-draft">{joinDraft(draft.parts)}</p>}
       <h3 className="dd-section">The debate so far · newest at the bottom</h3>
-      <DraftOldResults draft={draft} />
+      <DraftOldResults draft={draft} running />
       <DraftDebate sections={sections} campLabel={label} numbered={many} headingId={id => `${base}-${id}`} />
       <p className="dd-now" role="status">
         {asking ? `The ${label(asking)} is answering…` : listing ? 'Writing the list of problems…' : 'Working…'}

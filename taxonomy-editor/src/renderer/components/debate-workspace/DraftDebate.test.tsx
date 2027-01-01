@@ -79,6 +79,12 @@ describe('DraftDebatePage', () => {
 });
 
 describe('DraftRunning', () => {
+  it('shows a changed section\'s list as the old one before any reader has answered', () => {
+    const changed = { ...draft.parts[0], text: 'New words.', debated_text: 'Old words.', problems: [{ id: 'p', title: 'The old problem', quote: 'Old words.', what: '', raised_by: [], entry_ids: [], fixes: [] }] };
+    render(<DraftRunning draft={{ ...draft, parts: [changed] }} transcript={[]} camps={camps} asking="safetyist" activity={null} onStop={vi.fn()} />);
+    expect(screen.getByRole('region', { name: 'Before your change, section 1' }).textContent).toContain('The old problem');
+  });
+
   it('says where the run is and who is answering, and can stop it', () => {
     const stop = vi.fn();
     const running: DraftTest = { ...draft, parts: [draft.parts[0], { ...draft.parts[1], state: 'running', entry_ids: ['a1'] }] };

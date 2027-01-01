@@ -6,6 +6,7 @@
 .dr-muted { color: var(--text-secondary); font-style: italic; }
 .dr-card { display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-3); border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--bg-secondary); }
 .dr-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); }
+.dr-card > ul { margin: 0; padding-left: var(--sp-4); }
 .dr-rule { padding-top: var(--sp-3); border-top: 1px solid var(--border-color); }
 .dr-pinned { position: sticky; bottom: 0; z-index: 1; padding: var(--sp-2) 0; border-top: 1px solid var(--border-color); background: var(--bg-secondary); }
 /* Keeps the focused element clear of the pinned row. */
@@ -41,6 +42,8 @@
   .dr-cards { display: flex; }
 }
 @media (max-width: 639px) { .dr-actions button, .dr-list button, .dr-offered button, .dr-muted button, .dr-own, .dr-back { min-height: 44px; } }
+/* The pinned row stays on a phone (t/3951); no space between its wrapped lines, so it covers less of the text. */
+@media (max-width: 639px) { .dr-actions.dr-pinned { row-gap: 0; } }
 .dr-own, .dr-back { align-self: flex-start; }
 
 .dr-readers { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: var(--sp-2); list-style: none; margin: 0; padding: 0; }

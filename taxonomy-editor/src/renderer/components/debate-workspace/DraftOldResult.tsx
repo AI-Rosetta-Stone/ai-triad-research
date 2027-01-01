@@ -7,10 +7,12 @@ import type { DraftTest } from '@lib/debate/draftTest/types';
 import { lastResult } from '../../hooks/useDebateStore/shared/draftList';
 import './DraftResults.css';
 
-export function DraftOldResults({ draft }: { draft: DraftTest }) {
+/** `running`: a changed section the run has not reached still holds its list, and that list is the old one too. */
+export function DraftOldResults({ draft, running }: { draft: DraftTest; running?: boolean }) {
   const old = draft.parts.flatMap((part, i) => {
-    const before = part.problems ? undefined : lastResult(part);
-    return before ? [{ part, number: i + 1, listed: before.problems.filter(p => !p.from_wording) }] : [];
+    const changed = running && part.debated_text !== undefined && part.debated_text !== part.text;
+    const before = !part.problems ? lastResult(part)?.problems : changed ? part.problems : undefined;
+    return before ? [{ part, number: i + 1, listed: before.filter(p => !p.from_wording) }] : [];
   });
   return old.map(({ part, number, listed }) => (
     <section key={part.id} className="dr-card" aria-label={`Before your change, section ${number}`}>
