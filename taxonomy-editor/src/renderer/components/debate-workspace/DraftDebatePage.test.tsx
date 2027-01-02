@@ -269,3 +269,44 @@ describe('DraftDebatePage, what may not be said (#9316 review)', () => {
     expect([...container.querySelectorAll('.ds-then')].map(e => e.textContent)).toEqual(['Newer text.', 'Oldest text.']);
   });
 });
+
+describe('why a critic has no objection, in the debate (t/4024)', () => {
+  const reason = 'It already says \u201cApplicants will not see their score.\u201d';
+  const quiet = (camp: string, why_none?: string) => {
+    const t = turn(`q-${camp}`, 'P2', camp, 1, `No objection from ${camp}.`, 'none');
+    if (why_none) (t.metadata as unknown as { draft: { reply: Record<string, unknown> } }).draft.reply.why_none = why_none;
+    return t;
+  };
+  const open = (entries: TranscriptEntry[]) => {
+    const one: DraftTest = { agenda: ['P2'], parts: [part('P2', { entry_ids: entries.map(e => e.id) })] };
+    return page({ draft: one, sections: draftSections(one, entries), transcript: entries }).container;
+  };
+
+  it('names each critic that gave a reason under the all-critics sentence', () => {
+    const container = open([quiet('safetyist', reason), quiet('skeptic')]);
+    const notes = [...container.querySelectorAll('p.ds-note')].filter(p => !p.closest('details')).map(p => p.textContent);
+    expect(notes).toEqual(['All two critics read this passage and had no objection.', `Safetyist: ${reason}`]);
+    expect(container.querySelector('p.ds-note .draft-words')).toBeTruthy();
+  });
+
+  it('adds no line or label when no reason was saved', () => {
+    const container = open([quiet('safetyist'), quiet('skeptic', ' ')]);
+    expect([...container.querySelectorAll('p.ds-note')].filter(p => !p.closest('details'))).toHaveLength(1);
+    expect(container.querySelector('.ds-reason')).toBeNull();
+  });
+
+  it('shows no reason for a critic that objects, whatever it saved', () => {
+    const objects = turn('s9', 'P2', 'skeptic', 1, 'I object to this part.', 'objection');
+    (objects.metadata as unknown as { draft: { reply: Record<string, unknown> } }).draft.reply.why_none = reason;
+    expect(open([objects, quiet('safetyist')]).querySelector('.ds-reason')).toBeNull();
+  });
+
+  it('puts the reason in the card, under its no-objection statement', () => {
+    const entries = [turn('s9', 'P2', 'skeptic', 1, 'I object to this part.', 'objection'), quiet('safetyist', reason)];
+    const container = open(entries);
+    const lines = container.querySelectorAll('.ds-reason');
+    expect(lines).toHaveLength(1);
+    expect(lines[0].textContent).toBe(reason);
+    expect(lines[0].previousElementSibling?.textContent).toContain('No objection from safetyist.');
+  });
+});

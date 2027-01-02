@@ -18,7 +18,7 @@ export type ReaderColumn = { camp: string } & (
 );
 export type Verdict = 'objection' | 'condition';
 
-export const VERDICT_WORDS: Record<Verdict, string> = { objection: 'Objects', condition: 'Wants a change' };
+export const VERDICT_WORDS: Record<Verdict, string> = { objection: 'Objects', condition: 'Would accept it with a change' };
 
 export function readerColumns(part: DraftPart, problem: DraftProblem, transcript: readonly TranscriptEntry[]): ReaderColumn[] {
   const positions = draftPositions(part, transcript);

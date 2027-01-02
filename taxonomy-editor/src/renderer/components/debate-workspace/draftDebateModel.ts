@@ -16,6 +16,8 @@ export interface DraftTurn {
   failed: boolean;
   /** First reading, no objection, nothing noted. */
   silent: boolean;
+  /** t/4024: the critic's own sentence on why it has no objection. Runs saved before t/4008 have none. */
+  reason?: string;
   /** The problems this turn is the first to raise. */
   raised: { number: number; problem: DraftProblem }[];
 }
@@ -33,7 +35,7 @@ export interface DraftSection {
   instead?: string;
 }
 
-interface SavedTurn { part?: string; round: number; camp: string; failed?: string; reply?: { position?: string; problems?: unknown[]; notes?: unknown[] } }
+interface SavedTurn { part?: string; round: number; camp: string; failed?: string; reply?: { position?: string; why_none?: string; problems?: unknown[]; notes?: unknown[] } }
 
 const savedTurn = (entry: TranscriptEntry): SavedTurn | undefined => entry.metadata?.draft as SavedTurn | undefined;
 
@@ -76,7 +78,9 @@ const inSectionWords = (text: string): string => text.replace(/^(No objection to
 function turnOf(entry: TranscriptEntry, saved: SavedTurn): DraftTurn {
   const failed = saved.failed !== undefined;
   const reply = saved.reply;
+  const reason = !failed && reply?.position === 'none' ? reply.why_none?.trim() : undefined;
   return {
+    ...(reason ? { reason } : {}),
     id: entry.id, camp: saved.camp, round: saved.round, failed,
     silent: !failed && saved.round === 1 && reply?.position === 'none' && !reply.problems?.length && !reply.notes?.length,
     text: failed ? 'Gave no usable answer.' : inSectionWords(entry.content),

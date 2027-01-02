@@ -58,7 +58,7 @@ describe('what is counted (t/4019, 1 and 2)', () => {
     expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('1 problem and 1 wording note to look at');
     expect(screen.getByRole('status').textContent).toBe('1 of 2 decided: 1 kept.');
     const note = screen.getByText('Wording note 1. Title w').closest('li')!;
-    expect(within(note).getByText('✓ Closed: you kept your wording')).toBeTruthy();
+    expect(within(note).getByText('Closed: you kept your wording')).toBeTruthy();
   });
 });
 

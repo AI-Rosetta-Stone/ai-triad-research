@@ -89,12 +89,12 @@ describe('DraftTestHost wiring (t/3871, #9235 review)', () => {
   const done = (over: Partial<DraftPart> = {}) => part({ state: 'done', debated_text: 'A person has 30 days to appeal.', problems: [problem], checked_by: 'gemini', ...over });
   const off = (name: RegExp) => expect(screen.getByRole('button', { name })).toHaveProperty('disabled', true);
 
-  it('takes the reason a draft may not run to the check of the parts, with the company warnings', () => {
+  it('takes the reason a draft may not run to the check of the parts, with no note about a company’s terms (t/4032)', () => {
     spies();
     renderWithTopic(<DraftTestHost debate={debate} draft={draftOf(part())} runOff="Not on this plan." />);
     expect(screen.getByText('Not on this plan.')).toBeTruthy();
     off(/Start the test/);
-    expect(screen.getByText(OWN_GOOGLE_KEY_NOTE)).toBeTruthy();
+    expect(screen.queryByText(OWN_GOOGLE_KEY_NOTE)).toBeNull();
   });
 
   it('takes it to the unfinished test’s run button, with the reason', () => {

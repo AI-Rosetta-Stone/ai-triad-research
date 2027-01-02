@@ -43,6 +43,11 @@ function Raised({ turn, partId, text, onOpenProblem }: { turn: DraftTurn; partId
   ));
 }
 
+/** t/4024: why a critic has no objection, when it said. */
+function Reason({ said, text }: { said?: string; text: string }) {
+  return said ? <p className="ds-reason"><DraftWords said={said} text={text} /></p> : null;
+}
+
 function TurnCard({ turn, entry, section, shared, onOpenProblem }: {
   turn: DraftTurn; entry: TranscriptEntry; section: DraftSection; shared: CardShared; onOpenProblem?: OpenProblem;
 }) {
@@ -68,6 +73,7 @@ function TurnCard({ turn, entry, section, shared, onOpenProblem }: {
         ) : (
           <div className={`debate-statement-content prose${hasDropCap(rest) ? ' has-dropcap' : ''}`}>
             <p className="ds-said"><DraftWords said={rest} text={text} /></p>
+            <Reason said={turn.reason} text={text} />
           </div>
         )}
       </DraftStepCard>
@@ -106,6 +112,9 @@ function Quiet({ section, shared }: { section: DraftSection; shared: CardShared 
   return (
     <>
       <p className="ds-note">{said}</p>
+      {heard.map(turn => turn.reason && (
+        <p key={turn.id} className="ds-note"><strong>{shared.label(turn.camp)}:</strong> <DraftWords said={turn.reason} text={part.debated_text ?? part.text} /></p>
+      ))}
       {turns.map(turn => {
         const calls = turnCalls(shared.log.draft_calls ?? [], part, turn);
         return (

@@ -25,7 +25,7 @@ function Source({ reason, label }: { reason: DraftReason; label: string }) {
 
 /** A reason the critic did not give is left out. */
 function Why({ why, label }: { why: DraftWhy; label: string }) {
-  const said = ([['Believes', why.belief], ['Wants', why.desire], ['Would do', why.intention]] as const).filter((r): r is [typeof r[0], DraftReason] => !!r[1]?.text);
+  const said = ([['Believes', why.belief], ['Wants', why.desire], ['Would do instead', why.intention]] as const).filter((r): r is [typeof r[0], DraftReason] => !!r[1]?.text);
   if (!why.must_achieve && said.length === 0 && !why.takes_for_granted) return <p className="dr-unheard">It gave no reason.</p>;
   return (
     <>
@@ -45,7 +45,7 @@ function Why({ why, label }: { why: DraftWhy; label: string }) {
                 <dd><span>{reason.text}</span><Source reason={reason} label={label} /></dd>
               </div>
             ))}
-            {why.takes_for_granted && <div><dt>Says your words take for granted</dt><dd>{why.takes_for_granted}</dd></div>}
+            {why.takes_for_granted && <div><dt>Your draft assumes</dt><dd>{why.takes_for_granted}</dd></div>}
           </dl>
         </>
       )}

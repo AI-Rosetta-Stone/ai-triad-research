@@ -14,7 +14,7 @@ import { DraftExportButtons } from './DraftExportButtons';
 import { DraftOldResults } from './DraftOldResult';
 import { DraftProblemRows } from './DraftProblemRows';
 import { DraftWords } from './DraftWords';
-import { answersLost, countWord, draftSections, numberedProblems, stoppedUnanswered } from './draftDebateModel';
+import { answersLost, countWord, draftSections, numberedProblems, stoppedUnanswered, type DraftSection, type DraftTurn } from './draftDebateModel';
 import { joinNames, changedSinceRead } from './draftProblemScreenModel';
 import { lastResult, needsRun } from '../../hooks/useDebateStore/shared/draftList';
 import { draftingNotesOf } from './draftProblemsModel';
@@ -193,6 +193,12 @@ export function DraftNoObjection({ draft, title, transcript, camps, onEdit, onCl
   const left = draft.parts.filter(p => !draft.agenda.includes(p.id) && p.state !== 'done').length;
   const count = countWord(camps.length);
   const toggle = (what: 'said' | 'whole') => setShown(v => (v === what ? null : what));
+  // t/4024: each critic's own sentence on why. With one passage it sits in the list of critics, else in the fold.
+  const sections = draftSections(draft, transcript);
+  const only = sections.length === 1 ? sections[0] : undefined;
+  // With one passage the reasons already show above, so the fold adds only what was said.
+  const reasoned = !only && sections.some(s => s.turns.some(t => t.reason));
+  const why = (section: DraftSection, turn: DraftTurn | undefined) => turn?.reason && <p className="dr-why"><DraftWords said={turn.reason} text={section.part.debated_text ?? section.part.text} /></p>;
   return (
     <div className="dr-page">
       <p className="dr-state">Finished. {count.replace(/^./, c => c.toUpperCase())} AI critics read your draft.</p>
@@ -202,15 +208,18 @@ export function DraftNoObjection({ draft, title, transcript, camps, onEdit, onCl
       {left > 0 && <p className="dr-idea">{plural(left, 'passage')} {left === 1 ? 'was' : 'were'} left out of the test and not read.</p>}
       <h3>Who read your draft</h3>
       <ul className="dr-readers">
-        {camps.map(c => <li key={c.id}><strong>{c.label}</strong>{c.wants && <span>{c.wants}</span>}<b>No objection</b></li>)}
+        {camps.map(c => <li key={c.id}><strong>{c.label}</strong>{c.wants && <span>{c.wants}</span>}<b>No objection</b>{only && why(only, only.turns.find(t => t.camp === c.id && t.reason))}</li>)}
       </ul>
       <div className="dr-actions">
-        <button type="button" className="dp-link" aria-expanded={shown === 'said'} onClick={() => toggle('said')}>Read what each critic said</button>
+        <button type="button" className="dp-link" aria-expanded={shown === 'said'} onClick={() => toggle('said')}>{reasoned ? 'Read why no critic objected' : 'Read what each critic said'}</button>
         <button type="button" className="dp-link" aria-expanded={shown === 'whole'} onClick={() => toggle('whole')}>Show my whole draft</button>
       </div>
       {shown === 'whole' && <p className="dr-draft">{joinDraft(draft.parts)}</p>}
-      {shown === 'said' && draftSections(draft, transcript).flatMap(s => s.turns.map(t => (
-        <p key={t.id} className="dr-next"><strong>{label(t.camp)}{draft.parts.length > 1 ? `, passage ${s.number}` : ''}:</strong> <DraftWords said={t.text} text={s.part.debated_text ?? s.part.text} /></p>
+      {shown === 'said' && sections.flatMap(s => s.turns.map(t => (
+        <div key={t.id} className="dr-next">
+          <p><strong>{label(t.camp)}{draft.parts.length > 1 ? `, passage ${s.number}` : ''}:</strong> <DraftWords said={t.text} text={s.part.debated_text ?? s.part.text} /></p>
+          {!only && why(s, t)}
+        </div>
       )))}
       {notes.length > 0 && (
         <>

@@ -8,8 +8,8 @@ import { passageName as namedAt } from '@lib/debate/draftTest/passageName';
 import { wordsIn } from '@lib/debate/draftTest/quote';
 import type { DraftPart, DraftProblem, DraftTest } from '@lib/debate/draftTest/types';
 import type { TranscriptEntry } from '@lib/debate/types';
-import { readerAnswerLost, type numberedProblems } from './draftDebateModel';
-import { changedSinceRead } from './draftProblemScreenModel';
+import { countWord, readerAnswerLost, type numberedProblems } from './draftDebateModel';
+import { changedSinceRead, joinNames } from './draftProblemScreenModel';
 import { isHardWrapped } from './draftReflow';
 
 export type Numbered = ReturnType<typeof numberedProblems>[number];
@@ -145,21 +145,30 @@ export function excerptOf(text: string, quote: string): Excerpt {
   return { before: `${from > 0 ? '… ' : ''}${text.slice(from, at)}`, quote: held, after: `${text.slice(end, to)}${to < text.length ? ' …' : ''}` };
 }
 
-const LOST = ['', 'one answer lost', 'two answers lost', 'three answers lost'];
+const LOST = ['', ' One answer lost.', ' Two answers lost.', ' Three answers lost.'];
 
-/** The line under "Raised by": who agreed when asked, and how many answers were lost. Empty on a list saved before
- *  critics were asked about each other's problems. No count of critics who agree. */
-export function askedLine(part: DraftPart, problem: DraftProblem, camps: readonly { id: string }[], transcript: readonly TranscriptEntry[], label: (id: string) => string): string {
+/** t/4033: who raised a problem and who agreed when asked, as one sentence; the two stay apart in it (D-379). A list saved
+ *  before critics were asked about each other's problems says only who raised it. No count of critics who agree. */
+export function raisedLine(part: DraftPart, problem: DraftProblem, camps: readonly { id: string }[], transcript: readonly TranscriptEntry[], label: (id: string) => string): string {
   const others = camps.map(c => c.id).filter(id => !problem.raised_by.includes(id));
+  if (camps.length > 2 && others.length === 0) return `Raised by all ${countWord(camps.length)} critics.`;
+  const raised = `Raised by ${joinNames(problem.raised_by.map(label))}`;
   // The critic was asked about this problem and no reply of its could be used.
   const answerLost = (id: string) => problem.stand?.[id] === undefined && problem.why?.[id] === 'unread';
-  if (!problem.stand && !others.some(answerLost)) return '';
+  if (!problem.stand && !others.some(answerLost)) return `${raised}.`;
   const agreed = others.filter(id => problem.stand?.[id] !== undefined && problem.stand[id] !== 'none');
   const unheard = others.filter(id => problem.stand?.[id] === undefined);
   const lost = unheard.filter(id => answerLost(id) || readerAnswerLost(part, id, transcript)).length;
-  // "Nobody else" only when every other critic gave an answer or lost one.
-  const nobody = others.length > 0 && unheard.length === lost ? 'Nobody else agreed when asked' : '';
-  return [agreed.length > 0 ? `Agreed when asked: ${agreed.map(label).join(', ')}` : nobody, LOST[lost] ?? ''].filter(Boolean).join(' · ');
+  return `${raised}${restOf(problem, others, agreed, unheard.length === lost, label)}.${LOST[lost] ?? ''}`;
+}
+
+/** What follows the names of who raised it. "Nobody else" and "did not agree" only when they are true. */
+function restOf(problem: DraftProblem, others: readonly string[], agreed: readonly string[], allHeard: boolean, label: (id: string) => string): string {
+  if (agreed.length > 0) return `, and ${joinNames(agreed.map(label))} agreed`;
+  // With every other answer lost, nobody was heard, so neither can be said.
+  const declined = others.filter(id => problem.stand?.[id] === 'none');
+  if (!allHeard || declined.length === 0) return '';
+  return problem.raised_by.length === 1 ? ', but nobody else agreed' : `, but ${joinNames(declined.map(label))} did not agree`;
 }
 
 /** Every critic read this passage as it is now and said it has no objection, and nothing is listed for it. */

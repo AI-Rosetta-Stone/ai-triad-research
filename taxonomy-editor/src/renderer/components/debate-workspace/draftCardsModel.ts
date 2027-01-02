@@ -18,7 +18,7 @@ export type CriticCard = { camp: string; noted?: true } & (
   | { kind: 'lost' | 'unasked'; lines: string[] }
 );
 
-export const STANCE_WORDS: Record<Verdict, string> = { objection: 'Objects', condition: 'Wants a change' };
+export const STANCE_WORDS: Record<Verdict, string> = { objection: 'Objects', condition: 'Would accept it with a change' };
 
 const ORDER: readonly CriticCard['kind'][] = ['raised', 'agreed', 'not', 'lost', 'unasked'];
 

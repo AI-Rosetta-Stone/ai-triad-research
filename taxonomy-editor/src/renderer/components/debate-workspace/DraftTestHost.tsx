@@ -20,7 +20,6 @@ import { getModelRegistry } from '../../hooks/useDebateStore/shared/modelConfig'
 import { backendForModelWithFallback, useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import { isRunning, subscribeRunning } from '../../navigation/runningSignal';
 import { useTopic } from '../../topic/TopicProvider';
-import { recipientWarnings } from '../debate/draftRecipients';
 import { CheckParts, type DraftRecipients } from './CheckParts';
 import { DraftDebatePage } from './DraftDebatePage';
 import { DraftResults, type DraftResultsProps, type ResultsView } from './DraftResults';
@@ -68,7 +67,7 @@ const runBackend = (draft: DraftTest, model: string): string => draft.ai_compani
 
 /** What is said beside a run button. With no key, nothing is said about a key being used or who receives the draft. */
 const runNoteOf = (noKey: boolean, model: string, debaters: number): DraftResultsProps['runNote'] => (changed, ids, buttons, lead) => (noKey ? buttons : (
-  <DraftRunNote recipients={recipientsOf(changed, model)} warnings={warningsOf(changed, model)} calls={draftCallCounts(changed, ids, debaters)} lead={lead}>{buttons}</DraftRunNote>
+  <DraftRunNote recipients={recipientsOf(changed, model)} calls={draftCallCounts(changed, ids, debaters)} lead={lead}>{buttons}</DraftRunNote>
 ));
 
 /** Who receives the draft: what the author was shown and kept, or the debate's model's company alone (t/3809). */
@@ -76,13 +75,6 @@ function recipientsOf(draft: DraftTest, model: string): DraftRecipients {
   const run = companyName(draft.ai_companies?.run ?? backendForModelWithFallback(model));
   const check = draft.ai_companies?.check;
   return check ? { run, check: companyName(check) ?? 'your Ollama server' } : { run };
-}
-
-/** The warnings about those companies (t/3858). A saved second company is one the author kept. */
-function warningsOf(draft: DraftTest, model: string): string[] {
-  const run = draft.ai_companies?.run ?? backendForModelWithFallback(model);
-  const check = draft.ai_companies?.check;
-  return recipientWarnings({ run, check }, !!check);
 }
 
 /** Anything already read or debated: then "nothing has been sent" is untrue, after a restart too. */
@@ -155,7 +147,7 @@ export function DraftTestHost({ debate, draft, runOff: shut }: {
       ) : checking ? (
         <CheckParts
           draft={draft} sentBefore={sent} fixedNote={debate.author_private?.fixed} readers={camps.length}
-          recipients={recipientsOf(draft, model)} calls={callsFor(draft.agenda)} estimate={estimateOf(draft, draft.agenda, model, camps.length)} warnings={warningsOf(draft, model)} runOff={runOff}
+          recipients={recipientsOf(draft, model)} calls={callsFor(draft.agenda)} estimate={estimateOf(draft, draft.agenda, model, camps.length)} runOff={runOff}
           actions={{
             onJoin: id => store().mergeDraftPart(id),
             onSplit: (id, at) => store().splitDraftPart(id, at),

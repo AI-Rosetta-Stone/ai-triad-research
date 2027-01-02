@@ -40,7 +40,7 @@ describe('the one list of problems (t/4005)', () => {
     expect(screen.getAllByRole('heading', { level: 3 }).map(h => h.textContent)).toEqual(['Raised by all three (1)', 'Raised by two (1)', 'Raised by one (2)', 'Found in the wording (1)']);
     expect([...document.querySelectorAll('.dr-list strong')].map(s => s.textContent)).toEqual(['1. Title b', '2. Title c', '3. Title a', '4. Title d', 'Wording note 1. Title note']);
     expect(screen.getByRole('status').textContent).toBe('0 of 5 decided.');
-    expect(row(1).textContent).toContain('Raised by Accelerationist, Safetyist and Skeptic');
+    expect(row(1).textContent).toContain('Raised by all three critics.');
     expect(row(1).textContent).toContain('Passage 1');
     expect(row(2).textContent).toContain('Sec. 2 Appeals');
     expect(row(1).querySelector('mark')?.textContent).toBe('You are responsible.');
@@ -54,13 +54,20 @@ describe('the one list of problems (t/4005)', () => {
     part([answered('open', undefined), answered('kept', 'kept'), answered('aside', 'not_a_problem'), answered('retested', 'changed'), problem('note', ['skeptic'], { from_wording: true, answer: { kind: 'kept' } })]),
     part([answered('untested', 'changed')], { id: 'P2', text: 'New words.' }),
   );
-  const WORDS = ['Not decided', '✓ Closed: you kept your wording', '✓ Closed: set aside, not a problem', 'Changed and retested', 'Changed, not tested yet'];
+  const WORDS = ['Not decided', 'Closed: you kept your wording', 'Closed: set aside, not a problem', 'Changed and retested', 'Changed, not tested yet'];
 
   it('says each of the five states and counts them without the wording notes', () => {
     show(states);
     WORDS.forEach((words, i) => expect(within(row(i + 1)).getByText(words)).toBeTruthy());
     expect(screen.getByRole('status').textContent).toBe('5 of 6 decided: 2 changed, 2 kept, 1 set aside. 1 change not tested yet.');
-    expect([1, 2, 3, 4, 5].map(n => row(n).className)).toEqual(['', 'dr-closed', 'dr-closed', '', '']);
+    expect([1, 2, 3, 4, 5].map(n => row(n).className)).toEqual(['dr-s-open', 'dr-s-kept dr-closed', 'dr-s-aside dr-closed', 'dr-s-retested', 'dr-s-untested']);
+    // t/4033: the state leads each row, with a symbol that is not read aloud; a closed row is one line.
+    [1, 2, 3, 4, 5].forEach(n => expect(row(n).querySelector('div')?.firstElementChild?.className).toBe('dr-row-state'));
+    expect([1, 2, 3, 4, 5].map(n => row(n).querySelector('[aria-hidden]')?.textContent?.trim())).toEqual(['●', '✓', '✓', '✓', '✎']);
+    expect([2, 3].map(n => row(n).querySelector('.dr-excerpt, b'))).toEqual([null, null]);
+    // A closed wording note is one line too.
+    const note = screen.getByRole('button', { name: 'Open wording note 1' }).closest('li')!;
+    expect([...note.querySelector('div')!.children].map(c => c.tagName)).toEqual(['SPAN', 'STRONG']);
   });
 
   it('says the same after the test is saved and loaded again', () => {
@@ -101,9 +108,9 @@ describe('the one list of problems (t/4005)', () => {
     expect(row(1).querySelector('mark')).toBeNull();
   });
 
-  it('says who agreed when asked and how many answers were lost, and nothing on an older list', () => {
+  it('says who agreed when asked and how many answers were lost, and only who raised it on an older list', () => {
     show(draftOf(part([problem('a', ['skeptic'], { stand: { accelerationist: 'condition' }, why: { safetyist: 'unread' } }), problem('b', ['skeptic'])])));
-    expect(row(1).textContent).toContain('Agreed when asked: Accelerationist · one answer lost');
+    expect(row(1).textContent).toContain('Raised by Skeptic, and Accelerationist agreed. One answer lost.');
     expect(row(2).textContent).not.toContain('agreed');
     expect(row(2).textContent).not.toContain('Agreed');
   });

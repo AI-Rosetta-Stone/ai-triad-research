@@ -7,7 +7,6 @@
 /* A reader with no reasons is said quietly, not as the card's headline (t/3964#18). */
 .dr-unheard { color: var(--text-secondary); font-weight: 400; }
 .dr-unheard .dp-link { font: inherit; }
-.dr-warning { padding: var(--sp-1) var(--sp-2); border-left: 3px solid var(--warning-border); color: var(--warning-text); background: var(--warning-bg); }
 .dr-main, .dr-rest { display: contents; }
 .dr-card { display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-3); border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--bg-secondary); }
 .dr-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); }
@@ -49,11 +48,19 @@
 .dr-list b { font-size: var(--text-sm); }
 .dr-list .dr-excerpt { font-size: var(--text-sm); font-family: var(--font-prose); overflow-wrap: anywhere; }
 .dr-list mark { background: var(--hl-mark-bg); color: inherit; }
-.dr-list .dr-row-state { align-self: flex-start; padding: 0 var(--sp-2); border: 1px solid currentColor; border-radius: 999px; color: var(--text-primary); }
 .dr-list li { cursor: pointer; }
-/* Quieter by colour and border, never by opacity, so the contrast holds. */
-.dr-list .dr-closed { background: transparent; border-style: dashed; color: var(--text-secondary); }
-.dr-list .dr-closed .dr-row-state { color: var(--text-secondary); }
+/* t/4033: each state has its own label at the top of the row and its own thick left bar; the words and symbol say it too. */
+.dr-list li { border-left-width: 6px; border-left-color: var(--state-bar, var(--border-color)); }
+.dr-list .dr-row-state { align-self: flex-start; padding: 0 var(--sp-2); border: 1px solid transparent; border-radius: var(--radius-md); font-weight: 600; color: var(--state-text, var(--text-primary)); background: var(--state-bg, transparent); }
+.dr-list .dr-row-state span { color: inherit; font-size: inherit; }
+.dr-list .dr-s-open { --state-bar: var(--warning-text); --state-text: var(--warning-text); --state-bg: var(--warning-bg); }
+.dr-list .dr-s-untested { --state-bar: var(--info-text); --state-text: var(--info-text); --state-bg: var(--info-bg); border-left-style: double; }
+.dr-list .dr-s-retested { --state-bar: var(--success-text); --state-text: var(--success-text); --state-bg: var(--success-bg); }
+/* Both closed states: a grey row on one line. Quieter by colour, never by opacity, so the contrast holds. */
+.dr-list .dr-closed { --state-bar: var(--text-secondary); --state-text: var(--text-secondary); background: var(--bg-tertiary); color: var(--text-secondary); }
+.dr-list .dr-closed > div { flex-direction: row; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3); }
+.dr-list .dr-closed strong { font-weight: 400; overflow-wrap: anywhere; }
+.dr-list .dr-closed .dr-row-state { border-color: var(--text-secondary); }
 .dr-group { display: flex; flex-direction: column; gap: var(--sp-2); }
 .dr-sections { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-3); }
 .dr-sections > li { display: flex; flex-direction: column; gap: var(--sp-2); }
@@ -94,6 +101,7 @@
 .dr-readers { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: var(--sp-2); list-style: none; margin: 0; padding: 0; }
 .dr-readers li { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3); border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--bg-secondary); }
 .dr-readers span { font-size: var(--text-sm); color: var(--text-secondary); }
+.dr-why { margin: 0; overflow-wrap: anywhere; }
 
 /* t/4005: what can't work as written. */
 .dr-cannot > h3, .dr-cannot-line { color: var(--warning-text); }

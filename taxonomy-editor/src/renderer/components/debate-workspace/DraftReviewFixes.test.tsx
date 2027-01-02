@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DraftPart, DraftProblem, DraftTest } from '@lib/debate/draftTest/types';
 import { renderWithTopic } from '../../topic/testing';
 import { DraftResults, NOT_PUT_IN, type ResultsActions, type ResultsView } from './DraftResults';
-import { askedLine } from './draftListModel';
+import { raisedLine } from './draftListModel';
 import { markedPassage, placedProblems } from './draftMarkModel';
 
 const camps = [{ id: 'accelerationist', label: 'Accelerationist' }, { id: 'safetyist', label: 'Safetyist' }, { id: 'skeptic', label: 'Skeptic' }];
@@ -85,12 +85,33 @@ describe('an unfinished test (t/3964)', () => {
   });
 });
 
-describe('the line under "Raised by"', () => {
-  it('does not say nobody else agreed while another critic was never heard', () => {
-    const p = problem({ stand: { safetyist: 'none' } });
-    expect(askedLine(part([p]), p, camps, [], id => id)).toBe('');
-    const all = problem({ stand: { safetyist: 'none', skeptic: 'none' } });
-    expect(askedLine(part([all]), all, camps, [], id => id)).toBe('Nobody else agreed when asked');
+describe('who raised it and who agreed, in one sentence (t/4033)', () => {
+  const line = (over: Partial<DraftProblem>) => {
+    const p = problem(over);
+    return raisedLine(part([p]), p, camps, [], id => id[0].toUpperCase() + id.slice(1));
+  };
+  const skeptic = ['skeptic'];
+  const two = ['accelerationist', 'skeptic'];
+
+  it.each<[string, Partial<DraftProblem>, string]>([
+    ['two agreed', { raised_by: skeptic, stand: { accelerationist: 'condition', safetyist: 'objection' } }, 'Raised by Skeptic, and Accelerationist and Safetyist agreed.'],
+    ['one agreed', { raised_by: skeptic, stand: { accelerationist: 'condition', safetyist: 'none' } }, 'Raised by Skeptic, and Accelerationist agreed.'],
+    ['nobody else agreed', { raised_by: ['safetyist'], stand: { accelerationist: 'none', skeptic: 'none' } }, 'Raised by Safetyist, but nobody else agreed.'],
+    ['two raised it, the third agreed', { raised_by: two, stand: { safetyist: 'objection' } }, 'Raised by Accelerationist and Skeptic, and Safetyist agreed.'],
+    ['two raised it, the third did not', { raised_by: two, stand: { safetyist: 'none' } }, 'Raised by Accelerationist and Skeptic, but Safetyist did not agree.'],
+    ['all three raised it', { raised_by: ['accelerationist', 'safetyist', 'skeptic'] }, 'Raised by all three critics.'],
+    ['saved before critics were asked', { raised_by: skeptic, stand: undefined, why: undefined }, 'Raised by Skeptic.'],
+    ['another critic never heard', { raised_by: skeptic, stand: { safetyist: 'none' }, why: undefined }, 'Raised by Skeptic.'],
+    ['an answer lost, the other said no', { raised_by: skeptic, stand: { safetyist: 'none' }, why: { accelerationist: 'unread' } }, 'Raised by Skeptic, but nobody else agreed. One answer lost.'],
+    ['both other answers lost', { raised_by: skeptic, stand: {}, why: { accelerationist: 'unread', safetyist: 'unread' } }, 'Raised by Skeptic. Two answers lost.'],
+    ['two raised it, the third lost', { raised_by: two, stand: {}, why: { safetyist: 'unread' } }, 'Raised by Accelerationist and Skeptic. One answer lost.'],
+  ])('%s', (_case, over, words) => {
+    expect(line(over)).toBe(words);
+  });
+
+  it('does not say "all" when there are only two critics', () => {
+    const p = problem({ raised_by: two });
+    expect(raisedLine(part([p]), p, camps.filter(c => two.includes(c.id)), [], id => id[0].toUpperCase() + id.slice(1))).toBe('Raised by Accelerationist and Skeptic.');
   });
 });
 
