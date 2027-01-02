@@ -253,7 +253,7 @@ export const createDraftRunSlice: StateCreator<DebateStore, [], [], DraftRunSlic
   /** Writes the list's suggested changes as exact wording (t/4030), with the debaters' model. */
   async function wordList(run: Run, partId: string): Promise<void> {
     const before = openTest(run);
-    if (!draftWording.inApp || !before || run.signal.aborted) return;
+    if (!draftWording.on || !before || run.signal.aborted) return;
     const { signal, useModel } = run;
     await wordPart(before, partId, get().activeDebate!.transcript, {
       ask: prompt => askModel(run, useModel, prompt, 'draft-wording', readRoom(useModel)),

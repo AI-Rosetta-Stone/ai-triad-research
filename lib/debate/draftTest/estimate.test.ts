@@ -108,7 +108,7 @@ describe('the estimate before a test', () => {
 });
 
 describe('the suggested wording call in the counts and the estimate (t/4030)', () => {
-  afterEach(() => { draftWording.inApp = false; });
+  afterEach(() => { draftWording.on = false; });
   const fixed = { ...test, parts: [part('P1', true)] } as unknown as DraftTest;
   const figures = (t: DraftTest) => ({
     counts: draftCallCounts(t, ['P1'], 3).most,
@@ -118,9 +118,9 @@ describe('the suggested wording call in the counts and the estimate (t/4030)', (
   });
 
   it('is in neither while the switch is off, and one more call a part when it is on', () => {
-    expect(draftWording.inApp).toBe(false);
+    expect(draftWording.on).toBe(false);
     const off = figures(test);
-    draftWording.inApp = true;
+    draftWording.on = true;
     const on = figures(test);
     expect([on.counts - off.counts, on.further - off.further, on.relist - off.relist]).toEqual([1, 1, 1]);
     expect(on.estimate.calls.most).toBe(off.estimate.calls.most + 1);
@@ -131,7 +131,7 @@ describe('the suggested wording call in the counts and the estimate (t/4030)', (
 
   it('is never counted for a part the author has fixed, which has no changes to word', () => {
     const off = figures(fixed);
-    draftWording.inApp = true;
+    draftWording.on = true;
     expect(figures(fixed).counts).toBe(off.counts);
     expect(figures(fixed).estimate.usd!.high).toBe(off.estimate.usd!.high);
   });

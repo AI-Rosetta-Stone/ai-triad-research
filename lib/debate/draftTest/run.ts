@@ -46,6 +46,7 @@ import { checkPart } from './check.js';
 import { askReasons } from './why.js';
 import { groupProblems } from './join.js';
 import { summarizePart } from './summary.js';
+import { draftWording } from './callCount.js';
 import { wordPart } from './wording.js';
 import { paidReply, spendLedger } from './spendLedger.js';
 import { addDraftCall, type DraftCallLog, type RecordCall } from './callLog.js';
@@ -270,7 +271,7 @@ async function summarize(
   });
   const asking = { join: call('join', model), mark: call('mark', model) };
   const grouped = await groupProblems(latest, partId, { signal: s.stop.signal, ask: (prompt, step) => asking[step](prompt), model, save, record: calledBy(model) });
-  const worded = await wordPart(grouped, partId, transcript, { signal: s.stop.signal, ask: call('wording', model), model, save, record: calledBy(model) });
+  const worded = !draftWording.on ? grouped : await wordPart(grouped, partId, transcript, { signal: s.stop.signal, ask: call('wording', model), model, save, record: calledBy(model) });
   await reasons(worded, partId, transcript, saveAs, save, s);
 }
 

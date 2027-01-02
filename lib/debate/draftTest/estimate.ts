@@ -100,7 +100,7 @@ function passageCalls(part: DraftPart, draftChars: number, o: DraftEstimateOptio
       listing(MEASURED.check, o.checkModel),
       listing(MEASURED.join),
       listing(MEASURED.mark),
-      ...(draftWording.inApp && !part.fixed ? [listing(MEASURED.wording)] : []),
+      ...(draftWording.on && !part.fixed ? [listing(MEASURED.wording)] : []),
       ...readers(MEASURED.why, o.debaters, 'high', 'reread'),
     ],
   };

@@ -10,6 +10,7 @@
 // It lives in scripts/__tests__ because it imports both the renderer and the main process, which no folder under src/
 // may do (.dependency-cruiser.cjs); see communityGlossaryBridgeContract.test.ts (t/1531).
 
+import { draftWording } from '../../../lib/debate/draftTest/callCount';
 import { describe, it, expect, vi, afterAll } from 'vitest';
 import { DEFAULT_TEMPERATURE } from '../../../lib/ai-client/defaults';
 
@@ -226,7 +227,7 @@ describe('Test my draft: the app and the command (t/3932)', () => {
     expect(app.every(c => c.answer === h.reply(c.prompt))).toBe(true);
     expect(app.filter(c => c.step === 'check').every(c => c.model === reader)).toBe(true);
     const out = h.path.join(h.root, 'out');
-    expect(new Set(app.map(c => c.step))).toEqual(new Set(['turn', 'summary', 'check', 'join', 'mark', 'why']));
+    expect(new Set(app.map(c => c.step))).toEqual(new Set(['turn', 'summary', 'check', 'join', 'mark', 'why', ...(draftWording.on ? ['wording'] : [])]));
     expect(written(out).map(c => c.step).sort()).toEqual(app.map(c => c.step).sort());
 
     h.sent.app.length = 0;

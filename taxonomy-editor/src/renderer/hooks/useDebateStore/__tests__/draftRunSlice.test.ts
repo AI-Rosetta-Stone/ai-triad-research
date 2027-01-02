@@ -58,7 +58,7 @@ beforeEach(() => {
     await deps.ask('wording prompt');
     await deps.save({ ...test, parts: test.parts.map((p: { id: string }) => (p.id === partId ? { ...p, worded_by: deps.model } : p)) });
   });
-  draftWording.inApp = false;
+  draftWording.on = false;
   open();
 });
 
@@ -222,7 +222,7 @@ describe('debateDraftPart and debateDraftAgenda', () => {
   });
 
   it('with the switch on, asks once for the wording and keeps it (t/4030)', async () => {
-    draftWording.inApp = true;
+    draftWording.on = true;
     await store().debateDraftPart('P1');
     expect(wordingAsked()).toBe(1);
     expect(parts()[0].worded_by).toBe('gemini-test');
