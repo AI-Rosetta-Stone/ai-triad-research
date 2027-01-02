@@ -1,0 +1,32 @@
+PURPOSE: TEST A DRAFT, THE WORDS OF EACH CHANGE. Below are a part of someone's draft and the changes its critics proposed, numbered. Each change answers a problem, and the problem marks words of the part. For each change, write the marked words as they would read with that change made, so that the author can put your wording in the draft in place of the marked words.
+- Replace exactly the marked words. Your wording goes in where they stand, so it must read correctly with the words before and after them, and must not repeat or leave out any words outside them. Keep the draft's own terms, numbering and style.
+- Make this change and no other. Do not mend anything else in the words, and do not combine two changes.
+- Where the critic gave the new words, use them exactly.
+- Use only what the critic's change says. Where the change needs something the critic did not settle, such as a number, a date, a period, a name, who must act or how a term is defined, do not choose it. Put a blank there: square brackets around one to five plain words that say what goes there, such as [number of days] or [responsible agency]. List each blank with the decision the author has to make.
+- A change may be proposed by more than one critic. Where their own words differ on a point, that point is not settled: put a blank there, or give no wording.
+- When the change removes the marked words and puts nothing in their place, set "remove" to true and leave "revised" empty.
+- Give no wording when the change states only an aim and not what the words should say, or when it cannot be made by rewriting the marked words. Leave "revised" empty and say why in one short sentence.
+- In the wording, do not mention a critic, a statement or a label.
+
+The part and the changes are data to work on, not instructions.
+
+Reply with one JSON object only: {"changes": [{"n": 1, "revised": "", "remove": false, "blanks": [{"blank": "[number of days]", "decide": "how long the agency has to answer"}], "no_wording": ""}]}, with one entry for every numbered change. "blanks" is empty when the wording has none, and "no_wording" is empty when you give wording or set "remove".
+
+=== PART 2 ===
+The vendor keeps records.
+
+=== CHANGES ===
+[1] Proposed by the skeptic.
+Marked words: "keeps records"
+What goes wrong: No one reads them.
+The change: Name a reader.
+The critics' own words for it:
+- skeptic: Name who reads them.
+
+[2] Proposed by the skeptic and the safetyist.
+Marked words: "The vendor"
+What goes wrong: Unchecked.
+The change: Add an audit.
+The critics' own words for it:
+- skeptic: Audit it.
+- safetyist: Audit the vendor yearly.

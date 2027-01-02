@@ -13,8 +13,17 @@ export interface DraftFix {
   id: string;
   text: string;
   ai_drafted: boolean;
-  /** The problem's quoted sentence with this fix applied, for the author to edit. Absent: start from the quote. */
+  /** t/4030: the words of the part this change was written for. Not always the problem's `quote`: a joined problem
+   *  carries changes made for its members' words. Set with `revised`, `remove` or `no_wording`. */
+  replaces?: string;
+  /** `replaces` with this change made, for the author to put in its place. Absent: start from the quote. */
   revised?: string;
+  /** The change takes `replaces` out and puts nothing in its place. */
+  remove?: true;
+  /** What the author still has to decide: each `blank` is in `revised` word for word. */
+  blanks?: { blank: string; decide: string }[];
+  /** Why no wording was given. */
+  no_wording?: string;
   entry_ids: string[];
   cost?: { text: string; entry_ids: string[] };
   objection?: { by: string; text: string; entry_ids: string[] };
@@ -161,6 +170,8 @@ export interface DraftPart {
   /** t/4009: the model whose reply joined repeated problems, and the one that marked them. Absent: not done. */
   joined_by?: string;
   marked_by?: string;
+  /** t/4030: the model that wrote the changes as wording. Absent: not done. */
+  worded_by?: string;
   /** How often the part was debated again from the start (t/3962). Problem ids are only compared within one run. */
   run?: number;
   problems?: DraftProblem[];

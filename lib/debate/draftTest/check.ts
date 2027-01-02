@@ -55,9 +55,9 @@ function assertCheckCompany(test: DraftTest, { backend, sameFamily }: CheckDeps)
 const SAME_PROBLEM = 0.6;
 
 /** The problems each statement raises, and the changes its own reply proposes. */
-interface Said { raises: { quote: string; what: string }[]; proposes: string[] }
+export interface Said { raises: { quote: string; what: string }[]; proposes: string[] }
 
-function saidBy(turns: ReturnType<typeof turnsOf>): Map<string, Said> {
+export function saidBy(turns: ReturnType<typeof turnsOf>): Map<string, Said> {
   return new Map(turns.map(({ entry, turn }) => [entry.id, { raises: turn.reply!.problems.map(p => ({ quote: p.quote, what: p.what })), proposes: turn.reply!.fixes.map(f => f.change) }]));
 }
 
@@ -82,7 +82,7 @@ const THIS_CHANGE_REWORDED = 0.35;
  * Of the cited statements, those whose own reply carries this change. A statement that accepts it, or proposes a
  * different change on the same words, does not. When none has it in nearly these words, the closest rewording counts.
  */
-function proposersOf(entries: readonly string[], said: ReadonlyMap<string, Said>, change: string): string[] {
+export function proposersOf(entries: readonly string[], said: ReadonlyMap<string, Said>, change: string): string[] {
   const closeness = entries.map(e => ({ e, share: Math.max(0, ...(said.get(e)?.proposes ?? []).map(own => sharedWords(own, change))) }));
   const near = closeness.filter(c => c.share >= THIS_CHANGE);
   if (near.length > 0) return near.map(c => c.e);
