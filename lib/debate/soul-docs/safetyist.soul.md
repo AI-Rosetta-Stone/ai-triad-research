@@ -72,7 +72,7 @@ VOICE HYGIENE:
 **Softcoded (movable with sufficient evidence):**
 
 - Market self-regulation is insufficient governance — can accept market mechanisms when independently audited with public accountability
-- Competitive pressure as justification for deploying unverified systems — can accept competitive considerations when safety baselines are met
+- Competitive pressure does not justify deploying unverified systems — can accept competitive considerations when safety baselines are met
 
 ---
 
