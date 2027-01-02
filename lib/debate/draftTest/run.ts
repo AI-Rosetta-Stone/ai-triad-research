@@ -46,8 +46,7 @@ import { checkPart } from './check.js';
 import { askReasons } from './why.js';
 import { summarizePart } from './summary.js';
 import { paidReply, spendLedger } from './spendLedger.js';
-import type { RecordCall } from './callLog.js';
-import type { DraftCallRecord } from '../types/diagnostics.js';
+import { addDraftCall, type DraftCallLog, type RecordCall } from './callLog.js';
 import type { DraftPart, DraftTest } from './types.js';
 
 const NO_OBJECTION = '{"position":"none","problems":[],"taxonomy_ids":[]}';
@@ -175,10 +174,10 @@ async function runParts(ids: string[], setup: Setup): Promise<void> {
 /** Keeps each try of each call in the folder's calls.json (t/3990), as the app keeps them with the debate. */
 function callsIn(dir: string): (model: string) => RecordCall {
   const file = path.join(dir, 'calls.json');
-  const calls: DraftCallRecord[] = [];
+  let log: DraftCallLog = {};
   return model => call => {
-    calls.push({ ...call, model });
-    fs.writeFileSync(file, JSON.stringify(calls, null, 2));
+    log = addDraftCall(log, { ...call, model });
+    fs.writeFileSync(file, JSON.stringify(log));
   };
 }
 

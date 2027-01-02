@@ -4,7 +4,30 @@
 // One record for each try of each AI call (t/3990), so the author can read what was sent and what came back. A record
 // holds the whole draft: it goes to the host's record function and nowhere else, never a log. Browser-safe.
 
-import type { DraftCallRecord } from '../types/diagnostics.js';
+import type { DebateDiagnostics, DraftCallRecord, StoredDraftCall } from '../types/diagnostics.js';
+
+/** The part of a debate's diagnostics that holds the calls. */
+export type DraftCallLog = Pick<DebateDiagnostics, 'draft_calls' | 'draft_prompt_blocks'>;
+
+const BETWEEN = '\n\n';
+
+/** `log` with one more call. The app adds it to the debate's `diagnostics`, the command to the part's calls.json. */
+export function addDraftCall<T extends DraftCallLog>(log: T, call: DraftCallRecord): T {
+  const blocks = [...(log.draft_prompt_blocks ?? [])];
+  const at = new Map(blocks.map((block, i) => [block, i]));
+  const prompt = call.prompt.split(BETWEEN).map(block => {
+    const found = at.get(block);
+    if (found !== undefined) return found;
+    at.set(block, blocks.length);
+    return blocks.push(block) - 1;
+  });
+  return { ...log, draft_calls: [...(log.draft_calls ?? []), { ...call, prompt }], draft_prompt_blocks: blocks };
+}
+
+/** The prompt of a saved call, word for word as it was sent. */
+export function draftCallPrompt(log: DraftCallLog, call: StoredDraftCall): string {
+  return call.prompt.map(i => log.draft_prompt_blocks?.[i] ?? '').join(BETWEEN);
+}
 
 /** The host adds the model and saves the record with the debate's diagnostics. */
 export type RecordCall = (call: Omit<DraftCallRecord, 'model'>) => void | Promise<void>;

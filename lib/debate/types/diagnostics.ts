@@ -259,8 +259,13 @@ export interface DebateDiagnostics {
   entries: Record<string, EntryDiagnostics>;
   overview: DebateOverviewDiagnostics;
   /** Test my draft: every try of every AI call, in order (t/3990). Each prompt holds the author's draft. */
-  draft_calls?: DraftCallRecord[];
+  draft_calls?: StoredDraftCall[];
+  /** The blocks of those prompts, each kept once; read a prompt with `draftCallPrompt`. */
+  draft_prompt_blocks?: string[];
 }
+
+/** A record as it is saved: the prompt is the numbers of its blocks. Prompts repeat the draft, so this saves most of it. */
+export type StoredDraftCall = Omit<DraftCallRecord, 'prompt'> & { prompt: number[] };
 
 /** One try of one AI call in Test my draft (t/3990). */
 export interface DraftCallRecord {

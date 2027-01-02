@@ -6,7 +6,7 @@ import type { TranscriptEntry } from '../types/session.js';
 import type { DraftCallRecord } from '../types/diagnostics.js';
 import { splitDraft } from './parts.js';
 import { runPart, type RunPartDeps } from './runPart.js';
-import { startCall } from './callLog.js';
+import { addDraftCall, draftCallPrompt, startCall, type DraftCallLog } from './callLog.js';
 
 const TEXT = 'The vendor keeps records. Fines apply.';
 const NONE = '{"position":"none","problems":[],"taxonomy_ids":[]}';
@@ -45,6 +45,14 @@ describe('a record of each try (t/3990)', () => {
     expect(added[0].type).toBe('statement');
     expect(warn.mock.calls.flat().join(' ')).toContain('was not saved');
     expect(warn.mock.calls.flat().join(' ')).not.toContain('vendor');
+  });
+
+  it('keeps each block of the prompts once and gives every prompt back word for word', () => {
+    const call = (prompt: string): DraftCallRecord => ({ step: 'turn', try: 1, model: 'm', started_at: 't', ms: 1, prompt });
+    const prompts = ['You argue.\n\nDRAFT\n\nReply.', 'You object.\n\nDRAFT\n\n\n\nReply.\n'];
+    const log = prompts.reduce<DraftCallLog>((made, p) => addDraftCall(made, call(p)), {});
+    expect(log.draft_calls!.map(c => draftCallPrompt(log, c))).toEqual(prompts);
+    expect(log.draft_prompt_blocks!.filter(b => b === 'DRAFT')).toHaveLength(1);
   });
 
   it('times the try', async () => {
