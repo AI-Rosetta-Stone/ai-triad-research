@@ -92,12 +92,13 @@ function withRunResult(latest: DraftPart, ran: DraftPart): DraftPart {
 /** What one run keeps from its start: the debate it was started on, and the model every one of its calls uses. */
 interface Run { debateId: string; lease: RunLease; signal: AbortSignal; useModel: string; end: () => void; unsavedCalls?: boolean }
 
-/** A debate that has recorded nothing yet, for the calls of a run to be added to. */
-const NO_DIAGNOSTICS: NonNullable<DebateSession['diagnostics']> = {
+/** A debate that has recorded nothing yet, for the calls of a run to be added to. A new one each time: a save writes
+ *  into `overview`. */
+const noDiagnostics = (): NonNullable<DebateSession['diagnostics']> => ({
   enabled: false,
   entries: {},
   overview: { total_ai_calls: 0, total_response_time_ms: 0, claims_accepted: 0, claims_rejected: 0, move_type_counts: {}, disagreement_type_counts: {} },
-};
+});
 
 export const createDraftRunSlice: StateCreator<DebateStore, [], [], DraftRunSlice> = (set, get) => {
   const model = (): string => get().debateModel || useTaxonomyStore.getState().geminiModel;
@@ -107,7 +108,7 @@ export const createDraftRunSlice: StateCreator<DebateStore, [], [], DraftRunSlic
     return call => {
       const latest = get().activeDebate;
       if (latest?.id !== run.debateId || !run.lease.isValid()) return;
-      set({ activeDebate: { ...latest, diagnostics: addDraftCall(latest.diagnostics ?? NO_DIAGNOSTICS, { ...call, model: useModel }) } });
+      set({ activeDebate: { ...latest, diagnostics: addDraftCall(latest.diagnostics ?? noDiagnostics(), { ...call, model: useModel }) } });
       run.unsavedCalls = true;
     };
   }
