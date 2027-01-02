@@ -7,12 +7,13 @@
 import { useId, type ReactNode } from 'react';
 import { scrollWithin } from '../../utils/scrollWithin';
 import { countWord, type DraftSection, type DraftTurn } from './draftDebateModel';
+import { DraftWords, InDraft } from './DraftWords';
 import './DraftDebate.css';
 
 type OpenProblem = (partId: string, problemId: string) => void;
 
-function Turn({ turn, label, beside, partId, onOpenProblem }: {
-  turn: DraftTurn; label: string; beside: boolean; partId: string; onOpenProblem?: OpenProblem;
+function Turn({ turn, label, beside, partId, text, onOpenProblem }: {
+  turn: DraftTurn; label: string; beside: boolean; partId: string; text: string; onOpenProblem?: OpenProblem;
 }) {
   return (
     <div className={beside ? 'dd-row dd-beside' : 'dd-row'}>
@@ -20,7 +21,7 @@ function Turn({ turn, label, beside, partId, onOpenProblem }: {
         <div className="dd-aside">
           {turn.raised.map(({ number, problem }) => (
             <div key={problem.id}>
-              <blockquote>“{problem.quote}”</blockquote>
+              <blockquote><InDraft text={text} quote={problem.quote} shown={`“${problem.quote}”`} /></blockquote>
               <span>Became problem {number}</span>
               {onOpenProblem && <button type="button" className="dp-link" aria-label={`Open problem ${number}`} onClick={() => onOpenProblem(partId, problem.id)}>Open the problem</button>}
             </div>
@@ -29,7 +30,7 @@ function Turn({ turn, label, beside, partId, onOpenProblem }: {
       )}
       <div className={turn.failed ? 'dd-turn dd-failed' : 'dd-turn'}>
         <strong>{label}</strong>
-        <p>{turn.text}</p>
+        <p><DraftWords said={turn.text} text={text} /></p>
       </div>
     </div>
   );
@@ -43,7 +44,7 @@ function Rounds({ section, campLabel, onOpenProblem }: { section: DraftSection; 
     <div key={round}>
       <h4 className="dd-round">Round {round} · {round === 1 ? 'each reader reads on its own' : 'they answer each other'}</h4>
       {section.turns.map((turn, i) => turn.round === round && (
-        <Turn key={turn.id} turn={turn} label={campLabel(turn.camp)} beside={first >= 0 && i >= first} partId={section.part.id} onOpenProblem={onOpenProblem} />
+        <Turn key={turn.id} turn={turn} label={campLabel(turn.camp)} beside={first >= 0 && i >= first} partId={section.part.id} text={section.part.debated_text ?? section.part.text} onOpenProblem={onOpenProblem} />
       ))}
     </div>
   ));

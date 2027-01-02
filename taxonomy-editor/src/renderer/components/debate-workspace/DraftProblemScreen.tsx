@@ -8,6 +8,7 @@ import type { DraftAnswer, DraftPart, DraftProblem } from '@lib/debate/draftTest
 import { scrollWithin } from '../../utils/scrollWithin';
 import { NOT_SAVED } from './ProblemCard';
 import { NO_REASONS, REASON_ROWS, VERDICT_WORDS, rowIsEmpty, type OfferedChange, type ReaderColumn, type ReasonRow } from './draftProblemScreenModel';
+import { InDraft } from './DraftWords';
 
 export interface ProblemScreenActions {
   onAnswer: (answer: DraftAnswer | undefined) => boolean;
@@ -230,7 +231,7 @@ function Quote({ part, quote, section, answer }: { part: DraftPart; quote: strin
       <p className="dr-label">{whole ? heading : answer?.kind === 'changed' ? 'Your draft said' : 'Your draft says'}</p>
       {whole ? (
         <blockquote>{at < 0 || !quote ? text : <>{text.slice(0, at)}<mark ref={mark}>{quote}</mark>{text.slice(at + quote.length)}</>}</blockquote>
-      ) : <blockquote>“{quote}”</blockquote>}
+      ) : <blockquote><InDraft text={text} quote={quote} shown={`“${quote}”`} /></blockquote>}
       <button type="button" className="dp-link dr-back" aria-expanded={whole} onClick={() => setWhole(v => !v)}>
         {whole ? 'Hide the section' : 'Show the whole section'}
       </button>

@@ -123,6 +123,7 @@ describe('the problem screen (t/3964, r1)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Hide the section' }));
     expect(document.querySelector('mark')).toBeNull();
     expect(screen.getByText('“You are responsible.”')).toBeTruthy();
+    expect(document.querySelector('.draft-words')?.textContent).toBe('“You are responsible.”'); // t/3992: the draft's own words
   });
 
   it('shows the section without a mark when the quote is not in it, as the readers read it once changed (t/3986)', () => {

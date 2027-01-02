@@ -1,0 +1,2 @@
+/* t/3992: words from the author's own draft, quoted in a reader's words. */
+.draft-words { font-style: italic; background: var(--hl-mark-bg); color: inherit; }
