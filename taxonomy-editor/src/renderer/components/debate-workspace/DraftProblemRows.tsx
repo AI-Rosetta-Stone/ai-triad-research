@@ -5,7 +5,6 @@
 
 import type { DraftPart, DraftProblem, DraftTest } from '@lib/debate/draftTest/types';
 import type { TranscriptEntry } from '@lib/debate/types';
-import { wordsIn } from '@lib/debate/draftTest/quote';
 import { askedLine, excerptOf, isClosed, passageName, problemState, STATE_WORDS, type Numbered, type WordingNote } from './draftListModel';
 import { morePlaces, placesIn } from './draftJoinedModel';
 import { joinNames } from './draftProblemScreenModel';
@@ -15,8 +14,9 @@ interface Common { draft: DraftTest; label: (id: string) => string }
 
 function Where({ draft, part, problem }: { draft: DraftTest; part: DraftPart; problem: DraftProblem }) {
   const { before, quote, after } = excerptOf(part.text, problem.quote);
-  // The old words are not shown as if they were still there.
-  const gone = problem.answer?.kind === 'changed' && wordsIn(part.text, problem.quote) === undefined;
+  // Once the author has changed the passage, the old quote is not shown as if it were current,
+  // even when new words were only added beside it.
+  const gone = problem.answer?.kind === 'changed';
   const more = morePlaces(placesIn(part.text, problem).length);
   return (
     <>

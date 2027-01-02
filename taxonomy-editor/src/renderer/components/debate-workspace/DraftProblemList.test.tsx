@@ -83,6 +83,13 @@ describe('the one list of problems (t/4005)', () => {
     expect(screen.getByRole('status').textContent).toBe('0 of 1 decided.');
   });
 
+  it('does not show the old quote on a changed row when new words were only added beside it', () => {
+    // The passage still holds the quoted words, which is what an insertion leaves.
+    show(draftOf(part([answered('a', 'changed')])));
+    expect(row(1).querySelector('.dr-excerpt')?.textContent).toBe('You changed these words. Open it to see the new ones.');
+    expect(row(1).querySelector('mark')).toBeNull();
+  });
+
   it('says who agreed when asked and how many answers were lost, and nothing on an older list', () => {
     show(draftOf(part([problem('a', ['skeptic'], { stand: { accelerationist: 'condition' }, why: { safetyist: 'unread' } }), problem('b', ['skeptic'])])));
     expect(row(1).textContent).toContain('Agreed when asked: Accelerationist · one answer lost');
