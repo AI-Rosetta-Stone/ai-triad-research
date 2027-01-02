@@ -12,11 +12,11 @@ import { countWord, numberedProblems } from './draftDebateModel';
 import { NOT_SAVED } from './ProblemCard';
 import { DraftProblemScreen, Fixes } from './DraftProblemScreen';
 import { criticCards, needsOf } from './draftCardsModel';
-import { quotesOf, samePointAt } from './draftJoinedModel';
-import { countedItems, passageName, wordingNotes, earlierWording, placeIn, screenOrder } from './draftListModel';
+import { mainQuote, quotesOf, samePointAt } from './draftJoinedModel';
+import { countedItems, passageName, wordingNotes, earlierWording, placeIn, screenOrder, wrappedAsWritten } from './draftListModel';
 import type { RecordedAnswer } from './DraftRecorded';
 import { wordsIn } from '@lib/debate/draftTest/quote';
-import { isHardWrapped, joinWrapped } from './draftReflow';
+import { joinWrapped } from './draftReflow';
 import { DraftRetest } from './DraftRetest';
 import { DraftFinish } from './DraftFinish';
 import { DraftMarked } from './DraftMarked';
@@ -29,7 +29,8 @@ import './DraftResults.css';
 /** The answer just given, on the screen at `at`, said on the screen landed on until the next action. */
 export interface Decided { at: number; kind: 'kept' | 'not_a_problem' }
 
-export type ResultsView = { name: 'overview' } | { name: 'finish'; decided?: Decided } | { name: 'draft' } | { name: 'problem'; at: number; decided?: Decided } | { name: 'answer'; at: number; start?: string }
+/** `row`: the list opens at this screen's row, which the author just left. */
+export type ResultsView = { name: 'overview'; row?: number } | { name: 'finish'; decided?: Decided } | { name: 'draft' } | { name: 'problem'; at: number; decided?: Decided } | { name: 'answer'; at: number; start?: string }
   | { name: 'retest'; partId: string }
   /** The whole section's text, when it has no problem to answer. */
   | { name: 'section'; partId: string };
@@ -119,7 +120,8 @@ function Answer({ draft, transcript, camps, view, onView, runNote, runOff, actio
   const back = () => onView({ name: 'problem', at: view.at });
   const box = useRef<HTMLTextAreaElement>(null);
   // The words objected to are selected in the box, and in sight, so they need not be hunted for.
-  useEffect(() => { if (box.current) selectWords(box.current, problem.quote); }, [problem.quote]);
+  const objected = mainQuote(problem);
+  useEffect(() => { if (box.current) selectWords(box.current, objected); }, [objected]);
   const save = (test: boolean) => {
     if (!actions.onAnswerPassage(part.id, problem.id, text)) { setRefused(true); return; }
     if (!test) { back(); return; }
@@ -135,7 +137,7 @@ function Answer({ draft, transcript, camps, view, onView, runNote, runOff, actio
       <p>The problem: {problem.title}. Nothing is sent until you choose to test it.</p>
       <div className="dr-card">
         <p className="dr-label">The words objected to</p>
-        {quotesOf(problem).map(quote => <blockquote key={quote}><InDraft text={part.debated_text ?? part.text} quote={quote} shown={`“${isHardWrapped(part.text) ? joinWrapped(quote) : quote}”`} /></blockquote>)}
+        {quotesOf(problem).map(quote => <blockquote key={quote}><InDraft text={part.debated_text ?? part.text} quote={quote} shown={`“${wrappedAsWritten(draft, part) ? joinWrapped(quote) : quote}”`} /></blockquote>)}
         <label className="dr-edit">
           <span className="dr-label">{passageName(draft, part)}, your words</span>
           <textarea ref={box} rows={10} value={text} onChange={e => { setText(e.target.value); setRefused(false); setMissed(false); }} />
@@ -270,7 +272,29 @@ function Home(props: DraftResultsProps) {
   );
 }
 
+/** Every page opens at its top, not where the one before was scrolled to; back on the list, at the row the author left. */
+function useOpensAtTop(view: ResultsView, problems: number) {
+  const root = useRef<HTMLDivElement>(null);
+  const page = `${view.name}/${'at' in view ? view.at : ''}/${'partId' in view ? view.partId : ''}`;
+  const row = view.name === 'overview' ? view.row : undefined;
+  // After the screen's own effects, so the editor's scroll to its words does not move the page.
+  useEffect(() => {
+    const label = row === undefined ? '' : row < problems ? `Open problem ${row + 1}` : `Open wording note ${row - problems + 1}`;
+    const left = [...root.current?.querySelectorAll('button') ?? []].find(b => b.getAttribute('aria-label') === label);
+    if (!left) { scrollWithin(root.current, { block: 'start', behavior: 'auto' }); return; }
+    scrollWithin(left.closest('li'), { block: 'center', behavior: 'auto' });
+    left.focus({ preventScroll: true });
+    // Only a new page moves the scroll: an answer given on a page leaves the author where they are.
+  }, [page]);
+  return root;
+}
+
 export function DraftResults(props: DraftResultsProps) {
+  const root = useOpensAtTop(props.view, numberedProblems(props.draft).length);
+  return <div ref={root}><Screens {...props} /></div>;
+}
+
+function Screens(props: DraftResultsProps) {
   const { draft, transcript, camps, view, onView, actions, asking, runOff } = props;
   const problems = numberedProblems(draft);
   // One index per screen: the problems, then the wording notes. Previous and Next go in the list's order, not this one.
@@ -309,7 +333,7 @@ export function DraftResults(props: DraftResultsProps) {
       key={key} part={part} problem={problem} passage={passage} where={`${place.pos + 1} of ${screens.length} · ${name} · ${passage}`} all={countedItems(problems.length, screens.length - problems.length)} label={label}
       previousKind={kindAt(place.previous ?? 0)} nextKind={kindAt(place.next ?? 0)} recorded={recorded(view.decided, here)}
       hasPrevious={place.previous !== undefined} hasNext={place.next !== undefined} lastOpen={place.nextOpen === undefined} unfinished={readSoFar(draft) ? `${NOT_FINISHED} ${readSoFar(draft)}` : undefined}
-      earlier={earlierWording(draft, part, problem)}
+      earlier={earlierWording(draft, part, problem)} wrapped={wrappedAsWritten(draft, part)}
       samePoint={samePointAt(screens, problem).map(at => ({
         step: placeIn(order, at).pos - place.pos,
         name: at < problems.length ? `problem ${at + 1}` : `wording note ${at - problems.length + 1}`,
@@ -331,7 +355,7 @@ export function DraftResults(props: DraftResultsProps) {
         onAskReasons: () => actions.onAskReasons(part.id),
         onReadDebate: actions.onReadDebate,
         onGo: step => onView({ name: 'problem', at: order[place.pos + step].at }),
-        onAll: () => onView({ name: 'overview' }),
+        onAll: () => onView({ name: 'overview', row: view.at }),
         onFinish: () => onView({ name: 'finish' }),
         onDecided: kind => {
           const decided = { at: view.at, kind };

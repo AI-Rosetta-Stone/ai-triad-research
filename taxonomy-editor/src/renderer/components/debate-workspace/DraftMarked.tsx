@@ -8,7 +8,7 @@ import { KeyboardEvent, useState, type ReactNode } from 'react';
 import type { DraftPart, DraftTest } from '@lib/debate/draftTest/types';
 import type { TranscriptEntry } from '@lib/debate/types';
 import { joinNames } from './draftProblemScreenModel';
-import { countedItems, isQuiet, passageName, problemState, shortName, STATE_WORDS } from './draftListModel';
+import { countedItems, isQuiet, passageName, problemState, shortName, STATE_WORDS, wrappedAsWritten } from './draftListModel';
 import { markedPassage, placedProblems, type PlacedProblem, type Segment } from './draftMarkModel';
 import './DraftMarked.css';
 import './DraftReflow.css';
@@ -66,7 +66,7 @@ function Passage({ part, placed, draft, transcript, camps, label, onOpen }: Pick
     <section className="dm-passage" aria-label={passageName(draft, part)}>
       <h3>{passageName(draft, part)}</h3>
       {note && <p className="dr-muted">{note}</p>}
-      {markedPassage(part, placed).map((paragraph, i) => (
+      {markedPassage(part, placed, wrappedAsWritten(draft, part)).map((paragraph, i) => (
         <div key={i} className="dm-row">
           <p className={`dm-text${paragraph.level ? ` dr-level-${paragraph.level}` : ''}`}>{paragraph.segments.map((segment, k) => <Words key={k} segment={segment} onOpen={onOpen} />)}</p>
           <div className="dm-cards">

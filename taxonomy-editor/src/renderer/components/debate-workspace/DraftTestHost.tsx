@@ -23,10 +23,11 @@ import { useTopic } from '../../topic/TopicProvider';
 import { recipientWarnings } from '../debate/draftRecipients';
 import { CheckParts, type DraftRecipients } from './CheckParts';
 import { DraftDebatePage } from './DraftDebatePage';
-import { DraftResults, type ResultsView } from './DraftResults';
+import { DraftResults, type DraftResultsProps, type ResultsView } from './DraftResults';
 import { DraftRunNote } from './DraftRunNote';
 import { DraftRunning } from './DraftRunning';
 import { DraftTestScreen } from './DraftTestScreen';
+import { useRunKey } from './DraftNoKey';
 import { draftSections, numberedProblems } from './draftDebateModel';
 
 /** The model registry's name for a company; `null` is the author's own Ollama server. */
@@ -62,6 +63,13 @@ function partOfView(draft: DraftTest, view: ResultsView): string | undefined {
 const debateStart = (draft: DraftTest, view: ResultsView) =>
   ({ startPartId: partOfView(draft, view), startProblemId: view.name === 'problem' ? numberedProblems(draft)[view.at]?.problem.id : undefined });
 
+const runBackend = (draft: DraftTest, model: string): string => draft.ai_companies?.run ?? backendForModelWithFallback(model);
+
+/** What is said beside a run button. With no key, nothing is said about a key being used or who receives the draft. */
+const runNoteOf = (noKey: boolean, model: string, debaters: number): DraftResultsProps['runNote'] => (changed, ids, buttons, lead) => (noKey ? buttons : (
+  <DraftRunNote recipients={recipientsOf(changed, model)} warnings={warningsOf(changed, model)} calls={draftCallCounts(changed, ids, debaters)} lead={lead}>{buttons}</DraftRunNote>
+));
+
 /** Who receives the draft: what the author was shown and kept, or the debate's model's company alone (t/3809). */
 function recipientsOf(draft: DraftTest, model: string): DraftRecipients {
   const run = companyName(draft.ai_companies?.run ?? backendForModelWithFallback(model));
@@ -96,7 +104,7 @@ function problemOpener(draft: DraftTest, busy: boolean, show: (at: number) => vo
   return (partId: string, problemId: string) => show(numberedProblems(draft).findIndex(p => p.part.id === partId && p.problem.id === problemId));
 }
 
-export function DraftTestHost({ debate, draft, runOff }: {
+export function DraftTestHost({ debate, draft, runOff: shut }: {
   debate: DebateSession;
   draft: DraftTest;
   /** t/3871: why this reader may not run the draft (free tier, or a model not allowed). Set = every run button is off. */
@@ -112,6 +120,8 @@ export function DraftTestHost({ debate, draft, runOff }: {
   const asking = useDebateStore(s => s.debateGenerating);
   const error = useDebateStore(s => s.debateError);
   const model = useDebateStore(s => s.debateModel) || useTaxonomyStore.getState().geminiModel;
+  const backend = runBackend(draft, model);
+  const { runOff, noKey } = useRunKey(companyName(backend), backend, shut);
   const store = useDebateStore.getState;
   const topic = useTopic();
   const camps = debate.active_povers.filter(id => id !== 'user').map(id => ({ id, label: POVER_INFO[id as keyof typeof POVER_INFO].label, wants: topic.camps.find(c => c.key === id)?.wants }));
@@ -157,7 +167,7 @@ export function DraftTestHost({ debate, draft, runOff }: {
       ) : !table && !needsAgenda(draft) ? (
         <DraftResults
           draft={draft} title={debate.title} transcript={debate.transcript} camps={camps} view={view} onView={setView}
-          runNote={(changed, ids, buttons, lead) => <DraftRunNote recipients={recipientsOf(changed, model)} warnings={warningsOf(changed, model)} calls={draftCallCounts(changed, ids, camps.length)} lead={lead}>{buttons}</DraftRunNote>}
+          runNote={runNoteOf(noKey, model, camps.length)}
           asking={askingWhy} runOff={runOff}
           actions={{
             onAnswer: (partId, problemId, answer) => store().setDraftAnswer(partId, problemId, answer),

@@ -78,7 +78,8 @@ describe('DraftDebatePage', () => {
     cleanup();
     scrolled.mockClear();
     page();
-    expect(scrolled).not.toHaveBeenCalled();
+    // With no problem to go to, the page opens at its top.
+    expect(scrolled.mock.calls.map(c => c[1])).toEqual([{ block: 'start', behavior: 'auto' }]);
   });
 
   it('shows one section at a time, each reader’s answer in section words, and what the app did', () => {

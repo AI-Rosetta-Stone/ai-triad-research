@@ -16,9 +16,9 @@ const withLeadIns = <T extends { level: number; changed: boolean }>(items: reado
   return items.filter((_, i) => keep.has(i));
 };
 
-export function DraftChange({ before, after, passage, label, problem }: { before: string; after: string; passage: string; label: string; problem: DraftProblem }) {
+export function DraftChange({ before, after, wrapped, passage, label, problem }: { before: string; after: string; wrapped?: boolean; passage: string; label: string; problem: DraftProblem }) {
   const [whole, setWhole] = useState(false);
-  const { now, was } = passageChange(before, after);
+  const { now, was } = passageChange(before, after, wrapped);
   const marked = now.some(item => item.segments.some(s => s.added));
   // The words objected to are marked where they stood.
   const places = placesIn(before, problem);

@@ -9,7 +9,16 @@ import type { DraftProblem } from '@lib/debate/draftTest/types';
 
 export interface Place { from: number; to: number }
 
-export const quotesOf = (problem: DraftProblem): string[] => [problem.quote, ...(problem.also_quotes ?? [])];
+const plain = (words: string): string => words.replace(/\s+/g, ' ').trim();
+
+/** The problem's quotes, without one that is only part of another: the same words are not quoted twice (t/4019). */
+export function quotesOf(problem: DraftProblem): string[] {
+  const all = [problem.quote, ...(problem.also_quotes ?? [])];
+  return all.filter((quote, i) => !all.some((other, j) => j !== i && plain(other).includes(plain(quote)) && (plain(other) !== plain(quote) || j < i)));
+}
+
+/** The quote to show where there is room for one: the problem's own, or the longer one that holds it. */
+export const mainQuote = (problem: DraftProblem): string => quotesOf(problem).find(q => plain(q).includes(plain(problem.quote))) ?? problem.quote;
 
 /** Where `text` holds the problem's quotes, in draft order. A quote it no longer holds has no place. */
 export function placesIn(text: string, problem: DraftProblem): Place[] {

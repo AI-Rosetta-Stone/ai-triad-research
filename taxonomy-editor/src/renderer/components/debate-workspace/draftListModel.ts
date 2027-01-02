@@ -10,6 +10,7 @@ import type { DraftPart, DraftProblem, DraftTest } from '@lib/debate/draftTest/t
 import type { TranscriptEntry } from '@lib/debate/types';
 import { readerAnswerLost, type numberedProblems } from './draftDebateModel';
 import { changedSinceRead } from './draftProblemScreenModel';
+import { isHardWrapped } from './draftReflow';
 
 export type Numbered = ReturnType<typeof numberedProblems>[number];
 
@@ -185,13 +186,22 @@ export function paragraphOf(text: string, words: string): Excerpt {
   return { before: text.slice(last ? last.index + last[0].length : 0, at), quote: held, after: text.slice(end, next ? next.index : text.length) };
 }
 
+/** Whether the passage is a hard-wrapped one, decided once, from its text before the author's first change: a long line
+ *  they type into it must not turn line joining off (t/4014#8). */
+export const wrappedAsWritten = (draft: Pick<DraftTest, 'changes'>, part: DraftPart): boolean =>
+  isHardWrapped(draft.changes?.find(c => c.part_id === part.id)?.before ?? part.text);
+
 export interface EarlierWording { text: string; label: string }
 
 /** The wording this problem's passage had, once it no longer has it: before the author's change, else what the critics read. */
 export function earlierWording(draft: DraftTest, part: DraftPart, problem: DraftProblem): EarlierWording | undefined {
   const changes = (draft.changes ?? []).filter(c => c.part_id === part.id);
-  const own = problem.answer?.kind === 'changed' ? [...changes].reverse().find(c => c.problem_id === problem.id)?.before : undefined;
-  const text = own ?? part.debated_text;
+  // While a change is untested: what the critics read, so a second save does not hide the first (t/4014#8). Once it is
+  // tested again: the text before this problem's first change since the reading before that one.
+  const mine = problem.answer?.kind === 'changed' ? changes.filter(c => c.problem_id === problem.id) : [];
+  const own = mine.find(c => c.run === mine[mine.length - 1].run)?.before;
+  const untested = part.debated_text !== undefined && part.debated_text !== part.text;
+  const text = untested ? part.debated_text : own ?? part.debated_text;
   if (text === undefined || text === part.text) return undefined;
   return { text, label: changes.length > 0 ? 'It said before:' : 'The critics read:' };
 }

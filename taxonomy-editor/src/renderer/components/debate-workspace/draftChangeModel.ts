@@ -73,8 +73,7 @@ function hunk(was: readonly Unit[], now: readonly Unit[]): NowItem[] {
   return items.map((item, i) => (i === items.length - 1 ? { ...item, removed: true } : item));
 }
 
-export function passageChange(before: string, after: string): PassageChange {
-  const wrapped = isHardWrapped(before) || isHardWrapped(after);
+export function passageChange(before: string, after: string, wrapped = isHardWrapped(before)): PassageChange {
   const old = unitsOf(before, wrapped);
   const cur = unitsOf(after, wrapped);
   const pairs = common(old.map(u => u.words), cur.map(u => u.words));

@@ -56,6 +56,8 @@ export interface DraftProblemScreenProps {
   samePoint?: readonly { step: number; name: string; passage: string }[];
   /** The passage's wording before it changed. */
   earlier?: EarlierWording;
+  /** The passage was hard-wrapped as written; read from its text when not given. */
+  wrapped?: boolean;
   label: (id: string) => string;
   /** How much of an unfinished test was read. */
   unfinished?: string;
@@ -94,11 +96,11 @@ function excerptOf(text: string, words: string, whole: boolean): Excerpt {
 
 /** The words as they stand in a passage. A mark means objected to, so the author's new wording is shown unmarked. A
  *  hard-wrapped passage is reflowed, and shows the marked items with their lead-ins until asked for the rest. */
-function DraftText({ text, words, problem, passage, whole = false }: { text: string; words: string; problem: DraftProblem; passage?: string; whole?: boolean }) {
+function DraftText({ text, words, problem, passage, whole = false, wrapped = isHardWrapped(text) }: { text: string; words: string; problem: DraftProblem; passage?: string; whole?: boolean; wrapped?: boolean }) {
   const rewritten = words !== problem.quote;
   const places = placesIn(text, rewritten ? { ...problem, quote: words, also_quotes: undefined } : problem);
   const counted = passage && !rewritten && places.length > 1 ? <p>This problem is about {places.length} places in {passage}.</p> : null;
-  if (isHardWrapped(text)) return <>{counted}<Reflowed text={text} around={places} marks={rewritten ? [] : places} whole={whole} /></>;
+  if (wrapped) return <>{counted}<Reflowed text={text} around={places} marks={rewritten ? [] : places} whole={whole} /></>;
   // A joined problem shows every place it is about; once the author has rewritten it, their words are what is shown.
   if (!rewritten && problem.also_quotes?.length && places.length > 0) return <>{counted}<MarkedBlocks blocks={blocksOf(text, places, whole)} /></>;
   const found = excerptOf(text, words, whole);
@@ -106,30 +108,30 @@ function DraftText({ text, words, problem, passage, whole = false }: { text: str
 }
 
 /** What the passage said when the critics read it, or before the author's change. */
-function Before({ problem, earlier }: { problem: DraftProblem; earlier: EarlierWording }) {
+function Before({ problem, earlier, wrapped }: { problem: DraftProblem; earlier: EarlierWording; wrapped?: boolean }) {
   return (
     <div className="dr-answered">
       <p className="dr-label">{earlier.label}</p>
-      <DraftText text={earlier.text} words={problem.quote} problem={problem} />
+      <DraftText text={earlier.text} words={problem.quote} problem={problem} wrapped={wrapped} />
     </div>
   );
 }
 
 /** The paragraph holding the marked words, and on request the whole passage. Once the passage has changed, as it reads
  *  now, with what it said before under it. */
-function InDraft({ part, problem, passage, earlier }: { part: DraftPart; problem: DraftProblem; passage: string; earlier?: EarlierWording }) {
+function InDraft({ part, problem, passage, earlier, wrapped }: { part: DraftPart; problem: DraftProblem; passage: string; earlier?: EarlierWording; wrapped?: boolean }) {
   const [whole, setWhole] = useState(false);
   const typed = problem.answer?.text;
   const words = earlier && typed && wordsIn(part.text, typed) ? typed : problem.quote;
-  if (earlier && problem.answer?.kind === 'changed') return <DraftChange before={earlier.text} after={part.text} passage={shortName(passage)} label={earlier.label} problem={problem} />;
+  if (earlier && problem.answer?.kind === 'changed') return <DraftChange before={earlier.text} after={part.text} wrapped={wrapped} passage={shortName(passage)} label={earlier.label} problem={problem} />;
   return (
     <>
       <h3>{earlier ? 'In your draft now' : 'In your draft'}</h3>
-      <DraftText text={part.text} words={words} problem={problem} passage={passage} whole={whole} />
+      <DraftText text={part.text} words={words} problem={problem} passage={passage} whole={whole} wrapped={wrapped} />
       <button type="button" className="dp-link dr-back" aria-expanded={whole} onClick={() => setWhole(v => !v)}>
         {whole ? 'Show less' : `Show all of ${passage}`}
       </button>
-      {earlier && <Before problem={problem} earlier={earlier} />}
+      {earlier && <Before problem={problem} earlier={earlier} wrapped={wrapped} />}
     </>
   );
 }
@@ -262,7 +264,7 @@ export function DraftProblemScreen(props: DraftProblemScreenProps) {
       ))}
       <State part={part} problem={problem} save={save} />
       <div className="dr-card">
-        <InDraft part={part} problem={problem} passage={passage} earlier={earlier} />
+        <InDraft part={part} problem={problem} passage={passage} earlier={earlier} wrapped={props.wrapped} />
       </div>
       {rest && <><h3>What can go wrong</h3><p>{rest}</p></>}
       {runOff && (untested || canAsk) && <div className="dr-next">{runOff}</div>}

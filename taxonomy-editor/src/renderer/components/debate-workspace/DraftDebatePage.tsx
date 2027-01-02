@@ -224,7 +224,9 @@ export function DraftDebatePage({ startPartId, startProblemId, draft, sections, 
     const raised = [...page.current?.querySelectorAll<HTMLElement>('[data-problem]') ?? []].find(el => el.dataset.problem === startProblemId);
     // Centred on the sentence that became the problem, with the end of the critic's answer above it. Starting at the
     // answer would leave the sentence off screen under a long one, and a second problem from it further down still.
+    // With no problem to open at, the page starts at its top like any other (t/4019).
     if (raised) scrollWithin(raised, { block: 'center' });
+    else scrollWithin(page.current, { block: 'start', behavior: 'auto' });
   }, [startProblemId]);
   const shown = debatedSections(sections);
   const index = Math.min(at, shown.length - 1);

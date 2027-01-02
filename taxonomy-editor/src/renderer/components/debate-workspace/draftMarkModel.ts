@@ -48,12 +48,11 @@ function paragraphsOf(text: string): Span[] {
 
 /** The passage as the author has it now, with each problem beside the paragraph its words start in. A problem whose words
  *  the passage no longer holds has no mark, and its card stands by the last paragraph. */
-export function markedPassage(part: DraftPart, placed: readonly PlacedProblem[]): MarkedParagraph[] {
+export function markedPassage(part: DraftPart, placed: readonly PlacedProblem[], wrapped = isHardWrapped(part.text)): MarkedParagraph[] {
   const mine = placed.filter(p => p.part.id === part.id);
   // A problem joined from several is marked at each place; its card stands once, by the first.
   const found = mine.flatMap(p => placesIn(part.text, p.problem).map((place, nth) => ({ ...p, ...place, first: nth === 0 })));
   // A hard-wrapped passage is marked item by item, each at its level.
-  const wrapped = isHardWrapped(part.text);
   const spans: (Span & { level?: number })[] = wrapped ? itemsOf(part.text) : paragraphsOf(part.text);
   const shown = (from: number, to: number) => (wrapped ? joinWrapped(part.text.slice(from, to)) : part.text.slice(from, to));
   return spans.map((span, i) => {
