@@ -98,6 +98,16 @@ export interface UnfinishedProps {
   onClose: () => void;
 }
 
+export const NOT_FINISHED = 'The test is not finished.';
+
+/** How much of a test with an unread section has been read; undefined once every section on the agenda is read. */
+export function readSoFar(draft: DraftTest): string | undefined {
+  const onAgenda = draft.agenda.map(id => draft.parts.find(p => p.id === id)).filter((p): p is DraftPart => !!p);
+  const read = onAgenda.filter(p => p.state === 'done').length;
+  if (read === onAgenda.length) return undefined;
+  return `${read} of ${plural(onAgenda.length, 'section')} ${read === 1 ? 'was' : 'were'} read.`;
+}
+
 /** s14: what has been read so far, and the button that reads the rest. */
 export function DraftUnfinished({ draft, transcript, camps, runNote, runOff, onOpen, onTest, onTestRest, onReadDebate, onShowTable, onClose }: UnfinishedProps) {
   const { said, copy } = useCopy(draft);
@@ -121,7 +131,7 @@ export function DraftUnfinished({ draft, transcript, camps, runNote, runOff, onO
   };
   return (
     <div className="dr-page">
-      <p className="dr-idea" role="status"><strong>The test is not finished.</strong> {read} of {plural(onAgenda.length, 'section')} {read === 1 ? 'was' : 'were'} read.</p>
+      <p className="dr-idea" role="status"><strong>{NOT_FINISHED}</strong> {readSoFar(draft)}</p>
       <h2>{problems.length === 0 ? 'No problem listed so far' : `${plural(problems.length, 'problem')} so far`}, with {plural(rest.length, 'section')} still unread</h2>
       <ul className="dr-sections">
         {onAgenda.map(part => {

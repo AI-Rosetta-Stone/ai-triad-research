@@ -39,6 +39,10 @@ const savedTurn = (entry: TranscriptEntry): SavedTurn | undefined => entry.metad
 export const answersLost = (part: DraftPart, transcript: readonly TranscriptEntry[]): boolean =>
   part.state === 'done' && transcript.some(e => part.entry_ids.includes(e.id) && savedTurn(e)?.failed !== undefined);
 
+/** t/3982: this reader gave a turn on this section that nothing could be used from, so it may have more to say. */
+export const readerAnswerLost = (part: DraftPart, camp: string, transcript: readonly TranscriptEntry[]): boolean =>
+  transcript.some(e => part.entry_ids.includes(e.id) && savedTurn(e)?.camp === camp && savedTurn(e)?.failed !== undefined);
+
 /** t/3982: the section stopped because no reader's answer could be used, not because the author stopped it: its last turn
  *  failed and the run took that round off the section. */
 export function stoppedUnanswered(part: DraftPart, transcript: readonly TranscriptEntry[]): boolean {

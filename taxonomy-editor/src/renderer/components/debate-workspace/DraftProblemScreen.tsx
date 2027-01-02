@@ -20,6 +20,23 @@ export interface ProblemScreenActions {
   onAll: () => void;
 }
 
+export interface MissingReader { camp: string; lost: boolean }
+
+/** t/3982: why a reader has no column. Never "no objection": it was not asked about this problem. t/3987 replaces this. */
+function MissingReaders({ missing, label }: { missing: readonly MissingReader[]; label: (id: string) => string }) {
+  return (
+    <>
+      {missing.map(m => (
+        <p key={m.camp} className="dr-foot">
+          {m.lost
+            ? `Some of the ${label(m.camp)}’s answers on this section could not be used, so it may have raised this too.`
+            : `The ${label(m.camp)} did not raise this and was not asked about it.`}
+        </p>
+      ))}
+    </>
+  );
+}
+
 export interface DraftProblemScreenProps {
   part: DraftPart;
   problem: DraftProblem;
@@ -35,6 +52,8 @@ export interface DraftProblemScreenProps {
   runNote?: (buttons: ReactNode) => ReactNode;
   actions: ProblemScreenActions;
   notPeople: string;
+  /** t/3982: the readers with no column, and whether one of their answers on this section was lost. */
+  missing: readonly MissingReader[];
   /** The section's place in the draft, and how many it has. */
   section: { number: number; of: number };
 }
@@ -219,7 +238,7 @@ function Quote({ part, quote, section, answer }: { part: DraftPart; quote: strin
   );
 }
 
-export function DraftProblemScreen({ part, problem, at, of, camps, state, columns, offered, asking, runOff, runNote, actions, notPeople, section }: DraftProblemScreenProps) {
+export function DraftProblemScreen({ part, problem, at, of, camps, state, columns, offered, asking, runOff, runNote, actions, notPeople, section, missing }: DraftProblemScreenProps) {
   const [refused, setRefused] = useState(false);
   const label = (id: string) => camps.find(c => c.id === id)?.label ?? id;
   const answer = problem.answer;
@@ -240,6 +259,7 @@ export function DraftProblemScreen({ part, problem, at, of, camps, state, column
         <p className="dr-label">Below, each reader’s answer in its own words.</p>
         <ReasonTable columns={columns} label={label} asking={asking || !!runOff} actions={actions} />
         <ReasonCards columns={columns} label={label} asking={asking || !!runOff} actions={actions} />
+        <MissingReaders missing={missing} label={label} />
         {asking && <p role="status" className="dr-muted">Asking the readers why…</p>}
         <WhyOff runOff={runOff} untested={untested} columns={columns} />
         <RunRow runNote={untested ? runNote : undefined}>

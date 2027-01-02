@@ -451,3 +451,27 @@ describe('what Design changed after seeing it built (t/3964#18)', () => {
     expect(screen.queryByText(/No reader stated/)).toBeNull();
   });
 });
+
+describe('the problem screen says what is unread and who has no column (t/3982)', () => {
+  const rest: DraftPart = { id: 'P2', title: 'Inspectors', text: 'They may.', after: '', state: 'not_started', entry_ids: [] };
+
+  it('does not say Finished while a section is unread', () => {
+    show({ agenda: ['P1', 'P2'], parts: [part([problem()]), rest] });
+    expect(screen.getByText('The test is not finished. 1 of 2 sections was read. · Problem 1 of 1')).toBeTruthy();
+    expect(screen.queryByText(/^Finished\./)).toBeNull();
+  });
+
+  it('says a reader with no column did not raise it, and nothing of no objection', () => {
+    show(draftOf(problem()));
+    expect(screen.getByText('The Safetyist did not raise this and was not asked about it.')).toBeTruthy();
+    expect(screen.queryByText(/no objection/i)).toBeNull();
+  });
+
+  it('says so when some of that reader’s answers on the section were lost', () => {
+    const lost = { id: 'tx', content: '', metadata: { draft: { part: 'P1', round: 1, camp: 'safetyist', failed: 'x' } } } as unknown as TranscriptEntry;
+    const draft: DraftTest = { agenda: ['P1'], parts: [part([problem()], { entry_ids: ['t1', 't2', 'tx'] })] };
+    render(<DraftResults title="My draft" draft={draft} transcript={[...transcript, lost]} camps={camps} view={{ name: 'problem', at: 0 }} onView={vi.fn()} asking={false} runNote={noteFor('Google', { fewest: 3, most: 14, ceiling: 28 })} actions={spies()} />);
+    expect(screen.getByText('Some of the Safetyist’s answers on this section could not be used, so it may have raised this too.')).toBeTruthy();
+    expect(screen.queryByText(/did not raise this/)).toBeNull();
+  });
+});

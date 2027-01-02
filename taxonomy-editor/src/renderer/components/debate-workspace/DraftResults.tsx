@@ -8,12 +8,12 @@ import { useState, type ReactNode } from 'react';
 import { joinDraft } from '@lib/debate/draftTest/parts';
 import type { DraftAnswer, DraftTest } from '@lib/debate/draftTest/types';
 import type { TranscriptEntry } from '@lib/debate/types';
-import { countWord, numberedProblems } from './draftDebateModel';
+import { countWord, numberedProblems, readerAnswerLost } from './draftDebateModel';
 import { NOT_SAVED } from './ProblemCard';
 import { DraftProblemScreen } from './DraftProblemScreen';
 import { DraftRetest } from './DraftRetest';
 import { DraftProblemRows } from './DraftProblemRows';
-import { DraftChangedSections, DraftLostAnswers, DraftNoObjection, DraftUnfinished, type ReaderInfo } from './DraftOutcome';
+import { DraftChangedSections, DraftLostAnswers, DraftNoObjection, DraftUnfinished, NOT_FINISHED, readSoFar, type ReaderInfo } from './DraftOutcome';
 import { unlistedLine } from './draftProblemsModel';
 import { joinNames, offeredChange, readerColumns, changedSinceRead, noObjection, repeatedIdea, retestOf, type ReaderColumn } from './draftProblemScreenModel';
 import './DraftResults.css';
@@ -270,7 +270,8 @@ export function DraftResults(props: DraftResultsProps) {
   return (
     <DraftProblemScreen
       key={key} part={part} problem={problem} at={view.at + 1} of={problems.length} camps={camps} section={{ number: draft.parts.indexOf(part) + 1, of: draft.parts.length }}
-      state={stateLine(camps.length)} columns={readerColumns(part, problem, transcript)} offered={offeredChange(problem, transcript)}
+      state={readSoFar(draft) ? `${NOT_FINISHED} ${readSoFar(draft)}` : stateLine(camps.length)} columns={readerColumns(part, problem, transcript)}
+      missing={camps.filter(c => !problem.raised_by.includes(c.id)).map(c => ({ camp: c.id, lost: readerAnswerLost(part, c.id, transcript) }))} offered={offeredChange(problem, transcript)}
       asking={asking} runOff={runOff} runNote={buttons => props.runNote(draft, [part.id], buttons)}
       actions={{
         onAnswer: answer => actions.onAnswer(part.id, problem.id, answer),
