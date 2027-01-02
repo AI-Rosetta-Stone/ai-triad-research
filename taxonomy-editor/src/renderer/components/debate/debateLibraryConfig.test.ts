@@ -294,7 +294,7 @@ describe('debateDateParts and renderDebateDate (t/2455)', () => {
 });
 
 describe('a draft test’s row (t/4021)', () => {
-  const draft = { total: 5, agenda: 5, read: 5, problems: 4, decided: 4, untested: 0 };
+  const draft = { total: 5, agenda: 5, read: 5, started: true, clear: true, problems: 4, decided: 4, untested: 0 };
   const row = (phase: string, extra: object = {}) => ({ id: 'draft-1', title: 't', created_at: '', updated_at: '', phase, turn_count: 12, draft: { ...draft, ...extra } }) as SessionRowData;
   const shown = (node: import('react').ReactNode) => renderToStaticMarkup(createElement(Fragment, null, node)).replace(/<[^>]+>/g, '');
   const turns = (r: SessionRowData) => DEBATE_COLUMNS.find(c => c.key === 'turns')!.render!(r);
@@ -310,7 +310,11 @@ describe('a draft test’s row (t/4021)', () => {
   });
 
   it('before anything is read the Turns cell shows the usual dash', () => {
-    expect(shown(turns(row('setup', { read: 0 })))).toBe('—');
+    expect(shown(turns(row('setup', { read: 0, started: false })))).toBe('—');
+  });
+
+  it('a cancelled draft test says Cancelled', () => {
+    expect(shown(renderDebateBadges(row('cancelled')))).toBe('Cancelled');
   });
 
   it('while a run is live it says Reading and which passage', () => {

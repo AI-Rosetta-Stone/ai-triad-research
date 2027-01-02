@@ -5,6 +5,8 @@
 // so no draft text, title or name may enter it. Browser-safe.
 
 import { getGlobalRecorder } from '../../flight-recorder/index.js';
+import type { TranscriptEntry } from '../types/session.js';
+import { heardNoObjection } from './noObjection.js';
 import type { DraftPart, DraftTest } from './types.js';
 
 export interface DraftListSummary {
@@ -14,6 +16,10 @@ export interface DraftListSummary {
   agenda: number;
   /** Of those, how many were debated and have their list. */
   read: number;
+  /** A run has begun on some passage, so the draft was sent, even if none is read yet. */
+  started: boolean;
+  /** Every critic was heard and none objected (`heardNoObjection`). An empty list alone does not mean this. */
+  clear: boolean;
   /** Listed problems and wording notes, and how many of them the author has answered. */
   problems: number;
   decided: number;
@@ -23,7 +29,7 @@ export interface DraftListSummary {
 
 const wasRead = (part: DraftPart): boolean => part.state === 'done' && Array.isArray(part.problems);
 
-function count(draft: DraftTest): DraftListSummary {
+function count(draft: DraftTest, camps: readonly string[], transcript: readonly TranscriptEntry[]): DraftListSummary {
   const parts = draft.parts;
   const inAgenda = new Set(draft.agenda);
   const rows = parts.flatMap(part => (part.problems ?? []).map(problem => ({ part, problem })));
@@ -31,6 +37,8 @@ function count(draft: DraftTest): DraftListSummary {
     total: parts.length,
     agenda: inAgenda.size,
     read: parts.filter(part => inAgenda.has(part.id) && wasRead(part)).length,
+    started: parts.some(part => part.state !== 'not_started'),
+    clear: heardNoObjection(draft, camps, transcript),
     problems: rows.length,
     decided: rows.filter(r => r.problem.answer?.kind).length,
     untested: rows.filter(r => r.problem.answer?.kind === 'changed' && r.part.debated_text !== r.part.text).length,
@@ -38,12 +46,14 @@ function count(draft: DraftTest): DraftListSummary {
 }
 
 /** Undefined when the debate is not a draft test, or its saved draft can't be counted: the row is listed without it. */
-export function draftListSummary(draftTest: unknown): DraftListSummary | undefined {
+export function draftListSummary(debate: Record<string, unknown>): DraftListSummary | undefined {
+  const draftTest = debate.draft_test;
   if (draftTest === undefined || draftTest === null) return undefined;
   try {
     const draft = draftTest as DraftTest;
     if (!Array.isArray(draft.parts) || !Array.isArray(draft.agenda)) throw new TypeError('draft_test has no parts or agenda list');
-    return count(draft);
+    const camps = (debate.active_povers as string[]).filter(id => id !== 'user');
+    return count(draft, camps, debate.transcript as TranscriptEntry[]);
   } catch (err) {
     getGlobalRecorder()?.record({
       type: 'system.error', component: 'draftListSummary', level: 'warn',

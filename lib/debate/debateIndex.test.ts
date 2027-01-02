@@ -391,3 +391,11 @@ describe('camps in the debate index (t/1310)', () => {
     expect(rows[0].camps).toEqual(['acc']);
   });
 });
+
+describe('extractSummary draft counts (t/4021)', () => {
+  it('carries the counts of a draft test and nothing for another debate', () => {
+    const draft_test = { agenda: ['P1'], parts: [{ id: 'P1', state: 'not_started' }] };
+    expect(extractSummary({ id: 'a', transcript: [], active_povers: [], draft_test }).draft).toMatchObject({ total: 1, agenda: 1, started: false });
+    expect(extractSummary({ id: 'b', transcript: [] }).draft).toBeUndefined();
+  });
+});

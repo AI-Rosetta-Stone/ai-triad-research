@@ -134,7 +134,7 @@ export function extractSummary(data: Record<string, unknown>): DebateSessionSumm
     taxonomy_mapped_ratio: taxonomyMappedRatio,
     repetition_rate: totalTurns > 0 ? repetitionWarnings / totalTurns : null,
     ...extractInquiryFields(data),
-    draft: draftListSummary(data.draft_test),
+    draft: draftListSummary(data),
   };
 }
 

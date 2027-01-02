@@ -16,7 +16,9 @@ export interface DraftListStatus {
 
 const passages = (n: number) => `passage${n === 1 ? '' : 's'}`;
 
-function finished({ agenda, total, problems, decided, untested }: DraftListSummary): DraftListStatus {
+function finished({ agenda, total, clear, problems, decided, untested }: DraftListSummary): DraftListStatus {
+  // Nothing listed and not clear: a lost answer, opposition left off, or text changed since it was read.
+  if (problems === 0 && !clear) return { tone: 'neutral', label: 'Check result', detail: 'Nothing listed. Open it to see why.' };
   if (problems === 0) {
     const tested = agenda === total ? `${agenda}` : `${agenda} of ${total}`;
     return { tone: 'finished', label: 'No objections', detail: `${tested} ${passages(total)} tested` };
@@ -30,7 +32,7 @@ function finished({ agenda, total, problems, decided, untested }: DraftListSumma
 export function draftListStatus(draft: DraftListSummary, live: boolean): DraftListStatus {
   const { agenda, read } = draft;
   if (live) return { tone: 'live', label: 'Reading', detail: `Passage ${Math.min(read + 1, agenda)} of ${agenda}` };
-  if (read === 0) return { tone: 'neutral', label: 'Not started', detail: null };
+  if (!draft.started) return { tone: 'neutral', label: 'Not started', detail: null };
   if (read < agenda) return { tone: 'neutral', label: 'Stopped', detail: `${read} of ${agenda} ${passages(agenda)} read` };
   return finished(draft);
 }

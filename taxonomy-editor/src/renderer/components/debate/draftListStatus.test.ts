@@ -4,7 +4,7 @@
 import { describe, it, expect } from 'vitest';
 import { draftListStatus } from './draftListStatus';
 
-const draft = (extra: object = {}) => ({ total: 5, agenda: 5, read: 5, problems: 29, decided: 3, untested: 0, ...extra });
+const draft = (extra: object = {}) => ({ total: 5, agenda: 5, read: 5, started: true, clear: true, problems: 29, decided: 3, untested: 0, ...extra });
 
 describe('draftListStatus (t/4021, Design’s words)', () => {
   it.each([
@@ -15,7 +15,9 @@ describe('draftListStatus (t/4021, Design’s words)', () => {
     ['a change not tested', draft({ untested: 1 }), false, 'neutral', 'To decide', '3 of 29 decided · 1 change not tested'],
     ['nothing found, passages left out', draft({ total: 47, problems: 0, decided: 0 }), false, 'finished', 'No objections', '5 of 47 passages tested'],
     ['nothing found, nothing left out', draft({ problems: 0, decided: 0 }), false, 'finished', 'No objections', '5 passages tested'],
-    ['nothing read yet', draft({ read: 0 }), false, 'neutral', 'Not started', null],
+    ['nothing read yet', draft({ read: 0, started: false }), false, 'neutral', 'Not started', null],
+    ['stopped in the first passage', draft({ read: 0 }), false, 'neutral', 'Stopped', '0 of 5 passages read'],
+    ['nothing listed, not every critic heard', draft({ clear: false, problems: 0, decided: 0 }), false, 'neutral', 'Check result', 'Nothing listed. Open it to see why.'],
   ])('%s', (_name, summary, live, tone, label, detail) => {
     expect(draftListStatus(summary, live)).toEqual({ tone, label, detail });
   });

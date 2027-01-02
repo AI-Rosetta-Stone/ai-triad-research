@@ -151,7 +151,7 @@ function extractSummary(data: Record<string, unknown>): DebateSessionSummary {
     turn_count: transcript.filter((t: { type?: string }) => t.type === 'statement' || t.type === 'opening').length,
     camps: campsFromTranscriptIn(servedTopic().ctx, transcript) as DebateCamp[], // t/3265: a topic's own prefixes; DebateCamp names only the AI topic's
     ...extractInquiryFields(data),
-    draft: draftListSummary(data.draft_test),
+    draft: draftListSummary(data),
   };
 }
 

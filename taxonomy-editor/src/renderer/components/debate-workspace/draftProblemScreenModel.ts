@@ -3,6 +3,7 @@
 
 // t/3964 (Design t/3951, r1 and r5): what the problem screen and the overview show, read from the saved draft. No rendering.
 
+import { editedSinceRead, heardNoObjection } from '@lib/debate/draftTest/noObjection';
 import { draftPositions } from '@lib/debate/draftTest/positions';
 import type { DraftEarlier, DraftFix, DraftPart, DraftProblem, DraftTest, DraftWhy } from '@lib/debate/draftTest/types';
 import type { TranscriptEntry } from '@lib/debate/types';
@@ -137,13 +138,9 @@ export function retestHeadline(readers: readonly ReaderNow[]): string {
 
 /** t/3964#13: sections whose wording is no longer the wording the readers read: changed and not tested, or a change undone. */
 export const changedSinceRead = (draft: DraftTest): DraftPart[] =>
-  draft.parts.filter(p => p.state === 'done' && p.debated_text !== undefined && p.debated_text !== p.text);
+  draft.parts.filter(editedSinceRead);
 
 /** t/3964 (s05): every debated section was heard from every reader, and none objected, so there is nothing to list. */
 export function noObjection(draft: DraftTest, camps: readonly string[], transcript: readonly TranscriptEntry[]): boolean {
-  const read = draft.parts.filter(p => draft.agenda.includes(p.id) || p.state === 'done');
-  return read.length > 0 && changedSinceRead(draft).length === 0 && read.every(part => {
-    const positions = draftPositions(part, transcript);
-    return part.state === 'done' && !lastResult(part) && !part.unlisted_opposition?.length && camps.every(c => positions[c] === 'none');
-  });
+  return heardNoObjection(draft, camps, transcript); // t/4021: the debate list says it on the same rule
 }

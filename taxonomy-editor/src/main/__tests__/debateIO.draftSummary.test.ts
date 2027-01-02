@@ -41,15 +41,15 @@ afterAll(() => {
 describe('listDebateSessions draft counts (t/4021)', () => {
   it('rebuilds an older index, counts the draft, and writes no draft text into it', async () => {
     await listDebateSessions();
-    const part = { id: 'P1', title: 'SECRET TITLE', text: 'SECRET TEXT', state: 'done', problems: [{ id: 'L1', statement: 'SECRET PROBLEM' }] };
-    writeDebate('d1', { draft_test: { agenda: ['P1'], parts: [part] } });
+    const part = { id: 'P1', title: 'SECRET TITLE', text: 'SECRET TEXT', state: 'done', entry_ids: [], problems: [{ id: 'L1', statement: 'SECRET PROBLEM' }] };
+    writeDebate('d1', { active_povers: [], draft_test: { agenda: ['P1'], parts: [part] } });
     const index = path.join(h.root, 'debates', '.debate-index.json');
     const mtimeMs = fs.statSync(path.join(h.root, 'debates', 'debate-d1.json')).mtimeMs;
     guardedFs(h.root).writeFileSync(index, JSON.stringify({ v: 2, entries: { 'debate-d1.json': { mtimeMs, summary: { id: 'd1', title: 'cached' } } } }), 'utf-8');
 
     const row = (await listDebateSessions()).find(s => s.id === 'd1')!;
 
-    expect(row.draft).toEqual({ total: 1, agenda: 1, read: 1, problems: 1, decided: 0, untested: 0 });
+    expect(row.draft).toEqual({ total: 1, agenda: 1, read: 1, started: true, clear: false, problems: 1, decided: 0, untested: 0 });
     expect(fs.readFileSync(index, 'utf-8')).toContain('"v":3');
     expect(fs.readFileSync(index, 'utf-8')).not.toMatch(/SECRET/);
   });
