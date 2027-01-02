@@ -80,7 +80,8 @@ function Get-AIUsageEntryCost {
         [Parameter(Mandatory)][long]$InputTok,
         [Parameter(Mandatory)][long]$OutputTok,
         [Parameter(Mandatory)][long]$CachedTok,
-        [Parameter(Mandatory)][AllowEmptyCollection()][System.Collections.Generic.HashSet[string]]$WarnedModels
+        [Parameter(Mandatory)][AllowEmptyCollection()][System.Collections.Generic.HashSet[string]]$WarnedModels,
+        $At
     )
     Set-StrictMode -Version Latest
 
@@ -97,7 +98,9 @@ function Get-AIUsageEntryCost {
     }
 
     $UncachedInput = [Math]::Max(0, $InputTok - $CachedTok)
-    ($UncachedInput * $InputRate / 1000000) + ($CachedTok * $CachedRate / 1000000) + ($OutputTok * $OutputRate / 1000000)
+    # t/3922: priced as of the call, so older calls keep their older price.
+    $Factor = Get-AIInputPriceFactor -Row $PriceInfo -At $At
+    ($UncachedInput * $InputRate * $Factor / 1000000) + ($CachedTok * $CachedRate / 1000000) + ($OutputTok * $OutputRate / 1000000)
 }
 
 function ConvertTo-AIUsageCostEstimate {
@@ -189,7 +192,7 @@ function ConvertTo-AIUsageCostEstimate {
         }
 
         if ($null -ne $PriceInfo) {
-            $Cost = Get-AIUsageEntryCost -PriceInfo $PriceInfo -ResolvedId $ResolvedId -InputTok $InputTok -OutputTok $OutputTok -CachedTok $CachedTok -WarnedModels $WarnedModels
+            $Cost = Get-AIUsageEntryCost -PriceInfo $PriceInfo -ResolvedId $ResolvedId -InputTok $InputTok -OutputTok $OutputTok -CachedTok $CachedTok -WarnedModels $WarnedModels -At (Get-AIUsageEntryProp -Entry $E -Name 'ts' -Default $null)
         }
 
         $E | Add-Member -NotePropertyName 'estimatedCost' -NotePropertyValue $Cost -Force

@@ -348,6 +348,7 @@ function Get-ClaimModelPrice {
         The registry price of a model (USD per million tokens) from ai-models.json 'pricing', through the same loader as Get-AICostReport.
         Fails closed: a model with no price, or a row without inputPer1M and outputPer1M, throws, because an unpriced call cannot be capped
         (the same rule as claimJudgeCli). A missing cachedInputPer1M falls back to the full input rate.
+        InputPer1M includes today's extra charge for a stored prompt (t/3922, Get-AIInputPriceFactor).
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$Model, [hashtable]$PriceTable)
@@ -360,7 +361,7 @@ function Get-ClaimModelPrice {
             -Location 'ClaimExtraction.ps1 Get-ClaimModelPrice' -NextSteps @('Add the model''s pricing to ai-models.json (pricing.<model id>)', 'Use a priced model'))
     }
     $cached = Get-CwField $row 'cachedInputPer1M'
-    [pscustomobject]@{ Model = $Model; InputPer1M = [double]$in; OutputPer1M = [double]$out; CachedInputPer1M = $(if ($null -ne $cached) { [double]$cached } else { [double]$in }) }
+    [pscustomobject]@{ Model = $Model; InputPer1M = [double]$in * (Get-AIInputPriceFactor -Row $row); OutputPer1M = [double]$out; CachedInputPer1M = $(if ($null -ne $cached) { [double]$cached } else { [double]$in }) }
 }
 
 function New-ClaimBudgetedInvoke {
