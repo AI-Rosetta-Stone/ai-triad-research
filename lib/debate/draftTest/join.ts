@@ -66,22 +66,50 @@ function keptOf(members: readonly DraftProblem[]): DraftProblem {
   return debated.reduce((a, b) => (b.raised_by.length > a.raised_by.length ? b : a));
 }
 
+/**
+ * Each reader's saved answer on the joined problem: the one on a member it raised, else the kept one's. A reader that
+ * raised a member with no saved answer has none, so it is asked.
+ */
+function answersOf(kept: DraftProblem, all: readonly DraftProblem[], debated: readonly DraftProblem[]): Pick<DraftProblem, 'why' | 'stand' | 'why_asked_again'> {
+  const camps = union([...all.map(p => [...Object.keys(p.why ?? {}), ...Object.keys(p.stand ?? {})]), ...debated.map(p => p.raised_by)]);
+  const why: NonNullable<DraftProblem['why']> = {};
+  const stand: NonNullable<DraftProblem['stand']> = {};
+  const again: string[] = [];
+  for (const camp of camps) {
+    const raised = debated.filter(p => p.raised_by.includes(camp));
+    const from = raised.length > 0 ? raised.find(p => p.why?.[camp] !== undefined || p.stand?.[camp] !== undefined) : kept;
+    if (from?.why?.[camp] !== undefined) why[camp] = from.why[camp];
+    if (from?.stand?.[camp] !== undefined) stand[camp] = from.stand[camp];
+    if (from?.why_asked_again?.includes(camp)) again.push(camp);
+  }
+  return {
+    why: Object.keys(why).length > 0 ? why : undefined,
+    stand: Object.keys(stand).length > 0 ? stand : undefined,
+    why_asked_again: again.length > 0 ? again : undefined,
+  };
+}
+
 /** The members as one problem. Its id, title, quote and description stay; everything the others hold is added to it. */
 export function merged(members: readonly DraftProblem[]): DraftProblem {
   const kept = keptOf(members);
   const all = [kept, ...members.filter(p => p !== kept)];
   const debated = all.filter(p => !p.from_wording);
   // Raised and noted stay apart: a reader who only noted the wording is not counted as having raised it.
-  const raisedBy = debated.length > 0 ? union(debated.map(p => p.raised_by)) : kept.raised_by;
+  // Wording notes joined together name every reader who noted them.
+  const raisedBy = union((debated.length > 0 ? debated : all).map(p => p.raised_by));
   const noted = union([...all.filter(p => p.from_wording && debated.length > 0).map(p => p.raised_by), ...all.map(p => p.noted_by)]).filter(c => !raisedBy.includes(c));
   const quotes = union([all.slice(1).map(p => p.quote), ...all.map(p => p.also_quotes)]).filter(q => q !== kept.quote);
   const fixes = all.flatMap(p => p.fixes).filter((f, i, every) => every.findIndex(g => g.text === f.text && g.revised === f.revised) === i);
-  return {
-    ...kept, raised_by: raisedBy, entry_ids: union(all.map(p => p.entry_ids)), fixes,
+  const joined: DraftProblem = {
+    ...kept, ...answersOf(kept, all, debated), raised_by: raisedBy, entry_ids: union(all.map(p => p.entry_ids)), fixes,
     ...(quotes.length > 0 ? { also_quotes: quotes } : {}),
     ...(noted.length > 0 ? { noted_by: noted } : {}),
     joined_from: members.flatMap(p => p.joined_from ?? [p]),
   };
+  // With one debated member it is a debated problem, so its readers are asked and it is not shown as only noted.
+  if (debated.length > 0) delete joined.from_wording;
+  for (const key of ['why', 'stand', 'why_asked_again'] as const) if (joined[key] === undefined) delete joined[key];
+  return joined;
 }
 
 /** One group's effect on the part: members in it become one, and it points to members in earlier parts. */
@@ -168,7 +196,10 @@ export async function groupProblems(test: DraftTest, partId: string, deps: Group
     if (!part.problems?.length || part.list_stale || deps.signal?.aborted) break;
     // A list still waiting for its second reading is not joined: the reading judges each problem as listed.
     // Wording notes alone have nothing to read.
-    if (!part.checked_by && part.problems.some(p => !p.from_wording)) break;
+    if (!part.checked_by && part.problems.some(p => !p.from_wording)) {
+      console.warn(`[draftTest] WARN: ${partId} has had no second reading, so its list is not joined or marked yet`);
+      break;
+    }
     if (!part[done]) current = await run(current, part, deps);
   }
   return current;

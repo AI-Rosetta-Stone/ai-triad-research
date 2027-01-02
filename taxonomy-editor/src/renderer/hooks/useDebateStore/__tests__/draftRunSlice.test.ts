@@ -196,6 +196,21 @@ describe('debateDraftPart and debateDraftAgenda', () => {
     expect(store().activeDebate!.diagnostics!.draft_calls!.filter(c => c.step === 'mark')).toHaveLength(1);
   });
 
+  it('a second reading that never works leaves the list unjoined with a warning, and nothing waiting (t/4009)', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    checkPart.mockImplementation(async () => undefined);
+    await store().debateDraftPart('P1');
+    await store().debateDraftPart('P1');
+    expect(mockApi.generateText.mock.calls.filter(c => c[4].purpose === 'draft-join' || c[4].purpose === 'draft-mark')).toEqual([]);
+    expect(parts()[0]).toMatchObject({ state: 'done' });
+    expect(parts()[0].problems).toHaveLength(1);
+    expect(parts()[0].marked_by).toBeUndefined();
+    expect(warn.mock.calls.flat().join(' ')).toContain('not joined or marked');
+    expect(store().debateGenerating).toBeNull();
+    expect(store().debateError).toBeNull();
+    warn.mockRestore();
+  });
+
   it('a part that is done but has no list yet gets one, without being debated again', async () => {
     summarizePart.mockImplementationOnce(async test => test);
     await store().debateDraftPart('P1');

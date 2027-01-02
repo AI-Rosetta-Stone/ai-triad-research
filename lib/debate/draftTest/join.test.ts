@@ -44,6 +44,29 @@ describe('merging', () => {
     expect(one.joined_from).toEqual([both, debated]);
   });
 
+  it('stays a debated problem when the one kept is a note the author worked on, so its readers are asked', () => {
+    const one = merged([note('P1-1'), problem('P1-2')].map((p, i) => (i === 0 ? { ...p, priority: 'high' } : p)));
+    expect(one).toMatchObject({ id: 'P1-1', priority: 'high', raised_by: ['safetyist'], noted_by: ['skeptic'] });
+    expect(one.from_wording).toBeUndefined();
+  });
+
+  it('names every reader who noted the wording when notes are joined', () => {
+    const one = merged([note('P1-1'), { ...note('P1-2'), raised_by: ['safetyist'] }]);
+    expect(one.raised_by).toEqual(['skeptic', 'safetyist']);
+    expect(one.from_wording).toBe(true);
+  });
+
+  it('takes each reader\u2019s saved answer from a member it raised, else from the one kept', () => {
+    const kept = problem('P1-1', { raised_by: ['accelerationist', 'safetyist'], stand: { accelerationist: 'objection', safetyist: 'condition', skeptic: 'none' }, why: { accelerationist: 'unread', safetyist: 'dropped' } });
+    const other = problem('P1-2', { raised_by: ['skeptic'], stand: { skeptic: 'objection', safetyist: 'none' }, why: { skeptic: 'dropped' }, why_asked_again: ['skeptic'] });
+    const one = merged([kept, other]);
+    expect(one.stand).toEqual({ accelerationist: 'objection', safetyist: 'condition', skeptic: 'objection' });
+    expect(one.why).toEqual({ accelerationist: 'unread', safetyist: 'dropped', skeptic: 'dropped' });
+    expect(one.why_asked_again).toEqual(['skeptic']);
+    // A reader that raised a member and has no answer on it keeps none from another, and is asked.
+    expect(merged([kept, problem('P1-2', { raised_by: ['skeptic'] })]).stand).toEqual({ accelerationist: 'objection', safetyist: 'condition' });
+  });
+
   it('keeps the debated problem more readers raised, and drops only identical changes', () => {
     const fix = problem('x').fixes[0];
     const one = merged([problem('P1-1', { fixes: [fix] }), problem('P1-2', { raised_by: ['safetyist', 'skeptic'], fixes: [fix, { ...fix, id: 'g', text: 'another' }] })]);
@@ -89,7 +112,10 @@ describe('groupProblems', () => {
   it('waits for the second reading, which wording notes alone do not need', async () => {
     const d = deps({ join: [NONE], mark: [UNMARKED] });
     const unread = test(part('P1', [problem('P1-1'), note('P1-2')], { checked_by: undefined }));
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     expect(await groupProblems(unread, 'P1', d)).toBe(unread);
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
     expect(d.prompts).toHaveLength(0);
     await groupProblems(test(part('P1', [note('P1-1'), note('P1-2')], { checked_by: undefined })), 'P1', d);
     expect(d.prompts).toHaveLength(2);
