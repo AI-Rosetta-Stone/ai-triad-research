@@ -51,6 +51,7 @@ vi.mock('../../../../lib/debate/relevanceSelection.js', () => ({
 
 // Imported AFTER the mocks so taxonomyHandlers binds the mocked deps.
 import { registerTaxonomyHandlers } from '../ipc/taxonomyHandlers.js';
+import { countTokens } from '../../../../lib/embeddings/onnxEmbedding.js';
 
 function fetchRelevantNodes(payload: unknown): unknown {
   const fn = h.handlers.get('fetch-relevant-nodes');
@@ -76,6 +77,15 @@ describe('fetch-relevant-nodes IPC: a draft\'s text (t/3983)', () => {
     await embed(params.pieces!);
     expect(h.queried.map(q => q.text)).toEqual(params.pieces);
     for (const q of h.queried) expect(q.options).toEqual({ localOnly: true });
+  });
+
+  it('still cuts a long draft when the model files cannot load, and warns without the draft', async () => {
+    vi.mocked(countTokens).mockRejectedValueOnce(new Error(long));
+    await asked({ draftText: true });
+    expect(h.inputs[0].params.pieces!.length).toBeGreaterThan(1);
+    const warned = h.recorded.filter(e => (e as { message: string }).message.includes('could not count tokens'));
+    expect(warned).toHaveLength(1);
+    expect(JSON.stringify(warned)).not.toContain('Sentence');
   });
 
   it('passes no pieces for a topic', async () => {

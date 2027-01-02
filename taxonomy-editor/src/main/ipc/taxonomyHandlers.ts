@@ -287,7 +287,29 @@ function warnOnLabelDedup(injectionManifest: Record<string, unknown> | undefined
 
 /** t/3983: a draft's text is matched whole, in pieces when long, rather than cut as a topic query is. */
 async function draftPieces(draftText: boolean | undefined, topic: string): Promise<string[] | undefined> {
-  return draftText ? queryPieces(topic, { count: countTokens, limit: MAX_SEQ_LENGTH }) : undefined;
+  return draftText ? queryPieces(topic, { count: tokenCounter(), limit: MAX_SEQ_LENGTH }) : undefined;
+}
+
+/**
+ * The embedder's own token count. When this computer's model files can't load, an estimate that errs high, so the pieces
+ * still reach the embedder and its local Python fallback. Logs names only: an error's message can repeat the draft.
+ */
+function tokenCounter(): (text: string) => Promise<number> {
+  let estimating = false;
+  return async text => {
+    if (!estimating) {
+      try { return await countTokens(text); } catch (err) {
+        estimating = true;
+        const names = { errorName: (err as { name?: string }).name ?? 'Error', code: (err as { code?: unknown }).code };
+        getGlobalRecorder()?.record({
+          type: 'system.error', component: 'ipc-handlers', level: 'warn',
+          message: 'fetch-relevant-nodes: the model could not count tokens, estimating', data: names,
+        });
+        console.warn('[fetch-relevant-nodes] the model could not count tokens, estimating', names);
+      }
+    }
+    return Math.max(Math.ceil(text.length / 3), text.match(/\w+|[^\w\s]/g)?.length ?? 0);
+  };
 }
 
 /** The `.json` entries of one dictionary folder. A malformed file is skipped; a refused link throws, it is not malformed. */
