@@ -13,6 +13,7 @@ import { listing, type Listing, type PartTurn } from './listing.js';
 import { renderStatement, type DraftReply } from './reply.js';
 import { runPart, type RunPartDeps } from './runPart.js';
 import type { DraftTest } from './types.js';
+import { wordsIn } from './quote.js';
 
 function refuse(problem: string): never {
   throw new ActionableError({
@@ -100,8 +101,9 @@ function plantedProblem(plant: Plant, partText: string, list: Listing): DraftRep
     const listed = list.problems.map(p => p.id).join(', ') || 'none';
     return list.problems.some(p => p.id === plant.problem) ? [] : refuse(`There is no listed problem ${plant.problem}; this part lists ${listed}.`);
   }
-  if (!plant.quote || !plant.what || !partText.includes(plant.quote)) refuse('Without "problem", give "what" and a "quote" that is in the part word for word.');
-  return [{ quote: plant.quote, what: plant.what }];
+  const quote = wordsIn(partText, plant.quote ?? '');
+  if (!quote || !plant.what) refuse('Without "problem", give "what" and a "quote" that is in the part word for word.');
+  return [{ quote: quote!, what: plant.what! }];
 }
 
 /**

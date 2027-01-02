@@ -8,6 +8,7 @@ import { parseAIJson } from '../helpers.js';
 import { PROMPT_WORD_LIMIT } from '../prompts/shared-instructions.js';
 import type { DraftTurnKind } from '../prompts/draftTest.js';
 import type { DraftSortAnswer, DraftNoteKind } from './types.js';
+import { wordsIn } from './quote.js';
 
 export interface ReplyProblem { quote: string; what: string; critic?: string; reply?: string; unanswered?: string }
 export interface ReplyFix { problem: string; change: string; cost?: string }
@@ -54,7 +55,10 @@ function readProblems(v: unknown): ReplyProblem[] {
 /** A note with a quote that is not in the part, or with no text, is dropped rather than retried: notes are not opposition. */
 function readNotes(v: unknown, part: string): ReplyNote[] {
   const notes = rows(v).map(r => ({ quote: text(r.quote), note: text(r.note), kind: text(r.kind).replace(' ', '_') as DraftNoteKind }));
-  const kept = notes.filter(n => n.note && n.quote && part.includes(n.quote)).slice(0, MAX_NOTES);
+  const kept = notes.flatMap(n => {
+    const quote = wordsIn(part, n.quote);
+    return n.note && quote ? [{ ...n, quote }] : [];
+  }).slice(0, MAX_NOTES);
   if (kept.length < notes.length) console.warn(`[draftTest] WARN: dropped ${notes.length - kept.length} drafting note(s): quote not in the part, empty, or over ${MAX_NOTES}.`);
   return kept.map(n => ({ ...n, kind: NOTE_KINDS.includes(n.kind) ? n.kind : 'unclear' }));
 }
@@ -102,8 +106,11 @@ function matchedFixes(reply: DraftReply, ctx: ReplyContext): ReplyFix[] {
 function fault(reply: DraftReply, ctx: ReplyContext): string | undefined {
   const wrong = ctx.kind === 'first' || ctx.kind === 'firstFixed' ? positionFault(reply) : undefined;
   if (wrong) return wrong;
-  const badQuote = reply.problems.find(p => !p.what || !p.quote || !ctx.part.includes(p.quote));
-  if (badQuote) return "a problem's quote is not in the part word for word, or it says nothing";
+  if (reply.problems.some(p => !p.what || !p.quote)) return 'a problem with no quote, or that says nothing';
+  const found = reply.problems.map(p => wordsIn(ctx.part, p.quote));
+  if (found.includes(undefined)) return "a problem's quote is not in the part";
+  // Kept in the part's own words, so the author's change can replace them.
+  reply.problems = reply.problems.map((p, i) => ({ ...p, quote: found[i]! }));
   const fixedKind = ctx.kind === 'firstFixed' || ctx.kind === 'laterFixed';
   if (fixedKind && reply.problems.some(p => !p.reply || !p.unanswered)) return 'a problem with no honest reply, or nothing on what it leaves unanswered';
   // After the position check: dropping a fix must never turn a 'none' with a fix into a clean 'none'.
@@ -153,12 +160,14 @@ export function renderStatement(reply: DraftReply, listed: (id: string) => strin
     out.push([`My point "${listed(o.problem)}":`, removed, o.missing && `Still missing: ${o.missing}`].filter(Boolean).join(' '));
   }
   reply.problems.forEach((p, i) => {
-    out.push([`On "${p.quote}": ${p.what}`, p.critic && `Who would raise it: ${p.critic}.`, p.reply && `An honest reply: ${p.reply}`, p.unanswered && `It leaves unanswered: ${p.unanswered}`].filter(Boolean).join(' '));
+    out.push([`On "${oneLine(p.quote)}": ${p.what}`, p.critic && `Who would raise it: ${p.critic}.`, p.reply && `An honest reply: ${p.reply}`, p.unanswered && `It leaves unanswered: ${p.unanswered}`].filter(Boolean).join(' '));
     for (const f of reply.fixes.filter(f => f.problem === `N${i + 1}`)) out.push(fixLine(f));
   });
   for (const f of reply.fixes.filter(f => !f.problem.startsWith('N'))) out.push(`For "${listed(f.problem)}": ${fixLine(f)}`);
-  for (const n of reply.notes) out.push(`Drafting note on "${n.quote}": ${n.note}`);
+  for (const n of reply.notes) out.push(`Drafting note on "${oneLine(n.quote)}": ${n.note}`);
   return out.join('\n\n');
 }
+
+const oneLine = (quote: string): string => quote.replace(/\s+/g, ' ');
 
 const fixLine = (f: ReplyFix): string => [`Change: ${f.change}`, f.cost && `Cost: ${f.cost}`].filter(Boolean).join(' ');

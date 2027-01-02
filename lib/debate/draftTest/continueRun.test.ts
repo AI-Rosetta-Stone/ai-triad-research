@@ -108,7 +108,7 @@ describe('planting a change', () => {
   it('gives a part that every viewpoint passed a later round, with a problem of its own', async () => {
     const passed = await loadFirstReading(await saved(false), draft(), 'P1', 'm1', deps);
     expect((await carryOn(passed.test, passed.entries)).prompts).toHaveLength(0);
-    const planting = { by: 'accelerationist', quote: 'log every use', what: 'Logs slow staff down.', change: 'Stop keeping any log.' };
+    const planting = { by: 'accelerationist', quote: 'log  every use', what: 'Logs slow staff down.', change: 'Stop keeping any log.' };
     const { reading, planted } = plantChange(passed, 'P1', planting, ids);
     expect(planted.id).toBe('F1');
     const { prompts, result } = await carryOn(reading.test, reading.entries);

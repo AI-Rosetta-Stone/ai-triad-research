@@ -117,6 +117,15 @@ describe('summarizePart', () => {
     }
   });
 
+  it("matches the summary's quotes over line ends and saves the part's own words (t/3985)", async () => {
+    const { test, transcript } = debated({ accelerationist: objecting });
+    test.parts[0].text = 'The vendor keeps records. Fines\n    apply.';
+    // The summary's statement sentence comes back in other marks and spacing than the statement has.
+    const { deps: d } = deps(answer(listed({ sources: [{ statement: 'S1', sentence: 'On “Fines apply.”:  No ceiling is set on the fine.' }] })));
+    const out = await summarizePart(test, 'P1', transcript, d);
+    expect(out.parts[0].problems!.filter(p => !p.from_wording).map(p => p.quote)).toEqual(['Fines\n    apply.']);
+  });
+
   it('takes no objection to a change from the debater who proposed it', async () => {
     const { test, transcript } = debated({ skeptic: objecting, safetyist: reply('none') });
     const d = deps(answer(listed({ changes: [{ change: 'Cap the fine.', objections: [{ statement: 'S1', objection: 'A cap invites gaming.' }], statements: ['S1'] }] })));
