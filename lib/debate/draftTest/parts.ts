@@ -193,9 +193,12 @@ export function splitDraft(draft: string): DraftPart[] {
 /** A line that names a section: Markdown, "Section 4", "§ 6", or a short numbered line. */
 const SECTION_LINE = new RegExp(String.raw`^(?:#{1,6}[ \t]|(?:Section|SECTION|Sec\.|SEC\.|Article|ARTICLE)[ \t]+\d|§[ \t]*\d|\d+(?:\.\d+)*\.?[ \t]+[A-Z])`);
 
+/** An item in capitals, "(A) SCOPE" or "(IV) SCOPE", which {@link LIST_ITEM} does not take. "(AI) SYSTEMS" is not one. */
+const CAPITAL_ITEM = /^\((?:[A-Z]|[IVX]+)\)[ \t]/;
+
 /** A line that carries a bill's heading on: capitals, and not a list item or the next heading. */
 const continuesHeading = (line: string | undefined): boolean =>
-  !!line && /[A-Z]/.test(line) && !/[a-z]/.test(line) && !LIST_ITEM.test(line) && !CAPITAL_HEADING.test(line);
+  !!line && /[A-Z]/.test(line) && !/[a-z]/.test(line) && !LIST_ITEM.test(line) && !CAPITAL_ITEM.test(line) && !CAPITAL_HEADING.test(line);
 
 /**
  * The bill heading starting at line `i`, and the last line it takes. Text from a PDF leaves a blank line between the

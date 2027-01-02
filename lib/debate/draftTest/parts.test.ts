@@ -37,7 +37,7 @@ describe('the heading put above a passage', () => {
   });
 
   it('takes no page number and no list item while it is still open', () => {
-    for (const line of ['2', '1. ANY COVERED ENTITY']) {
+    for (const line of ['2', '1. ANY COVERED ENTITY', '(A) SCOPE', '(IV) SCOPE']) {
       const draft = bill(['SEC. 6. REPORTING', '', line], ['(a) IN GENERAL.\u2014Report yearly.'], ['(b) PUBLIC.\u2014Publish it.']);
       expect(headingAbove(draft, '(b)')).toBe('SEC. 6. REPORTING');
     }
