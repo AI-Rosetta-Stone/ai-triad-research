@@ -76,6 +76,19 @@ describe('where a page opens (t/4019)', () => {
   });
 });
 
+describe('the same-point link (t/4019#8)', () => {
+  it('opens the one it names, when a flagged wording note is first in the list', () => {
+    const draft = draftOf('Use it. You are responsible.', [
+      problem('one'), problem('two'), problem('w', { from_wording: true, cannot_work: true, same_point_as: ['two'] }),
+    ]);
+    render(<Screen draft={draft} />);
+    // From the note, problem 2 is two places on in the list, and one back among the screens.
+    click('Open wording note 1');
+    click('problem 2');
+    expect(screen.getByRole('heading', { name: 'Title two' })).toBeTruthy();
+  });
+});
+
 describe('words quoted once (t/4019)', () => {
   const long = 'Each generative artificial intelligence system';
   const joined = problem('p', { quote: 'Each generative artificial', also_quotes: [long] });
@@ -117,6 +130,20 @@ describe('a saved test with no key (t/4019)', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Test my new wording' })).toHaveProperty('disabled', true));
     expect(document.body.textContent).toMatch(/To test a draft, add a .+ key\./);
     expect(document.body.textContent).not.toMatch(/terms/);
+  });
+
+  it('says nothing about a key being used or who receives the draft', async () => {
+    host();
+    toEditor();
+    await act(async () => {});
+    const said = /Google Gemini key|AI calls|under its terms/;
+    expect(document.body.textContent).toMatch(said);
+    cleanup();
+    hasKey.mockResolvedValue(false);
+    host();
+    toEditor();
+    await waitFor(() => expect(document.body.textContent).toMatch(/To test a draft, add a/));
+    expect(document.body.textContent!.replace(/To test a draft, add a .+? key\./, '')).not.toMatch(said);
   });
 
   it('reads a key added in Settings when it closes', async () => {
@@ -200,6 +227,24 @@ describe('two saves in one hard-wrapped passage (t/4014#8, t/4019#7)', () => {
     expect(earlierWording(draft(), tested, first())!.text).toBe(TEXT);
     const again = { ...draft(), changes: [...draft().changes!, { ...draft().changes![1], id: 'c3', before: SECOND, run: 1 }] };
     expect(earlierWording(again, { ...tested, text: 'Now.', debated_text: 'Now.' }, first())!.text).toBe(SECOND);
+  });
+
+  it('marks both changes on the page of a second problem answered by a change', () => {
+    useDebateStore.setState({ activeDebate: { ...store().activeDebate!, draft_test: draftOf(TEXT, [problem('p', { quote }), problem('q', { quote: 'appeal that decision' })]) } });
+    store().answerDraftWithPassage('P1', 'p', FIRST);
+    store().answerDraftWithPassage('P1', 'q', SECOND);
+    const { container } = render(results(draft(), { name: 'problem', at: 1 }));
+    const marked = [...container.querySelectorAll('.dr-problem ins')].map(e => e.textContent).join(' ');
+    expect(marked).toContain('people named in it agreed.');
+    expect(marked).toContain('sixty');
+  });
+
+  it('still joins the lines on the page of another problem that is not answered', () => {
+    const other = problem('q', { quote: 'appeal that decision' });
+    const shown = { ...draft(), parts: [{ ...part(), problems: [first(), other] }] };
+    const { container } = render(results(shown, { name: 'problem', at: 1 }));
+    expect(container.textContent).toContain('system may appeal that decision');
+    expect(container.textContent).not.toContain('may\nappeal');
   });
 
   it('takes back only the second with undo', () => {

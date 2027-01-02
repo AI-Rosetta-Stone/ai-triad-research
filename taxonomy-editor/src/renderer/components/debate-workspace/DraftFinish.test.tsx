@@ -51,7 +51,7 @@ describe('DraftFinish', () => {
   it('counts what the list counts, names what is not closed, and calls nothing solved', () => {
     const open = vi.fn();
     show({ onOpen: open });
-    expect(screen.getByText('1 changed, 1 kept, 1 set aside, 2 not decided.')).toBeTruthy();
+    expect(screen.getByText('1 changed, 1 kept, 1 set aside, 2 not decided. 1 change not tested yet.')).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Still open (3)' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Problem kept/ })).toBeNull();
     // A wording note is counted and listed too (t/4019).

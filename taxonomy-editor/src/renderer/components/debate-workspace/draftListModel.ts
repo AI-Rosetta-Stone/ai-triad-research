@@ -46,20 +46,24 @@ const decisions = (all: readonly ProblemState[]): string[] => ([
   [countOf(all, 'untested', 'retested'), 'changed'], [countOf(all, 'kept'), 'kept'], [countOf(all, 'aside'), 'set aside'],
 ] as const).flatMap(([n, word]) => (n > 0 ? [`${n} ${word}`] : []));
 
+const notTested = (all: readonly ProblemState[]): string => {
+  const n = countOf(all, 'untested');
+  return n > 0 ? ` ${n} ${n === 1 ? 'change' : 'changes'} not tested yet.` : '';
+};
+
 /** "3 of 29 decided: 1 changed, 1 kept, 1 set aside." The rows are the problems and the wording notes. */
 export function progressLine(rows: readonly { part: DraftPart; problem: DraftProblem }[]): string {
   const all = states(rows);
   const made = decisions(all);
-  const untested = countOf(all, 'untested');
-  const line = `${all.length - countOf(all, 'open')} of ${all.length} decided${made.length > 0 ? `: ${made.join(', ')}` : ''}.`;
-  return untested > 0 ? `${line} ${untested} ${untested === 1 ? 'change' : 'changes'} not tested yet.` : line;
+  return `${all.length - countOf(all, 'open')} of ${all.length} decided${made.length > 0 ? `: ${made.join(', ')}` : ''}.${notTested(all)}`;
 }
 
 /** The last screen's counts, over the same rows the list counts. */
 export function decidedLine(rows: readonly { part: DraftPart; problem: DraftProblem }[]): string {
   const all = states(rows);
   const open = countOf(all, 'open');
-  return `${[...decisions(all), ...(open > 0 ? [`${open} not decided`] : [])].join(', ')}.`;
+  // An untested change stays under "Still open", so the line says why that count is higher than "not decided".
+  return `${[...decisions(all), ...(open > 0 ? [`${open} not decided`] : [])].join(', ')}.${notTested(all)}`;
 }
 
 const some = (n: number, one: string) => (n > 0 ? `${n} ${one}${n === 1 ? '' : 's'}` : '');
