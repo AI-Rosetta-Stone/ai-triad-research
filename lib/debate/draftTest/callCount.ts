@@ -6,8 +6,8 @@
 import { ATTEMPTS, MAX_ROUNDS, MAX_ROUNDS_FIXED } from './runPart.js';
 import type { DraftTest } from './types.js';
 
-/** After a part's rounds: one summary call and one check call (t/3793), each retried like a debater's reply. */
-const LIST_CALLS = 2;
+/** After a part's rounds: the summary and check (t/3793), the joining and marking calls (t/4009), each retried once. */
+const LIST_CALLS = 4;
 
 /** The list, then each reader asked once why it holds what the list credits to it (t/3962). */
 const afterRounds = (debaters: number): number => LIST_CALLS + debaters;

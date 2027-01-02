@@ -113,7 +113,7 @@ describe('debate this further', () => {
   });
 
   it('counts the round, the summary, the check and the reasons', () => {
-    expect(draftFurtherCounts(3)).toEqual({ fewest: 4, most: 8, ceiling: 16 });
+    expect(draftFurtherCounts(3)).toEqual({ fewest: 4, most: 10, ceiling: 20 });
   });
 });
 

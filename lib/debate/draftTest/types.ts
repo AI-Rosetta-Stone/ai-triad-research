@@ -68,6 +68,16 @@ export interface DraftProblem {
   reply_draft?: { text: string; does_not_answer: string; entry_ids: string[] };
   /** Added by code from a drafting note, not raised by the summary: 'found in the wording' (t/3776#18). */
   from_wording?: true;
+  /** t/4009: the other words quoted by problems joined into this one. `quote` stays its own. */
+  also_quotes?: string[];
+  /** t/4009: readers who only noted it in the wording of a joined note. They are not counted as raising it. */
+  noted_by?: string[];
+  /** t/4009: every problem that was joined into this one, this one included, as it was before. */
+  joined_from?: DraftProblem[];
+  /** t/4009: ids of problems in earlier parts that are the same point. Saved on the later one only. */
+  same_point_as?: string[];
+  /** t/4009: the part cannot be carried out as written. Absent never means that it can. */
+  cannot_work?: true;
   /**
    * By camp id (t/3962): reasons, for readers in `raised_by` and for those who agreed when asked. A rebuilt list starts
    * without any. A reader not in `raised_by` that answered none has no entry here, only in `stand`.
@@ -148,6 +158,9 @@ export interface DraftPart {
    */
   list_stale?: true;
   checked_by?: DraftCheckedBy;
+  /** t/4009: the model whose reply joined repeated problems, and the one that marked them. Absent: not done. */
+  joined_by?: string;
+  marked_by?: string;
   /** How often the part was debated again from the start (t/3962). Problem ids are only compared within one run. */
   run?: number;
   problems?: DraftProblem[];
