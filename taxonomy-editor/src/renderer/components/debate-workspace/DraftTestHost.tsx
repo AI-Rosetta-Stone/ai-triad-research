@@ -18,7 +18,7 @@ import { isRunning, subscribeRunning } from '../../navigation/runningSignal';
 import { useTopic } from '../../topic/TopicProvider';
 import { recipientWarnings } from '../debate/draftRecipients';
 import { CheckParts, type DraftRecipients } from './CheckParts';
-import { DraftDebatePage } from './DraftDebate';
+import { DraftDebatePage } from './DraftDebatePage';
 import { DraftResults, type ResultsView } from './DraftResults';
 import { DraftRunNote } from './DraftRunNote';
 import { DraftRunning } from './DraftRunning';
@@ -29,6 +29,14 @@ import { draftSections, numberedProblems } from './draftDebateModel';
 function companyName(backend: string): string | null {
   if (backend === 'ollama') return null;
   return getModelRegistry().backends.find(b => b.id === backend)?.label ?? backend;
+}
+
+const modelCompany = (model: string): string => companyName(backendForModelWithFallback(model)) ?? 'your Ollama server';
+
+/** The section behind the screen the author is on, if it is about one. */
+function partOfView(draft: DraftTest, view: ResultsView): string | undefined {
+  if (view.name === 'overview') return undefined;
+  return 'partId' in view ? view.partId : numberedProblems(draft)[view.at]?.part.id;
 }
 
 /** Who receives the draft: what the author was shown and kept, or the debate's model's company alone (t/3809). */
@@ -109,7 +117,7 @@ export function DraftTestHost({ debate, draft, runOff }: {
       {busy && !askingWhy ? (
         <DraftRunning draft={shown} transcript={debate.transcript} camps={camps} asking={asking} activity={activity} onStop={() => store().stopDebateRun()} />
       ) : reading ? (
-        <DraftDebatePage sections={draftSections(draft, debate.transcript)} campLabel={campLabel} readers={camps.length} numbered={draft.parts.length > 1} onBack={() => setReading(false)} onOpenProblem={openProblem} />
+        <DraftDebatePage startPartId={partOfView(draft, view)} draft={draft} sections={draftSections(draft, debate.transcript)} transcript={debate.transcript} log={debate.diagnostics ?? {}} campLabel={campLabel} company={modelCompany} onBack={() => setReading(false)} onOpenProblem={openProblem} />
       ) : checking ? (
         <CheckParts
           draft={draft} sentBefore={sent} fixedNote={debate.author_private?.fixed} readers={camps.length}

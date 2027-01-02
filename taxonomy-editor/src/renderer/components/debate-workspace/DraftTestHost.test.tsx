@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-import { cleanup, fireEvent, screen } from '@testing-library/react';
+import { cleanup, fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DraftPart, DraftTest } from '@lib/debate/draftTest/types';
 import type { DebateSession } from '@lib/debate/types';
@@ -94,7 +94,7 @@ describe('DraftTestHost wiring (t/3871, #9235 review)', () => {
 
   it('opens a problem from the turn that raised it', () => {
     spies();
-    const said = { id: 'e1', content: 'I object to this part.', metadata: { draft: { part: 'P1', round: 1, camp: 'skeptic', reply: { position: 'objection' } } } };
+    const said = { id: 'e1', content: 'I object to this part.', taxonomy_refs: [], metadata: { draft: { part: 'P1', round: 1, camp: 'skeptic', reply: { position: 'objection' } } } };
     const draft = draftOf(done({ entry_ids: ['e1'], problems: [{ ...problem, raised_by: ['skeptic'], entry_ids: ['e1'] }] }));
     renderWithTopic(<DraftTestHost debate={{ ...debate, transcript: [said] } as unknown as DebateSession} draft={draft} />);
     fireEvent.click(screen.getByRole('button', { name: 'Read the debate' }));
@@ -141,5 +141,34 @@ describe('DraftTestHost wiring (t/3871, #9235 review)', () => {
     expect(screen.queryByText(MISSING_PART)).toBeNull();
     expect(screen.getByText(/^Running/)).toBeTruthy();
     settle('done');
+  });
+});
+
+describe('DraftTestHost and the debate page (#9316 review)', () => {
+  const problem = { id: 'x', title: 'T', what: 'w', quote: 'q', raised_by: ['skeptic'], entry_ids: [], fixes: [] };
+  const said = (id: string, section: string) => ({ id, type: 'statement', speaker: 'skeptic', content: 'I object to this part.', taxonomy_refs: [], metadata: { draft: { part: section, round: 1, camp: 'skeptic', reply: { position: 'objection' } } } });
+  const section = (id: string, entry: string) => part({ id, state: 'done', debated_text: 'A person has 30 days to appeal.', checked_by: 'gemini' as never, entry_ids: [entry], problems: [{ ...problem, id: `x${id}`, title: `T ${id}`, entry_ids: [entry] }] });
+  const two: DraftTest = { agenda: ['P1', 'P2'], parts: [section('P1', 'e1'), section('P2', 'e2')], ai_companies: { run: 'gemini' } };
+  const transcript = [said('e1', 'P1'), said('e2', 'P2')];
+
+  it('goes back to the passage of the problem the author was on, not the first', () => {
+    spies();
+    renderWithTopic(<DraftTestHost debate={{ ...debate, transcript } as unknown as DebateSession} draft={two} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Read the debate' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Next passage' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Open problem/ }));
+    expect(screen.getByRole('heading', { name: 'T P2' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Read the debate' }));
+    expect(screen.getByRole('heading', { name: /^Passage 2 of 2/ })).toBeTruthy();
+  });
+
+  it('calls a local model\u2019s company the author\u2019s own Ollama server', () => {
+    spies();
+    const model = 'ollama-gemma4-e4b-it-q4-k-m';
+    const diagnostics = { draft_calls: [{ step: 'turn', part_id: 'P1', run: 0, round: 1, camp: 'skeptic', try: 1, model, started_at: '', ms: 1000, prompt: [0], entry_id: 'e1' }], draft_prompt_blocks: ['p'] };
+    renderWithTopic(<DraftTestHost debate={{ ...debate, transcript, diagnostics } as unknown as DebateSession} draft={two} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Read the debate' }));
+    fireEvent.click(within(screen.getByRole('article', { name: /^Skeptic/ })).getByRole('radio', { name: /^How/ }));
+    expect(screen.getByText(new RegExp(`${model} \\(your Ollama server\\)`))).toBeTruthy();
   });
 });

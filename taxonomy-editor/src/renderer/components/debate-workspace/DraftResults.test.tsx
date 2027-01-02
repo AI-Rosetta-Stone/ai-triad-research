@@ -123,6 +123,7 @@ describe('the problem screen (t/3964, r1)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Hide the section' }));
     expect(document.querySelector('mark')).toBeNull();
     expect(screen.getByText('“You are responsible.”')).toBeTruthy();
+    expect(document.querySelector('.draft-words')?.textContent).toBe('“You are responsible.”'); // t/3992: the draft's own words
   });
 
   it('shows the section without a mark when the quote is not in it, as the readers read it once changed (t/3986)', () => {
@@ -513,5 +514,15 @@ describe('what Quality found untested on #9312 (t/3982, t/3986)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Show the whole section' }));
     expect(screen.getByText('Your draft as the readers read it')).toBeTruthy();
     expect(screen.queryByText(/where (it|your draft) says this/)).toBeNull();
+  });
+});
+
+describe('the no-objection screen quotes the draft in the draft\u2019s look (t/3992, #9316 review)', () => {
+  it('marks quoted draft words in what a reader said', () => {
+    const entries = camps.map(c => ({ ...turn(`t-${c.id}`, c.id, 'none'), content: 'I read \u201cYou are responsible.\u201d and have no objection.' }));
+    const draft: DraftTest = { agenda: ['P1'], parts: [part([], { entry_ids: entries.map(e => e.id) })] };
+    const { container } = render(<DraftResults title="My draft" draft={draft} transcript={entries} camps={camps} view={{ name: 'overview' }} onView={vi.fn()} asking={false} runNote={noteFor(null, { fewest: 3, most: 14, ceiling: 28 })} actions={spies()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Read what each reader said' }));
+    expect(container.querySelectorAll('.draft-words')).toHaveLength(3);
   });
 });

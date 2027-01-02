@@ -14,7 +14,14 @@
 
 .dd-row { display: grid; grid-template-columns: 1fr; gap: var(--sp-1) var(--sp-3); margin-bottom: var(--sp-2); }
 .dd-turn { padding: var(--sp-2) var(--sp-3); border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--bg-secondary); min-width: 0; }
-.dd-turn p { margin: var(--sp-1) 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.dd-turn p { margin: var(--sp-1) 0 0; font-family: var(--font-prose); white-space: pre-wrap; overflow-wrap: anywhere; }
+.dd-camp-accelerationist, .dd-camp-safetyist, .dd-camp-skeptic { border-left-width: 3px; }
+.dd-camp-accelerationist { border-left-color: var(--color-acc); }
+.dd-camp-accelerationist strong { color: var(--color-acc); }
+.dd-camp-safetyist { border-left-color: var(--color-saf); }
+.dd-camp-safetyist strong { color: var(--color-saf); }
+.dd-camp-skeptic { border-left-color: var(--color-skp); }
+.dd-camp-skeptic strong { color: var(--color-skp); }
 .dd-failed p, .dd-quiet, .dd-now { color: var(--text-secondary); }
 .dd-now { font-style: italic; }
 .dd-aside { font-size: var(--text-sm); color: var(--text-secondary); }
@@ -27,3 +34,41 @@
   .dd-beside .dd-turn { grid-column: 2; }
 }
 @media (max-width: 639px) { .dd-actions button { min-height: 44px; } }
+
+/* t/3991: the debate page's cards, in the normal debate card's look (StatementCard.css). */
+.ds-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--sp-3); padding-bottom: var(--sp-3); border-bottom: 1px solid var(--border-color); }
+.ds-every { display: flex; align-items: center; gap: var(--sp-2); }
+.ds-section { display: flex; flex-direction: column; gap: var(--sp-3); min-width: 0; }
+.ds-section > h2 { font-family: var(--font-prose); text-align: center; }
+.ds-pager { display: flex; justify-content: center; gap: var(--sp-4); }
+.ds-whole blockquote { margin: var(--sp-2) 0 0; padding-left: var(--sp-3); border-left: 3px solid var(--border-color); font-family: var(--font-prose); white-space: pre-wrap; overflow-wrap: anywhere; }
+.ds-card { margin-bottom: var(--sp-3); min-width: 0; }
+.ds-card .debate-statement-header { display: flex; flex-wrap: wrap; align-items: center; }
+.ds-card .debate-tier-pills { margin-left: auto; }
+.ds-card.debate-speaker-accelerationist .debate-statement-speaker { color: var(--color-acc); }
+.ds-card.debate-speaker-safetyist .debate-statement-speaker { color: var(--color-saf); }
+.ds-card.debate-speaker-skeptic .debate-statement-speaker { color: var(--color-skp); }
+.ds-said { white-space: pre-wrap; overflow-wrap: anywhere; }
+.ds-card .debate-statement-body p.ds-note { max-width: none; }
+.ds-aside { color: var(--text-secondary); font-size: var(--text-sm); }
+.ds-card .debate-statement-content.prose .ds-aside { font-family: var(--font-ui); }
+.ds-card .debate-statement-content .dp-link { font: inherit; }
+.ds-then { margin: var(--sp-3) 0 0; padding-left: var(--sp-3); border-left: 3px solid var(--border-color); font-family: var(--font-prose); white-space: pre-wrap; overflow-wrap: anywhere; }
+.ds-model { margin: var(--sp-2) 0; color: var(--text-secondary); font-size: var(--text-sm); }
+.ds-note { margin: var(--sp-2) 0; padding: var(--sp-2) var(--sp-3); border: 1px solid var(--border-color); border-radius: var(--radius-md); font-size: var(--text-sm); overflow-wrap: anywhere; }
+.ds-who { margin: var(--sp-3) 0 0; font-size: var(--text-sm); }
+.ds-label { margin: var(--sp-3) 0 var(--sp-1); font-size: var(--text-xs); text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-secondary); }
+.ds-exact { margin: 0; padding: var(--sp-3); border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--bg-primary); font-family: var(--font-mono); font-size: var(--text-xs); white-space: pre-wrap; overflow-wrap: anywhere; }
+.ds-raised { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-1); margin: 0 0 var(--sp-3) var(--sp-4); font-size: var(--text-sm); color: var(--text-secondary); }
+.ds-raised blockquote { margin: 0; color: var(--text-primary); }
+@media (max-width: 639px) { .ds-top button, .ds-pager button { min-height: 44px; } .ds-raised { margin-left: var(--sp-2); } }
+.ds-idea { margin-bottom: var(--sp-2); }
+.ds-idea p { margin: 0; }
+.ds-idea-id { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-2); font-size: var(--text-sm); }
+.ds-idea-open { text-align: left; }
+@media (max-width: 639px) { .ds-idea-open { min-height: 44px; } }
+.ds-tabs { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--sp-2); }
+.ds-tabs [aria-current] { border-color: var(--text-primary); font-weight: 700; text-decoration: underline; }
+.ds-fold { margin: var(--sp-2) 0; }
+.ds-fold summary { cursor: pointer; }
+@media (max-width: 639px) { .ds-tabs button, .ds-fold summary { min-height: 44px; } }

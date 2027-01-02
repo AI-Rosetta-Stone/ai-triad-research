@@ -29,13 +29,16 @@ export const TIER_TITLES: Record<string, string> = {
   why: "This statement's BDI grounding",
 };
 
-export function StatementTierPills({ entry, activeTier, setEntryDisplayTier, whySourceCount = 0 }: {
-  entry: TranscriptEntry;
+export function StatementTierPills({ entry, activeTier, setEntryDisplayTier, whySourceCount = 0, modes }: {
+  entry: Pick<TranscriptEntry, 'id'>;
   activeTier: string;
   setEntryDisplayTier: SetEntryDisplayTier;
   /** How many BDI grounding refs the Why tab lists; 0 shows a bare `Why`. */
   whySourceCount?: number;
+  /** t/3991: the views this card has; all three unless said. A draft test's own steps have no Why. */
+  modes?: readonly DisplayMode[];
 }) {
+  const shown = modes ? MODE_IDS.filter(m => modes.includes(m.id)) : MODE_IDS;
   const activeMode = modeOfTier(activeTier);
 
   const [lastText, setLastText] = useState<TextTier>(
@@ -65,20 +68,20 @@ export function StatementTierPills({ entry, activeTier, setEntryDisplayTier, why
 
   const handleModeKey = useCallback((e: { key: string; preventDefault(): void }, idx: number) => {
     let next = idx;
-    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') next = (idx + 1) % MODE_IDS.length;
-    else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') next = (idx - 1 + MODE_IDS.length) % MODE_IDS.length;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') next = (idx + 1) % shown.length;
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') next = (idx - 1 + shown.length) % shown.length;
     else if (e.key === 'Home') next = 0;
-    else if (e.key === 'End') next = MODE_IDS.length - 1;
+    else if (e.key === 'End') next = shown.length - 1;
     else return;
     e.preventDefault();
-    handleModeSelect(MODE_IDS[next].id);
+    handleModeSelect(shown[next].id);
     requestAnimationFrame(() => modeRefs.current[next]?.focus());
-  }, [handleModeSelect]);
+  }, [handleModeSelect, shown]);
 
   return (
     <span className="debate-tier-pills">
       <span role="radiogroup" aria-label="View mode" className="debate-mode-group">
-        {MODE_IDS.map(({ id, label }, i) => (
+        {shown.map(({ id, label }, i) => (
           <HintedSegment
             key={id}
             hint={VIEW_MODE_HINTS[id]}

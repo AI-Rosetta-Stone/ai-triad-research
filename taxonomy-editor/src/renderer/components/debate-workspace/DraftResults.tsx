@@ -13,6 +13,7 @@ import { NOT_SAVED } from './ProblemCard';
 import { DraftProblemScreen } from './DraftProblemScreen';
 import { DraftRetest } from './DraftRetest';
 import { DraftProblemRows } from './DraftProblemRows';
+import { InDraft } from './DraftWords';
 import { DraftChangedSections, DraftLostAnswers, DraftNoObjection, DraftUnfinished, NOT_FINISHED, readSoFar, type ReaderInfo } from './DraftOutcome';
 import { unlistedLine } from './draftProblemsModel';
 import { joinNames, offeredChange, readerColumns, changedSinceRead, noObjection, repeatedIdea, retestOf, type ReaderColumn } from './draftProblemScreenModel';
@@ -150,7 +151,7 @@ function Answer({ draft, transcript, camps, view, onView, runNote, runOff, actio
       <p>The problem: {problem.title}. Change the sentence, or add to it. Nothing is sent until you choose to test it.</p>
       <div className="dr-card">
         <p className="dr-label">Your sentence was</p>
-        <blockquote>“{problem.quote}”</blockquote>
+        <blockquote><InDraft text={part.debated_text ?? part.text} quote={problem.quote} shown={`“${problem.quote}”`} /></blockquote>
         <label className="dr-edit">
           <span className="dr-label">Change it to</span>
           <textarea rows={4} value={text} onChange={e => { setText(e.target.value); setRefused(false); }} />
