@@ -12,6 +12,8 @@ vi.mock('../storage/fileIO.js', () => ({ loadDebateSession: (...a: unknown[]) =>
 vi.mock('../logger.js', () => ({ log: { api: { warn: vi.fn(), info: vi.fn(), error: vi.fn() } } }));
 
 import { draftViaSharedPass, GlossaryDraftUnusable } from '../ai/glossaryDraftPass.js';
+import { glossaryPriceFrom } from '../ai/glossaryDraftPrice.js';
+import type { ModelRegistry } from '../../../../lib/ai-client/registry.js';
 
 const transcript = [
   { id: 't0', timestamp: 'x', type: 'opening', speaker: 'prometheus', content: 'We need a Merged Design for the review.' },
@@ -51,5 +53,16 @@ describe('draftViaSharedPass', () => {
     const err = await draftViaSharedPass({ debateId: 'd1', term: 'merged design', turns: [] }).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(GlossaryDraftUnusable);
     expect((err as GlossaryDraftUnusable).servedModel).toBe('failover-model');
+  });
+});
+
+describe('t/4018: a Claude draft with stored input', () => {
+  it('carries the split from the call to the price', async () => {
+    generateTextByUsage.mockResolvedValue({ text: JSON.stringify({ definition: 'The plan both sides agreed on.', source_turns: [0] }), servedModel: 'claude-x', tokenUsage: { inputTokens: 7000, outputTokens: 200, totalTokens: 7200, priced: { promptTokens: 1000, completionTokens: 200, cachedTokens: 4000, cacheWriteTokens: 2000 } } });
+    const r = await draftViaSharedPass({ debateId: 'd1', term: 'merged design', turns: [] });
+    expect(r.usage.inputTokens).toBe(7000);
+    const registry = { models: [{ id: 'claude-x', backend: 'claude' }], pricing: { 'claude-x': { inputPer1M: 10, outputPer1M: 50, cachedInputPer1M: 1 } } } as unknown as ModelRegistry;
+    const price = glossaryPriceFrom({ modelFor: async () => 'claude-x', registry: async () => registry });
+    expect(await price.costMicroUsd(r.usage, 'claude-x')).toBe(10_000 + 4_000 + 25_000 + 10_000);
   });
 });
