@@ -48,11 +48,19 @@
 .dr-list b { font-size: var(--text-sm); }
 .dr-list .dr-excerpt { font-size: var(--text-sm); font-family: var(--font-prose); overflow-wrap: anywhere; }
 .dr-list mark { background: var(--hl-mark-bg); color: inherit; }
-.dr-list .dr-row-state { align-self: flex-start; padding: 0 var(--sp-2); border: 1px solid currentColor; border-radius: 999px; color: var(--text-primary); }
 .dr-list li { cursor: pointer; }
-/* Quieter by colour and border, never by opacity, so the contrast holds. */
-.dr-list .dr-closed { background: transparent; border-style: dashed; color: var(--text-secondary); }
-.dr-list .dr-closed .dr-row-state { color: var(--text-secondary); }
+/* t/4033: each state has its own label at the top of the row and its own thick left bar; the words and symbol say it too. */
+.dr-list li { border-left-width: 6px; border-left-color: var(--state-bar, var(--border-color)); }
+.dr-list .dr-row-state { align-self: flex-start; padding: 0 var(--sp-2); border: 1px solid transparent; border-radius: var(--radius-md); font-weight: 600; color: var(--state-text, var(--text-primary)); background: var(--state-bg, transparent); }
+.dr-list .dr-row-state span { color: inherit; font-size: inherit; }
+.dr-list .dr-s-open { --state-bar: var(--warning-text); --state-text: var(--warning-text); --state-bg: var(--warning-bg); }
+.dr-list .dr-s-untested { --state-bar: var(--accent-text); --state-text: var(--accent-text); --state-bg: var(--accent-bg); border-left-style: double; }
+.dr-list .dr-s-retested { --state-bar: var(--success-text); --state-text: var(--success-text); --state-bg: var(--success-bg); }
+/* Both closed states: a grey row on one line. Quieter by colour, never by opacity, so the contrast holds. */
+.dr-list .dr-closed { --state-bar: var(--text-secondary); --state-text: var(--text-secondary); background: var(--bg-tertiary); color: var(--text-secondary); }
+.dr-list .dr-closed > div { flex-direction: row; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3); }
+.dr-list .dr-closed strong { font-weight: 400; overflow-wrap: anywhere; }
+.dr-list .dr-closed .dr-row-state { border-color: var(--text-secondary); }
 .dr-group { display: flex; flex-direction: column; gap: var(--sp-2); }
 .dr-sections { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-3); }
 .dr-sections > li { display: flex; flex-direction: column; gap: var(--sp-2); }

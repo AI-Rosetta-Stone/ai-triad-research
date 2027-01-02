@@ -54,13 +54,17 @@ describe('the one list of problems (t/4005)', () => {
     part([answered('open', undefined), answered('kept', 'kept'), answered('aside', 'not_a_problem'), answered('retested', 'changed'), problem('note', ['skeptic'], { from_wording: true, answer: { kind: 'kept' } })]),
     part([answered('untested', 'changed')], { id: 'P2', text: 'New words.' }),
   );
-  const WORDS = ['Not decided', '✓ Closed: you kept your wording', '✓ Closed: set aside, not a problem', 'Changed and retested', 'Changed, not tested yet'];
+  const WORDS = ['Not decided', 'Closed: you kept your wording', 'Closed: set aside, not a problem', 'Changed and retested', 'Changed, not tested yet'];
 
   it('says each of the five states and counts them without the wording notes', () => {
     show(states);
     WORDS.forEach((words, i) => expect(within(row(i + 1)).getByText(words)).toBeTruthy());
     expect(screen.getByRole('status').textContent).toBe('5 of 6 decided: 2 changed, 2 kept, 1 set aside. 1 change not tested yet.');
-    expect([1, 2, 3, 4, 5].map(n => row(n).className)).toEqual(['', 'dr-closed', 'dr-closed', '', '']);
+    expect([1, 2, 3, 4, 5].map(n => row(n).className)).toEqual(['dr-s-open', 'dr-s-kept dr-closed', 'dr-s-aside dr-closed', 'dr-s-retested', 'dr-s-untested']);
+    // t/4033: the state leads each row, with a symbol that is not read aloud; a closed row is one line.
+    [1, 2, 3, 4, 5].forEach(n => expect(row(n).querySelector('div')?.firstElementChild?.className).toBe('dr-row-state'));
+    expect([1, 2, 3, 4, 5].map(n => row(n).querySelector('[aria-hidden]')?.textContent?.trim())).toEqual(['●', '✓', '✓', '✓', '✎']);
+    expect([2, 3].map(n => row(n).querySelector('.dr-excerpt, b'))).toEqual([null, null]);
   });
 
   it('says the same after the test is saved and loaded again', () => {
