@@ -116,4 +116,13 @@ describe('the one list of problems (t/4005)', () => {
     const draft = draftOf(named, plain);
     expect([passageName(draft, named), passageName(draft, plain)]).toEqual(['Section 4 Appeals', 'Passage 2']);
   });
+
+  it('names a changed passage and one with a lost answer as its rows do', () => {
+    const text = 'Sec. 2 Appeals\nYou are responsible.';
+    const lost = { id: 'lost', content: '', metadata: { draft: { part: 'P2', round: 1, camp: 'skeptic', failed: 'x' } } } as unknown as TranscriptEntry;
+    show(draftOf(part([]), part([problem('c', ['safetyist'])], { id: 'P2', title: 'Sec. 2 Appeals', text: text + ' Now.', debated_text: text, entry_ids: ['lost'] })), [lost]);
+    expect(screen.getByText(/^Sec\. 2 Appeals has changed since the critics read it\./)).toBeTruthy();
+    expect(screen.getByText(/^Sec\. 2 Appeals: some answers could not be used/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Test this passage: Sec. 2 Appeals' })).toBeTruthy();
+  });
 });

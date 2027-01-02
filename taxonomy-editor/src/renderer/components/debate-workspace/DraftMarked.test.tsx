@@ -62,6 +62,14 @@ describe('DraftMarked', () => {
     expect(onOpen).toHaveBeenCalledWith(1);
   });
 
+  it('opens from the marked words with the keyboard too', () => {
+    const { onOpen } = show();
+    const words = passage(1).getByRole('button', { name: /^Problem \d: Title a\. card holders$/ });
+    expect(words.tabIndex).toBe(0);
+    for (const key of ['Enter', ' ', 'a']) fireEvent.keyDown(words, { key });
+    expect(onOpen.mock.calls).toEqual([[1], [1]]);
+  });
+
   it('makes both problems on the same words reachable', () => {
     const { onOpen } = show();
     for (const title of ['b', 'c']) fireEvent.click(passage(1).getByRole('button', { name: new RegExp(`^Problem \\d: Title ${title}$`) }));

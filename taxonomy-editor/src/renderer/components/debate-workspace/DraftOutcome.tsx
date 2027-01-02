@@ -17,6 +17,7 @@ import { answersLost, countWord, draftSections, numberedProblems, stoppedUnanswe
 import { joinNames, changedSinceRead } from './draftProblemScreenModel';
 import { lastResult, needsRun } from '../../hooks/useDebateStore/shared/draftList';
 import { draftingNotesOf } from './draftProblemsModel';
+import { passageName } from './draftListModel';
 
 export interface ReaderInfo { id: string; label: string; wants?: string }
 
@@ -41,8 +42,8 @@ const MISSING = 'ome answers could not be used, so problems may be missing.';
 
 /** t/3982: said wherever a finished section's result reads as complete. */
 export function DraftLostAnswers({ draft, transcript }: { draft: DraftTest; transcript: readonly TranscriptEntry[] }) {
-  return draft.parts.map((part, i) => answersLost(part, transcript) && (
-    <p key={part.id} className="dr-idea">{draft.parts.length === 1 ? `S${MISSING}` : `Passage ${i + 1}: s${MISSING}`}</p>
+  return draft.parts.map(part => answersLost(part, transcript) && (
+    <p key={part.id} className="dr-idea">{draft.parts.length === 1 ? `S${MISSING}` : `${passageName(draft, part)}: s${MISSING}`}</p>
   ));
 }
 
@@ -53,13 +54,13 @@ export function DraftChangedSections({ draft, runNote, runOff, onTest }: { draft
   return (
     <>
       {changed.map(part => {
-        const number = draft.parts.indexOf(part) + 1;
+        const name = passageName(draft, part);
         const one = draft.parts.length === 1;
         return (
           <div key={part.id} className="dr-idea">
-            <p>{one ? 'Your draft has' : `Passage ${number} has`} changed since the critics read it. The results here are about the wording they read.</p>
+            <p>{one ? 'Your draft has' : `${name} has`} changed since the critics read it. The results here are about the wording they read.</p>
             {runNote(draft, [part.id], (
-              <button type="button" className="btn btn-sm dr-own" aria-label={one ? undefined : `Test this passage: passage ${number}`} disabled={!!runOff} onClick={() => onTest(part.id)}>Test this passage</button>
+              <button type="button" className="btn btn-sm dr-own" aria-label={one ? undefined : `Test this passage: ${name.replace(/^Passage /, 'passage ')}`} disabled={!!runOff} onClick={() => onTest(part.id)}>Test this passage</button>
             ))}
           </div>
         );
