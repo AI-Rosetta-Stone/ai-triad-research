@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { clearGlobalRecorder, setGlobalRecorder } from '../../flight-recorder/index.js';
 import type { TranscriptEntry } from '../types/session.js';
 import type { DraftFix, DraftProblem, DraftTest } from './types.js';
 import { wordingRequest, wordPart } from './wording.js';
@@ -113,5 +114,56 @@ describe('the wording of a change (t/4030)', () => {
       await wordPart(test, 'P1', transcript, { model: 'm', save: async () => {}, ask });
       expect(ask).not.toHaveBeenCalled();
     }
+  });
+
+  const second = fix('P1-1-F2', 'Require agencies to report quarterly to Congress and publish it.', ['e1', 'e2']);
+  const two = (): DraftTest => draft([problem('P1-1', 'Agencies shall report annually.', [quarterly, second])]);
+
+  it('logs none of the words of a reply it cannot read', async () => {
+    const record = vi.fn();
+    setGlobalRecorder({ record } as unknown as Parameters<typeof setGlobalRecorder>[0]);
+    try {
+      await worded(one(), '{"changes": ZZDRAFTWORDS and then some trailing text');
+      expect(record).toHaveBeenCalled();
+      expect(JSON.stringify([record.mock.calls, vi.mocked(console.warn).mock.calls])).not.toContain('ZZ');
+    } finally {
+      clearGlobalRecorder();
+    }
+  });
+
+  it('logs the name of a failed call\u2019s error and never its message', async () => {
+    await wordPart(one(), 'P1', transcript, { model: 'm', save: async () => {}, ask: async () => { throw new TypeError('ZZDRAFTWORDS'); } });
+    const logged = JSON.stringify(vi.mocked(console.warn).mock.calls);
+    expect(logged).toContain('TypeError');
+    expect(logged).not.toContain('ZZ');
+  });
+
+  it('asks once more for a skipped change, and keeps the wording it already has', async () => {
+    const out = await worded(two(), reply({ n: 1, revised: 'First answer.' }), reply({ n: 1, revised: 'Second answer.' }, { n: 2, revised: 'Filled in.' }));
+    expect(out.prompts).toHaveLength(2);
+    expect(out.part.problems![0].fixes.map(f => f.revised)).toEqual(['First answer.', 'Filled in.']);
+  });
+
+  it('does not ask about words the passage no longer holds, or about a change the AI drafted', () => {
+    const drafted = { ...fix('P1-2-F2', quarterly.text, ['e1']), ai_drafted: true };
+    const { changes, leftOut } = wordingRequest(draft([problem('P1-1', 'Words since taken out.', [quarterly]), problem('P1-2', 'Agencies shall report annually.', [drafted])]).parts[0], transcript);
+    expect(changes).toEqual([]);
+    expect(leftOut).toEqual(['P1-1-F1']);
+  });
+
+  it('lends a change no critic from the same change made for other words', () => {
+    const here = fix('P1-1-F1', quarterly.text, ['e1']);
+    const there = fix('P1-2-F1', quarterly.text, ['e2']);
+    const members = [problem('P1-1', 'Agencies shall report annually.', [here]), problem('P1-2', 'Violators pay a fine [as set by rule].', [there])];
+    const { changes } = wordingRequest(draft([{ ...members[0], joined_from: members }]).parts[0], transcript);
+    expect(changes.map(c => c.critics.map(k => k.camp))).toEqual([['skeptic']]);
+  });
+
+  it('makes no call for a list waiting for its second check', async () => {
+    const test = one();
+    test.parts[0].list_stale = true;
+    const ask = vi.fn();
+    await wordPart(test, 'P1', transcript, { model: 'm', save: async () => {}, ask });
+    expect(ask).not.toHaveBeenCalled();
   });
 });

@@ -245,4 +245,12 @@ describe('summarizePart, later rounds', () => {
     expect(d.prompts[0]).toContain('[S4] safetyist, answer: objection (first-round answer)');
     expect(d.prompts).toHaveLength(1);
   });
+
+  it('has a new list\u2019s changes worded again (t/4030)', async () => {
+    const { test, transcript } = debated({ skeptic: objecting });
+    test.parts[0].worded_by = 'm';
+    const part = (await summarizePart(test, 'P1', transcript, deps(answer(listed())).deps)).parts[0];
+    expect(part.problems!.length).toBeGreaterThan(0);
+    expect(part.worded_by).toBeUndefined();
+  });
 });
