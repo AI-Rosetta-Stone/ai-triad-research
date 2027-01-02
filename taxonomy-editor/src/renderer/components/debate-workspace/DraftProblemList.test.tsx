@@ -40,7 +40,7 @@ describe('the one list of problems (t/4005)', () => {
     expect(screen.getAllByRole('heading', { level: 3 }).map(h => h.textContent)).toEqual(['Raised by all three (1)', 'Raised by two (1)', 'Raised by one (2)', 'Found in the wording (1)']);
     expect([...document.querySelectorAll('.dr-list strong')].map(s => s.textContent)).toEqual(['1. Title b', '2. Title c', '3. Title a', '4. Title d', 'Wording note 1. Title note']);
     expect(screen.getByRole('status').textContent).toBe('0 of 5 decided.');
-    expect(row(1).textContent).toContain('Raised by Accelerationist, Safetyist and Skeptic');
+    expect(row(1).textContent).toContain('Raised by all three critics.');
     expect(row(1).textContent).toContain('Passage 1');
     expect(row(2).textContent).toContain('Sec. 2 Appeals');
     expect(row(1).querySelector('mark')?.textContent).toBe('You are responsible.');
@@ -105,9 +105,9 @@ describe('the one list of problems (t/4005)', () => {
     expect(row(1).querySelector('mark')).toBeNull();
   });
 
-  it('says who agreed when asked and how many answers were lost, and nothing on an older list', () => {
+  it('says who agreed when asked and how many answers were lost, and only who raised it on an older list', () => {
     show(draftOf(part([problem('a', ['skeptic'], { stand: { accelerationist: 'condition' }, why: { safetyist: 'unread' } }), problem('b', ['skeptic'])])));
-    expect(row(1).textContent).toContain('Agreed when asked: Accelerationist · one answer lost');
+    expect(row(1).textContent).toContain('Raised by Skeptic, and Accelerationist agreed. One answer lost.');
     expect(row(2).textContent).not.toContain('agreed');
     expect(row(2).textContent).not.toContain('Agreed');
   });

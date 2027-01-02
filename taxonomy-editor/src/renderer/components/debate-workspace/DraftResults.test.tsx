@@ -368,7 +368,7 @@ describe('the overview (t/3964, r5)', () => {
   it('lists each problem with who raised it, and quotes a repeated idea once', () => {
     show(two, { name: 'overview' });
     expect(screen.getByRole('heading', { name: '2 problems to look at' })).toBeTruthy();
-    expect(screen.getByText('Raised by Accelerationist and Skeptic')).toBeTruthy();
+    expect(screen.getByText('Raised by Accelerationist and Skeptic.')).toBeTruthy();
     const box = screen.getByText('The Accelerationist named the same idea beside its reasons on problems 1 and 2.').parentElement!;
     expect([...box.querySelectorAll('p')].map(p => p.textContent)).toEqual(['On 1: “Waiting has a cost.”', 'On 2: “Delay is harm.”']);
     fireEvent.click(screen.getByRole('button', { name: 'Open problem 2' }));

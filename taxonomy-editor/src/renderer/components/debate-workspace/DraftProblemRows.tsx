@@ -5,7 +5,7 @@
 
 import type { DraftPart, DraftProblem, DraftTest } from '@lib/debate/draftTest/types';
 import type { TranscriptEntry } from '@lib/debate/types';
-import { askedLine, excerptOf, isClosed, passageName, problemState, STATE_WORDS, type Numbered, type ProblemState, type WordingNote } from './draftListModel';
+import { excerptOf, isClosed, passageName, problemState, raisedLine, STATE_WORDS, type Numbered, type ProblemState, type WordingNote } from './draftListModel';
 import { mainQuote, morePlaces, placesIn } from './draftJoinedModel';
 import { joinNames } from './draftProblemScreenModel';
 import { unbroken } from './draftReflow';
@@ -44,7 +44,6 @@ export function DraftProblemRows({ draft, rows, camps, transcript, label, onOpen
     <ol className="dr-list">
       {rows.map(({ number, part, problem }) => {
         const state = problemState(part, problem);
-        const asked = askedLine(part, problem, camps, transcript, label);
         return (
           <li key={`${part.id}/${problem.id}`} className={rowClass(state)} onClick={() => onOpen(number - 1)}>
             <div>
@@ -54,9 +53,8 @@ export function DraftProblemRows({ draft, rows, camps, transcript, label, onOpen
               {!isClosed(state) && (
                 <>
                   <Where draft={draft} part={part} problem={problem} />
-                  <b>Raised by {joinNames(problem.raised_by.map(label))}</b>
+                  <span>{raisedLine(part, problem, camps, transcript, label)}</span>
                   {!!problem.noted_by?.length && <span>Also noted in the wording: {joinNames(problem.noted_by.map(id => `the ${label(id)}`))}</span>}
-                  {asked && <span>{asked}</span>}
                 </>
               )}
             </div>
