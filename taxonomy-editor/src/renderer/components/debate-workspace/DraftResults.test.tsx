@@ -475,3 +475,43 @@ describe('the problem screen says what is unread and who has no column (t/3982)'
     expect(screen.queryByText(/did not raise this/)).toBeNull();
   });
 });
+
+describe('what Quality found untested on #9312 (t/3982, t/3986)', () => {
+  const lostTurn = (id: string, part: string, camp: string) => ({ id, content: '', metadata: { draft: { part, round: 1, camp, failed: 'x' } } }) as unknown as TranscriptEntry;
+  const open = (draft: DraftTest, entries: TranscriptEntry[], view: ResultsView) => render(
+    <DraftResults title="My draft" draft={draft} transcript={entries} camps={camps} view={view} onView={vi.fn()} asking={false} runNote={noteFor('Google', { fewest: 3, most: 14, ceiling: 28 })} actions={spies()} />);
+  const second = (over: Partial<DraftPart> = {}) => part([problem({ id: 'p2', title: 'Second' })], { id: 'P2', title: 'Other', ...over });
+
+  it('says only the section with a lost turn lost answers, by its number', () => {
+    const draft: DraftTest = { agenda: ['P1', 'P2'], parts: [part([problem()]), second({ entry_ids: ['t3'] })] };
+    open(draft, [...transcript, lostTurn('t3', 'P2', 'skeptic')], { name: 'overview' });
+    expect(screen.getByText('Section 2: some answers could not be used, so problems may be missing.')).toBeTruthy();
+    expect(screen.queryByText(/^Section 1:/)).toBeNull();
+  });
+
+  it('keeps one reader\u2019s lost turn from speaking for another', () => {
+    const draft: DraftTest = { agenda: ['P1'], parts: [part([problem({ raised_by: ['accelerationist'] })], { entry_ids: ['t1', 't3'] })] };
+    open(draft, [...transcript, lostTurn('t3', 'P1', 'safetyist')], { name: 'problem', at: 0 });
+    expect(screen.getByText(/Some of the Safetyist\u2019s answers/)).toBeTruthy();
+    expect(screen.getByText(/The Skeptic did not raise this/)).toBeTruthy();
+  });
+
+  it('offers no top Previous on the first problem and no top Next on the last', () => {
+    const draft = draftOf(problem(), problem({ id: 'p2', title: 'Second' }));
+    const top = () => within(document.querySelector('.dr-where') as HTMLElement);
+    open(draft, transcript, { name: 'problem', at: 0 });
+    expect(top().queryByRole('button', { name: 'Previous problem' })).toBeNull();
+    expect(top().getByRole('button', { name: 'Next problem' })).toBeTruthy();
+    cleanup();
+    open(draft, transcript, { name: 'problem', at: 1 });
+    expect(top().getByRole('button', { name: 'Previous problem' })).toBeTruthy();
+    expect(top().queryByRole('button', { name: 'Next problem' })).toBeNull();
+  });
+
+  it('heads the old words as the readers read them when the section\u2019s wording changed with no answer', () => {
+    open({ agenda: ['P1'], parts: [part([problem()], { text: 'Rewritten.' })] }, transcript, { name: 'problem', at: 0 });
+    fireEvent.click(screen.getByRole('button', { name: 'Show the whole section' }));
+    expect(screen.getByText('Your draft as the readers read it')).toBeTruthy();
+    expect(screen.queryByText(/where (it|your draft) says this/)).toBeNull();
+  });
+});
