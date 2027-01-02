@@ -29,7 +29,7 @@ import { useDialog } from '../shared/useDialog'; // t/4909
 import { useSettingsDialog } from '../../hooks/useSettingsDialog';
 import { useSelectedModelMissing } from '../../hooks/useAvailableModels';
 import { GeminiOnboardingModal } from '../settings/GeminiOnboardingModal';
-import { buildDebateOptions } from './newDebateOptions';
+import { savedChoices } from './newDebateOptions';
 import { AutoGrowTextarea } from './AutoGrowTextarea';
 import { DebateUseSwitch, DraftFields } from './NewDebateUse';
 import { sendableSource, startRefusedLine, useOneAtATime } from './DraftTierGate';
@@ -499,8 +499,10 @@ interface VoicesAudienceProps {
   localUserIsPover: boolean; setLocalUserIsPover: Dispatch<SetStateAction<boolean>>;
   localAudience: DebateAudience; setLocalAudience: (v: DebateAudience) => void;
   localSeatTagIssue: ReturnType<typeof seatTagRefusal>;
+  /** t/4002: a draft test reads no audience. */
+  hideAudience?: boolean;
 }
-function VoicesAudienceSection({ isSocratic, localSelected, setLocalSelected, toggleDebater, localSeatTags, setLocalSeatTags, povTagRegistry, localUserIsPover, setLocalUserIsPover, localAudience, setLocalAudience, localSeatTagIssue }: VoicesAudienceProps) {
+function VoicesAudienceSection({ isSocratic, localSelected, setLocalSelected, toggleDebater, localSeatTags, setLocalSeatTags, povTagRegistry, localUserIsPover, setLocalUserIsPover, localAudience, setLocalAudience, localSeatTagIssue, hideAudience }: VoicesAudienceProps) {
   const speakerCamp = useSpeakerCamp();
   const aiTopic = useIsAiTopic();
   const seats = useTopicSeats();
@@ -542,12 +544,14 @@ function VoicesAudienceSection({ isSocratic, localSelected, setLocalSelected, to
       </div>
       {localSelected.size < 1 && <div className="ndd-hint-error">Select at least 1 perspective</div>}
       {renderSeatTagIssueBanner(null, localSeatTagIssue, 'ndd-hint-error')}
-      <div className="ndd-settings-audience-select">
-        <label className="ndd-field-label" htmlFor="ndd-settings-audience">Written for</label>
-        <select id="ndd-settings-audience" className="ndd-input" value={localAudience} onChange={e => setLocalAudience(e.target.value as DebateAudience)}>
-          {DEBATE_AUDIENCES.map(a => <option key={a.id} value={a.id}>{a.label}</option>)}
-        </select>
-      </div>
+      {!hideAudience && (
+        <div className="ndd-settings-audience-select">
+          <label className="ndd-field-label" htmlFor="ndd-settings-audience">Written for</label>
+          <select id="ndd-settings-audience" className="ndd-input" value={localAudience} onChange={e => setLocalAudience(e.target.value as DebateAudience)}>
+            {DEBATE_AUDIENCES.map(a => <option key={a.id} value={a.id}>{a.label}</option>)}
+          </select>
+        </div>
+      )}
     </>
   );
 }
@@ -802,7 +806,7 @@ function DebateSettingsDialog({
             {renderSettingsSection({
               activeSection,
               formatProps: { isAnonymous, localProtocolId, setLocalProtocolId, localStyle, setLocalStyle, localConfrontation, setLocalConfrontation, localArgumentation, setLocalArgumentation, localConcluding, setLocalConcluding, localStepMode, setLocalStepMode, localNarrativeVoicing, setLocalNarrativeVoicing },
-              voicesProps: { isSocratic, localSelected, setLocalSelected, toggleDebater, localSeatTags, setLocalSeatTags, povTagRegistry, localUserIsPover, setLocalUserIsPover, localAudience, setLocalAudience, localSeatTagIssue },
+              voicesProps: { isSocratic: isSocratic && !fixedTemperature, hideAudience: fixedTemperature, localSelected, setLocalSelected, toggleDebater, localSeatTags, setLocalSeatTags, povTagRegistry, localUserIsPover, setLocalUserIsPover, localAudience, setLocalAudience, localSeatTagIssue },
               modelProps: { localCustomFamily, setLocalCustomFamily, localCustomModel, setLocalCustomModel, localTemperature, setLocalTemperature, fixedTemperature, globalModel },
               sourcingProps: { localExcludeGreatestHits, setLocalExcludeGreatestHits },
               materialProps: { localTitleOverride, setLocalTitleOverride, localBackground, setLocalBackground },
@@ -875,6 +879,32 @@ function resolvePovers(selected: Set<SpeakerId>, userIsPover: boolean): SpeakerI
 }
 
 // ── DebateBodyContent — body of Screen A (local/complexity-budget t/3821) ────
+
+interface DepthAndAudienceProps {
+  basePreset: BuiltInPresetId;
+  isCustom: boolean;
+  quickOnly: boolean;
+  anonDebatesOff: boolean;
+  onPreset: (id: BuiltInPresetId) => void;
+  audience: DebateAudience;
+  onAudience: (v: DebateAudience) => void;
+}
+function DepthAndAudience({ basePreset, isCustom, quickOnly, anonDebatesOff, onPreset, audience, onAudience }: DepthAndAudienceProps) {
+  return (
+    <>
+      <PresetCards basePreset={basePreset} isCustom={isCustom} isAnonymous={quickOnly} onSelect={onPreset} />
+      {/* t/961 (Design p/25#353): with anonymous debates off the off-line is the only message; this note would promise Quick take. */}
+      {quickOnly && !anonDebatesOff && <AnonPresetNote />}
+
+      <div className="ndd-field-row">
+        <label className="ndd-field-label ndd-audience-label" htmlFor="ndd-audience">Written for</label>
+        <select id="ndd-audience" className="ndd-input ndd-audience-select" value={audience} onChange={e => onAudience(e.target.value as DebateAudience)}>
+          {DEBATE_AUDIENCES.map(a => <option key={a.id} value={a.id}>{a.label}</option>)}
+        </select>
+      </div>
+    </>
+  );
+}
 
 interface DebateBodyContentProps {
   companies: DraftCompanies | null;
@@ -951,16 +981,10 @@ function DebateBodyContent({ anonDebatesOff, topic, setTopic, activeAdder, setAc
         </>
       )}
 
-      <PresetCards basePreset={basePreset} isCustom={isCustom} isAnonymous={quickOnly} onSelect={handlePresetSelect} />
-      {/* t/961 (Design p/25#353): with anonymous debates off the off-line is the only message; this note would promise Quick take. */}
-      {quickOnly && !anonDebatesOff && <AnonPresetNote />}
-
-      <div className="ndd-field-row">
-        <label className="ndd-field-label ndd-audience-label" htmlFor="ndd-audience">Written for</label>
-        <select id="ndd-audience" className="ndd-input ndd-audience-select" value={audience} onChange={e => handleAudienceChange(e.target.value as DebateAudience)}>
-          {DEBATE_AUDIENCES.map(a => <option key={a.id} value={a.id}>{a.label}</option>)}
-        </select>
-      </div>
+      {/* t/4002 (Design): a draft test has no depth or audience, so neither is offered. */}
+      {!draft.drafting && (
+        <DepthAndAudience basePreset={basePreset} isCustom={isCustom} quickOnly={quickOnly} anonDebatesOff={anonDebatesOff} onPreset={handlePresetSelect} audience={audience} onAudience={handleAudienceChange} />
+      )}
 
       <div className="ndd-voices-row">
         <div className="ndd-debater-chips" role="list" aria-label="Selected debaters">
@@ -1153,6 +1177,9 @@ export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialA
   // anonymous after the dialog opened (or a saved preset) puts the settings back to Quick take.
   useEffect(() => { if (quickOnly && (isCustom || basePreset !== 'quick')) handlePresetSelect('quick'); }, [quickOnly]);
 
+  // Socratic leaves one voice, and a draft test hides the card that says why: every voice is back.
+  useEffect(() => { if (draft.drafting && basePreset === 'socratic') { handlePresetSelect('quick'); setSelected(new Set<SpeakerId>(seatKeys)); } }, [draft.drafting]);
+
   const handleAudienceChange = (val: DebateAudience) => {
     setAudience(val);
     localStorage.setItem(topicKey(LS_LAST_AUDIENCE), val);
@@ -1260,10 +1287,12 @@ export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialA
       const forDraft = setup.atStart(input.sourceContent, useCustomModel ? customModel : undefined);
       const { sourceTypeArg, sourceRefArg, contentArg } = buildDebateSourceArgs(input.activeAdder === 'source' ? input.sourceType : 'topic', input.sourceRef, finalContent, policyId);
 
+      const chosen = savedChoices(draft.drafting, protocolId, audience, { debateTitle: titleOverride, background, evaluatorModel, confrontationRounds, argumentationRounds, concludingRounds, stepMode, excludeGreatestHits, narrativeVoicing, stageModels, seatTags });
+
       const id = await createDebate(
         finalTopic, povers, userIsPover, sourceTypeArg, sourceRefArg, contentArg,
-        forDraft.debateModel, protocolId, savedTemperature(draft.drafting, temperature), audience,
-        { ...buildDebateOptions({ debateTitle: titleOverride, background, evaluatorModel, confrontationRounds, argumentationRounds, concludingRounds, stepMode, excludeGreatestHits, narrativeVoicing, stageModels, seatTags }), ...draft.createOptions, ...forDraft.options },
+        forDraft.debateModel, chosen.protocolId, savedTemperature(draft.drafting, temperature), chosen.audience,
+        { ...chosen.options, ...draft.createOptions, ...forDraft.options },
       );
       await loadDebate(id);
       const creationWeights = buildCreationWeights(confrontationRounds, argumentationRounds, concludingRounds);

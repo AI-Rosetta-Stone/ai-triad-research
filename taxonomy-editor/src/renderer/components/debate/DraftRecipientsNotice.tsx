@@ -5,7 +5,7 @@
 
 import { companyName, recipientWarnings, type DraftCompanies } from './draftRecipients';
 
-const AFTER_CHECK = 'Nothing goes to an AI company until you have checked the parts.';
+const AFTER_CHECK = 'Nothing goes to an AI company until you have checked the passages.';
 const upperFirst = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
 function line({ run, check }: DraftCompanies, useBoth: boolean): string {
