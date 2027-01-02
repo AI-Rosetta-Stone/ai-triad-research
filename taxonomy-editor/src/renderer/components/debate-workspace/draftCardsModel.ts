@@ -9,7 +9,8 @@ import type { TranscriptEntry } from '@lib/debate/types';
 import { readerAnswerLost } from './draftDebateModel';
 import { readerColumns, type ReaderColumn, type Verdict } from './draftProblemScreenModel';
 
-export type CriticCard = { camp: string } & (
+/** `noted`: it saw this in the wording and did not raise it, so it is never counted as raising it. */
+export type CriticCard = { camp: string; noted?: true } & (
   | { kind: 'raised'; column: ReaderColumn }
   | { kind: 'agreed'; verdict: Verdict; why?: DraftWhy }
   | { kind: 'not' }
@@ -26,13 +27,15 @@ export function criticCards(part: DraftPart, problem: DraftProblem, camps: reado
   const others = camps.filter(c => !problem.raised_by.includes(c.id)).map(({ id: camp, label }): CriticCard => {
     const stand = problem.stand?.[camp];
     const why = problem.why?.[camp];
-    if (stand === 'none') return { camp, kind: 'not' };
-    if (stand) return { camp, kind: 'agreed', verdict: stand, ...(typeof why === 'object' ? { why } : {}) };
+    const noted = problem.noted_by?.includes(camp) ? { noted: true as const } : {};
+    if (stand === 'none') return { camp, ...noted, kind: 'not' };
+    if (stand) return { camp, ...noted, kind: 'agreed', verdict: stand, ...(typeof why === 'object' ? { why } : {}) };
     const lines: string[] = [];
     if (readerAnswerLost(part, camp, transcript)) lines.push(`Some of the ${label}’s answers on this passage could not be used, so it may have raised this too.`);
     if (why === 'unread') lines.push(`The ${label}’s answer about this problem could not be used, so it is not known whether it agrees.`);
-    if (lines.length === 2) return { camp, kind: 'lost', lines: [`Some of the ${label}’s answers on this passage could not be used, so it is not known whether it raised this or agrees.`] };
-    if (lines.length > 0) return { camp, kind: 'lost', lines };
+    if (lines.length === 2) return { camp, ...noted, kind: 'lost', lines: [`Some of the ${label}’s answers on this passage could not be used, so it is not known whether it raised this or agrees.`] };
+    if (lines.length > 0) return { camp, ...noted, kind: 'lost', lines };
+    if (noted.noted) return { camp, kind: 'unasked', lines: [`The ${label} noted this in the wording. It was not asked for its reasons.`] };
     return { camp, kind: 'unasked', lines: [`The ${label} did not raise this, so it was not asked for its reasons.`] };
   });
   return [...raised, ...others].sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind));

@@ -41,6 +41,26 @@ function IdeaBox({ idea, label }: { idea: NonNullable<ReturnType<typeof repeated
   );
 }
 
+const CANNOT_ONE = 'An AI check found that this passage contradicts itself, asks for something impossible, or names nobody who must act. Look at it first.';
+const CANNOT_SEVERAL = 'An AI check found that these passages contradict themselves, ask for something impossible, or name nobody who must act. Look at these first.';
+
+/** t/4005: the top group. With none flagged it is left out, and no mark ever says a passage was checked and works. */
+function CannotWork({ draft, rows, notes, camps, transcript, label, onOpen, onOpenNote }: {
+  draft: DraftTest; rows: ReturnType<typeof numberedProblems>; notes: ReturnType<typeof wordingNotes>; camps: readonly ReaderInfo[];
+  transcript: readonly TranscriptEntry[]; label: (id: string) => string; onOpen: (problemAt: number) => void; onOpenNote: (note: number) => void;
+}) {
+  const count = rows.length + notes.length;
+  if (count === 0) return null;
+  return (
+    <section className="dr-group dr-cannot">
+      <h3>Can’t work as written ({count})</h3>
+      <p className="dr-foot">{count === 1 ? CANNOT_ONE : CANNOT_SEVERAL}</p>
+      {rows.length > 0 && <DraftProblemRows draft={draft} rows={rows} camps={camps} transcript={transcript} label={label} onOpen={onOpen} />}
+      {notes.length > 0 && <DraftWordingRows draft={draft} notes={notes} label={label} onOpen={onOpenNote} />}
+    </section>
+  );
+}
+
 /** The wording notes, which no critic debated. */
 function WordingSection({ draft, notes, label, onOpen }: { draft: DraftTest; notes: ReturnType<typeof wordingNotes>; label: (id: string) => string; onOpen: (note: number) => void }) {
   if (notes.length === 0) return null;
@@ -82,9 +102,9 @@ function Notices({ draft, transcript, retested, label, onRetest, onChanged, onRe
 }
 
 /** How many there are, where to start, and how far the author has got. */
-function Heading({ problems, onOpen }: { problems: ReturnType<typeof numberedProblems>; onOpen: (problemAt: number) => void }) {
+function Heading({ problems, cannotWork, onOpen }: { problems: ReturnType<typeof numberedProblems>; cannotWork: number; onOpen: (problemAt: number) => void }) {
   if (problems.length === 0) return <h2>No problem is listed now</h2>;
-  const start = startLine(problems);
+  const start = startLine(problems, cannotWork);
   return (
     <>
       <h2>{`${problems.length} ${problems.length === 1 ? 'problem' : 'problems'} to look at`}</h2>
@@ -99,6 +119,10 @@ export function DraftProblemList({ draft, transcript, camps, notPeople, onOpen, 
   const [whole, setWhole] = useState(false);
   const problems = numberedProblems(draft);
   const notes = wordingNotes(draft);
+  const flagged = problems.filter(r => r.problem.cannot_work);
+  const flaggedNotes = notes.filter(n => n.problem.cannot_work);
+  const others = problems.filter(r => !r.problem.cannot_work);
+  const openNote = (at: number) => onOpen(problems.length + at);
   const label = (id: string) => camps.find(c => c.id === id)?.label ?? id;
   const idea = repeatedIdea(problems);
   const quiet = quietLine(draft, camps, transcript);
@@ -107,20 +131,21 @@ export function DraftProblemList({ draft, transcript, camps, notPeople, onOpen, 
 
   return (
     <div className="dr-page">
-      <Heading problems={problems} onOpen={onOpen} />
+      <Heading problems={problems} cannotWork={flagged.length + flaggedNotes.length} onOpen={onOpen} />
       {(problems.length > 0 || notes.length > 0) && <button type="button" className="dp-link dr-back" onClick={onShowDraft}>Show them on my draft instead</button>}
       <Notices draft={draft} transcript={transcript} retested={retested} label={label} onRetest={onRetest} onChanged={onChanged} onReadDebate={onReadDebate} />
       {nothing && <p>That is not the same as no objection: not every critic said it had none. Read the debate to see what each said.</p>}
-      {raisedGroups(problems).map(group => (
+      <CannotWork draft={draft} rows={flagged} notes={flaggedNotes} camps={camps} transcript={transcript} label={label} onOpen={onOpen} onOpenNote={openNote} />
+      {raisedGroups(others).map(group => (
         <section key={group.title} className="dr-group">
           <h3>{group.title} ({group.rows.length})</h3>
           <DraftProblemRows draft={draft} rows={group.rows} camps={camps} transcript={transcript} label={label} onOpen={onOpen} />
         </section>
       ))}
-      <WordingSection draft={draft} notes={notes} label={label} onOpen={i => onOpen(problems.length + i)} />
+      <WordingSection draft={draft} notes={notes.filter(n => !n.problem.cannot_work)} label={label} onOpen={openNote} />
       {idea && <IdeaBox idea={idea} label={label} />}
       {(problems.length > 0 || quiet) && (
-        <p className="dr-foot">{problems.length > 0 && 'The order is how many critics raised each one, not how serious it is. '}{quiet}</p>
+        <p className="dr-foot">{others.length > 0 && `${flagged.length + flaggedNotes.length > 0 ? 'Below the first group, the' : 'The'} order is how many critics raised each one, not how serious it is. `}{quiet}</p>
       )}
       {problems.length > 0 && <button type="button" className="btn dr-own" onClick={onFinish}>Finish: see my draft and what is open</button>}
       <div className="dr-actions">

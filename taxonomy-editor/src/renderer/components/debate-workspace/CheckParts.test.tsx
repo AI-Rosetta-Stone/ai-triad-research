@@ -108,6 +108,15 @@ describe('each section in full (t/3979)', () => {
     expect(screen.queryByRole('button', { name: 'Skip to Start' })).toBeNull();
   });
 
+  it('opens and hides the text of every passage with one button (t/4004)', () => {
+    show(3);
+    const folds = () => [...document.querySelectorAll('details')].map(d => d.open);
+    fireEvent.click(screen.getByRole('button', { name: 'Show the text of every passage' }));
+    expect(folds()).toEqual([true, true, true]);
+    fireEvent.click(screen.getByRole('button', { name: 'Hide the text of every passage' }));
+    expect(folds()).toEqual([false, false, false]);
+  });
+
   it('says the AI calls before the first section, for the passages kept', () => {
     show(2);
     const line = screen.getByText(/^Testing 2 passages takes: /);

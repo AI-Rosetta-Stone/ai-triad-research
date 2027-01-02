@@ -97,6 +97,7 @@ export function DraftCriticCards({ cards, ...common }: Common & { cards: readonl
                 {MARKS[card.kind] && <span className={`dr-mark dr-mark-${card.kind}`}>{MARKS[card.kind]}</span>}
                 {stance && <span className="dr-stance">{stance}</span>}
               </p>
+              {card.noted && <p className="dr-unheard">It also noted this in the wording.</p>}
               <Body card={card} {...common} />
             </li>
           );

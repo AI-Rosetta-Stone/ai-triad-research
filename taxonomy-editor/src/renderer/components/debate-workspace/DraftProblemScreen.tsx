@@ -11,6 +11,7 @@ import { NOT_SAVED } from './ProblemCard';
 import { DraftCriticCards } from './DraftCriticCards';
 import type { CriticCard } from './draftCardsModel';
 import { isClosed, paragraphOf, problemState, STATE_WORDS, type EarlierWording, type Excerpt } from './draftListModel';
+import { blocksOf, placesIn, type Segment } from './draftJoinedModel';
 import { joinNames, type OfferedChange } from './draftProblemScreenModel';
 
 export interface ProblemScreenActions {
@@ -20,7 +21,8 @@ export interface ProblemScreenActions {
   onTest: () => void;
   onAskReasons: () => void;
   onReadDebate: () => void;
-  onGo: (step: 1 | -1) => void;
+  /** That many problems on, or back. */
+  onGo: (step: number) => void;
   onAll: () => void;
   /** The last screen; offered from the last problem. */
   onFinish: () => void;
@@ -36,6 +38,8 @@ export interface DraftProblemScreenProps {
   /** How many the list holds. */
   total: number;
   passage: string;
+  /** The problems making the same point in another passage: how far off each is, and what to call it. */
+  samePoint?: readonly { step: number; name: string; passage: string }[];
   /** The passage's wording before it changed. */
   earlier?: EarlierWording;
   label: (id: string) => string;
@@ -59,6 +63,31 @@ function restOf(problem: DraftProblem): string {
 
 const Marked = ({ before, quote, after }: Excerpt) => <blockquote>{before}{quote && <mark>{quote}</mark>}{after}</blockquote>;
 
+const MarkedBlocks = ({ blocks }: { blocks: Segment[][] }) =>
+  <>{blocks.map((segments, i) => <blockquote key={i}>{segments.map((s, j) => (s.marked ? <mark key={j}>{s.text}</mark> : s.text))}</blockquote>)}</>;
+
+/** A problem joined from several shows every place it is about; the count is of places, so overlapping quotes are one. */
+function Joined({ text, problem, passage, whole }: { text: string; problem: DraftProblem; passage?: string; whole?: boolean }) {
+  const places = placesIn(text, problem);
+  return (
+    <>
+      {passage && places.length > 1 && <p>This problem is about {places.length} places in {passage}.</p>}
+      <MarkedBlocks blocks={blocksOf(text, places, whole)} />
+    </>
+  );
+}
+
+/** What the passage said when the critics read it, or before the author's change. */
+function Before({ problem, earlier }: { problem: DraftProblem; earlier: EarlierWording }) {
+  const joined = !!problem.also_quotes?.length && placesIn(earlier.text, problem).length > 0;
+  return (
+    <div className="dr-answered">
+      <p className="dr-label">{earlier.label}</p>
+      {joined ? <Joined text={earlier.text} problem={problem} /> : <Marked {...paragraphOf(earlier.text, problem.quote)} />}
+    </div>
+  );
+}
+
 /** The paragraph holding the marked words, and on request the whole passage. Once the passage has changed, as it reads
  *  now, with what it said before under it. */
 function InDraft({ part, problem, passage, earlier }: { part: DraftPart; problem: DraftProblem; passage: string; earlier?: EarlierWording }) {
@@ -68,19 +97,16 @@ function InDraft({ part, problem, passage, earlier }: { part: DraftPart; problem
   const short = paragraphOf(part.text, words);
   const at = short.quote ? part.text.indexOf(short.quote) : -1;
   const shown = whole && at >= 0 ? { before: part.text.slice(0, at), quote: short.quote, after: part.text.slice(at + short.quote.length) } : short;
+  // Once the author has rewritten the passage, their own words are what is marked.
+  const joined = !!problem.also_quotes?.length && words === problem.quote && placesIn(part.text, problem).length > 0;
   return (
     <>
       <h3>{earlier ? 'In your draft now' : 'In your draft'}</h3>
-      <Marked {...shown} />
+      {joined ? <Joined text={part.text} problem={problem} passage={passage} whole={whole} /> : <Marked {...shown} />}
       <button type="button" className="dp-link dr-back" aria-expanded={whole} onClick={() => setWhole(v => !v)}>
         {whole ? 'Show less' : `Show all of ${passage}`}
       </button>
-      {earlier && (
-        <div className="dr-answered">
-          <p className="dr-label">{earlier.label}</p>
-          <Marked {...paragraphOf(earlier.text, problem.quote)} />
-        </div>
-      )}
+      {earlier && <Before problem={problem} earlier={earlier} />}
     </>
   );
 }
@@ -191,6 +217,10 @@ export function DraftProblemScreen(props: DraftProblemScreenProps) {
       <Where where={where} hasPrevious={hasPrevious} hasNext={hasNext} actions={actions} />
       <h2>{problem.title}</h2>
       {problem.from_wording && <Noted problem={problem} label={label} />}
+      {problem.cannot_work && <p className="dr-cannot-line">Can’t work as written: an AI check found that this passage contradicts itself, asks for something impossible, or names nobody who must act.</p>}
+      {props.samePoint?.map(same => (
+        <p key={same.step}>Same point as <button type="button" className="dp-link" onClick={() => actions.onGo(same.step)}>{same.name}</button>, in {same.passage}.</p>
+      ))}
       <State part={part} problem={problem} save={save} />
       <div className="dr-card">
         <InDraft part={part} problem={problem} passage={passage} earlier={earlier} />

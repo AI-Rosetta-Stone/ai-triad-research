@@ -52,10 +52,12 @@ export function decidedLine(rows: readonly Numbered[]): string {
 }
 
 /** What says where to start. Nothing when every problem, or none, was raised by more than one critic. */
-export function startLine(rows: readonly Numbered[]): string {
+export function startLine(rows: readonly Numbered[], cannotWork = 0): string {
   const more = rows.filter(r => r.problem.raised_by.length > 1).length;
-  if (more === 0 || more === rows.length) return '';
-  return more === 1 ? '1 of them was raised by more than one critic. Start with that one.' : `${more} of them were raised by more than one critic. Start with those.`;
+  const counted = more === 0 || more === rows.length ? '' : `${more} of them ${more === 1 ? 'was' : 'were'} raised by more than one critic.`;
+  // t/4005: what can't work as written replaces "start with those".
+  if (cannotWork > 0) return [counted, `${cannotWork} can’t work as written. Start ${cannotWork === 1 ? 'there' : 'with those'}.`].filter(Boolean).join(' ');
+  return counted && `${counted} Start with ${more === 1 ? 'that one' : 'those'}.`;
 }
 
 const GROUP_TITLES = ['Raised by one', 'Raised by two', 'Raised by all three'];
@@ -69,12 +71,13 @@ export function raisedGroups(rows: readonly Numbered[]): { title: string; rows: 
   });
 }
 
-export interface WordingNote { label: string; part: DraftPart; problem: DraftProblem }
+/** `at` is its place among all the wording notes. */
+export interface WordingNote { label: string; at: number; part: DraftPart; problem: DraftProblem }
 
 /** Noted while reading, never debated: W1, W2. */
 export const wordingNotes = (draft: DraftTest): WordingNote[] =>
   draft.parts.flatMap(part => (part.problems ?? []).filter(p => p.from_wording).map(problem => ({ part, problem })))
-    .map((note, i) => ({ label: `W${i + 1}`, ...note }));
+    .map((note, i) => ({ label: `W${i + 1}`, at: i, ...note }));
 
 const AROUND = 90;
 

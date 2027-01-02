@@ -82,3 +82,6 @@
 .dr-readers { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: var(--sp-2); list-style: none; margin: 0; padding: 0; }
 .dr-readers li { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3); border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--bg-secondary); }
 .dr-readers span { font-size: var(--text-sm); color: var(--text-secondary); }
+
+/* t/4005: what can't work as written. */
+.dr-cannot > h3, .dr-cannot-line { color: var(--warning-text); }

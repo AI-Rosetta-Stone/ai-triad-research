@@ -41,6 +41,8 @@ interface CardProps {
   only: boolean;
   leftOff: boolean;
   splitting: boolean;
+  /** Every passage's text is shown; each can still be opened or closed on its own. */
+  open: boolean;
   onSplitting: (on: boolean) => void;
   onSplit: (offset: number) => void;
   onFixed: (fixed: boolean) => void;
@@ -105,7 +107,7 @@ function PartCard(props: CardProps) {
       {splitting
         ? <Splitter part={part} onSplit={props.onSplit} onCancel={() => props.onSplitting(false)} />
         : <>
-            <details>
+            <details open={props.open}>
               <summary>{words(part.text)} · show the text</summary>
               <p className="cp-text">{part.text}</p>
             </details>
@@ -172,6 +174,7 @@ export function CheckParts({ draft, sentBefore, fixedNote, readers, recipients, 
   actions: CheckPartsActions;
 }) {
   const [splitting, setSplitting] = useState<string | null>(null);
+  const [allOpen, setAllOpen] = useState(false);
   const [said, setSaid] = useState('');
   const root = useRef<HTMLDivElement>(null);
   const footer = useRef<HTMLDivElement>(null);
@@ -224,8 +227,9 @@ export function CheckParts({ draft, sentBefore, fixedNote, readers, recipients, 
         )}
         <div className="cp-list">
           {parts.length > MANY_PARTS && <p><button type="button" className="dp-link" onClick={skipToStart}>Skip to Start</button></p>}
+          {!only && <p><button type="button" className="dp-link" onClick={() => setAllOpen(v => !v)}>{allOpen ? 'Hide' : 'Show'} the text of every passage</button></p>}
           {parts.map((part, i) => (
-            <PartCard key={part.id} part={part} number={i + 1} name={passageName(parts, i)} only={only} leftOff={!agenda.includes(part.id)} splitting={splitting === part.id}
+            <PartCard key={part.id} part={part} number={i + 1} name={passageName(parts, i)} only={only} leftOff={!agenda.includes(part.id)} splitting={splitting === part.id} open={allOpen}
               onSplitting={on => setSplitting(on ? part.id : null)}
               onSplit={offset => { setSplitting(null); changed(actions.onSplit(part.id, offset), i + 2, `Passage ${i + 1} split into passages ${i + 1} and ${i + 2}.`); }}
               onJoin={joinable(i) ? () => changed(actions.onJoin(part.id), i + 1, `Passages ${i + 1} and ${i + 2} joined.`) : undefined}

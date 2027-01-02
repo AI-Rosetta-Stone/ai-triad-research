@@ -11,6 +11,7 @@ import { countWord, numberedProblems } from './draftDebateModel';
 import { NOT_SAVED } from './ProblemCard';
 import { DraftProblemScreen, Fixes } from './DraftProblemScreen';
 import { criticCards, needsOf } from './draftCardsModel';
+import { quotesOf, samePointAt } from './draftJoinedModel';
 import { passageName, wordingNotes, earlierWording } from './draftListModel';
 import { DraftRetest } from './DraftRetest';
 import { DraftFinish } from './DraftFinish';
@@ -95,7 +96,7 @@ function Answer({ draft, transcript, camps, view, onView, runNote, runOff, actio
       <p>The problem: {problem.title}. Nothing is sent until you choose to test it.</p>
       <div className="dr-card">
         <p className="dr-label">The words objected to</p>
-        <blockquote><InDraft text={part.debated_text ?? part.text} quote={problem.quote} shown={`“${problem.quote}”`} /></blockquote>
+        {quotesOf(problem).map(quote => <blockquote key={quote}><InDraft text={part.debated_text ?? part.text} quote={quote} shown={`“${quote}”`} /></blockquote>)}
         <label className="dr-edit">
           <span className="dr-label">{passageName(draft, part)}, your words</span>
           <textarea rows={10} value={text} onChange={e => { setText(e.target.value); setRefused(false); }} />
@@ -241,6 +242,11 @@ export function DraftResults(props: DraftResultsProps) {
       key={key} part={part} problem={problem} passage={passage} where={`${counted} · ${passage}`} total={problems.length} label={label}
       hasPrevious={view.at > 0} hasNext={view.at < screens.length - 1} unfinished={readSoFar(draft) ? `${NOT_FINISHED} ${readSoFar(draft)}` : undefined}
       earlier={earlierWording(draft, part, problem)}
+      samePoint={samePointAt(screens, problem).map(at => ({
+        step: at - view.at,
+        name: at < problems.length ? `problem ${at + 1}` : `wording note ${at - problems.length + 1}`,
+        passage: passageName(draft, screens[at].part),
+      }))}
       cards={problem.from_wording ? [] : criticCards(part, problem, camps, transcript)} fixes={problem.from_wording ? [] : offeredChanges(problem, transcript)}
       asking={asking} runOff={runOff} runNote={buttons => props.runNote(draft, [part.id], buttons)}
       actions={{

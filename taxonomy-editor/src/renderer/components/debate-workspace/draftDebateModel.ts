@@ -65,7 +65,8 @@ export function inReadingOrder(draft: DraftTest): DraftPart[] {
 export function numberedProblems(draft: DraftTest): { number: number; part: DraftPart; problem: DraftProblem }[] {
   return inReadingOrder(draft)
     .flatMap(part => (part.problems ?? []).filter(p => !p.from_wording).map(problem => ({ part, problem })))
-    .sort((a, b) => b.problem.raised_by.length - a.problem.raised_by.length)
+    // t/4005: what can’t work as written is looked at first; within each, by how many critics raised it.
+    .sort((a, b) => Number(!!b.problem.cannot_work) - Number(!!a.problem.cannot_work) || b.problem.raised_by.length - a.problem.raised_by.length)
     .map((entry, i) => ({ number: i + 1, ...entry }));
 }
 

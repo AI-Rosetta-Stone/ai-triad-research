@@ -112,6 +112,6 @@ describe('the time a running test may take (t/4004)', () => {
   it('says it only when the engine gives a time', () => {
     const calls = { fewest: 3, most: 14, ceiling: 28 };
     render(<DraftRunning draft={draft} transcript={transcript} camps={camps} asking={null} activity={null} estimate={{ calls, seconds: { low: 50, high: 560 } }} onStop={vi.fn()} />);
-    expect(screen.getByText(/^The passages not finished yet usually take 1 to 9 minutes\./)).toBeTruthy();
+    expect(screen.getByText(/^The passages not finished yet may take about 1 to 9 minutes\./)).toBeTruthy();
   });
 });

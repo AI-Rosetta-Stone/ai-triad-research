@@ -15,5 +15,5 @@ export function costLine(estimate: DraftEstimate | undefined): string {
 export function timeLine(estimate: DraftEstimate | undefined): string {
   if (!estimate?.seconds) return '';
   const minutes = range(estimate.seconds, s => String(Math.max(1, Math.round(s / 60))));
-  return `The passages not finished yet usually take ${minutes} ${minutes === '1' ? 'minute' : 'minutes'}.`;
+  return `The passages not finished yet may take about ${minutes} ${minutes === '1' ? 'minute' : 'minutes'}.`;
 }
