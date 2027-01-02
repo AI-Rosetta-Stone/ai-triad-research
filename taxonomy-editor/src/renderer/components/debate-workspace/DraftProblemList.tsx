@@ -40,6 +40,18 @@ function IdeaBox({ idea, label }: { idea: NonNullable<ReturnType<typeof repeated
   );
 }
 
+/** The wording notes, which no critic debated. */
+function WordingSection({ draft, notes, label, onOpen }: { draft: DraftTest; notes: ReturnType<typeof wordingNotes>; label: (id: string) => string; onOpen: (note: number) => void }) {
+  if (notes.length === 0) return null;
+  return (
+    <section className="dr-group">
+      <h3>Found in the wording ({notes.length})</h3>
+      <p className="dr-foot">Noted while reading. The critics did not debate these and were not asked why.</p>
+      <DraftWordingRows draft={draft} notes={notes} label={label} onOpen={onOpen} />
+    </section>
+  );
+}
+
 export function DraftProblemList({ draft, transcript, camps, runNote, runOff, notPeople, onOpen, onRetest, onTest, onReadDebate, onFinish, onShowTable, onClose }: DraftProblemListProps) {
   const [whole, setWhole] = useState(false);
   const problems = numberedProblems(draft);
@@ -76,13 +88,7 @@ export function DraftProblemList({ draft, transcript, camps, runNote, runOff, no
           <DraftProblemRows draft={draft} rows={group.rows} camps={camps} transcript={transcript} label={label} onOpen={onOpen} />
         </section>
       ))}
-      {notes.length > 0 && (
-        <section className="dr-group">
-          <h3>Found in the wording ({notes.length})</h3>
-          <p className="dr-foot">Noted while reading. The critics did not debate these and were not asked why.</p>
-          <DraftWordingRows draft={draft} notes={notes} label={label} onOpen={i => onOpen(problems.length + i)} />
-        </section>
-      )}
+      <WordingSection draft={draft} notes={notes} label={label} onOpen={i => onOpen(problems.length + i)} />
       {(problems.length > 0 || quiet) && (
         <p className="dr-foot">{problems.length > 0 && 'The order is how many critics raised each one, not how serious it is. '}{quiet}</p>
       )}
