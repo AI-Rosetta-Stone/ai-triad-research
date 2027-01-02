@@ -562,7 +562,9 @@ describe('why a critic has no objection, on the no-objection screen (t/4024)', (
     expect(reasons(container)).toHaveLength(1);
     expect(container.querySelector('.dr-readers li .dr-why')?.textContent).toBe(reason);
     expect(container.querySelector('.dr-why .draft-words')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Read why no critic objected' }));
+    // The reasons show already, so the button keeps its plain name.
+    expect(screen.queryByRole('button', { name: 'Read why no critic objected' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Read what each critic said' }));
     expect(reasons(container)).toHaveLength(1);
   });
 

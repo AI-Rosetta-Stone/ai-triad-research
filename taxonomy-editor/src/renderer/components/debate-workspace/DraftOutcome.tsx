@@ -195,8 +195,9 @@ export function DraftNoObjection({ draft, title, transcript, camps, onEdit, onCl
   const toggle = (what: 'said' | 'whole') => setShown(v => (v === what ? null : what));
   // t/4024: each critic's own sentence on why. With one passage it sits in the list of critics, else in the fold.
   const sections = draftSections(draft, transcript);
-  const reasoned = sections.some(s => s.turns.some(t => t.reason));
   const only = sections.length === 1 ? sections[0] : undefined;
+  // With one passage the reasons already show above, so the fold adds only what was said.
+  const reasoned = !only && sections.some(s => s.turns.some(t => t.reason));
   const why = (section: DraftSection, turn: DraftTurn | undefined) => turn?.reason && <p className="dr-why"><DraftWords said={turn.reason} text={section.part.debated_text ?? section.part.text} /></p>;
   return (
     <div className="dr-page">
