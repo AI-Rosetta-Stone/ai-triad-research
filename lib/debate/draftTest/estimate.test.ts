@@ -61,6 +61,14 @@ describe('the estimate before a test', () => {
     });
   });
 
+  it('with storing, the low end pays to store each draft and re-reads nothing', () => {
+    const used: Array<{ stored?: number; reread?: number }> = [];
+    const quiet = { ...options, stores: true, price: (_m: string, u: { cacheWriteTokens?: number; cachedTokens?: number }) => { used.push({ stored: u.cacheWriteTokens, reread: u.cachedTokens }); return 0; } };
+    draftEstimate(test, ['P1'], quiet);
+    // The low figure is priced first: one call per critic.
+    expect(used.slice(0, options.debaters).every(u => (u.stored ?? 0) > 0 && u.reread === undefined)).toBe(true);
+  });
+
   it('with storing, holds the passage that was run that way, without far overshooting it', () => {
     const one = draftEstimate(asRun(runs[1]).test, ['P1'], { ...options, stores: true }).usd!;
     expect(one.low).toBeLessThan(0.55);
