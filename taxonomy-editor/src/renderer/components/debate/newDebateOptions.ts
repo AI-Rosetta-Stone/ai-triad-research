@@ -75,6 +75,7 @@ export function buildDebateOptions(p: {
 /** t/4002: a draft test reads none of the format, depth or audience choices, so none is saved on its debate. */
 export function savedChoices(drafting: boolean, protocolId: string, audience: DebateAudience, p: Parameters<typeof buildDebateOptions>[0]) {
   if (!drafting) return { protocolId, audience, options: buildDebateOptions(p) };
-  const options: CreateDebateOptions = { title: p.debateTitle || undefined, background: p.background.trim() || undefined, seatTags: normalizeSeatTags(p.seatTags) };
+  // Excluding the greatest hits is kept: the draft run's grounding reads it (t/4002, Rosetta Stone).
+  const options: CreateDebateOptions = { title: p.debateTitle || undefined, background: p.background.trim() || undefined, seatTags: normalizeSeatTags(p.seatTags), excludeGreatestHits: p.excludeGreatestHits || undefined };
   return { protocolId: undefined, audience: DEFAULT_AUDIENCE, options };
 }
