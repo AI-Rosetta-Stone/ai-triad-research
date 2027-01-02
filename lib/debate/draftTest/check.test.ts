@@ -108,7 +108,7 @@ describe('checkPart', () => {
     test.parts[0].problems![1].quote = 'at once';
     test.parts[0].notes = [{ by: 'skeptic', quote: 'Fines', note: 'No one is named to set them.', kind: 'nobody_named', entry_ids: ['e1'] }];
     const claims = verdicts([]);
-    // Nothing rejected: the note stays with the debated problem.
+    // Nothing rejected: a list made before t/4020 stays as it is.
     const kept = await checkPart(test, 'P1', transcript, deps(claims).deps);
     expect(kept.parts[0].problems!.filter(p => p.quote === 'Fines')).toEqual([]);
     const all = test.parts[0].problems!.filter(p => !p.from_wording);
@@ -117,6 +117,16 @@ describe('checkPart', () => {
     const back = rejected.parts[0].problems!.find(p => p.quote === 'Fines')!;
     expect(back).toMatchObject({ from_wording: true, raised_by: ['skeptic'] });
     expect(all.map(p => p.id)).not.toContain(back.id);
+  });
+
+  it('does not list a note twice when the list already has it (t/4020)', async () => {
+    const test = draft();
+    const note = { by: 'skeptic', quote: 'Fines', note: 'No one is named to set them.', kind: 'nobody_named' as const, entry_ids: ['e1'] };
+    test.parts[0].notes = [note];
+    test.parts[0].problems!.push(problem('P1-9', { quote: 'Fines', what: note.note, from_wording: true, fixes: [] }));
+    const rejected = await checkPart(test, 'P1', transcript, deps(verdicts(['C1', 'C2', 'C3', 'C4', 'C5', 'C6', 'C7', 'C8'])).deps);
+    expect(rejected.parts[0].problems!.filter(p => !p.from_wording)).toEqual([]);
+    expect(rejected.parts[0].problems!.filter(p => p.quote === 'Fines').map(p => p.id)).toEqual(['P1-9']);
   });
 
   it('names on each claim only the statements that raise the problem or propose the change', async () => {

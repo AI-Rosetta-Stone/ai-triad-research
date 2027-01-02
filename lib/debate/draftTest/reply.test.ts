@@ -2,7 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { describe, expect, it } from 'vitest';
-import { parseDraftReply, type ReplyContext } from './reply.js';
+import { parseDraftReply, type ReplyContext, renderStatement } from './reply.js';
 
 const ctx: ReplyContext = { kind: 'first', part: 'Agencies must report. Fines apply.', toJudge: [], problemIds: [], ownIds: [], knownTaxonomyId: () => true };
 const problem = (quote: string, what: string) => ({ quote, what_goes_wrong: what });
@@ -31,5 +31,32 @@ describe('which problem a fix answers (t/3821)', () => {
   it("does not let a dropped fix turn a 'none' with a fix into a clean 'none'", () => {
     const raw = JSON.stringify({ position: 'none', problems: [], fixes: [{ problem: 'the ceiling', change: 'Say it' }] });
     expect(parseDraftReply(raw, ctx)).toEqual({ fault: "'none' with a problem or a fix" });
+  });
+});
+
+describe('why a first reading has no objection (t/4008)', () => {
+  const parsed = (position: string, why_none: string) => {
+    const problems = position === 'none' ? [] : [{ quote: 'Fines apply.', what_goes_wrong: 'No ceiling.' }];
+    const result = parseDraftReply(JSON.stringify({ position, why_none, problems, fixes: [] }), ctx);
+    if ('fault' in result) throw new Error(result.fault);
+    return result.reply;
+  };
+
+  it('is kept on the reply and left out of the statement others read', () => {
+    const reply = parsed('none', 'It only asks for a report.');
+    expect(reply.why_none).toBe('It only asks for a report.');
+    expect(renderStatement(reply, id => id)).toBe('No objection to this part.');
+  });
+
+  it('may be missing, and is not kept on a reading that objects', () => {
+    expect(parsed('none', '')).not.toHaveProperty('why_none');
+    expect(parsed('objection', 'Stray.')).not.toHaveProperty('why_none');
+  });
+
+  it('is not kept on a later round, whatever the reply carries', () => {
+    const raw = JSON.stringify({ position: 'none', why_none: 'Stray.', new_problems: [], new_fixes: [], verdicts: [], own: [] });
+    const result = parseDraftReply(raw, { ...ctx, kind: 'later' });
+    expect(result).not.toHaveProperty('fault');
+    expect(result).not.toHaveProperty('reply.why_none');
   });
 });

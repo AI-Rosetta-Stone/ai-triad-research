@@ -175,14 +175,14 @@ function withoutRejected(problems: readonly DraftProblem[], rejected: readonly C
 }
 
 /**
- * A rejected problem may have stood for a note on the same words (t/3866): that note gets its own problem back, under
- * a number never used on this part.
+ * A list made before every note was listed (t/4020) may hold a rejected problem that stood for a note on the same words:
+ * that note gets its own problem, under a number never used on this part. A note already listed is not added again.
  */
 function withUncovered(part: DraftPart, problems: readonly DraftProblem[]): DraftProblem[] {
   const listed = problems.filter(p => p.from_wording);
   // A note joined into a listed problem (t/4009) is still listed, under that problem's other quotes.
   const quoted = problems.flatMap(p => p.also_quotes ?? []);
-  const back = fromWording(part.notes ?? [], problems.filter(p => !p.from_wording))
+  const back = fromWording(part.notes ?? [])
     .filter(n => !listed.some(p => p.quote.includes(n.quote)) && !quoted.some(q => q.includes(n.quote)));
   const used = new Set([...part.problems!, ...(part.earlier ?? []).flatMap(e => e.problems)].map(p => p.id));
   let next = 0;
