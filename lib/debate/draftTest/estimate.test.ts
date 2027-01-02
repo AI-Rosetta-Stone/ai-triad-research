@@ -8,7 +8,8 @@ import type { DraftTest } from './types.js';
 const part = (id: string, fixed?: boolean) => ({ id, title: id, text: 'x'.repeat(1_600), after: '', state: 'not_started' as const, entry_ids: [], ...(fixed ? { fixed } : {}) });
 const test = { agenda: ['P1', 'P2', 'P3', 'P4'], parts: [part('P1'), part('P2'), part('P3'), part('P4')] } as unknown as DraftTest;
 /** claude-sonnet-5-6's price in ai-models.json. */
-const sonnet = (_model: string, tokensIn: number, tokensOut: number) => (tokensIn * 2 + tokensOut * 10) / 1_000_000;
+const sonnet: DraftEstimateOptions['price'] = (_model, u) =>
+  (u.promptTokens! * 2 + (u.cacheWriteTokens ?? 0) * 2.5 + (u.cachedTokens ?? 0) * 0.1 + u.completionTokens! * 10) / 1_000_000;
 const options: DraftEstimateOptions = { debaters: 3, model: 'claude-sonnet-5-6', checkModel: 'claude-sonnet-5-6', price: sonnet };
 
 describe('the estimate before a test', () => {
@@ -44,6 +45,29 @@ describe('the estimate before a test', () => {
     expect(all.seconds!.high).toBeLessThan(total(2) * 2);
   });
 
+  // t/4017. The nine passages above were paid without storing. With it, a passage with problems re-reads the draft in 9
+  // calls and stores it in 3, so its cost is the measured one less those 9 reads' saving plus the 3 stores' extra
+  // (calculated). S. 3312 P12 was also run with storing: $0.55 for a passage on its own (t/4017#5).
+  it.each(runs)('with storing, holds what each passage of $bill would cost, and asks less than without', run => {
+    const { test: bill, ids } = asRun(run);
+    const shared = (run.draftChars + 25_000) / 3.2;
+    run.passages.forEach(([, cost], i) => {
+      const problems = cost > 0.2 && !(run.bill === 'S. 2691' && i === 0);
+      const withStoring = cost + (problems ? -9 * shared * 1.9e-6 : 0) + 3 * shared * 0.5e-6;
+      const one = draftEstimate(bill, [ids[i]], { ...options, stores: true });
+      expect(one.usd!.low).toBeLessThan(withStoring);
+      expect(one.usd!.high).toBeGreaterThan(withStoring);
+      expect(one.usd!.high).toBeLessThan(draftEstimate(bill, [ids[i]], options).usd!.high);
+    });
+  });
+
+  it('with storing, holds the passage that was run that way, without far overshooting it', () => {
+    const one = draftEstimate(asRun(runs[1]).test, ['P1'], { ...options, stores: true }).usd!;
+    expect(one.low).toBeLessThan(0.55);
+    expect(one.high).toBeGreaterThan(0.55);
+    expect(one.high).toBeLessThan(0.55 * 1.8);
+  });
+
   it('quotes more for the same passage in a longer draft', () => {
     const [short, long] = runs.map(run => draftEstimate(asRun(run).test, ['P2'], options).usd!.high);
     expect(long).toBeGreaterThan(short * 1.3);
@@ -67,7 +91,7 @@ describe('the estimate before a test', () => {
 
   it('gives no dollars without a price and no time for a model never timed', () => {
     expect(draftEstimate(test, ['P1'], { ...options, price: () => undefined }).usd).toBeUndefined();
-    expect(draftEstimate(test, ['P1'], { ...options, checkModel: 'unpriced', price: (m, i, o) => (m === 'unpriced' ? undefined : sonnet(m, i, o)) }).usd).toBeUndefined();
+    expect(draftEstimate(test, ['P1'], { ...options, checkModel: 'unpriced', price: (m, u) => (m === 'unpriced' ? undefined : sonnet(m, u)) }).usd).toBeUndefined();
     const other = draftEstimate(test, ['P1'], { ...options, model: 'gemini-3.8-flash' });
     expect(other.seconds).toBeUndefined();
     expect(other.usd).toBeDefined();

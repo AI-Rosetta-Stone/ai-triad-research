@@ -10,7 +10,7 @@ import { draftEstimate } from '@lib/debate/draftTest/estimate';
 import { canDebateFurther } from '@lib/debate/draftTest/further';
 import { draftCheckModel } from '@lib/debate/draftTest/host';
 import { estimateCost } from '@lib/ai-client/registry';
-import type { BackendId } from '@lib/ai-client/types';
+import type { BackendId, TokenUsage } from '@lib/ai-client/types';
 import type { DraftTest } from '@lib/debate/draftTest/types';
 import { POVER_INFO } from '@lib/debate/poverInfo';
 import type { DebateSession } from '@lib/debate/types';
@@ -43,8 +43,9 @@ function estimateOf(draft: DraftTest, partIds: readonly string[], model: string,
   const registry = getModelRegistry();
   const backend = backendForModelWithFallback(model) as BackendId;
   const checkModel = draftCheckModel({ model, backend }, draft.ai_companies?.check, registry)?.model ?? model;
-  const price = (id: string, tokensIn: number, tokensOut: number) => estimateCost(registry, id, { promptTokens: tokensIn, completionTokens: tokensOut });
-  return draftEstimate(draft, partIds, { debaters, model, checkModel, price });
+  const price = (id: string, usage: TokenUsage) => estimateCost(registry, id, usage);
+  // t/4017: Claude stores the draft and charges less to re-read it.
+  return draftEstimate(draft, partIds, { debaters, model, checkModel, price, stores: backend === 'claude' });
 }
 
 /** The passages a run still has to finish: not read, or changed since. */
