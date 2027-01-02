@@ -52,4 +52,11 @@ describe('why a first reading has no objection (t/4008)', () => {
     expect(parsed('none', '')).not.toHaveProperty('why_none');
     expect(parsed('objection', 'Stray.')).not.toHaveProperty('why_none');
   });
+
+  it('is not kept on a later round, whatever the reply carries', () => {
+    const raw = JSON.stringify({ position: 'none', why_none: 'Stray.', new_problems: [], new_fixes: [], verdicts: [], own: [] });
+    const result = parseDraftReply(raw, { ...ctx, kind: 'later' });
+    expect(result).not.toHaveProperty('fault');
+    expect(result).not.toHaveProperty('reply.why_none');
+  });
 });
