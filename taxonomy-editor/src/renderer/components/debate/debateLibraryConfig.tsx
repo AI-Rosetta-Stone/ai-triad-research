@@ -114,7 +114,7 @@ function DraftBadge({ id, draft, phase }: { id: string; draft: DraftListSummary;
 
 function DraftDetail({ id, draft }: { id: string; draft: DraftListSummary }) {
   const { detail } = draftListStatus(draft, useRunLive(id));
-  return <span className="debate-lib-draft-detail">{detail}</span>;
+  return detail ? <span className="debate-lib-draft-detail">{detail}</span> : <span className="lib-empty-value">—</span>;
 }
 
 // ──────────────────────────────────────────────

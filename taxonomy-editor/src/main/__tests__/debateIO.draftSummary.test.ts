@@ -7,6 +7,7 @@ import { describe, it, expect, vi, afterAll } from 'vitest';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
+import { guardedFs } from '../../../../lib/electron-shared/__tests__/tempRootGuard.js';
 
 const h = vi.hoisted(() => ({ root: '' }));
 
@@ -29,12 +30,12 @@ const BASE = { created_at: '2027-01-02T10:00:00Z', updated_at: '2027-01-02T10:00
 
 function writeDebate(id: string, extra: object): void {
   const dir = path.join(h.root, 'debates');
-  fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, `debate-${id}.json`), JSON.stringify({ ...BASE, id, ...extra }), 'utf-8');
+  guardedFs(h.root).mkdirSync(dir, { recursive: true });
+  guardedFs(h.root).writeFileSync(path.join(dir, `debate-${id}.json`), JSON.stringify({ ...BASE, id, ...extra }), 'utf-8');
 }
 
 afterAll(() => {
-  if (h.root) fs.rmSync(h.root, { recursive: true, force: true });
+  if (h.root) guardedFs(h.root).rmSync(h.root, { recursive: true, force: true });
 });
 
 describe('listDebateSessions draft counts (t/4021)', () => {
@@ -44,7 +45,7 @@ describe('listDebateSessions draft counts (t/4021)', () => {
     writeDebate('d1', { draft_test: { agenda: ['P1'], parts: [part] } });
     const index = path.join(h.root, 'debates', '.debate-index.json');
     const mtimeMs = fs.statSync(path.join(h.root, 'debates', 'debate-d1.json')).mtimeMs;
-    fs.writeFileSync(index, JSON.stringify({ v: 2, entries: { 'debate-d1.json': { mtimeMs, summary: { id: 'd1', title: 'cached' } } } }), 'utf-8');
+    guardedFs(h.root).writeFileSync(index, JSON.stringify({ v: 2, entries: { 'debate-d1.json': { mtimeMs, summary: { id: 'd1', title: 'cached' } } } }), 'utf-8');
 
     const row = (await listDebateSessions()).find(s => s.id === 'd1')!;
 

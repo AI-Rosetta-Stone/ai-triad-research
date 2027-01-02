@@ -309,6 +309,10 @@ describe('a draft test’s row (t/4021)', () => {
     expect(shown(turns(row('setup', { read: 3 })))).toBe('3 of 5 passages read');
   });
 
+  it('before anything is read the Turns cell shows the usual dash', () => {
+    expect(shown(turns(row('setup', { read: 0 })))).toBe('—');
+  });
+
   it('while a run is live it says Reading and which passage', () => {
     const finish = registerRun('debate', 'draft-1', 't');
     try {
