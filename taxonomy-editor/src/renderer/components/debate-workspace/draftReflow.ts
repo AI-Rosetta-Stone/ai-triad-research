@@ -52,7 +52,9 @@ export function itemsOf(text: string): Item[] {
   return items;
 }
 
-export const joinWrapped = (text: string): string => text.replace(/[ \t\r]*\n\s*/g, ' ');
+export const unbroken = (text: string): string => text.replace(/([A-Za-z])-[ \t\r]*\n\s*/g, '$1-');
+
+export const joinWrapped = (text: string): string => unbroken(text).replace(/[ \t\r]*\n\s*/g, ' ');
 
 /** The items holding any of the places, with the lead-in items above each. All of them when no place is found. */
 export function itemsAround(items: readonly Item[], places: readonly { from: number; to: number }[]): Item[] {

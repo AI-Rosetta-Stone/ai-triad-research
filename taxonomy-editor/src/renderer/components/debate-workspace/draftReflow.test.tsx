@@ -10,7 +10,7 @@ import type { DraftPart, DraftProblem } from '@lib/debate/draftTest/types';
 import { Reflowed } from './DraftReflowed';
 import { markedPassage, placedProblems } from './draftMarkModel';
 import { placesIn } from './draftJoinedModel';
-import { isHardWrapped, itemsOf } from './draftReflow';
+import { isHardWrapped, itemsOf, joinWrapped } from './draftReflow';
 
 const bill = [
   '    (a) Consumer Disclosures.--',
@@ -35,6 +35,19 @@ describe('a hard-wrapped passage', () => {
   it('is split only at blank lines and list markers, each at its level', () => {
     expect(isHardWrapped(bill)).toBe(true);
     expect(itemsOf(bill).map(i => i.level)).toEqual([1, 2, 3, 3, 2]);
+  });
+
+  it('joins a word broken at its hyphen without a space, and keeps a dash', () => {
+    expect(joinWrapped('a critical-\n    impact system of a non-  \n Federal body')).toBe('a critical-impact system of a non-Federal body');
+    expect(joinWrapped('as follows--\n  the rest')).toBe('as follows-- the rest');
+  });
+
+  it('does not open an item at a marker in mid-sentence', () => {
+    expect(itemsOf('(A) It meets the rule of\nsubparagraph\n(B) and the rule after it.')).toHaveLength(1);
+  });
+
+  it('takes one very long line as a sign the text was not wrapped', () => {
+    expect(isHardWrapped(`${bill}\n\n${'word '.repeat(30)}`)).toBe(false);
   });
 
   it('leaves text the author wrapped alone', () => {

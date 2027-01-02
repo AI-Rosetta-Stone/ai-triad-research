@@ -8,6 +8,7 @@ import type { TranscriptEntry } from '@lib/debate/types';
 import { askedLine, excerptOf, isClosed, passageName, problemState, STATE_WORDS, type Numbered, type WordingNote } from './draftListModel';
 import { morePlaces, placesIn } from './draftJoinedModel';
 import { joinNames } from './draftProblemScreenModel';
+import { unbroken } from './draftReflow';
 
 interface Common { draft: DraftTest; label: (id: string) => string }
 
@@ -16,7 +17,7 @@ function Where({ draft, part, problem }: { draft: DraftTest; part: DraftPart; pr
   const more = morePlaces(placesIn(part.text, problem).length);
   return (
     <>
-      <p className="dr-excerpt">{before}<mark>{quote}</mark>{after}</p>
+      <p className="dr-excerpt">{unbroken(before)}<mark>{unbroken(quote)}</mark>{unbroken(after)}</p>
       {more && <span>{more}</span>}
       <span>{passageName(draft, part)}</span>
     </>

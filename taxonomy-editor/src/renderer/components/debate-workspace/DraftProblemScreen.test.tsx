@@ -127,3 +127,21 @@ describe('the problem page (t/3996)', () => {
     expect(screen.getByText('Problem 1 of 1 · Passage 1')).toBeTruthy();
   });
 });
+
+describe('a hard-wrapped passage the author has rewritten (t/4002)', () => {
+  it('leaves their new words unmarked, and marks what it said before', () => {
+    const before = [
+      'A library may lend seed packets to any resident who holds a',
+      'card, and a librarian may ask for a name and one other way',
+      'to reach the borrower before the loan is written down in the',
+      'ledger that any resident may read.',
+    ].join('\n');
+    const after = before.replace('may ask for a name', 'shall not ask for a name');
+    const raised = problem({ quote: 'may ask for a name', answer: { kind: 'changed', text: 'shall not ask for a name' } });
+    show({ agenda: ['P1'], parts: [part([raised], { text: after, debated_text: before })] });
+    const [now, then] = [...document.querySelectorAll('blockquote.dr-reflow')];
+    expect(now.textContent).toContain('shall not ask for a name');
+    expect(now.querySelector('mark')).toBeNull();
+    expect(then.querySelector('mark')?.textContent).toBe('may ask for a name');
+  });
+});

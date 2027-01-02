@@ -114,10 +114,21 @@ describe('the marked draft\u2019s way to the debate (t/4002#7)', () => {
 });
 
 describe('a passage that was not in the test (t/4013)', () => {
-  it('is said to be left out, not unfinished', () => {
-    const partly: DraftTest = { agenda: ['P1'], parts: [draft.parts[0], part('P2', 'A fee may be asked.', [], { state: 'not_started', debated_text: undefined, problems: undefined })] };
+  it('is said to be left out, not unfinished, and folded until asked for', () => {
+    const left = (id: string, words: string) => part(id, words, [], { state: 'not_started', debated_text: undefined, problems: undefined });
+    const partly: DraftTest = { agenda: ['P1', 'P3'], parts: [draft.parts[0], left('P2', 'A fee may be asked.'), part('P3', 'Fees are low.', []), left('P4', 'Seeds are free.'), left('P5', 'Loans end in May.')] };
     render(<DraftMarked draft={partly} transcript={[]} camps={camps} onReadDebate={() => {}} onOpen={() => {}} onList={() => {}} />);
-    expect(screen.getByText('Not tested: this passage was left out.')).toBeTruthy();
+    expect(screen.getByText('Not tested: Passage 2, was left out.')).toBeTruthy();
+    expect(screen.getByText('Not tested: 2 passages left out, Passage 4 to Passage 5.')).toBeTruthy();
+    expect(screen.queryByText('A fee may be asked.')).toBeNull();
+    const show = screen.getByRole('button', { name: 'Show them' });
+    expect(show).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(show);
+    expect(screen.getByRole('button', { name: 'Hide them' })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText('Loans end in May.')).toBeTruthy();
+    expect(screen.queryByText('A fee may be asked.')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Show it' }));
+    expect(screen.getByText('A fee may be asked.')).toBeTruthy();
     expect(screen.queryByText('The critics have not finished reading this passage.')).toBeNull();
   });
 });

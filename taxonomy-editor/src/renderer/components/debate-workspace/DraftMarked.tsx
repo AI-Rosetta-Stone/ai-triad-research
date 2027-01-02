@@ -4,7 +4,7 @@
 // t/4007 (Design t/3998, part 9): the author's own draft with each problem marked where it sits. The same state as the
 // list, and no editing here. Presentational.
 
-import type { KeyboardEvent } from 'react';
+import { KeyboardEvent, useState, type ReactNode } from 'react';
 import type { DraftPart, DraftTest } from '@lib/debate/draftTest/types';
 import type { TranscriptEntry } from '@lib/debate/types';
 import { joinNames } from './draftProblemScreenModel';
@@ -84,6 +84,41 @@ function Passage({ part, placed, draft, transcript, camps, label, onOpen }: Pick
   );
 }
 
+/** "Sec. 101" of "Sec. 101: Open data". */
+const shortName = (name: string) => name.split(': ')[0];
+
+function leftOutLine(names: readonly string[]): string {
+  if (names.length === 1) return `Not tested: ${names[0].replace(': ', ', ')}, was left out.`;
+  return `Not tested: ${names.length} passages left out, ${shortName(names[0])} to ${shortName(names[names.length - 1])}.`;
+}
+
+/** A run of passages left out is one row, so a long bill's tested passages are not buried (Design, t/4002). */
+function LeftOut({ names, children }: { names: readonly string[]; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const them = names.length === 1 ? 'it' : 'them';
+  return (
+    <div className="dm-left">
+      <div className="dm-left-row">
+        <p className="dr-muted">{leftOutLine(names)}</p>
+        <button type="button" className="dp-link dm-show" aria-expanded={open} onClick={() => setOpen(v => !v)}>{open ? 'Hide' : 'Show'} {them}</button>
+      </div>
+      {open && children}
+    </div>
+  );
+}
+
+/** The passages in order, each run of left-out ones together. */
+function runsOf(draft: DraftTest, placed: readonly PlacedProblem[]): { left: boolean; parts: DraftPart[] }[] {
+  const runs: { left: boolean; parts: DraftPart[] }[] = [];
+  for (const part of draft.parts) {
+    const left = !draft.agenda.includes(part.id) && !placed.some(p => p.part.id === part.id);
+    const last = runs[runs.length - 1];
+    if (left && last?.left) last.parts.push(part);
+    else runs.push({ left, parts: [part] });
+  }
+  return runs;
+}
+
 /** "6 problems and 1 wording note": a note is not counted as a problem (D-333). */
 function counted(placed: readonly PlacedProblem[]): string {
   const notes = placed.filter(p => p.problem.from_wording).length;
@@ -101,7 +136,10 @@ export function DraftMarked({ draft, transcript, camps, onOpen, onList, onReadDe
       <h2>Your draft, with each problem marked</h2>
       <p>{counted(placed)}. Marked words are the ones objected to; the problem is beside them.</p>
       <button type="button" className="dp-link dr-back" onClick={onReadDebate}>How the critics got there</button>
-      {draft.parts.map(part => <Passage key={part.id} part={part} placed={placed} draft={draft} transcript={transcript} camps={camps} label={label} onOpen={onOpen} />)}
+      {runsOf(draft, placed).map(run => {
+        const passages = run.parts.map(part => <Passage key={part.id} part={part} placed={placed} draft={draft} transcript={transcript} camps={camps} label={label} onOpen={onOpen} />);
+        return run.left ? <LeftOut key={run.parts[0].id} names={run.parts.map(part => passageName(draft, part))}>{passages}</LeftOut> : passages[0];
+      })}
       <p className="dr-foot">The critics are AI, not people.</p>
     </div>
   );
