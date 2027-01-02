@@ -232,7 +232,7 @@ export const DEBATE_COLUMNS: LibraryColumn<SessionRowData, CommunityDebate>[] = 
   {
     key: 'turns',
     header: 'Turns',
-    width: '4.5rem', // t/3754 (PI): a little wider than the old 50px, in rem like the Date column
+    width: '9rem', // t/4022 (Design): a draft test's detail takes two lines at most; in rem like the Date column (t/3754)
     align: 'center',
     sortable: true,
     phone: 'meta',

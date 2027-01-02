@@ -201,7 +201,7 @@ describe('DEBATE_COLUMNS', () => {
   });
 
   it('centres Turns, and only Turns, in a rem column (t/3754)', () => {
-    expect(DEBATE_COLUMNS.filter(c => c.align).map(c => [c.key, c.align, c.width])).toEqual([['turns', 'center', '4.5rem']]);
+    expect(DEBATE_COLUMNS.filter(c => c.align).map(c => [c.key, c.align, c.width])).toEqual([['turns', 'center', '9rem']]);
   });
 
   it('sorts Turns numerically via its comparator, not lexicographically', () => {
