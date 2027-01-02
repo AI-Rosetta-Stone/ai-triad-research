@@ -42,7 +42,7 @@ const MISSING = 'ome answers could not be used, so problems may be missing.';
 /** t/3982: said wherever a finished section's result reads as complete. */
 export function DraftLostAnswers({ draft, transcript }: { draft: DraftTest; transcript: readonly TranscriptEntry[] }) {
   return draft.parts.map((part, i) => answersLost(part, transcript) && (
-    <p key={part.id} className="dr-idea">{draft.parts.length === 1 ? `S${MISSING}` : `Section ${i + 1}: s${MISSING}`}</p>
+    <p key={part.id} className="dr-idea">{draft.parts.length === 1 ? `S${MISSING}` : `Passage ${i + 1}: s${MISSING}`}</p>
   ));
 }
 
@@ -57,9 +57,9 @@ export function DraftChangedSections({ draft, runNote, runOff, onTest }: { draft
         const one = draft.parts.length === 1;
         return (
           <div key={part.id} className="dr-idea">
-            <p>{one ? 'Your draft has' : `Section ${number} has`} changed since the readers read it. The results here are about the wording they read.</p>
+            <p>{one ? 'Your draft has' : `Passage ${number} has`} changed since the critics read it. The results here are about the wording they read.</p>
             {runNote(draft, [part.id], (
-              <button type="button" className="btn btn-sm dr-own" aria-label={one ? undefined : `Test this section: section ${number}`} disabled={!!runOff} onClick={() => onTest(part.id)}>Test this section</button>
+              <button type="button" className="btn btn-sm dr-own" aria-label={one ? undefined : `Test this passage: passage ${number}`} disabled={!!runOff} onClick={() => onTest(part.id)}>Test this passage</button>
             ))}
           </div>
         );
@@ -71,13 +71,13 @@ export function DraftChangedSections({ draft, runNote, runOff, onTest }: { draft
 
 /** What is left to do, and its button. A section being tested again is named: it is not "the other" one (t/3964#18). */
 function nextStep(draft: DraftTest, rest: readonly DraftPart[], changed: number): { todo: string; button: string } {
-  if (changed > 0) return { todo: `read ${rest.length === 1 ? 'the other section' : `the other ${rest.length} sections`}`, button: `Test ${plural(rest.length + changed, 'section')}` };
+  if (changed > 0) return { todo: `read ${rest.length === 1 ? 'the other passage' : `the other ${rest.length} passages`}`, button: `Test ${plural(rest.length + changed, 'passage')}` };
   if (rest.every(p => !p.problems && lastResult(p))) {
     const numbers = rest.map(p => String(draft.parts.indexOf(p) + 1));
     const named = `section${rest.length === 1 ? '' : 's'} ${joinNames(numbers)}`;
     return { todo: `finish ${named}`, button: `Test ${named}` };
   }
-  const others = rest.length === 1 ? 'the other section' : `the other ${rest.length} sections`;
+  const others = rest.length === 1 ? 'the other passage' : `the other ${rest.length} passages`;
   return { todo: `read ${others}`, button: `Test ${others}` };
 }
 
@@ -105,7 +105,7 @@ export function readSoFar(draft: DraftTest): string | undefined {
   const onAgenda = draft.agenda.map(id => draft.parts.find(p => p.id === id)).filter((p): p is DraftPart => !!p);
   const read = onAgenda.filter(p => p.state === 'done').length;
   if (read === onAgenda.length) return undefined;
-  return `${read} of ${plural(onAgenda.length, 'section')} ${read === 1 ? 'was' : 'were'} read.`;
+  return `${read} of ${plural(onAgenda.length, 'passage')} ${read === 1 ? 'was' : 'were'} read.`;
 }
 
 /** s14: what has been read so far, and the button that reads the rest. */
@@ -121,9 +121,9 @@ export function DraftUnfinished({ draft, transcript, camps, runNote, runOff, onO
   const changed = changedSinceRead(draft).length;
   const next = nextStep(draft, rest, changed);
   const kept = changed === 0 ? 'What has been read is kept and not asked again.'
-    : `What has been read is kept, except that the ${changed === 1 ? 'section you changed is' : 'sections you changed are'} read again.`;
+    : `What has been read is kept, except that the ${changed === 1 ? 'passage you changed is' : 'passages you changed are'} read again.`;
   const status = (part: DraftPart): string => {
-    if (part.state === 'stopped') return stoppedUnanswered(part, transcript) ? 'Stopped: the app could not use the readers’ answers' : 'Stopped part way through';
+    if (part.state === 'stopped') return stoppedUnanswered(part, transcript) ? 'Stopped: the app could not use the critics’ answers' : 'Stopped part way through';
     if (part.state !== 'done') return 'Not read';
     const mine = problems.filter(p => p.part.id === part.id).length;
     const read = mine > 0 ? `Read: ${plural(mine, 'problem')}` : 'Read: no problem listed';
@@ -132,13 +132,13 @@ export function DraftUnfinished({ draft, transcript, camps, runNote, runOff, onO
   return (
     <div className="dr-page">
       <p className="dr-idea" role="status"><strong>{NOT_FINISHED}</strong> {readSoFar(draft)}</p>
-      <h2>{problems.length === 0 ? 'No problem listed so far' : `${plural(problems.length, 'problem')} so far`}, with {plural(rest.length, 'section')} still unread</h2>
+      <h2>{problems.length === 0 ? 'No problem listed so far' : `${plural(problems.length, 'problem')} so far`}, with {plural(rest.length, 'passage')} still unread</h2>
       <ul className="dr-sections">
         {onAgenda.map(part => {
           const mine = problems.filter(p => p.part.id === part.id);
           return (
             <li key={part.id}>
-              <p><strong>Section {draft.parts.indexOf(part) + 1}, {part.title}</strong> <span>{status(part)}</span></p>
+              <p><strong>Passage {draft.parts.indexOf(part) + 1}, {part.title}</strong> <span>{status(part)}</span></p>
               {mine.length > 0 && <DraftProblemRows draft={draft} rows={mine} camps={camps} transcript={transcript} label={label} onOpen={onOpen} />}
             </li>
           );
@@ -146,7 +146,7 @@ export function DraftUnfinished({ draft, transcript, camps, runNote, runOff, onO
       </ul>
       <DraftChangedSections draft={draft} onTest={onTest} runNote={runNote} runOff={runOff} />
       <DraftOldResults draft={draft} />
-      <p className="dr-next"><strong>What to do now:</strong> have the readers {next.todo}. {kept}</p>
+      <p className="dr-next"><strong>What to do now:</strong> have the critics {next.todo}. {kept}</p>
       {runNote(draft, runs, (
         <div className="dr-actions">
           <button type="button" className="btn btn-primary" disabled={!!runOff} onClick={onTestRest}>{next.button}</button>
@@ -159,7 +159,7 @@ export function DraftUnfinished({ draft, transcript, camps, runNote, runOff, onO
       {runOff && changed === 0 && <div className="dr-next">{runOff}</div>}
       <p role="status">{said}</p>
       <p className="dr-foot">{SAVED}</p>
-      <p className="dr-foot">These are AI readers, not people. Real readers may find problems they missed.</p>
+      <p className="dr-foot">These are AI critics, not people. Real readers may find problems they missed.</p>
     </div>
   );
 }
@@ -193,22 +193,22 @@ export function DraftNoObjection({ draft, title, transcript, camps, onEdit, onCl
   const toggle = (what: 'said' | 'whole') => setShown(v => (v === what ? null : what));
   return (
     <div className="dr-page">
-      <p className="dr-state">Finished. {count.replace(/^./, c => c.toUpperCase())} AI readers read your draft.</p>
-      <h2>None of the {count} readers objected to {left > 0 ? 'the sections they read' : 'your draft'}</h2>
-      <p>No reader objected, so there was no debate.</p>
+      <p className="dr-state">Finished. {count.replace(/^./, c => c.toUpperCase())} AI critics read your draft.</p>
+      <h2>None of the {count} critics objected to {left > 0 ? 'the passages they read' : 'your draft'}</h2>
+      <p>No critic objected, so there was no debate.</p>
       <DraftLostAnswers draft={draft} transcript={transcript} />
-      {left > 0 && <p className="dr-idea">{plural(left, 'section')} {left === 1 ? 'was' : 'were'} left out of the test and not read.</p>}
+      {left > 0 && <p className="dr-idea">{plural(left, 'passage')} {left === 1 ? 'was' : 'were'} left out of the test and not read.</p>}
       <h3>Who read your draft</h3>
       <ul className="dr-readers">
         {camps.map(c => <li key={c.id}><strong>{c.label}</strong>{c.wants && <span>{c.wants}</span>}<b>No objection</b></li>)}
       </ul>
       <div className="dr-actions">
-        <button type="button" className="dp-link" aria-expanded={shown === 'said'} onClick={() => toggle('said')}>Read what each reader said</button>
+        <button type="button" className="dp-link" aria-expanded={shown === 'said'} onClick={() => toggle('said')}>Read what each critic said</button>
         <button type="button" className="dp-link" aria-expanded={shown === 'whole'} onClick={() => toggle('whole')}>Show my whole draft</button>
       </div>
       {shown === 'whole' && <p className="dr-draft">{joinDraft(draft.parts)}</p>}
       {shown === 'said' && draftSections(draft, transcript).flatMap(s => s.turns.map(t => (
-        <p key={t.id} className="dr-next"><strong>{label(t.camp)}{draft.parts.length > 1 ? `, section ${s.number}` : ''}:</strong> {t.text}</p>
+        <p key={t.id} className="dr-next"><strong>{label(t.camp)}{draft.parts.length > 1 ? `, passage ${s.number}` : ''}:</strong> {t.text}</p>
       )))}
       {notes.length > 0 && (
         <>
@@ -222,19 +222,19 @@ export function DraftNoObjection({ draft, title, transcript, camps, onEdit, onCl
           ))}
         </>
       )}
-      <p className="dr-next"><strong>What to do now:</strong> you can stop here and copy your draft{notes.length > 0 ? `, or change ${notes.length === 1 ? 'that sentence' : 'those sentences'} first` : `. If you change anything, you can have the ${count} readers read it again`}.</p>
+      <p className="dr-next"><strong>What to do now:</strong> you can stop here and copy your draft{notes.length > 0 ? `, or change ${notes.length === 1 ? 'that sentence' : 'those sentences'} first` : `. If you change anything, you can have the ${count} critics read it again`}.</p>
       <div className="dr-actions">
         <button type="button" className="btn btn-primary" onClick={() => void copy()}>Copy my draft</button>
         {draft.agenda.length === 1 && <button type="button" className="dp-link" onClick={() => onEdit(draft.agenda[0])}>Edit my draft</button>}
         {draft.agenda.length > 1 && draft.agenda.map(id => (
-          <button key={id} type="button" className="dp-link" onClick={() => onEdit(id)}>Edit section {draft.parts.findIndex(p => p.id === id) + 1}</button>
+          <button key={id} type="button" className="dp-link" onClick={() => onEdit(id)}>Edit passage {draft.parts.findIndex(p => p.id === id) + 1}</button>
         ))}
         <button type="button" className="dp-link" onClick={onClose}>Close</button>
       </div>
       <p role="status">{said}</p>
       <DraftExportButtons draft={draft} title={title} campLabel={label} viewpoints={camps.map(c => c.label)} />
       <p className="dr-foot">{SAVED}</p>
-      <p className="dr-foot">“No objection” means these {count} AI readers found nothing to oppose. It does not promise that people will agree.</p>
+      <p className="dr-foot">“No objection” means these {count} AI critics found nothing to oppose. It does not promise that people will agree.</p>
     </div>
   );
 }

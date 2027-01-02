@@ -64,7 +64,7 @@ const NOT_PEOPLE = 'These are AI critics, not people. Their reasons are what the
 const capital = (word: string): string => word.charAt(0).toUpperCase() + word.slice(1);
 
 export const stateLine = (readers: number): string =>
-  `Finished. ${capital(countWord(readers))} AI ${readers === 1 ? 'reader' : 'readers'} read your draft and argued about it.`;
+  `Finished. ${capital(countWord(readers))} AI ${readers === 1 ? 'critic' : 'critics'} read your draft and argued about it.`;
 
 /** r3: the author's own words in place of the sentence, with what each reader asked of any change beside them. */
 function Answer({ draft, transcript, camps, view, onView, runNote, runOff, actions }: DraftResultsProps & { view: { name: 'answer'; at: number; start?: string } }) {

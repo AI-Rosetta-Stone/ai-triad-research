@@ -36,7 +36,7 @@ describe('DraftTestHost', () => {
     fireEvent.click(screen.getByRole('button', { name: /Start the test/ }));
     expect(s.debateDraftAgenda).toHaveBeenCalledTimes(1);
     expect(s.lookAtDraft).not.toHaveBeenCalled();
-    expect(screen.getByRole('button', { name: 'Test the other section' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Test the other passage' })).toBeTruthy();
   });
 
   it('calls a local model the author’s own Ollama server', () => {
@@ -48,7 +48,7 @@ describe('DraftTestHost', () => {
   it('opens on the results once something was read, and going back there never says nothing was sent', () => {
     const s = spies();
     renderWithTopic(<DraftTestHost debate={debate} draft={draftOf(part({ sort: {} }))} />);
-    expect(screen.getByRole('button', { name: 'Test the other section' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Test the other passage' })).toBeTruthy();
     cleanup();
     renderWithTopic(<DraftTestHost debate={debate} draft={draftOf(part({ state: 'stopped' }))} />);
     expect(screen.queryByRole('button', { name: /Start the test/ })).toBeNull();
@@ -80,7 +80,7 @@ describe('DraftTestHost wiring (t/3871, #9235 review)', () => {
     spies();
     renderWithTopic(<DraftTestHost debate={debate} draft={draftOf(part({ sort: {} }))} runOff="Not on this plan." />);
     expect(screen.getByText('Not on this plan.')).toBeTruthy();
-    off(/^Test the other section/);
+    off(/^Test the other passage/);
   });
 
   it('takes it to the agenda’s run buttons', () => {
@@ -112,7 +112,7 @@ describe('DraftTestHost wiring (t/3871, #9235 review)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Debate this further: Part 1' }));
     expect(s.debateDraftFurther).toHaveBeenCalledWith('P1');
     expect(s.debateDraftPart).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Back to what the readers raised' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Back to what the critics raised' }));
     expect(screen.getByRole('heading', { name: '1 problem to look at' })).toBeTruthy();
   });
 

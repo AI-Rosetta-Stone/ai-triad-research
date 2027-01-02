@@ -81,7 +81,7 @@ describe('the problem screen (t/3964, r1)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Use this change' }));
     expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe('Use it. The City is responsible.');
     expect(actions.onAnswerPassage).not.toHaveBeenCalled();
-    expect(screen.getByText(/Uses your Anthropic key, and your Google Gemini key to double-check what the readers find\. Usually 3 to 14 AI calls, never more than 28\./)).toBeTruthy();
+    expect(screen.getByText(/Uses your Anthropic key, and your Google Gemini key to double-check what the critics find\. Usually 3 to 14 AI calls, never more than 28\./)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Test my new wording' }));
     expect(actions.onAnswerPassage).toHaveBeenCalledWith('P1', 'p1', 'Use it. The City is responsible.');
     expect(actions.onTest).toHaveBeenCalledWith('P1');
@@ -198,10 +198,10 @@ describe('a test not finished, and a draft nobody objected to (t/3964, s05, s06 
   it('says what is unread and tests only the rest', () => {
     const rest: DraftPart = { id: 'P2', title: 'Inspectors', text: 'They may.', after: '', state: 'not_started', entry_ids: [] };
     const actions = open({ agenda: ['P1', 'P2'], parts: [part([problem()]), rest] });
-    expect(screen.getByRole('heading', { name: '1 problem so far, with 1 section still unread' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: '1 problem so far, with 1 passage still unread' })).toBeTruthy();
     expect(screen.getByText('Not read')).toBeTruthy();
     expect(screen.queryByText(/No reader objected|None of the/)).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Test the other section' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Test the other passage' }));
     expect(actions.onTestRest).toHaveBeenCalled();
   });
 
@@ -233,7 +233,7 @@ describe('a test not finished, and a draft nobody objected to (t/3964, s05, s06 
   it('says a section stopped because no answer could be used, apart from one the author stopped (t/3982)', () => {
     const draft: DraftTest = { agenda: ['P1', 'P2'], parts: [part([problem()]), stopped] };
     open(draft, [...transcript, ok, lost('gone', 2, 'P2')]);
-    expect(screen.getByText('Stopped: the app could not use the readers’ answers')).toBeTruthy();
+    expect(screen.getByText('Stopped: the app could not use the critics’ answers')).toBeTruthy();
     cleanup();
     // The failed turn is still on the section: the author stopped it part way through that round.
     open({ ...draft, parts: [draft.parts[0], { ...stopped, entry_ids: ['ok', 'gone'] }] }, [...transcript, ok, lost('gone', 2, 'P2')]);
@@ -255,35 +255,35 @@ describe('a test not finished, and a draft nobody objected to (t/3964, s05, s06 
     cleanup();
     const quietEntries = [...clear, lost('gone', 2)];
     open(quiet({ entry_ids: quietEntries.map(e => e.id) }), quietEntries);
-    expect(screen.getByRole('heading', { name: 'None of the three readers objected to your draft' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'None of the three critics objected to your draft' })).toBeTruthy();
     expect(screen.getByText('Some answers could not be used, so problems may be missing.')).toBeTruthy();
   });
 
   it('counts the changed section in what the button runs, and says it is read again', () => {
     const rest: DraftPart = { id: 'P2', title: 'Inspectors', text: 'They may.', after: '', state: 'not_started', entry_ids: [] };
     open({ agenda: ['P1', 'P2'], parts: [part([problem()], { text: 'Rewritten.' }), rest] });
-    expect(screen.getByRole('button', { name: 'Test 2 sections' })).toBeTruthy();
-    expect(screen.getByText(/What has been read is kept, except that the section you changed is read again\./)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Test 2 passages' })).toBeTruthy();
+    expect(screen.getByText(/What has been read is kept, except that the passage you changed is read again\./)).toBeTruthy();
   });
 
   it('says no problem was listed when the old list held only wording notes', () => {
     const before = { text: 'Was.', problems: [problem({ from_wording: true })], result: { positions: {}, entry_ids: [] } };
     open({ agenda: ['P1'], parts: [part([], { state: 'stopped', problems: undefined, text: 'New.', earlier: [before] })] });
-    const old = screen.getByRole('region', { name: 'Before your change, section 1' });
+    const old = screen.getByRole('region', { name: 'Before your change, passage 1' });
     expect(old.textContent).toContain('No problem was listed.');
   });
 
   it('keeps the old result in view while a changed section has no new list', () => {
     const before = { text: 'Use it. You are responsible.', problems: [problem()], result: { positions: {}, entry_ids: [] } };
     open({ agenda: ['P1'], parts: [part([], { state: 'stopped', problems: undefined, text: 'New.', earlier: [before] })] });
-    const old = screen.getByRole('region', { name: 'Before your change, section 1' });
+    const old = screen.getByRole('region', { name: 'Before your change, passage 1' });
     expect(old.textContent).toContain('Each employee carries the terms alone');
     expect(old.textContent).toContain('about the old wording');
   });
 
   it('says nobody objected only when every reader said so', () => {
     open(quiet(), clear);
-    expect(screen.getByRole('heading', { name: 'None of the three readers objected to your draft' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'None of the three critics objected to your draft' })).toBeTruthy();
     cleanup();
     open(quiet({ entry_ids: ['t-accelerationist', 't-safetyist'] }), clear);
     expect(screen.queryByText(/None of the/)).toBeNull();
@@ -309,16 +309,16 @@ describe('a section changed since it was read (t/3964#13)', () => {
     const actions = open({ agenda: ['P1'], parts: [part([], { text: 'Rewritten.', entry_ids: clear.map(e => e.id) })] }, clear);
     expect(screen.queryByText(/None of the/)).toBeNull();
     expect(screen.queryByText(/That is not the same/)).toBeNull();
-    expect(screen.getByText('Your draft has changed since the readers read it. The results here are about the wording they read.')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Test this section' }));
+    expect(screen.getByText('Your draft has changed since the critics read it. The results here are about the wording they read.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Test this passage' }));
     expect(actions.onTest).toHaveBeenCalledWith('P1');
   });
 
   it('says it over the list, with one button for each changed section', () => {
     const second = part([], { id: 'P2', title: 'Two', text: 'Changed.', debated_text: 'Was.', entry_ids: [] });
     open({ agenda: ['P1', 'P2'], parts: [part([problem()], { text: 'Rewritten.' }), second] }, transcript);
-    expect(screen.getByRole('button', { name: 'Test this section: section 1' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Test this section: section 2' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Test this passage: passage 1' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Test this passage: passage 2' })).toBeTruthy();
   });
 
   it('says of an earlier problem only what is known of each reader', () => {
@@ -385,7 +385,7 @@ describe('what Design changed after seeing it built (t/3964#18)', () => {
 
   it('names both companies and gives the warning wherever a run starts', () => {
     open(draftOf(problem()), { name: 'answer', at: 0 });
-    expect(screen.getByText(/Uses your Anthropic Claude key, and your Google Gemini key to double-check what the readers find\./)).toBeTruthy();
+    expect(screen.getByText(/Uses your Anthropic Claude key, and your Google Gemini key to double-check what the critics find\./)).toBeTruthy();
     expect(screen.getByText('Google may read it.')).toBeTruthy();
   });
 
@@ -394,7 +394,7 @@ describe('what Design changed after seeing it built (t/3964#18)', () => {
     expect(readBefore(screen.getByRole('button', { name: 'Test my new wording' }))).toBe(true);
     cleanup();
     open({ agenda: ['P1'], parts: [part([problem()], { text: 'Rewritten.' })] });
-    expect(readBefore(screen.getByRole('button', { name: 'Test this section' }))).toBe(true);
+    expect(readBefore(screen.getByRole('button', { name: 'Test this passage' }))).toBe(true);
     cleanup();
     open({ agenda: ['P1'], parts: [part([], { state: 'stopped', problems: undefined, entry_ids: [] })] });
     expect(readBefore(screen.getByRole('button', { name: /^Test / }))).toBe(true);
@@ -420,7 +420,7 @@ describe('what Design changed after seeing it built (t/3964#18)', () => {
     const before = { text: 'Was.', problems: [problem()], result: { positions: {}, entry_ids: [] } };
     open({ agenda: ['P1'], parts: [part([], { state: 'stopped', problems: undefined, text: 'New.', debated_text: 'New.', earlier: [before], entry_ids: clear.map(e => e.id) })] });
     expect(screen.getByRole('button', { name: 'Test section 1' })).toBeTruthy();
-    expect(screen.getByText(/have the readers finish section 1\./)).toBeTruthy();
+    expect(screen.getByText(/have the critics finish section 1\./)).toBeTruthy();
   });
 
   it('does not speak of differing results when one critic has a card of reasons', () => {
@@ -437,7 +437,7 @@ describe('the problem screen says what is unread and who has no column (t/3982)'
 
   it('does not say Finished while a section is unread', () => {
     show({ agenda: ['P1', 'P2'], parts: [part([problem()]), rest] });
-    expect(screen.getByText('The test is not finished. 1 of 2 sections was read.')).toBeTruthy();
+    expect(screen.getByText('The test is not finished. 1 of 2 passages was read.')).toBeTruthy();
     expect(screen.getByText('Problem 1 of 1 · Passage 1')).toBeTruthy();
     expect(screen.queryByText(/^Finished\./)).toBeNull();
   });
@@ -466,7 +466,7 @@ describe('what Quality found untested on #9312 (t/3982, t/3986)', () => {
   it('says only the section with a lost turn lost answers, by its number', () => {
     const draft: DraftTest = { agenda: ['P1', 'P2'], parts: [part([problem()]), second({ entry_ids: ['t3'] })] };
     open(draft, [...transcript, lostTurn('t3', 'P2', 'skeptic')], { name: 'overview' });
-    expect(screen.getByText('Section 2: some answers could not be used, so problems may be missing.')).toBeTruthy();
+    expect(screen.getByText('Passage 2: some answers could not be used, so problems may be missing.')).toBeTruthy();
     expect(screen.queryByText(/^Section 1:/)).toBeNull();
   });
 

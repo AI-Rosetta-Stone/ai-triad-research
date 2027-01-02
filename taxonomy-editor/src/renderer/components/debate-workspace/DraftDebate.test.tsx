@@ -82,7 +82,7 @@ describe('DraftRunning', () => {
   it('shows a changed section\'s list as the old one before any reader has answered', () => {
     const changed = { ...draft.parts[0], text: 'New words.', debated_text: 'Old words.', problems: [{ id: 'p', title: 'The old problem', quote: 'Old words.', what: '', raised_by: [], entry_ids: [], fixes: [] }] };
     render(<DraftRunning draft={{ ...draft, parts: [changed] }} transcript={[]} camps={camps} asking="safetyist" activity={null} onStop={vi.fn()} />);
-    expect(screen.getByRole('region', { name: 'Before your change, section 1' }).textContent).toContain('The old problem');
+    expect(screen.getByRole('region', { name: 'Before your change, passage 1' }).textContent).toContain('The old problem');
   });
 
   it('shows none of the old turns or numbers for a section being tested again (t/3964#32)', () => {

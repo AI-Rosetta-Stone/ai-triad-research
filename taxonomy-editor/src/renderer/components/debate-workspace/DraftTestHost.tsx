@@ -143,7 +143,7 @@ export function DraftTestHost({ debate, draft, runOff }: {
         />
       ) : (
         <>
-        {table && !needsAgenda(draft) && <button type="button" className="dp-link" onClick={() => setTable(false)}>Back to what the readers raised</button>}
+        {table && !needsAgenda(draft) && <button type="button" className="dp-link" onClick={() => setTable(false)}>Back to what the critics raised</button>}
         <DraftTestScreen
           draft={shown} title={debate.title} camps={camps} callsFor={callsFor} busy={busy} activity={activity} runOff={runOff} further={further}
           agenda={{

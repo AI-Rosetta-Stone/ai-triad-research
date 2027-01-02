@@ -15,9 +15,9 @@ export function DraftOldResults({ draft, running }: { draft: DraftTest; running?
     return before ? [{ part, number: i + 1, listed: before.filter(p => !p.from_wording) }] : [];
   });
   return old.map(({ part, number, listed }) => (
-    <section key={part.id} className="dr-card" aria-label={`Before your change, section ${number}`}>
-      <strong>Before your change{draft.parts.length > 1 ? `, section ${number}` : ''}</strong>
-      <p className="dr-foot">This is about the old wording. It stays here until the readers have finished the new one.</p>
+    <section key={part.id} className="dr-card" aria-label={`Before your change, passage ${number}`}>
+      <strong>Before your change{draft.parts.length > 1 ? `, passage ${number}` : ''}</strong>
+      <p className="dr-foot">This is about the old wording. It stays here until the critics have finished the new one.</p>
       {listed.length === 0 ? <p>No problem was listed.</p> : (
         <ul>
           {listed.map(p => <li key={p.id}><strong>{p.title}</strong> “{p.quote}”</li>)}

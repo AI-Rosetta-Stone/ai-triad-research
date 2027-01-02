@@ -73,7 +73,7 @@ describe('the start of a test', () => {
     expect(screen.getByText(FIXED_NOTE)).toBeTruthy();
     expect(screen.queryByRole('button', { name: /out of the test/ })).toBeNull();
     expect(screen.getByRole('button', { name: 'Split in two' })).toBeTruthy();
-    expect(screen.getByText('Uses your Google key, and your Anthropic key to double-check what the readers find. Usually 3 to 11 AI calls, never more than 22.')).toBeTruthy();
+    expect(screen.getByText('Uses your Google key, and your Anthropic key to double-check what the critics find. Usually 3 to 11 AI calls, never more than 22.')).toBeTruthy();
   });
   it('offers no join or split for a debated section, and no Start with everything left out', () => {
     render(<CheckParts readers={3} draft={{ agenda: [], parts: [part('P1', 'A. B.', { state: 'done' }), part('P2', 'C. D.')] }} sentBefore recipients={{ run: 'X' }} calls={{ fewest: 1, most: 1, ceiling: 1 }} actions={spies()} />);
