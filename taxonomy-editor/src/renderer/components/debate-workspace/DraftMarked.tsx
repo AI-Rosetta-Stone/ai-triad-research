@@ -46,7 +46,8 @@ function Words({ segment, onOpen }: { segment: Segment; onOpen: (at: number) => 
   return (
     <>
       <mark>{text}</mark>
-      {covering.map(p => <sup key={p.at}><button type="button" className="dp-link dm-number" aria-label={named(p)} onClick={() => onOpen(p.at)}>{p.mark}</button></sup>)}
+      {/* Inline text, not a <button>: a line may break before a button, which leaves its number on a line of its own. */}
+      {covering.map(p => <sup key={p.at}><span role="button" tabIndex={0} className="dp-link dm-number" aria-label={named(p)} onClick={() => onOpen(p.at)} onKeyDown={e => pressed(e, () => onOpen(p.at))}>{p.mark}</span></sup>)}
     </>
   );
 }
