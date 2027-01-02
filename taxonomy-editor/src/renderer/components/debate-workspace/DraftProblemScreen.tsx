@@ -208,11 +208,9 @@ function Quote({ part, quote, section, answer }: { part: DraftPart; quote: strin
   const heading = changed ? `${name} as the readers read it` : section.of === 1 ? 'Your draft, where it says this' : `${name}, where your draft says this`;
   return (
     <>
+      <p className="dr-label">{whole ? heading : answer?.kind === 'changed' ? 'Your draft said' : 'Your draft says'}</p>
       {whole ? (
-        <>
-          <p className="dr-label">{heading}</p>
-          <blockquote>{at < 0 || !quote ? text : <>{text.slice(0, at)}<mark ref={mark}>{quote}</mark>{text.slice(at + quote.length)}</>}</blockquote>
-        </>
+        <blockquote>{at < 0 || !quote ? text : <>{text.slice(0, at)}<mark ref={mark}>{quote}</mark>{text.slice(at + quote.length)}</>}</blockquote>
       ) : <blockquote>“{quote}”</blockquote>}
       <button type="button" className="dp-link dr-back" aria-expanded={whole} onClick={() => setWhole(v => !v)}>
         {whole ? 'Hide the section' : 'Show the whole section'}
@@ -237,7 +235,6 @@ export function DraftProblemScreen({ part, problem, at, of, camps, state, column
       </div>
       <h2>{problem.title}</h2>
       <div className="dr-card">
-        <p className="dr-label">{answer?.kind === 'changed' ? 'Your draft said' : 'Your draft says'}</p>
         <Quote part={part} quote={problem.quote} section={section} answer={answer} />
         {answer && <Answered answer={answer} />}
         <p className="dr-label">Below, each reader’s answer in its own words.</p>

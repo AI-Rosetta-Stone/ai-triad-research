@@ -116,6 +116,7 @@ describe('the problem screen (t/3964, r1)', () => {
     expect(link.getAttribute('aria-expanded')).toBe('false');
     fireEvent.click(link);
     expect(screen.getByText('Your draft, where it says this')).toBeTruthy();
+    expect(screen.queryByText('Your draft says')).toBeNull(); // the label replaces it
     const mark = document.querySelector('mark')!;
     expect(mark.textContent).toBe('You are responsible.');
     expect(mark.parentElement!.textContent).toBe('Use it. You are responsible.');
