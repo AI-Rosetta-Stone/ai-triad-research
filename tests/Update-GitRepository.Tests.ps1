@@ -114,6 +114,26 @@ Describe 'Update-GitRepository' -Tag 'unit' {
         # Local work is untouched — the helper must never discard changes.
         Get-Content (Join-Path $script:Local 'file.txt') | Should -Be 'local-change'
     }
+
+    It 'says an unpublished edit is safe, the copy is older and whom to ask, and suggests no git command (t/3999)' {
+        Push-Location $script:Seed
+        Set-Content -Path 'file.txt' -Value 'v2'
+        git commit -am 'v2' 2>&1 | Out-Null
+        git push origin HEAD:main 2>&1 | Out-Null
+        Pop-Location
+        # Not committed: an edit the pull would have to overwrite.
+        Set-Content -Path (Join-Path $script:Local 'file.txt') -Value 'unpublished edit'
+
+        $out = @(InModuleScope AITriad -Parameters @{ P = $script:Local } { param($P) Update-GitRepository -Path $P -Label 'data repository' } 6>&1 3>&1)
+        $out[-1] | Should -BeFalse
+        Get-Content (Join-Path $script:Local 'file.txt') | Should -Be 'unpublished edit'
+        $text = ($out | Out-String -Width 4096)
+        $text | Should -Match 'The data repository could not be updated'
+        $text | Should -Match 'local edits are safe: nothing in your files was changed'
+        $text | Should -Match 'running on the older copy'
+        $text | Should -Match 'Ask DevOps'
+        $text | Should -Not -Match '(?i)commit|stash|pull'
+    }
 }
 
 # t/3045: the main checkout with the repo's real reference-transaction hook is never pulled. The hook refuses a ref move unless the
