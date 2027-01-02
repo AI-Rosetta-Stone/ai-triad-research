@@ -10,6 +10,7 @@ import { normalizeDebateOrigin } from './types/session.js';
 import { campsFromTranscriptIn } from './debateCamps.js';
 import { BUILTIN_AI_CONTEXT, type TopicContext } from '../topic/browser.js';
 import type { DebateCamp } from './debateCamps.js';
+import { draftListSummary, type DraftListSummary } from './draftTest/listSummary.js';
 
 export interface DebateSessionSummary {
   id: string;
@@ -32,6 +33,8 @@ export interface DebateSessionSummary {
   origin_mode?: 'inquiry';
   /** inquiry-only: the inquiry job/result id, for the back-link to the question. */
   inquiry_id?: string;
+  /** Set only for a draft test (t/4021): counts for its list row, never draft text. */
+  draft?: DraftListSummary;
 }
 
 interface IndexEntry extends DebateSessionSummary {
@@ -42,7 +45,8 @@ interface IndexEntry extends DebateSessionSummary {
 
 /** Bumped 1 -> 2 for `camps` (t/1310): an older index is rejected by readIndex and rebuilt from the debate files. */
 // t/3314: 2 -> 3 so rows cached without a topic's own camps are read again.
-const INDEX_VERSION = 3;
+// t/4021: 3 -> 4 so draft tests get their counts.
+const INDEX_VERSION = 4;
 
 interface DebateIndex {
   version: typeof INDEX_VERSION;
@@ -130,6 +134,7 @@ export function extractSummary(data: Record<string, unknown>): DebateSessionSumm
     taxonomy_mapped_ratio: taxonomyMappedRatio,
     repetition_rate: totalTurns > 0 ? repetitionWarnings / totalTurns : null,
     ...extractInquiryFields(data),
+    draft: draftListSummary(data.draft_test),
   };
 }
 

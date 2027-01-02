@@ -20,6 +20,7 @@ import {
   debatePayloadCarriesCamps,
   DEBATE_COLUMNS,
 } from './debateLibraryConfig';
+import { registerRun } from '../../navigation/runningSignal';
 import { BUILTIN_AI_CONTEXT } from '@lib/topic/browser';
 import { TopicProvider } from '../../topic/TopicProvider';
 import type { SessionRowData } from './debateSessionTypes';
@@ -289,5 +290,32 @@ describe('debateDateParts and renderDebateDate (t/2455)', () => {
     const css = readFileSync(resolve(__dirname, 'debateLibraryConfig.css'), 'utf-8');
     expect(css).toMatch(/\.debate-lib-date\s*\{[^}]*display:\s*flex;[^}]*flex-direction:\s*column/);
     expect(css).toMatch(/@media \(max-width: 767px\)\s*\{[\s\S]*\.debate-lib-date\s*\{\s*display:\s*inline;[\s\S]*\.debate-lib-date-time::before\s*\{\s*content:\s*' · '/);
+  });
+});
+
+describe('a draft test’s row (t/4021)', () => {
+  const draft = { total: 5, agenda: 5, read: 5, problems: 4, decided: 4, untested: 0 };
+  const row = (phase: string, extra: object = {}) => ({ id: 'draft-1', title: 't', created_at: '', updated_at: '', phase, turn_count: 12, draft: { ...draft, ...extra } }) as SessionRowData;
+  const shown = (node: import('react').ReactNode) => renderToStaticMarkup(createElement(Fragment, null, node)).replace(/<[^>]+>/g, '');
+  const turns = (r: SessionRowData) => DEBATE_COLUMNS.find(c => c.key === 'turns')!.render!(r);
+
+  it('a finished test is not "In progress", whatever its phase, and shows what is decided in place of turns', () => {
+    expect(shown(renderDebateBadges(row('setup')))).toBe('All decided');
+    expect(shown(turns(row('setup')))).toBe('4 of 4 decided');
+  });
+
+  it('a stopped test says how far it got', () => {
+    expect(shown(renderDebateBadges(row('setup', { read: 3 })))).toBe('Stopped');
+    expect(shown(turns(row('setup', { read: 3 })))).toBe('3 of 5 passages read');
+  });
+
+  it('while a run is live it says Reading and which passage', () => {
+    const finish = registerRun('debate', 'draft-1', 't');
+    try {
+      expect(shown(renderDebateBadges(row('setup', { read: 2 })))).toBe('Reading');
+      expect(shown(turns(row('setup', { read: 2 })))).toBe('Passage 3 of 5');
+    } finally {
+      finish('done');
+    }
   });
 });

@@ -144,7 +144,7 @@ describe('camps in the My-debates summary (t/1311, t/1306)', () => {
     expect(files.length).toBeGreaterThan(0);
     const real = path.join(h.debatesRoot, 'debates', files[0]);
     const idx = JSON.parse(fs.readFileSync(real, 'utf-8'));
-    expect(idx.v).toBe(2);
+    expect(idx.v).toBe(3);
     idx.v = 1;
     for (const e of Object.values(idx.entries) as { summary: { camps?: string[] } }[]) delete e.summary.camps;
     fs.writeFileSync(real, JSON.stringify(idx));
