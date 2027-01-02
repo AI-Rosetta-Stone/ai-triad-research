@@ -68,6 +68,9 @@
 .dr-problem .dr-table th, .dr-problem .dr-table td, .dr-problem .dr-cards { font-size: var(--text-md); }
 .dr-problem .dr-table tbody th, .dr-problem .dr-table .dr-verdict, .dr-problem .dr-cards .dr-verdict, .dr-problem .dr-cards dt { font-size: var(--text-sm); }
 .dr-problem .dr-cards h3 { font-size: var(--text-md); }
+.dr-problem .dr-offered p { font-size: var(--text-md); }
+.dr-problem .dr-offered .dr-label { font-size: var(--text-sm); margin-bottom: var(--sp-1); }
+.dr-problem .dr-offered .dr-foot { font-size: var(--text-sm); }
 .dr-problem .dr-table small { font-size: var(--text-xs); }
 .dr-problem .dr-first td { font-weight: 400; }
 .dr-problem .dr-actions .dp-link { font-size: var(--text-sm); }
