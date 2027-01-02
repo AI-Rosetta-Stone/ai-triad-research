@@ -78,6 +78,12 @@ type Row = { n?: unknown; revised?: unknown; remove?: unknown; blanks?: unknown;
 const text = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
 const brackets = (s: string): string[] => s.match(/\[[^\[\]]*\]/g) ?? [];
 const LABEL = /\b[SFNXC]\d+\b/g;
+/** t/4030#9: a blank names what goes there in one to five words. A longer one is as good as unlisted. */
+const BLANK_WORDS = 5;
+const isBlank = (b: string): boolean => /^\[[^\[\]]+\]$/.test(b) && b.slice(1, -1).trim().split(/\s+/).length <= BLANK_WORDS;
+
+/** The same words, however they are spaced or their quote marks drawn. */
+const plain = (s: string): string => s.replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/\s+/g, ' ').trim();
 
 /** One entry as saved, or why it is not usable. A bracket or label already in the marked words is the author's. */
 function readEntry(row: Row, marked: string): { wording: Wording } | { fault: string } {
@@ -88,11 +94,11 @@ function readEntry(row: Row, marked: string): { wording: Wording } | { fault: st
     const no_wording = text(row.no_wording);
     return no_wording ? { wording: { replaces, no_wording } } : { fault: 'no wording and no reason' };
   }
-  if (revised === marked.trim()) return { fault: 'the wording is the marked words' };
+  if (plain(revised) === plain(marked)) return { fault: 'the wording is the marked words' };
   const blanks = (Array.isArray(row.blanks) ? row.blanks : [])
     .map((b: { blank?: unknown; decide?: unknown } | null) => ({ blank: text(b?.blank), decide: text(b?.decide) }))
-    .filter(b => /^\[[^\[\]]+\]$/.test(b.blank) && b.decide && revised.includes(b.blank));
-  if (brackets(revised).some(b => !marked.includes(b) && !blanks.some(k => k.blank === b))) return { fault: 'a blank that is not listed' };
+    .filter(b => isBlank(b.blank) && b.decide && revised.includes(b.blank));
+  if (brackets(revised).some(b => !marked.includes(b) && !blanks.some(k => k.blank === b))) return { fault: 'a blank that is not listed, or is over five words' };
   if ((revised.match(LABEL) ?? []).some(label => !marked.includes(label))) return { fault: 'the wording holds a label' };
   return { wording: { replaces, revised, ...(blanks.length > 0 ? { blanks } : {}) } };
 }

@@ -9,8 +9,16 @@ import type { DraftTest } from './types.js';
 /** After a part's rounds: the summary and check (t/3793), the joining and marking calls (t/4009), each retried once. */
 const LIST_CALLS = 4;
 
-/** The list, then each reader asked once why it holds what the list credits to it (t/3962). */
-const afterRounds = (debaters: number): number => LIST_CALLS + debaters;
+/**
+ * Whether the app writes each suggested change as exact wording (t/4030), which is one more call for a part that can
+ * change. Off until the screen that shows and accepts the wording exists; t/4031 turns it on and removes this switch.
+ */
+export const draftWording = { inApp: false };
+
+const wordingCalls = (fixed?: boolean): number => (draftWording.inApp && !fixed ? 1 : 0);
+
+/** The list and its wording, then each reader asked once why it holds what the list credits to it (t/3962). */
+const afterRounds = (debaters: number, fixed?: boolean): number => LIST_CALLS + wordingCalls(fixed) + debaters;
 
 const counts = (fewest: number, most: number): DraftCallCounts => ({ fewest, most, ceiling: ATTEMPTS * most });
 
@@ -35,7 +43,7 @@ export interface DraftCallCounts {
  */
 export function draftCallCounts(test: DraftTest, partIds: readonly string[], debaters: number): DraftCallCounts {
   const parts = chosen(test, partIds);
-  const most = parts.reduce((sum, p) => sum + debaters * rounds(p.fixed) + afterRounds(debaters), 0);
+  const most = parts.reduce((sum, p) => sum + debaters * rounds(p.fixed) + afterRounds(debaters, p.fixed), 0);
   return counts(parts.length * debaters, most);
 }
 

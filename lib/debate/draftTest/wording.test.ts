@@ -69,6 +69,8 @@ describe('the wording of a change (t/4030)', () => {
     ['a listed blank with no decision', { revised: 'Report every [n] months.', blanks: [{ blank: '[n]', decide: '' }] }],
     ['the marked words unchanged', { revised: 'Agencies shall report annually.' }],
     ['a label', { revised: 'Report as S1 says.' }],
+    ['a blank of six words', { revised: 'Report every [number of months between each report].', blanks: [{ blank: '[number of months between each report]', decide: 'how often' }] }],
+    ['the marked words spaced differently', { revised: 'Agencies  shall report\nannually.' }],
     ['removing and rewriting at once', { remove: true, revised: 'Report.' }],
     ['nothing at all', { revised: '' }],
   ])('drops %s, keeping the description', async (_name, row) => {

@@ -5,12 +5,14 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { mockApi } from './storeTestHarness';
 import { useDebateStore } from '../../useDebateStore';
+import { draftWording } from '@lib/debate/draftTest/callCount';
 import { __resetRunLeasesForTests } from '../shared/debateRunLease';
 import type { DebateSession } from '@lib/debate/types';
 
 // The run itself, with made-up model names; which models may run a draft is draftModelGuard's test (t/3868).
 vi.mock('../../../components/debate/draftParts.flag', () => ({ DRAFT_PARTS_ENABLED: false }));
-const { record, ground, summarizePart, checkPart } = vi.hoisted(() => ({ record: vi.fn(), ground: vi.fn(), summarizePart: vi.fn(), checkPart: vi.fn() }));
+const { record, ground, summarizePart, checkPart, wordPart } = vi.hoisted(() => ({ record: vi.fn(), ground: vi.fn(), summarizePart: vi.fn(), checkPart: vi.fn(), wordPart: vi.fn() }));
+vi.mock('@lib/debate/draftTest/wording', () => ({ wordPart }));
 // The real module apart from the summary itself: the second reading (t/3974) reads the turns through it.
 vi.mock('@lib/debate/draftTest/summary', async importOriginal => ({ ...await importOriginal<object>(), summarizePart }));
 vi.mock('@lib/debate/draftTest/check', () => ({ checkPart }));
@@ -52,6 +54,11 @@ beforeEach(() => {
     await deps.ask('check prompt');
     await deps.save({ ...test, parts: test.parts.map((p: { id: string }) => (p.id === partId ? { ...p, checked_by: { model: deps.model, same_family: deps.sameFamily } } : p)) });
   });
+  wordPart.mockReset().mockImplementation(async (test, partId, _transcript, deps) => {
+    await deps.ask('wording prompt');
+    await deps.save({ ...test, parts: test.parts.map((p: { id: string }) => (p.id === partId ? { ...p, worded_by: deps.model } : p)) });
+  });
+  draftWording.inApp = false;
   open();
 });
 
@@ -204,6 +211,21 @@ describe('debateDraftPart and debateDraftAgenda', () => {
     expect(parts()[0].problems![0].cannot_work).toBe(true);
     expect(parts()[0].marked_by).toBe('gemini-test');
     expect(store().activeDebate!.diagnostics!.draft_calls!.filter(c => c.step === 'mark')).toHaveLength(1);
+  });
+
+  const wordingAsked = () => mockApi.generateText.mock.calls.filter(c => c[4].purpose === 'draft-wording').length;
+
+  it('asks for no wording while the switch is off (t/4030)', async () => {
+    await store().debateDraftPart('P1');
+    expect(wordPart).not.toHaveBeenCalled();
+    expect(wordingAsked()).toBe(0);
+  });
+
+  it('with the switch on, asks once for the wording and keeps it (t/4030)', async () => {
+    draftWording.inApp = true;
+    await store().debateDraftPart('P1');
+    expect(wordingAsked()).toBe(1);
+    expect(parts()[0].worded_by).toBe('gemini-test');
   });
 
   it('keeps the list unjoined when the author answers a problem while it is being joined (t/4009)', async () => {

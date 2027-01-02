@@ -12,7 +12,7 @@
 // On Claude a critic's draft is stored once per passage and re-read after that (t/4017), measured on one passage of S. 3312.
 
 import type { TokenUsage } from '../../ai-client/types.js';
-import { draftCallCounts, type DraftCallCounts } from './callCount.js';
+import { draftCallCounts, draftWording, type DraftCallCounts } from './callCount.js';
 import { MAX_ROUNDS, MAX_ROUNDS_FIXED } from './runPart.js';
 import type { DraftPart, DraftTest } from './types.js';
 
@@ -46,6 +46,8 @@ const MEASURED = {
   check: { tokensIn: 8_000, tokensOut: 2_300, seconds: 11 },
   join: { tokensIn: 3_000, tokensOut: 200, seconds: 2 },
   mark: { tokensIn: 6_500, tokensOut: 1_900, seconds: 10 },
+  /** From 54 calls on public passages (t/4030#12), a little above the median; it does not read the draft. */
+  wording: { tokensIn: 3_500, tokensOut: 3_000, seconds: 18 },
 } as const;
 
 export interface DraftEstimateOptions {
@@ -98,6 +100,7 @@ function passageCalls(part: DraftPart, draftChars: number, o: DraftEstimateOptio
       listing(MEASURED.check, o.checkModel),
       listing(MEASURED.join),
       listing(MEASURED.mark),
+      ...(draftWording.inApp && !part.fixed ? [listing(MEASURED.wording)] : []),
       ...readers(MEASURED.why, o.debaters, 'high', 'reread'),
     ],
   };
