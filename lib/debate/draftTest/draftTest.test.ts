@@ -190,7 +190,7 @@ describe('a pasted bill (t/3980)', () => {
   const SEC1 = 'SECTION 1. SHORT TITLE.\n\n    This Act may be cited as the ``Lamp Act\'\'.';
   const SEC2A = 'SEC. 2. TESTING OF LAMPS USED BY THE SERVICE AND BY ITS\n              CONTRACTORS.\n\n    (a) In General.--The Service shall--\n            (1) test each lamp, including--\n                    (A) its glass; and\n                            (i) the pane; and\n                            (ii) the seal; and\n            (2) keep a record.';
   const SEC2B = '    (b) Insertion.--The Act is amended by adding at the end the following:\n``SEC. 9. LAMPS.\n``(a) In General.--Lamps stay lit.\n``(b) Reports.--Each year.\'\'.\n    The amendment takes effect at once.';
-  const SEC3 = 'TITLE II--GENERAL PROVISIONS\n\nSEC. 3. EFFECTIVE DATE.\n\n    This Act takes effect in one year.';
+  const SEC3 = 'TITLE II--GENERAL PROVISIONS\n\nSubtitle A--Dates\n\nSEC. 3. EFFECTIVE DATE.\n\n    This Act takes effect in one year.';
   const BILL = `${[FRONT, SEC1, `${SEC2A}\n${SEC2B}`, SEC3].join('\n\n')}\n`;
 
   it('is cut at its sections and their (a) subsections, and nowhere else', () => {
@@ -216,6 +216,16 @@ describe('a pasted bill (t/3980)', () => {
   it('keeps a capital heading with its text in a draft with no numbered sections', () => {
     const draft = 'TITLE I--LAMPS\n\nThe Service shall test each lamp before it is used.\n';
     expect(splitDraft(draft)).toHaveLength(1);
+  });
+
+  it('keeps the title block and enacting line of an ordinance with no numbered sections with its text', () => {
+    const draft = ['CITY OF EXAMPLE', 'Ordinance 0', 'Mr. Example introduced this ordinance.', 'Be it enacted by the Council of the City of Example, in regular meeting assembled and by a majority of its members,', 'Each lamp is tested before use.'].join('\n\n');
+    expect(splitDraft(draft)).toHaveLength(1);
+  });
+
+  it('cuts a long preamble above an enacting line as any other text, with no numbered sections', () => {
+    const preamble = `Whereas ${'the lamps must stay lit '.repeat(70)}today.`;
+    expect(splitDraft(`${preamble}\n\n${preamble}\n\nBe it enacted by the council,\n\nEach lamp is tested.`)).toHaveLength(3);
   });
 
   it('matches a subsection under its whole capital heading', () => {
