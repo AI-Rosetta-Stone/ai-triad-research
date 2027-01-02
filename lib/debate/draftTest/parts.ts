@@ -233,6 +233,13 @@ function sectionHeadings(text: string): string[] {
   return found;
 }
 
+/** The section heading a text opens with, if it opens with one. */
+export function openingHeading(text: string): string | undefined {
+  const lines = text.trim().split('\n').map(l => l.trim());
+  if (isCapitalHeading(lines[0])) return wholeHeading(lines, 0).heading;
+  return SECTION_LINE.test(lines[0]) && isShortLine(lines[0]) ? lines[0] : undefined;
+}
+
 /**
  * What a part's nodes are matched against (t/3770#9 point 8): the part, under the nearest section heading before it when
  * the part does not open with one of its own.
@@ -240,8 +247,7 @@ function sectionHeadings(text: string): string[] {
 export function withSectionHeading(parts: readonly DraftPart[], id: string): string {
   const i = indexOfPart(parts, id, 'Match a part to the taxonomy');
   const { text } = parts[i];
-  const first = text.trim().split('\n')[0].trim();
-  if (isCapitalHeading(first) || (SECTION_LINE.test(first) && isShortLine(first))) return text;
+  if (openingHeading(text) !== undefined) return text;
   const heading = sectionHeadings(joinDraft(parts.slice(0, i))).pop();
   return heading ? `${heading}\n${text}` : text;
 }

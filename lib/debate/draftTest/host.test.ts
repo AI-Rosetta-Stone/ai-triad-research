@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../embeddings/onnxEmbedding.js', () => ({ computeEmbeddings: vi.fn(async (texts: string[]) => texts.map(() => [1, 0])) }));
+vi.mock('../../embeddings/onnxEmbedding.js', () => ({ computeEmbeddings: vi.fn(async (texts: string[]) => texts.map(() => [1, 0])), countTokens: vi.fn(async () => 1), MAX_SEQ_LENGTH: 256 }));
 
 import { BUILTIN_AI_CONTEXT } from '../../topic/builtinContext.js';
 import { POVER_INFO } from '../poverInfo.js';

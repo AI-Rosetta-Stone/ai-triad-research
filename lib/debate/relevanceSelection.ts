@@ -205,6 +205,11 @@ export interface SelectRelevantTaxonomyInput {
     pov: string;
     topic: string;
     recentTranscript: string;
+    /**
+     * Test my draft (t/3983): match on these instead of the topic. Each is embedded whole, with no 500-character cut, and
+     * a node's score is its best over them. Ignored once there are AN claims.
+     */
+    pieces?: string[];
     threshold?: number;      // default 0.45
     minPerCategory?: number; // default 3
     maxTotal?: number;       // default 35
@@ -229,6 +234,8 @@ export interface RelevantTaxonomyResult {
   injectionManifest: Record<string, unknown>;
   /** Doctrinal-anchoring adjustments for the client to re-apply; server passes through. */
   anchoring: DoctrinalAdjustment[];
+  /** With `params.pieces`: for each selected node, the index of the piece it scored best on. */
+  bestPiece?: Record<string, number>;
 }
 
 /** Doctrinal anchoring WITHOUT mutating the input `povNodes` (W2): clone the Beliefs, let
@@ -267,6 +274,20 @@ async function computeAnchoringAdjustments(
   return adjustments;
 }
 
+/** Each node's best score over the pieces, and which piece gave it (t/3983). An earlier piece wins a tie. */
+function scoreByBestPiece(vectors: number[][], nodeEmbeddings: NodeEmbeddingMap, topN: number): { scores: Map<string, number>; bestPiece: Map<string, number> } {
+  const scores = new Map<string, number>();
+  const bestPiece = new Map<string, number>();
+  vectors.forEach((vector, piece) => {
+    for (const [id, score] of scoreNodeRelevanceMeanTopN(vector, nodeEmbeddings, topN)) {
+      if (score <= (scores.get(id) ?? -Infinity)) continue;
+      scores.set(id, score);
+      bestPiece.set(id, piece);
+    }
+  });
+  return { scores, bestPiece };
+}
+
 /** Score nodes: AN-claim similarity (primary, with per-node provenance) when AN claim embeddings
  *  exist, else the topic-query fallback. Mirrors the renderer computeRelevanceScores exactly. */
 async function computeScores(
@@ -275,11 +296,14 @@ async function computeScores(
   allNodeIds: string[],
   params: SelectRelevantTaxonomyInput['params'],
   embed: SelectRelevantTaxonomyInput['embed'],
-): Promise<{ scores: Map<string, number>; nodeSourceMap: Record<string, NodeScoringSource> }> {
+): Promise<{ scores: Map<string, number>; nodeSourceMap: Record<string, NodeScoringSource>; bestPiece?: Map<string, number> }> {
   const embedded = anClaimEmbeddings.filter(n => n.vector && n.vector.length > 0);
+  const topN = params.topN ?? 3;
+  if (embedded.length === 0 && params.pieces?.length) {
+    return { ...scoreByBestPiece(await embed(params.pieces), nodeEmbeddings, topN), nodeSourceMap: {} };
+  }
   const query = buildRelevanceQuery(params.topic, params.recentTranscript);
   const [queryVector] = await embed([query]);
-  const topN = params.topN ?? 3;
 
   if (embedded.length > 0) {
     const scores = scoreNodesViaAN(embedded, nodeEmbeddings, undefined, true);
@@ -441,7 +465,7 @@ export async function selectRelevantTaxonomy(input: SelectRelevantTaxonomyInput)
 
   // 2. Relevance scores on the effective (possibly filtered) pov set + all situation nodes.
   const allNodeIds = [...effectivePovNodes.map(n => n.id), ...situationNodes.map(n => n.id)];
-  const { scores, nodeSourceMap } = await computeScores(session.anClaimEmbeddings, nodeEmbeddings, allNodeIds, params, embed);
+  const { scores, nodeSourceMap, bestPiece } = await computeScores(session.anClaimEmbeddings, nodeEmbeddings, allNodeIds, params, embed);
 
   // Apply tag boost for PRIORITIZE mode (after base scores are computed).
   for (const id of tagBoostIds) {
@@ -484,7 +508,11 @@ export async function selectRelevantTaxonomy(input: SelectRelevantTaxonomyInput)
     };
   }
 
+  const piecesGiven = bestPiece && Object.fromEntries([...scoredPov, ...scoredCC].map(s => [s.node.id, bestPiece.get(s.node.id) ?? 0]));
+  if (piecesGiven) manifest.best_piece = piecesGiven;
+
   return {
+    ...(piecesGiven ? { bestPiece: piecesGiven } : {}),
     povNodes: scoredPov.map(s => ({ nodeId: s.node.id, score: s.score })),
     situationNodes: scoredCC.map(s => ({ nodeId: s.node.id, score: s.score })),
     policyRegistry,

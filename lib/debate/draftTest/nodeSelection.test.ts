@@ -5,7 +5,7 @@
 import { describe, it, expect, vi } from 'vitest';
 
 const computeEmbeddings = vi.hoisted(() => vi.fn(async (texts: string[]) => texts.map(() => [0, 1])));
-vi.mock('../../embeddings/onnxEmbedding.js', () => ({ computeEmbeddings }));
+vi.mock('../../embeddings/onnxEmbedding.js', () => ({ computeEmbeddings, countTokens: vi.fn(async () => 1), MAX_SEQ_LENGTH: 256 }));
 const selectRelevantTaxonomy = vi.hoisted(() => vi.fn(async () => ({ povNodes: [], situationNodes: [], policyRegistry: [], anchoring: [] })));
 vi.mock('../relevanceSelection.js', async orig => ({ ...await orig<object>(), selectRelevantTaxonomy }));
 

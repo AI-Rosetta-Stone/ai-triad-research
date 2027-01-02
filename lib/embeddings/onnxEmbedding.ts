@@ -84,7 +84,7 @@ export const EMBEDDING_DIM = 384;
 // the stored corpus. Short texts are unaffected (padding is masked out); only long
 // field texts differ from the old 128 cap. Corpus parity verified by the t/1651
 // equivalence check.
-const MAX_SEQ_LENGTH = 256;
+export const MAX_SEQ_LENGTH = 256;
 
 // t/2060 — cap the per-`session.run` batch so peak DML VRAM is bounded. A single large
 // run builds one massive GPU tensor that OOMs DirectML (8007000E) even for a few hundred
@@ -157,15 +157,8 @@ class WordPieceTokenizer {
     attentionMask: number[];
     tokenTypeIds: number[];
   } {
-    // Normalize: lowercase + basic cleaning
-    const normalized = text.toLowerCase().replace(/[\x00-\x1f]+/g, ' ').trim();
-
-    // Pre-tokenize: split on whitespace and punctuation
-    const words = this.preTokenize(normalized);
-
-    // WordPiece tokenize each word
     const tokens: number[] = [this.clsId];
-    for (const word of words) {
+    for (const word of this.words(text)) {
       if (tokens.length >= maxLen - 1) break; // leave room for [SEP]
       const subTokens = this.wordPiece(word);
       for (const t of subTokens) {
@@ -186,6 +179,16 @@ class WordPieceTokenizer {
     }
 
     return { inputIds, attentionMask, tokenTypeIds };
+  }
+
+  /** How many tokens the whole text is, with nothing cut off. Includes [CLS] and [SEP]. */
+  count(text: string): number {
+    return this.words(text).reduce((sum, word) => sum + this.wordPiece(word).length, 2);
+  }
+
+  /** Normalize (lowercase + basic cleaning), then split on whitespace and punctuation. */
+  private words(text: string): string[] {
+    return this.preTokenize(text.toLowerCase().replace(/[\x00-\x1f]+/g, ' ').trim());
   }
 
   private preTokenize(text: string): string[] {
@@ -363,6 +366,24 @@ async function ensureModelFiles(): Promise<string> {
   return dir;
 }
 
+/** The tokenizer alone: no onnxruntime, no model load. */
+async function loadTokenizer(): Promise<WordPieceTokenizer> {
+  if (_tokenizer) return _tokenizer;
+  const tokenizerPath = path.join(await ensureModelFiles(), TOKENIZER_FILE);
+  const tokenizerJson = JSON.parse(fs.readFileSync(tokenizerPath, 'utf-8')) as TokenizerJson;
+  _tokenizer = new WordPieceTokenizer(tokenizerJson);
+  return _tokenizer;
+}
+
+/**
+ * How many tokens a text is to this model, counted in full and including [CLS] and [SEP], so more than
+ * {@link MAX_SEQ_LENGTH} means an embedding of it is truncated. Loads the tokenizer only. On a machine with no cached
+ * model it still downloads the model files first.
+ */
+export async function countTokens(text: string): Promise<number> {
+  return (await loadTokenizer()).count(text);
+}
+
 // ── Initialization ────────────────────────────────────
 
 async function init(): Promise<void> {
@@ -392,13 +413,7 @@ async function init(): Promise<void> {
 
   const dir = await ensureModelFiles();
   const modelPath = path.join(dir, MODEL_FILE);
-  const tokenizerPath = path.join(dir, TOKENIZER_FILE);
-
-  // Load tokenizer
-  const tokenizerJson = JSON.parse(
-    fs.readFileSync(tokenizerPath, 'utf-8'),
-  ) as TokenizerJson;
-  _tokenizer = new WordPieceTokenizer(tokenizerJson);
+  await loadTokenizer();
 
   // Determine best execution provider
   const backends = _ort.listSupportedBackends();
