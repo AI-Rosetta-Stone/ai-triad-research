@@ -269,7 +269,7 @@ export type StoredDraftCall = Omit<DraftCallRecord, 'prompt'> & { prompt: number
 
 /** One try of one AI call in Test my draft (t/3990). */
 export interface DraftCallRecord {
-  step: 'first_look' | 'turn' | 'summary' | 'check' | 'why' | 'join' | 'mark';
+  step: 'first_look' | 'turn' | 'summary' | 'check' | 'why' | 'join' | 'mark' | 'wording';
   /** Absent for the first look, which reads the whole draft. */
   part_id?: string;
   /** The part's `run` when the call was made, so a round that was started again stays apart from this one. */

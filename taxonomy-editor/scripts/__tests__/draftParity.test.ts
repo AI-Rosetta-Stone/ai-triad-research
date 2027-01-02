@@ -69,12 +69,16 @@ const h = await vi.hoisted(async () => {
     state: {} as Record<string, unknown>,
     debate: {} as Record<string, unknown>,
     sent: { app: [] as Call[], cmd: [] as Call[] },
+    /** The wording switch (t/4030), held here so it outlasts the module reset between command runs. */
+    wording: { on: false },
     /** The limit of each command call that asked the adapter not to send it again. */
     once: [] as unknown[],
   };
 });
 
 const APP = h.path.resolve(import.meta.dirname, '../..');
+
+vi.mock('../../../lib/debate/draftTest/callCount', async original => ({ ...(await original<object>()), draftWording: h.wording }));
 
 vi.mock('electron', () => ({ app: { getAppPath: () => APP, getPath: () => h.root, isPackaged: false, on: () => {} }, ipcMain: { handle: (channel: string, fn: (...a: unknown[]) => unknown) => { h.handlers.set(channel, fn); } }, BrowserWindow: { getAllWindows: () => [] }, safeStorage: {}, net: {} }));
 vi.mock('../../src/main/ipc/trustedHandle.js', () => import('../../src/main/__tests__/trustedPassThrough.js'));
@@ -133,6 +137,8 @@ async function runApp(files: Record<string, unknown>): Promise<{ agenda: string[
   const { initialAgenda } = await import('@lib/debate/draftTest/agenda');
   const { POV_KEYS } = await import('@lib/debate/types');
   registerTaxonomyHandlers(BUILTIN_AI_CONTEXT);
+  // Running the command resets the modules, and with them the topic the test setup bound.
+  (await import('../../src/renderer/topic/documentTopic')).bindDocumentTopic(BUILTIN_AI_CONTEXT);
   const { accelerationist, safetyist, skeptic, situations, policy_actions } = files as Record<string, { policies?: unknown }>;
   Object.assign(h.state, { accelerationist, safetyist, skeptic, situations, policyRegistry: policy_actions.policies });
 
@@ -195,7 +201,12 @@ afterAll(() => {
 });
 
 describe('Test my draft: the app and the command (t/3932)', () => {
-  it('send the same prompts, models, reply limits and temperature for a whole draft and its first look', { timeout: 120_000 }, async () => {
+  it.each([false, true])('send the same prompts, models, reply limits and temperature for a whole draft and its first look (wording %s)', { timeout: 120_000 }, async wording => {
+    h.wording.on = wording;
+    h.sent.app.length = 0;
+    h.sent.cmd.length = 0;
+    h.once.length = 0;
+    h.fs.rmSync(h.path.join(h.root, 'out'), { recursive: true, force: true });
     const files = writeTaxonomy();
     const { agenda, look } = await runApp(files);
     const reader = h.sent.app.map(c => c.model).find(m => m !== MODEL)!;
@@ -226,7 +237,7 @@ describe('Test my draft: the app and the command (t/3932)', () => {
     expect(app.every(c => c.answer === h.reply(c.prompt))).toBe(true);
     expect(app.filter(c => c.step === 'check').every(c => c.model === reader)).toBe(true);
     const out = h.path.join(h.root, 'out');
-    expect(new Set(app.map(c => c.step))).toEqual(new Set(['turn', 'summary', 'check', 'join', 'mark', 'why']));
+    expect(new Set(app.map(c => c.step))).toEqual(new Set(['turn', 'summary', 'check', 'join', 'mark', 'why', ...(wording ? ['wording'] : [])]));
     expect(written(out).map(c => c.step).sort()).toEqual(app.map(c => c.step).sort());
 
     h.sent.app.length = 0;

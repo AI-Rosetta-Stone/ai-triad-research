@@ -271,6 +271,7 @@ export async function summarizePart(test: DraftTest, partId: string, transcript:
   delete part.checked_by;
   delete part.joined_by;
   delete part.marked_by;
+  delete part.worded_by;
   delete part.list_stale;
   const next = { ...test, parts: test.parts.map(p => (p.id === partId ? part : p)) };
   await deps.save(next);

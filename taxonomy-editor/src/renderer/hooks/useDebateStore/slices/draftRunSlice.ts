@@ -20,6 +20,8 @@ import { assertDraftCompany, DRAFT_CHECK_TIMEOUT_MS, DRAFT_TEMPERATURE, draftCam
 import { runPart, type RunPartDeps } from '@lib/debate/draftTest/runPart';
 import { summarizePart } from '@lib/debate/draftTest/summary';
 import { groupProblems } from '@lib/debate/draftTest/join';
+import { draftWording } from '@lib/debate/draftTest/callCount';
+import { wordPart } from '@lib/debate/draftTest/wording';
 import { hasAuthorWork } from '@lib/debate/draftTest/carryOver';
 import { askReasons } from '@lib/debate/draftTest/why';
 import type { DraftPart, DraftProblem, DraftTest } from '@lib/debate/draftTest/types';
@@ -248,6 +250,20 @@ export const createDraftRunSlice: StateCreator<DebateStore, [], [], DraftRunSlic
     });
   }
 
+  /** Writes the list's suggested changes as exact wording (t/4030), with the debaters' model. */
+  async function wordList(run: Run, partId: string): Promise<void> {
+    const before = openTest(run);
+    if (!draftWording.on || !before || run.signal.aborted) return;
+    const { signal, useModel } = run;
+    await wordPart(before, partId, get().activeDebate!.transcript, {
+      ask: prompt => askModel(run, useModel, prompt, 'draft-wording', readRoom(useModel)),
+      model: useModel,
+      save: test => saveRun(run, partId, test, undefined, before),
+      signal,
+      record: recordCalls(run, useModel),
+    });
+  }
+
   /** After a part's debate ends: list its problems, have them read a second time, then ask each reader why. A step
    *  already done is skipped. */
   async function listProblems(run: Run, partId: string, again: boolean): Promise<void> {
@@ -270,6 +286,7 @@ export const createDraftRunSlice: StateCreator<DebateStore, [], [], DraftRunSlic
     if (!before || signal.aborted || !part()?.problems) return;
     if (!part()!.checked_by) await checkList(run, partId, before);
     await joinList(run, partId);
+    await wordList(run, partId);
     await askWhy(run, partId, again);
   }
 

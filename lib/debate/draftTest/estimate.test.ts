@@ -1,7 +1,8 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
+import { draftCallCounts, draftFurtherCounts, draftRelistCounts, draftWording } from './callCount.js';
 import { draftEstimate, type DraftEstimateOptions } from './estimate.js';
 import type { DraftTest } from './types.js';
 
@@ -103,5 +104,35 @@ describe('the estimate before a test', () => {
     const other = draftEstimate(test, ['P1'], { ...options, model: 'gemini-3.8-flash' });
     expect(other.seconds).toBeUndefined();
     expect(other.usd).toBeDefined();
+  });
+});
+
+describe('the suggested wording call in the counts and the estimate (t/4030)', () => {
+  afterEach(() => { draftWording.on = false; });
+  const fixed = { ...test, parts: [part('P1', true)] } as unknown as DraftTest;
+  const figures = (t: DraftTest) => ({
+    counts: draftCallCounts(t, ['P1'], 3).most,
+    further: draftFurtherCounts(3).most,
+    relist: draftRelistCounts(3).most,
+    estimate: draftEstimate(t, ['P1'], options),
+  });
+
+  it('is in neither while the switch is off, and one more call a part when it is on', () => {
+    expect(draftWording.on).toBe(false);
+    const off = figures(test);
+    draftWording.on = true;
+    const on = figures(test);
+    expect([on.counts - off.counts, on.further - off.further, on.relist - off.relist]).toEqual([1, 1, 1]);
+    expect(on.estimate.calls.most).toBe(off.estimate.calls.most + 1);
+    expect(on.estimate.usd!.high - off.estimate.usd!.high).toBeCloseTo((Math.ceil(1_600 / 3.2) + 3_500) * 2e-6 * 1.15 + 3_000 * 10e-6 * 1.15, 6);
+    expect(on.estimate.usd!.low).toBe(off.estimate.usd!.low);
+    expect(on.estimate.seconds!.high).toBeCloseTo(off.estimate.seconds!.high + 18 * 1.15, 6);
+  });
+
+  it('is never counted for a part the author has fixed, which has no changes to word', () => {
+    const off = figures(fixed);
+    draftWording.on = true;
+    expect(figures(fixed).counts).toBe(off.counts);
+    expect(figures(fixed).estimate.usd!.high).toBe(off.estimate.usd!.high);
   });
 });

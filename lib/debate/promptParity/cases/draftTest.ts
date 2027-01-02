@@ -3,7 +3,7 @@
 
 // t/3792: parity cases for draftTest (see ../harness.ts, ../registry.ts).
 import type { CaseMap } from '../harness.js';
-import { draftTurnPrompt, draftSoulBlock, draftFirstLookPrompt, draftSummaryPrompt, draftCheckPrompt, draftWhyPrompt, draftJoinPrompt, draftMarkPrompt, type DraftTurnKind, type SoulValues } from '../../prompts/draftTest.js';
+import { draftTurnPrompt, draftSoulBlock, draftFirstLookPrompt, draftSummaryPrompt, draftCheckPrompt, draftWhyPrompt, draftJoinPrompt, draftMarkPrompt, draftWordingPrompt, type DraftTurnKind, type SoulValues } from '../../prompts/draftTest.js';
 
 const SOUL: SoulValues = { value_hierarchy: ['Safety before speed'], epistemic_stance: ['Treat absence of proof as open'], boundaries: { hardcoded: ['No irreversible deployment'], softcoded: ['Licensing is needed'] } };
 
@@ -35,6 +35,10 @@ export const cases: CaseMap = {
     statements: [{ round: 1, text: 'I object to this part.' }, { round: 0, text: 'Change: Name a reader.' }, { round: 2, text: 'Nothing to add.' }],
     listed: [{ quote: 'keeps records', what: 'No one reads them.', yours: true }, { quote: 'The vendor', what: 'No one checks the vendor.', yours: false }],
   }),
+  'draftTest.draftWordingPrompt': () => draftWordingPrompt('P2', 'The vendor keeps records.', [
+    { marked: 'keeps records', what: 'No one reads them.', change: 'Name a reader.', critics: [{ camp: 'skeptic', words: 'Name who reads them.' }] },
+    { marked: 'The vendor', what: 'Unchecked.', change: 'Add an audit.', critics: [{ camp: 'skeptic', words: 'Audit it.' }, { camp: 'safetyist', words: 'Audit the vendor yearly.' }] },
+  ]),
   'draftTest.draftJoinPrompt': () => draftJoinPrompt(listed),
   'draftTest.draftMarkPrompt': () => draftMarkPrompt([{ part: 1, text: '  Fixture part one.\n' }, { part: 2, text: 'Fixture part two.' }], listed),
   'draftTest.draftSummaryPrompt': () => summary(false),
