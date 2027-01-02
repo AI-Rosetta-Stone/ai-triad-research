@@ -180,6 +180,13 @@ describe('askReasons', () => {
     expect(saved.stand).toBeUndefined();
   });
 
+  it('drops the lost mark when the reader is asked again and answers none', async () => {
+    const s = setup([reply(answer('L1', { stand: 'none' }))]);
+    const [saved] = (await s.run(draft([problem('P1-1', { raised_by: ['safetyist'], why: { skeptic: 'unread' } })]))).parts[0].problems!;
+    expect(saved.stand).toEqual({ skeptic: 'none' });
+    expect(saved.why).toEqual({});
+  });
+
   it('leaves a run saved without stand as it is', async () => {
     const s = setup([]);
     const old = draft([problem('P1-1', { why: { skeptic: { must_achieve: 'then' } } })]);
