@@ -274,6 +274,10 @@ async function computeAnchoringAdjustments(
   return adjustments;
 }
 
+/** The most ideas a text matched in pieces is given: a best score over many pieces lets far more past the limit (t/3983). */
+export const DRAFT_CAMP_IDEAS = 20;
+export const DRAFT_SITUATION_IDEAS = 8;
+
 /** Each node's best score over the pieces, and which piece gave it (t/3983). An earlier piece wins a tie. */
 function scoreByBestPiece(vectors: number[][], nodeEmbeddings: NodeEmbeddingMap, topN: number): { scores: Map<string, number>; bestPiece: Map<string, number> } {
   const scores = new Map<string, number>();
@@ -357,11 +361,12 @@ function buildOptions(
   povNodes: PovNode[],
   lineageFrame: SelectRelevantTaxonomyInput['session']['lineageFrame'],
   lineageMapping: SelectRelevantTaxonomyInput['lineageMapping'],
+  pieced: boolean,
 ): RelevanceOptions {
   const opts: RelevanceOptions = {
     threshold,
     minPerCategory: params.minPerCategory ?? 3,
-    maxTotal: params.maxTotal ?? 35,
+    maxTotal: pieced ? Math.min(params.maxTotal ?? 35, DRAFT_CAMP_IDEAS) : params.maxTotal ?? 35,
     // minPerPov intentionally unset → selectRelevantNodes defaults it to 2 (parity, t/3257#15).
   };
   if (params.scoringMode) opts.scoringMode = params.scoringMode;
@@ -474,7 +479,7 @@ export async function selectRelevantTaxonomy(input: SelectRelevantTaxonomyInput)
   }
 
   // 3. Selection options (+ lineage boost) and the exclude-well-tested mode.
-  const opts = buildOptions(threshold, params, effectivePovNodes, session.lineageFrame, lineageMapping);
+  const opts = buildOptions(threshold, params, effectivePovNodes, session.lineageFrame, lineageMapping, bestPiece !== undefined);
   if (input.camps) opts.campPrefixes = Object.fromEntries(input.camps.camps.map(c => [c.nodePrefix, c.key]));
   if (session.excludeGreatestHits) {
     Object.assign(opts, excludeWellTestedModeOptions());
@@ -488,7 +493,7 @@ export async function selectRelevantTaxonomy(input: SelectRelevantTaxonomyInput)
 
   // 4. Order-preserving selection (W3) on the deduplicated candidate pool.
   const scoredPov = selectRelevantNodes(dedupedPovNodes, scores, opts);
-  const scoredCC = selectRelevantSituationNodes(situationNodes, scores, threshold, 3, 15);
+  const scoredCC = selectRelevantSituationNodes(situationNodes, scores, threshold, 3, bestPiece ? DRAFT_SITUATION_IDEAS : 15);
 
   const manifest = buildManifest(scoredPov, scoredCC, threshold);
   if (labelDupSkipped.length > 0) {

@@ -14,18 +14,35 @@ describe('matchPieces', () => {
   it('cuts a long one at sentence ends, each piece under the heading, losing no sentence', async () => {
     const pieces = await matchPieces(`SEC. 4. ASSESSMENT\nOF SYSTEMS.\n${body}`, size);
     expect(pieces.length).toBeGreaterThan(2);
-    for (const piece of pieces) {
+    // n pieces, then the n - 1 bridges between neighbours.
+    const own = pieces.slice(0, (pieces.length + 1) / 2);
+    for (const piece of own) {
       expect(piece.startsWith('SEC. 4. ASSESSMENT OF SYSTEMS.\nSentence ')).toBe(true);
       expect(piece.endsWith('in use.')).toBe(true);
       expect(words(piece)).toBeLessThanOrEqual(PIECE_WORDS + 6);
     }
-    const all = pieces.join('\n');
+    const all = own.join('\n');
     for (let i = 0; i < 40; i++) expect(all.split(sentence(i))).toHaveLength(2);
   });
 
   it('does not cut at a line end inside a sentence', async () => {
     const wrapped = Array.from({ length: 40 }, (_, i) => sentence(i).replace(' shall ', ' shall\n')).join('\n');
-    for (const piece of await matchPieces(wrapped, size)) expect(piece.endsWith('in use.')).toBe(true);
+    const pieces = await matchPieces(wrapped, size);
+    for (const piece of pieces.slice(0, (pieces.length + 1) / 2)) expect(piece.endsWith('in use.')).toBe(true);
+  });
+
+  it('bridges each pair of neighbours with the end of one and the start of the next, under the heading', async () => {
+    const pieces = await matchPieces(`SEC. 4. ASSESSMENT.\n${body}`, size);
+    const count = (pieces.length + 1) / 2;
+    expect(Number.isInteger(count)).toBe(true);
+    const text = (piece: string): string => piece.split('\n').slice(1).join(' ').replace(/\s+/g, ' ');
+    for (let i = 0; i < count - 1; i++) {
+      const [before, after, between] = [text(pieces[i]), text(pieces[i + 1]), text(pieces[count + i])];
+      expect(pieces[count + i].startsWith('SEC. 4. ASSESSMENT.\n')).toBe(true);
+      expect(`${before} ${after}`).toContain(between);
+      expect(before).not.toContain(between);
+      expect(after).not.toContain(between);
+    }
   });
 
   it('keeps each piece under the token limit when tokens run high', async () => {

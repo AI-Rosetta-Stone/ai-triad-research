@@ -171,6 +171,20 @@ describe('selectRelevantTaxonomy — pieces', () => {
     expect(result.injectionManifest.best_piece).toEqual(result.bestPiece);
   });
 
+  it('gives a text matched in pieces at most 20 camp ideas and 8 situations', async () => {
+    const many = Array.from({ length: 60 }, (_, i) => makeNode(`acc-beliefs-${String(i + 1).padStart(3, '0')}`, `Idea ${i + 1}`));
+    const situations = Array.from({ length: 30 }, (_, i) => ({ id: `sit-${String(i + 1).padStart(3, '0')}`, label: `s${i}`, description: 'A topic.', interpretations: {}, linked_nodes: [], conflict_ids: [] }) as never);
+    const select = async (pieces?: string[]) => {
+      const input = makeInput(many, { situationNodes: situations, embed: async texts => texts.map(() => unitVec(4, 0)) });
+      input.nodeEmbeddings = Object.fromEntries([...many, ...(situations as { id: string }[])].map(n => [n.id, { pov: 'acc', vector: unitVec(4, 0) }]));
+      input.params = { ...input.params, pieces, maxTotal: 35 };
+      const result = await selectRelevantTaxonomy(input);
+      return [result.povNodes.length, result.situationNodes.length];
+    };
+    expect(await select(['piece 0', 'piece 1'])).toEqual([20, 8]);
+    expect(await select()).toEqual([35, 15]);
+  });
+
   it('leaves a topic without pieces as it was: one query, cut at 500 characters', async () => {
     const asked: string[][] = [];
     const input = makeInput(nodes, { embed: async texts => { asked.push(texts); return byName(texts); } });
