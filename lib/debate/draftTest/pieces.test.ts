@@ -45,6 +45,17 @@ describe('matchPieces', () => {
     }
   });
 
+  it('trims a bridge that would be over the limit, keeping words from both sides of the cut', async () => {
+    // Two sentences that each just fit, with their costly words next to the cut: the untrimmed bridge is half as long again.
+    const dense: EmbedderSize = { count: async t => t.split(/\s+/).filter(Boolean).reduce((n, w) => n + (w.startsWith('costly') ? 3 : 1), 0), limit: 200 };
+    const run = (word: string): string => Array.from({ length: 50 }, (_, i) => `${word}${i}`).join(' ');
+    const pieces = await matchPieces(`Alpha ${run('plain')} ${run('costlyA').slice(0, -8)}. Beta ${run('costlyB').slice(0, -8)} ${run('later')}.`, dense);
+    expect(pieces).toHaveLength(3);
+    expect(await dense.count(pieces[2])).toBeLessThanOrEqual(dense.limit);
+    expect(pieces[2]).toContain('costlyA48');
+    expect(pieces[2]).toContain('costlyB0');
+  });
+
   it('keeps each piece under the token limit when tokens run high', async () => {
     const heavy: EmbedderSize = { count: async t => words(t) * 3, limit: 200 };
     for (const piece of await matchPieces(body, heavy)) expect(words(piece) * 3).toBeLessThanOrEqual(200);
