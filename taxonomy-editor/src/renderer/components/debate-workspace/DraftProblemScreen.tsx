@@ -5,11 +5,12 @@
 // suggested changes, and what the author can do. A wording note has no critics and no changes.
 
 import { useState, type ReactNode } from 'react';
+import { wordsIn } from '@lib/debate/draftTest/quote';
 import type { DraftAnswer, DraftPart, DraftProblem } from '@lib/debate/draftTest/types';
 import { NOT_SAVED } from './ProblemCard';
 import { DraftCriticCards } from './DraftCriticCards';
 import type { CriticCard } from './draftCardsModel';
-import { excerptOf, isClosed, problemState, STATE_WORDS } from './draftListModel';
+import { isClosed, paragraphOf, problemState, STATE_WORDS, type EarlierWording, type Excerpt } from './draftListModel';
 import { joinNames, type OfferedChange } from './draftProblemScreenModel';
 
 export interface ProblemScreenActions {
@@ -35,6 +36,8 @@ export interface DraftProblemScreenProps {
   /** How many the list holds. */
   total: number;
   passage: string;
+  /** The passage's wording before it changed. */
+  earlier?: EarlierWording;
   label: (id: string) => string;
   /** How much of an unfinished test was read. */
   unfinished?: string;
@@ -54,20 +57,30 @@ function restOf(problem: DraftProblem): string {
   return what.startsWith(problem.title) ? what.slice(problem.title.length).replace(/^[.\s]+/, '') : what;
 }
 
-/** The quoted words marked in the words around them, and on request the whole passage as the critics read it. */
-function InDraft({ part, quote, passage }: { part: DraftPart; quote: string; passage: string }) {
+const Marked = ({ before, quote, after }: Excerpt) => <blockquote>{before}{quote && <mark>{quote}</mark>}{after}</blockquote>;
+
+/** The paragraph holding the marked words, and on request the whole passage. Once the passage has changed, as it reads
+ *  now, with what it said before under it. */
+function InDraft({ part, problem, passage, earlier }: { part: DraftPart; problem: DraftProblem; passage: string; earlier?: EarlierWording }) {
   const [whole, setWhole] = useState(false);
-  const text = part.debated_text ?? part.text;
-  const short = excerptOf(text, quote);
-  const at = text.indexOf(short.quote);
-  const shown = whole && at >= 0 ? { before: text.slice(0, at), quote: short.quote, after: text.slice(at + short.quote.length) } : short;
+  const typed = problem.answer?.text;
+  const words = earlier && typed && wordsIn(part.text, typed) ? typed : problem.quote;
+  const short = paragraphOf(part.text, words);
+  const at = short.quote ? part.text.indexOf(short.quote) : -1;
+  const shown = whole && at >= 0 ? { before: part.text.slice(0, at), quote: short.quote, after: part.text.slice(at + short.quote.length) } : short;
   return (
     <>
-      <h3>In your draft</h3>
-      <blockquote>{shown.before}<mark>{shown.quote}</mark>{shown.after}</blockquote>
+      <h3>{earlier ? 'In your draft now' : 'In your draft'}</h3>
+      <Marked {...shown} />
       <button type="button" className="dp-link dr-back" aria-expanded={whole} onClick={() => setWhole(v => !v)}>
         {whole ? 'Show less' : `Show all of ${passage}`}
       </button>
+      {earlier && (
+        <div className="dr-answered">
+          <p className="dr-label">{earlier.label}</p>
+          <Marked {...paragraphOf(earlier.text, problem.quote)} />
+        </div>
+      )}
     </>
   );
 }
@@ -101,7 +114,7 @@ interface ButtonsProps extends Pick<DraftProblemScreenProps, 'part' | 'problem' 
   save: (next: DraftAnswer | undefined) => boolean;
 }
 
-/** The row that stays at the bottom of the window. */
+/** The row that stays at the bottom of a wide window. */
 function Buttons({ part, problem, hasNext, runOff, actions, untested, save }: ButtonsProps) {
   const answer = problem.answer;
   const on = () => (hasNext ? actions.onGo(1) : actions.onFinish());
@@ -120,7 +133,7 @@ function Buttons({ part, problem, hasNext, runOff, actions, untested, save }: Bu
       </div>
       <div className="dr-rest">
         {keepFirst ? write : keep}
-        {!answer && <button type="button" className="dp-link" onClick={() => answerAndGo('not_a_problem')}>Not a problem</button>}
+        {!answer && <button type="button" className="btn" onClick={() => answerAndGo('not_a_problem')}>Not a problem</button>}
         {answer?.kind === 'changed' && <button type="button" className="dp-link" onClick={() => save(undefined)}>Undo my change</button>}
         {answer && hasNext && <button type="button" className="dp-link" onClick={on}>Next problem</button>}
       </div>
@@ -163,19 +176,10 @@ const Where = ({ where, hasPrevious, hasNext, actions }: Pick<DraftProblemScreen
   </div>
 );
 
-/** What the author put there: one sentence, or the passage as it reads now. */
-const Changed = ({ answer, part, passage }: { answer: DraftAnswer; part: DraftPart; passage: string }) => (
-  <div className="dr-answered">
-    <p className="dr-label">{answer.text === undefined ? `${passage} now reads:` : 'You changed it to:'}</p>
-    <blockquote>{answer.text ?? part.text}</blockquote>
-  </div>
-);
-
 export function DraftProblemScreen(props: DraftProblemScreenProps) {
-  const { part, problem, where, hasPrevious, hasNext, total, passage, label, unfinished, cards, runOff, runNote, actions, notPeople } = props;
+  const { part, problem, where, hasPrevious, hasNext, total, passage, earlier, label, unfinished, cards, runOff, runNote, actions, notPeople } = props;
   const [refused, setRefused] = useState(false);
   const save = (next: DraftAnswer | undefined) => { const saved = actions.onAnswer(next); setRefused(!saved); return saved; };
-  const answer = problem.answer;
   const untested = problemState(part, problem) === 'untested';
   const rest = restOf(problem);
   const buttons = <Buttons part={part} problem={problem} hasNext={hasNext} runOff={runOff} actions={actions} untested={untested} save={save} />;
@@ -189,8 +193,7 @@ export function DraftProblemScreen(props: DraftProblemScreenProps) {
       {problem.from_wording && <Noted problem={problem} label={label} />}
       <State part={part} problem={problem} save={save} />
       <div className="dr-card">
-        <InDraft part={part} quote={problem.quote} passage={passage} />
-        {answer?.kind === 'changed' && <Changed answer={answer} part={part} passage={passage} />}
+        <InDraft part={part} problem={problem} passage={passage} earlier={earlier} />
       </div>
       {rest && <><h3>What can go wrong</h3><p>{rest}</p></>}
       {runOff && (untested || canAsk) && <div className="dr-next">{runOff}</div>}

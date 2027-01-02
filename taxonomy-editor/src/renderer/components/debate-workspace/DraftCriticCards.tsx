@@ -16,10 +16,11 @@ interface Common {
   onAskReasons: () => void;
 }
 
-/** What a reason rests on: an idea with its id as text, a line of the critic's own values, or nothing recorded. */
+/** What was named beside a reason: an idea with its id as text, a line of the critic's own values, or nothing. The idea
+ *  often does not support the reason (t/4012), so it is only "related". */
 function Source({ reason, label }: { reason: DraftReason; label: string }) {
-  if (reason.idea) return <NodePopupButton nodeId={reason.idea} className="dp-link dr-idea-open" detailed />;
-  return <span className="dr-source">{reason.line ? `From the ${label}’s own values: “${reason.line}”` : 'No source was recorded for this reason.'}</span>;
+  if (reason.idea) return <span className="dr-source">Related idea: <NodePopupButton nodeId={reason.idea} className="dp-link dr-idea-open" detailed /></span>;
+  return <span className="dr-source">{reason.line ? `From the ${label}’s own values: “${reason.line}”` : 'No idea or value was named for this reason.'}</span>;
 }
 
 /** A reason the critic did not give is left out. */
@@ -90,7 +91,7 @@ export function DraftCriticCards({ cards, ...common }: Common & { cards: readonl
         {cards.map(card => {
           const stance = stanceOf(card);
           return (
-            <li key={card.camp} className={`dr-critic dr-critic-${card.kind}`} aria-label={common.label(card.camp)}>
+            <li key={card.camp} className={`dr-critic dr-critic-${card.kind} dr-of-${card.camp}`} aria-label={common.label(card.camp)}>
               <p className="dr-critic-head">
                 <strong className={`dr-camp-${card.camp}`}>{common.label(card.camp)}</strong>
                 {MARKS[card.kind] && <span className={`dr-mark dr-mark-${card.kind}`}>{MARKS[card.kind]}</span>}

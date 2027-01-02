@@ -31,6 +31,7 @@ export function criticCards(part: DraftPart, problem: DraftProblem, camps: reado
     const lines: string[] = [];
     if (readerAnswerLost(part, camp, transcript)) lines.push(`Some of the ${label}’s answers on this passage could not be used, so it may have raised this too.`);
     if (why === 'unread') lines.push(`The ${label}’s answer about this problem could not be used, so it is not known whether it agrees.`);
+    if (lines.length === 2) return { camp, kind: 'lost', lines: [`Some of the ${label}’s answers on this passage could not be used, so it is not known whether it raised this or agrees.`] };
     if (lines.length > 0) return { camp, kind: 'lost', lines };
     return { camp, kind: 'unasked', lines: [`The ${label} did not raise this, so it was not asked for its reasons.`] };
   });

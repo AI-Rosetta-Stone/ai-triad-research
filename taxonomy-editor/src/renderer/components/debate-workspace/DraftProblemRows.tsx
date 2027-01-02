@@ -28,7 +28,7 @@ export function DraftProblemRows({ draft, rows, camps, transcript, label, onOpen
         const state = problemState(part, problem);
         const asked = askedLine(part, problem, camps, transcript, label);
         return (
-          <li key={`${part.id}/${problem.id}`} className={isClosed(state) ? 'dr-closed' : undefined}>
+          <li key={`${part.id}/${problem.id}`} className={isClosed(state) ? 'dr-closed' : undefined} onClick={() => onOpen(number - 1)}>
             <div>
               <strong>{number}. {problem.title}</strong>
               <Where draft={draft} part={part} problem={problem} />
@@ -36,7 +36,7 @@ export function DraftProblemRows({ draft, rows, camps, transcript, label, onOpen
               <b>Raised by {joinNames(problem.raised_by.map(label))}</b>
               {asked && <span>{asked}</span>}
             </div>
-            <button type="button" className="dp-link" aria-label={`Open problem ${number}`} onClick={() => onOpen(number - 1)}>Open</button>
+            <button type="button" className="dp-link" aria-label={`Open problem ${number}`} onClick={e => { e.stopPropagation(); onOpen(number - 1); }}>Open</button>
           </li>
         );
       })}
@@ -49,13 +49,13 @@ export function DraftWordingRows({ draft, notes, label, onOpen }: Common & { not
   return (
     <ul className="dr-list">
       {notes.map(({ label: number, part, problem }, i) => (
-        <li key={`${part.id}/${problem.id}`}>
+        <li key={`${part.id}/${problem.id}`} onClick={() => onOpen(i)}>
           <div>
             <strong>{number}. {problem.title}</strong>
             <Where draft={draft} part={part} problem={problem} />
             <b>Noted by {joinNames(problem.raised_by.map(label))}</b>
           </div>
-          <button type="button" className="dp-link" aria-label={`Open wording note ${number}`} onClick={() => onOpen(i)}>Open</button>
+          <button type="button" className="dp-link" aria-label={`Open wording note ${number}`} onClick={e => { e.stopPropagation(); onOpen(i); }}>Open</button>
         </li>
       ))}
     </ul>

@@ -18,6 +18,7 @@ export interface DraftMarkedProps {
   camps: readonly { id: string; label: string }[];
   onOpen: (problemAt: number) => void;
   onList: () => void;
+  onReadDebate: () => void;
 }
 
 const named = (p: PlacedProblem): string => `${p.problem.from_wording ? 'Wording note' : 'Problem'} ${p.mark}: ${p.problem.title}`;
@@ -80,13 +81,15 @@ function Passage({ part, placed, draft, transcript, camps, label, onOpen }: Pick
   );
 }
 
-export function DraftMarked({ draft, transcript, camps, onOpen, onList }: DraftMarkedProps) {
+export function DraftMarked({ draft, transcript, camps, onOpen, onList, onReadDebate }: DraftMarkedProps) {
   const placed = placedProblems(draft);
   const label = (id: string) => camps.find(c => c.id === id)?.label ?? id;
   return (
     <div className="dr-page">
       <button type="button" className="dp-link dr-back" onClick={onList}>Show them as a list instead</button>
       <h2>Your draft, with each problem marked</h2>
+      <p>{placed.length} {placed.length === 1 ? 'problem' : 'problems'}. Marked words are the ones objected to; the problem is beside them.</p>
+      <button type="button" className="dp-link dr-back" onClick={onReadDebate}>How the critics got there</button>
       {draft.parts.map(part => <Passage key={part.id} part={part} placed={placed} draft={draft} transcript={transcript} camps={camps} label={label} onOpen={onOpen} />)}
       <p className="dr-foot">The critics are AI, not people.</p>
     </div>

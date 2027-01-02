@@ -20,6 +20,13 @@
 .dr-critics { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: var(--sp-2); list-style: none; margin: 0; padding: 0; }
 .dr-critic { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; padding: var(--sp-3); border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--bg-secondary); overflow-wrap: anywhere; }
 .dr-critic-lost, .dr-critic-unasked { border-style: dashed; color: var(--text-secondary); }
+.dr-of-accelerationist { --camp: var(--color-acc); }
+.dr-of-safetyist { --camp: var(--color-saf); }
+.dr-of-skeptic { --camp: var(--color-skp); }
+.dr-critic { border-left: 3px solid var(--camp, var(--border-color)); }
+.dr-critic-head strong { color: var(--camp, var(--text-primary)); }
+.dr-actions .btn:not(.btn-primary) { background: transparent; border-color: var(--text-secondary); }
+.dr-scroll { max-height: 320px; overflow-y: auto; }
 .dr-critic-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
 /* How a critic came to the problem: words first, then solid or dashed; never colour alone. */
 .dr-mark { padding: 0 var(--sp-2); border: 1px solid var(--text-secondary); border-radius: var(--radius-md); font-size: var(--text-xs); }
@@ -39,7 +46,8 @@
 .dr-list b { font-size: var(--text-sm); }
 .dr-list .dr-excerpt { font-size: var(--text-sm); font-family: var(--font-prose); overflow-wrap: anywhere; }
 .dr-list mark { background: var(--hl-mark-bg); color: inherit; }
-.dr-list .dr-row-state { color: var(--text-primary); }
+.dr-list .dr-row-state { align-self: flex-start; padding: 0 var(--sp-2); border: 1px solid currentColor; border-radius: 999px; color: var(--text-primary); }
+.dr-list li { cursor: pointer; }
 /* Quieter by colour and border, never by opacity, so the contrast holds. */
 .dr-list .dr-closed { background: transparent; border-style: dashed; color: var(--text-secondary); }
 .dr-list .dr-closed .dr-row-state { color: var(--text-secondary); }
@@ -54,13 +62,10 @@
 .dr-edit textarea { width: 100%; box-sizing: border-box; padding: var(--sp-2); font: inherit; }
 
 @media (max-width: 639px) { .dr-actions button, .dr-list button, .dr-offered button, .dr-muted button, .dr-own, .dr-back, .dr-where button, .dr-idea-open { min-height: 44px; } }
-/* On a phone only the main button is pinned, on one line; the rest sit at the end of the card (t/3964#18). It reaches into the
-   scroller's 16px bottom padding so no text shows under it. */
+/* On a phone the decisions sit together under "What can go wrong", stacked, not pinned (t/4002, Design). */
 @media (max-width: 639px) {
-  .dr-actions.dr-pinned { display: contents; }
-  .dr-main { display: flex; position: sticky; bottom: -16px; z-index: 1; padding: var(--sp-2) 0 calc(var(--sp-2) + 16px); background: var(--bg-secondary); }
-  .dr-rest { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); order: 1; }
-  .dr-main button, .dr-rest button { min-height: 44px; }
+  .dr-actions.dr-pinned { position: static; flex-direction: column; align-items: stretch; }
+  .dr-pinned button { min-height: 44px; }
 }
 .dr-own, .dr-back { align-self: flex-start; }
 

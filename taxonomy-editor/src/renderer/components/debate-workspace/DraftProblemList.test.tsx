@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DraftAnswer, DraftPart, DraftProblem, DraftTest } from '@lib/debate/draftTest/types';
 import type { TranscriptEntry } from '@lib/debate/types';
 import { DraftProblemList, type DraftProblemListProps } from './DraftProblemList';
-import { excerptOf, passageName } from './draftListModel';
+import { earlierWording, excerptOf, paragraphOf, passageName } from './draftListModel';
 
 const camps = [{ id: 'accelerationist', label: 'Accelerationist' }, { id: 'safetyist', label: 'Safetyist' }, { id: 'skeptic', label: 'Skeptic' }];
 const problem = (id: string, raised_by: string[], over: Partial<DraftProblem> = {}): DraftProblem =>
@@ -19,8 +19,8 @@ const answered = (id: string, kind: DraftAnswer['kind'] | undefined, over: Parti
 
 function show(draft: DraftTest, transcript: TranscriptEntry[] = [], over: Partial<DraftProblemListProps> = {}) {
   const onOpen = vi.fn();
-  const view = render(<DraftProblemList draft={draft} transcript={transcript} camps={camps} runNote={(_d, _ids, buttons) => buttons} notPeople="AI critics."
-    onOpen={onOpen} onRetest={vi.fn()} onTest={vi.fn()} onReadDebate={vi.fn()} onShowTable={vi.fn()} onClose={vi.fn()} {...over} />);
+  const view = render(<DraftProblemList draft={draft} transcript={transcript} camps={camps} notPeople="AI critics."
+    onOpen={onOpen} onRetest={vi.fn()} onChanged={vi.fn()} onFinish={vi.fn()} onShowDraft={vi.fn()} onReadDebate={vi.fn()} onShowTable={vi.fn()} onClose={vi.fn()} {...over} />);
   return { ...view, onOpen };
 }
 const row = (number: number) => screen.getByRole('button', { name: `Open problem ${number}` }).closest('li')!;
@@ -123,6 +123,37 @@ describe('the one list of problems (t/4005)', () => {
     show(draftOf(part([]), part([problem('c', ['safetyist'])], { id: 'P2', title: 'Sec. 2 Appeals', text: text + ' Now.', debated_text: text, entry_ids: ['lost'] })), [lost]);
     expect(screen.getByText(/^Sec\. 2 Appeals has changed since the critics read it\./)).toBeTruthy();
     expect(screen.getByText(/^Sec\. 2 Appeals: some answers could not be used/)).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Test this passage: Sec. 2 Appeals' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Test it: Sec. 2 Appeals' })).toBeTruthy();
+  });
+});
+
+describe('what Design ruled on the list and the passage words (t/4002#7)', () => {
+  it('opens a problem from anywhere on its row, once', () => {
+    const { onOpen } = show(draftOf(part([problem('a', ['skeptic'])])));
+    fireEvent.click(row(1));
+    fireEvent.click(screen.getByRole('button', { name: 'Open problem 1' }));
+    expect(onOpen.mock.calls).toEqual([[0], [0]]);
+  });
+
+  it('only links from the changed-passage line, and sends nothing from the list', () => {
+    const onChanged = vi.fn();
+    show(draftOf(part([problem('a', ['skeptic'])], { text: 'Rewritten.' })), [], { onChanged });
+    fireEvent.click(screen.getByRole('button', { name: 'Test it: Your draft' }));
+    expect(onChanged).toHaveBeenCalledWith('P1');
+    expect(screen.queryByRole('button', { name: /^Test (this|my|\d)/ })).toBeNull();
+  });
+
+  it('cuts the marked words\u2019 paragraph at blank lines only', () => {
+    const text = 'One.\n\nFirst line.\nYou are responsible. Kept.\n\nLast.';
+    expect(paragraphOf(text, 'You are responsible.')).toEqual({ before: 'First line.\n', quote: 'You are responsible.', after: ' Kept.' });
+    expect(paragraphOf(text, 'not there')).toEqual({ before: text, quote: '', after: '' });
+  });
+
+  it('shows the wording before the author\u2019s change, and nothing when the words are as read', () => {
+    const changed = problem('a', ['skeptic'], { answer: { kind: 'changed' } });
+    const now = part([changed], { text: 'Mine.', debated_text: 'Mine.' });
+    const draft: DraftTest = { ...draftOf(now), changes: [{ id: 'c1', part_id: 'P1', problem_id: 'a', before: 'Older.', after: 'Mine.' }] as unknown as DraftTest['changes'] };
+    expect(earlierWording(draft, now, changed)).toEqual({ text: 'Older.', label: 'It said before:' });
+    expect(earlierWording(draftOf(part([changed])), part([changed]), changed)).toBeUndefined();
   });
 });

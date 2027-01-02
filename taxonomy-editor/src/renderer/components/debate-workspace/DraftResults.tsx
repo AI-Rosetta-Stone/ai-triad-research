@@ -11,7 +11,7 @@ import { countWord, numberedProblems } from './draftDebateModel';
 import { NOT_SAVED } from './ProblemCard';
 import { DraftProblemScreen, Fixes } from './DraftProblemScreen';
 import { criticCards, needsOf } from './draftCardsModel';
-import { passageName, wordingNotes } from './draftListModel';
+import { passageName, wordingNotes, earlierWording } from './draftListModel';
 import { DraftRetest } from './DraftRetest';
 import { DraftFinish } from './DraftFinish';
 import { DraftMarked } from './DraftMarked';
@@ -129,8 +129,10 @@ function SectionEditor(props: DraftResultsProps & { partId: string }) {
   const [refused, setRefused] = useState(false);
   const edited = { ...draft, parts: draft.parts.map(p => (p.id === part.id ? { ...p, text: `${p.text} ` } : p)) };
   const back = () => onView(retestOf(part, camps.map(c => c.id), props.transcript) ? { name: 'retest', partId } : { name: 'overview' });
+  // A passage that already differs from what the critics read can be tested as it is.
+  const stale = part.state === 'done' && part.debated_text !== undefined && part.debated_text !== part.text && text === part.text;
   const save = (test: boolean) => {
-    if (!actions.onEditSection(partId, text)) { setRefused(true); return; }
+    if (!(test && stale) && !actions.onEditSection(partId, text)) { setRefused(true); return; }
     if (!test) { onView({ name: 'overview' }); return; }
     onView({ name: 'retest', partId });
     actions.onTest(partId);
@@ -147,7 +149,7 @@ function SectionEditor(props: DraftResultsProps & { partId: string }) {
         </label>
         {runNote(edited, [part.id], (
           <div className="dr-actions dr-rule">
-            <button type="button" className="btn btn-primary" disabled={unchanged || !!runOff} onClick={() => save(true)}>Save and test this passage</button>
+            <button type="button" className="btn btn-primary" disabled={(unchanged && !stale) || !!runOff} onClick={() => save(true)}>{stale ? 'Test this passage' : 'Save and test this passage'}</button>
             <button type="button" className="dp-link" disabled={unchanged} onClick={() => save(false)}>Save without testing</button>
             <button type="button" className="dp-link" onClick={back}>Cancel</button>
           </div>
@@ -183,6 +185,12 @@ function Retested(props: DraftResultsProps & { partId: string }) {
   );
 }
 
+/** Where a changed passage is tested: the problem the author answered by changing it, else the passage's editor. */
+function changedAt(draft: DraftTest, partId: string): ResultsView {
+  const at = numberedProblems(draft).findIndex(p => p.part.id === partId && p.problem.answer?.kind === 'changed');
+  return at >= 0 ? { name: 'problem', at } : { name: 'section', partId };
+}
+
 /** What the results open on: what is left to read, that nobody objected, or the problems. */
 function Home(props: DraftResultsProps) {
   const { draft, title, transcript, camps, onView, runNote, runOff, actions } = props;
@@ -202,9 +210,9 @@ function Home(props: DraftResultsProps) {
   }
   return (
     <DraftProblemList
-      draft={draft} transcript={transcript} camps={camps} runNote={runNote} runOff={runOff} notPeople={NOT_PEOPLE}
+      draft={draft} transcript={transcript} camps={camps} notPeople={NOT_PEOPLE}
       onOpen={at => onView({ name: 'problem', at })} onRetest={partId => onView({ name: 'retest', partId })}
-      onTest={partId => { onView({ name: 'retest', partId }); actions.onTest(partId); }}
+      onChanged={partId => onView(changedAt(draft, partId))}
       onReadDebate={actions.onReadDebate} onFinish={() => onView({ name: 'finish' })} onShowDraft={() => onView({ name: 'draft' })} onShowTable={actions.onShowTable} onClose={actions.onClose}
     />
   );
@@ -217,7 +225,7 @@ export function DraftResults(props: DraftResultsProps) {
   const screens = [...problems, ...wordingNotes(draft)];
   if (view.name === 'retest') return <Retested {...props} partId={view.partId} />;
   if (view.name === 'finish') return <DraftFinish draft={draft} title={props.title} camps={camps} onOpen={at => onView({ name: 'problem', at })} onBack={() => onView({ name: 'overview' })} />;
-  if (view.name === 'draft') return <DraftMarked draft={draft} transcript={transcript} camps={camps} onOpen={at => onView({ name: 'problem', at })} onList={() => onView({ name: 'overview' })} />;
+  if (view.name === 'draft') return <DraftMarked draft={draft} transcript={transcript} camps={camps} onReadDebate={actions.onReadDebate} onOpen={at => onView({ name: 'problem', at })} onList={() => onView({ name: 'overview' })} />;
   if (view.name === 'section') return <SectionEditor key={view.partId} {...props} partId={view.partId} />;
   // A re-listed section can leave the open problem behind.
   if (view.name === 'overview' || view.at >= screens.length) return <Home {...props} />;
@@ -231,6 +239,7 @@ export function DraftResults(props: DraftResultsProps) {
     <DraftProblemScreen
       key={key} part={part} problem={problem} passage={passage} where={`${counted} · ${passage}`} total={problems.length} label={label}
       hasPrevious={view.at > 0} hasNext={view.at < screens.length - 1} unfinished={readSoFar(draft) ? `${NOT_FINISHED} ${readSoFar(draft)}` : undefined}
+      earlier={earlierWording(draft, part, problem)}
       cards={problem.from_wording ? [] : criticCards(part, problem, camps, transcript)} fixes={problem.from_wording ? [] : offeredChanges(problem, transcript)}
       asking={asking} runOff={runOff} runNote={buttons => props.runNote(draft, [part.id], buttons)}
       actions={{

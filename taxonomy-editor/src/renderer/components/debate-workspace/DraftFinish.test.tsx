@@ -53,12 +53,14 @@ describe('DraftFinish', () => {
     show({ onOpen: open });
     expect(screen.getByText('1 changed · 1 kept · 1 set aside · 1 not decided')).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Still open (2)' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Problem kept' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Problem w' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Problem changed' }));
+    expect(screen.queryByRole('button', { name: /Problem kept/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Problem w/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '4. Problem changed' }));
     expect(open).toHaveBeenCalledWith(3);
     expect(screen.getByText('This test is saved. You can open it again from the Debate list.')).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/solved|resolved|fixed/i);
+    // Long drafts scroll in their own box, which the keyboard can reach (t/4002#7).
+    expect(screen.getByRole('region', { name: 'Your draft now' }).getAttribute('tabindex')).toBe('0');
     expect(screen.getByRole('button', { name: 'Export document (.docx)' })).toBeTruthy();
   });
 
@@ -80,7 +82,7 @@ describe('the ways to the last screen', () => {
   it('is reached from the list', () => {
     render(<Screen from={{ name: 'overview' }} />);
     fireEvent.click(screen.getByRole('button', finish));
-    expect(screen.getByRole('heading', { name: 'Your draft and what is open' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Where your draft stands' })).toBeTruthy();
   });
 
   it('is reached from the last problem only, by its button or by keeping the wording', () => {
@@ -90,6 +92,6 @@ describe('the ways to the last screen', () => {
     render(<Screen from={{ name: 'problem', at: 1 }} />);
     expect(screen.getByRole('button', finish)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Keep my wording' }));
-    expect(screen.getByRole('heading', { name: 'Your draft and what is open' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Where your draft stands' })).toBeTruthy();
   });
 });

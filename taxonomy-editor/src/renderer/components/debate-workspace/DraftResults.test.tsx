@@ -105,11 +105,13 @@ describe('the problem screen (t/3964, r1)', () => {
   });
 
   it('marks the quoted words in the draft, and shows the whole passage on request (t/3986)', () => {
-    const long = `${'Before it. '.repeat(20)}You are responsible. ${'After it. '.repeat(20)}`;
+    const paragraph = `${'Before it. '.repeat(20)}You are responsible. ${'After it. '.repeat(20).trim()}`;
+    const long = `An opening paragraph.\n\n${paragraph}\n\nA closing one.`;
     show({ agenda: ['P1'], parts: [part([problem()], { text: long, debated_text: long })] });
     const quote = () => document.querySelector('blockquote')!;
     expect(quote().querySelector('mark')?.textContent).toBe('You are responsible.');
-    expect(quote().textContent?.startsWith('… ')).toBe(true);
+    // The paragraph holding the words, whole: never cut mid-sentence (t/4002#7).
+    expect(quote().textContent).toBe(paragraph);
     fireEvent.click(screen.getByRole('button', { name: 'Show all of Passage 1' }));
     expect(quote().textContent).toBe(long);
     expect(screen.getByRole('button', { name: 'Show less' }).getAttribute('aria-expanded')).toBe('true');
@@ -118,8 +120,9 @@ describe('the problem screen (t/3964, r1)', () => {
   it('shows the words the critics read once the passage was changed (t/3986)', () => {
     const changed = problem({ answer: { kind: 'changed' }, fixes: [] });
     show({ agenda: ['P1'], parts: [part([changed], { text: 'All new words.' })] });
-    expect([...document.querySelectorAll('blockquote')].map(q => q.textContent)).toEqual(['Use it. You are responsible.', 'All new words.']);
-    expect(screen.getByText('Passage 1 now reads:')).toBeTruthy();
+    expect([...document.querySelectorAll('blockquote')].map(q => q.textContent)).toEqual(['All new words.', 'Use it. You are responsible.']);
+    expect(screen.getByRole('heading', { name: 'In your draft now' })).toBeTruthy();
+    expect(screen.getByText('The critics read:')).toBeTruthy();
   });
 
   it('saves without testing, and stays on the editor when nothing could be saved', () => {
@@ -260,7 +263,8 @@ describe('a test not finished, and a draft nobody objected to (t/3964, s05, s06 
     expect(screen.getByText('Read: 1 problem. Some answers could not be used, so problems may be missing.')).toBeTruthy();
     cleanup();
     render(<DraftResults title="My draft" draft={{ agenda: ['P1'], parts: [short] }} transcript={entries} camps={camps} view={{ name: 'overview' }} onView={vi.fn()} asking={false} runNote={noteFor(null, { fewest: 3, most: 14, ceiling: 28 })} actions={spies()} />);
-    expect(screen.getByText('Some answers could not be used, so problems may be missing.')).toBeTruthy();
+    expect(screen.getByText(/^Your draft: some answers could not be used, so problems may be missing\./)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'See what happened: Your draft' })).toBeTruthy();
     cleanup();
     const quietEntries = [...clear, lost('gone', 2)];
     open(quiet({ entry_ids: quietEntries.map(e => e.id) }), quietEntries);
@@ -318,16 +322,16 @@ describe('a section changed since it was read (t/3964#13)', () => {
     const actions = open({ agenda: ['P1'], parts: [part([], { text: 'Rewritten.', entry_ids: clear.map(e => e.id) })] }, clear);
     expect(screen.queryByText(/None of the/)).toBeNull();
     expect(screen.queryByText(/That is not the same/)).toBeNull();
-    expect(screen.getByText('Your draft has changed since the critics read it. The results here are about the wording they read.')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Test this passage' }));
-    expect(actions.onTest).toHaveBeenCalledWith('P1');
+    expect(screen.getByText(/^Your draft has changed since the critics read it\./)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Test it: Your draft' })).toBeTruthy();
+    expect(actions.onTest).not.toHaveBeenCalled();
   });
 
-  it('says it over the list, with one button for each changed section', () => {
+  it('says it over the list, with one link for each changed passage', () => {
     const second = part([], { id: 'P2', title: 'Two', text: 'Changed.', debated_text: 'Was.', entry_ids: [] });
     open({ agenda: ['P1', 'P2'], parts: [part([problem()], { text: 'Rewritten.' }), second] }, transcript);
-    expect(screen.getByRole('button', { name: 'Test this passage: passage 1' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Test this passage: passage 2' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Test it: Passage 1' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Test it: Passage 2' })).toBeTruthy();
   });
 
   it('says of an earlier problem only what is known of each reader', () => {
@@ -366,7 +370,7 @@ describe('the overview (t/3964, r5)', () => {
     show(two, { name: 'overview' });
     expect(screen.getByRole('heading', { name: '2 problems to look at' })).toBeTruthy();
     expect(screen.getByText('Raised by Accelerationist and Skeptic')).toBeTruthy();
-    const box = screen.getByText('The Accelerationist’s reasons on problems 1 and 2 rest on the same idea.').parentElement!;
+    const box = screen.getByText('The Accelerationist named the same idea beside its reasons on problems 1 and 2.').parentElement!;
     expect([...box.querySelectorAll('p')].map(p => p.textContent)).toEqual(['On 1: “Waiting has a cost.”', 'On 2: “Delay is harm.”']);
     fireEvent.click(screen.getByRole('button', { name: 'Open problem 2' }));
     expect(screen.getByRole('heading', { name: 'Checks slow services' })).toBeTruthy();
@@ -375,13 +379,13 @@ describe('the overview (t/3964, r5)', () => {
   it('names every problem that shares the idea and shows the first three sentences', () => {
     const four = [1, 2, 3, 4].map(n => problem({ id: `p${n}`, raised_by: ['accelerationist'], why: idea(`Sentence ${n}.`) }));
     show(draftOf(...four), { name: 'overview' });
-    const box = screen.getByText('The Accelerationist’s reasons on problems 1, 2, 3 and 4 rest on the same idea.').parentElement!;
+    const box = screen.getByText('The Accelerationist named the same idea beside its reasons on problems 1, 2, 3 and 4.').parentElement!;
     expect([...box.querySelectorAll('p')].map(p => p.textContent)).toEqual(['On 1: “Sentence 1.”', 'On 2: “Sentence 2.”', 'On 3: “Sentence 3.”']);
   });
 
   it('has no idea box when no idea repeats', () => {
     show(draftOf(problem()), { name: 'overview' });
-    expect(screen.queryByText(/rest on the same idea/)).toBeNull();
+    expect(screen.queryByText(/named the same idea/)).toBeNull();
   });
 });
 
@@ -402,8 +406,19 @@ describe('what Design changed after seeing it built (t/3964#18)', () => {
     open(draftOf(problem()), { name: 'answer', at: 0 });
     expect(readBefore(screen.getByRole('button', { name: 'Test my new wording' }))).toBe(true);
     cleanup();
+    // The list itself has no button that sends: its link leads to the passage, which has one (t/4002#7).
     open({ agenda: ['P1'], parts: [part([problem()], { text: 'Rewritten.' })] });
+    expect(screen.queryByRole('button', { name: /^Test (this|my|\d)/ })).toBeNull();
+    cleanup();
+    open({ agenda: ['P1'], parts: [part([problem()], { text: 'Rewritten.' })] }, { name: 'section', partId: 'P1' });
     expect(readBefore(screen.getByRole('button', { name: 'Test this passage' }))).toBe(true);
+    cleanup();
+    const sent = show({ agenda: ['P1'], parts: [part([problem()], { text: 'Rewritten.' })] }, { name: 'section', partId: 'P1' });
+    const send = screen.getByRole('button', { name: 'Test this passage' });
+    // Unchanged in the editor, but changed since it was read: it can be sent as it is.
+    fireEvent.click(send);
+    expect(sent.onTest).toHaveBeenCalledWith('P1');
+    expect(sent.onEditSection).not.toHaveBeenCalled();
     cleanup();
     open({ agenda: ['P1'], parts: [part([], { state: 'stopped', problems: undefined, entry_ids: [] })] });
     expect(readBefore(screen.getByRole('button', { name: /^Test / }))).toBe(true);
@@ -500,6 +515,20 @@ describe('what Quality found untested on #9312 (t/3982, t/3986)', () => {
 
   it('shows the old words when the passage changed with no answer', () => {
     open({ agenda: ['P1'], parts: [part([problem()], { text: 'Rewritten.' })] }, transcript, { name: 'problem', at: 0 });
-    expect(document.querySelector('blockquote')!.textContent).toBe('Use it. You are responsible.');
+    expect([...document.querySelectorAll('blockquote')].map(q => q.textContent).slice(0, 2)).toEqual(['Rewritten.', 'Use it. You are responsible.']);
+    expect(screen.getByText('The critics read:')).toBeTruthy();
+  });
+});
+
+describe('the changed-passage link on the list (t/4002#7)', () => {
+  it('opens the changed problem, or else the passage editor', () => {
+    const listed = (answer?: DraftProblem['answer']): DraftTest => ({ agenda: ['P1'], parts: [part([problem(), problem({ id: 'p2', title: 'Second one', ...(answer ? { answer } : {}) })], { text: 'Use it. You are responsible. More.' })] });
+    show(listed({ kind: 'changed' }), { name: 'overview' });
+    fireEvent.click(screen.getByRole('button', { name: 'Test it: Your draft' }));
+    expect(screen.getByRole('heading', { name: 'Second one' })).toBeTruthy();
+    cleanup();
+    show(listed(), { name: 'overview' });
+    fireEvent.click(screen.getByRole('button', { name: 'Test it: Your draft' }));
+    expect(screen.getByRole('button', { name: 'Test this passage' })).toHaveProperty('disabled', false);
   });
 });

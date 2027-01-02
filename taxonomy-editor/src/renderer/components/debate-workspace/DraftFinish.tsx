@@ -27,10 +27,10 @@ export function DraftFinish({ draft, title, camps, onOpen, onBack }: DraftFinish
   return (
     <div className="dr-page">
       <button type="button" className="dp-link dr-back" onClick={onBack}>‹ All {problems.length} {problems.length === 1 ? 'problem' : 'problems'}</button>
-      <h2>Your draft and what is open</h2>
+      <h2>Where your draft stands</h2>
       <p className="dr-state" role="status">{decidedLine(problems)}</p>
       <h3>Your draft now</h3>
-      <div className="dr-card"><p className="dr-draft">{joinDraft(draft.parts)}</p></div>
+      <div className="dr-card dr-scroll" role="region" aria-label="Your draft now" tabIndex={0}><p className="dr-draft">{joinDraft(draft.parts)}</p></div>
       <div className="dr-actions">
         <button type="button" className="btn btn-primary" onClick={() => void copy()}>Copy my draft</button>
         <span role="status">{said}</span>
@@ -42,7 +42,7 @@ export function DraftFinish({ draft, title, camps, onOpen, onBack }: DraftFinish
           <ul className="dr-sections">
             {open.map(row => (
               <li key={`${row.part.id}/${row.problem.id}`}>
-                <button type="button" className="dp-link dr-back" onClick={() => onOpen(row.at)}>{row.problem.title}</button>
+                <button type="button" className="dp-link dr-back" onClick={() => onOpen(row.at)}>{row.number}. {row.problem.title}</button>
                 <span>{passageName(draft, row.part)} · {STATE_WORDS[row.state]}</span>
               </li>
             ))}

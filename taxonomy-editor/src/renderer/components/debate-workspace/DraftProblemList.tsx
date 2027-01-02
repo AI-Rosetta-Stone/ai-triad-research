@@ -3,13 +3,13 @@
 
 // t/4005 (Design t/3998, part 3): the one list of problems the author lands on when the critics finish. Presentational.
 
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { joinDraft } from '@lib/debate/draftTest/parts';
 import type { DraftTest } from '@lib/debate/draftTest/types';
 import type { TranscriptEntry } from '@lib/debate/types';
-import { numberedProblems } from './draftDebateModel';
+import { answersLost, numberedProblems } from './draftDebateModel';
 import { passageName, progressLine, quietLine, raisedGroups, startLine, wordingNotes } from './draftListModel';
-import { DraftChangedSections, DraftLostAnswers, type ReaderInfo } from './DraftOutcome';
+import type { ReaderInfo } from './DraftOutcome';
 import { DraftProblemRows, DraftWordingRows } from './DraftProblemRows';
 import { changedSinceRead, joinNames, repeatedIdea, retestOf } from './draftProblemScreenModel';
 import { unlistedLine } from './draftProblemsModel';
@@ -18,12 +18,11 @@ export interface DraftProblemListProps {
   draft: DraftTest;
   transcript: readonly TranscriptEntry[];
   camps: readonly ReaderInfo[];
-  runNote: (draft: DraftTest, partIds: readonly string[], buttons: ReactNode) => ReactNode;
-  runOff?: ReactNode;
   notPeople: string;
   onOpen: (problemAt: number) => void;
   onRetest: (partId: string) => void;
-  onTest: (partId: string) => void;
+  /** To where a changed passage is tested; nothing is sent from the list. */
+  onChanged: (partId: string) => void;
   onReadDebate: () => void;
   onFinish: () => void;
   /** The same problems marked on the draft. */
@@ -32,11 +31,11 @@ export interface DraftProblemListProps {
   onClose: () => void;
 }
 
-/** One critic resting several problems on the same idea, with its own sentences for up to three. */
+/** One critic naming the same idea on several problems, with its own sentences for up to three. */
 function IdeaBox({ idea, label }: { idea: NonNullable<ReturnType<typeof repeatedIdea>>; label: (id: string) => string }) {
   return (
     <div className="dr-idea">
-      <strong>The {label(idea.camp)}’s reasons on problems {joinNames(idea.numbers.map(String))} rest on the same idea.</strong>
+      <strong>The {label(idea.camp)} named the same idea beside its reasons on problems {joinNames(idea.numbers.map(String))}.</strong>
       {idea.sentences.slice(0, 3).map((sentence, i) => <p key={idea.numbers[i]}>On {idea.numbers[i]}: “{sentence}”</p>)}
     </div>
   );
@@ -54,6 +53,34 @@ function WordingSection({ draft, notes, label, onOpen }: { draft: DraftTest; not
   );
 }
 
+/** One line and a link each, so the problems stay near the top. */
+function Notices({ draft, transcript, retested, label, onRetest, onChanged, onReadDebate }: Pick<DraftProblemListProps, 'draft' | 'transcript' | 'onRetest' | 'onChanged' | 'onReadDebate'> & { retested: DraftTest['parts']; label: (id: string) => string }) {
+  const named = (part: DraftTest['parts'][number]) => (draft.parts.length === 1 ? 'Your draft' : passageName(draft, part));
+  return (
+    <>
+      {retested.map(part => (
+        <p key={part.id} className="dr-next">
+          {passageName(draft, part)} was tested again. <button type="button" className="dp-link" onClick={() => onRetest(part.id)}>See what the critics say now</button>
+        </p>
+      ))}
+      {changedSinceRead(draft).map(part => (
+        <p key={part.id} className="dr-next">
+          {named(part)} has changed since the critics read it. <button type="button" className="dp-link" aria-label={`Test it: ${named(part)}`} onClick={() => onChanged(part.id)}>Test it</button>
+        </p>
+      ))}
+      {draft.parts.map(part => {
+        const line = unlistedLine(part, label, 'it');
+        return line && <p key={part.id} className="dr-next">{passageName(draft, part)}: {line}</p>;
+      })}
+      {draft.parts.filter(part => answersLost(part, transcript)).map(part => (
+        <p key={part.id} className="dr-next">
+          {named(part)}: some answers could not be used, so problems may be missing. <button type="button" className="dp-link" aria-label={`See what happened: ${named(part)}`} onClick={onReadDebate}>See what happened</button>
+        </p>
+      ))}
+    </>
+  );
+}
+
 /** How many there are, where to start, and how far the author has got. */
 function Heading({ problems, onOpen }: { problems: ReturnType<typeof numberedProblems>; onOpen: (problemAt: number) => void }) {
   if (problems.length === 0) return <h2>No problem is listed now</h2>;
@@ -68,7 +95,7 @@ function Heading({ problems, onOpen }: { problems: ReturnType<typeof numberedPro
   );
 }
 
-export function DraftProblemList({ draft, transcript, camps, runNote, runOff, notPeople, onOpen, onRetest, onTest, onReadDebate, onFinish, onShowDraft, onShowTable, onClose }: DraftProblemListProps) {
+export function DraftProblemList({ draft, transcript, camps, notPeople, onOpen, onRetest, onChanged, onReadDebate, onFinish, onShowDraft, onShowTable, onClose }: DraftProblemListProps) {
   const [whole, setWhole] = useState(false);
   const problems = numberedProblems(draft);
   const notes = wordingNotes(draft);
@@ -81,20 +108,9 @@ export function DraftProblemList({ draft, transcript, camps, runNote, runOff, no
   return (
     <div className="dr-page">
       <Heading problems={problems} onOpen={onOpen} />
-      {retested.map(part => (
-        <p key={part.id} className="dr-next">
-          {passageName(draft, part)} was tested again. <button type="button" className="dp-link" onClick={() => onRetest(part.id)}>See what the critics say now</button>
-        </p>
-      ))}
-      <DraftChangedSections draft={draft} runNote={runNote} runOff={runOff} onTest={onTest} />
-      {nothing && <p>That is not the same as no objection: not every critic said it had none. Read the debate to see what each said.</p>}
-      {draft.parts.map(part => {
-        const line = unlistedLine(part, label, 'it');
-        return line && <p key={part.id} className="dr-next">{passageName(draft, part)}: {line}</p>;
-      })}
-      <DraftLostAnswers draft={draft} transcript={transcript} />
-      {idea && <IdeaBox idea={idea} label={label} />}
       {(problems.length > 0 || notes.length > 0) && <button type="button" className="dp-link dr-back" onClick={onShowDraft}>Show them on my draft instead</button>}
+      <Notices draft={draft} transcript={transcript} retested={retested} label={label} onRetest={onRetest} onChanged={onChanged} onReadDebate={onReadDebate} />
+      {nothing && <p>That is not the same as no objection: not every critic said it had none. Read the debate to see what each said.</p>}
       {raisedGroups(problems).map(group => (
         <section key={group.title} className="dr-group">
           <h3>{group.title} ({group.rows.length})</h3>
@@ -102,6 +118,7 @@ export function DraftProblemList({ draft, transcript, camps, runNote, runOff, no
         </section>
       ))}
       <WordingSection draft={draft} notes={notes} label={label} onOpen={i => onOpen(problems.length + i)} />
+      {idea && <IdeaBox idea={idea} label={label} />}
       {(problems.length > 0 || quiet) && (
         <p className="dr-foot">{problems.length > 0 && 'The order is how many critics raised each one, not how serious it is. '}{quiet}</p>
       )}

@@ -4,6 +4,7 @@
 // t/4005 (Design t/3998, part 3): what the one list of problems shows, read from the saved draft. No rendering.
 
 import { draftPositions } from '@lib/debate/draftTest/positions';
+import { passageName as namedAt } from '@lib/debate/draftTest/passageName';
 import { wordsIn } from '@lib/debate/draftTest/quote';
 import type { DraftPart, DraftProblem, DraftTest } from '@lib/debate/draftTest/types';
 import type { TranscriptEntry } from '@lib/debate/types';
@@ -12,12 +13,8 @@ import { changedSinceRead } from './draftProblemScreenModel';
 
 export type Numbered = ReturnType<typeof numberedProblems>[number];
 
-/** A first line the draft itself labels. */
-const OWN_LABEL = /^\s*(#{1,6}[ \t]|(Section|SECTION|Sec\.|SEC\.|Article|ARTICLE|TITLE)[ \t]+\d|§[ \t]*\d)/;
-
-/** The draft's own label where the passage opens with one, else "Passage 3". */
-export const passageName = (draft: DraftTest, part: DraftPart): string =>
-  OWN_LABEL.test(part.text) ? part.title : `Passage ${draft.parts.indexOf(part) + 1}`;
+/** The draft's own label and heading where it has one, else "Passage 3" (t/4003). */
+export const passageName = (draft: DraftTest, part: DraftPart): string => namedAt(draft.parts, draft.parts.indexOf(part));
 
 export type ProblemState = 'open' | 'kept' | 'aside' | 'untested' | 'retested';
 
@@ -124,4 +121,29 @@ export function quietLine(draft: DraftTest, camps: readonly { id: string }[], tr
   const names = draft.parts.filter(part => isQuiet(draft, part, camps, transcript)).map(part => passageName(draft, part));
   if (names.length === 0) return '';
   return `${names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`} had no objections.`;
+}
+
+const BLANK_LINE = /\n[ \t]*\n/g;
+
+/** The whole paragraph holding `words`, never cut mid-sentence; all of `text`, unmarked, once it holds them no longer. */
+export function paragraphOf(text: string, words: string): Excerpt {
+  const held = wordsIn(text, words);
+  if (!held) return { before: text, quote: '', after: '' };
+  const at = text.indexOf(held);
+  const end = at + held.length;
+  const breaks = [...text.matchAll(BLANK_LINE)];
+  const last = breaks.filter(b => b.index + b[0].length <= at).pop();
+  const next = breaks.find(b => b.index >= end);
+  return { before: text.slice(last ? last.index + last[0].length : 0, at), quote: held, after: text.slice(end, next ? next.index : text.length) };
+}
+
+export interface EarlierWording { text: string; label: string }
+
+/** The wording this problem's passage had, once it no longer has it: before the author's change, else what the critics read. */
+export function earlierWording(draft: DraftTest, part: DraftPart, problem: DraftProblem): EarlierWording | undefined {
+  const changes = (draft.changes ?? []).filter(c => c.part_id === part.id);
+  const own = problem.answer?.kind === 'changed' ? [...changes].reverse().find(c => c.problem_id === problem.id)?.before : undefined;
+  const text = own ?? part.debated_text;
+  if (text === undefined || text === part.text) return undefined;
+  return { text, label: changes.length > 0 ? 'It said before:' : 'The critics read:' };
 }

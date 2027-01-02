@@ -50,15 +50,14 @@ describe('the critic cards (t/3996)', () => {
   it('never reads a lost answer as not a problem', () => {
     show({ agenda: ['P1'], parts: [part([problem({ why: { safetyist: 'unread' } })], { entry_ids: ['x'] })] }, spies(), [lost]);
     expect([...card('Safetyist').querySelectorAll('.dr-unheard')].map(p => p.textContent)).toEqual([
-      'Some of the Safetyist’s answers on this passage could not be used, so it may have raised this too.',
-      'The Safetyist’s answer about this problem could not be used, so it is not known whether it agrees.',
+      'Some of the Safetyist’s answers on this passage could not be used, so it is not known whether it raised this or agrees.',
     ]);
     expect(card('Safetyist').textContent).not.toMatch(/Not a problem|Asked|Raised it/);
     // A run from before critics were asked.
     expect(card('Accelerationist').textContent).toBe('AccelerationistThe Accelerationist did not raise this, so it was not asked for its reasons.');
   });
 
-  it('says what each reason rests on: an idea with its id, a line of its values, or nothing', () => {
+  it('names each reason’s related idea with its id, a line of the critic’s values, or neither (t/3996#11)', () => {
     show(draftOf(problem({ why: { skeptic: {
       belief: { text: 'Terms go unread.', idea: 'skp-beliefs-999' },
       desire: { text: 'Named owners.', line: 'Somebody must answer for it.' },
@@ -71,7 +70,10 @@ describe('the critic cards (t/3996)', () => {
     fireEvent.click(idea);
     expect(screen.getByRole('dialog')).toBeTruthy();
     expect(skeptic.getByText('From the Skeptic’s own values: “Somebody must answer for it.”')).toBeTruthy();
-    expect(skeptic.getByText('No source was recorded for this reason.')).toBeTruthy();
+    expect(skeptic.getByText('No idea or value was named for this reason.')).toBeTruthy();
+    expect(idea.parentElement?.textContent).toBe('Related idea: skp-beliefs-999 (unknown node)');
+    expect(card('Skeptic').textContent).not.toMatch(/rests on/i);
+    expect(card('Skeptic').className).toContain('dr-of-skeptic');
     expect([...card('Skeptic').querySelectorAll('dt')].map(t => t.textContent)).toEqual(['Believes', 'Wants', 'Would do', 'Says your words take for granted']);
   });
 });
