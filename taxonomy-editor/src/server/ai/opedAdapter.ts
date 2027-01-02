@@ -22,6 +22,7 @@
 import type { AIAdapter, GenerateOptions } from '../../../../lib/debate/aiAdapter.js';
 import type { TokenUsage as LibTokenUsage } from '../../../../lib/ai-client/types.js';
 import * as ai from './aiBackends.js';
+import { pricedUsageOf } from './tokenUsage.js';
 import { estimateCost, resolvePricingKey } from '../../../../lib/ai-client/registry.js';
 import { ActionableError } from '../../../../lib/debate/errors.js';
 import { isAnonymousUser } from '../security/userContext.js';
@@ -59,7 +60,8 @@ export interface PricedUsage extends LibTokenUsage { promptTokens: number; compl
 
 /** The one conversion from the server's usage shape to the priced shape. */
 export function toPricedUsage(u: ServerUsage): PricedUsage {
-  return { promptTokens: u.inputTokens, completionTokens: u.outputTokens, totalTokens: u.totalTokens };
+  const p = pricedUsageOf(u);
+  return { ...p, promptTokens: p.promptTokens ?? 0, completionTokens: p.completionTokens ?? 0, totalTokens: u.totalTokens };
 }
 
 /** One run's mutable state, shared by its calls. */
@@ -109,8 +111,9 @@ async function bookCall(st: RunState, settlement: Settlement | undefined, result
   const served = result.servedModel || model;
   if (st.capped) assertServedModelPriced(served);
   const usage = result.tokenUsage ? toPricedUsage(result.tokenUsage) : estimatedUsage(prompt, maxTokens, served);
-  await settlement?.settle(usage.promptTokens + usage.completionTokens);
-  if (result.tokenUsage || OPED_CHARGE_USER_BUCKET_WITHOUT_USAGE) st.opts.bookUserTokens?.(usage.promptTokens, usage.completionTokens);
+  const inputTokens = result.tokenUsage?.inputTokens ?? usage.promptTokens; // t/4018: limits count every input token
+  await settlement?.settle(inputTokens + usage.completionTokens);
+  if (result.tokenUsage || OPED_CHARGE_USER_BUCKET_WITHOUT_USAGE) st.opts.bookUserTokens?.(inputTokens, usage.completionTokens);
   if (st.capped) st.runSpendUsd += await priceCall(usage, served, st.recordSpend);
 }
 

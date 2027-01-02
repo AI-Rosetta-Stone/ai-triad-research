@@ -10,11 +10,12 @@
 
 import { getProjectRoot } from '../config.js';
 import { log } from '../logger.js';
+import { pricedUsageOf, type CountedTokens } from './tokenUsage.js';
 import type { ModelRegistry } from '../../../../lib/ai-client/registry.js';
 
 export const GLOSSARY_USAGE_ID = 'synthesis.glossary';
 
-export interface GlossaryTokenUsage { inputTokens: number; outputTokens: number }
+export type GlossaryTokenUsage = CountedTokens;
 
 export interface GlossaryPrice {
   /** What a draft is assumed to cost before it runs: the configured input and output token estimates, at the current price. */
@@ -53,7 +54,7 @@ async function microUsdOf(sources: GlossaryPriceSources, usage: GlossaryTokenUsa
     }
   }
   if (!resolvePricingKey(registry, model)) throw priceUnavailable(`The model ${model} has no price in ai-models.json`);
-  const usd = estimateCost(registry, model, { promptTokens: usage.inputTokens, completionTokens: usage.outputTokens });
+  const usd = estimateCost(registry, model, pricedUsageOf(usage));
   if (usd === undefined || !Number.isFinite(usd) || usd < 0) throw priceUnavailable(`The model ${model} could not be priced`);
   return Math.max(1, floor, Math.round(usd * 1_000_000)); // rounded, not ceiled: float noise must not add a micro-dollar
 }

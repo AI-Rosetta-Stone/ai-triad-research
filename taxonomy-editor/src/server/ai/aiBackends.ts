@@ -9,6 +9,7 @@
  * are delegated to the shared lib/ai-client package.
  */
 
+import { mapUsage, type TokenUsage } from './tokenUsage.js';
 import path from 'path';
 import { execFile } from 'child_process';
 import { createRequire } from 'module';
@@ -208,29 +209,15 @@ function getApiModelId(friendlyId: string): string {
   return mapped;
 }
 
-// ── Token usage tracking ──
+// ── Token usage tracking (tokenUsage.ts) ──
 
-export interface TokenUsage {
-  inputTokens: number;
-  outputTokens: number;
-  totalTokens: number;
-}
+export type { TokenUsage };
 
 export interface GenerateResult {
   text: string;
   tokenUsage?: TokenUsage;
   servedModel: string;
   stopReason?: ProviderResult['stopReason'];
-}
-
-/** Convert shared ProviderResult.usage to the local TokenUsage shape. */
-function mapUsage(usage: ProviderResult['usage']): TokenUsage | undefined {
-  if (!usage) return undefined;
-  return {
-    inputTokens: usage.promptTokens ?? 0,
-    outputTokens: usage.completionTokens ?? 0,
-    totalTokens: usage.totalTokens ?? ((usage.promptTokens ?? 0) + (usage.completionTokens ?? 0)),
-  };
 }
 
 // ── Public API ──
@@ -412,7 +399,7 @@ export async function generateText(
         });
       }
       emitChainLinkComplete(onChainLinkComplete, { model: currentModel, backend, keySource: linkKeySource, retryCount: linkRetryCount, status: '200' });
-      const tokenUsage = mapUsage(result.usage);
+      const tokenUsage = mapUsage(result.usage, backend);
       logGenerateOutcome({ model: currentModel, requestedModel: resolved, backend, retryCount: linkRetryCount, tokenUsage, latencyMs: Date.now() - linkStartMs }); // t/4410 sizing, t/2237
       return { text: result.text, tokenUsage, servedModel: currentModel, stopReason: result.stopReason };
     } catch (err) {
