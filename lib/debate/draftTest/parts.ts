@@ -107,6 +107,62 @@ function units(draft: string): string[] {
   return out;
 }
 
+/** A bill's own section heading at the start of a line. Law the bill quotes opens with quote marks, so never matches. */
+const BILL_SECTION = /^[ \t]*(?:SECTION|SEC\.)[ \t]+\d+[A-Z]?\./gm;
+/** The heading of a group of sections, which goes with the section under it. */
+const BILL_GROUP = /^[ \t]*(?:TITLE|SUBTITLE|Subtitle|CHAPTER|PART)[ \t]+(?:\d+|[IVXLC]+|[A-Z])(?![A-Za-z0-9])/;
+/** A line that opens a lettered item. */
+const LETTERED = /^[ \t]*\(([a-z]+)\)[ \t]/gm;
+
+/** Where the part of a section starts: at its heading, or at the title or subtitle headings above it. */
+function startWithGroups(draft: string, heading: number): number {
+  let start = heading;
+  for (;;) {
+    const before = draft.slice(0, start).trimEnd();
+    const blank = [...before.matchAll(BLANK_LINES)].pop();
+    const paragraph = blank ? blank.index + blank[0].length : 0;
+    const from = before.lastIndexOf('\n', paragraph - 1) + 1;
+    if (paragraph >= start || !BILL_GROUP.test(before.slice(from))) return start;
+    start = from;
+  }
+}
+
+/**
+ * Where each subsection after "(a)" starts. Only the next letter in order counts, so the "(i)" of a list under a
+ * paragraph is not taken for the subsection after "(h)": that one is followed by "(ii)".
+ */
+function subsectionStarts(section: string): number[] {
+  const marks = [...section.matchAll(LETTERED)];
+  const starts: number[] = [];
+  let next = 'a';
+  marks.forEach((m, i) => {
+    if (m[1] !== next || (next === 'i' && marks[i + 1]?.[1] === 'ii')) return;
+    if (next !== 'a') starts.push(m.index);
+    next = String.fromCharCode(next.charCodeAt(0) + 1);
+  });
+  return starts;
+}
+
+/**
+ * A draft laid out as a bill is cut at its sections and their "(a)" subsections (t/3980#3), not at every paragraph.
+ * The title block goes with the first section; a longer preamble is cut as any other text. Undefined for a draft that
+ * has no section heading in capitals.
+ */
+function billSlices(draft: string): string[] | undefined {
+  const headings = [...draft.matchAll(BILL_SECTION)].map(m => m.index);
+  if (headings.length === 0) return undefined;
+  const sections = headings.map(h => startWithGroups(draft, h));
+  const preamble = draft.slice(0, sections[0]);
+  const long = preamble.trim().split(/\s+/).length > FRONT_MATTER_MAX_WORDS;
+  const cuts = sections.flatMap((start, i) => {
+    const end = sections[i + 1] ?? draft.length;
+    return [start, ...subsectionStarts(draft.slice(headings[i], end)).map(at => headings[i] + at)];
+  });
+  if (!long) cuts[0] = 0;
+  const slices = cuts.map((c, i) => draft.slice(c, cuts[i + 1]));
+  return long ? [...units(preamble), ...slices] : slices;
+}
+
 /** The first line's first words, without heading or list markers. */
 export function partTitle(text: string): string {
   const line = (text.trim().split('\n')[0] ?? '').replace(/^#+\s*/, '').replace(LIST_ITEM, '').trim();
@@ -128,9 +184,10 @@ function makePart(id: string, slice: string): DraftPart {
 /**
  * The parts of a draft. Joined by {@link joinDraft} they are the draft again, character for character. An empty draft has
  * none. Short parts are never merged and there is no limit on their number: only the author groups them (t/3770#9).
+ * A bill is the exception: see {@link billSlices}.
  */
 export function splitDraft(draft: string): DraftPart[] {
-  return units(draft).map((slice, i) => makePart(`P${i + 1}`, slice));
+  return (billSlices(draft) ?? units(draft)).map((slice, i) => makePart(`P${i + 1}`, slice));
 }
 
 /** A line that names a section: Markdown, "Section 4", "§ 6", or a short numbered line. */

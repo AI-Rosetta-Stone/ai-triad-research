@@ -183,39 +183,48 @@ describe('withoutAuthorWords', () => {
   });
 });
 
-// t/3980: a made-up bill in the layout a pasted PDF gives.
+// t/3980: a made-up bill in the layout a pasted bill text has.
 describe('a pasted bill (t/3980)', () => {
-  const FRONT = ['120th CONGRESS', '1st Session', 'S. 0000', 'A BILL', 'To require the testing of automated systems used by the lighthouse service, and for other purposes.',
-    'Be it enacted by the Senate and House of Representatives of the United States of America in Congress assembled,'];
-  const BILL = [...FRONT, 'SECTION 1. SHORT TITLE.', 'This Act may be cited as the ``Lighthouse Testing Act\'\'.',
-    'SEC. 2. TESTING OF AUTOMATED SYSTEMS USED BY THE LIGHTHOUSE SERVICE AND BY ITS\nCONTRACTORS.', '(a) In General.--The Service shall test each system before use.',
-    '(b) Reports.--The Service shall report each year.', 'TITLE II--GENERAL PROVISIONS', 'SEC. 3. EFFECTIVE DATE.\nThis Act takes effect in one year.'].join('\n\n') + '\n';
+  const FRONT = ['120th CONGRESS', '  1st Session', 'S. 0000', 'A BILL', '    To require the testing of lamps, and for other purposes.',
+    '    Be it enacted by the Senate and House of Representatives,'].join('\n\n');
+  const SEC1 = 'SECTION 1. SHORT TITLE.\n\n    This Act may be cited as the ``Lamp Act\'\'.';
+  const SEC2A = 'SEC. 2. TESTING OF LAMPS USED BY THE SERVICE AND BY ITS\n              CONTRACTORS.\n\n    (a) In General.--The Service shall--\n            (1) test each lamp, including--\n                    (A) its glass; and\n                            (i) the pane; and\n                            (ii) the seal; and\n            (2) keep a record.';
+  const SEC2B = '    (b) Insertion.--The Act is amended by adding at the end the following:\n``SEC. 9. LAMPS.\n``(a) In General.--Lamps stay lit.\n``(b) Reports.--Each year.\'\'.\n    The amendment takes effect at once.';
+  const SEC3 = 'TITLE II--GENERAL PROVISIONS\n\nSEC. 3. EFFECTIVE DATE.\n\n    This Act takes effect in one year.';
+  const BILL = `${[FRONT, SEC1, `${SEC2A}\n${SEC2B}`, SEC3].join('\n\n')}\n`;
 
-  it('keeps headings, the title block and the enacting line with the text after them', () => {
+  it('is cut at its sections and their (a) subsections, and nowhere else', () => {
     const parts = splitDraft(BILL);
     expect(joinDraft(parts)).toBe(BILL);
-    expect(parts.map(p => p.text.split('\n\n').pop()!.split('\n').pop())).toEqual([
-      'This Act may be cited as the ``Lighthouse Testing Act\'\'.', '(a) In General.--The Service shall test each system before use.',
-      '(b) Reports.--The Service shall report each year.', 'This Act takes effect in one year.',
-    ]);
-    expect(parts[0].text.startsWith('120th CONGRESS')).toBe(true);
-    expect(parts[1].text.startsWith('SEC. 2.')).toBe(true);
-    expect(parts[3].text.startsWith('TITLE II')).toBe(true);
+    expect(parts.map(p => p.text)).toEqual([`${FRONT}\n\n${SEC1}`, SEC2A, SEC2B, SEC3]);
+  });
+
+  it('takes the "(i)" of a list for what it is after subsection (h)', () => {
+    const lettered = (letters: string) => [...letters].map(l => `    (${l}) Duty.--Do ${l}.`).join('\n');
+    const head = 'SEC. 2. DUTIES.\n\n';
+    expect(splitDraft(`${head}${lettered('abcdefgh')}\n                            (i) first;\n                            (ii) second.\n`)).toHaveLength(8);
+    expect(splitDraft(`${head}${lettered('abcdefghij')}\n`)).toHaveLength(10);
+  });
+
+  it('cuts a long preamble above the first section as any other text', () => {
+    const preamble = `Whereas ${'the lamps must stay lit '.repeat(70)}today.`;
+    const parts = splitDraft(`${preamble}\n\n${preamble}\n\nSECTION 1. DUTY.\n\n    Each lamp is tested.\n`);
+    expect(parts).toHaveLength(3);
+    expect(parts[2].text.startsWith('SECTION 1.')).toBe(true);
+  });
+
+  it('keeps a capital heading with its text in a draft with no numbered sections', () => {
+    const draft = 'TITLE I--LAMPS\n\nThe Service shall test each lamp before it is used.\n';
+    expect(splitDraft(draft)).toHaveLength(1);
   });
 
   it('matches a subsection under its whole capital heading', () => {
     const parts = splitDraft(BILL);
-    expect(withSectionHeading(parts, 'P3')).toBe('SEC. 2. TESTING OF AUTOMATED SYSTEMS USED BY THE LIGHTHOUSE SERVICE AND BY ITS CONTRACTORS.\n(b) Reports.--The Service shall report each year.');
+    expect(withSectionHeading(parts, 'P3')).toBe(`SEC. 2. TESTING OF LAMPS USED BY THE SERVICE AND BY ITS CONTRACTORS.\n${parts[2].text}`);
     expect(withSectionHeading(parts, 'P2')).toBe(parts[1].text);
   });
 
-  it('holds a title block with whole sentences in it, up to the enacting line', () => {
-    const draft = ['[Printed by the Office]', 'Mr. Example introduced the following bill; which was referred to the committee.', 'Be it enacted by the Senate,', 'SECTION 1. SHORT TITLE.', 'This Act may be cited so.'].join('\n\n');
-    expect(splitDraft(draft)).toHaveLength(1);
-  });
-
-  it('cuts a long preamble above an enacting line as before', () => {
-    const preamble = `Whereas ${'the lamps must stay lit '.repeat(70)}today.`;
-    expect(splitDraft(`${preamble}\n\n${preamble}\n\nBe it enacted by the council,\n\nEach lamp is tested.`)).toHaveLength(3);
+  it('leaves a "To …" paragraph alone in a draft with no enacting line', () => {
+    expect(splitDraft('To begin with, the plan is simple.\n\nIt has two steps.\n')).toHaveLength(2);
   });
 });
