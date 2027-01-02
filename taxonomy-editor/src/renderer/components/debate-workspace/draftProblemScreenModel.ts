@@ -17,14 +17,15 @@ export type ReaderColumn = { camp: string } & (
 );
 export type Verdict = 'objection' | 'condition';
 
-export const VERDICT_WORDS: Record<Verdict, string> = { objection: 'Objects', condition: 'Accepts only with a change' };
+export const VERDICT_WORDS: Record<Verdict, string> = { objection: 'Objects', condition: 'Wants a change' };
 
 export function readerColumns(part: DraftPart, problem: DraftProblem, transcript: readonly TranscriptEntry[]): ReaderColumn[] {
   const positions = draftPositions(part, transcript);
   return problem.raised_by.map(camp => {
     const why = problem.why?.[camp];
     if (why === 'dropped') return { camp, state: 'dropped' };
-    const verdict: Verdict = positions[camp] === 'condition' ? 'condition' : 'objection';
+    const stand = problem.stand?.[camp] ?? positions[camp];
+    const verdict: Verdict = stand === 'condition' ? 'condition' : 'objection';
     if (why === undefined) return { camp, state: 'unasked', verdict };
     if (why === 'unread') return { camp, state: 'unread', verdict };
     return { camp, state: 'why', verdict, why };
@@ -38,46 +39,22 @@ export const NO_REASONS = {
   unasked: 'Its reasons have not been asked for.',
 } as const;
 
-export interface ReasonRow {
-  key: 'must' | 'belief' | 'desire' | 'intention' | 'granted';
-  label: string;
-  /** Shown under the label. */
-  hint?: string;
-  /** A reader's own words, if it gave any. */
-  of: (why: DraftWhy) => string | undefined;
-  /** In a reader's cell with nothing in it. */
-  empty: string;
-  /** One cell across, when no reader on the card filled it. */
-  none: string;
-}
-
-export const REASON_ROWS: readonly ReasonRow[] = [
-  { key: 'must', label: 'Any change has to achieve', of: w => w.must_achieve, empty: 'It stated nothing a change has to achieve.', none: 'No reader stated anything a change has to achieve.' },
-  { key: 'belief', label: 'Believes', hint: 'what it thinks is true', of: w => w.belief?.text, empty: 'It stated no belief about this.', none: 'No reader stated a belief about this.' },
-  { key: 'desire', label: 'Wants', of: w => w.desire?.text, empty: 'It stated nothing it wants about this.', none: 'No reader stated anything it wants about this.' },
-  { key: 'intention', label: 'Would do', of: w => w.intention?.text, empty: 'It stated nothing it would do about this.', none: 'No reader stated anything it would do about this.' },
-  { key: 'granted', label: 'The words take for granted', of: w => w.takes_for_granted, empty: 'It stated nothing about this.', none: 'No reader stated anything about this.' },
-];
-
-/** The row is one cell only when every reader was heard and none filled it: an unheard reader may yet. */
-export const rowIsEmpty = (row: ReasonRow, columns: readonly ReaderColumn[]): boolean =>
-  columns.every(c => c.state === 'why' && !row.of(c.why));
-
 export interface OfferedChange {
   fix: DraftFix;
   /** The one reader it was written for, when its statements name exactly one. */
   camp?: string;
 }
 
-/** The change offered under a problem: the first with the sentence it would leave, else the first that only describes itself (t/3975). */
-export function offeredChange(problem: DraftProblem, transcript: readonly TranscriptEntry[]): OfferedChange | undefined {
-  const fix = problem.fixes.find(f => f.revised?.trim()) ?? problem.fixes.find(f => f.text?.trim());
-  if (!fix) return undefined;
-  const camps = new Set(transcript
-    .filter(e => fix.entry_ids.includes(e.id))
-    .map(e => (e.metadata?.draft as { camp?: string } | undefined)?.camp)
-    .filter((c): c is string => !!c));
-  return { fix, ...(camps.size === 1 ? { camp: [...camps][0] } : {}) };
+/** The suggested changes with something to show, those with the sentence they would leave first (t/3975). */
+export function offeredChanges(problem: DraftProblem, transcript: readonly TranscriptEntry[]): OfferedChange[] {
+  const shown = problem.fixes.filter(f => f.revised?.trim() || f.text?.trim());
+  return [...shown.filter(f => f.revised?.trim()), ...shown.filter(f => !f.revised?.trim())].map(fix => {
+    const camps = new Set(transcript
+      .filter(e => fix.entry_ids.includes(e.id))
+      .map(e => (e.metadata?.draft as { camp?: string } | undefined)?.camp)
+      .filter((c): c is string => !!c));
+    return { fix, ...(camps.size === 1 ? { camp: [...camps][0] } : {}) };
+  });
 }
 
 /** "A", "A and B", "A, B and C". */

@@ -7,13 +7,15 @@
 import { useState, type ReactNode } from 'react';
 import type { DraftAnswer, DraftTest } from '@lib/debate/draftTest/types';
 import type { TranscriptEntry } from '@lib/debate/types';
-import { countWord, numberedProblems, readerAnswerLost } from './draftDebateModel';
+import { countWord, numberedProblems } from './draftDebateModel';
 import { NOT_SAVED } from './ProblemCard';
-import { DraftProblemScreen } from './DraftProblemScreen';
+import { DraftProblemScreen, Fixes } from './DraftProblemScreen';
+import { criticCards, needsOf } from './draftCardsModel';
+import { passageName, wordingNotes } from './draftListModel';
 import { DraftRetest } from './DraftRetest';
 import { DraftProblemList } from './DraftProblemList';
 import { DraftNoObjection, DraftUnfinished, NOT_FINISHED, readSoFar, type ReaderInfo } from './DraftOutcome';
-import { offeredChange, readerColumns, noObjection, retestOf } from './draftProblemScreenModel';
+import { offeredChanges, noObjection, retestOf } from './draftProblemScreenModel';
 import './DraftResults.css';
 
 export type ResultsView = { name: 'overview' } | { name: 'problem'; at: number } | { name: 'answer'; at: number; start?: string }
@@ -25,6 +27,8 @@ export interface ResultsActions {
   /** `false` = nothing was saved. `undefined` removes the answer. */
   onAnswer: (partId: string, problemId: string, answer: DraftAnswer | undefined) => boolean;
   onTest: (partId: string) => void;
+  /** The whole passage rewritten as the answer to a problem. `false` = nothing was saved. */
+  onAnswerPassage: (partId: string, problemId: string, text: string) => boolean;
   /** `false` = nothing was saved. */
   onEditSection: (partId: string, text: string) => boolean;
   /** Debates what is left of the agenda. */
@@ -63,49 +67,54 @@ export const stateLine = (readers: number): string =>
 /** r3: the author's own words in place of the sentence, with what each reader asked of any change beside them. */
 function Answer({ draft, transcript, camps, view, onView, runNote, runOff, actions }: DraftResultsProps & { view: { name: 'answer'; at: number; start?: string } }) {
   const problems = numberedProblems(draft);
-  const { part, problem } = problems[view.at];
-  const [text, setText] = useState(view.start ?? (problem.answer?.kind === 'changed' ? problem.answer.text : undefined) ?? problem.quote);
+  const { part, problem } = [...problems, ...wordingNotes(draft)][view.at];
+  // A suggested change is put in place of the quoted words; everything else is the author's passage as it stands.
+  const withChange = (revised: string) => part.text.replace(problem.quote, () => revised);
+  const [text, setText] = useState(view.start ? withChange(view.start) : part.text);
   const [refused, setRefused] = useState(false);
   const label = (id: string) => camps.find(c => c.id === id)?.label ?? id;
-  const asked = readerColumns(part, problem, transcript).flatMap(c => (c.state === 'why' && c.why.must_achieve ? [{ camp: c.camp, must: c.why.must_achieve }] : []));
+  const asked = problem.from_wording ? [] : needsOf(criticCards(part, problem, camps, transcript));
+  const fixes = problem.from_wording ? [] : offeredChanges(problem, transcript);
   const edited = { ...draft, parts: draft.parts.map(p => (p.id === part.id ? { ...p, text: `${p.text} ` } : p)) };
   const back = () => onView({ name: 'problem', at: view.at });
   const save = (test: boolean) => {
-    if (!actions.onAnswer(part.id, problem.id, { kind: 'changed', text })) { setRefused(true); return; }
+    if (!actions.onAnswerPassage(part.id, problem.id, text)) { setRefused(true); return; }
     if (!test) { back(); return; }
     onView({ name: 'retest', partId: part.id });
     actions.onTest(part.id);
   };
-  const unchanged = !text.trim() || text === problem.quote;
+  const unchanged = !text.trim() || text === part.text;
 
   return (
     <div className="dr-page">
-      <p className="dr-state">Problem {view.at + 1} of {problems.length} · your answer</p>
-      <h2>Write your own answer</h2>
-      <p>The problem: {problem.title}. Change the sentence, or add to it. Nothing is sent until you choose to test it.</p>
+      <p className="dr-state">{passageName(draft, part)}</p>
+      <h2>Change my wording</h2>
+      <p>The problem: {problem.title}. Nothing is sent until you choose to test it.</p>
       <div className="dr-card">
-        <p className="dr-label">Your sentence was</p>
+        <p className="dr-label">The words objected to</p>
         <blockquote>“{problem.quote}”</blockquote>
         <label className="dr-edit">
-          <span className="dr-label">Change it to</span>
-          <textarea rows={4} value={text} onChange={e => { setText(e.target.value); setRefused(false); }} />
+          <span className="dr-label">{passageName(draft, part)}, your words</span>
+          <textarea rows={10} value={text} onChange={e => { setText(e.target.value); setRefused(false); }} />
         </label>
         {asked.length > 0 && (
           <>
-            <p className="dr-label">What each reader asked any change to achieve</p>
+            <p className="dr-label">What your new words need to do</p>
             {asked.map(a => <p key={a.camp}><strong>{label(a.camp)}:</strong> {a.must}</p>)}
           </>
         )}
         {runNote(edited, [part.id], (
           <div className="dr-actions dr-rule">
-            <button type="button" className="btn btn-primary" disabled={unchanged || !!runOff} onClick={() => save(true)}>Save and test this section</button>
+            <button type="button" className="btn btn-primary" disabled={unchanged || !!runOff} onClick={() => save(true)}>Test my new wording</button>
             <button type="button" className="dp-link" disabled={unchanged} onClick={() => save(false)}>Save without testing</button>
             <button type="button" className="dp-link" onClick={back}>Cancel</button>
           </div>
         ), `The ${countWord(camps.length)} readers read this section again. `)}
         {runOff && <div className="dr-next">{runOff}</div>}
         <p className="dp-error" role="alert">{refused ? NOT_SAVED : ''}</p>
+        <p className="dr-foot">We have not checked whether other passages need the same change.</p>
       </div>
+      {fixes.length > 0 && <Fixes fixes={fixes} label={label} onWrite={start => start && setText(withChange(start))} />}
     </div>
   );
 }
@@ -158,7 +167,7 @@ function Retested(props: DraftResultsProps & { partId: string }) {
   const numbered = numberedProblems(draft);
   return (
     <DraftRetest
-      retest={retest} transcript={transcript} asking={asking} runOff={runOff} label={id => camps.find(c => c.id === id)?.label ?? id} notPeople={NOT_PEOPLE}
+      retest={retest} camps={camps} transcript={transcript} asking={asking} runOff={runOff} label={id => camps.find(c => c.id === id)?.label ?? id} notPeople={NOT_PEOPLE}
       actions={{
         onWrite: problemId => onView(problemId
           ? { name: 'answer', at: numbered.findIndex(p => p.part.id === partId && p.problem.id === problemId) }
@@ -202,21 +211,31 @@ function Home(props: DraftResultsProps) {
 export function DraftResults(props: DraftResultsProps) {
   const { draft, transcript, camps, view, onView, actions, asking, runOff } = props;
   const problems = numberedProblems(draft);
+  // The wording notes follow the problems: one index for the screen's Previous and Next.
+  const screens = [...problems, ...wordingNotes(draft)];
   if (view.name === 'retest') return <Retested {...props} partId={view.partId} />;
   if (view.name === 'section') return <SectionEditor key={view.partId} {...props} partId={view.partId} />;
   // A re-listed section can leave the open problem behind.
-  if (view.name === 'overview' || view.at >= problems.length) return <Home {...props} />;
-  const { part, problem } = problems[view.at];
+  if (view.name === 'overview' || view.at >= screens.length) return <Home {...props} />;
+  const { part, problem } = screens[view.at];
   const key = `${part.id}/${problem.id}`;
+  const label = (id: string) => camps.find(c => c.id === id)?.label ?? id;
+  const passage = passageName(draft, part);
+  const counted = view.at < problems.length ? `Problem ${view.at + 1} of ${problems.length}` : `Wording note ${view.at - problems.length + 1} of ${screens.length - problems.length}`;
   if (view.name === 'answer') return <Answer key={key} {...props} view={view} />;
   return (
     <DraftProblemScreen
-      key={key} part={part} problem={problem} at={view.at + 1} of={problems.length} camps={camps} section={{ number: draft.parts.indexOf(part) + 1, of: draft.parts.length }}
-      state={readSoFar(draft) ? `${NOT_FINISHED} ${readSoFar(draft)}` : stateLine(camps.length)} columns={readerColumns(part, problem, transcript)}
-      missing={camps.filter(c => !problem.raised_by.includes(c.id)).map(c => ({ camp: c.id, lost: readerAnswerLost(part, c.id, transcript) }))} offered={offeredChange(problem, transcript)}
+      key={key} part={part} problem={problem} passage={passage} where={`${counted} · ${passage}`} total={problems.length} label={label}
+      hasPrevious={view.at > 0} hasNext={view.at < screens.length - 1} unfinished={readSoFar(draft) ? `${NOT_FINISHED} ${readSoFar(draft)}` : undefined}
+      cards={problem.from_wording ? [] : criticCards(part, problem, camps, transcript)} fixes={problem.from_wording ? [] : offeredChanges(problem, transcript)}
       asking={asking} runOff={runOff} runNote={buttons => props.runNote(draft, [part.id], buttons)}
       actions={{
-        onAnswer: answer => actions.onAnswer(part.id, problem.id, answer),
+        onAnswer: answer => {
+          // A rewritten passage is taken back whole, by its own record; clearing the answer would leave the new words.
+          if (answer || problem.answer?.kind !== 'changed' || problem.answer.text !== undefined) return actions.onAnswer(part.id, problem.id, answer);
+          const change = [...(draft.changes ?? [])].reverse().find(c => c.part_id === part.id);
+          return change?.problem_id === problem.id && actions.onUndo(change.id);
+        },
         onWrite: start => onView({ name: 'answer', at: view.at, ...(start ? { start } : {}) }),
         onTest: () => { onView({ name: 'retest', partId: part.id }); actions.onTest(part.id); },
         onAskReasons: () => actions.onAskReasons(part.id),

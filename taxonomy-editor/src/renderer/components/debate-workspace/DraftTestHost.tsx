@@ -132,6 +132,7 @@ export function DraftTestHost({ debate, draft, runOff }: {
             onAnswer: (partId, problemId, answer) => store().setDraftAnswer(partId, problemId, answer),
             onTest: id => void store().debateDraftPart(id),
             onTestRest: () => void store().debateDraftAgenda(),
+            onAnswerPassage: (partId, problemId, text) => store().answerDraftWithPassage(partId, problemId, text),
             onEditSection: (id, text) => store().editDraftText(id, text),
             onUndo: id => store().undoDraftChange(id).undone,
             onAskReasons: askReasons,

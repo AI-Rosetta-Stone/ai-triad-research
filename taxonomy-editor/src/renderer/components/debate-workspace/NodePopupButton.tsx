@@ -13,7 +13,8 @@ import { WhyNodePopover } from './WhyNodePopover';
 import { whyNodeCardModel } from './whyNodeCard';
 import { useTopic } from '../../topic/TopicProvider';
 
-export function NodePopupButton({ nodeId, className }: { nodeId: string; className: string }) {
+/** `detailed` (t/3996): the id as text before the name, then the kind, on the screens a researcher cites from. */
+export function NodePopupButton({ nodeId, className, detailed }: { nodeId: string; className: string; detailed?: boolean }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLButtonElement>(null);
   const lookupPinnedData = useTaxonomyStore(s => s.lookupPinnedData);
@@ -27,7 +28,7 @@ export function NodePopupButton({ nodeId, className }: { nodeId: string; classNa
   return (
     <>
       <button ref={ref} type="button" className={className} title={nodeId} aria-haspopup="dialog" aria-expanded={open} aria-label={name} onClick={() => setOpen(o => !o)}>
-        {text}
+        {detailed && !unknown ? <><code>{nodeId}</code> {text}{model.category ? ` · ${model.category}` : ''}</> : text}
       </button>
       {open && ref.current && <WhyNodePopover nodeId={nodeId} anchor={ref.current} onClose={close} />}
     </>

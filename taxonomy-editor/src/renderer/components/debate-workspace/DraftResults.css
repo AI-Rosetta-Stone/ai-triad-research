@@ -17,22 +17,21 @@
 /* Keeps the focused element clear of the pinned row. */
 .dr-card button, .dr-card textarea { scroll-margin-bottom: 6rem; }
 
-.dr-table { width: 100%; table-layout: fixed; border-collapse: collapse; }
-.dr-table th, .dr-table td { padding: var(--sp-2); border-bottom: 1px solid var(--border-color); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
-.dr-table thead td, .dr-table tbody th { width: 8rem; }
-.dr-table tbody th { font-size: var(--text-sm); color: var(--text-secondary); }
-.dr-table small { display: block; font-weight: 400; font-size: var(--text-xs); }
-.dr-first td { font-weight: 600; background: var(--bg-primary); }
-.dr-verdict { display: block; font-size: var(--text-sm); font-weight: 400; color: var(--text-secondary); }
-.dr-verdict-objection { color: var(--text-primary); font-weight: 600; }
-
-.dr-cards { display: none; flex-direction: column; gap: var(--sp-3); }
-.dr-cards ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
-.dr-cards .dr-verdict { display: inline; }
-.dr-cards dl { margin: var(--sp-1) 0 0; }
-.dr-cards dt { font-size: var(--text-sm); font-weight: 600; color: var(--text-secondary); }
-.dr-cards dd { margin: 0 0 var(--sp-2); overflow-wrap: anywhere; }
-
+.dr-critics { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: var(--sp-2); list-style: none; margin: 0; padding: 0; }
+.dr-critic { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; padding: var(--sp-3); border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--bg-secondary); overflow-wrap: anywhere; }
+.dr-critic-lost, .dr-critic-unasked { border-style: dashed; color: var(--text-secondary); }
+.dr-critic-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+/* How a critic came to the problem: words first, then solid or dashed; never colour alone. */
+.dr-mark { padding: 0 var(--sp-2); border: 1px solid var(--text-secondary); border-radius: var(--radius-md); font-size: var(--text-xs); }
+.dr-mark-raised { font-weight: 600; color: var(--bg-secondary); background: var(--text-primary); border-color: var(--text-primary); }
+.dr-mark-agreed, .dr-mark-not { border-style: dashed; }
+.dr-stance { font-size: var(--text-sm); color: var(--text-secondary); }
+.dr-must { font-weight: 600; }
+.dr-critic dl { margin: 0; }
+.dr-critic dt { font-size: var(--text-sm); font-weight: 600; color: var(--text-secondary); }
+.dr-critic dd { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-1); margin: 0 0 var(--sp-2); }
+.dr-source { font-size: var(--text-sm); color: var(--text-secondary); }
+.dr-idea-open { font-size: var(--text-sm); text-align: left; }
 .dr-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
 .dr-list li { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-3); padding: var(--sp-3); border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--bg-secondary); }
 .dr-list li > div { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; }
@@ -54,11 +53,7 @@
 .dr-edit { display: flex; flex-direction: column; gap: var(--sp-1); }
 .dr-edit textarea { width: 100%; box-sizing: border-box; padding: var(--sp-2); font: inherit; }
 
-@container (max-width: 639px) {
-  .dr-table { display: none; }
-  .dr-cards { display: flex; }
-}
-@media (max-width: 639px) { .dr-actions button, .dr-list button, .dr-offered button, .dr-muted button, .dr-own, .dr-back, .dr-where button { min-height: 44px; } }
+@media (max-width: 639px) { .dr-actions button, .dr-list button, .dr-offered button, .dr-muted button, .dr-own, .dr-back, .dr-where button, .dr-idea-open { min-height: 44px; } }
 /* On a phone only the main button is pinned, on one line; the rest sit at the end of the card (t/3964#18). It reaches into the
    scroller's 16px bottom padding so no text shows under it. */
 @media (max-width: 639px) {
@@ -73,14 +68,10 @@
 .dr-problem h2 { font-size: var(--text-lg); font-weight: 600; line-height: 1.35; }
 .dr-problem blockquote { font-size: var(--text-md); font-family: var(--font-prose); }
 .dr-problem mark { background: var(--hl-mark-bg); color: inherit; }
-.dr-problem .dr-table th, .dr-problem .dr-table td, .dr-problem .dr-cards { font-size: var(--text-md); }
-.dr-problem .dr-table tbody th, .dr-problem .dr-table .dr-verdict, .dr-problem .dr-cards .dr-verdict, .dr-problem .dr-cards dt { font-size: var(--text-sm); }
-.dr-problem .dr-cards h3 { font-size: var(--text-md); }
+.dr-problem .dr-critics, .dr-critics { font-size: var(--text-md); }
 .dr-problem .dr-offered p { font-size: var(--text-md); }
 .dr-problem .dr-offered .dr-label { font-size: var(--text-sm); margin-bottom: var(--sp-1); }
 .dr-problem .dr-offered .dr-foot { font-size: var(--text-sm); }
-.dr-problem .dr-table small { font-size: var(--text-xs); }
-.dr-problem .dr-first td { font-weight: 400; }
 .dr-problem .dr-actions .dp-link { font-size: var(--text-sm); }
 
 .dr-readers { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: var(--sp-2); list-style: none; margin: 0; padding: 0; }

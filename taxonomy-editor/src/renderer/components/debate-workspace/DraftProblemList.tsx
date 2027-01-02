@@ -74,7 +74,7 @@ export function DraftProblemList({ draft, transcript, camps, runNote, runOff, no
         <section className="dr-group">
           <h3>Found in the wording ({notes.length})</h3>
           <p className="dr-foot">Noted while reading. The critics did not debate these and were not asked why.</p>
-          <DraftWordingRows draft={draft} notes={notes} label={label} />
+          <DraftWordingRows draft={draft} notes={notes} label={label} onOpen={i => onOpen(problems.length + i)} />
         </section>
       )}
       {(problems.length > 0 || quiet) && (

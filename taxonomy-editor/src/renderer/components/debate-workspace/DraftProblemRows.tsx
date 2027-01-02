@@ -45,16 +45,17 @@ export function DraftProblemRows({ draft, rows, camps, transcript, label, onOpen
 }
 
 /** Wording notes have no number and no state: they are not objections (D-333). */
-export function DraftWordingRows({ draft, notes, label }: Common & { notes: readonly WordingNote[] }) {
+export function DraftWordingRows({ draft, notes, label, onOpen }: Common & { notes: readonly WordingNote[]; onOpen: (noteAt: number) => void }) {
   return (
     <ul className="dr-list">
-      {notes.map(({ label: number, part, problem }) => (
+      {notes.map(({ label: number, part, problem }, i) => (
         <li key={`${part.id}/${problem.id}`}>
           <div>
             <strong>{number}. {problem.title}</strong>
             <Where draft={draft} part={part} problem={problem} />
             <b>Noted by {joinNames(problem.raised_by.map(label))}</b>
           </div>
+          <button type="button" className="dp-link" aria-label={`Open wording note ${number}`} onClick={() => onOpen(i)}>Open</button>
         </li>
       ))}
     </ul>

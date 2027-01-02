@@ -96,8 +96,9 @@ function Answered({ entry, actions }: { entry: ProblemEntry; actions: ProblemAct
   return (
     <div className="dp-answered">
       <p><strong>{changed ? 'Text changed' : 'Reply prepared'}</strong></p>
-      <p className="dp-answered-text">{changed ? problem.answer?.text : problem.answer?.reply}</p>
-      <button type="button" className="btn btn-ghost btn-sm" onClick={() => actions.onAnswer(part.id, problem.id, undefined)}>Undo</button>
+      <p className="dp-answered-text">{changed ? problem.answer?.text ?? 'You rewrote the passage.' : problem.answer?.reply}</p>
+      {/* A rewritten passage is taken back on the problem's own page, where its words come back too. */}
+      {!(changed && problem.answer?.text === undefined) && <button type="button" className="btn btn-ghost btn-sm" onClick={() => actions.onAnswer(part.id, problem.id, undefined)}>Undo</button>}
     </div>
   );
 }

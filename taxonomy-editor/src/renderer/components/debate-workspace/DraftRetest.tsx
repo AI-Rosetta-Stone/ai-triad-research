@@ -8,11 +8,13 @@ import { useState, type ReactNode } from 'react';
 import type { DraftProblem } from '@lib/debate/draftTest/types';
 import type { TranscriptEntry } from '@lib/debate/types';
 import { countWord } from './draftDebateModel';
-import { ReasonCards, ReasonTable, type ProblemScreenActions } from './DraftProblemScreen';
-import { NO_REASONS, REASON_ROWS, VERDICT_WORDS, asksForChange, readerColumns, retestHeadline, type ReaderNow, type Retest } from './draftProblemScreenModel';
+import { DraftCriticCards } from './DraftCriticCards';
+import { criticCards } from './draftCardsModel';
+import { NO_REASONS, VERDICT_WORDS, asksForChange, readerColumns, retestHeadline, type ReaderNow, type Retest } from './draftProblemScreenModel';
 
 export interface DraftRetestProps {
   retest: Retest;
+  camps: readonly { id: string; label: string }[];
   transcript: readonly TranscriptEntry[];
   label: (id: string) => string;
   asking: boolean;
@@ -62,7 +64,7 @@ function Before({ problems, transcript, part, label }: { problems: readonly Draf
           {!one && <p><strong>{problem.title}</strong></p>}
           <blockquote>“{problem.quote}”</blockquote>
           {readerColumns({ ...part, problems: [problem] }, problem, transcript).map(c => (
-            <p key={c.camp}><strong>{label(c.camp)}:</strong> {c.state === 'why' ? (c.why.must_achieve ?? REASON_ROWS[0].empty) : NO_REASONS[c.state]}</p>
+            <p key={c.camp}><strong>{label(c.camp)}:</strong> {c.state === 'why' ? (c.why.must_achieve ?? 'It stated nothing a change has to achieve.') : NO_REASONS[c.state]}</p>
           ))}
         </div>
       ))}
@@ -70,15 +72,11 @@ function Before({ problems, transcript, part, label }: { problems: readonly Draf
   );
 }
 
-export function DraftRetest({ retest, transcript, label, asking, runOff, actions, notPeople }: DraftRetestProps) {
+export function DraftRetest({ retest, camps, transcript, label, asking, runOff, actions, notPeople }: DraftRetestProps) {
   const [refused, setRefused] = useState(false);
   const { part, before, readers } = retest;
   const problems = (part.problems ?? []).filter(p => !p.from_wording);
   const listed = new Set(problems.flatMap(p => p.raised_by));
-  const table: ProblemScreenActions = {
-    onAnswer: () => false, onWrite: () => {}, onTest: () => {}, onGo: () => {}, onAll: actions.onKeep,
-    onAskReasons: actions.onAskReasons, onReadDebate: actions.onReadDebate,
-  };
   return (
     <div className="dr-page">
       <p className="dr-state">Tested again. {countWord(readers.length).replace(/^./, c => c.toUpperCase())} AI readers read this section with your new wording.</p>
@@ -100,8 +98,7 @@ export function DraftRetest({ retest, transcript, label, asking, runOff, actions
             <h3>{problem.title}</h3>
             <p className="dr-label">Your draft says</p>
             <blockquote>“{problem.quote}”</blockquote>
-            <ReasonTable columns={columns} label={label} asking={asking || !!runOff} actions={table} />
-            <ReasonCards columns={columns} label={label} asking={asking || !!runOff} actions={table} />
+            <DraftCriticCards cards={criticCards(part, problem, camps, transcript)} label={label} asking={asking || !!runOff} onAskReasons={actions.onAskReasons} />
             {runOff && columns.some(c => c.state === 'unasked' || c.state === 'unread') && <div className="dr-next">{runOff}</div>}
             <button type="button" className={problems.length > 1 ? 'btn dr-own' : 'btn btn-primary dr-own'} onClick={() => actions.onWrite(problem.id)}>Write my own answer</button>
           </div>

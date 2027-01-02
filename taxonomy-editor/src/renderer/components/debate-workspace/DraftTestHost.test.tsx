@@ -100,7 +100,7 @@ describe('DraftTestHost wiring (t/3871, #9235 review)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'How the critics got there' }));
     fireEvent.click(screen.getByRole('button', { name: 'Open problem 1' }));
     expect(screen.getByRole('heading', { name: 'T' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Keep mine as it is' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Keep my wording' })).toBeTruthy();
   });
 
   it('debates a finished part further, not again from the start', () => {

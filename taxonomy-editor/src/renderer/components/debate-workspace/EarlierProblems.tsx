@@ -9,7 +9,8 @@ import type { DraftProblem, DraftTest } from '@lib/debate/draftTest/types';
 function answerLine({ answer }: DraftProblem): string | null {
   if (!answer) return null;
   if (answer.kind === 'not_a_problem') return 'You set it aside.';
-  return answer.kind === 'changed' ? `You changed the text to: ${answer.text ?? ''}` : `Your prepared reply: ${answer.reply ?? ''}`;
+  if (answer.kind !== 'changed') return `Your prepared reply: ${answer.reply ?? ''}`;
+  return answer.text === undefined ? 'You rewrote the passage.' : `You changed the text to: ${answer.text}`;
 }
 
 export function EarlierProblems({ draft }: { draft: DraftTest }) {

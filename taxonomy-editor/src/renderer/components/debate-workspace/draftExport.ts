@@ -18,7 +18,7 @@ const xml = (s: string): string => s
 type CampLabel = (id: string) => string;
 
 const answerText = (p: DraftProblem): string =>
-  !p.answer ? 'Not answered yet' : p.answer.kind === 'changed' ? `Change the text: ${p.answer.text ?? ''}` : `Reply prepared: ${p.answer.reply ?? ''}`;
+  !p.answer ? 'Not answered yet' : p.answer.kind !== 'changed' ? `Reply prepared: ${p.answer.reply ?? ''}` : p.answer.text === undefined ? 'Passage rewritten' : `Change the text: ${p.answer.text}`;
 
 const reading = (v: { text: string; edited?: true } | undefined): string => (!v ? '' : v.edited ? v.text : `${v.text} (AI's reading)`);
 
