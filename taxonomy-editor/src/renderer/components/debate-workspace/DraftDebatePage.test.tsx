@@ -77,7 +77,7 @@ describe('DraftDebatePage', () => {
 
     fireEvent.click(screen.getAllByRole('button', { name: 'Next section' })[0]);
     expect(screen.getByRole('heading', { name: 'Section 2 of 2: Title P2' })).toBeTruthy();
-    expect(screen.getByText('No reader objected, so there was no debate.')).toBeTruthy();
+    expect(screen.getByText('The reader read this section and had no objection.')).toBeTruthy();
     expect(screen.queryByRole('article', { name: 'First look, Before the debate' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Next section' })).toBeNull();
   });
@@ -128,6 +128,9 @@ describe('DraftDebatePage', () => {
     const why = card('Safetyist, Opening · Objects');
     expect(why.getAllByRole('region').map(r => r.getAttribute('aria-label'))).toEqual(['Beliefs', 'Desires']);
     expect(why.getByText('An idea no longer in the taxonomy (saf-beliefs-901).')).toBeTruthy();
+    // D-382: the id reads as text, and the button beside it opens the idea's card.
+    expect(why.getByText('saf-desires-901')).toBeTruthy();
+    expect(why.getByRole('button', { name: /saf-desires-901/ }).getAttribute('aria-haspopup')).toBe('dialog');
   });
 
   it('says plainly that a test run before calls were saved has no prompts', () => {
@@ -157,9 +160,20 @@ describe('DraftDebatePage, Design t/3991#8', () => {
     expect(cap.textContent!.startsWith('On ')).toBe(true);
   });
 
-  it('keeps the line where nothing follows it', () => {
+  it('says once that a section had no objection, and keeps each answer a press away', () => {
     page({ startPartId: 'P2' });
+    expect(screen.queryByRole('article', { name: 'Safetyist, Opening' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Show each reader\u2019s answer' }));
     expect(card('Safetyist, Opening').getByText('No objection to this section.')).toBeTruthy();
+    // Nothing to explain, so no Why; what was asked and answered stays reachable.
+    expect(card('Safetyist, Opening').queryByRole('radio', { name: /^Why/ })).toBeNull();
+    expect(card('Safetyist, Opening').getByRole('radio', { name: /^How/ })).toBeTruthy();
+  });
+
+  it('opens on the first section with an objection when the author came from no problem', () => {
+    const quietFirst: DraftTest = { ...draft, parts: [draft.parts[1], draft.parts[0]] };
+    page({ draft: quietFirst, sections: draftSections(quietFirst, transcript) });
+    expect(screen.getByRole('heading', { name: 'Section 2 of 2: Title P1' })).toBeTruthy();
   });
 
   it('opens on the section the author came from', () => {

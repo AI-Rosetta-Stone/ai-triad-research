@@ -14,7 +14,7 @@ import { DraftStepCard, type DraftStepCardProps } from './DraftStepCard';
 import { DraftWords, InDraft } from './DraftWords';
 import { RoundHeading } from './RoundHeading';
 import { StatementTierPills } from './StatementTierPills';
-import { turnsOf, type DraftSection, type DraftTurn } from './draftDebateModel';
+import { countWord, turnsOf, type DraftSection, type DraftTurn } from './draftDebateModel';
 import { askedWhy, checkStatement, debatedSections, firstLookCalls, firstLookLines, listStatement, runOf, splitOpening, stepCalls, turnCalls } from './draftStepsModel';
 import './DraftDebate.css';
 
@@ -54,7 +54,8 @@ function TurnCard({ turn, entry, section, shared, onOpenProblem }: {
       <DraftStepCard
         {...card(shared, turn.id)}
         name={shared.label(turn.camp)} kind={says ? `${when} · ${says}` : when} camp={turn.camp}
-        why={turn.failed ? undefined : entry} groups={calls.length > 0 ? [{ camp: turn.camp, calls }] : []}
+        // An answer with no objection and no ideas has nothing to explain.
+        why={turn.failed || (turn.silent && entry.taxonomy_refs.length === 0 && !entry.policy_refs?.length) ? undefined : entry} groups={calls.length > 0 ? [{ camp: turn.camp, calls }] : []}
       >
         {turn.failed ? (
           <p className="debate-statement-content prose">
@@ -83,6 +84,21 @@ function FirstLook({ section, shared }: { section: DraftSection; shared: CardSha
         {groups.length > 0 && <p className="ds-aside">Each reader read your whole draft in one call, so How covers every section.</p>}
       </div>
     </DraftStepCard>
+  );
+}
+
+/** A section nobody objected to says so once; each answer, and what was asked to get it, stays a press away. */
+function Quiet({ section, entries, shared }: { section: DraftSection; entries: Map<string, TranscriptEntry>; shared: CardShared }) {
+  const [open, setOpen] = useState(false);
+  const count = section.turns.filter(t => t.round === 1).length;
+  return (
+    <>
+      <div className="ds-note">
+        <p>{count === 1 ? 'The reader read this section and had no objection.' : `All ${countWord(count)} readers read this section and had no objection.`}</p>
+        <button type="button" className="dp-link" aria-expanded={open} onClick={() => setOpen(v => !v)}>{open ? 'Hide each reader’s answer' : 'Show each reader’s answer'}</button>
+      </div>
+      {open && <Rounds section={section} entries={entries} shared={shared} />}
+    </>
   );
 }
 
@@ -176,7 +192,12 @@ export interface DraftDebatePageProps {
 }
 
 export function DraftDebatePage({ startPartId, draft, sections, transcript, log, campLabel, company, onBack, onOpenProblem }: DraftDebatePageProps) {
-  const [at, setAt] = useState(() => Math.max(0, debatedSections(sections).findIndex(s => s.part.id === startPartId)));
+  // The section the author came from, else the first with an objection.
+  const [at, setAt] = useState(() => {
+    const debated = debatedSections(sections);
+    const from = debated.findIndex(s => s.part.id === startPartId);
+    return from >= 0 ? from : Math.max(0, debated.findIndex(s => !s.quiet));
+  });
   const [views, setViews] = useState<Views>({ every: 'detailed', own: {} });
   const top = useRef<HTMLHeadingElement>(null);
   const shown = debatedSections(sections);
@@ -214,8 +235,9 @@ export function DraftDebatePage({ startPartId, draft, sections, transcript, log,
           {pager}
           <WholeSection section={section} />
           <FirstLook section={section} shared={shared} />
-          {section.quiet && <p className="ds-note">No reader objected, so there was no debate.</p>}
-          <Rounds section={section} entries={entries} shared={shared} onOpenProblem={onOpenProblem} />
+          {section.quiet
+            ? <Quiet section={section} entries={entries} shared={shared} />
+            : <Rounds section={section} entries={entries} shared={shared} onOpenProblem={onOpenProblem} />}
           <AfterRounds section={section} shared={shared} />
           <Earlier section={section} transcript={transcript} entries={entries} shared={shared} />
           {pager}

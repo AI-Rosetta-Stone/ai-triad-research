@@ -2,9 +2,11 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 // t/3991 (Design t/3989#2): the ideas a draft turn cited, grouped Beliefs, Desires and Intentions, each in its own words.
-// A draft turn saves the ids only, with no note on how each applies, so the idea's description is what is shown.
+// A draft turn saves the ids only, with no note on how each applies, so the idea's description is what is shown. Each has its id
+// as text and opens the idea's card, as in the normal debate (D-382).
 
 import type { TranscriptEntry } from '@lib/debate/types';
+import { NodePopupButton } from './NodePopupButton';
 import { loadedNodes } from './pastEdit/pastEditData';
 import { getPolicyAction, resolvePolRef } from './utils';
 
@@ -28,13 +30,21 @@ export function DraftWhy({ entry }: { entry: TranscriptEntry }) {
       {GROUPS.filter(g => ideas.some(i => i.group === g)).map(group => (
         <section key={group} aria-label={group}>
           <h5 className="ds-label">{group}</h5>
-          {ideas.filter(i => i.group === group).map(i => <p key={i.id}>{i.said}</p>)}
+          {ideas.filter(i => i.group === group).map(i => (
+            <div key={i.id} className="ds-idea">
+              <p className="ds-idea-id"><code>{i.id}</code> <NodePopupButton nodeId={i.id} className="dp-link ds-idea-open" /></p>
+              <p>{i.said}</p>
+            </div>
+          ))}
         </section>
       ))}
       {policies.length > 0 && (
         <section aria-label="Policy actions">
           <h5 className="ds-label">Policy actions</h5>
-          {policies.map((ref, i) => <p key={i}>{getPolicyAction(resolvePolRef(ref).id)}</p>)}
+          {policies.map((ref, i) => {
+            const { id } = resolvePolRef(ref);
+            return <p key={i}><code>{id}</code> {getPolicyAction(id)}</p>;
+          })}
         </section>
       )}
     </div>
