@@ -11,6 +11,7 @@ import { joinNames } from './draftProblemScreenModel';
 import { isQuiet, passageName, problemState, STATE_WORDS } from './draftListModel';
 import { markedPassage, placedProblems, type PlacedProblem, type Segment } from './draftMarkModel';
 import './DraftMarked.css';
+import './DraftReflow.css';
 
 export interface DraftMarkedProps {
   draft: DraftTest;
@@ -47,7 +48,7 @@ function Words({ segment, onOpen }: { segment: Segment; onOpen: (at: number) => 
     <>
       <mark>{text}</mark>
       {/* Inline text, not a <button>: a line may break before a button, which leaves its number on a line of its own. */}
-      {covering.map(p => <sup key={p.at}><span role="button" tabIndex={0} className="dp-link dm-number" aria-label={named(p)} onClick={() => onOpen(p.at)} onKeyDown={e => pressed(e, () => onOpen(p.at))}>{p.mark}</span></sup>)}
+      {covering.map((p, i) => <sup key={p.at}>{i > 0 && ', '}<span role="button" tabIndex={0} className="dp-link dm-number" aria-label={named(p)} onClick={() => onOpen(p.at)} onKeyDown={e => pressed(e, () => onOpen(p.at))}>{p.mark}</span></sup>)}
     </>
   );
 }
@@ -57,7 +58,8 @@ function Passage({ part, placed, draft, transcript, camps, label, onOpen }: Pick
 }) {
   const none = !placed.some(p => p.part.id === part.id);
   let note = '';
-  if (part.state !== 'done') note = 'The critics have not finished reading this passage.';
+  if (!draft.agenda.includes(part.id)) note = 'Not tested: this passage was left out.';
+  else if (part.state !== 'done') note = 'The critics have not finished reading this passage.';
   else if (isQuiet(draft, part, camps, transcript)) note = 'No critic objected to this passage.';
   else if (none) note = 'No problem is listed for this passage.';
   return (
@@ -66,7 +68,7 @@ function Passage({ part, placed, draft, transcript, camps, label, onOpen }: Pick
       {note && <p className="dr-muted">{note}</p>}
       {markedPassage(part, placed).map((paragraph, i) => (
         <div key={i} className="dm-row">
-          <p className="dm-text">{paragraph.segments.map((segment, k) => <Words key={k} segment={segment} onOpen={onOpen} />)}</p>
+          <p className={`dm-text${paragraph.level ? ` dr-level-${paragraph.level}` : ''}`}>{paragraph.segments.map((segment, k) => <Words key={k} segment={segment} onOpen={onOpen} />)}</p>
           <div className="dm-cards">
             {paragraph.cards.map(p => (
               <button key={p.at} type="button" className="dm-card" onClick={() => onOpen(p.at)}>

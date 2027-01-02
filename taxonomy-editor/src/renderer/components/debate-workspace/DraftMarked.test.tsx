@@ -45,7 +45,9 @@ describe('DraftMarked', () => {
   it('shows every word of the draft, with each problem\u2019s card beside the paragraph its words are in', () => {
     const { container } = show();
     const rows = [...container.querySelector('.dm-passage')!.querySelectorAll('.dm-row')];
-    expect(rows.map(r => [...r.querySelectorAll('.dm-text')][0].textContent!.replace(/W?\d+/g, ''))).toEqual(text.split('\n\n'));
+    expect(rows.map(r => [...r.querySelectorAll('.dm-text')][0].textContent!.replace(/W?\d+(, W?\d+)*/g, ''))).toEqual(text.split('\n\n'));
+    // Two numbers on the same words read as two numbers, not one (t/4002).
+    expect(container.textContent).toMatch(/\d, \d/);
     const titles = rows.map(r => [...r.querySelectorAll('.dm-card strong')].map(e => e.textContent));
     // The problem whose words are gone keeps its card, by the last paragraph.
     expect(titles[0]).toEqual([expect.stringContaining('Title a'), 'W1. Title w']);
@@ -108,5 +110,14 @@ describe('the marked draft\u2019s way to the debate (t/4002#7)', () => {
     expect(screen.getByText(/^\d+ problems? and \d+ wording notes?\. Marked words are the ones objected to; the problem is beside them\./)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'How the critics got there' }));
     expect(onReadDebate).toHaveBeenCalled();
+  });
+});
+
+describe('a passage that was not in the test (t/4013)', () => {
+  it('is said to be left out, not unfinished', () => {
+    const partly: DraftTest = { agenda: ['P1'], parts: [draft.parts[0], part('P2', 'A fee may be asked.', [], { state: 'not_started', debated_text: undefined, problems: undefined })] };
+    render(<DraftMarked draft={partly} transcript={[]} camps={camps} onReadDebate={() => {}} onOpen={() => {}} onList={() => {}} />);
+    expect(screen.getByText('Not tested: this passage was left out.')).toBeTruthy();
+    expect(screen.queryByText('The critics have not finished reading this passage.')).toBeNull();
   });
 });

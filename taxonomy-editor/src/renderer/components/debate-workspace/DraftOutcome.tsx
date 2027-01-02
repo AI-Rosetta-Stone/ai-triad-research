@@ -75,7 +75,8 @@ export function DraftChangedSections({ draft, runNote, runOff, onTest }: { draft
 function nextStep(draft: DraftTest, rest: readonly DraftPart[], changed: number): { todo: string; button: string } {
   if (changed > 0) return { todo: `read ${rest.length === 1 ? 'the other passage' : `the other ${rest.length} passages`}`, button: `Test ${plural(rest.length + changed, 'passage')}` };
   if (rest.every(p => !p.problems && lastResult(p))) {
-    const named = joinNames(rest.map(p => passageName(draft, p).replace(/^Passage /, 'passage ')));
+    // Past two, the number: a long list of names does not fit a button.
+    const named = rest.length > 2 ? `${rest.length} passages` : joinNames(rest.map(p => passageName(draft, p).replace(/^Passage /, 'passage ')));
     return { todo: `finish ${named}`, button: `Test ${named}` };
   }
   const others = rest.length === 1 ? 'the other passage' : `the other ${rest.length} passages`;

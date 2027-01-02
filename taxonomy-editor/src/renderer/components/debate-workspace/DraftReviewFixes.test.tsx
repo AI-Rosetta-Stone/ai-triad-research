@@ -51,6 +51,9 @@ describe('"Use this change" in the editor', () => {
     expect(box().value).toBe('Rewritten entirely.');
     expect(screen.getByText(NOT_PUT_IN)).toBeTruthy();
     expect(screen.getByText('Seed is lent for a season.')).toBeTruthy();
+    // The line is about what was pressed, so it goes once the author types.
+    fireEvent.change(box(), { target: { value: 'Rewritten entirely, again.' } });
+    expect(screen.queryByText(NOT_PUT_IN)).toBeNull();
   });
 
   it('says so too when the editor is opened with a change whose words the passage no longer holds', () => {
@@ -129,6 +132,18 @@ describe('"Undo my change" on a rewritten passage (#9318, Quality)', () => {
     expect(actions.onAnswer).not.toHaveBeenCalled();
   });
 
+  it('is not blocked by a later change to another passage', () => {
+    const actions = spies();
+    const draft = draftOf(part([problem({ answer: { kind: 'changed' } })], { text: 'Second wording.' }), part([problem({ id: 'p9', title: 'Elsewhere' })], { id: 'P2' }));
+    draft.changes = [
+      { id: 'c1', part_id: 'P1', problem_id: 'p1', before: 'Seed may be lent.', after: 'Second wording.', at: 'a' },
+      { id: 'c2', part_id: 'P2', problem_id: 'p9', before: 'Old.', after: 'New.', at: 'b' },
+    ];
+    show(draft, { name: 'problem', at: 0 }, actions);
+    fireEvent.click(screen.getByRole('button', { name: 'Undo my change' }));
+    expect(actions.onUndo).toHaveBeenCalledWith('c1');
+  });
+
   it('takes back the newest change from its own problem', () => {
     const actions = spies();
     show(rewritten(), { name: 'problem', at: 1 }, actions);
@@ -152,5 +167,15 @@ describe('"In your draft now"', () => {
     draft.changes = [{ id: 'c1', part_id: 'P1', problem_id: 'p1', before: 'Seed may be lent.', after: 'Seed is lent for a season.', at: 'a' }];
     show(draft, { name: 'problem', at: 0 });
     expect([...document.querySelectorAll('.dr-card mark')].map(m => m.textContent)).toEqual(['Seed may be lent.']);
+  });
+});
+
+describe('the button that finishes what was left (#9318, Tech Lead)', () => {
+  const before = { text: 'Was.', problems: [problem()], result: { positions: {}, entry_ids: [] } };
+  const left = (id: string) => part([], { id, state: 'stopped', problems: undefined, text: 'New.', debated_text: 'New.', earlier: [before] });
+
+  it.each([[2, 'Test passage 1 and passage 2'], [3, 'Test 3 passages']])('with %i passages left reads "%s"', (n, name) => {
+    show(draftOf(...['P1', 'P2', 'P3'].slice(0, n).map(left)));
+    expect(screen.getByRole('button', { name })).toBeTruthy();
   });
 });

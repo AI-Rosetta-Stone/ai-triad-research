@@ -207,7 +207,7 @@ export function CheckParts({ draft, sentBefore, fixedNote, readers, recipients, 
       <p>{only
         ? `${capital(countWord(readers))} AI critics are ready.`
         : `Your draft will be read in ${parts.length} passages, one at a time. A passage follows the draft’s own numbering where it has one. Unticking a passage leaves it out of the test, not out of your draft.`}</p>
-      {kept > 0 && <p>Testing {only ? 'your draft' : `${kept} ${kept === 1 ? 'passage' : 'passages'}`} takes: {usually(calls)} {costLine(estimate)}</p>}
+      {kept > 0 && <p>Testing {only ? 'your draft' : `${kept} ${kept === 1 ? 'passage' : 'passages'}`} usually takes {usually(calls).replace(/^Usually /, '')} {costLine(estimate)}</p>}
       <div>
         <h3>What happens when you start</h3>
         <ol className="cp-steps">

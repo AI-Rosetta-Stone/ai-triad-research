@@ -7,6 +7,7 @@ import type { DraftPart, DraftProblem, DraftTest } from '@lib/debate/draftTest/t
 import { numberedProblems } from './draftDebateModel';
 import { placesIn } from './draftJoinedModel';
 import { wordingNotes } from './draftListModel';
+import { isHardWrapped, itemsOf, joinWrapped } from './draftReflow';
 
 export interface PlacedProblem {
   /** "3", or "W1". */
@@ -20,7 +21,7 @@ export interface PlacedProblem {
 /** A run of the paragraph's text: which problems' words it is part of, and which end with it. */
 export interface Segment { text: string; covering: PlacedProblem[]; ending: PlacedProblem[] }
 
-export interface MarkedParagraph { segments: Segment[]; cards: PlacedProblem[] }
+export interface MarkedParagraph { segments: Segment[]; cards: PlacedProblem[]; level?: number }
 
 /** Every problem and wording note, numbered as the list numbers them. */
 export function placedProblems(draft: DraftTest): PlacedProblem[] {
@@ -49,17 +50,20 @@ export function markedPassage(part: DraftPart, placed: readonly PlacedProblem[])
   const mine = placed.filter(p => p.part.id === part.id);
   // A problem joined from several is marked at each place; its card stands once, by the first.
   const found = mine.flatMap(p => placesIn(part.text, p.problem).map((place, nth) => ({ ...p, ...place, first: nth === 0 })));
-  const spans = paragraphsOf(part.text);
+  // A hard-wrapped passage is marked item by item, each at its level.
+  const wrapped = isHardWrapped(part.text);
+  const spans: (Span & { level?: number })[] = wrapped ? itemsOf(part.text) : paragraphsOf(part.text);
+  const shown = (from: number, to: number) => (wrapped ? joinWrapped(part.text.slice(from, to)) : part.text.slice(from, to));
   return spans.map((span, i) => {
     const here = found.filter(f => f.from < span.to && f.to > span.from);
     const cuts = [...new Set([span.from, span.to, ...here.flatMap(f => [f.from, f.to])])]
       .filter(c => c >= span.from && c <= span.to).sort((a, b) => a - b);
     const segments = cuts.slice(0, -1).map((from, k) => {
       const to = cuts[k + 1];
-      return { text: part.text.slice(from, to), covering: here.filter(f => f.from < to && f.to > from), ending: here.filter(f => f.to > from && f.to <= to) };
+      return { text: shown(from, to), covering: here.filter(f => f.from < to && f.to > from), ending: here.filter(f => f.to > from && f.to <= to) };
     });
     const starting = found.filter(f => f.first && f.from >= span.from && f.from < (spans[i + 1]?.from ?? Infinity));
     const lost = i === spans.length - 1 ? mine.filter(p => !found.some(f => f.at === p.at)) : [];
-    return { segments, cards: [...starting, ...lost].sort((a, b) => a.at - b.at) };
+    return { segments, cards: [...starting, ...lost].sort((a, b) => a.at - b.at), ...(span.level ? { level: span.level } : {}) };
   });
 }

@@ -119,16 +119,16 @@ describe('each section in full (t/3979)', () => {
 
   it('says the AI calls before the first section, for the passages kept', () => {
     show(2);
-    const line = screen.getByText(/^Testing 2 passages takes: /);
+    const line = screen.getByText(/^Testing 2 passages usually takes /);
     expect(line.textContent).toMatch(/3 to 9 AI calls, never more than 18/);
     expect(line.className).toBe('');
     expect(line.compareDocumentPosition(screen.getByRole('article', { name: 'Passage 1' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     cleanup();
     show(1);
-    expect(screen.getByText(/^Testing your draft takes: /)).toBeTruthy();
+    expect(screen.getByText(/^Testing your draft usually takes /)).toBeTruthy();
     cleanup();
     show(3, ['P2']);
-    expect(screen.getByText(/^Testing 1 passage takes: /)).toBeTruthy();
+    expect(screen.getByText(/^Testing 1 passage usually takes /)).toBeTruthy();
   });
 
   it('offers a way past a long list to Start', () => {

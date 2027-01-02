@@ -14,6 +14,7 @@ import { criticCards, needsOf } from './draftCardsModel';
 import { quotesOf, samePointAt } from './draftJoinedModel';
 import { passageName, wordingNotes, earlierWording } from './draftListModel';
 import { wordsIn } from '@lib/debate/draftTest/quote';
+import { isHardWrapped, joinWrapped } from './draftReflow';
 import { DraftRetest } from './DraftRetest';
 import { DraftFinish } from './DraftFinish';
 import { DraftMarked } from './DraftMarked';
@@ -108,7 +109,7 @@ function Answer({ draft, transcript, camps, view, onView, runNote, runOff, actio
       <p>The problem: {problem.title}. Nothing is sent until you choose to test it.</p>
       <div className="dr-card">
         <p className="dr-label">The words objected to</p>
-        {quotesOf(problem).map(quote => <blockquote key={quote}><InDraft text={part.debated_text ?? part.text} quote={quote} shown={`“${quote}”`} /></blockquote>)}
+        {quotesOf(problem).map(quote => <blockquote key={quote}><InDraft text={part.debated_text ?? part.text} quote={quote} shown={`“${isHardWrapped(part.text) ? joinWrapped(quote) : quote}”`} /></blockquote>)}
         <label className="dr-edit">
           <span className="dr-label">{passageName(draft, part)}, your words</span>
           <textarea rows={10} value={text} onChange={e => { setText(e.target.value); setRefused(false); setMissed(false); }} />

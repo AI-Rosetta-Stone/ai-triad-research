@@ -11,6 +11,8 @@ import { NOT_SAVED } from './ProblemCard';
 import { DraftCriticCards } from './DraftCriticCards';
 import type { CriticCard } from './draftCardsModel';
 import { isClosed, paragraphOf, problemState, STATE_WORDS, type EarlierWording, type Excerpt } from './draftListModel';
+import { isHardWrapped } from './draftReflow';
+import { Reflowed } from './DraftReflowed';
 import { blocksOf, placesIn, type Segment } from './draftJoinedModel';
 import { joinNames, type OfferedChange } from './draftProblemScreenModel';
 
@@ -68,28 +70,6 @@ const Marked = ({ before, quote, after }: Excerpt) => <blockquote>{before}{quote
 const MarkedBlocks = ({ blocks }: { blocks: Segment[][] }) =>
   <>{blocks.map((segments, i) => <blockquote key={i}>{segments.map((s, j) => (s.marked ? <mark key={j}>{s.text}</mark> : s.text))}</blockquote>)}</>;
 
-/** A problem joined from several shows every place it is about; the count is of places, so overlapping quotes are one. */
-function Joined({ text, problem, passage, whole }: { text: string; problem: DraftProblem; passage?: string; whole?: boolean }) {
-  const places = placesIn(text, problem);
-  return (
-    <>
-      {passage && places.length > 1 && <p>This problem is about {places.length} places in {passage}.</p>}
-      <MarkedBlocks blocks={blocksOf(text, places, whole)} />
-    </>
-  );
-}
-
-/** What the passage said when the critics read it, or before the author's change. */
-function Before({ problem, earlier }: { problem: DraftProblem; earlier: EarlierWording }) {
-  const joined = !!problem.also_quotes?.length && placesIn(earlier.text, problem).length > 0;
-  return (
-    <div className="dr-answered">
-      <p className="dr-label">{earlier.label}</p>
-      {joined ? <Joined text={earlier.text} problem={problem} /> : <Marked {...paragraphOf(earlier.text, problem.quote)} />}
-    </div>
-  );
-}
-
 /** A mark means objected to, so the author's new wording is shown unmarked. */
 const unmarked = ({ before, quote, after }: Excerpt): Excerpt => ({ before: before + quote + after, quote: '', after: '' });
 
@@ -100,20 +80,39 @@ function excerptOf(text: string, words: string, whole: boolean): Excerpt {
   return whole && at >= 0 ? { before: text.slice(0, at), quote: short.quote, after: text.slice(at + short.quote.length) } : short;
 }
 
+/** The words as they stand in a passage. A mark means objected to, so the author's new wording is shown unmarked. A
+ *  hard-wrapped passage is reflowed, and shows the marked items with their lead-ins until asked for the rest. */
+function DraftText({ text, words, problem, passage, whole = false }: { text: string; words: string; problem: DraftProblem; passage?: string; whole?: boolean }) {
+  const rewritten = words !== problem.quote;
+  const places = placesIn(text, rewritten ? { ...problem, quote: words, also_quotes: undefined } : problem);
+  const counted = passage && !rewritten && places.length > 1 ? <p>This problem is about {places.length} places in {passage}.</p> : null;
+  if (isHardWrapped(text)) return <>{counted}<Reflowed text={text} around={places} marks={rewritten ? [] : places} whole={whole} /></>;
+  // A joined problem shows every place it is about; once the author has rewritten it, their words are what is shown.
+  if (!rewritten && problem.also_quotes?.length && places.length > 0) return <>{counted}<MarkedBlocks blocks={blocksOf(text, places, whole)} /></>;
+  const found = excerptOf(text, words, whole);
+  return <Marked {...(rewritten ? unmarked(found) : found)} />;
+}
+
+/** What the passage said when the critics read it, or before the author's change. */
+function Before({ problem, earlier }: { problem: DraftProblem; earlier: EarlierWording }) {
+  return (
+    <div className="dr-answered">
+      <p className="dr-label">{earlier.label}</p>
+      <DraftText text={earlier.text} words={problem.quote} problem={problem} />
+    </div>
+  );
+}
+
 /** The paragraph holding the marked words, and on request the whole passage. Once the passage has changed, as it reads
  *  now, with what it said before under it. */
 function InDraft({ part, problem, passage, earlier }: { part: DraftPart; problem: DraftProblem; passage: string; earlier?: EarlierWording }) {
   const [whole, setWhole] = useState(false);
   const typed = problem.answer?.text;
   const words = earlier && typed && wordsIn(part.text, typed) ? typed : problem.quote;
-  const found = excerptOf(part.text, words, whole);
-  const shown = words === problem.quote ? found : unmarked(found);
-  // Once the author has rewritten the passage, their own words are what is marked.
-  const joined = !!problem.also_quotes?.length && words === problem.quote && placesIn(part.text, problem).length > 0;
   return (
     <>
       <h3>{earlier ? 'In your draft now' : 'In your draft'}</h3>
-      {joined ? <Joined text={part.text} problem={problem} passage={passage} whole={whole} /> : <Marked {...shown} />}
+      <DraftText text={part.text} words={words} problem={problem} passage={passage} whole={whole} />
       <button type="button" className="dp-link dr-back" aria-expanded={whole} onClick={() => setWhole(v => !v)}>
         {whole ? 'Show less' : `Show all of ${passage}`}
       </button>

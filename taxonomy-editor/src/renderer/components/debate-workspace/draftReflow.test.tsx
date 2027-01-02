@@ -1,0 +1,70 @@
+// @vitest-environment jsdom
+// Copyright (c) 2027 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// t/4002: a bill pasted with its file's line breaks is reflowed for display, with the same words marked.
+
+import { cleanup, render } from '@testing-library/react';
+import { afterEach, describe, expect, it } from 'vitest';
+import type { DraftPart, DraftProblem } from '@lib/debate/draftTest/types';
+import { Reflowed } from './DraftReflowed';
+import { markedPassage, placedProblems } from './draftMarkModel';
+import { placesIn } from './draftJoinedModel';
+import { isHardWrapped, itemsOf } from './draftReflow';
+
+const bill = [
+  '    (a) Consumer Disclosures.--',
+  '        (1) Image, video, audio, or multimedia ai-generated',
+  '    content.--',
+  '            (A) In general.--Each generative artificial',
+  '        intelligence system that produces such content shall',
+  '        include a disclosure that meets the requirements of',
+  '        subparagraph (B).',
+  '            (B) Disclosure requirements.--A disclosure required',
+  '        under subparagraph (A) shall be permanent or unable to',
+  '        be easily removed by subsequent users.',
+  '        (2) Text ai-generated content.--Each such system shall',
+  '    include a clear and conspicuous disclosure.',
+].join('\n');
+
+const problem: DraftProblem = { id: 'p1', title: 'Permanence', quote: 'permanent or unable to\n        be easily removed', what: '', raised_by: ['skeptic'], entry_ids: [], fixes: [] };
+
+afterEach(cleanup);
+
+describe('a hard-wrapped passage', () => {
+  it('is split only at blank lines and list markers, each at its level', () => {
+    expect(isHardWrapped(bill)).toBe(true);
+    expect(itemsOf(bill).map(i => i.level)).toEqual([1, 2, 3, 3, 2]);
+  });
+
+  it('leaves text the author wrapped alone', () => {
+    expect(isHardWrapped('Section 1. Who may borrow. Every town library may lend seed packets to residents with a library card.\n\nNo one keeps it.')).toBe(false);
+    expect(isHardWrapped('Dear council,\nplease read this.\nThank you.')).toBe(false);
+  });
+
+  it('shows the marked item and its lead-ins, joined, with the same words marked', () => {
+    const places = placesIn(bill, problem);
+    const { container } = render(<Reflowed text={bill} around={places} marks={places} />);
+    const shown = [...container.querySelectorAll('p')].map(p => p.textContent);
+    expect(shown).toEqual([
+      '(a) Consumer Disclosures.--',
+      '(1) Image, video, audio, or multimedia ai-generated content.--',
+      '(B) Disclosure requirements.--A disclosure required under subparagraph (A) shall be permanent or unable to be easily removed by subsequent users.',
+    ]);
+    expect(container.querySelector('mark')?.textContent).toBe('permanent or unable to be easily removed');
+  });
+
+  it('shows every item when asked for the whole passage', () => {
+    const places = placesIn(bill, problem);
+    const { container } = render(<Reflowed text={bill} around={places} marks={places} whole />);
+    expect(container.querySelectorAll('p')).toHaveLength(5);
+  });
+
+  it('is marked item by item on the draft, with the card beside its item', () => {
+    const part: DraftPart = { id: 'P1', title: 't', text: bill, after: '', state: 'done', entry_ids: [], problems: [problem] };
+    const rows = markedPassage(part, placedProblems({ agenda: ['P1'], parts: [part] }));
+    expect(rows.map(r => r.cards.length)).toEqual([0, 0, 0, 1, 0]);
+    expect(rows[3].level).toBe(3);
+    expect(rows.flatMap(r => r.segments).filter(s => s.covering.length).map(s => s.text)).toEqual(['permanent or unable to be easily removed']);
+  });
+});
