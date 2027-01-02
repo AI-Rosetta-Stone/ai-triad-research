@@ -31,6 +31,23 @@ describe('the heading put above a passage', () => {
     expect(headingAbove(open, '(b)')).toBe('SEC. 5. GUIDANCE');
   });
 
+  it('takes nothing after its period, however many capital lines follow', () => {
+    const draft = bill(['SEC. 4. REPORTS.', '', 'UNITED STATES SENATE'], ['(a) IN GENERAL.\u2014Report yearly.'], ['(b) PUBLIC.\u2014Publish it.']);
+    expect(headingAbove(draft, '(b)')).toBe('SEC. 4. REPORTS.');
+  });
+
+  it('takes no page number and no list item while it is still open', () => {
+    for (const line of ['2', '1. ANY COVERED ENTITY']) {
+      const draft = bill(['SEC. 6. REPORTING', '', line], ['(a) IN GENERAL.\u2014Report yearly.'], ['(b) PUBLIC.\u2014Publish it.']);
+      expect(headingAbove(draft, '(b)')).toBe('SEC. 6. REPORTING');
+    }
+  });
+
+  it('does not run a group heading into the section under it', () => {
+    const draft = bill(['TITLE I', '', 'SEC. 2. SHORT TITLE.'], ['(a) IN GENERAL.\u2014Name it.'], ['(b) USE.\u2014Use it.']);
+    expect(headingAbove(draft, '(b)')).toBe('SEC. 2. SHORT TITLE.');
+  });
+
   it('is not a wrapped line that carries a printed line number', () => {
     const draft = bill(
       ['SEC. 8. RESOURCES AND AUTHORITIES.'],
