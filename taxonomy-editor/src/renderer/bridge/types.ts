@@ -173,6 +173,8 @@ export interface FetchRelevantNodesPayload {
   maxTotal?: number;
   /** t/3817: embed on this computer only, and fail rather than send the text to an AI company. */
   localOnly?: boolean;
+  /** t/3983: `topic` is a draft's text, matched whole rather than as a topic. The website ignores it. */
+  draftText?: boolean;
   session: {
     /** `argument_network.nodes[]` with embeddings — the PRIMARY scoring signal; `text` for provenance. */
     anClaimEmbeddings: ANClaimInput[];

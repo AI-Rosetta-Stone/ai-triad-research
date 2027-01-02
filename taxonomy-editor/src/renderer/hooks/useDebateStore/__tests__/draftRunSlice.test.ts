@@ -88,7 +88,7 @@ describe('debateDraftPart and debateDraftAgenda', () => {
     // t/4009), and a join once the second part's problem can be compared with the first's.
     expect(mockApi.generateText).toHaveBeenCalledTimes(15);
     expect(mockApi.generateText.mock.calls.every(c => c[4].noFallback === true)).toBe(true);
-    expect(ground).toHaveBeenCalledWith('accelerationist', 'First part.', '', undefined, { localOnly: true });
+    expect(ground).toHaveBeenCalledWith('accelerationist', 'First part.', '', undefined, { localOnly: true, draftText: true });
     expect(store().activeDebate!.transcript).toHaveLength(4);
     expect(store().debateGenerating).toBeNull();
   });

@@ -6,7 +6,7 @@
 // and only what has none is embedded, on this machine.
 
 import { resolveEmbeddings } from '../../embeddings/embeddingResolver.js';
-import { computeEmbeddings } from '../../embeddings/onnxEmbedding.js';
+import { computeEmbeddings, countTokens, MAX_SEQ_LENGTH } from '../../embeddings/onnxEmbedding.js';
 import { isRetiredPolicy } from '../../policy/mergedPolicies.js';
 import type { TopicContext } from '../../topic/index.js';
 import { speakerCampNodes } from '../campAccessors.js';
@@ -15,8 +15,16 @@ import { assembleNodeEmbeddings, selectRelevantTaxonomy } from '../relevanceSele
 import type { TaxonomyContext } from '../taxonomyContext.js';
 import type { TopicTaxonomy } from '../taxonomyLoader.js';
 import type { PovInfo } from '../types.js';
+import { queryPieces } from './pieces.js';
 
-export function localNodeSelection(topic: TopicContext, taxonomy: TopicTaxonomy, soulFor: (camp: string) => PovInfo): (camp: string, matchText: string) => Promise<TaxonomyContext> {
+/** The ideas chosen for one camp and text, in order, and for a long text the piece each scored best on. For measurement. */
+export interface SelectionReport {
+  camp: string;
+  ids: string[];
+  bestPiece?: Record<string, number>;
+}
+
+export function localNodeSelection(topic: TopicContext, taxonomy: TopicTaxonomy, soulFor: (camp: string) => PovInfo, report?: (selected: SelectionReport) => void): (camp: string, matchText: string) => Promise<TaxonomyContext> {
   return async (camp, matchText) => {
     const povNodes = [...speakerCampNodes(taxonomy, camp)];
     const situationNodes = taxonomy.situations.nodes;
@@ -34,9 +42,10 @@ export function localNodeSelection(topic: TopicContext, taxonomy: TopicTaxonomy,
       doctrinalBoundaries: getPovDoctrinalBoundaries(soulFor(camp)),
       camps: topic,
       session: { anClaimEmbeddings: [] },
-      params: { pov: camp, topic: matchText, recentTranscript: '' },
+      params: { pov: camp, topic: matchText, recentTranscript: '', pieces: await queryPieces(matchText, { count: countTokens, limit: MAX_SEQ_LENGTH }) },
       embed: texts => computeEmbeddings(texts),
     });
+    report?.({ camp, ids: [...result.povNodes, ...result.situationNodes].map(r => r.nodeId), bestPiece: result.bestPiece });
     // The app re-applies anchoring to its Belief nodes before laying them out; here it goes on copies.
     const povById = new Map(povNodes.map(n => [n.id, { ...n }]));
     for (const a of result.anchoring) {

@@ -23,6 +23,7 @@ const h = vi.hoisted(() => {
   const SEQ = 256;
   const createEPs: string[][] = []; // executionProviders per InferenceSession.create
   const runBatches: number[] = [];  // dims[0] per run — chunk-size assertion
+  const runLengths: number[] = [];  // dims[1] per run — tokens fed to the model
   // Message the GPU (non-CPU) session throws; per-test settable to exercise each fault class.
   const gpu = { error: 'Non-succeeded return code from onnxruntime: 8007000E : E_OUTOFMEMORY' };
   class Tensor {
@@ -32,6 +33,7 @@ const h = vi.hoisted(() => {
     async run(feeds: Record<string, { dims: number[] }>) {
       const batch = feeds.input_ids.dims[0];
       runBatches.push(batch);
+      runLengths.push(feeds.input_ids.dims[1]);
       if (oom) throw new Error(gpu.error);
       return { last_hidden_state: { data: new Float32Array(batch * SEQ * HIDDEN).fill(0.1), dims: [batch, SEQ, HIDDEN] } };
     },
@@ -48,7 +50,7 @@ const h = vi.hoisted(() => {
     Tensor,
     listSupportedBackends: () => [{ name: 'cpu', bundled: true }, { name: 'dml', bundled: true }],
   };
-  return { createEPs, runBatches, fakeOrt, gpu };
+  return { createEPs, runBatches, runLengths, fakeOrt, gpu };
 });
 
 vi.mock('module', async (importOriginal) => {
@@ -161,5 +163,16 @@ describe('onnxEmbedding — GPU fault classes recover on CPU; other errors do no
     expect(mod.getExecutionProvider()).toBe('dml');
     expect(h.createEPs.every((eps) => eps.includes('dml'))).toBe(true);
     await mod.dispose();
+  });
+
+  it('counts a long text in full, [CLS] and [SEP] included, without loading the model (t/3983)', async () => {
+    const mod = await import('./onnxEmbedding.js');
+    expect(await mod.countTokens('ai policy node')).toBe(5);
+    expect(await mod.countTokens('ai '.repeat(600))).toBe(602);
+    expect(602).toBeGreaterThan(mod.MAX_SEQ_LENGTH);
+    expect(h.createEPs).toHaveLength(0);
+    h.gpu.error = '8007000E : E_OUTOFMEMORY';
+    await mod.computeEmbeddings(['ai '.repeat(600)]);
+    expect(h.runLengths.at(-1)).toBe(mod.MAX_SEQ_LENGTH);
   });
 });

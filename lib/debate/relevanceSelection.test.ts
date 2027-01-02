@@ -154,3 +154,57 @@ describe('selectRelevantTaxonomy — per-camp minimum on another topic (t/3339)'
     expect(await select()).toEqual(['gro-beliefs-001']);
   });
 });
+
+// ── Matching a draft by pieces (t/3983) ──────────────────────────────────────
+
+describe('selectRelevantTaxonomy — pieces', () => {
+  const nodes = [makeNode('acc-beliefs-001', 'One'), makeNode('acc-beliefs-002', 'Two'), makeNode('acc-beliefs-003', 'Three')];
+  /** Each text is the axis its number names. */
+  const byName: SelectRelevantTaxonomyInput['embed'] = async texts => texts.map(t => unitVec(4, Number(/\d/.exec(t)?.[0] ?? 3)));
+
+  it('scores each node by its best piece and says which, an earlier piece winning a tie', async () => {
+    const input = makeInput(nodes, { embed: byName });
+    input.params = { ...input.params, pieces: ['piece 0', 'piece 2'] };
+    const result = await selectRelevantTaxonomy(input);
+    expect(Object.fromEntries(result.povNodes.map(n => [n.nodeId, n.score]))).toEqual({ 'acc-beliefs-001': 1, 'acc-beliefs-002': 0, 'acc-beliefs-003': 1 });
+    expect(result.bestPiece).toEqual({ 'acc-beliefs-001': 0, 'acc-beliefs-002': 0, 'acc-beliefs-003': 1 });
+    expect(result.injectionManifest.best_piece).toEqual(result.bestPiece);
+  });
+
+  it('gives a text matched in pieces at most 20 camp ideas and 8 situations', async () => {
+    const many = Array.from({ length: 60 }, (_, i) => makeNode(`acc-beliefs-${String(i + 1).padStart(3, '0')}`, `Idea ${i + 1}`));
+    const situations = Array.from({ length: 30 }, (_, i) => ({ id: `sit-${String(i + 1).padStart(3, '0')}`, label: `s${i}`, description: 'A topic.', interpretations: {}, linked_nodes: [], conflict_ids: [] }) as never);
+    const select = async (pieces?: string[], maxTotal = 35) => {
+      const input = makeInput(many, { situationNodes: situations, embed: async texts => texts.map(() => unitVec(4, 0)) });
+      input.nodeEmbeddings = Object.fromEntries([...many, ...(situations as { id: string }[])].map(n => [n.id, { pov: 'acc', vector: unitVec(4, 0) }]));
+      input.params = { ...input.params, pieces, maxTotal };
+      const result = await selectRelevantTaxonomy(input);
+      return [result.povNodes.length, result.situationNodes.length];
+    };
+    expect(await select(['piece 0', 'piece 1'])).toEqual([20, 8]);
+    expect(await select()).toEqual([35, 15]);
+    expect((await select(['piece 0'], 10))[0]).toBe(10);
+  });
+
+  it('ignores the pieces once there are claims to score by (t/3983)', async () => {
+    const asked: string[] = [];
+    const input = makeInput(nodes, {
+      session: { anClaimEmbeddings: [{ id: 'AN-1', text: 'a claim', vector: unitVec(4, 1) }] },
+      embed: async texts => { asked.push(...texts); return byName(texts); },
+    });
+    input.params = { ...input.params, pieces: ['piece 0', 'piece 2'] };
+    const result = await selectRelevantTaxonomy(input);
+    expect(asked).not.toContain('piece 0');
+    expect(result).not.toHaveProperty('bestPiece');
+  });
+
+  it('leaves a topic without pieces as it was: one query, cut at 500 characters', async () => {
+    const asked: string[][] = [];
+    const input = makeInput(nodes, { embed: async texts => { asked.push(texts); return byName(texts); } });
+    input.params = { ...input.params, topic: `1 ${'x'.repeat(900)}` };
+    const result = await selectRelevantTaxonomy(input);
+    expect(asked).toEqual([[`1 ${'x'.repeat(900)}`.slice(0, 500)]]);
+    expect(result).not.toHaveProperty('bestPiece');
+    expect(result.injectionManifest).not.toHaveProperty('best_piece');
+  });
+});

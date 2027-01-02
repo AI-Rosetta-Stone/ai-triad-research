@@ -193,18 +193,51 @@ export function splitDraft(draft: string): DraftPart[] {
 /** A line that names a section: Markdown, "Section 4", "§ 6", or a short numbered line. */
 export const SECTION_LINE = new RegExp(String.raw`^(?:#{1,6}[ \t]|(?:Section|SECTION|Sec\.|SEC\.|Article|ARTICLE)[ \t]+\d|§[ \t]*\d|\d+(?:\.\d+)*\.?[ \t]+[A-Z])`);
 
+/** An item in capitals, "(A) SCOPE" or "(IV) SCOPE", which {@link LIST_ITEM} does not take. "(AI) SYSTEMS" is not one. */
+const CAPITAL_ITEM = /^\((?:[A-Z]|[IVX]+)\)[ \t]/;
+
+/** A line that carries a bill's heading on: capitals, and not a list item or the next heading. */
+const continuesHeading = (line: string | undefined): boolean =>
+  !!line && /[A-Z]/.test(line) && !/[a-z]/.test(line) && !LIST_ITEM.test(line) && !CAPITAL_ITEM.test(line) && !CAPITAL_HEADING.test(line);
+
+/**
+ * The bill heading starting at line `i`, and the last line it takes. Text from a PDF leaves a blank line between the
+ * lines of one heading (t/3984), so blank lines are stepped over until the heading reaches its period.
+ */
+function wholeHeading(lines: readonly string[], i: number): { heading: string; last: number } {
+  const whole = [lines[i]];
+  let last = i;
+  for (;;) {
+    let next = last + 1;
+    while (lines[next] === '' && !whole[whole.length - 1].endsWith('.')) next++;
+    if (!continuesHeading(lines[next])) return { heading: whole.join(' '), last };
+    whole.push(lines[next]);
+    last = next;
+  }
+}
+
 /** The section headings of a text, in order. A bill's capital heading is taken whole, though it may run over lines. */
 export function sectionHeadings(text: string): string[] {
   const lines = text.split('\n').map(l => l.trim());
   const found: string[] = [];
+  // Once a bill has shown a capital heading, a short numbered line is a wrapped line with its printed number (t/3984).
+  let bill = false;
   for (let i = 0; i < lines.length; i++) {
     if (isCapitalHeading(lines[i])) {
-      const whole = [lines[i]];
-      while (lines[i + 1] && !/[a-z]/.test(lines[i + 1]) && !LIST_ITEM.test(lines[i + 1]) && !CAPITAL_HEADING.test(lines[i + 1])) whole.push(lines[++i]);
-      found.push(whole.join(' '));
-    } else if (SECTION_LINE.test(lines[i]) && isShortLine(lines[i])) found.push(lines[i]);
+      const { heading, last } = wholeHeading(lines, i);
+      found.push(heading);
+      i = last;
+      bill = true;
+    } else if (!bill && SECTION_LINE.test(lines[i]) && isShortLine(lines[i])) found.push(lines[i]);
   }
   return found;
+}
+
+/** The section heading a text opens with, if it opens with one. */
+export function openingHeading(text: string): string | undefined {
+  const lines = text.trim().split('\n').map(l => l.trim());
+  if (isCapitalHeading(lines[0])) return wholeHeading(lines, 0).heading;
+  return SECTION_LINE.test(lines[0]) && isShortLine(lines[0]) ? lines[0] : undefined;
 }
 
 /**
@@ -214,8 +247,7 @@ export function sectionHeadings(text: string): string[] {
 export function withSectionHeading(parts: readonly DraftPart[], id: string): string {
   const i = indexOfPart(parts, id, 'Match a part to the taxonomy');
   const { text } = parts[i];
-  const first = text.trim().split('\n')[0].trim();
-  if (isCapitalHeading(first) || (SECTION_LINE.test(first) && isShortLine(first))) return text;
+  if (openingHeading(text) !== undefined) return text;
   const heading = sectionHeadings(joinDraft(parts.slice(0, i))).pop();
   return heading ? `${heading}\n${text}` : text;
 }
