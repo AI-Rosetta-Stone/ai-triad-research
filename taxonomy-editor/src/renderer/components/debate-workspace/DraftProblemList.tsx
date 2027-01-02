@@ -26,6 +26,8 @@ export interface DraftProblemListProps {
   onTest: (partId: string) => void;
   onReadDebate: () => void;
   onFinish: () => void;
+  /** The same problems marked on the draft. */
+  onShowDraft: () => void;
   onShowTable: () => void;
   onClose: () => void;
 }
@@ -52,23 +54,33 @@ function WordingSection({ draft, notes, label, onOpen }: { draft: DraftTest; not
   );
 }
 
-export function DraftProblemList({ draft, transcript, camps, runNote, runOff, notPeople, onOpen, onRetest, onTest, onReadDebate, onFinish, onShowTable, onClose }: DraftProblemListProps) {
+/** How many there are, where to start, and how far the author has got. */
+function Heading({ problems, onOpen }: { problems: ReturnType<typeof numberedProblems>; onOpen: (problemAt: number) => void }) {
+  if (problems.length === 0) return <h2>No problem is listed now</h2>;
+  const start = startLine(problems);
+  return (
+    <>
+      <h2>{`${problems.length} ${problems.length === 1 ? 'problem' : 'problems'} to look at`}</h2>
+      {start && <p>{start}</p>}
+      <p className="dr-state" role="status">{progressLine(problems)}</p>
+      <button type="button" className="btn btn-primary dr-own" onClick={() => onOpen(0)}>Open the first one</button>
+    </>
+  );
+}
+
+export function DraftProblemList({ draft, transcript, camps, runNote, runOff, notPeople, onOpen, onRetest, onTest, onReadDebate, onFinish, onShowDraft, onShowTable, onClose }: DraftProblemListProps) {
   const [whole, setWhole] = useState(false);
   const problems = numberedProblems(draft);
   const notes = wordingNotes(draft);
   const label = (id: string) => camps.find(c => c.id === id)?.label ?? id;
   const idea = repeatedIdea(problems);
-  const start = startLine(problems);
   const quiet = quietLine(draft, camps, transcript);
   const retested = draft.parts.filter(part => retestOf(part, camps.map(c => c.id), transcript));
   const nothing = problems.length === 0 && retested.length === 0 && changedSinceRead(draft).length === 0;
 
   return (
     <div className="dr-page">
-      <h2>{problems.length === 0 ? 'No problem is listed now' : `${problems.length} ${problems.length === 1 ? 'problem' : 'problems'} to look at`}</h2>
-      {start && <p>{start}</p>}
-      {problems.length > 0 && <p className="dr-state" role="status">{progressLine(problems)}</p>}
-      {problems.length > 0 && <button type="button" className="btn btn-primary dr-own" onClick={() => onOpen(0)}>Open the first one</button>}
+      <Heading problems={problems} onOpen={onOpen} />
       {retested.map(part => (
         <p key={part.id} className="dr-next">
           {passageName(draft, part)} was tested again. <button type="button" className="dp-link" onClick={() => onRetest(part.id)}>See what the critics say now</button>
@@ -82,6 +94,7 @@ export function DraftProblemList({ draft, transcript, camps, runNote, runOff, no
       })}
       <DraftLostAnswers draft={draft} transcript={transcript} />
       {idea && <IdeaBox idea={idea} label={label} />}
+      {(problems.length > 0 || notes.length > 0) && <button type="button" className="dp-link dr-back" onClick={onShowDraft}>Show them on my draft instead</button>}
       {raisedGroups(problems).map(group => (
         <section key={group.title} className="dr-group">
           <h3>{group.title} ({group.rows.length})</h3>

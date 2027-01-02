@@ -14,12 +14,13 @@ import { criticCards, needsOf } from './draftCardsModel';
 import { passageName, wordingNotes } from './draftListModel';
 import { DraftRetest } from './DraftRetest';
 import { DraftFinish } from './DraftFinish';
+import { DraftMarked } from './DraftMarked';
 import { DraftProblemList } from './DraftProblemList';
 import { DraftNoObjection, DraftUnfinished, NOT_FINISHED, readSoFar, type ReaderInfo } from './DraftOutcome';
 import { offeredChanges, noObjection, retestOf } from './draftProblemScreenModel';
 import './DraftResults.css';
 
-export type ResultsView = { name: 'overview' } | { name: 'finish' } | { name: 'problem'; at: number } | { name: 'answer'; at: number; start?: string }
+export type ResultsView = { name: 'overview' } | { name: 'finish' } | { name: 'draft' } | { name: 'problem'; at: number } | { name: 'answer'; at: number; start?: string }
   | { name: 'retest'; partId: string }
   /** The whole section's text, when it has no problem to answer. */
   | { name: 'section'; partId: string };
@@ -204,7 +205,7 @@ function Home(props: DraftResultsProps) {
       draft={draft} transcript={transcript} camps={camps} runNote={runNote} runOff={runOff} notPeople={NOT_PEOPLE}
       onOpen={at => onView({ name: 'problem', at })} onRetest={partId => onView({ name: 'retest', partId })}
       onTest={partId => { onView({ name: 'retest', partId }); actions.onTest(partId); }}
-      onReadDebate={actions.onReadDebate} onFinish={() => onView({ name: 'finish' })} onShowTable={actions.onShowTable} onClose={actions.onClose}
+      onReadDebate={actions.onReadDebate} onFinish={() => onView({ name: 'finish' })} onShowDraft={() => onView({ name: 'draft' })} onShowTable={actions.onShowTable} onClose={actions.onClose}
     />
   );
 }
@@ -216,6 +217,7 @@ export function DraftResults(props: DraftResultsProps) {
   const screens = [...problems, ...wordingNotes(draft)];
   if (view.name === 'retest') return <Retested {...props} partId={view.partId} />;
   if (view.name === 'finish') return <DraftFinish draft={draft} title={props.title} camps={camps} onOpen={at => onView({ name: 'problem', at })} onBack={() => onView({ name: 'overview' })} />;
+  if (view.name === 'draft') return <DraftMarked draft={draft} transcript={transcript} camps={camps} onOpen={at => onView({ name: 'problem', at })} onList={() => onView({ name: 'overview' })} />;
   if (view.name === 'section') return <SectionEditor key={view.partId} {...props} partId={view.partId} />;
   // A re-listed section can leave the open problem behind.
   if (view.name === 'overview' || view.at >= screens.length) return <Home {...props} />;

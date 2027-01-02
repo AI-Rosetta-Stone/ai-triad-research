@@ -112,14 +112,16 @@ export function askedLine(part: DraftPart, problem: DraftProblem, camps: readonl
   return [agreed.length > 0 ? `Agreed when asked: ${agreed.map(label).join(', ')}` : nobody, LOST[lost] ?? ''].filter(Boolean).join(' · ');
 }
 
+/** Every critic read this passage as it is now and said it has no objection, and nothing is listed for it. */
+export function isQuiet(draft: DraftTest, part: DraftPart, camps: readonly { id: string }[], transcript: readonly TranscriptEntry[]): boolean {
+  if (part.state !== 'done' || changedSinceRead(draft).includes(part) || part.unlisted_opposition?.length || part.problems?.some(p => !p.from_wording)) return false;
+  const positions = draftPositions(part, transcript);
+  return camps.every(c => positions[c.id] === 'none');
+}
+
 /** The line under the list for the passages every critic read and none objected to. */
 export function quietLine(draft: DraftTest, camps: readonly { id: string }[], transcript: readonly TranscriptEntry[]): string {
-  const changed = new Set(changedSinceRead(draft));
-  const names = draft.parts.filter(part => {
-    if (part.state !== 'done' || changed.has(part) || part.unlisted_opposition?.length || part.problems?.some(p => !p.from_wording)) return false;
-    const positions = draftPositions(part, transcript);
-    return camps.every(c => positions[c.id] === 'none');
-  }).map(part => passageName(draft, part));
+  const names = draft.parts.filter(part => isQuiet(draft, part, camps, transcript)).map(part => passageName(draft, part));
   if (names.length === 0) return '';
   return `${names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`} had no objections.`;
 }
