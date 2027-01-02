@@ -12,6 +12,7 @@ import { getStateRoot } from './config.js';
 import { log } from './logger.js';
 import { getGlobalRecorder } from '../../../lib/flight-recorder/index.js';
 import { ActionableError } from '../../../lib/debate/errors.js';
+import { OperatorList } from './storage/operatorListState.js';
 
 export interface AuthorizedUser {
   name: string;
@@ -49,6 +50,13 @@ export function parseAuthorizedUsers(text: string): StoreFileCheck {
     return { ok: false, code: err instanceof SyntaxError ? 'not-json' : 'shape' };
   }
 }
+
+/** t/2431: the same list in blob storage, for the phases that compare it (2) or serve it (3+). Configured by storage/siteStateWiring.ts. */
+export const authorizedUsersList = new OperatorList<AuthorizedUsersFile>({
+  store: 'authorized-users',
+  file: 'authorized-users.json',
+  decode: (text) => decodeAuthorizedUsers(text).data,
+});
 
 export function loadAuthorizedUsers(): AuthorizedUsersFile | null {
   // Only load from the data volume — auth is opt-in per deployment.
@@ -122,10 +130,23 @@ export function resolveAllowlist(
   return { users: [] };
 }
 
-/** For /readyz: true while a hosted, required-auth deployment has no readable allowlist (sign-in is being denied). */
+/**
+ * t/2431: the list the sign-in gate uses. Through phase 2 it is `resolveAllowlist` over the file, as before. From phase 3 it is the blob copy, and an unreadable one denies every
+ * sign-in in ANY required-auth mode, hosted or not (Security t/2431#9); in optional or disabled mode null still means "not consulted".
+ */
+export function currentAllowlist(env: NodeJS.ProcessEnv = process.env): AuthorizedUsersFile | null {
+  return authorizedUsersList.current(
+    () => resolveAllowlist(env),
+    (users): AuthorizedUsersFile | null => users,
+    () => (requiredAuthMode(env) ? { users: [] } : null),
+  );
+}
+
+/** For /readyz: true while a deployment that requires sign-in has no readable allowlist (sign-in is being denied). Through phase 2: hosted only, over the file. */
 export function allowlistRequiredButMissing(
   env: NodeJS.ProcessEnv = process.env,
   load: () => AuthorizedUsersFile | null = loadAuthorizedUsers,
 ): boolean {
+  if (authorizedUsersList.phase >= 3) return requiredAuthMode(env) && !authorizedUsersList.hasCurrent();
   return hostedRequiredAuth(env) && load() === null;
 }

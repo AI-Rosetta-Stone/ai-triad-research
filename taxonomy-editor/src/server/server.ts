@@ -67,7 +67,7 @@ import { anonCookieClearHeaders } from './anonCookieClear.js';
 import { readBody, isClientAborted, logClientAborted } from './requestBody.js';
 import { logSensitiveRoute } from './sensitiveRouteLog.js';
 import { enforceAuthGate, enforceAnonRouteGuard, type AuthGateCtx, type AuthGateDeps } from './authGates.js';
-import { resolveAllowlist, type AuthorizedUsersFile } from './authorizedUsers.js';
+import { currentAllowlist, type AuthorizedUsersFile } from './authorizedUsers.js';
 import { getRollbackStatus } from './rollbackStatus.js';
 import { getErrorSummaryCached, type ErrorEntry } from './errorAggregation.js';
 import { isCaseStatus } from './support/types.js';
@@ -143,7 +143,7 @@ import { normalizePrincipalNameHeader, getIdentityMapKey, getRequestStableId } f
 import { broadcastTaxonomyUpdate } from './taxonomyBroadcast.js';
 import { createEventHub } from './eventHub.js'; // t/2164 K5
 import { watchSocketLiveness } from './socketLiveness.js';
-import { wireSiteState } from './storage/siteStateWiring.js';
+import { wireSiteState, primeOperatorLists } from './storage/siteStateWiring.js';
 import { createSessionActivity, SESSION_SWEEP_MS, IDLE_CLOSE_REASON } from './sessionActivity.js';
 
 // Register review domain handlers at startup so the unified admin endpoints
@@ -557,7 +557,7 @@ const AUTH_CACHE_TTL = 30_000; // Re-read file every 30s
 function getAuthorizedUsers(): AuthorizedUsersFile | null {
   const now = Date.now();
   if (authorizedUsersCache === undefined || now - authorizedUsersCacheTime > AUTH_CACHE_TTL) {
-    authorizedUsersCache = resolveAllowlist(); // t/625: hosted required-auth with no file → an empty list (deny all)
+    authorizedUsersCache = currentAllowlist(); // t/625: hosted required-auth with no file → an empty list (deny all). t/2431: the blob copy from phase 3
     authorizedUsersCacheTime = now;
   }
   return authorizedUsersCache;
@@ -1354,7 +1354,7 @@ requireDefaultTopicLayout(); void Promise.resolve().then(() => assertBootConfig(
 fileIO.validateCacheDirDisjoint();
 // t/4505 (t/4504 follow-up): WARN-only boot check — an allowlist entry no sign-in can produce under IDENTITY_MAP fails silently (t/4504 ran prod read-write for 2 days unnoticed).
 logUnreachableAllowlistEntriesAtBoot(community.getAdminUsers(), getReadOnlyPrincipalEntries());
-loadRoleRecordsAtBoot({ stateRoot: getStateRoot(), topicIds: topicRegistry.ids(), defaultTopic: topicRegistry.defaultId, adminEntries: community.getAdminUsers(), readOnlyEntries: getReadOnlyPrincipalEntries() }); // t/2174 R1
+await primeOperatorLists(); loadRoleRecordsAtBoot({ stateRoot: getStateRoot(), topicIds: topicRegistry.ids(), defaultTopic: topicRegistry.defaultId, adminEntries: community.getAdminUsers(), readOnlyEntries: getReadOnlyPrincipalEntries() }); // t/2174 R1; t/2431: lists served from blob (phase 3+) are read before the first request
 // t/2532 (M12): loopback (127.0.0.1) in dev / 0.0.0.0 in prod; HOST opts into LAN exposure (logged loudly below).
 const BIND_HOST = resolveBindHost(process.env);
 server.listen(PORT, BIND_HOST, () => {

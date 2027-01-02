@@ -7,6 +7,7 @@ import { getStateRoot } from '../config.js';
 import { log } from '../logger.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { getConfig as getRuntimeConfig } from '../runtimeConfig.js';
+import { OperatorList } from '../storage/operatorListState.js';
 
 // ── Types ──
 
@@ -146,7 +147,25 @@ function loadTierConfig(): TierConfig {
 
 let _lastLoadTime = 0;
 
+/** t/2431: the same file in blob storage, for the phases that compare it (2) or serve it (3+). Configured by storage/siteStateWiring.ts. It keeps its last good copy and reads
+ *  the file only if it never had one (Security t/2431#9: a `readOnly` block written to the blob first must not be lifted). The held value is the text, so that the
+ *  runtime-config defaults are applied when it is used. */
+export const proxyTiersList = new OperatorList<string>({
+  store: 'proxy-tiers',
+  file: 'proxy-tiers.json',
+  decode: (text) => { decodeTierConfig(text, () => ({}) as TierDefaults); return text; },
+  keepLastGood: true,
+});
+
 function getConfig(): TierConfig {
+  return proxyTiersList.current(
+    getFileConfig,
+    (text) => decodeTierConfig(text, tierDefaults),
+    defaultTierConfig,
+  );
+}
+
+function getFileConfig(): TierConfig {
   const now = Date.now();
   if (now - _lastLoadTime > getRuntimeConfig().cache.defaultTtlMs) {
     _lastLoadTime = now;

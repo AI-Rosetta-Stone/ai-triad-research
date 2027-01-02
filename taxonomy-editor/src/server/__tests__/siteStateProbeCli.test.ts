@@ -36,7 +36,9 @@ function fakePort(opts: { ignoreTags?: boolean } = {}): StateBlobPort & { blobs:
   };
 }
 
-const PHASES = 'admin-allowlist=2';
+/** The other wired stores, which a start with blob storage must also name (t/2431). */
+const LISTS = 'authorized-users=0,role-records=0,proxy-tiers=0';
+const PHASES = `admin-allowlist=2,${LISTS}`;
 const env = (extra: Record<string, string> = {}): NodeJS.ProcessEnv => ({ AZURE_USER_CONTENT_CONTAINER: 'staging-user-content', SITE_STATE_PHASES: PHASES, ...extra });
 const file = () => path.join(h.root, 'admin', 'admin-allowlist.json');
 
@@ -91,7 +93,7 @@ describe('writes', () => {
   });
 
   it('refuses outside phases 2 and 3, and over a list that has entries', async () => {
-    await expect(runSiteStateProbe(['writes'], { env: env({ SITE_STATE_PHASES: 'admin-allowlist=1' }), port: fakePort() })).resolves.toMatchObject({ line: 'REFUSED phase' });
+    await expect(runSiteStateProbe(['writes'], { env: env({ SITE_STATE_PHASES: `admin-allowlist=1,${LISTS}` }), port: fakePort() })).resolves.toMatchObject({ line: 'REFUSED phase' });
     fs.mkdirSync(path.dirname(file()), { recursive: true });
     const real = JSON.stringify({ version: 1, entries: [{ userId: 'u1', email: 'e', addedAt: 'x' }] });
     fs.writeFileSync(file(), real);
@@ -104,7 +106,7 @@ describe('writes', () => {
 
 describe('writes at phase 3 (t/2429#125 term 6)', () => {
   const NAME = 'site-state/admin-allowlist/current.json';
-  const at3 = () => env({ SITE_STATE_PHASES: 'admin-allowlist=3' });
+  const at3 = () => env({ SITE_STATE_PHASES: `admin-allowlist=3,${LISTS}` });
   const EMPTY = JSON.stringify({ version: 1, entries: [] }, null, 2);
   const ONE = JSON.stringify({ version: 1, entries: [{ userId: 'u1', email: 'e', addedAt: 'x' }] });
   const seed = (fileText: string | null, blobText: string | null) => {
