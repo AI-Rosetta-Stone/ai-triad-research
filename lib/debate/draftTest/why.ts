@@ -10,11 +10,12 @@ import { draftSoulBlock, draftWhyPrompt, type SoulValues } from '../prompts/draf
 import type { SpeakerId } from '../types/phase.js';
 import type { TranscriptEntry } from '../types/session.js';
 import type { PartTurn } from './listing.js';
+import { startCall } from './callLog.js';
 import { joinDraft, withSectionHeading } from './parts.js';
 import { ATTEMPTS, type RunPartDeps } from './runPart.js';
 import type { DraftPart, DraftProblem, DraftReason, DraftReaderWhy, DraftTest, DraftWhy } from './types.js';
 
-export interface ReasonsDeps extends Pick<RunPartDeps, 'camps' | 'grounding' | 'taxonomy' | 'matchAgainst' | 'signal'> {
+export interface ReasonsDeps extends Pick<RunPartDeps, 'camps' | 'grounding' | 'taxonomy' | 'matchAgainst' | 'signal' | 'record'> {
   /** One AI call, to the model that runs the debate. Throws on a failed call. */
   ask: (prompt: string, camp: SpeakerId) => Promise<string>;
   /**
@@ -91,22 +92,33 @@ async function promptFor(test: DraftTest, part: DraftPart, camp: RunPartDeps['ca
   return { prompt, offered: { ideas: grounding, soul: squash(draftSoulBlock(soul)) } };
 }
 
+interface Sent { raw: string; ended: ReturnType<typeof startCall> }
+
+/** One try: the answer and the record still to be closed, or nothing when the call failed or the run was stopped. */
+async function sendWhy(prompt: string, part: DraftPart, camp: SpeakerId, attempt: number, deps: ReasonsDeps): Promise<Sent | 'stopped' | undefined> {
+  const label = `${part.id} ${camp}`;
+  const ended = startCall(deps.record, { step: 'why', part_id: part.id, run: part.run ?? 0, camp, try: attempt, prompt });
+  try {
+    return { raw: await deps.ask(prompt, camp), ended };
+  } catch (err) {
+    // The error's name only: its message can quote the request, which holds the draft.
+    const why = `the AI call failed (${err instanceof Error ? err.name : 'unknown error'})`;
+    const stopped = deps.signal?.aborted === true;
+    await ended({ unused: stopped ? 'stopped during the call' : why });
+    console.warn(stopped ? `[draftTest] WARN: ${label} reasons: stopped during the call; none saved` : `[draftTest] WARN: ${label} reasons, attempt ${attempt}: ${why}`);
+    return stopped ? 'stopped' : undefined;
+  }
+}
+
 /** The answers to L1 up, by position. Nothing when the run was stopped during a call. */
-async function askReader(prompt: string, offered: Offered, count: number, label: string, camp: SpeakerId, deps: ReasonsDeps): Promise<(DraftReaderWhy | undefined)[] | undefined> {
+async function askReader(prompt: string, offered: Offered, count: number, part: DraftPart, camp: SpeakerId, deps: ReasonsDeps): Promise<(DraftReaderWhy | undefined)[] | undefined> {
+  const label = `${part.id} ${camp}`;
   const answers: (DraftReaderWhy | undefined)[] = Array.from({ length: count });
   for (let attempt = 1; attempt <= ATTEMPTS && answers.includes(undefined); attempt++) {
-    let raw: string;
-    try {
-      raw = await deps.ask(prompt, camp);
-    } catch (err) {
-      if (deps.signal?.aborted) {
-        console.warn(`[draftTest] WARN: ${label} reasons: stopped during the call; none saved`);
-        return undefined;
-      }
-      // The error's name only: its message can quote the request, which holds the draft.
-      console.warn(`[draftTest] WARN: ${label} reasons, attempt ${attempt}: the AI call failed (${err instanceof Error ? err.name : 'unknown error'})`);
-      continue;
-    }
+    const sent = await sendWhy(prompt, part, camp, attempt, deps);
+    if (sent === 'stopped') return undefined;
+    if (!sent) continue;
+    const { raw, ended } = sent;
     let untraceable = 0;
     for (const row of rows(parseAIJson<Row>(raw, { privatePayload: true })?.why)) {
       const at = Number(/^L(\d+)$/i.exec(text(row.problem))?.[1]) - 1;
@@ -117,6 +129,7 @@ async function askReader(prompt: string, offered: Offered, count: number, label:
     }
     const missing = answers.filter(a => a === undefined).length;
     if (missing > 0) console.warn(`[draftTest] WARN: ${label} reasons, attempt ${attempt}: ${missing} of ${count} problem(s) not answered`);
+    await ended({ answer: raw, ...(missing > 0 ? { unused: `${missing} of ${count} problem(s) not answered` } : {}) });
     if (untraceable > 0) console.warn(`[draftTest] WARN: ${label} reasons: ${untraceable} reason(s) left empty, resting on nothing the prompt offered`);
   }
   return answers;
@@ -143,7 +156,7 @@ export async function askReasons(test: DraftTest, partId: string, transcript: re
     const mine = toAsk(part, camp.id);
     if (mine.length === 0) continue;
     const { prompt, offered } = await promptFor(current, part, camp, mine, transcript, deps);
-    const answers = await askReader(prompt, offered, mine.length, `${partId} ${camp.id}`, camp.id, deps);
+    const answers = await askReader(prompt, offered, mine.length, part, camp.id, deps);
     if (!answers) break;
     current = await deps.save(withAnswers(partId, camp.id, new Map(mine.map((p, i) => [p.id, answers[i] ?? 'unread'])), deps.again === true));
   }

@@ -12,6 +12,7 @@ import { parseAIJson } from '../helpers.js';
 import { draftCheckPrompt, type DraftCheckClaim } from '../prompts/draftTest.js';
 import type { BackendId } from '../../ai-client/types.js';
 import type { TranscriptEntry } from '../types/session.js';
+import { startCall, type RecordCall } from './callLog.js';
 import { sharedWords } from './listing.js';
 import { ATTEMPTS } from './runPart.js';
 import { fromWording, statementsOf, turnsOf, withUnlisted, type Statement } from './summary.js';
@@ -26,6 +27,8 @@ export interface CheckDeps {
   sameFamily: boolean;
   save: (test: DraftTest) => Promise<void>;
   signal?: AbortSignal;
+  /** Saves each try of each call, for the author (t/3990). */
+  record?: RecordCall;
 }
 
 /** A claim, and where it sits in the list: which problem, which of its changes, and which part of the change. */
@@ -129,17 +132,25 @@ function readVerdicts(raw: string, claims: readonly Claim[], verdicts: Map<strin
 }
 
 /** Asks, and once more when ids are missing. */
-async function askVerdicts(prompt: string, partId: string, claims: readonly Claim[], deps: CheckDeps): Promise<Map<string, boolean>> {
+async function askVerdicts(prompt: string, part: DraftPart, claims: readonly Claim[], deps: CheckDeps): Promise<Map<string, boolean>> {
+  const partId = part.id;
   const verdicts = new Map<string, boolean>();
   for (let attempt = 1; attempt <= ATTEMPTS && verdicts.size < claims.length && !deps.signal?.aborted; attempt++) {
+    const ended = startCall(deps.record, { step: 'check', part_id: partId, run: part.run ?? 0, try: attempt, prompt });
+    let raw: string;
     try {
-      readVerdicts(await deps.ask(prompt), claims, verdicts);
+      raw = await deps.ask(prompt);
+      readVerdicts(raw, claims, verdicts);
     } catch (err) {
       // The error's name only: its message can quote the request, which holds the draft.
-      console.warn(`[draftTest] WARN: ${partId} check, attempt ${attempt}: the AI call failed (${err instanceof Error ? err.name : 'unknown error'})`);
+      const why = `the AI call failed (${err instanceof Error ? err.name : 'unknown error'})`;
+      console.warn(`[draftTest] WARN: ${partId} check, attempt ${attempt}: ${why}`);
+      await ended({ unused: why });
       continue;
     }
-    if (verdicts.size < claims.length) console.warn(`[draftTest] WARN: ${partId} check, attempt ${attempt}: ${claims.length - verdicts.size} of ${claims.length} claims have no answer`);
+    const short = verdicts.size < claims.length ? `${claims.length - verdicts.size} of ${claims.length} claims have no answer` : undefined;
+    if (short) console.warn(`[draftTest] WARN: ${partId} check, attempt ${attempt}: ${short}`);
+    await ended({ answer: raw, ...(short ? { unused: short } : {}) });
   }
   return verdicts;
 }
@@ -217,7 +228,7 @@ export async function checkPart(test: DraftTest, partId: string, transcript: rea
     statements: statements.flatMap((s, i) => (named.has(`S${i + 1}`) ? [{ name: `S${i + 1}`, view: s.camp, round: s.round, text: s.text }] : [])),
     claims,
   });
-  const verdicts = await askVerdicts(prompt, partId, claims, deps);
+  const verdicts = await askVerdicts(prompt, found, claims, deps);
   if (verdicts.size < claims.length) return test;
 
   const rejected = claims.filter(c => !verdicts.get(c.id));

@@ -7,10 +7,11 @@
 import { parseAIJson } from '../helpers.js';
 import { draftFirstLookPrompt } from '../prompts/draftTest.js';
 import { initialAgenda } from './agenda.js';
+import { startCall } from './callLog.js';
 import { ATTEMPTS, type RunPartDeps } from './runPart.js';
 import type { DraftPart, DraftSortAnswer, DraftTest } from './types.js';
 
-export type FirstLookDeps = Pick<RunPartDeps, 'camps' | 'ask' | 'grounding' | 'taxonomy' | 'signal'>;
+export type FirstLookDeps = Pick<RunPartDeps, 'camps' | 'ask' | 'grounding' | 'taxonomy' | 'signal' | 'record'>;
 
 export interface FirstLookResult {
   test: DraftTest;
@@ -77,15 +78,22 @@ async function askCamp(test: DraftTest, camp: RunPartDeps['camps'][number], deps
   let answers: Answers = new Map();
   for (let attempt = 1; attempt <= ATTEMPTS && !deps.signal?.aborted; attempt++) {
     let why: string;
+    let raw: string | undefined;
+    const ended = startCall(deps.record, { step: 'first_look', camp: camp.id, try: attempt, prompt });
     try {
-      const parsed = parseFirstLook(await deps.ask(prompt, camp.id, firstLookMaxTokens(test.parts.length)), test.parts);
+      raw = await deps.ask(prompt, camp.id, firstLookMaxTokens(test.parts.length));
+      const parsed = parseFirstLook(raw, test.parts);
       answers = new Map([...answers, ...parsed.answers]);
-      if (!parsed.fault || answers.size === test.parts.length) return answers;
+      if (!parsed.fault || answers.size === test.parts.length) {
+        await ended({ answer: raw, ...(parsed.fault ? { unused: parsed.fault } : {}) });
+        return answers;
+      }
       why = parsed.fault;
     } catch (err) {
       // The error's name only: its message can quote the request, which holds the draft.
       why = `the AI call failed (${err instanceof Error ? err.name : 'unknown error'})`;
     }
+    await ended({ ...(raw === undefined ? {} : { answer: raw }), unused: why });
     console.warn(`[draftTest] WARN: first look, ${camp.id}, attempt ${attempt}: ${why}`);
   }
   return answers;

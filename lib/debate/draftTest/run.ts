@@ -46,6 +46,8 @@ import { checkPart } from './check.js';
 import { askReasons } from './why.js';
 import { summarizePart } from './summary.js';
 import { paidReply, spendLedger } from './spendLedger.js';
+import type { RecordCall } from './callLog.js';
+import type { DraftCallRecord } from '../types/diagnostics.js';
 import type { DraftPart, DraftTest } from './types.js';
 
 const NO_OBJECTION = '{"position":"none","problems":[],"taxonomy_ids":[]}';
@@ -170,6 +172,16 @@ async function runParts(ids: string[], setup: Setup): Promise<void> {
   }
 }
 
+/** Keeps each try of each call in the folder's calls.json (t/3990), as the app keeps them with the debate. */
+function callsIn(dir: string): (model: string) => RecordCall {
+  const file = path.join(dir, 'calls.json');
+  const calls: DraftCallRecord[] = [];
+  return model => call => {
+    calls.push({ ...call, model });
+    fs.writeFileSync(file, JSON.stringify(calls, null, 2));
+  };
+}
+
 /** Saves each prompt, raw reply and, after a paid run, the answers and the agenda they give. */
 async function runFirstLook(s: Setup): Promise<void> {
   const { run, model } = s;
@@ -184,6 +196,7 @@ async function runFirstLook(s: Setup): Promise<void> {
   const calls = new Map<string, number>();
   const result = await draftFirstLook(test, {
     camps: s.camps, grounding: s.grounding, taxonomy: s.ideas, signal: s.stop.signal,
+    ...(model ? { record: callsIn(dir)(model) } : {}),
     ask: async (prompt, camp, maxTokens) => {
       const n = (calls.get(camp) ?? 0) + 1;
       calls.set(camp, n);
@@ -225,7 +238,7 @@ interface Setup {
 async function summarize(
   test: DraftTest, partId: string, transcript: TranscriptEntry[], saveAs: Summarising, s: Setup,
 ): Promise<void> {
-  const { dir, model, name, planted } = saveAs;
+  const { dir, model, name, planted, calledBy } = saveAs;
   const call = (step: 'summary' | 'check', stepModel: string) => {
     let n = 0;
     return async (prompt: string): Promise<string> => {
@@ -243,7 +256,7 @@ async function summarize(
     latest = saved;
     fs.writeFileSync(path.join(dir, 'session.json'), JSON.stringify({ model, draft_test: saved, transcript, planted }, null, 2));
   };
-  const summarised = await summarizePart(test, partId, transcript, { signal: s.stop.signal, ask: call('summary', model), save });
+  const summarised = await summarizePart(test, partId, transcript, { signal: s.stop.signal, ask: call('summary', model), save, record: calledBy(model) });
   if (!summarised.parts.find(p => p.id === partId)!.problems) return;
   const checkModel = arg('check-model') ?? model;
   const registry = loadModelRegistry(s.repoRoot);
@@ -252,22 +265,22 @@ async function summarize(
   // Whoever runs the command is the author: the companies of the two models named are the ones kept.
   const kept = summarised.ai_companies ?? { run: runBackend, ...(backend === runBackend ? {} : { check: backend }) };
   await checkPart({ ...summarised, ai_companies: kept }, partId, transcript, {
-    signal: s.stop.signal, ask: call('check', checkModel), save, model: checkModel, backend, sameFamily: backend === runBackend,
+    signal: s.stop.signal, ask: call('check', checkModel), save, model: checkModel, backend, sameFamily: backend === runBackend, record: calledBy(checkModel),
   });
   await reasons(latest, partId, transcript, saveAs, save, s);
 }
 
-interface Summarising { dir: string; model: string; name: string; ideas: boolean; planted?: object }
+interface Summarising { dir: string; model: string; name: string; ideas: boolean; planted?: object; calledBy: (model: string) => RecordCall }
 
 /** Each reader's reasons, asked of the debaters' model once the list is checked. */
 async function reasons(
-  test: DraftTest, partId: string, transcript: TranscriptEntry[], { dir, model, name, ideas }: Summarising,
+  test: DraftTest, partId: string, transcript: TranscriptEntry[], { dir, model, name, ideas, calledBy }: Summarising,
   write: (saved: DraftTest) => Promise<void>, s: Setup,
 ): Promise<void> {
   let latest = test;
   const calls = new Map<string, number>();
   await askReasons(test, partId, transcript, {
-    camps: s.camps, grounding: s.grounding, taxonomy: ideas, matchAgainst: s.match, signal: s.stop.signal,
+    camps: s.camps, grounding: s.grounding, taxonomy: ideas, matchAgainst: s.match, signal: s.stop.signal, record: calledBy(model),
     ask: async (prompt, camp) => {
       const n = (calls.get(camp) ?? 0) + 1;
       calls.set(camp, n);
@@ -346,8 +359,10 @@ async function runDraft({ name, partId, test }: ReturnType<typeof drafts>[number
   if (model) assertDraftCompany(test, resolveBackend(model, loadModelRegistry(s.repoRoot)));
   const opened = await openPart(name, partId, withEarlier(test, partId, name), s);
   const { dir, transcript, calls, planted } = opened;
+  // One list for the part: every step after the debate adds to it.
+  const calledBy = callsIn(dir);
   const result = await runPart(opened.test, partId, transcript, {
-    camps: s.camps, grounding: s.grounding, taxonomy: opened.ideas, matchAgainst: match, signal: s.stop.signal, rounds: opened.rounds, knownTaxonomyId: id => s.known.has(id),
+    camps: s.camps, grounding: s.grounding, taxonomy: opened.ideas, matchAgainst: match, signal: s.stop.signal, record: model ? calledBy(model) : undefined, rounds: opened.rounds, knownTaxonomyId: id => s.known.has(id),
     newId: () => randomUUID(), now: () => new Date().toISOString(),
     ask: asker(name, dir, calls, s),
     save: async (saved, added) => {
@@ -356,7 +371,7 @@ async function runDraft({ name, partId, test }: ReturnType<typeof drafts>[number
     },
   });
   const state = result.test.parts.find(p => p.id === partId)!.state;
-  if (model && state === 'done') await summarize(result.test, partId, transcript, { dir, model, name, planted, ideas: opened.ideas }, s);
+  if (model && state === 'done') await summarize(result.test, partId, transcript, { dir, model, name, planted, ideas: opened.ideas, calledBy }, s);
   console.log(`${name}: ${model ? state : 'printed'}, ${[...calls.values()].reduce((a, b) => a + b, 0)} debater prompts in ${dir}`);
   if (model) console.log(`spent so far: $${s.ledger.spent().toFixed(4)}`);
 }
