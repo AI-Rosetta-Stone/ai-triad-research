@@ -4,7 +4,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { TranscriptEntry } from '../types/session.js';
 import type { DraftCallRecord } from '../types/diagnostics.js';
+import { checkPart } from './check.js';
 import { splitDraft } from './parts.js';
+import { summarizePart } from './summary.js';
+import { askReasons } from './why.js';
 import { runPart, type RunPartDeps } from './runPart.js';
 import { CALLS_WARN_BYTES, addDraftCall, draftCallPrompt, startCall, type DraftCallLog } from './callLog.js';
 
@@ -37,6 +40,37 @@ describe('a record of each try (t/3990)', () => {
       ['turn', 'P1', 1, NONE, undefined, added[0].id],
     ]);
     for (const c of calls) expect(c.prompt).toContain(TEXT);
+  });
+
+  it('keeps the try that a stop cut off', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const calls: Omit<DraftCallRecord, 'model'>[] = [];
+    const stop = new AbortController();
+    const stopped = deps([], c => { calls.push(c); });
+    await runPart({ parts: splitDraft(TEXT), agenda: ['P1'] }, 'P1', [], { ...stopped, signal: stop.signal, ask: async () => { stop.abort(); throw new Error('aborted'); } });
+    expect(calls.map(c => [c.step, c.unused])).toEqual([['turn', 'stopped during the call']]);
+  });
+
+  it('keeps the answer of a summary, a double check and a reasons call that was not used, and why', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const said = '{"position":"objection","problems":[{"quote":"records","what_goes_wrong":"Nobody reads them.","critic":""}],"fixes":[],"notes":[],"taxonomy_ids":[]}';
+    const ran = await runPart({ parts: splitDraft(TEXT), agenda: ['P1'] }, 'P1', [], { ...deps([said], undefined), rounds: 1 });
+    const problem = { id: 'P1-1', title: 't', quote: 'records', what: 'Nobody reads them.', raised_by: ['skeptic'], entry_ids: [ran.added[0].id], fixes: [] };
+    const test = { ...ran.test, parts: ran.test.parts.map(p => ({ ...p, state: 'done' as const, debated_text: p.text, problems: [problem] })) };
+    const calls: Omit<DraftCallRecord, 'model'>[] = [];
+    const record = (c: Omit<DraftCallRecord, 'model'>): void => { calls.push(c); };
+    const save = async (): Promise<void> => {};
+    await summarizePart(test, 'P1', ran.added, { ask: async () => 'no summary', save, record });
+    await checkPart(test, 'P1', ran.added, { ask: async () => '[]', save, record, model: 'm', backend: 'claude', sameFamily: true });
+    await askReasons(test, 'P1', ran.added, {
+      camps: [camp], taxonomy: false, grounding: async () => '', matchAgainst: 'part', record,
+      ask: async () => '{"why":[]}', save: async change => change(test),
+    });
+    for (const [step, answer] of [['summary', 'no summary'], ['check', '[]'], ['why', '{"why":[]}']] as const) {
+      const of = calls.filter(c => c.step === step);
+      expect(of.length, step).toBeGreaterThan(0);
+      expect(of.every(c => c.answer === answer && !!c.unused), step).toBe(true);
+    }
   });
 
   it('warns, without the record, and goes on when it cannot be saved', async () => {

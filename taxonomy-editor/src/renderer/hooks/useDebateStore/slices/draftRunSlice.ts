@@ -103,11 +103,15 @@ const noDiagnostics = (): NonNullable<DebateSession['diagnostics']> => ({
 export const createDraftRunSlice: StateCreator<DebateStore, [], [], DraftRunSlice> = (set, get) => {
   const model = (): string => get().debateModel || useTaxonomyStore.getState().geminiModel;
 
+  /** The run's debate is open and the run may write to it. Stop ends the run's lease, and what was cut off is still
+   *  its to keep. */
+  const mayKeep = ({ debateId, lease, signal }: Run): boolean => get().activeDebate?.id === debateId && (lease.isValid() || signal.aborted);
+
   /** Keeps each try of each call with the debate (t/3990). A new object each time, so the website's save sees it. */
   function recordCalls(run: Run, useModel: string): RecordCall {
     return call => {
-      const latest = get().activeDebate;
-      if (latest?.id !== run.debateId || !run.lease.isValid()) return;
+      if (!mayKeep(run)) return;
+      const latest = get().activeDebate!;
       set({ activeDebate: { ...latest, diagnostics: addDraftCall(latest.diagnostics ?? noDiagnostics(), { ...call, model: useModel }) } });
       run.unsavedCalls = true;
     };
@@ -270,7 +274,7 @@ export const createDraftRunSlice: StateCreator<DebateStore, [], [], DraftRunSlic
         if (get().activeDebate?.id === debateId) set({ debateError: err instanceof ActionableError ? err.problem : (err as Error).message });
       } finally {
         // A failed try may be followed by no other save, and it is the one the author most needs to see.
-        if (run.unsavedCalls && get().activeDebate?.id === debateId && lease.isValid()) await get().saveDebate(caller);
+        if (run.unsavedCalls && mayKeep(run)) await get().saveDebate(caller);
         if (get().activeDebate?.id === debateId) set({ debateGenerating: null, debateActivity: null, debateGeneratingStartedAt: null });
       }
     });

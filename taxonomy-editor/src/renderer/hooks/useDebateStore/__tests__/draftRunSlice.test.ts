@@ -67,6 +67,19 @@ describe('debateDraftPart and debateDraftAgenda', () => {
     warn.mockRestore();
   });
 
+  it('saves the debate after a cut-off try that nothing else would save (t/3990)', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const real = store().saveDebate;
+    let saved = 0;
+    useDebateStore.setState({ saveDebate: async () => { saved = store().activeDebate!.diagnostics?.draft_calls?.length ?? 0; } });
+    // A stopped first look changes nothing, so no save but the one for the calls follows it.
+    mockApi.generateText.mockReset().mockImplementation(async () => { store().stopDebateRun(); throw new Error('aborted'); });
+    await store().lookAtDraft();
+    expect(mockApi.generateText).toHaveBeenCalled();
+    expect(saved).toBe(mockApi.generateText.mock.calls.length);
+    useDebateStore.setState({ saveDebate: real });
+  });
+
   it('debates the agenda with the debate\u2019s own debaters, matching on this computer only and with no fallback model', async () => {
     await store().debateDraftAgenda();
     expect(parts().map(p => p.state)).toEqual(['done', 'done']);
@@ -267,7 +280,9 @@ describe('debateDraftPart and debateDraftAgenda', () => {
     });
     mockApi.saveDebateSession.mockClear();
     await store().lookAtDraft();
-    expect(mockApi.saveDebateSession).not.toHaveBeenCalled();
+    // The one save is for the calls that were made (t/3990).
+    expect(mockApi.saveDebateSession).toHaveBeenCalledTimes(1);
+    expect(store().activeDebate!.diagnostics!.draft_calls).toHaveLength(2);
     expect(parts()[0].sort).toBeUndefined();
     expect(store().activeDebate!.draft_test!.agenda).toEqual(['P1', 'P2']);
   });
