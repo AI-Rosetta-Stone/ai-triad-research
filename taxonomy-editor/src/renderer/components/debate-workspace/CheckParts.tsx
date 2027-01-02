@@ -190,7 +190,7 @@ export function CheckParts({ draft, sentBefore, fixedNote, readers, recipients, 
       <p>{only
         ? `${capital(countWord(readers))} AI readers are ready.`
         : 'You can leave the sections as they are. Leaving a section out of the test does not remove it from your draft.'}</p>
-      {kept > 0 && <p>Testing {kept === 1 ? 'your draft' : `${kept} sections`} takes: {usually(calls)}</p>}
+      {kept > 0 && <p>Testing {only ? 'your draft' : `${kept} ${kept === 1 ? 'section' : 'sections'}`} takes: {usually(calls)}</p>}
       <div>
         <h3>What happens when you start</h3>
         <ol className="cp-steps">

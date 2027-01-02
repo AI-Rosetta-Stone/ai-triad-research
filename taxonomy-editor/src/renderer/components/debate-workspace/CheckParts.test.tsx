@@ -89,10 +89,10 @@ describe('the start of a test', () => {
 describe('each section in full (t/3979)', () => {
   const long = `First line about the terms. ${'More detail follows here. '.repeat(12)}\nThe very last words.`;
   const part = (n: number) => ({ id: `P${n}`, title: `Cut title ${n}`, text: long, after: '', state: 'not_started' as const, entry_ids: [] });
-  const show = (count: number) => {
+  const show = (count: number, agenda?: string[]) => {
     const parts = Array.from({ length: count }, (_, i) => part(i + 1));
     const noop = vi.fn();
-    render(<CheckParts draft={{ agenda: parts.map(p => p.id), parts }} sentBefore={false} readers={3} recipients={{ run: 'Anthropic', check: null }} calls={{ fewest: 3, most: 9, ceiling: 18 }}
+    render(<CheckParts draft={{ agenda: agenda ?? parts.map(p => p.id), parts }} sentBefore={false} readers={3} recipients={{ run: 'Anthropic', check: null }} calls={{ fewest: 3, most: 9, ceiling: 18 }}
       actions={{ onJoin: noop, onSplit: noop, onFixed: noop, onSetAgenda: noop, onStart: noop, onBack: noop }} />);
   };
 
@@ -114,9 +114,15 @@ describe('each section in full (t/3979)', () => {
     cleanup();
     show(1);
     expect(screen.getByText(/^Testing your draft takes: /)).toBeTruthy();
+    cleanup();
+    show(3, ['P2']);
+    expect(screen.getByText(/^Testing 1 section takes: /)).toBeTruthy();
   });
 
   it('offers a way past a long list to Start', () => {
+    show(8);
+    expect(screen.queryByRole('button', { name: 'Skip to Start' })).toBeNull();
+    cleanup();
     show(9);
     fireEvent.click(screen.getByRole('button', { name: 'Skip to Start' }));
     expect(document.activeElement?.contains(screen.getByRole('button', { name: 'Start the test' }))).toBe(true);
