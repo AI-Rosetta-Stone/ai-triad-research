@@ -119,12 +119,12 @@ describe('the problem page (t/3996)', () => {
     const note = problem({ id: 'n1', title: 'Who is you', from_wording: true, raised_by: ['safetyist'] });
     show(draftOf(problem(), note), spies(), [], { name: 'overview' });
     fireEvent.click(screen.getByRole('button', { name: 'Open wording note 1' }));
-    expect(screen.getByText('Wording note 1 of 1 · Passage 1')).toBeTruthy();
+    expect(screen.getByText('2 of 2 · Wording note 1 · Passage 1')).toBeTruthy();
     expect(screen.getByText('Found in the wording. Noted by Safetyist; the critics did not debate it and were not asked why.')).toBeTruthy();
     expect(screen.queryByRole('listitem')).toBeNull();
     expect(screen.queryByRole('heading', { name: 'Ways to change it' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Previous problem' }));
-    expect(screen.getByText('Problem 1 of 1 · Passage 1')).toBeTruthy();
+    expect(screen.getByText('1 of 2 · Problem 1 · Passage 1')).toBeTruthy();
   });
 });
 

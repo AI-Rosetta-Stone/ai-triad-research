@@ -83,6 +83,17 @@ describe('the one list of problems (t/4005)', () => {
     expect(screen.getByRole('status').textContent).toBe('0 of 1 decided.');
   });
 
+  it('counts as left out only what the author left out, and says what is not finished', () => {
+    const rest = { state: 'not_started' as const, problems: [] };
+    const draft: DraftTest = { agenda: ['P1', 'P2'], parts: [part([problem('a', ['skeptic'])]), part([], { id: 'P2', ...rest }), part([], { id: 'P3', ...rest })] };
+    show(draft);
+    expect(document.body.textContent).toContain('1 of 3 passages tested, 1 left out, 1 not finished.');
+    cleanup();
+    show({ ...draft, agenda: ['P1', 'P2', 'P3'] });
+    expect(document.body.textContent).toContain('1 of 3 passages tested, 2 not finished.');
+    expect(document.body.textContent).not.toContain('left out');
+  });
+
   it('does not show the old quote on a changed row when new words were only added beside it', () => {
     // The passage still holds the quoted words, which is what an insertion leaves.
     show(draftOf(part([answered('a', 'changed')])));

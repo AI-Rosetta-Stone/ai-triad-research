@@ -39,10 +39,12 @@ export type ScreenKind = 'problem' | 'wording note';
 export interface DraftProblemScreenProps {
   part: DraftPart;
   problem: DraftProblem;
-  /** "Problem 3 of 7", or "Wording note 1 of 2", and the passage. */
+  /** "1 of 29 · Wording note 2 · Sec. 206(a)": the place in the list's order, the name and the passage. */
   where: string;
   hasPrevious: boolean;
   hasNext: boolean;
+  /** Nothing else is left to decide, so keeping or setting aside leads to the last screen. */
+  lastOpen?: boolean;
   /** What the list holds: "27 problems and 2 wording notes". */
   all: string;
   /** What the screens before and after are. */
@@ -156,7 +158,7 @@ export function Fixes({ fixes, label, onWrite }: { fixes: readonly OfferedChange
   );
 }
 
-interface ButtonsProps extends Pick<DraftProblemScreenProps, 'part' | 'problem' | 'hasNext' | 'nextKind' | 'runOff' | 'actions'> {
+interface ButtonsProps extends Pick<DraftProblemScreenProps, 'part' | 'problem' | 'hasNext' | 'lastOpen' | 'nextKind' | 'runOff' | 'actions'> {
   untested: boolean;
   save: (next: DraftAnswer | undefined) => boolean;
 }
@@ -165,14 +167,14 @@ interface ButtonsProps extends Pick<DraftProblemScreenProps, 'part' | 'problem' 
 const Onward = ({ shown, kind, onClick }: { shown: boolean; kind: ScreenKind; onClick: () => void }) =>
   (shown ? <button type="button" className="dp-link" onClick={onClick}>Next {kind}</button> : null);
 
-const BothChoices = ({ hasNext }: { hasNext: boolean }) => (
+const BothChoices = ({ lastOpen }: { lastOpen?: boolean }) => (
   <p className="dr-foot dr-both">
-    Keep my wording: the objection stands, and you are leaving the words. Not a problem: you think the objection is wrong, so it is set aside. {hasNext ? 'Both move on to the next one.' : 'Both take you to the last screen.'}
+    Keep my wording: the objection stands, and you are leaving the words. Not a problem: you think the objection is wrong, so it is set aside. {lastOpen ? 'Both take you to the last screen.' : 'Both move on to the next one.'}
   </p>
 );
 
 /** The row that stays at the bottom of a wide window. */
-function Buttons({ part, problem, hasNext, nextKind = 'problem', runOff, actions, untested, save }: ButtonsProps) {
+function Buttons({ part, problem, hasNext, lastOpen, nextKind = 'problem', runOff, actions, untested, save }: ButtonsProps) {
   const answer = problem.answer;
   const on = () => (hasNext ? actions.onGo(1) : actions.onFinish());
   const answerAndGo = (kind: 'kept' | 'not_a_problem') => { if (save({ kind })) actions.onDecided(kind); };
@@ -194,7 +196,7 @@ function Buttons({ part, problem, hasNext, nextKind = 'problem', runOff, actions
         {answer?.kind === 'changed' && <button type="button" className="dp-link" onClick={() => save(undefined)}>Undo my change</button>}
         <Onward shown={!!answer && hasNext} kind={nextKind} onClick={on} />
       </div>
-      {!answer && <BothChoices hasNext={hasNext} />}
+      {!answer && <BothChoices lastOpen={lastOpen} />}
     </div>
   );
 }
@@ -239,12 +241,12 @@ const Where = ({ where, hasPrevious, hasNext, previousKind = 'problem', nextKind
 );
 
 export function DraftProblemScreen(props: DraftProblemScreenProps) {
-  const { part, problem, where, hasPrevious, hasNext, all, previousKind, nextKind, recorded, passage, earlier, label, unfinished, cards, runOff, runNote, actions, notPeople } = props;
+  const { part, problem, where, hasPrevious, hasNext, lastOpen, all, previousKind, nextKind, recorded, passage, earlier, label, unfinished, cards, runOff, runNote, actions, notPeople } = props;
   const [refused, setRefused] = useState(false);
   const save = (next: DraftAnswer | undefined) => { const saved = actions.onAnswer(next); setRefused(!saved); return saved; };
   const untested = problemState(part, problem) === 'untested';
   const rest = restOf(problem);
-  const buttons = <Buttons part={part} problem={problem} hasNext={hasNext} nextKind={nextKind} runOff={runOff} actions={actions} untested={untested} save={save} />;
+  const buttons = <Buttons part={part} problem={problem} hasNext={hasNext} lastOpen={lastOpen} nextKind={nextKind} runOff={runOff} actions={actions} untested={untested} save={save} />;
   const canAsk = cards.some(c => c.kind === 'raised' && (c.column.state === 'unasked' || c.column.state === 'unread'));
   return (
     <div className="dr-page dr-problem">

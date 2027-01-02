@@ -222,9 +222,9 @@ export function DraftDebatePage({ startPartId, startProblemId, draft, sections, 
   const page = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const raised = [...page.current?.querySelectorAll<HTMLElement>('[data-problem]') ?? []].find(el => el.dataset.problem === startProblemId);
-    // The critic's answer stands just above the sentence that became the problem.
-    const from = (raised?.previousElementSibling ?? raised) as HTMLElement | undefined;
-    if (from) scrollWithin(from, { block: 'start' });
+    // Centred on the sentence that became the problem, with the end of the critic's answer above it. Starting at the
+    // answer would leave the sentence off screen under a long one, and a second problem from it further down still.
+    if (raised) scrollWithin(raised, { block: 'center' });
   }, [startProblemId]);
   const shown = debatedSections(sections);
   const index = Math.min(at, shown.length - 1);

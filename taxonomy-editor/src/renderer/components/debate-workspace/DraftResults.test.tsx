@@ -231,10 +231,10 @@ describe('a test not finished, and a draft nobody objected to (t/3964, s05, s06 
     expect(screen.queryByRole('button', { name: /^Open section/ })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Open problem 5' }));
     expect(screen.getByRole('heading', { name: 'Second problem 3' })).toBeTruthy();
-    const top = screen.getByText(/Problem 5 of 7/).parentElement!;
+    const top = screen.getByText(/5 of 7 · Problem 5/).parentElement!;
     fireEvent.click(within(top).getByRole('button', { name: 'Next problem' }));
     expect(screen.getByRole('heading', { name: 'Second problem 4' })).toBeTruthy();
-    fireEvent.click(within(screen.getByText(/Problem 6 of 7/).parentElement!).getByRole('button', { name: 'Previous problem' }));
+    fireEvent.click(within(screen.getByText(/6 of 7 · Problem 6/).parentElement!).getByRole('button', { name: 'Previous problem' }));
     expect(screen.getByRole('heading', { name: 'Second problem 3' })).toBeTruthy();
   });
 
@@ -462,7 +462,7 @@ describe('the problem screen says what is unread and who has no column (t/3982)'
   it('does not say Finished while a section is unread', () => {
     show({ agenda: ['P1', 'P2'], parts: [part([problem()]), rest] });
     expect(screen.getByText('The test is not finished. 1 of 2 passages was read.')).toBeTruthy();
-    expect(screen.getByText('Problem 1 of 1 · Passage 1')).toBeTruthy();
+    expect(screen.getByText('1 of 1 · Problem 1 · Passage 1')).toBeTruthy();
     expect(screen.queryByText(/^Finished\./)).toBeNull();
   });
 

@@ -95,6 +95,35 @@ export const wordingNotes = (draft: DraftTest): WordingNote[] =>
   draft.parts.flatMap(part => (part.problems ?? []).filter(p => p.from_wording).map(problem => ({ part, problem })))
     .map((note, i) => ({ label: `Wording note ${i + 1}`, at: i, ...note }));
 
+export interface Screen { at: number; part: DraftPart; problem: DraftProblem }
+
+/** The problems and wording notes in the order the list shows them: what can't work as written, the groups, the other
+ *  notes. `at` is a row's place on the problem screen, which holds the problems and then the notes. */
+export function screenOrder(problems: readonly Numbered[], notes: readonly WordingNote[]): Screen[] {
+  const row = (r: Numbered): Screen => ({ at: r.number - 1, part: r.part, problem: r.problem });
+  const note = (n: WordingNote): Screen => ({ at: problems.length + n.at, part: n.part, problem: n.problem });
+  return [
+    ...problems.filter(r => r.problem.cannot_work).map(row), ...notes.filter(n => n.problem.cannot_work).map(note),
+    ...raisedGroups(problems.filter(r => !r.problem.cannot_work)).flatMap(g => g.rows).map(row),
+    ...notes.filter(n => !n.problem.cannot_work).map(note),
+  ];
+}
+
+const isOpen = (screen: Screen): boolean => problemState(screen.part, screen.problem) === 'open';
+
+export const firstOpen = (order: readonly Screen[]): number | undefined => order.find(isOpen)?.at;
+
+/** Where `at` stands in the list's order, what is on each side of it, and the next one not decided, wrapping to the top. */
+export function placeIn(order: readonly Screen[], at: number) {
+  const pos = order.findIndex(screen => screen.at === at);
+  return {
+    pos,
+    previous: order[pos - 1]?.at,
+    next: order[pos + 1]?.at,
+    nextOpen: firstOpen([...order.slice(pos + 1), ...order.slice(0, pos)]),
+  };
+}
+
 const AROUND = 90;
 
 export interface Excerpt { before: string; quote: string; after: string }

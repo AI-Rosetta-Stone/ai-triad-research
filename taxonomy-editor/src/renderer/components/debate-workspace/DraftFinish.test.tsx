@@ -85,9 +85,9 @@ describe('DraftFinish', () => {
 describe('the ways to the last screen', () => {
   const actions: ResultsActions = { onAnswer: vi.fn(() => true), onAnswerPassage: vi.fn(() => true), onTest: vi.fn(), onEditSection: vi.fn(() => true), onTestRest: vi.fn(), onUndo: vi.fn(() => true), onAskReasons: vi.fn(), onReadDebate: vi.fn(), onShowTable: vi.fn(), onClose: vi.fn() };
   const one: DraftTest = { agenda: ['P1'], parts: [{ ...parts[0], problems: [problem('open'), problem('next')] }] };
-  function Screen({ from }: { from: ResultsView }) {
+  function Screen({ from, draft = one }: { from: ResultsView; draft?: DraftTest }) {
     const [view, setView] = useState<ResultsView>(from);
-    return <DraftResults title="My draft" draft={one} transcript={[]} camps={camps} view={view} onView={setView} asking={false} runNote={(_d, _i, buttons) => buttons} actions={actions} />;
+    return <DraftResults title="My draft" draft={draft} transcript={[]} camps={camps} view={view} onView={setView} asking={false} runNote={(_d, _i, buttons) => buttons} actions={actions} />;
   }
   const finish = { name: 'Finish: see my draft and what is open' };
 
@@ -103,6 +103,9 @@ describe('the ways to the last screen', () => {
     cleanup();
     render(<Screen from={{ name: 'problem', at: 1 }} />);
     expect(screen.getByRole('button', finish)).toBeTruthy();
+    cleanup();
+    // Keeping leads here only once nothing else is left to decide.
+    render(<Screen from={{ name: 'problem', at: 1 }} draft={{ agenda: ['P1'], parts: [{ ...parts[0], problems: [problem('done', { answer: { kind: 'kept' } }), problem('next')] }] }} />);
     fireEvent.click(screen.getByRole('button', { name: 'Keep my wording' }));
     expect(screen.getByRole('heading', { name: 'Where your draft stands' })).toBeTruthy();
   });

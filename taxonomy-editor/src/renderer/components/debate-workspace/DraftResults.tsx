@@ -13,7 +13,7 @@ import { NOT_SAVED } from './ProblemCard';
 import { DraftProblemScreen, Fixes } from './DraftProblemScreen';
 import { criticCards, needsOf } from './draftCardsModel';
 import { quotesOf, samePointAt } from './draftJoinedModel';
-import { countedItems, passageName, wordingNotes, earlierWording } from './draftListModel';
+import { countedItems, passageName, wordingNotes, earlierWording, placeIn, screenOrder } from './draftListModel';
 import type { RecordedAnswer } from './DraftRecorded';
 import { wordsIn } from '@lib/debate/draftTest/quote';
 import { isHardWrapped, joinWrapped } from './draftReflow';
@@ -273,8 +273,9 @@ function Home(props: DraftResultsProps) {
 export function DraftResults(props: DraftResultsProps) {
   const { draft, transcript, camps, view, onView, actions, asking, runOff } = props;
   const problems = numberedProblems(draft);
-  // The wording notes follow the problems: one index for the screen's Previous and Next.
-  const screens = [...problems, ...wordingNotes(draft)];
+  // One index per screen: the problems, then the wording notes. Previous and Next go in the list's order, not this one.
+  const notes = wordingNotes(draft);
+  const screens = [...problems, ...notes];
   if (view.name === 'retest') return <Retested {...props} partId={view.partId} />;
   const kindAt = (at: number) => (at < problems.length ? 'problem' : 'wording note');
   /** What was just recorded, while it still stands; taking it back leaves the author on `here`. */
@@ -299,16 +300,18 @@ export function DraftResults(props: DraftResultsProps) {
   const key = `${part.id}/${problem.id}`;
   const label = (id: string) => camps.find(c => c.id === id)?.label ?? id;
   const passage = passageName(draft, part);
-  const counted = view.at < problems.length ? `Problem ${view.at + 1} of ${problems.length}` : `Wording note ${view.at - problems.length + 1} of ${screens.length - problems.length}`;
+  const order = screenOrder(problems, notes);
+  const place = placeIn(order, view.at);
+  const name = view.at < problems.length ? `Problem ${view.at + 1}` : `Wording note ${view.at - problems.length + 1}`;
   const here: ResultsView = { name: 'problem', at: view.at };
   return (
     <DraftProblemScreen
-      key={key} part={part} problem={problem} passage={passage} where={`${counted} · ${passage}`} all={countedItems(problems.length, screens.length - problems.length)} label={label}
-      previousKind={kindAt(view.at - 1)} nextKind={kindAt(view.at + 1)} recorded={recorded(view.decided, here)}
-      hasPrevious={view.at > 0} hasNext={view.at < screens.length - 1} unfinished={readSoFar(draft) ? `${NOT_FINISHED} ${readSoFar(draft)}` : undefined}
+      key={key} part={part} problem={problem} passage={passage} where={`${place.pos + 1} of ${screens.length} · ${name} · ${passage}`} all={countedItems(problems.length, screens.length - problems.length)} label={label}
+      previousKind={kindAt(place.previous ?? 0)} nextKind={kindAt(place.next ?? 0)} recorded={recorded(view.decided, here)}
+      hasPrevious={place.previous !== undefined} hasNext={place.next !== undefined} lastOpen={place.nextOpen === undefined} unfinished={readSoFar(draft) ? `${NOT_FINISHED} ${readSoFar(draft)}` : undefined}
       earlier={earlierWording(draft, part, problem)}
       samePoint={samePointAt(screens, problem).map(at => ({
-        step: at - view.at,
+        step: placeIn(order, at).pos - place.pos,
         name: at < problems.length ? `problem ${at + 1}` : `wording note ${at - problems.length + 1}`,
         passage: passageName(draft, screens[at].part),
       }))}
@@ -327,12 +330,12 @@ export function DraftResults(props: DraftResultsProps) {
         onTest: () => { onView({ name: 'retest', partId: part.id }); actions.onTest(part.id); },
         onAskReasons: () => actions.onAskReasons(part.id),
         onReadDebate: actions.onReadDebate,
-        onGo: step => onView({ name: 'problem', at: view.at + step }),
+        onGo: step => onView({ name: 'problem', at: order[place.pos + step].at }),
         onAll: () => onView({ name: 'overview' }),
         onFinish: () => onView({ name: 'finish' }),
         onDecided: kind => {
           const decided = { at: view.at, kind };
-          onView(view.at < screens.length - 1 ? { name: 'problem', at: view.at + 1, decided } : { name: 'finish', decided });
+          onView(place.nextOpen === undefined ? { name: 'finish', decided } : { name: 'problem', at: place.nextOpen, decided });
         },
       }}
       notPeople={NOT_PEOPLE}

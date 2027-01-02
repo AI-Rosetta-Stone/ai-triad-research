@@ -8,7 +8,7 @@ import { joinDraft } from '@lib/debate/draftTest/parts';
 import type { DraftTest } from '@lib/debate/draftTest/types';
 import type { TranscriptEntry } from '@lib/debate/types';
 import { answersLost, numberedProblems } from './draftDebateModel';
-import { countedItems, passageName, problemState, progressLine, quietLine, raisedGroups, startLine, wordingNotes } from './draftListModel';
+import { countedItems, firstOpen, passageName, problemState, progressLine, quietLine, raisedGroups, screenOrder, startLine, wordingNotes } from './draftListModel';
 import type { ReaderInfo } from './DraftOutcome';
 import { DraftProblemRows, DraftWordingRows } from './DraftProblemRows';
 import { changedSinceRead, joinNames, repeatedIdea, retestOf } from './draftProblemScreenModel';
@@ -104,24 +104,18 @@ function Notices({ draft, transcript, retested, label, onRetest, onChanged, onRe
 type Problems = ReturnType<typeof numberedProblems>;
 type Notes = ReturnType<typeof wordingNotes>;
 
-/** The first row not decided, in the order the list shows them: its place on the problem screen. Undefined once all are. */
-function firstOpen(flagged: Problems, flaggedNotes: Notes, others: Problems, notes: Notes, problems: number): number | undefined {
-  const rows = [
-    ...flagged.map(r => ({ ...r, at: r.number - 1 })), ...flaggedNotes.map(n => ({ ...n, at: problems + n.at })),
-    ...raisedGroups(others).flatMap(g => g.rows).map(r => ({ ...r, at: r.number - 1 })), ...notes.map(n => ({ ...n, at: problems + n.at })),
-  ];
-  return rows.find(r => problemState(r.part, r.problem) === 'open')?.at;
-}
-
 /** How much of the draft the critics read. A draft that is one passage needs no count. */
 function Tested({ draft, onShowDraft }: { draft: DraftTest; onShowDraft: () => void }) {
   const total = draft.parts.length;
   if (total < 2) return null;
   const tested = draft.parts.filter(p => p.state === 'done').length;
   if (tested === total) return <p className="dr-state">All {total} passages tested.</p>;
+  // Left out is what the author left out; a passage chosen and not finished is not that.
+  const unfinished = draft.parts.filter(p => p.state !== 'done' && draft.agenda.includes(p.id)).length;
+  const rest = [[total - tested - unfinished, 'left out'], [unfinished, 'not finished']].filter(([n]) => n).map(([n, what]) => `, ${n} ${what}`).join('');
   return (
     <p className="dr-state">
-      {tested} of {total} passages tested, {total - tested} left out. <button type="button" className="dp-link" onClick={onShowDraft}>See them on your draft</button>
+      {tested} of {total} passages tested{rest}. <button type="button" className="dp-link" onClick={onShowDraft}>See them on your draft</button>
     </p>
   );
 }
@@ -164,7 +158,7 @@ export function DraftProblemList({ draft, transcript, camps, notPeople, onOpen, 
 
   return (
     <div className="dr-page">
-      <Heading draft={draft} problems={problems} notes={notes} first={firstOpen(flagged, flaggedNotes, others, notes.filter(n => !n.problem.cannot_work), problems.length)} onOpen={onOpen} onFinish={onFinish} onShowDraft={onShowDraft} />
+      <Heading draft={draft} problems={problems} notes={notes} first={firstOpen(screenOrder(problems, notes))} onOpen={onOpen} onFinish={onFinish} onShowDraft={onShowDraft} />
       {(problems.length > 0 || notes.length > 0) && <button type="button" className="dp-link dr-back" onClick={onShowDraft}>Show them on my draft instead</button>}
       <Notices draft={draft} transcript={transcript} retested={retested} label={label} onRetest={onRetest} onChanged={onChanged} onReadDebate={onReadDebate} />
       {nothing && <p>That is not the same as no objection: not every critic said it had none. Read the debate to see what each said.</p>}
