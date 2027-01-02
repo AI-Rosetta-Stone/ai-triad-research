@@ -68,12 +68,12 @@ describe('DraftDebatePage', () => {
   it('shows one section at a time, each reader’s answer in section words, and what the app did', () => {
     page();
     expect(screen.getByRole('heading', { name: 'Section 1 of 2: Title P1' })).toBeTruthy();
-    expect(card('Safetyist, Opening').getByText(/I object to this section\./)).toBeTruthy();
+    expect(card('Safetyist, Opening · Objects').getByText('<b>hidden</b>')).toBeTruthy();
+    expect(screen.queryByText(/I object to this section/)).toBeNull();
     expect(card('First look, Before the debate').getByText('The Safetyist objects: show the score')).toBeTruthy();
     expect(card('List of problems').getByText('1 problem listed from the readers’ objections.')).toBeTruthy();
     expect(card('Second check').getByText('A second model read the list and removed 2 items that the answers did not support.')).toBeTruthy();
     expect(screen.queryByRole('article', { name: 'Why each reader objects' })).toBeNull();
-    expect(screen.queryByText(/No objection to this section/)).toBeNull();
 
     fireEvent.click(screen.getAllByRole('button', { name: 'Next section' })[0]);
     expect(screen.getByRole('heading', { name: 'Section 2 of 2: Title P2' })).toBeTruthy();
@@ -84,8 +84,8 @@ describe('DraftDebatePage', () => {
 
   it('shows in How the exact prompt and answer as plain text, and each unused try with its reason', () => {
     const { container } = page();
-    view('Safetyist, Opening', /^How/);
-    const how = card('Safetyist, Opening');
+    view('Safetyist, Opening · Objects', /^How/);
+    const how = card('Safetyist, Opening · Objects');
     expect(how.getByText('Model: model-a (Acme) · 2 tries · 3 seconds')).toBeTruthy();
     expect(how.getByText('**second** prompt')).toBeTruthy();
     expect(how.getByText('answer two')).toBeTruthy();
@@ -114,7 +114,7 @@ describe('DraftDebatePage', () => {
     page();
     const every = within(screen.getByRole('group', { name: 'Every step' }));
     fireEvent.click(every.getByRole('radio', { name: /^Why/ }));
-    expect(card('Safetyist, Opening').getByText('This answer cited none of the reader’s ideas.')).toBeTruthy();
+    expect(card('Safetyist, Opening · Objects').getByText('This answer cited none of the reader’s ideas.')).toBeTruthy();
     expect(card('List of problems').queryByRole('radio', { name: /^Why/ })).toBeNull();
     expect(card('List of problems').getByRole('radio', { name: 'Statement' }).getAttribute('aria-checked')).toBe('true');
     fireEvent.click(every.getByRole('radio', { name: /^How/ }));
@@ -123,17 +123,17 @@ describe('DraftDebatePage', () => {
 
   it('groups the ideas a turn cited, and names one that has left the taxonomy', () => {
     const cited = transcript.map(e => (e.id === 's1' ? { ...e, taxonomy_refs: [{ node_id: 'saf-desires-901' }, { node_id: 'saf-beliefs-901' }] } as unknown as TranscriptEntry : e));
-    page({ transcript: cited });
-    view('Safetyist, Opening', /^Why \(2\)/);
-    const why = card('Safetyist, Opening');
+    page({ transcript: cited, sections: draftSections(draft, cited) });
+    view('Safetyist, Opening · Objects', /^Why \(2\)/);
+    const why = card('Safetyist, Opening · Objects');
     expect(why.getAllByRole('region').map(r => r.getAttribute('aria-label'))).toEqual(['Beliefs', 'Desires']);
     expect(why.getByText('An idea no longer in the taxonomy (saf-beliefs-901).')).toBeTruthy();
   });
 
   it('says plainly that a test run before calls were saved has no prompts', () => {
     page({ log: {} });
-    view('Safetyist, Opening', /^How/);
-    expect(card('Safetyist, Opening').getByText(OLD_TEST)).toBeTruthy();
+    view('Safetyist, Opening · Objects', /^How/);
+    expect(card('Safetyist, Opening · Objects').getByText(OLD_TEST)).toBeTruthy();
   });
 
   it('shows the whole section on request, and the way to the problem a turn raised', () => {
@@ -144,6 +144,41 @@ describe('DraftDebatePage', () => {
     expect(container.querySelector('.ds-whole blockquote')!.textContent).toBe('Applicants will not see their score.');
     fireEvent.click(screen.getByRole('button', { name: 'Open problem 1' }));
     expect(open).toHaveBeenCalledWith('P1', 'p');
+  });
+});
+
+describe('DraftDebatePage, Design t/3991#8', () => {
+  it('moves the app\u2019s opening line to the header, so the large first letter falls on the reader\u2019s words', () => {
+    const long = 'On "x": the newest residents have no card yet, so the people this is meant to reach are turned away.';
+    const said = transcript.map(e => (e.id === 's1' ? { ...e, content: `I would accept this part only on a condition.\n\n${long}` } : e));
+    page({ transcript: said, sections: draftSections(draft, said) });
+    const cap = card('Safetyist, Opening · Accepts on a condition').getByText(/the newest residents/).closest('.debate-statement-content')!;
+    expect(cap.className).toContain('has-dropcap');
+    expect(cap.textContent!.startsWith('On ')).toBe(true);
+  });
+
+  it('keeps the line where nothing follows it', () => {
+    page({ startPartId: 'P2' });
+    expect(card('Safetyist, Opening').getByText('No objection to this section.')).toBeTruthy();
+  });
+
+  it('opens on the section the author came from', () => {
+    page({ startPartId: 'P2' });
+    expect(screen.getByRole('heading', { name: 'Section 2 of 2: Title P2' })).toBeTruthy();
+  });
+
+  it('keeps an earlier debate of a section folded below, with its own calls', () => {
+    const old = turn('o1', 'P1', 'safetyist', 1, 'I object to this part.\n\nOld words.', 'objection');
+    const retested: DraftTest = { ...draft, parts: [{ ...draft.parts[0], run: 1, earlier: [{ text: 'The old text.', problems: [], result: { positions: {}, entry_ids: ['o1'] } }] }, draft.parts[1]] };
+    const calls = [call({ camp: 'safetyist', run: 0, prompt: 'the old prompt', entry_id: 'o1' }), call({ camp: 'safetyist', run: 1, prompt: 'the new prompt', entry_id: 's1' })].reduce<DraftCallLog>(addDraftCall, {});
+    page({ draft: retested, sections: draftSections(retested, [...transcript, old]), transcript: [...transcript, old], log: calls });
+    expect(screen.queryByText('Old words.')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Earlier debate of this section' }));
+    expect(screen.getByText('The old text.')).toBeTruthy();
+    const before = within(screen.getByText('Old words.').closest('article')!);
+    fireEvent.click(before.getByRole('radio', { name: /^How/ }));
+    expect(before.getByText('the old prompt')).toBeTruthy();
+    expect(before.queryByText('the new prompt')).toBeNull();
   });
 });
 

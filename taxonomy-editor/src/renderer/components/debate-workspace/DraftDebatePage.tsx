@@ -14,8 +14,8 @@ import { DraftStepCard, type DraftStepCardProps } from './DraftStepCard';
 import { DraftWords, InDraft } from './DraftWords';
 import { RoundHeading } from './RoundHeading';
 import { StatementTierPills } from './StatementTierPills';
-import type { DraftSection, DraftTurn } from './draftDebateModel';
-import { askedWhy, checkStatement, debatedSections, firstLookCalls, firstLookLines, listStatement, stepCalls, turnCalls } from './draftStepsModel';
+import { turnsOf, type DraftSection, type DraftTurn } from './draftDebateModel';
+import { askedWhy, checkStatement, debatedSections, firstLookCalls, firstLookLines, listStatement, runOf, splitOpening, stepCalls, turnCalls } from './draftStepsModel';
 import './DraftDebate.css';
 
 type OpenProblem = (partId: string, problemId: string) => void;
@@ -47,11 +47,13 @@ function TurnCard({ turn, entry, section, shared, onOpenProblem }: {
   const text = part.debated_text ?? part.text;
   const calls = turnCalls(shared.log.draft_calls ?? [], part, turn);
   const tried = calls.length > 0 ? ` in ${calls.length} ${calls.length === 1 ? 'try' : 'tries'}` : '';
+  const { says, rest } = splitOpening(turn.text);
+  const when = turn.round === 1 ? 'Opening' : `Round ${turn.round}`;
   return (
     <>
       <DraftStepCard
         {...card(shared, turn.id)}
-        name={shared.label(turn.camp)} kind={turn.round === 1 ? 'Opening' : `Round ${turn.round}`} camp={turn.camp}
+        name={shared.label(turn.camp)} kind={says ? `${when} · ${says}` : when} camp={turn.camp}
         why={turn.failed ? undefined : entry} groups={calls.length > 0 ? [{ camp: turn.camp, calls }] : []}
       >
         {turn.failed ? (
@@ -60,8 +62,8 @@ function TurnCard({ turn, entry, section, shared, onOpenProblem }: {
             <button type="button" className="dp-link" onClick={() => shared.setTier(turn.id, 'reasoning')}>See what it was asked and what it said</button>
           </p>
         ) : (
-          <div className={`debate-statement-content prose${hasDropCap(turn.text) ? ' has-dropcap' : ''}`}>
-            <p className="ds-said"><DraftWords said={turn.text} text={text} /></p>
+          <div className={`debate-statement-content prose${hasDropCap(rest) ? ' has-dropcap' : ''}`}>
+            <p className="ds-said"><DraftWords said={rest} text={text} /></p>
           </div>
         )}
       </DraftStepCard>
@@ -122,6 +124,30 @@ function WholeSection({ section }: { section: DraftSection }) {
   );
 }
 
+/** A section that was tested again keeps what the readers said before, folded, newest first. */
+function Earlier({ section, transcript, entries, shared }: {
+  section: DraftSection; transcript: readonly TranscriptEntry[]; entries: Map<string, TranscriptEntry>; shared: CardShared;
+}) {
+  const [open, setOpen] = useState(false);
+  const { part } = section;
+  const results = (part.earlier ?? []).flatMap(e => (e.result ? [{ text: e.text, ids: e.result.entry_ids }] : [])).reverse();
+  const before = results.map(r => ({
+    ...section, part: { ...part, text: r.text, debated_text: r.text, run: runOf(shared.log.draft_calls ?? [], r.ids) }, turns: turnsOf(r.ids, transcript),
+  })).filter(s => s.turns.length > 0);
+  if (before.length === 0) return null;
+  return (
+    <div className="ds-earlier">
+      <button type="button" className="dp-link" aria-expanded={open} onClick={() => setOpen(v => !v)}>Earlier debate of this section</button>
+      {open && before.map(s => (
+        <div key={s.turns[0].id}>
+          <blockquote className="ds-then">{s.part.text}</blockquote>
+          <Rounds section={s} entries={entries} shared={shared} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function Rounds({ section, entries, shared, onOpenProblem }: {
   section: DraftSection; entries: Map<string, TranscriptEntry>; shared: CardShared; onOpenProblem?: OpenProblem;
 }) {
@@ -145,10 +171,12 @@ export interface DraftDebatePageProps {
   company: (model: string) => string;
   onBack: () => void;
   onOpenProblem?: OpenProblem;
+  /** The section to open on, when the author came from one of its problems. */
+  startPartId?: string;
 }
 
-export function DraftDebatePage({ draft, sections, transcript, log, campLabel, company, onBack, onOpenProblem }: DraftDebatePageProps) {
-  const [at, setAt] = useState(0);
+export function DraftDebatePage({ startPartId, draft, sections, transcript, log, campLabel, company, onBack, onOpenProblem }: DraftDebatePageProps) {
+  const [at, setAt] = useState(() => Math.max(0, debatedSections(sections).findIndex(s => s.part.id === startPartId)));
   const [views, setViews] = useState<Views>({ every: 'detailed', own: {} });
   const top = useRef<HTMLHeadingElement>(null);
   const shown = debatedSections(sections);
@@ -189,6 +217,7 @@ export function DraftDebatePage({ draft, sections, transcript, log, campLabel, c
           {section.quiet && <p className="ds-note">No reader objected, so there was no debate.</p>}
           <Rounds section={section} entries={entries} shared={shared} onOpenProblem={onOpenProblem} />
           <AfterRounds section={section} shared={shared} />
+          <Earlier section={section} transcript={transcript} entries={entries} shared={shared} />
           {pager}
         </div>
       )}

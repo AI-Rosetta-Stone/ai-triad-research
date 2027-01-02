@@ -51,6 +51,9 @@
 .ds-said { white-space: pre-wrap; overflow-wrap: anywhere; }
 .ds-card .debate-statement-body p.ds-note { max-width: none; }
 .ds-aside { color: var(--text-secondary); font-size: var(--text-sm); }
+.ds-card .debate-statement-content.prose .ds-aside { font-family: var(--font-ui); }
+.ds-card .debate-statement-content .dp-link { font: inherit; }
+.ds-then { margin: var(--sp-3) 0 0; padding-left: var(--sp-3); border-left: 3px solid var(--border-color); font-family: var(--font-prose); white-space: pre-wrap; overflow-wrap: anywhere; }
 .ds-model { margin: var(--sp-2) 0; color: var(--text-secondary); font-size: var(--text-sm); }
 .ds-note { margin: var(--sp-2) 0; padding: var(--sp-2) var(--sp-3); border: 1px solid var(--border-color); border-radius: var(--radius-md); font-size: var(--text-sm); overflow-wrap: anywhere; }
 .ds-who { margin: var(--sp-3) 0 0; font-size: var(--text-sm); }

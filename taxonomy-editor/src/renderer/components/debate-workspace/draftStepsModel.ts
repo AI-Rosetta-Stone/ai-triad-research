@@ -14,6 +14,10 @@ type Step = DraftCallRecord['step'];
 const ofPart = (calls: readonly StoredDraftCall[], step: Step, part: DraftPart): StoredDraftCall[] =>
   calls.filter(c => c.step === step && c.part_id === part.id && (c.run ?? 0) === (part.run ?? 0));
 
+/** The run an earlier result's calls were made in; none of them is known when no turn of it was used. */
+export const runOf = (calls: readonly StoredDraftCall[], entryIds: readonly string[]): number =>
+  calls.find(c => c.entry_id !== undefined && entryIds.includes(c.entry_id))?.run ?? -1;
+
 /** One reader's tries in one round. The try that became the turn names its run, so an older run's calls stay apart. */
 export function turnCalls(calls: readonly StoredDraftCall[], part: DraftPart, turn: { id: string; camp: string; round: number }): StoredDraftCall[] {
   const run = calls.find(c => c.entry_id === turn.id)?.run ?? part.run ?? 0;
@@ -34,6 +38,22 @@ function byCamp(calls: StoredDraftCall[]): CallGroup[] {
 
 /** Sections that have been debated, which are the ones the page can show. */
 export const debatedSections = <T extends { turns: readonly unknown[] }>(sections: readonly T[]): T[] => sections.filter(s => s.turns.length > 0);
+
+// The three lines the app writes at the head of a first answer (reply.ts), in section words, and what each says.
+const OPENINGS: readonly [string, string][] = [
+  ['I object to this section.', 'Objects'],
+  ['I would accept this section only on a condition.', 'Accepts on a condition'],
+  ['No objection to this section.', 'No objection'],
+];
+
+/** The app's opening line goes to the card's header, so the text starts at the reader's own words. It stays where
+ *  nothing follows it. */
+export function splitOpening(text: string): { says?: string; rest: string } {
+  for (const [line, says] of OPENINGS) {
+    if (text.startsWith(`${line}\n\n`)) return { says, rest: text.slice(line.length + 2) };
+  }
+  return { rest: text };
+}
 
 const plural = (n: number, one: string): string => `${n} ${one}${n === 1 ? '' : 's'}`;
 
