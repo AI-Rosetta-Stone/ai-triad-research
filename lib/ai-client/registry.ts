@@ -1068,6 +1068,10 @@ export function findCacheWritePricingViolations(registry: ModelRegistry): string
   });
 }
 
+/** Anthropic charges this many times the input price to store text for five minutes, on every Claude model
+    (platform.claude.com/docs/en/about-claude/pricing, read 2027-01-02). Our requests use the five-minute store. */
+const CLAUDE_CACHE_WRITE_MULTIPLIER = 1.25;
+
 /**
  * Estimated USD cost of one call. `modelId` is the friendly `models[].id` (or alias) the caller
  * invoked, NOT the apiModelId: pricing is keyed by id (t/3946), and an apiModelId can be shared by
@@ -1086,14 +1090,17 @@ export function estimateCost(
   const inputTokens = usage.promptTokens ?? 0;
   const outputTokens = usage.completionTokens ?? 0;
   const cachedTokens = usage.cachedTokens ?? 0;
-  const nonCachedInput = Math.max(0, inputTokens - cachedTokens);
+  // t/4016: Claude's input count leaves cache reads and writes out; every other provider's includes the reads.
+  const claude = registry.models.find((m) => m.id === key)?.backend === 'claude';
+  const nonCachedInput = claude ? inputTokens : Math.max(0, inputTokens - cachedTokens);
+  const writeCost = claude ? ((usage.cacheWriteTokens ?? 0) / 1_000_000) * p.inputPer1M * CLAUDE_CACHE_WRITE_MULTIPLIER : 0;
   if (p.cachedInputPer1M == null && cachedTokens > 0) warnFullRateCachedTokens(key, cachedTokens);
   const cachedCost = p.cachedInputPer1M != null
     ? (cachedTokens / 1_000_000) * p.cachedInputPer1M
     : (cachedTokens / 1_000_000) * p.inputPer1M;
   const inputCost = (nonCachedInput / 1_000_000) * p.inputPer1M * cacheWriteFactor(p, at);
   const outputCost = (outputTokens / 1_000_000) * p.outputPer1M;
-  return inputCost + cachedCost + outputCost;
+  return inputCost + writeCost + cachedCost + outputCost;
 }
 
 export function loadModelRegistry(repoRoot: string): ModelRegistry {

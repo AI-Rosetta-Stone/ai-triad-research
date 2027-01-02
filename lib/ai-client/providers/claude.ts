@@ -35,6 +35,38 @@ function memoSamplingRejection(apiModelId: string, dropped: unknown, bodyText: s
   });
 }
 
+type TextBlock = { type: 'text'; text: string; cache_control?: { type: 'ephemeral' } };
+
+/** The system message takes one of Anthropic's four marks; two are offered to the user message. */
+const MAX_PREFIX_MARKS = 2;
+
+/** t/4016: split the user message into blocks that end, and are marked, at each offset. Joined, they equal `content`. */
+function withCacheMarks(content: string, ends: readonly number[] | undefined): string | TextBlock[] {
+  if (!ends?.length) return content;
+  const blocks: TextBlock[] = [];
+  let start = 0;
+  for (const end of ends) {
+    const text = content.slice(start, end);
+    // A low surrogate at `end` means the cut would split one character in two.
+    const splits = (content.charCodeAt(end) & 0xfc00) === 0xdc00;
+    if (ends.length > MAX_PREFIX_MARKS || !Number.isInteger(end) || end <= start || end > content.length || splits || !text.trim()) {
+      throw new ActionableError({
+        goal: 'Mark the part of a Claude prompt to store for re-use',
+        problem: `cachePrefixEnds [${ends.join(', ')}] is not usable for a ${content.length}-character prompt`,
+        location: 'ai-client.withCacheMarks',
+        nextSteps: [`Pass at most ${MAX_PREFIX_MARKS} ascending character offsets inside the prompt, each ending some text`],
+      });
+    }
+    blocks.push({ type: 'text', text, cache_control: { type: 'ephemeral' } });
+    start = end;
+  }
+  const rest = content.slice(start);
+  // Anthropic refuses a blank text block, so trailing blank space stays with the last marked one.
+  if (rest.trim()) blocks.push({ type: 'text', text: rest });
+  else blocks[blocks.length - 1].text += rest;
+  return blocks;
+}
+
 export async function generateViaClaude(
   fetchFn: FetchFn,
   prompt: string,
@@ -51,7 +83,7 @@ export async function generateViaClaude(
   const reqBody: Record<string, unknown> = {
     model: apiModelId,
     max_tokens: opts.maxTokens ?? 8192,
-    messages: [{ role: 'user', content: userContent }],
+    messages: [{ role: 'user', content: withCacheMarks(userContent, opts.cachePrefixEnds) }],
   };
   // Only include temperature when explicitly requested, and never for a model already known to reject it
   if (sendsTemperature(opts, apiModelId)) {

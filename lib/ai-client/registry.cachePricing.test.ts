@@ -71,7 +71,7 @@ describe('findPricingMissingCacheRate (t/3945)', () => {
 
 describe('estimateCost full-rate fallback WARN (t/3945)', () => {
   beforeEach(() => { record.mockClear(); _resetCacheRateWarnMemoForTests(); });
-  const r = reg([{ id: 'm', backend: 'claude' }, { id: 'n', backend: 'claude' }], {
+  const r = reg([{ id: 'm', backend: 'openai' }, { id: 'n', backend: 'openai' }], {
     m: { inputPer1M: 10, outputPer1M: 0 },
     n: { inputPer1M: 10, outputPer1M: 0, cachedInputPer1M: 1 },
   });

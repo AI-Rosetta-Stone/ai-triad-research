@@ -29,6 +29,9 @@ export interface GenerateOptions {
   jsonMode?: boolean;
   responseSchema?: Record<string, unknown>;
   systemMessage?: string;
+  /** Claude only (t/4016): up to two character offsets in the prompt, ascending. The prompt is stored for re-use up to each
+   *  one (Anthropic prompt caching). The text sent is unchanged. Other providers ignore it. */
+  cachePrefixEnds?: number[];
   tools?: ToolDefinition[];
   /** Task purpose for tiered model routing (e.g., 'summarization', 'draft'). */
   purpose?: string;
