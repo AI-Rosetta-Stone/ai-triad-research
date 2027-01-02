@@ -10,8 +10,10 @@ import { wordingNotes } from './draftListModel';
 import { isHardWrapped, itemsOf, joinWrapped } from './draftReflow';
 
 export interface PlacedProblem {
-  /** "3", or "W1". */
+  /** "3", or "note 1" for a wording note. */
   mark: string;
+  /** "Problem 3", or "Wording note 1". */
+  name: string;
   /** Its place on the problem screen. */
   at: number;
   part: DraftPart;
@@ -25,8 +27,8 @@ export interface MarkedParagraph { segments: Segment[]; cards: PlacedProblem[]; 
 
 /** Every problem and wording note, numbered as the list numbers them. */
 export function placedProblems(draft: DraftTest): PlacedProblem[] {
-  const problems = numberedProblems(draft).map(({ part, problem }, i) => ({ mark: String(i + 1), at: i, part, problem }));
-  const notes = wordingNotes(draft).map(({ label, part, problem }, i) => ({ mark: label, at: problems.length + i, part, problem }));
+  const problems = numberedProblems(draft).map(({ part, problem }, i) => ({ mark: String(i + 1), name: `Problem ${i + 1}`, at: i, part, problem }));
+  const notes = wordingNotes(draft).map(({ label, part, problem }, i) => ({ mark: `note ${i + 1}`, name: label, at: problems.length + i, part, problem }));
   return [...problems, ...notes];
 }
 

@@ -92,18 +92,24 @@ export const unbroken = (text: string): string => text.replace(/([A-Za-z])-[ \t\
 
 export const joinWrapped = (text: string): string => unbroken(text).replace(/[ \t\r]*\n\s*/g, ' ');
 
-/** The items holding any of the places, with the lead-in items above each. All of them when no place is found. */
-export function itemsAround(items: readonly Item[], places: readonly Span[]): Item[] {
+/** The wanted items by index, with the lead-in items above each. */
+export function leadIns(levels: readonly number[], wanted: (i: number) => boolean): Set<number> {
   const keep = new Set<number>();
-  items.forEach((item, i) => {
-    if (!places.some(p => p.from < item.to && p.to > item.from)) return;
+  levels.forEach((own, i) => {
+    if (!wanted(i)) return;
     keep.add(i);
-    let level = item.level;
+    let level = own;
     for (let j = i - 1; j >= 0 && level > 0; j--) {
-      if (items[j].level >= level) continue;
+      if (levels[j] >= level) continue;
       keep.add(j);
-      level = items[j].level;
+      level = levels[j];
     }
   });
+  return keep;
+}
+
+/** The items holding any of the places, with their lead-ins. All of them when no place is found. */
+export function itemsAround(items: readonly Item[], places: readonly Span[]): Item[] {
+  const keep = leadIns(items.map(i => i.level), i => places.some(p => p.from < items[i].to && p.to > items[i].from));
   return keep.size ? items.filter((_, i) => keep.has(i)) : [...items];
 }

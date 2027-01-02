@@ -121,7 +121,7 @@ describe('the problem screen (t/3964, r1)', () => {
     const changed = problem({ answer: { kind: 'changed' }, fixes: [] });
     show({ agenda: ['P1'], parts: [part([changed], { text: 'All new words.' })] });
     expect([...document.querySelectorAll('blockquote')].map(q => q.textContent)).toEqual(['All new words.', 'Use it. You are responsible.']);
-    expect(screen.getByRole('heading', { name: 'In your draft now' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Your change to Passage 1' })).toBeTruthy();
     expect(screen.getByText('The critics read:')).toBeTruthy();
   });
 

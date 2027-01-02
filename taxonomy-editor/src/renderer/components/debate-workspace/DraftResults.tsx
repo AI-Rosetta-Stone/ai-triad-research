@@ -4,15 +4,17 @@
 // t/3964 (Design t/3951, r1, r3 and r5): what the readers raised: the overview, one problem with each reader's reasons, and the author's own
 // answer to it. Presentational: everything that saves or runs comes in as a callback.
 
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { DraftAnswer, DraftPart, DraftProblem, DraftTest } from '@lib/debate/draftTest/types';
 import type { TranscriptEntry } from '@lib/debate/types';
+import { scrollWithin } from '../../utils/scrollWithin';
 import { countWord, numberedProblems } from './draftDebateModel';
 import { NOT_SAVED } from './ProblemCard';
 import { DraftProblemScreen, Fixes } from './DraftProblemScreen';
 import { criticCards, needsOf } from './draftCardsModel';
 import { quotesOf, samePointAt } from './draftJoinedModel';
-import { passageName, wordingNotes, earlierWording } from './draftListModel';
+import { countedItems, passageName, wordingNotes, earlierWording } from './draftListModel';
+import type { RecordedAnswer } from './DraftRecorded';
 import { wordsIn } from '@lib/debate/draftTest/quote';
 import { isHardWrapped, joinWrapped } from './draftReflow';
 import { DraftRetest } from './DraftRetest';
@@ -24,7 +26,10 @@ import { offeredChanges, noObjection, retestOf } from './draftProblemScreenModel
 import { InDraft } from './DraftWords';
 import './DraftResults.css';
 
-export type ResultsView = { name: 'overview' } | { name: 'finish' } | { name: 'draft' } | { name: 'problem'; at: number } | { name: 'answer'; at: number; start?: string }
+/** The answer just given, on the screen at `at`, said on the screen landed on until the next action. */
+export interface Decided { at: number; kind: 'kept' | 'not_a_problem' }
+
+export type ResultsView = { name: 'overview' } | { name: 'finish'; decided?: Decided } | { name: 'draft' } | { name: 'problem'; at: number; decided?: Decided } | { name: 'answer'; at: number; start?: string }
   | { name: 'retest'; partId: string }
   /** The whole section's text, when it has no problem to answer. */
   | { name: 'section'; partId: string };
@@ -72,6 +77,24 @@ export const stateLine = (readers: number): string =>
 
 export const NOT_PUT_IN = 'The quoted words are no longer in your text, so the suggestion was not put in. It is still below.';
 
+/** Selects `words` in the box and scrolls them a third of the way down it. */
+function selectWords(box: HTMLTextAreaElement, words: string): void {
+  const held = wordsIn(box.value, words);
+  if (held === undefined) return;
+  const at = box.value.indexOf(held);
+  box.focus({ preventScroll: true });
+  scrollWithin(box, { block: 'nearest' });
+  box.setSelectionRange(at, at + held.length);
+  // A copy holding only what comes before tells how far down they are.
+  const above = box.cloneNode() as HTMLTextAreaElement;
+  above.value = box.value.slice(0, at);
+  Object.assign(above.style, { height: '0', minHeight: '0', visibility: 'hidden' });
+  above.style.setProperty('field-sizing', 'fixed');
+  box.after(above);
+  box.scrollTop = Math.max(0, above.scrollHeight - box.clientHeight / 3);
+  above.remove();
+}
+
 /** r3: the author's own words in place of the sentence, with what each reader asked of any change beside them. */
 function Answer({ draft, transcript, camps, view, onView, runNote, runOff, actions }: DraftResultsProps & { view: { name: 'answer'; at: number; start?: string } }) {
   const problems = numberedProblems(draft);
@@ -94,6 +117,9 @@ function Answer({ draft, transcript, camps, view, onView, runNote, runOff, actio
   const fixes = problem.from_wording ? [] : offeredChanges(problem, transcript);
   const edited = { ...draft, parts: draft.parts.map(p => (p.id === part.id ? { ...p, text: `${p.text} ` } : p)) };
   const back = () => onView({ name: 'problem', at: view.at });
+  const box = useRef<HTMLTextAreaElement>(null);
+  // The words objected to are selected in the box, and in sight, so they need not be hunted for.
+  useEffect(() => { if (box.current) selectWords(box.current, problem.quote); }, [problem.quote]);
   const save = (test: boolean) => {
     if (!actions.onAnswerPassage(part.id, problem.id, text)) { setRefused(true); return; }
     if (!test) { back(); return; }
@@ -112,7 +138,7 @@ function Answer({ draft, transcript, camps, view, onView, runNote, runOff, actio
         {quotesOf(problem).map(quote => <blockquote key={quote}><InDraft text={part.debated_text ?? part.text} quote={quote} shown={`“${isHardWrapped(part.text) ? joinWrapped(quote) : quote}”`} /></blockquote>)}
         <label className="dr-edit">
           <span className="dr-label">{passageName(draft, part)}, your words</span>
-          <textarea rows={10} value={text} onChange={e => { setText(e.target.value); setRefused(false); setMissed(false); }} />
+          <textarea ref={box} rows={10} value={text} onChange={e => { setText(e.target.value); setRefused(false); setMissed(false); }} />
         </label>
         <p className="dr-warning-line" role="status">{missed ? NOT_PUT_IN : ''}</p>
         {asked.length > 0 && (
@@ -128,6 +154,7 @@ function Answer({ draft, transcript, camps, view, onView, runNote, runOff, actio
             <button type="button" className="dp-link" onClick={back}>Cancel</button>
           </div>
         ), `The ${countWord(camps.length)} critics read this passage again. `)}
+        {unchanged && !runOff && <p className="dr-muted">Change the words above to test them.</p>}
         {runOff && <div className="dr-next">{runOff}</div>}
         <p className="dp-error" role="alert">{refused ? NOT_SAVED : ''}</p>
         <p className="dr-foot">We have not checked whether other passages need the same change.</p>
@@ -201,9 +228,9 @@ function Retested(props: DraftResultsProps & { partId: string }) {
   );
 }
 
-/** Where a changed passage is tested: the problem the author answered by changing it, else the passage's editor. */
+/** Where a changed passage is tested and its change shown: what the author answered by changing it, else the passage's editor. */
 function changedAt(draft: DraftTest, partId: string): ResultsView {
-  const at = numberedProblems(draft).findIndex(p => p.part.id === partId && p.problem.answer?.kind === 'changed');
+  const at = [...numberedProblems(draft), ...wordingNotes(draft)].findIndex(p => p.part.id === partId && p.problem.answer?.kind === 'changed');
   return at >= 0 ? { name: 'problem', at } : { name: 'section', partId };
 }
 
@@ -249,20 +276,35 @@ export function DraftResults(props: DraftResultsProps) {
   // The wording notes follow the problems: one index for the screen's Previous and Next.
   const screens = [...problems, ...wordingNotes(draft)];
   if (view.name === 'retest') return <Retested {...props} partId={view.partId} />;
-  if (view.name === 'finish') return <DraftFinish draft={draft} title={props.title} camps={camps} onOpen={at => onView({ name: 'problem', at })} onBack={() => onView({ name: 'overview' })} />;
+  const kindAt = (at: number) => (at < problems.length ? 'problem' : 'wording note');
+  /** What was just recorded, while it still stands; taking it back leaves the author on `here`. */
+  const recorded = (decided: Decided | undefined, here: ResultsView): RecordedAnswer | undefined => {
+    const done = decided && screens[decided.at];
+    if (!done || done.problem.answer?.kind !== decided.kind) return undefined;
+    const name = decided.at < problems.length ? `Problem ${decided.at + 1}` : `Wording note ${decided.at - problems.length + 1}`;
+    return {
+      line: `${name}: ${decided.kind === 'kept' ? 'you kept your wording' : 'you set it aside'}.`,
+      onUndo: () => { if (actions.onAnswer(done.part.id, done.problem.id, undefined)) onView(here); },
+    };
+  };
+  if (view.name === 'finish') {
+    return <DraftFinish draft={draft} title={props.title} camps={camps} recorded={recorded(view.decided, { name: 'finish' })} onOpen={at => onView({ name: 'problem', at })} onChanged={partId => onView(changedAt(draft, partId))} onBack={() => onView({ name: 'overview' })} />;
+  }
   if (view.name === 'draft') return <DraftMarked draft={draft} transcript={transcript} camps={camps} onReadDebate={actions.onReadDebate} onOpen={at => onView({ name: 'problem', at })} onList={() => onView({ name: 'overview' })} />;
   if (view.name === 'section') return <SectionEditor key={view.partId} {...props} partId={view.partId} />;
   // A re-listed section can leave the open problem behind.
   if (view.name === 'overview' || view.at >= screens.length) return <Home {...props} />;
+  if (view.name === 'answer') return <Answer key={`answer-${view.at}`} {...props} view={view} />;
   const { part, problem } = screens[view.at];
   const key = `${part.id}/${problem.id}`;
   const label = (id: string) => camps.find(c => c.id === id)?.label ?? id;
   const passage = passageName(draft, part);
   const counted = view.at < problems.length ? `Problem ${view.at + 1} of ${problems.length}` : `Wording note ${view.at - problems.length + 1} of ${screens.length - problems.length}`;
-  if (view.name === 'answer') return <Answer key={key} {...props} view={view} />;
+  const here: ResultsView = { name: 'problem', at: view.at };
   return (
     <DraftProblemScreen
-      key={key} part={part} problem={problem} passage={passage} where={`${counted} · ${passage}`} total={problems.length} label={label}
+      key={key} part={part} problem={problem} passage={passage} where={`${counted} · ${passage}`} all={countedItems(problems.length, screens.length - problems.length)} label={label}
+      previousKind={kindAt(view.at - 1)} nextKind={kindAt(view.at + 1)} recorded={recorded(view.decided, here)}
       hasPrevious={view.at > 0} hasNext={view.at < screens.length - 1} unfinished={readSoFar(draft) ? `${NOT_FINISHED} ${readSoFar(draft)}` : undefined}
       earlier={earlierWording(draft, part, problem)}
       samePoint={samePointAt(screens, problem).map(at => ({
@@ -275,6 +317,7 @@ export function DraftResults(props: DraftResultsProps) {
       asking={asking} runOff={runOff} runNote={buttons => props.runNote(draft, [part.id], buttons)}
       actions={{
         onAnswer: answer => {
+          if (view.decided) onView(here);
           // A rewritten passage is taken back whole, by its own record; clearing the answer would leave the new words.
           if (answer || problem.answer?.kind !== 'changed' || problem.answer.text !== undefined) return actions.onAnswer(part.id, problem.id, answer);
           const change = [...(draft.changes ?? [])].reverse().find(c => c.part_id === part.id);
@@ -287,6 +330,10 @@ export function DraftResults(props: DraftResultsProps) {
         onGo: step => onView({ name: 'problem', at: view.at + step }),
         onAll: () => onView({ name: 'overview' }),
         onFinish: () => onView({ name: 'finish' }),
+        onDecided: kind => {
+          const decided = { at: view.at, kind };
+          onView(view.at < screens.length - 1 ? { name: 'problem', at: view.at + 1, decided } : { name: 'finish', decided });
+        },
       }}
       notPeople={NOT_PEOPLE}
     />

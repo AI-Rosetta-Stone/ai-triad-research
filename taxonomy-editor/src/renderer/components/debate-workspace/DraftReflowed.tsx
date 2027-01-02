@@ -9,7 +9,7 @@ import './DraftReflow.css';
 
 interface Span { from: number; to: number }
 
-function pieces(text: string, item: Item, marks: readonly Span[]): ReactNode[] {
+export function pieces(text: string, item: Pick<Item, 'from' | 'to'>, marks: readonly Span[]): ReactNode[] {
   const cuts = [...new Set([item.from, item.to, ...marks.flatMap(m => [m.from, m.to])])]
     .filter(c => c >= item.from && c <= item.to).sort((a, b) => a - b);
   return cuts.slice(0, -1).map((from, k) => {

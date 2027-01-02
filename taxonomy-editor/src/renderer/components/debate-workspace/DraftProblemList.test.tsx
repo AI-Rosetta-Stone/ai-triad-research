@@ -35,11 +35,11 @@ describe('the one list of problems (t/4005)', () => {
 
   it('groups by how many raised each and numbers in list order, wording notes apart', () => {
     const { onOpen } = show(groups);
-    expect(screen.getByRole('heading', { level: 2, name: '4 problems to look at' })).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 2, name: '4 problems and 1 wording note to look at' })).toBeTruthy();
     expect(screen.getByText('2 of them were raised by more than one critic. Start with those.')).toBeTruthy();
     expect(screen.getAllByRole('heading', { level: 3 }).map(h => h.textContent)).toEqual(['Raised by all three (1)', 'Raised by two (1)', 'Raised by one (2)', 'Found in the wording (1)']);
-    expect([...document.querySelectorAll('.dr-list strong')].map(s => s.textContent)).toEqual(['1. Title b', '2. Title c', '3. Title a', '4. Title d', 'W1. Title note']);
-    expect(screen.getByRole('status').textContent).toBe('0 of 4 problems decided · 0 closed · 0 changed, not tested');
+    expect([...document.querySelectorAll('.dr-list strong')].map(s => s.textContent)).toEqual(['1. Title b', '2. Title c', '3. Title a', '4. Title d', 'Wording note 1. Title note']);
+    expect(screen.getByRole('status').textContent).toBe('0 of 5 decided.');
     expect(row(1).textContent).toContain('Raised by Accelerationist, Safetyist and Skeptic');
     expect(row(1).textContent).toContain('Passage 1');
     expect(row(2).textContent).toContain('Sec. 2 Appeals');
@@ -59,7 +59,7 @@ describe('the one list of problems (t/4005)', () => {
   it('says each of the five states and counts them without the wording notes', () => {
     show(states);
     WORDS.forEach((words, i) => expect(within(row(i + 1)).getByText(words)).toBeTruthy());
-    expect(screen.getByRole('status').textContent).toBe('4 of 5 problems decided · 2 closed · 1 changed, not tested');
+    expect(screen.getByRole('status').textContent).toBe('5 of 6 decided: 2 changed, 2 kept, 1 set aside. 1 change not tested yet.');
     expect([1, 2, 3, 4, 5].map(n => row(n).className)).toEqual(['', 'dr-closed', 'dr-closed', '', '']);
   });
 
@@ -75,12 +75,12 @@ describe('the one list of problems (t/4005)', () => {
     cleanup();
     show(draftOf(part([answered('a', 'changed')], { text: 'New words.', debated_text: 'New words.' })));
     expect(within(row(1)).getByText('Changed and retested')).toBeTruthy();
-    // The quote is no longer in the passage, so it stands alone.
-    expect(row(1).querySelector('.dr-excerpt')?.textContent).toBe('You are responsible.');
+    // The old words are not shown as if they were still there.
+    expect(row(1).querySelector('.dr-excerpt')?.textContent).toBe('You changed these words. Open it to see the new ones.');
     cleanup();
     show(draftOf(part([answered('a', undefined)])));
     expect(within(row(1)).getByText('Not decided')).toBeTruthy();
-    expect(screen.getByRole('status').textContent).toBe('0 of 1 problem decided · 0 closed · 0 changed, not tested');
+    expect(screen.getByRole('status').textContent).toBe('0 of 1 decided.');
   });
 
   it('says who agreed when asked and how many answers were lost, and nothing on an older list', () => {

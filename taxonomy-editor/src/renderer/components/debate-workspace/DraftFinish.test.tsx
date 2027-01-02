@@ -37,7 +37,7 @@ afterEach(cleanup);
 
 describe('DraftFinish', () => {
   const show = (over: Partial<Parameters<typeof DraftFinish>[0]> = {}) =>
-    render(<DraftFinish draft={draft} title="My draft" camps={camps} onOpen={() => {}} onBack={() => {}} {...over} />);
+    render(<DraftFinish draft={draft} title="My draft" camps={camps} onOpen={() => {}} onBack={() => {}} onChanged={() => {}} {...over} />);
 
   it('copies the draft with the author\u2019s changes in its own line breaks, and shows that text', async () => {
     const { container } = show();
@@ -51,10 +51,11 @@ describe('DraftFinish', () => {
   it('counts what the list counts, names what is not closed, and calls nothing solved', () => {
     const open = vi.fn();
     show({ onOpen: open });
-    expect(screen.getByText('1 changed · 1 kept · 1 set aside · 1 not decided')).toBeTruthy();
-    expect(screen.getByRole('heading', { name: 'Still open (2)' })).toBeTruthy();
+    expect(screen.getByText('1 changed, 1 kept, 1 set aside, 2 not decided.')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Still open (3)' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Problem kept/ })).toBeNull();
-    expect(screen.queryByRole('button', { name: /Problem w/ })).toBeNull();
+    // A wording note is counted and listed too (t/4019).
+    expect(screen.getByRole('button', { name: 'Wording note 1. Problem w' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '4. Problem changed' }));
     expect(open).toHaveBeenCalledWith(3);
     expect(screen.getByText('This test is saved. You can open it again from the Debate list.')).toBeTruthy();
@@ -62,6 +63,17 @@ describe('DraftFinish', () => {
     // Long drafts scroll in their own box, which the keyboard can reach (t/4002#7).
     expect(screen.getByRole('region', { name: 'Your draft now' }).getAttribute('tabindex')).toBe('0');
     expect(screen.getByRole('button', { name: 'Export document (.docx)' })).toBeTruthy();
+  });
+
+  it('names the passages the author changed, each a way to its change (t/4019)', () => {
+    const changed = vi.fn();
+    show();
+    expect(screen.getByText('You have not changed any words.')).toBeTruthy();
+    cleanup();
+    show({ onChanged: changed, draft: { ...draft, changes: [{ id: 'c1', part_id: 'P2', problem_id: 'changed', before: 'Theirs.', after: '  Mine now.\n', at: 'x' }] } });
+    expect(document.body.textContent).toContain('You changed 1 passage: Passage 2.');
+    fireEvent.click(screen.getByRole('button', { name: 'Passage 2' }));
+    expect(changed).toHaveBeenCalledWith('P2');
   });
 
   it('says when nothing is left open', () => {

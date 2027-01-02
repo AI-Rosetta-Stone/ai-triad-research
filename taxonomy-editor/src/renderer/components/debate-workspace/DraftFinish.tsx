@@ -9,7 +9,8 @@ import type { DraftTest } from '@lib/debate/draftTest/types';
 import { DraftExportButtons } from './DraftExportButtons';
 import { useCopy } from './DraftOutcome';
 import { numberedProblems } from './draftDebateModel';
-import { decidedLine, isClosed, passageName, problemState, STATE_WORDS } from './draftListModel';
+import { changedPassages, countedItems, decidedLine, isClosed, passageName, problemState, STATE_WORDS, wordingNotes } from './draftListModel';
+import { Recorded, type RecordedAnswer } from './DraftRecorded';
 
 export interface DraftFinishProps {
   draft: DraftTest;
@@ -17,19 +18,42 @@ export interface DraftFinishProps {
   camps: readonly { id: string; label: string }[];
   onOpen: (problemAt: number) => void;
   onBack: () => void;
+  /** To where one changed passage is shown. */
+  onChanged: (partId: string) => void;
+  /** The answer just given on the last problem, with the way to take it back. */
+  recorded?: RecordedAnswer;
 }
 
-export function DraftFinish({ draft, title, camps, onOpen, onBack }: DraftFinishProps) {
+/** The passages the author changed, each a link to its change. */
+function Changed({ draft, onChanged }: Pick<DraftFinishProps, 'draft' | 'onChanged'>) {
+  const changed = changedPassages(draft);
+  if (changed.length === 0) return <p>You have not changed any words.</p>;
+  return (
+    <p>
+      You changed {changed.length} {changed.length === 1 ? 'passage' : 'passages'}:{' '}
+      {changed.map((c, i) => <span key={c.partId}>{i > 0 && ', '}<button type="button" className="dp-link" onClick={() => onChanged(c.partId)}>{c.name}</button></span>)}.
+    </p>
+  );
+}
+
+export function DraftFinish({ draft, title, camps, onOpen, onBack, onChanged, recorded }: DraftFinishProps) {
   const { said, copy } = useCopy(draft);
   const problems = numberedProblems(draft);
-  const open = problems.map((row, at) => ({ ...row, at, state: problemState(row.part, row.problem) })).filter(row => !isClosed(row.state));
+  const notes = wordingNotes(draft);
+  const rows = [
+    ...problems.map(row => ({ ...row, name: `${row.number}. ${row.problem.title}` })),
+    ...notes.map(note => ({ ...note, name: `${note.label}. ${note.problem.title}` })),
+  ];
+  const open = rows.map((row, at) => ({ ...row, at, state: problemState(row.part, row.problem) })).filter(row => !isClosed(row.state));
   const label = (id: string) => camps.find(c => c.id === id)?.label ?? id;
   return (
     <div className="dr-page">
-      <button type="button" className="dp-link dr-back" onClick={onBack}>‹ All {problems.length} {problems.length === 1 ? 'problem' : 'problems'}</button>
+      {recorded && <Recorded {...recorded} />}
+      <button type="button" className="dp-link dr-back" onClick={onBack}>‹ All {countedItems(problems.length, notes.length)}</button>
       <h2>Where your draft stands</h2>
-      <p className="dr-state" role="status">{decidedLine(problems)}</p>
+      <p className="dr-state" role="status">{decidedLine(rows)}</p>
       <h3>Your draft now</h3>
+      <Changed draft={draft} onChanged={onChanged} />
       <div className="dr-card dr-scroll" role="region" aria-label="Your draft now" tabIndex={0}><p className="dr-draft">{joinDraft(draft.parts)}</p></div>
       <div className="dr-actions">
         <button type="button" className="btn btn-primary" onClick={() => void copy()}>Copy my draft</button>
@@ -42,7 +66,7 @@ export function DraftFinish({ draft, title, camps, onOpen, onBack }: DraftFinish
           <ul className="dr-sections">
             {open.map(row => (
               <li key={`${row.part.id}/${row.problem.id}`}>
-                <button type="button" className="dp-link dr-back" onClick={() => onOpen(row.at)}>{row.number}. {row.problem.title}</button>
+                <button type="button" className="dp-link dr-back" onClick={() => onOpen(row.at)}>{row.name}</button>
                 <span>{passageName(draft, row.part)} · {STATE_WORDS[row.state]}</span>
               </li>
             ))}

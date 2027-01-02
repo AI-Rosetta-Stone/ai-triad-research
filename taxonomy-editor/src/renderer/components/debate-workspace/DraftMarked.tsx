@@ -8,7 +8,7 @@ import { KeyboardEvent, useState, type ReactNode } from 'react';
 import type { DraftPart, DraftTest } from '@lib/debate/draftTest/types';
 import type { TranscriptEntry } from '@lib/debate/types';
 import { joinNames } from './draftProblemScreenModel';
-import { isQuiet, passageName, problemState, STATE_WORDS } from './draftListModel';
+import { countedItems, isQuiet, passageName, problemState, shortName, STATE_WORDS } from './draftListModel';
 import { markedPassage, placedProblems, type PlacedProblem, type Segment } from './draftMarkModel';
 import './DraftMarked.css';
 import './DraftReflow.css';
@@ -22,7 +22,7 @@ export interface DraftMarkedProps {
   onReadDebate: () => void;
 }
 
-const named = (p: PlacedProblem): string => `${p.problem.from_wording ? 'Wording note' : 'Problem'} ${p.mark}: ${p.problem.title}`;
+const named = (p: PlacedProblem): string => `${p.name}: ${p.problem.title}`;
 
 /** One problem's words are the link themselves. Words two problems share get a numbered link for each, after them. */
 /** Enter and Space, as on a button. */
@@ -72,7 +72,7 @@ function Passage({ part, placed, draft, transcript, camps, label, onOpen }: Pick
           <div className="dm-cards">
             {paragraph.cards.map(p => (
               <button key={p.at} type="button" className="dm-card" onClick={() => onOpen(p.at)}>
-                <strong>{p.mark}. {p.problem.title}</strong>
+                <strong>{p.problem.from_wording ? p.name : p.mark}. {p.problem.title}</strong>
                 <span>{p.problem.from_wording ? 'Found in the wording' : `Raised by ${joinNames(p.problem.raised_by.map(label))}`}</span>
                 <span>{STATE_WORDS[problemState(p.part, p.problem)]}</span>
               </button>
@@ -83,9 +83,6 @@ function Passage({ part, placed, draft, transcript, camps, label, onOpen }: Pick
     </section>
   );
 }
-
-/** "Sec. 101" of "Sec. 101: Open data". */
-const shortName = (name: string) => name.split(': ')[0];
 
 function leftOutLine(names: readonly string[]): string {
   if (names.length === 1) return `Not tested: ${names[0].replace(': ', ', ')}, was left out.`;
@@ -119,22 +116,15 @@ function runsOf(draft: DraftTest, placed: readonly PlacedProblem[]): { left: boo
   return runs;
 }
 
-/** "6 problems and 1 wording note": a note is not counted as a problem (D-333). */
-function counted(placed: readonly PlacedProblem[]): string {
-  const notes = placed.filter(p => p.problem.from_wording).length;
-  const problems = placed.length - notes;
-  const say = (n: number, one: string) => (n > 0 ? `${n} ${one}${n === 1 ? '' : 's'}` : '');
-  return [say(problems, 'problem'), say(notes, 'wording note')].filter(Boolean).join(' and ') || '0 problems';
-}
-
 export function DraftMarked({ draft, transcript, camps, onOpen, onList, onReadDebate }: DraftMarkedProps) {
   const placed = placedProblems(draft);
   const label = (id: string) => camps.find(c => c.id === id)?.label ?? id;
+  const notes = placed.filter(p => p.problem.from_wording).length;
   return (
     <div className="dr-page">
       <button type="button" className="dp-link dr-back" onClick={onList}>Show them as a list instead</button>
       <h2>Your draft, with each problem marked</h2>
-      <p>{counted(placed)}. Marked words are the ones objected to; the problem is beside them.</p>
+      <p>{countedItems(placed.length - notes, notes) || '0 problems'}. Marked words are the ones objected to; the problem is beside them.</p>
       <button type="button" className="dp-link dr-back" onClick={onReadDebate}>How the critics got there</button>
       {runsOf(draft, placed).map(run => {
         const passages = run.parts.map(part => <Passage key={part.id} part={part} placed={placed} draft={draft} transcript={transcript} camps={camps} label={label} onOpen={onOpen} />);

@@ -94,7 +94,7 @@ describe('the problem page (t/3996)', () => {
   it('goes to the next problem on keeping or setting aside, and stays when nothing could be saved', () => {
     const two = draftOf(problem(), problem({ id: 'p2', title: 'Second' }));
     const actions = show(two);
-    fireEvent.click(screen.getByRole('button', { name: 'Keep my wording, next problem' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Keep my wording' }));
     expect(actions.onAnswer).toHaveBeenLastCalledWith('P1', 'p1', { kind: 'kept' });
     expect(screen.getByRole('heading', { level: 2, name: 'Second' })).toBeTruthy();
     cleanup();
@@ -118,7 +118,7 @@ describe('the problem page (t/3996)', () => {
   it('gives a wording note no critic cards and no suggested changes, after the problems', () => {
     const note = problem({ id: 'n1', title: 'Who is you', from_wording: true, raised_by: ['safetyist'] });
     show(draftOf(problem(), note), spies(), [], { name: 'overview' });
-    fireEvent.click(screen.getByRole('button', { name: 'Open wording note W1' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Open wording note 1' }));
     expect(screen.getByText('Wording note 1 of 1 · Passage 1')).toBeTruthy();
     expect(screen.getByText('Found in the wording. Noted by Safetyist; the critics did not debate it and were not asked why.')).toBeTruthy();
     expect(screen.queryByRole('listitem')).toBeNull();
@@ -142,6 +142,7 @@ describe('a hard-wrapped passage the author has rewritten (t/4002)', () => {
     const [now, then] = [...document.querySelectorAll('blockquote.dr-reflow')];
     expect(now.textContent).toContain('shall not ask for a name');
     expect(now.querySelector('mark')).toBeNull();
+    expect([...now.querySelectorAll('ins')].map(i => i.textContent)).toEqual(['shall not']);
     expect(then.querySelector('mark')?.textContent).toBe('may ask for a name');
   });
 });

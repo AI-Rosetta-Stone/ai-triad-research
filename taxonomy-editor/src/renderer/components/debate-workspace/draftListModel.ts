@@ -37,26 +37,42 @@ export function problemState(part: DraftPart, problem: DraftProblem): ProblemSta
 
 export const isClosed = (state: ProblemState): boolean => state === 'kept' || state === 'aside';
 
-/** "2 of 15 problems decided · 2 closed · 0 changed, not tested". */
-export function progressLine(rows: readonly Numbered[]): string {
-  const states = rows.map(r => problemState(r.part, r.problem));
-  const decided = states.filter(s => s !== 'open').length;
-  return `${decided} of ${rows.length} ${rows.length === 1 ? 'problem' : 'problems'} decided · ${states.filter(isClosed).length} closed · ${states.filter(s => s === 'untested').length} changed, not tested`;
+const states = (rows: readonly { part: DraftPart; problem: DraftProblem }[]) => rows.map(r => problemState(r.part, r.problem));
+const countOf = (all: readonly ProblemState[], ...wanted: ProblemState[]) => all.filter(s => wanted.includes(s)).length;
+
+/** "1 changed, 1 kept, 1 set aside", leaving out what there is none of. */
+const decisions = (all: readonly ProblemState[]): string[] => ([
+  [countOf(all, 'untested', 'retested'), 'changed'], [countOf(all, 'kept'), 'kept'], [countOf(all, 'aside'), 'set aside'],
+] as const).flatMap(([n, word]) => (n > 0 ? [`${n} ${word}`] : []));
+
+/** "3 of 29 decided: 1 changed, 1 kept, 1 set aside." The rows are the problems and the wording notes. */
+export function progressLine(rows: readonly { part: DraftPart; problem: DraftProblem }[]): string {
+  const all = states(rows);
+  const made = decisions(all);
+  const untested = countOf(all, 'untested');
+  const line = `${all.length - countOf(all, 'open')} of ${all.length} decided${made.length > 0 ? `: ${made.join(', ')}` : ''}.`;
+  return untested > 0 ? `${line} ${untested} ${untested === 1 ? 'change' : 'changes'} not tested yet.` : line;
 }
 
-/** The last screen's counts, over the same problems the list counts. */
-export function decidedLine(rows: readonly Numbered[]): string {
-  const states = rows.map(r => problemState(r.part, r.problem));
-  const count = (...wanted: ProblemState[]) => states.filter(s => wanted.includes(s)).length;
-  return `${count('untested', 'retested')} changed · ${count('kept')} kept · ${count('aside')} set aside · ${count('open')} not decided`;
+/** The last screen's counts, over the same rows the list counts. */
+export function decidedLine(rows: readonly { part: DraftPart; problem: DraftProblem }[]): string {
+  const all = states(rows);
+  const open = countOf(all, 'open');
+  return `${[...decisions(all), ...(open > 0 ? [`${open} not decided`] : [])].join(', ')}.`;
 }
+
+const some = (n: number, one: string) => (n > 0 ? `${n} ${one}${n === 1 ? '' : 's'}` : '');
+
+/** "27 problems and 2 wording notes": a note is not counted as a problem (D-333). Empty when there is neither. */
+export const countedItems = (problems: number, notes: number): string => [some(problems, 'problem'), some(notes, 'wording note')].filter(Boolean).join(' and ');
 
 /** What says where to start. Nothing when every problem, or none, was raised by more than one critic. */
-export function startLine(rows: readonly Numbered[], cannotWork = 0): string {
+export function startLine(rows: readonly Numbered[], cannotWork = 0, cannotNotes = 0): string {
   const more = rows.filter(r => r.problem.raised_by.length > 1).length;
   const counted = more === 0 || more === rows.length ? '' : `${more} of them ${more === 1 ? 'was' : 'were'} raised by more than one critic.`;
   // t/4005: what can't work as written replaces "start with those".
-  if (cannotWork > 0) return [counted, `${cannotWork} can’t work as written. Start ${cannotWork === 1 ? 'there' : 'with those'}.`].filter(Boolean).join(' ');
+  const cannot = countedItems(cannotWork, cannotNotes);
+  if (cannot) return [counted, `${cannot} can’t work as written. Start ${cannotWork + cannotNotes === 1 ? 'there' : 'with those'}.`].filter(Boolean).join(' ');
   return counted && `${counted} Start with ${more === 1 ? 'that one' : 'those'}.`;
 }
 
@@ -74,10 +90,10 @@ export function raisedGroups(rows: readonly Numbered[]): { title: string; rows: 
 /** `at` is its place among all the wording notes. */
 export interface WordingNote { label: string; at: number; part: DraftPart; problem: DraftProblem }
 
-/** Noted while reading, never debated: W1, W2. */
+/** Noted while reading, never debated: "Wording note 1". */
 export const wordingNotes = (draft: DraftTest): WordingNote[] =>
   draft.parts.flatMap(part => (part.problems ?? []).filter(p => p.from_wording).map(problem => ({ part, problem })))
-    .map((note, i) => ({ label: `W${i + 1}`, at: i, ...note }));
+    .map((note, i) => ({ label: `Wording note ${i + 1}`, at: i, ...note }));
 
 const AROUND = 90;
 
@@ -149,4 +165,17 @@ export function earlierWording(draft: DraftTest, part: DraftPart, problem: Draft
   const text = own ?? part.debated_text;
   if (text === undefined || text === part.text) return undefined;
   return { text, label: changes.length > 0 ? 'It said before:' : 'The critics read:' };
+}
+
+/** "Sec. 101" of "Sec. 101: Open data". */
+export const shortName = (name: string): string => name.split(': ')[0];
+
+export interface ChangedPassage { partId: string; name: string }
+
+/** The passages whose words are no longer what they were before the author's first change to them. */
+export function changedPassages(draft: DraftTest): ChangedPassage[] {
+  return draft.parts.flatMap(part => {
+    const first = (draft.changes ?? []).find(c => c.part_id === part.id);
+    return first && first.before !== part.text ? [{ partId: part.id, name: shortName(passageName(draft, part)) }] : [];
+  });
 }

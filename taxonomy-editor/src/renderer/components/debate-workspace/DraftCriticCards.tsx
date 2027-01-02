@@ -20,7 +20,7 @@ interface Common {
  *  often does not support the reason (t/4012), so it is only "related". */
 function Source({ reason, label }: { reason: DraftReason; label: string }) {
   if (reason.idea) return <span className="dr-source">Related idea: <NodePopupButton nodeId={reason.idea} className="dp-link dr-idea-open" detailed /></span>;
-  return <span className="dr-source">{reason.line ? `From the ${label}’s own values: “${reason.line}”` : 'No idea or value was named for this reason.'}</span>;
+  return <span className="dr-source">{reason.line ? `From the ${label}’s own values: “${reason.line.replace(/^\d{1,2}[.)]\s+/, '')}”` : 'No idea or value was named for this reason.'}</span>;
 }
 
 /** A reason the critic did not give is left out. */

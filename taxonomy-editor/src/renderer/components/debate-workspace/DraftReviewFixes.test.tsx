@@ -167,6 +167,7 @@ describe('"In your draft now"', () => {
     draft.changes = [{ id: 'c1', part_id: 'P1', problem_id: 'p1', before: 'Seed may be lent.', after: 'Seed is lent for a season.', at: 'a' }];
     show(draft, { name: 'problem', at: 0 });
     expect([...document.querySelectorAll('.dr-card mark')].map(m => m.textContent)).toEqual(['Seed may be lent.']);
+    expect(document.querySelector('.dr-card ins')).toBeTruthy();
   });
 });
 

@@ -5,6 +5,7 @@
 
 import type { DraftPart, DraftProblem, DraftTest } from '@lib/debate/draftTest/types';
 import type { TranscriptEntry } from '@lib/debate/types';
+import { wordsIn } from '@lib/debate/draftTest/quote';
 import { askedLine, excerptOf, isClosed, passageName, problemState, STATE_WORDS, type Numbered, type WordingNote } from './draftListModel';
 import { morePlaces, placesIn } from './draftJoinedModel';
 import { joinNames } from './draftProblemScreenModel';
@@ -14,11 +15,15 @@ interface Common { draft: DraftTest; label: (id: string) => string }
 
 function Where({ draft, part, problem }: { draft: DraftTest; part: DraftPart; problem: DraftProblem }) {
   const { before, quote, after } = excerptOf(part.text, problem.quote);
+  // The old words are not shown as if they were still there.
+  const gone = problem.answer?.kind === 'changed' && wordsIn(part.text, problem.quote) === undefined;
   const more = morePlaces(placesIn(part.text, problem).length);
   return (
     <>
-      <p className="dr-excerpt">{unbroken(before)}<mark>{unbroken(quote)}</mark>{unbroken(after)}</p>
-      {more && <span>{more}</span>}
+      {gone
+        ? <p className="dr-excerpt">You changed these words. Open it to see the new ones.</p>
+        : <p className="dr-excerpt">{unbroken(before)}<mark>{unbroken(quote)}</mark>{unbroken(after)}</p>}
+      {more && !gone && <span>{more}</span>}
       <span>{passageName(draft, part)}</span>
     </>
   );
@@ -49,20 +54,24 @@ export function DraftProblemRows({ draft, rows, camps, transcript, label, onOpen
   );
 }
 
-/** Wording notes have no number and no state: they are not objections (D-333). */
+/** Wording notes have their own numbers, since they are not objections (D-333), and a state like any problem. */
 export function DraftWordingRows({ draft, notes, label, onOpen }: Common & { notes: readonly WordingNote[]; onOpen: (noteAt: number) => void }) {
   return (
     <ul className="dr-list">
-      {notes.map(({ label: number, at, part, problem }) => (
-        <li key={`${part.id}/${problem.id}`} onClick={() => onOpen(at)}>
-          <div>
-            <strong>{number}. {problem.title}</strong>
-            <Where draft={draft} part={part} problem={problem} />
-            <b>Noted by {joinNames(problem.raised_by.map(label))}</b>
-          </div>
-          <button type="button" className="dp-link" aria-label={`Open wording note ${number}`} onClick={e => { e.stopPropagation(); onOpen(at); }}>Open</button>
-        </li>
-      ))}
+      {notes.map(({ label: name, at, part, problem }) => {
+        const state = problemState(part, problem);
+        return (
+          <li key={`${part.id}/${problem.id}`} className={isClosed(state) ? 'dr-closed' : undefined} onClick={() => onOpen(at)}>
+            <div>
+              <strong>{name}. {problem.title}</strong>
+              <Where draft={draft} part={part} problem={problem} />
+              <span className="dr-row-state">{STATE_WORDS[state]}</span>
+              <b>Noted by {joinNames(problem.raised_by.map(label))}</b>
+            </div>
+            <button type="button" className="dp-link" aria-label={`Open ${name.toLowerCase()}`} onClick={e => { e.stopPropagation(); onOpen(at); }}>Open</button>
+          </li>
+        );
+      })}
     </ul>
   );
 }

@@ -8,9 +8,11 @@ import { useState, type ReactNode } from 'react';
 import { wordsIn } from '@lib/debate/draftTest/quote';
 import type { DraftAnswer, DraftPart, DraftProblem } from '@lib/debate/draftTest/types';
 import { NOT_SAVED } from './ProblemCard';
+import { DraftChange } from './DraftChange';
 import { DraftCriticCards } from './DraftCriticCards';
+import { Recorded, type RecordedAnswer } from './DraftRecorded';
 import type { CriticCard } from './draftCardsModel';
-import { isClosed, paragraphOf, problemState, STATE_WORDS, type EarlierWording, type Excerpt } from './draftListModel';
+import { isClosed, paragraphOf, problemState, shortName, STATE_WORDS, type EarlierWording, type Excerpt } from './draftListModel';
 import { isHardWrapped } from './draftReflow';
 import { Reflowed } from './DraftReflowed';
 import { blocksOf, placesIn, type Segment } from './draftJoinedModel';
@@ -28,7 +30,11 @@ export interface ProblemScreenActions {
   onAll: () => void;
   /** The last screen; offered from the last problem. */
   onFinish: () => void;
+  /** Kept or set aside, and saved: on to the next screen, which says so. */
+  onDecided: (kind: 'kept' | 'not_a_problem') => void;
 }
+
+export type ScreenKind = 'problem' | 'wording note';
 
 export interface DraftProblemScreenProps {
   part: DraftPart;
@@ -37,8 +43,12 @@ export interface DraftProblemScreenProps {
   where: string;
   hasPrevious: boolean;
   hasNext: boolean;
-  /** How many the list holds. */
-  total: number;
+  /** What the list holds: "27 problems and 2 wording notes". */
+  all: string;
+  /** What the screens before and after are. */
+  previousKind?: ScreenKind;
+  nextKind?: ScreenKind;
+  recorded?: RecordedAnswer;
   passage: string;
   /** The problems making the same point in another passage: how far off each is, and what to call it. */
   samePoint?: readonly { step: number; name: string; passage: string }[];
@@ -109,6 +119,7 @@ function InDraft({ part, problem, passage, earlier }: { part: DraftPart; problem
   const [whole, setWhole] = useState(false);
   const typed = problem.answer?.text;
   const words = earlier && typed && wordsIn(part.text, typed) ? typed : problem.quote;
+  if (earlier && problem.answer?.kind === 'changed') return <DraftChange before={earlier.text} after={part.text} passage={shortName(passage)} label={earlier.label} problem={problem} />;
   return (
     <>
       <h3>{earlier ? 'In your draft now' : 'In your draft'}</h3>
@@ -145,21 +156,31 @@ export function Fixes({ fixes, label, onWrite }: { fixes: readonly OfferedChange
   );
 }
 
-interface ButtonsProps extends Pick<DraftProblemScreenProps, 'part' | 'problem' | 'hasNext' | 'runOff' | 'actions'> {
+interface ButtonsProps extends Pick<DraftProblemScreenProps, 'part' | 'problem' | 'hasNext' | 'nextKind' | 'runOff' | 'actions'> {
   untested: boolean;
   save: (next: DraftAnswer | undefined) => boolean;
 }
 
+/** Once a problem is answered, the way to the next screen. */
+const Onward = ({ shown, kind, onClick }: { shown: boolean; kind: ScreenKind; onClick: () => void }) =>
+  (shown ? <button type="button" className="dp-link" onClick={onClick}>Next {kind}</button> : null);
+
+const BothChoices = ({ hasNext }: { hasNext: boolean }) => (
+  <p className="dr-foot dr-both">
+    Keep my wording: the objection stands, and you are leaving the words. Not a problem: you think the objection is wrong, so it is set aside. {hasNext ? 'Both move on to the next one.' : 'Both take you to the last screen.'}
+  </p>
+);
+
 /** The row that stays at the bottom of a wide window. */
-function Buttons({ part, problem, hasNext, runOff, actions, untested, save }: ButtonsProps) {
+function Buttons({ part, problem, hasNext, nextKind = 'problem', runOff, actions, untested, save }: ButtonsProps) {
   const answer = problem.answer;
   const on = () => (hasNext ? actions.onGo(1) : actions.onFinish());
-  const answerAndGo = (kind: 'kept' | 'not_a_problem') => { if (save({ kind })) on(); };
+  const answerAndGo = (kind: 'kept' | 'not_a_problem') => { if (save({ kind })) actions.onDecided(kind); };
   // The author said they can't change this passage, so keeping comes first.
   const keepFirst = !answer && part.fixed === true;
   const write = <button type="button" className={keepFirst || untested ? 'btn' : 'btn btn-primary'} onClick={() => actions.onWrite()}>Change my wording</button>;
   const keep = !answer && (
-    <button type="button" className={keepFirst ? 'btn btn-primary' : 'btn'} onClick={() => answerAndGo('kept')}>{hasNext ? 'Keep my wording, next problem' : 'Keep my wording'}</button>
+    <button type="button" className={keepFirst ? 'btn btn-primary' : 'btn'} onClick={() => answerAndGo('kept')}>Keep my wording</button>
   );
   return (
     <div className="dr-actions dr-pinned">
@@ -171,8 +192,9 @@ function Buttons({ part, problem, hasNext, runOff, actions, untested, save }: Bu
         {keepFirst ? write : keep}
         {!answer && <button type="button" className="btn" onClick={() => answerAndGo('not_a_problem')}>Not a problem</button>}
         {answer?.kind === 'changed' && <button type="button" className="dp-link" onClick={() => save(undefined)}>Undo my change</button>}
-        {answer && hasNext && <button type="button" className="dp-link" onClick={on}>Next problem</button>}
+        <Onward shown={!!answer && hasNext} kind={nextKind} onClick={on} />
       </div>
+      {!answer && <BothChoices hasNext={hasNext} />}
     </div>
   );
 }
@@ -206,29 +228,30 @@ function Critics({ cards, fixes, label, asking, runOff, actions }: DraftProblemS
 
 const Refused = ({ refused, why = NOT_SAVED }: { refused: boolean; why?: string }) => <p className="dp-error" role="alert">{refused ? why : ''}</p>;
 
-const Where = ({ where, hasPrevious, hasNext, actions }: Pick<DraftProblemScreenProps, 'where' | 'hasPrevious' | 'hasNext' | 'actions'>) => (
+const Where = ({ where, hasPrevious, hasNext, previousKind = 'problem', nextKind = 'problem', actions }: Pick<DraftProblemScreenProps, 'where' | 'hasPrevious' | 'hasNext' | 'previousKind' | 'nextKind' | 'actions'>) => (
   <div className="dr-where">
     <p className="dr-state">{where}</p>
     <span className="dr-where-nav">
-      {hasPrevious && <button type="button" className="dp-link" aria-label="Previous problem" onClick={() => actions.onGo(-1)}>Previous</button>}
-      {hasNext && <button type="button" className="dp-link" aria-label="Next problem" onClick={() => actions.onGo(1)}>Next</button>}
+      {hasPrevious && <button type="button" className="dp-link" aria-label={`Previous ${previousKind}`} onClick={() => actions.onGo(-1)}>Previous</button>}
+      {hasNext && <button type="button" className="dp-link" aria-label={`Next ${nextKind}`} onClick={() => actions.onGo(1)}>Next</button>}
     </span>
   </div>
 );
 
 export function DraftProblemScreen(props: DraftProblemScreenProps) {
-  const { part, problem, where, hasPrevious, hasNext, total, passage, earlier, label, unfinished, cards, runOff, runNote, actions, notPeople } = props;
+  const { part, problem, where, hasPrevious, hasNext, all, previousKind, nextKind, recorded, passage, earlier, label, unfinished, cards, runOff, runNote, actions, notPeople } = props;
   const [refused, setRefused] = useState(false);
   const save = (next: DraftAnswer | undefined) => { const saved = actions.onAnswer(next); setRefused(!saved); return saved; };
   const untested = problemState(part, problem) === 'untested';
   const rest = restOf(problem);
-  const buttons = <Buttons part={part} problem={problem} hasNext={hasNext} runOff={runOff} actions={actions} untested={untested} save={save} />;
+  const buttons = <Buttons part={part} problem={problem} hasNext={hasNext} nextKind={nextKind} runOff={runOff} actions={actions} untested={untested} save={save} />;
   const canAsk = cards.some(c => c.kind === 'raised' && (c.column.state === 'unasked' || c.column.state === 'unread'));
   return (
     <div className="dr-page dr-problem">
-      <button type="button" className="dp-link dr-back" onClick={actions.onAll}>‹ All {total} {total === 1 ? 'problem' : 'problems'}</button>
+      {recorded && <Recorded {...recorded} />}
+      <button type="button" className="dp-link dr-back" onClick={actions.onAll}>‹ All {all}</button>
       {unfinished && <p className="dr-state">{unfinished}</p>}
-      <Where where={where} hasPrevious={hasPrevious} hasNext={hasNext} actions={actions} />
+      <Where where={where} hasPrevious={hasPrevious} hasNext={hasNext} previousKind={previousKind} nextKind={nextKind} actions={actions} />
       <h2>{problem.title}</h2>
       {problem.from_wording && <Noted problem={problem} label={label} />}
       {problem.cannot_work && <p className="dr-cannot-line">Can’t work as written: an AI check found that this passage contradicts itself, asks for something impossible, or names nobody who must act.</p>}

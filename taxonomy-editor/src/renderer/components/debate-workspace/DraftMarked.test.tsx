@@ -45,12 +45,12 @@ describe('DraftMarked', () => {
   it('shows every word of the draft, with each problem\u2019s card beside the paragraph its words are in', () => {
     const { container } = show();
     const rows = [...container.querySelector('.dm-passage')!.querySelectorAll('.dm-row')];
-    expect(rows.map(r => [...r.querySelectorAll('.dm-text')][0].textContent!.replace(/W?\d+(, W?\d+)*/g, ''))).toEqual(text.split('\n\n'));
+    expect(rows.map(r => [...r.querySelectorAll('.dm-text')][0].textContent!.replace(/(note )?\d+(, (note )?\d+)*/g, ''))).toEqual(text.split('\n\n'));
     // Two numbers on the same words read as two numbers, not one (t/4002).
     expect(container.textContent).toMatch(/\d, \d/);
     const titles = rows.map(r => [...r.querySelectorAll('.dm-card strong')].map(e => e.textContent));
     // The problem whose words are gone keeps its card, by the last paragraph.
-    expect(titles[0]).toEqual([expect.stringContaining('Title a'), 'W1. Title w']);
+    expect(titles[0]).toEqual([expect.stringContaining('Title a'), 'Wording note 1. Title w']);
     expect(titles[1].map(t => t!.replace(/^\d+\. /, '')).sort()).toEqual(['Title b', 'Title c', 'Title gone']);
   });
 
@@ -59,7 +59,7 @@ describe('DraftMarked', () => {
     const card = passage(1).getByRole('button', { name: /^\d\. Title b/ });
     expect(card.textContent).toContain('Raised by Skeptic and Safetyist');
     expect(card.textContent).toContain('you kept your wording');
-    expect(passage(1).getByRole('button', { name: /W1\. Title w/ }).textContent).toContain('Found in the wording');
+    expect(passage(1).getByRole('button', { name: /Wording note 1\. Title w/ }).textContent).toContain('Found in the wording');
     fireEvent.click(passage(1).getByRole('button', { name: /^Problem \d: Title a\. card holders$/ }));
     expect(onOpen).toHaveBeenCalledWith(1);
   });

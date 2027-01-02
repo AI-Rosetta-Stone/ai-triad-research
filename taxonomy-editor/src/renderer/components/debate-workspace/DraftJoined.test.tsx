@@ -68,18 +68,18 @@ describe("what can't work as written (t/4005)", () => {
     show(draft);
     const top = group(/^Can’t work as written \(2\)$/);
     expect(within(top).getByText('1. Nobody must act')).toBeTruthy();
-    expect(within(top).getByText('W1. Lent and returned clash')).toBeTruthy();
+    expect(within(top).getByText('Wording note 1. Lent and returned clash')).toBeTruthy();
     expect(within(top).getByText('Noted by Skeptic')).toBeTruthy();
     expect(within(top).getByText(/^An AI check found that this passage/)).toBeTruthy();
     expect(screen.getAllByText('1. Nobody must act')).toHaveLength(1);
     expect(screen.queryByRole('heading', { name: /^Found in the wording/ })).toBeNull();
-    expect(screen.getByText('1 of them was raised by more than one critic. 2 can’t work as written. Start with those.')).toBeTruthy();
+    expect(screen.getByText('1 of them was raised by more than one critic. 1 problem and 1 wording note can’t work as written. Start with those.')).toBeTruthy();
     expect(screen.getByText(/^Below the first group, the order is how many critics raised each one/)).toBeTruthy();
   });
 
   it('says it on the problem page, and opens the right wording note from the top group', () => {
     show(draft);
-    fireEvent.click(screen.getByRole('button', { name: 'Open wording note W1' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Open wording note 1' }));
     expect(screen.getByRole('heading', { name: 'Lent and returned clash' })).toBeTruthy();
     expect(screen.getByText(/^Can’t work as written: an AI check found/)).toBeTruthy();
   });

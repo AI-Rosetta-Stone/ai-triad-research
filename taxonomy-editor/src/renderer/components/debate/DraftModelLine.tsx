@@ -33,8 +33,31 @@ export function draftStartGate(drafting: boolean, access: DraftAccess, model: st
 /** Whether Start goes through: it stays clickable-looking and focusable when only the model stands in the way. */
 export const startAllowed = (canStart: boolean, gate: DraftStartGate): boolean => canStart && !gate.off;
 
-/** The line by Start: why it is off, or that the model is untested. */
-export function DraftStartModelNotes({ gate, hasKey, onSwitch }: { gate: DraftStartGate; hasKey: Readonly<Record<string, boolean>>; onSwitch: (model: string) => void }) {
+/** t/4019: a draft and no key for any company: which ones to add. Undefined while the keys are being asked about, with
+ *  any key held, and for the author's own Ollama server, which needs none. */
+export function draftNoKey(drafting: boolean, access: DraftAccess, backend: string, model: string, hasKey: Readonly<Record<string, boolean>>): string | undefined {
+  const held = Object.values(hasKey);
+  if (!drafting || access !== 'open' || backend === 'ollama' || held.length === 0 || held.some(Boolean)) return undefined;
+  const remedy = draftModelRemedy(model, hasKey);
+  return remedy?.kind === 'key' ? remedy.companies : undefined;
+}
+
+/** What to add: one company's key, or one of several (Design, t/3887). No company name holds " or ". */
+const keyWanted = (companies: string): string => (companies.includes(' or ')
+  ? `a key for one of these: ${companies}`
+  : `${/^[AEIOU]/.test(companies) ? 'an' : 'a'} ${companies} key`);
+
+const addKey = () => useSettingsDialog.getState().open('apiKeys');
+
+/** The line by Start: why it is off, or that the model is untested. With no key at all, only what to add. */
+export function DraftStartModelNotes({ gate, hasKey, noKey, onSwitch }: { gate: DraftStartGate; hasKey: Readonly<Record<string, boolean>>; noKey?: string; onSwitch: (model: string) => void }) {
+  if (noKey) {
+    return (
+      <p id={START_LINE_ID} role="status" className="ndd-start-hint">
+        To test a draft, add {keyWanted(noKey)}. <button type="button" className="ndd-start-hint-link ndd-draft-add-key" onClick={addKey}>Add a key</button>
+      </p>
+    );
+  }
   return (
     <>
       {gate.off && <DraftModelLine id={START_LINE_ID} model={gate.model} hasKey={Object.keys(hasKey).length ? hasKey : null} onSwitch={onSwitch} />}
@@ -54,18 +77,13 @@ export interface DraftModelLineProps {
   existing?: boolean;
 }
 
-/** What to add: one company's key, or one of several (Design, t/3887). No company name holds " or ". */
-const keyWanted = (companies: string): string => (companies.includes(' or ')
-  ? `a key for one of these: ${companies}`
-  : `${/^[AEIOU]/.test(companies) ? 'an' : 'a'} ${companies} key`);
-
 export function DraftModelLine({ model, hasKey, id, onSwitch, existing }: DraftModelLineProps) {
   const remedy = existing ? existingDraftRemedy(model, hasKey) : hasKey ? draftModelRemedy(model, hasKey) : undefined;
   return (
     <div id={id} role="status" className="ndd-draft-off">
       <p className="ndd-start-hint">
         {draftOffLine(model)}
-        {remedy?.kind === 'key' && <> To use it, add {keyWanted(remedy.companies)}. <button type="button" className="ndd-start-hint-link ndd-draft-add-key" onClick={() => useSettingsDialog.getState().open('apiKeys')}>Add a key</button></>}
+        {remedy?.kind === 'key' && <> To use it, add {keyWanted(remedy.companies)}. <button type="button" className="ndd-start-hint-link ndd-draft-add-key" onClick={addKey}>Add a key</button></>}
         {remedy?.kind === 'new-debate' && <> To run this draft with {remedy.companies}, start a new Test my draft debate.</>}
         {remedy?.kind === 'switch' && onSwitch && <> <button type="button" className="ndd-start-hint-link" onClick={() => onSwitch(remedy.model)}>Switch to {remedy.label}</button>
           {remedy.company && <> Switching sends your draft to {remedy.company} instead.</>}</>}

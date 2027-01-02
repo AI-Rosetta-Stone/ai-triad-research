@@ -78,6 +78,11 @@
 .dr-problem h2 { font-size: var(--text-lg); font-weight: 600; line-height: 1.35; }
 .dr-problem blockquote { font-size: var(--text-md); font-family: var(--font-prose); }
 .dr-problem mark { background: var(--hl-mark-bg); color: inherit; }
+/* t/4019: the author's new words. Underlined, not highlighted: a highlight means objected to. */
+.dr-problem ins { text-decoration: underline solid 2px; text-underline-offset: 3px; font-weight: 600; }
+.dr-removed { color: var(--text-secondary); font-style: italic; font-family: var(--font-ui, inherit); }
+.dr-answered { display: flex; flex-direction: column; gap: var(--sp-1); }
+.dr-both { flex-basis: 100%; }
 .dr-problem .dr-critics, .dr-critics { font-size: var(--text-md); }
 .dr-problem .dr-offered p { font-size: var(--text-md); }
 .dr-problem .dr-offered .dr-label { font-size: var(--text-sm); margin-bottom: var(--sp-1); }

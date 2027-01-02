@@ -34,7 +34,7 @@ import { AutoGrowTextarea } from './AutoGrowTextarea';
 import { DebateUseSwitch, DraftFields } from './NewDebateUse';
 import { sendableSource, startRefusedLine, useOneAtATime } from './DraftTierGate';
 import { draftAccess } from '../../bridge/draftFreeTier';
-import { draftStartGate, DraftStartModelNotes, startAllowed } from './DraftModelLine';
+import { draftNoKey, draftStartGate, DraftStartModelNotes, startAllowed } from './DraftModelLine';
 import { draftSetup, type DraftCompanies } from './draftRecipients';
 import { useNewDebateDraft, useUseFocus, type DebateUse, type NewDebateDraft } from './newDebateDraft';
 import { SettingsToggleRow } from './SettingsToggleRow';
@@ -908,6 +908,8 @@ function DepthAndAudience({ basePreset, isCustom, quickOnly, anonDebatesOff, onP
 
 interface DebateBodyContentProps {
   companies: DraftCompanies | null;
+  /** t/4019: a draft and no key for any company. */
+  noKey: boolean;
   /** t/961: anonymous debates are switched off; the preset note that promises Quick take is hidden. */
   anonDebatesOff: boolean;
   topic: string; setTopic: (v: string) => void;
@@ -928,12 +930,12 @@ interface DebateBodyContentProps {
   /** t/3772: Test my draft; its fields replace the topic and source block. */
   draft: NewDebateDraft;
 }
-function DebateBodyContent({ anonDebatesOff, topic, setTopic, activeAdder, setActiveAdder, sourceType, setSourceType, sourceRef, setSourceRef, fileName, isAnonymous, quickOnly, background, setBackground, selected, userIsPover, seatTags, povTagRegistry, audience, handleAudienceChange, basePreset, isCustom, handlePresetSelect, openSettings, handlePickFile, handleRevertToTopic, onUrlBlur, draft, companies }: DebateBodyContentProps) {
+function DebateBodyContent({ anonDebatesOff, topic, setTopic, activeAdder, setActiveAdder, sourceType, setSourceType, sourceRef, setSourceRef, fileName, isAnonymous, quickOnly, background, setBackground, selected, userIsPover, seatTags, povTagRegistry, audience, handleAudienceChange, basePreset, isCustom, handlePresetSelect, openSettings, handlePickFile, handleRevertToTopic, onUrlBlur, draft, companies, noKey }: DebateBodyContentProps) {
   const speakerCamp = useSpeakerCamp();
   const seats = useTopicSeats();
   return (
     <div className="ndd-dialog-body">
-      {draft.drafting ? <DraftFields draft={draft} isAnonymous={isAnonymous} companies={companies} /> : activeAdder !== 'source' ? (
+      {draft.drafting ? <DraftFields draft={draft} isAnonymous={isAnonymous} companies={companies} noKey={noKey} /> : activeAdder !== 'source' ? (
         <>
           <label className="ndd-field-label" htmlFor="ndd-topic">
             Topic <span className="ndd-required-mark" aria-hidden="true">*</span>
@@ -1126,6 +1128,7 @@ export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialA
   const { dialogRef, titleId } = useDialog({ onCancel: onClose, active: !showSettings, initialFocusRef: useUseFocus(initialUse) });
 
   const { freeKey, keyCheck, blocked: freeKeyBlocked, quickOnly } = useFreeKey(tierInfo, isAnonymous, refreshTier); // t/3698
+  const settingsOpen = useSettingsDialog(s => s.isOpen); // t/4019: a key added from here is read when Settings closes
   useEffect(() => {
     void Promise.all(
       AI_BACKENDS.map(async (b) => {
@@ -1134,7 +1137,7 @@ export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialA
       }),
     ).then(results => setHasApiKey(Object.fromEntries(results)))
       .catch((err) => { getGlobalRecorder()?.record({ type: 'system.error', component: 'new-debate-dialog', level: 'warn', message: 'hasApiKey check failed', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } }); });
-  }, [keyCheck]);
+  }, [keyCheck, settingsOpen]);
 
   const activeModel = computeActiveModel(freeTier, tierInfo, useCustomModel, customModel, globalModel);
   const activeModelBackend = backendForModelWithFallback(activeModel);
@@ -1162,6 +1165,7 @@ export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialA
   const setup = draftSetup(draft, activeModel, activeModelBackend, hasApiKey, freeTier); // t/3809, t/3839
 
   const modelGate = draftStartGate(draft.drafting, access, activeModel); // t/3868
+  const noKey = draftNoKey(draft.drafting, access, activeModelBackend, activeModel, hasApiKey); // t/4019
 
   const seatTagIssue = seatKeys.map(id => seatTagRefusal(campFile(useTaxonomyStore.getState(), id)?.nodes ?? [], seatTags[id])).find(Boolean);
   const canStart = computeCanStart(sendableSource(hasSource, draft.drafting, access), selected.size, activeModelHasKey && !freeKeyBlocked, seatTagIssue, ollamaGate.missing);
@@ -1346,6 +1350,7 @@ export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialA
         <DebateBodyContent
           draft={draft}
           companies={setup.companies}
+          noKey={!!noKey}
           anonDebatesOff={anonDebatesOff}
           topic={topic} setTopic={setTopic}
           activeAdder={activeAdder} setActiveAdder={setActiveAdder}
@@ -1424,8 +1429,8 @@ export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialA
             </div>
           </div>
           <FreeKeyStartLine free={freeKey} />
-          <DraftStartModelNotes gate={modelGate} hasKey={hasApiKey} onSwitch={model => { setUseCustomModel(true); setCustomModel(model); }} />
-          <DebateStartHint show={!freeKeyBlocked && !canStart && !creating && hasSource && selected.size >= 1}
+          <DraftStartModelNotes gate={modelGate} hasKey={hasApiKey} noKey={noKey} onSwitch={model => { setUseCustomModel(true); setCustomModel(model); }} />
+          <DebateStartHint show={!noKey && !freeKeyBlocked && !canStart && !creating && hasSource && selected.size >= 1}
             modelMissingLine={ollamaGate.missing ? ollamaGate.line : undefined} hasKey={activeModelHasKey} tier={tierInfo} />
         </div>
       </div>
