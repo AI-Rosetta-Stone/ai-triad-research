@@ -12,6 +12,7 @@ import type { TranscriptEntry } from '@lib/debate/types';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { DraftExportButtons } from './DraftExportButtons';
 import { DraftOldResults } from './DraftOldResult';
+import { DraftProblemRows } from './DraftProblemRows';
 import { countWord, draftSections, numberedProblems } from './draftDebateModel';
 import { joinNames, changedSinceRead } from './draftProblemScreenModel';
 import { lastResult, needsRun } from '../../hooks/useDebateStore/shared/draftList';
@@ -75,6 +76,8 @@ type RunNoteFor = (draft: DraftTest, partIds: readonly string[], buttons: ReactN
 
 export interface UnfinishedProps {
   draft: DraftTest;
+  transcript: readonly TranscriptEntry[];
+  camps: readonly ReaderInfo[];
   runNote: RunNoteFor;
   /** Why this reader may not run the draft. Set = the run button is off. */
   runOff?: ReactNode;
@@ -87,9 +90,10 @@ export interface UnfinishedProps {
 }
 
 /** s14: what has been read so far, and the button that reads the rest. */
-export function DraftUnfinished({ draft, runNote, runOff, onOpen, onTest, onTestRest, onReadDebate, onShowTable, onClose }: UnfinishedProps) {
+export function DraftUnfinished({ draft, transcript, camps, runNote, runOff, onOpen, onTest, onTestRest, onReadDebate, onShowTable, onClose }: UnfinishedProps) {
   const { said, copy } = useCopy(draft);
   const problems = numberedProblems(draft);
+  const label = (id: string) => camps.find(c => c.id === id)?.label ?? id;
   const onAgenda = draft.agenda.map(id => draft.parts.find(p => p.id === id)).filter((p): p is DraftPart => !!p);
   const rest = onAgenda.filter(p => p.state !== 'done');
   const read = onAgenda.length - rest.length;
@@ -109,18 +113,17 @@ export function DraftUnfinished({ draft, runNote, runOff, onOpen, onTest, onTest
     <div className="dr-page">
       <p className="dr-idea" role="status"><strong>The test is not finished.</strong> {read} of {plural(onAgenda.length, 'section')} {read === 1 ? 'was' : 'were'} read.</p>
       <h2>{problems.length === 0 ? 'No problem listed so far' : `${plural(problems.length, 'problem')} so far`}, with {plural(rest.length, 'section')} still unread</h2>
-      <ol className="dr-list">
+      <ul className="dr-sections">
         {onAgenda.map(part => {
-          const at = problems.findIndex(p => p.part.id === part.id);
-          const number = draft.parts.indexOf(part) + 1;
+          const mine = problems.filter(p => p.part.id === part.id);
           return (
             <li key={part.id}>
-              <div><strong>Section {number}, {part.title}</strong><span>{status(part)}</span></div>
-              {part.state === 'done' && at >= 0 && <button type="button" className="dp-link" aria-label={`Open section ${number}`} onClick={() => onOpen(at)}>Open it</button>}
+              <p><strong>Section {draft.parts.indexOf(part) + 1}, {part.title}</strong> <span>{status(part)}</span></p>
+              {mine.length > 0 && <DraftProblemRows rows={mine} transcript={transcript} label={label} onOpen={onOpen} />}
             </li>
           );
         })}
-      </ol>
+      </ul>
       <DraftChangedSections draft={draft} onTest={onTest} runNote={runNote} runOff={runOff} />
       <DraftOldResults draft={draft} />
       <p className="dr-next"><strong>What to do now:</strong> have the readers {next.todo}. {kept}</p>

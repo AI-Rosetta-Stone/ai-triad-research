@@ -193,6 +193,27 @@ describe('a test not finished, and a draft nobody objected to (t/3964, s05, s06 
     expect(actions.onTestRest).toHaveBeenCalled();
   });
 
+  it('lists every problem under its section, numbered as the problem screen numbers them (t/3982)', () => {
+    const mine = (section: string, count: number) => Array.from({ length: count }, (_, i) => problem({ id: `${section}-${i}`, title: `${section} problem ${i + 1}` }));
+    const three: DraftPart = { id: 'P3', title: 'Penalties', text: 'They pay.', after: '', state: 'not_started', entry_ids: [] };
+    const draft: DraftTest = { agenda: ['P1', 'P2', 'P3'], parts: [part(mine('First', 2)), part(mine('Second', 5), { id: 'P2', title: 'Inspectors' }), three] };
+    function Screen() {
+      const [view, setView] = useState<ResultsView>({ name: 'overview' });
+      return <DraftResults title="My draft" draft={draft} transcript={transcript} camps={camps} view={view} onView={setView} asking={false} runNote={noteFor(null, { fewest: 3, most: 14, ceiling: 28 })} actions={spies()} />;
+    }
+    render(<Screen />);
+    expect(screen.getAllByRole('button', { name: /^Open problem / })).toHaveLength(7);
+    expect(screen.getByText('5. Second problem 3')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Open section/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Open problem 5' }));
+    expect(screen.getByRole('heading', { name: 'Second problem 3' })).toBeTruthy();
+    const top = screen.getByText(/Problem 5 of 7/).parentElement!;
+    fireEvent.click(within(top).getByRole('button', { name: 'Next problem' }));
+    expect(screen.getByRole('heading', { name: 'Second problem 4' })).toBeTruthy();
+    fireEvent.click(within(screen.getByText(/Problem 6 of 7/).parentElement!).getByRole('button', { name: 'Previous problem' }));
+    expect(screen.getByRole('heading', { name: 'Second problem 3' })).toBeTruthy();
+  });
+
   it('counts the changed section in what the button runs, and says it is read again', () => {
     const rest: DraftPart = { id: 'P2', title: 'Inspectors', text: 'They may.', after: '', state: 'not_started', entry_ids: [] };
     open({ agenda: ['P1', 'P2'], parts: [part([problem()], { text: 'Rewritten.' }), rest] });

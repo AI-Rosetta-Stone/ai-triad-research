@@ -12,9 +12,10 @@ import { countWord, numberedProblems } from './draftDebateModel';
 import { NOT_SAVED } from './ProblemCard';
 import { DraftProblemScreen } from './DraftProblemScreen';
 import { DraftRetest } from './DraftRetest';
+import { DraftProblemRows } from './DraftProblemRows';
 import { DraftChangedSections, DraftNoObjection, DraftUnfinished, type ReaderInfo } from './DraftOutcome';
 import { unlistedLine } from './draftProblemsModel';
-import { joinNames, offeredChange, readerColumns, changedSinceRead, noObjection, repeatedIdea, retestOf, verdictLine, type ReaderColumn } from './draftProblemScreenModel';
+import { joinNames, offeredChange, readerColumns, changedSinceRead, noObjection, repeatedIdea, retestOf, type ReaderColumn } from './draftProblemScreenModel';
 import './DraftResults.css';
 
 export type ResultsView = { name: 'overview' } | { name: 'problem'; at: number } | { name: 'answer'; at: number; start?: string }
@@ -108,17 +109,7 @@ function Overview({ draft, transcript, camps, onView, runNote, runOff, actions }
           {idea.sentences.slice(0, 3).map((sentence, i) => <p key={idea.numbers[i]}>On {idea.numbers[i]}: “{sentence}”</p>)}
         </div>
       )}
-      <ol className="dr-list">
-        {rows.map((row, at) => (
-          <li key={`${row.part.id}/${row.problem.id}`}>
-            <div>
-              <strong>{row.number}. {row.problem.title}</strong>
-              <span>{verdictLine(row.columns, label)}</span>
-            </div>
-            <button type="button" className="dp-link" aria-label={`Open problem ${row.number}`} onClick={() => onView({ name: 'problem', at })}>Open</button>
-          </li>
-        ))}
-      </ol>
+      <DraftProblemRows rows={problems} transcript={transcript} label={label} onOpen={at => onView({ name: 'problem', at })} />
       {problems.length > 0 && <p className="dr-next"><strong>What to do now:</strong> open problem 1. Your draft changes only when you choose.</p>}
       <div className="dr-actions">
         {problems.length > 0 && <button type="button" className="btn btn-primary" onClick={() => onView({ name: 'problem', at: 0 })}>Open problem 1</button>}
@@ -251,7 +242,7 @@ function Home(props: DraftResultsProps) {
   if (draft.agenda.some(id => draft.parts.find(p => p.id === id)?.state !== 'done')) {
     return (
       <DraftUnfinished
-        draft={draft} runNote={runNote} runOff={runOff}
+        draft={draft} transcript={transcript} camps={camps} runNote={runNote} runOff={runOff}
         onOpen={at => onView({ name: 'problem', at })} onTestRest={actions.onTestRest}
         onTest={partId => { onView({ name: 'retest', partId }); actions.onTest(partId); }}
         onReadDebate={draft.parts.some(p => p.entry_ids.length > 0) ? actions.onReadDebate : undefined}

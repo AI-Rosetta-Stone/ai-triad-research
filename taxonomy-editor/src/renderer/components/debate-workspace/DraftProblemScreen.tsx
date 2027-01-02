@@ -202,7 +202,11 @@ export function DraftProblemScreen({ part, problem, at, of, camps, state, column
   return (
     <div className="dr-page">
       <button type="button" className="dp-link dr-back" onClick={actions.onAll}>‹ All problems</button>
-      <p className="dr-state">{state} · Problem {at} of {of}</p>
+      <div className="dr-where">
+        <p className="dr-state">{state} · Problem {at} of {of}</p>
+        {at > 1 && <button type="button" className="dp-link" aria-label="Previous problem" onClick={() => actions.onGo(-1)}>Previous</button>}
+        {at < of && <button type="button" className="dp-link" aria-label="Next problem" onClick={() => actions.onGo(1)}>Next</button>}
+      </div>
       <h2>{problem.title}</h2>
       <div className="dr-card">
         <p className="dr-label">{answer?.kind === 'changed' ? 'Your draft said' : 'Your draft says'}</p>
