@@ -73,6 +73,17 @@ Describe 'Invoke-ConceptProposalRun' -Tag 'ingestion' {
         $v2.PromptSha256 | Should -BeLike '45fc68836d92edee*'
         (script:Run @{ PromptName = 'claim-concept-r5' }).PromptSha256 | Should -BeLike '980cb2abde286fc1*'
     }
+    It 'estimates with the extra charge for a stored prompt once it applies (t/3922, from <From>)' -ForEach @(
+        @{ From = '2000-01-01'; Factor = 1.25 }
+        @{ From = '2999-01-01'; Factor = 1.0 }
+    ) {
+        $global:CprFrom = $From
+        Mock -ModuleName AITriad Get-AICostPricing { [pscustomobject]@{ Pricing = @{ 'gemini-3.1-pro-preview' = [pscustomobject]@{
+                        inputPer1M = 1000.0; outputPer1M = 0.0; uncountedCacheWriteMultiplier = 1.25; cacheWriteFrom = $global:CprFrom } } } }
+        $r = script:Run
+        $r.EstimatedCostUsd | Should -Be ([Math]::Round($r.EstimatedInputTokens * 1000.0 * $Factor / 1e6, 4))
+    }
+
     It '-OrderBy Documents ranks by distinct documents, then size, then id, and -ExcludeClusterId leaves clusters out' {
         $cl = Get-Content -Raw $script:Fx.Clusters | ConvertFrom-Json
         $cl.clusters[0].doc_count = 3; $cl.clusters[0].size = 9

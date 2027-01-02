@@ -89,6 +89,9 @@ function Get-AIApiCorrelationPrefix {
 }
 
 # t/3923: the data marking shared with AITriad (dev layout: scripts/AITriad/Private/; packaged: Private/).
+$_priceFactorPath = Join-Path $PSScriptRoot 'AITriad' 'Private' 'AIInputPriceFactor.ps1'
+if (-not (Test-Path -LiteralPath $_priceFactorPath)) { $_priceFactorPath = Join-Path $PSScriptRoot 'Private' 'AIInputPriceFactor.ps1' }
+. $_priceFactorPath
 $_documentDataPath = Join-Path $PSScriptRoot 'AITriad' 'Private' 'DocumentData.ps1'
 if (-not (Test-Path -LiteralPath $_documentDataPath)) { $_documentDataPath = Join-Path $PSScriptRoot 'Private' 'DocumentData.ps1' }
 # A copy of this module without it can still load; Get-AIMetadata then fails at the call, so nothing is sent unmarked.
@@ -1328,13 +1331,14 @@ function Request-AISpend {
     param([string]$Backend, [string]$Model, [string]$Body)
     $Path = $env:AITRIAD_AI_SPEND_FILE
     if ([string]::IsNullOrWhiteSpace($Path)) { return $null }
-    $In = 0.0; $Out = 0.0; $Highest = 0.0
+    $In = 0.0; $Out = 0.0; $Highest = 0.0; $Factor = 1.0
     if ($Backend -ne 'ollama') {   # a local model costs nothing
         $Price = if ($Model -and $script:ModelPricing -and $script:ModelPricing.PSObject.Properties[$Model]) { $script:ModelPricing.$Model } else { $null }
         if (-not $Price -or -not $Price.PSObject.Properties['inputPer1M'] -or -not $Price.PSObject.Properties['outputPer1M']) {
             throw (New-AISpendRefusal -Problem "Model '$Model' has no price in ai-models.json, so its cost can't be bounded.")
         }
         $In = [double]$Price.inputPer1M; $Out = [double]$Price.outputPer1M
+        $Factor = Get-AIInputPriceFactor -Row $Price
         $ReserveIn = $In; $ReserveOut = $Out
         if ($Backend -eq 'azure') {
             # t/3916: the reply may come from any Azure model, so the dearest one is reserved.
@@ -1343,8 +1347,9 @@ function Request-AISpend {
         }
         $Limit = [regex]::Match($Body, '"(?:maxOutputTokens|max_output_tokens|max_completion_tokens|max_tokens)"\s*:\s*(\d+)')
         if (-not $Limit.Success) { throw (New-AISpendRefusal -Problem "The request to '$Model' states no output limit, so its cost can't be bounded.") }
-        # A token is at least one byte, so the body's bytes bound the input. 1.25: a Claude cache write costs that much more.
-        $Highest = ([System.Text.Encoding]::UTF8.GetByteCount($Body) * $ReserveIn * 1.25 + [double]$Limit.Groups[1].Value * $ReserveOut) / 1e6
+        # A token is at least one byte, so the body's bytes bound the input. 1.25: a Claude cache write costs that much more,
+        # and so does a Gemini 4 stored prompt (t/3922).
+        $Highest = ([System.Text.Encoding]::UTF8.GetByteCount($Body) * $ReserveIn * [math]::Max(1.25, $Factor) + [double]$Limit.Groups[1].Value * $ReserveOut) / 1e6
     }
     $Seen = @{ Refused = $false; Spent = 0.0; Cap = 0.0 }
     try {
@@ -1359,14 +1364,14 @@ function Request-AISpend {
         throw (New-AISpendRefusal -Problem ([string]::Format([cultureinfo]::InvariantCulture,
             "The next request to '{0}' could cost {1:F4} USD; {2:F4} of the {3:F2} USD limit is already spent or reserved.", $Model, $Highest, $Seen.Spent, $Seen.Cap)))
     }
-    [pscustomobject]@{ Path = $Path; Highest = $Highest; InputPer1M = $In; OutputPer1M = $Out; Model = $Model }
+    [pscustomobject]@{ Path = $Path; Highest = $Highest; InputPer1M = $In; OutputPer1M = $Out; InputFactor = $Factor; Model = $Model }
 }
 
 function Get-AISpendActual {
     # The cost the provider's token counts give, or $null when it reported none.
     [CmdletBinding()]
     [OutputType([double])]
-    param($Response, [double]$InputPer1M, [double]$OutputPer1M)
+    param($Response, [double]$InputPer1M, [double]$OutputPer1M, [double]$InputFactor = 1.0)
     $Read = { param($o, $n) if ($null -ne $o -and $o.PSObject.Properties[$n] -and $null -ne $o.$n) { [double]$o.$n } }
     $Usage = if ($Response -and $Response.PSObject.Properties['usage']) { $Response.usage }
     $Gemini = if ($Response -and $Response.PSObject.Properties['usageMetadata']) { $Response.usageMetadata }
@@ -1375,7 +1380,9 @@ function Get-AISpendActual {
     if ($null -eq $In -or $null -eq $Out) { return $null }
     $Out += [double](& $Read $Gemini 'thoughtsTokenCount')
     $In += [double](& $Read $Usage 'cache_read_input_tokens') + 1.25 * [double](& $Read $Usage 'cache_creation_input_tokens')
-    ($In * $InputPer1M + $Out * $OutputPer1M) / 1e6
+    # t/3922: the extra charge for stored text is on the input that was not read from the store.
+    $Extra = [math]::Max(0.0, $In - [double](& $Read $Gemini 'cachedContentTokenCount')) * ($InputFactor - 1.0)
+    (($In + $Extra) * $InputPer1M + $Out * $OutputPer1M) / 1e6
 }
 
 function Complete-AISpend {
@@ -1388,7 +1395,7 @@ function Complete-AISpend {
     if (-not $NotBilled) {
         $Served = Get-AIServedPriceOverride -Model $Reservation.Model -Served (Get-AIReportedModel -Response $Response)
         $Price = if ($Served) { $Served } else { $Reservation }
-        $Actual = Get-AISpendActual -Response $Response -InputPer1M $Price.InputPer1M -OutputPer1M $Price.OutputPer1M
+        $Actual = Get-AISpendActual -Response $Response -InputPer1M $Price.InputPer1M -OutputPer1M $Price.OutputPer1M -InputFactor $(if ($Served) { 1.0 } else { $Reservation.InputFactor })
     }
     if ($null -eq $Actual) {
         if ($Reservation.Highest -gt 0) { Write-Warning "AI spending limit: the reply reported no token counts; the highest price ($($Reservation.Highest) USD) stays counted." }

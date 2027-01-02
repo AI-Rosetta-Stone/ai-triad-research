@@ -195,7 +195,7 @@ function Invoke-ConceptProposalRun {
     $price = if ($pricing.ContainsKey($Model)) { $pricing[$Model] } else { $null }
     if (-not $price) { & $fail 'Price the run' "Model $Model has no price in ai-models.json, so the cap cannot be enforced." @('Use a priced model') }
     $perM = { param($row, $name) if ($row -is [System.Collections.IDictionary]) { [double]$row[$name] } else { [double]$row.PSObject.Properties[$name].Value } }
-    $inRate = & $perM $price 'inputPer1M'; $outRate = & $perM $price 'outputPer1M'
+    $inRate = (& $perM $price 'inputPer1M') * (Get-AIInputPriceFactor -Row $price); $outRate = & $perM $price 'outputPer1M'
     $estIn = [int](($plan | ForEach-Object { ($system.Length + $_.User.Length) / 4 } | Measure-Object -Sum).Sum)
     $summary = [pscustomobject]@{ Clusters = @($plan).Count; ClusterIds = @($plan | ForEach-Object { $_.Cluster.cluster_id }); Model = $Model; PromptName = $PromptName; PromptSha256 = $promptSha; EstimatedInputTokens = $estIn
         EstimatedCostUsd = [Math]::Round($estIn * $inRate / 1e6 + @($plan).Count * 400 * $outRate / 1e6, 4); CapUsd = $CapUsd; Applied = [bool]$Apply; Calls = 0; MeasuredCostUsd = 0.0; Proposals = 0; Covered = 0; NoConcept = 0; Invalid = 0; Stopped = '' }
