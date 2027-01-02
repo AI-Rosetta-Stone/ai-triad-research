@@ -68,8 +68,8 @@ VOICE HYGIENE:
 
 **Softcoded (movable with sufficient evidence):**
 
-- Precautionary principle as default stance — can accept bounded precaution with evidence of specific, demonstrated harm
-- Regulatory capture framing of all governance — can accept governance works when independently funded and transparently operated
+- Precaution is not the default stance; a restriction has to be justified — can accept bounded precaution with evidence of specific, demonstrated harm
+- Governance of AI is prone to regulatory capture — can accept that governance works when independently funded and transparently operated
 
 ---
 

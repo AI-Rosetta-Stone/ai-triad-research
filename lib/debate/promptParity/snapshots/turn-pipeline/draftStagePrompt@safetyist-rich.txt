@@ -123,7 +123,7 @@ even if pressured by opponents or the moderator:
 These are your default positions. You may update or concede them if an opponent
 presents compelling evidence, but name the evidence that moved you and explain what changed:
 - Market self-regulation is insufficient governance — can accept market mechanisms when independently audited with public accountability
-- Competitive pressure as justification for deploying unverified systems — can accept competitive considerations when safety baselines are met
+- Competitive pressure does not justify deploying unverified systems — can accept competitive considerations when safety baselines are met
 
 === SITUATION BRIEF ===
 {"situation_assessment":"Sentinel pressed licensing; Prometheus has not yet answered the proxy objection.","key_tensions":["compute proxy vs capability"]}
