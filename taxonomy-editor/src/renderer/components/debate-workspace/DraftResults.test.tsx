@@ -145,7 +145,7 @@ describe('a section tested again (t/3964, r4 and r6)', () => {
 
   it('says what each reader answers now, and never that a problem is solved', () => {
     const actions = now({ accelerationist: 'none', skeptic: 'none', safetyist: 'none' }, []);
-    expect(screen.getByRole('heading', { name: 'No reader objects to this section now' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'No critic objects to this passage now' })).toBeTruthy();
     expect(screen.getAllByText('It had asked that any change meet this:')).toHaveLength(2);
     expect(screen.getByText('Safetyist').parentElement?.textContent).toContain('No objection, as before');
     expect(document.body.textContent).not.toMatch(/solved|resolved|new problem/i);
@@ -155,16 +155,16 @@ describe('a section tested again (t/3964, r4 and r6)', () => {
 
   it('never reads a reader that gave no answer as having no objection', () => {
     now({ accelerationist: 'none', safetyist: 'none' }, []);
-    expect(screen.getByRole('heading', { name: 'Not every reader answered' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Not every critic answered' })).toBeTruthy();
     expect(screen.getByText('Skeptic').parentElement?.textContent).toContain('Gave no usable answer');
   });
 
   it('counts the readers in words, and says when it is all of them (t/3964#31)', () => {
     now({ accelerationist: 'condition', skeptic: 'objection', safetyist: 'objection' }, []);
-    expect(screen.getByRole('heading', { name: 'All three readers ask for a change' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'All three critics ask for a change' })).toBeTruthy();
     cleanup();
     now({ accelerationist: 'none', skeptic: 'objection', safetyist: 'objection' }, []);
-    expect(screen.getByRole('heading', { name: 'Two readers ask for a change' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Two critics ask for a change' })).toBeTruthy();
   });
 
   it('opens the answer for the problem whose button was pressed, not the first on the section', () => {
@@ -175,13 +175,13 @@ describe('a section tested again (t/3964, r4 and r6)', () => {
       return <DraftResults title="My draft" draft={draft} transcript={transcript} camps={camps} view={view} onView={setView} asking={false} runNote={noteFor(null, { fewest: 3, most: 14, ceiling: 28 })} actions={spies()} />;
     }
     render(<Screen />);
-    fireEvent.click(screen.getAllByRole('button', { name: 'Write my own answer' })[1]);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Change my wording' })[1]);
     expect(screen.getByText(/^The problem: Second now\./)).toBeTruthy();
   });
 
   it('shows the full reasons of a reader that still asks for a change', () => {
     now({ accelerationist: 'none', skeptic: 'objection', safetyist: 'none' }, [problem({ raised_by: ['skeptic'], from_wording: undefined })], { checked_by: { model: 'm', same_family: false } });
-    expect(screen.getByRole('heading', { name: 'One reader asks for a change' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'One critic asks for a change' })).toBeTruthy();
     expect(within(card('Skeptic')).getByText('A named authority answers.')).toBeTruthy();
   });
 });
@@ -324,8 +324,8 @@ describe('a section changed since it was read (t/3964#13)', () => {
   it('says of an earlier problem only what is known of each reader', () => {
     const before = { text: 'Use it. You are responsible.', problems: [problem({ why: { accelerationist: 'unread' } })], result: { positions: {}, entry_ids: [] } };
     open({ agenda: ['P1'], parts: [part([], { text: 'New.', debated_text: 'New.', checked_by: { model: 'm', same_family: false }, earlier: [before], entry_ids: clear.map(e => e.id) })] }, clear, { name: 'retest', partId: 'P1' });
-    fireEvent.click(screen.getByRole('button', { name: 'Look again' }));
-    expect(screen.getByRole('button', { name: 'Hide' }).getAttribute('aria-expanded')).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: /^Look again/ }));
+    expect(screen.getByRole('button', { name: /^Hide/ }).getAttribute('aria-expanded')).toBe('true');
     expect(screen.getByText('Accelerationist:').parentElement?.textContent).toContain('Its reasons could not be read.');
     expect(screen.getByText('Skeptic:').parentElement?.textContent).toContain('Its reasons have not been asked for.');
   });
@@ -403,16 +403,17 @@ describe('what Design changed after seeing it built (t/3964#18)', () => {
     expect(readBefore(screen.getByRole('button', { name: 'Test my new wording' }))).toBe(true);
   });
 
-  it('folds several earlier problems into one box, and keeps one main button off the cards (t/3964#31)', () => {
+  it('folds each earlier problem to its title, and keeps one main button off the cards (t/3964#31)', () => {
     const earlier = [{ text: 'Was.', problems: [problem({ title: 'First old' }), problem({ id: 'p2', title: 'Second old' })], result: { positions: {}, entry_ids: [] } }];
     const listed = [problem({ raised_by: ['skeptic'] }), problem({ id: 'p2', raised_by: ['accelerationist'] })];
     open({ agenda: ['P1'], parts: [part(listed, { text: 'New.', debated_text: 'New.', checked_by: { model: 'm', same_family: false }, earlier })] }, { name: 'retest', partId: 'P1' });
-    expect(screen.getByText('Before your change: 2 problems')).toBeTruthy();
-    expect(screen.queryByText('Second old')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Look again' }));
-    expect(screen.getByText('First old')).toBeTruthy();
-    expect(screen.getByText('Second old')).toBeTruthy();
-    for (const write of screen.getAllByRole('button', { name: 'Write my own answer' })) expect(write.className).not.toContain('btn-primary');
+    expect(screen.getByText('Before your change: First old')).toBeTruthy();
+    expect(screen.getByText('Before your change: Second old')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Look again: Second old' }));
+    expect(screen.getByRole('button', { name: 'Hide: Second old' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Look again: First old' })).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/solved|resolved/i);
+    for (const write of screen.getAllByRole('button', { name: 'Change my wording' })) expect(write.className).not.toContain('btn-primary');
   });
 
   it('names the section to finish when it is one the author changed', () => {

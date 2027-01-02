@@ -20,7 +20,7 @@ import { draftingNotesOf } from './draftProblemsModel';
 
 export interface ReaderInfo { id: string; label: string; wants?: string }
 
-function useCopy(draft: DraftTest) {
+export function useCopy(draft: DraftTest) {
   const [said, setSaid] = useState('');
   const copy = async () => {
     try {

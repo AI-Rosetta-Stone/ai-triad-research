@@ -13,12 +13,13 @@ import { DraftProblemScreen, Fixes } from './DraftProblemScreen';
 import { criticCards, needsOf } from './draftCardsModel';
 import { passageName, wordingNotes } from './draftListModel';
 import { DraftRetest } from './DraftRetest';
+import { DraftFinish } from './DraftFinish';
 import { DraftProblemList } from './DraftProblemList';
 import { DraftNoObjection, DraftUnfinished, NOT_FINISHED, readSoFar, type ReaderInfo } from './DraftOutcome';
 import { offeredChanges, noObjection, retestOf } from './draftProblemScreenModel';
 import './DraftResults.css';
 
-export type ResultsView = { name: 'overview' } | { name: 'problem'; at: number } | { name: 'answer'; at: number; start?: string }
+export type ResultsView = { name: 'overview' } | { name: 'finish' } | { name: 'problem'; at: number } | { name: 'answer'; at: number; start?: string }
   | { name: 'retest'; partId: string }
   /** The whole section's text, when it has no problem to answer. */
   | { name: 'section'; partId: string };
@@ -109,7 +110,7 @@ function Answer({ draft, transcript, camps, view, onView, runNote, runOff, actio
             <button type="button" className="dp-link" disabled={unchanged} onClick={() => save(false)}>Save without testing</button>
             <button type="button" className="dp-link" onClick={back}>Cancel</button>
           </div>
-        ), `The ${countWord(camps.length)} readers read this section again. `)}
+        ), `The ${countWord(camps.length)} critics read this passage again. `)}
         {runOff && <div className="dr-next">{runOff}</div>}
         <p className="dp-error" role="alert">{refused ? NOT_SAVED : ''}</p>
         <p className="dr-foot">We have not checked whether other passages need the same change.</p>
@@ -136,22 +137,22 @@ function SectionEditor(props: DraftResultsProps & { partId: string }) {
   const unchanged = !text.trim() || text === part.text;
   return (
     <div className="dr-page">
-      <h2>Change this section</h2>
+      <h2>Change this passage</h2>
       <p>Nothing is sent until you choose to test it.</p>
       <div className="dr-card">
         <label className="dr-edit">
-          <span className="dr-label">Your section</span>
+          <span className="dr-label">Your passage</span>
           <textarea rows={8} value={text} onChange={e => { setText(e.target.value); setRefused(false); }} />
         </label>
         {runNote(edited, [part.id], (
           <div className="dr-actions dr-rule">
-            <button type="button" className="btn btn-primary" disabled={unchanged || !!runOff} onClick={() => save(true)}>Save and test this section</button>
+            <button type="button" className="btn btn-primary" disabled={unchanged || !!runOff} onClick={() => save(true)}>Save and test this passage</button>
             <button type="button" className="dp-link" disabled={unchanged} onClick={() => save(false)}>Save without testing</button>
             <button type="button" className="dp-link" onClick={back}>Cancel</button>
           </div>
-        ), `The ${countWord(camps.length)} readers read this section again. `)}
+        ), `The ${countWord(camps.length)} critics read this passage again. `)}
         {runOff && <div className="dr-next">{runOff}</div>}
-        <p className="dp-error" role="alert">{refused ? 'Not saved: the section cannot be left empty.' : ''}</p>
+        <p className="dp-error" role="alert">{refused ? 'Not saved: the passage cannot be left empty.' : ''}</p>
       </div>
     </div>
   );
@@ -203,7 +204,7 @@ function Home(props: DraftResultsProps) {
       draft={draft} transcript={transcript} camps={camps} runNote={runNote} runOff={runOff} notPeople={NOT_PEOPLE}
       onOpen={at => onView({ name: 'problem', at })} onRetest={partId => onView({ name: 'retest', partId })}
       onTest={partId => { onView({ name: 'retest', partId }); actions.onTest(partId); }}
-      onReadDebate={actions.onReadDebate} onShowTable={actions.onShowTable} onClose={actions.onClose}
+      onReadDebate={actions.onReadDebate} onFinish={() => onView({ name: 'finish' })} onShowTable={actions.onShowTable} onClose={actions.onClose}
     />
   );
 }
@@ -214,6 +215,7 @@ export function DraftResults(props: DraftResultsProps) {
   // The wording notes follow the problems: one index for the screen's Previous and Next.
   const screens = [...problems, ...wordingNotes(draft)];
   if (view.name === 'retest') return <Retested {...props} partId={view.partId} />;
+  if (view.name === 'finish') return <DraftFinish draft={draft} title={props.title} camps={camps} onOpen={at => onView({ name: 'problem', at })} onBack={() => onView({ name: 'overview' })} />;
   if (view.name === 'section') return <SectionEditor key={view.partId} {...props} partId={view.partId} />;
   // A re-listed section can leave the open problem behind.
   if (view.name === 'overview' || view.at >= screens.length) return <Home {...props} />;
@@ -242,6 +244,7 @@ export function DraftResults(props: DraftResultsProps) {
         onReadDebate: actions.onReadDebate,
         onGo: step => onView({ name: 'problem', at: view.at + step }),
         onAll: () => onView({ name: 'overview' }),
+        onFinish: () => onView({ name: 'finish' }),
       }}
       notPeople={NOT_PEOPLE}
     />

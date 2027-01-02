@@ -21,6 +21,8 @@ export interface ProblemScreenActions {
   onReadDebate: () => void;
   onGo: (step: 1 | -1) => void;
   onAll: () => void;
+  /** The last screen; offered from the last problem. */
+  onFinish: () => void;
 }
 
 export interface DraftProblemScreenProps {
@@ -102,7 +104,7 @@ interface ButtonsProps extends Pick<DraftProblemScreenProps, 'part' | 'problem' 
 /** The row that stays at the bottom of the window. */
 function Buttons({ part, problem, hasNext, runOff, actions, untested, save }: ButtonsProps) {
   const answer = problem.answer;
-  const on = () => (hasNext ? actions.onGo(1) : actions.onAll());
+  const on = () => (hasNext ? actions.onGo(1) : actions.onFinish());
   const answerAndGo = (kind: 'kept' | 'not_a_problem') => { if (save({ kind })) on(); };
   // The author said they can't change this passage, so keeping comes first.
   const keepFirst = !answer && part.fixed === true;
@@ -195,6 +197,7 @@ export function DraftProblemScreen(props: DraftProblemScreenProps) {
       {untested && runNote ? runNote(buttons) : buttons}
       <p className="dp-error" role="alert">{refused ? NOT_SAVED : ''}</p>
       {!problem.from_wording && <Critics {...props} />}
+      {!hasNext && <button type="button" className="btn dr-own" onClick={actions.onFinish}>Finish: see my draft and what is open</button>}
       <button type="button" className="dp-link dr-back" onClick={actions.onReadDebate}>How the critics got there</button>
       <p className="dr-foot">{notPeople}</p>
     </div>

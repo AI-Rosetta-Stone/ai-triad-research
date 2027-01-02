@@ -47,6 +47,13 @@ export function progressLine(rows: readonly Numbered[]): string {
   return `${decided} of ${rows.length} ${rows.length === 1 ? 'problem' : 'problems'} decided · ${states.filter(isClosed).length} closed · ${states.filter(s => s === 'untested').length} changed, not tested`;
 }
 
+/** The last screen's counts, over the same problems the list counts. */
+export function decidedLine(rows: readonly Numbered[]): string {
+  const states = rows.map(r => problemState(r.part, r.problem));
+  const count = (...wanted: ProblemState[]) => states.filter(s => wanted.includes(s)).length;
+  return `${count('untested', 'retested')} changed · ${count('kept')} kept · ${count('aside')} set aside · ${count('open')} not decided`;
+}
+
 /** What says where to start. Nothing when every problem, or none, was raised by more than one critic. */
 export function startLine(rows: readonly Numbered[]): string {
   const more = rows.filter(r => r.problem.raised_by.length > 1).length;

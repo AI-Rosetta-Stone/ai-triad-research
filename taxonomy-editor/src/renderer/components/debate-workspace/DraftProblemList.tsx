@@ -25,11 +25,22 @@ export interface DraftProblemListProps {
   onRetest: (partId: string) => void;
   onTest: (partId: string) => void;
   onReadDebate: () => void;
+  onFinish: () => void;
   onShowTable: () => void;
   onClose: () => void;
 }
 
-export function DraftProblemList({ draft, transcript, camps, runNote, runOff, notPeople, onOpen, onRetest, onTest, onReadDebate, onShowTable, onClose }: DraftProblemListProps) {
+/** One critic resting several problems on the same idea, with its own sentences for up to three. */
+function IdeaBox({ idea, label }: { idea: NonNullable<ReturnType<typeof repeatedIdea>>; label: (id: string) => string }) {
+  return (
+    <div className="dr-idea">
+      <strong>The {label(idea.camp)}’s reasons on problems {joinNames(idea.numbers.map(String))} rest on the same idea.</strong>
+      {idea.sentences.slice(0, 3).map((sentence, i) => <p key={idea.numbers[i]}>On {idea.numbers[i]}: “{sentence}”</p>)}
+    </div>
+  );
+}
+
+export function DraftProblemList({ draft, transcript, camps, runNote, runOff, notPeople, onOpen, onRetest, onTest, onReadDebate, onFinish, onShowTable, onClose }: DraftProblemListProps) {
   const [whole, setWhole] = useState(false);
   const problems = numberedProblems(draft);
   const notes = wordingNotes(draft);
@@ -58,12 +69,7 @@ export function DraftProblemList({ draft, transcript, camps, runNote, runOff, no
         return line && <p key={part.id} className="dr-next">{passageName(draft, part)}: {line}</p>;
       })}
       <DraftLostAnswers draft={draft} transcript={transcript} />
-      {idea && (
-        <div className="dr-idea">
-          <strong>The {label(idea.camp)}’s reasons on problems {joinNames(idea.numbers.map(String))} rest on the same idea.</strong>
-          {idea.sentences.slice(0, 3).map((sentence, i) => <p key={idea.numbers[i]}>On {idea.numbers[i]}: “{sentence}”</p>)}
-        </div>
-      )}
+      {idea && <IdeaBox idea={idea} label={label} />}
       {raisedGroups(problems).map(group => (
         <section key={group.title} className="dr-group">
           <h3>{group.title} ({group.rows.length})</h3>
@@ -80,6 +86,7 @@ export function DraftProblemList({ draft, transcript, camps, runNote, runOff, no
       {(problems.length > 0 || quiet) && (
         <p className="dr-foot">{problems.length > 0 && 'The order is how many critics raised each one, not how serious it is. '}{quiet}</p>
       )}
+      {problems.length > 0 && <button type="button" className="btn dr-own" onClick={onFinish}>Finish: see my draft and what is open</button>}
       <div className="dr-actions">
         <button type="button" className="dp-link" onClick={onReadDebate}>How the critics got there</button>
         <button type="button" className="dp-link" aria-expanded={whole} onClick={() => setWhole(v => !v)}>Show my whole draft</button>

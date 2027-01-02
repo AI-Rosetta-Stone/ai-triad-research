@@ -129,10 +129,10 @@ export const asksForChange = (r: ReaderNow): boolean => r.now === 'objection' ||
 
 export function retestHeadline(readers: readonly ReaderNow[]): string {
   const asking = readers.filter(asksForChange).length;
-  if (asking === 1) return 'One reader asks for a change';
+  if (asking === 1) return 'One critic asks for a change';
   const word = countWord(asking);
-  if (asking > 0) return `${asking === readers.length ? `All ${word}` : word.replace(/^./, c => c.toUpperCase())} readers ask for a change`;
-  return readers.some(r => r.now === 'unheard') ? 'Not every reader answered' : 'No reader objects to this section now';
+  if (asking > 0) return `${asking === readers.length ? `All ${word}` : word.replace(/^./, c => c.toUpperCase())} critics ask for a change`;
+  return readers.some(r => r.now === 'unheard') ? 'Not every critic answered' : 'No critic objects to this passage now';
 }
 
 /** t/3964#13: sections whose wording is no longer the wording the readers read: changed and not tested, or a change undone. */
