@@ -1,7 +1,11 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
+
+const record = vi.hoisted(() => vi.fn());
+vi.mock('../../flight-recorder/index.js', () => ({ getGlobalRecorder: () => ({ record }) }));
+
 import { draftListSummary } from './listSummary';
 
 const part = (id: string, state: string, extra: object = {}) =>
@@ -47,6 +51,11 @@ describe('draftListSummary (t/4021)', () => {
     const at = (state: string) => summed({ agenda: ['P1'], parts: [part('P1', state)] });
     expect(at('stopped')).toMatchObject({ read: 0, started: true });
     expect(at('not_started')).toMatchObject({ read: 0, started: false });
+  });
+
+  it('says so when a saved draft can’t be counted', () => {
+    expect(summed({ parts: 'x' })).toBeUndefined();
+    expect(record).toHaveBeenCalledWith(expect.objectContaining({ level: 'warn' }));
   });
 
   it.each([undefined, null, 'text', {}, { parts: [null], agenda: [] }, { parts: [], agenda: 3 }])('is absent for %j', draft => {

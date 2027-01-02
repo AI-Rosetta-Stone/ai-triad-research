@@ -313,6 +313,18 @@ describe('a draft test’s row (t/4021)', () => {
     expect(shown(turns(row('setup', { read: 0, started: false })))).toBe('—');
   });
 
+  it('takes the live, finished and neutral looks', () => {
+    const look = (extra: object) => renderToStaticMarkup(createElement(Fragment, null, renderDebateBadges(row('setup', extra))));
+    expect(look({})).toContain('debate-lib-status--closed');
+    expect(look({ decided: 1 })).toContain('debate-lib-status--neutral');
+    const finish = registerRun('debate', 'draft-1', 't');
+    try {
+      expect(look({})).toContain('debate-lib-status--active');
+    } finally {
+      finish('done');
+    }
+  });
+
   it('a cancelled draft test says Cancelled', () => {
     expect(shown(renderDebateBadges(row('cancelled')))).toBe('Cancelled');
   });
