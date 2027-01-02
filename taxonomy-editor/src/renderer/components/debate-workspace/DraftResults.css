@@ -61,6 +61,16 @@
 }
 .dr-own, .dr-back { align-self: flex-start; }
 
+/* t/3986: the problem screen's title is a sentence and its quote is the author's own text. */
+.dr-problem h2 { font-size: var(--text-lg); font-weight: 600; line-height: 1.35; }
+.dr-problem blockquote { font-size: var(--text-md); font-family: var(--font-prose); }
+.dr-problem mark { background: var(--hl-mark-bg); color: inherit; }
+.dr-problem .dr-table th, .dr-problem .dr-table td, .dr-problem .dr-cards { font-size: var(--text-md); }
+.dr-problem .dr-table tbody th, .dr-problem .dr-table .dr-verdict, .dr-problem .dr-cards .dr-verdict, .dr-problem .dr-cards dt { font-size: var(--text-sm); }
+.dr-problem .dr-table small { font-size: var(--text-xs); }
+.dr-problem .dr-first td { font-weight: 400; }
+.dr-problem .dr-actions .dp-link { font-size: var(--text-sm); }
+
 .dr-readers { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: var(--sp-2); list-style: none; margin: 0; padding: 0; }
 .dr-readers li { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3); border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--bg-secondary); }
 .dr-readers span { font-size: var(--text-sm); color: var(--text-secondary); }

@@ -3,8 +3,9 @@
 
 // t/3964 (Design t/3951, r1 and r2): one problem: the author's sentence, each reader's reasons in its own words, and what the author can do.
 
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { DraftAnswer, DraftPart, DraftProblem } from '@lib/debate/draftTest/types';
+import { scrollWithin } from '../../utils/scrollWithin';
 import { NOT_SAVED } from './ProblemCard';
 import { NO_REASONS, REASON_ROWS, VERDICT_WORDS, rowIsEmpty, type OfferedChange, type ReaderColumn, type ReasonRow } from './draftProblemScreenModel';
 
@@ -34,6 +35,8 @@ export interface DraftProblemScreenProps {
   runNote?: (buttons: ReactNode) => ReactNode;
   actions: ProblemScreenActions;
   notPeople: string;
+  /** The section's place in the draft, and how many it has. */
+  section: { number: number; of: number };
 }
 
 /** What a column says when it has no reasons to show. */
@@ -193,14 +196,39 @@ function WhyOff({ runOff, untested, columns }: { runOff?: ReactNode; untested: b
   return runOff && (untested || canAsk) ? <div className="dr-next">{runOff}</div> : null;
 }
 
-export function DraftProblemScreen({ part, problem, at, of, camps, state, columns, offered, asking, runOff, runNote, actions, notPeople }: DraftProblemScreenProps) {
+/** t/3986: the quoted words, and on request the whole section the readers read with those words marked. */
+function Quote({ part, quote, section, answer }: { part: DraftPart; quote: string; section: { number: number; of: number }; answer?: DraftAnswer }) {
+  const changed = answer?.kind === 'changed' || (part.debated_text !== undefined && part.debated_text !== part.text);
+  const [whole, setWhole] = useState(false);
+  const mark = useRef<HTMLElement>(null);
+  useEffect(() => { if (whole) scrollWithin(mark.current, { block: 'center' }); }, [whole]);
+  const text = part.debated_text ?? part.text;
+  const at = text.indexOf(quote);
+  const name = section.of === 1 ? 'Your draft' : `Section ${section.number}`;
+  const heading = changed ? `${name} as the readers read it` : section.of === 1 ? 'Your draft, where it says this' : `${name}, where your draft says this`;
+  return (
+    <>
+      {whole ? (
+        <>
+          <p className="dr-label">{heading}</p>
+          <blockquote>{at < 0 || !quote ? text : <>{text.slice(0, at)}<mark ref={mark}>{quote}</mark>{text.slice(at + quote.length)}</>}</blockquote>
+        </>
+      ) : <blockquote>“{quote}”</blockquote>}
+      <button type="button" className="dp-link dr-back" aria-expanded={whole} onClick={() => setWhole(v => !v)}>
+        {whole ? 'Hide the section' : 'Show the whole section'}
+      </button>
+    </>
+  );
+}
+
+export function DraftProblemScreen({ part, problem, at, of, camps, state, columns, offered, asking, runOff, runNote, actions, notPeople, section }: DraftProblemScreenProps) {
   const [refused, setRefused] = useState(false);
   const label = (id: string) => camps.find(c => c.id === id)?.label ?? id;
   const answer = problem.answer;
   const save = (next: DraftAnswer | undefined) => setRefused(!actions.onAnswer(next));
   const untested = answer?.kind === 'changed' && part.debated_text !== part.text;
   return (
-    <div className="dr-page">
+    <div className="dr-page dr-problem">
       <button type="button" className="dp-link dr-back" onClick={actions.onAll}>‹ All problems</button>
       <div className="dr-where">
         <p className="dr-state">{state} · Problem {at} of {of}</p>
@@ -210,7 +238,7 @@ export function DraftProblemScreen({ part, problem, at, of, camps, state, column
       <h2>{problem.title}</h2>
       <div className="dr-card">
         <p className="dr-label">{answer?.kind === 'changed' ? 'Your draft said' : 'Your draft says'}</p>
-        <blockquote>“{problem.quote}”</blockquote>
+        <Quote part={part} quote={problem.quote} section={section} answer={answer} />
         {answer && <Answered answer={answer} />}
         <p className="dr-label">Below, each reader’s answer in its own words.</p>
         <ReasonTable columns={columns} label={label} asking={asking || !!runOff} actions={actions} />

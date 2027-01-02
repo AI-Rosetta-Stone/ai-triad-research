@@ -269,7 +269,7 @@ export function DraftResults(props: DraftResultsProps) {
   if (view.name === 'answer') return <Answer key={key} {...props} view={view} />;
   return (
     <DraftProblemScreen
-      key={key} part={part} problem={problem} at={view.at + 1} of={problems.length} camps={camps}
+      key={key} part={part} problem={problem} at={view.at + 1} of={problems.length} camps={camps} section={{ number: draft.parts.indexOf(part) + 1, of: draft.parts.length }}
       state={stateLine(camps.length)} columns={readerColumns(part, problem, transcript)} offered={offeredChange(problem, transcript)}
       asking={asking} runOff={runOff} runNote={buttons => props.runNote(draft, [part.id], buttons)}
       actions={{

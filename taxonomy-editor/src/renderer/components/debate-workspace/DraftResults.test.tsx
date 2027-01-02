@@ -110,6 +110,29 @@ describe('the problem screen (t/3964, r1)', () => {
     expect(screen.queryByRole('button', { name: 'Use this change' })).toBeNull();
   });
 
+  it('shows the whole section with the quoted words marked, and closes it again (t/3986)', () => {
+    show(draftOf(problem()));
+    const link = screen.getByRole('button', { name: 'Show the whole section' });
+    expect(link.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(link);
+    expect(screen.getByText('Your draft, where it says this')).toBeTruthy();
+    const mark = document.querySelector('mark')!;
+    expect(mark.textContent).toBe('You are responsible.');
+    expect(mark.parentElement!.textContent).toBe('Use it. You are responsible.');
+    fireEvent.click(screen.getByRole('button', { name: 'Hide the section' }));
+    expect(document.querySelector('mark')).toBeNull();
+    expect(screen.getByText('“You are responsible.”')).toBeTruthy();
+  });
+
+  it('shows the section without a mark when the quote is not in it, as the readers read it once changed (t/3986)', () => {
+    const changed = problem({ quote: 'Not in the section.', answer: { kind: 'changed', text: 'Mine.' } });
+    show({ agenda: ['P1', 'P2'], parts: [part([changed], { text: 'Mine.' }), part([], { id: 'P2' })] });
+    fireEvent.click(screen.getByRole('button', { name: 'Show the whole section' }));
+    expect(screen.getByText('Section 1 as the readers read it')).toBeTruthy();
+    expect(screen.getByText('Use it. You are responsible.')).toBeTruthy();
+    expect(document.querySelector('mark')).toBeNull();
+  });
+
   it('saves without testing, and stays on the editor when nothing could be saved', () => {
     const actions = { ...spies(), onAnswer: vi.fn(() => false) };
     show(draftOf(problem()), { name: 'answer', at: 0 }, actions);
