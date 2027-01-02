@@ -1,0 +1,15 @@
+/* t/4044: the critics' reasons as one table. Theme tokens only. */
+.dr-grid { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: var(--text-md); background: var(--bg-secondary); overflow-wrap: anywhere; }
+.dr-grid th, .dr-grid td { padding: var(--sp-3); border: 1px solid var(--border-color); vertical-align: top; text-align: left; font-weight: 400; }
+.dr-grid thead td, .dr-grid tbody th { width: 11rem; }
+.dr-grid tbody th { font-size: var(--text-sm); font-weight: 600; color: var(--text-secondary); }
+.dr-grid thead th { border-top: 3px solid var(--camp, var(--border-color)); }
+.dr-grid thead th > * + * { margin-top: var(--sp-1); }
+.dr-grid td > span, .dr-grid td > button { display: block; }
+.dr-grid td > * + * { margin-top: var(--sp-1); }
+.dr-grid .dr-critic-head strong { color: var(--camp, var(--text-primary)); }
+.dr-grid th.dr-critic-lost, .dr-grid th.dr-critic-unasked { border-top-style: dashed; }
+.dr-grid th.dr-critic-lost strong, .dr-grid th.dr-critic-unasked strong { font-weight: 400; color: var(--text-secondary); }
+.dr-not-given { color: var(--text-secondary); }
+.dr-values { font-size: var(--text-sm); text-align: left; }
+@media (max-width: 639px) { .dr-values { min-height: 44px; } }
