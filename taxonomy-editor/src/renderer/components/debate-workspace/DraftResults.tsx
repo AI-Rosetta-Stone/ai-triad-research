@@ -18,6 +18,7 @@ import { DraftMarked } from './DraftMarked';
 import { DraftProblemList } from './DraftProblemList';
 import { DraftNoObjection, DraftUnfinished, NOT_FINISHED, readSoFar, type ReaderInfo } from './DraftOutcome';
 import { offeredChanges, noObjection, retestOf } from './draftProblemScreenModel';
+import { InDraft } from './DraftWords';
 import './DraftResults.css';
 
 export type ResultsView = { name: 'overview' } | { name: 'finish' } | { name: 'draft' } | { name: 'problem'; at: number } | { name: 'answer'; at: number; start?: string }
@@ -94,7 +95,7 @@ function Answer({ draft, transcript, camps, view, onView, runNote, runOff, actio
       <p>The problem: {problem.title}. Nothing is sent until you choose to test it.</p>
       <div className="dr-card">
         <p className="dr-label">The words objected to</p>
-        <blockquote>“{problem.quote}”</blockquote>
+        <blockquote><InDraft text={part.debated_text ?? part.text} quote={problem.quote} shown={`“${problem.quote}”`} /></blockquote>
         <label className="dr-edit">
           <span className="dr-label">{passageName(draft, part)}, your words</span>
           <textarea rows={10} value={text} onChange={e => { setText(e.target.value); setRefused(false); }} />

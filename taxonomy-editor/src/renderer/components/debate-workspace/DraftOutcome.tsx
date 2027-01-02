@@ -13,6 +13,7 @@ import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { DraftExportButtons } from './DraftExportButtons';
 import { DraftOldResults } from './DraftOldResult';
 import { DraftProblemRows } from './DraftProblemRows';
+import { DraftWords } from './DraftWords';
 import { answersLost, countWord, draftSections, numberedProblems, stoppedUnanswered } from './draftDebateModel';
 import { joinNames, changedSinceRead } from './draftProblemScreenModel';
 import { lastResult, needsRun } from '../../hooks/useDebateStore/shared/draftList';
@@ -209,7 +210,7 @@ export function DraftNoObjection({ draft, title, transcript, camps, onEdit, onCl
       </div>
       {shown === 'whole' && <p className="dr-draft">{joinDraft(draft.parts)}</p>}
       {shown === 'said' && draftSections(draft, transcript).flatMap(s => s.turns.map(t => (
-        <p key={t.id} className="dr-next"><strong>{label(t.camp)}{draft.parts.length > 1 ? `, passage ${s.number}` : ''}:</strong> {t.text}</p>
+        <p key={t.id} className="dr-next"><strong>{label(t.camp)}{draft.parts.length > 1 ? `, passage ${s.number}` : ''}:</strong> <DraftWords said={t.text} text={s.part.debated_text ?? s.part.text} /></p>
       )))}
       {notes.length > 0 && (
         <>

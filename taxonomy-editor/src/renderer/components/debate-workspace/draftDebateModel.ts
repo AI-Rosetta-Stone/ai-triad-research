@@ -96,15 +96,20 @@ export function runningSections(draft: DraftTest, transcript: readonly Transcrip
   });
 }
 
-export function draftSections(draft: DraftTest, transcript: readonly TranscriptEntry[]): DraftSection[] {
+/** The saved turns behind a list of entry ids: a section's current ones, or an earlier result's. */
+export function turnsOf(entryIds: readonly string[], transcript: readonly TranscriptEntry[]): DraftTurn[] {
   const entries = new Map(transcript.map(e => [e.id, e]));
+  return entryIds.flatMap(id => {
+    const entry = entries.get(id);
+    const saved = entry && savedTurn(entry);
+    return saved ? [turnOf(entry, saved)] : [];
+  });
+}
+
+export function draftSections(draft: DraftTest, transcript: readonly TranscriptEntry[]): DraftSection[] {
   const numbered = numberedProblems(draft);
   return inReadingOrder(draft).map(part => {
-    const turns = part.entry_ids.flatMap(id => {
-      const entry = entries.get(id);
-      const saved = entry && savedTurn(entry);
-      return saved ? [turnOf(entry, saved)] : [];
-    });
+    const turns = turnsOf(part.entry_ids, transcript);
     for (const { number, part: of, problem } of numbered) {
       if (of.id === part.id) turns.find(t => problem.entry_ids.includes(t.id))?.raised.push({ number, problem });
     }

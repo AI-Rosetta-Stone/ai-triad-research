@@ -532,3 +532,13 @@ describe('the changed-passage link on the list (t/4002#7)', () => {
     expect(screen.getByRole('button', { name: 'Test this passage' })).toHaveProperty('disabled', false);
   });
 });
+
+describe('the no-objection screen quotes the draft in the draft\u2019s look (t/3992, #9316 review)', () => {
+  it('marks quoted draft words in what a reader said', () => {
+    const entries = camps.map(c => ({ ...turn(`t-${c.id}`, c.id, 'none'), content: 'I read \u201cYou are responsible.\u201d and have no objection.' }));
+    const draft: DraftTest = { agenda: ['P1'], parts: [part([], { entry_ids: entries.map(e => e.id) })] };
+    const { container } = render(<DraftResults title="My draft" draft={draft} transcript={entries} camps={camps} view={{ name: 'overview' }} onView={vi.fn()} asking={false} runNote={noteFor(null, { fewest: 3, most: 14, ceiling: 28 })} actions={spies()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Read what each critic said' }));
+    expect(container.querySelectorAll('.draft-words')).toHaveLength(3);
+  });
+});
