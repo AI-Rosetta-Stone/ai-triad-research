@@ -75,8 +75,7 @@ export function DraftChangedSections({ draft, runNote, runOff, onTest }: { draft
 function nextStep(draft: DraftTest, rest: readonly DraftPart[], changed: number): { todo: string; button: string } {
   if (changed > 0) return { todo: `read ${rest.length === 1 ? 'the other passage' : `the other ${rest.length} passages`}`, button: `Test ${plural(rest.length + changed, 'passage')}` };
   if (rest.every(p => !p.problems && lastResult(p))) {
-    const numbers = rest.map(p => String(draft.parts.indexOf(p) + 1));
-    const named = `section${rest.length === 1 ? '' : 's'} ${joinNames(numbers)}`;
+    const named = joinNames(rest.map(p => passageName(draft, p).replace(/^Passage /, 'passage ')));
     return { todo: `finish ${named}`, button: `Test ${named}` };
   }
   const others = rest.length === 1 ? 'the other passage' : `the other ${rest.length} passages`;
@@ -140,7 +139,7 @@ export function DraftUnfinished({ draft, transcript, camps, runNote, runOff, onO
           const mine = problems.filter(p => p.part.id === part.id);
           return (
             <li key={part.id}>
-              <p><strong>Passage {draft.parts.indexOf(part) + 1}, {part.title}</strong> <span>{status(part)}</span></p>
+              <p><strong>{passageName(draft, part)}</strong> <span>{status(part)}</span></p>
               {mine.length > 0 && <DraftProblemRows draft={draft} rows={mine} camps={camps} transcript={transcript} label={label} onOpen={onOpen} />}
             </li>
           );

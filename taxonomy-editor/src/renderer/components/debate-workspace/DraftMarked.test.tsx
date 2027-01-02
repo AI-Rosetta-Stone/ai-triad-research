@@ -105,7 +105,7 @@ describe('the marked draft\u2019s way to the debate (t/4002#7)', () => {
   it('counts the problems and opens how the critics got there', () => {
     const onReadDebate = vi.fn();
     render(<DraftMarked draft={draft} transcript={transcript} camps={camps} onOpen={() => {}} onList={() => {}} onReadDebate={onReadDebate} />);
-    expect(screen.getByText(/^\d+ problems\. Marked words are the ones objected to; the problem is beside them\./)).toBeTruthy();
+    expect(screen.getByText(/^\d+ problems? and \d+ wording notes?\. Marked words are the ones objected to; the problem is beside them\./)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'How the critics got there' }));
     expect(onReadDebate).toHaveBeenCalled();
   });

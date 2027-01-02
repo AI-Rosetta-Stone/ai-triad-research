@@ -24,6 +24,9 @@
 .dr-of-safetyist { --camp: var(--color-saf); }
 .dr-of-skeptic { --camp: var(--color-skp); }
 .dr-critic { border-left: 3px solid var(--camp, var(--border-color)); }
+/* A lost or unasked answer is dashed on every side and quiet. */
+.dr-critic.dr-critic-lost, .dr-critic.dr-critic-unasked { border-width: 1px; border-style: dashed; background: transparent; }
+.dr-critic-lost .dr-critic-head strong, .dr-critic-unasked .dr-critic-head strong { font-weight: 400; color: var(--text-secondary); }
 .dr-critic-head strong { color: var(--camp, var(--text-primary)); }
 .dr-actions .btn:not(.btn-primary) { background: transparent; border-color: var(--text-secondary); }
 .dr-scroll { max-height: 320px; overflow-y: auto; }
@@ -56,10 +59,12 @@
 .dr-sections > li { display: flex; flex-direction: column; gap: var(--sp-2); }
 .dr-sections span { color: var(--text-secondary); font-size: var(--text-sm); }
 .dr-where { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); }
+.dr-where-nav { display: flex; align-items: center; gap: var(--sp-3); white-space: nowrap; }
 .dr-idea, .dr-next { padding: var(--sp-3); border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--bg-secondary); }
 .dr-draft { white-space: pre-wrap; overflow-wrap: anywhere; }
 .dr-edit { display: flex; flex-direction: column; gap: var(--sp-1); }
-.dr-edit textarea { width: 100%; box-sizing: border-box; padding: var(--sp-2); font: inherit; }
+/* Grows with the passage, then scrolls. */
+.dr-edit textarea { width: 100%; box-sizing: border-box; padding: var(--sp-2); font: inherit; field-sizing: content; min-height: 10rem; max-height: 60vh; }
 
 @media (max-width: 639px) { .dr-actions button, .dr-list button, .dr-offered button, .dr-muted button, .dr-own, .dr-back, .dr-where button, .dr-idea-open { min-height: 44px; } }
 /* On a phone the decisions sit together under "What can go wrong", stacked, not pinned (t/4002, Design). */
@@ -85,3 +90,5 @@
 
 /* t/4005: what can't work as written. */
 .dr-cannot > h3, .dr-cannot-line { color: var(--warning-text); }
+.dr-warning-line { color: var(--warning-text); }
+.dr-warning-line:empty { display: none; }

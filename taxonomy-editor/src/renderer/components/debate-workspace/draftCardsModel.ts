@@ -36,7 +36,7 @@ export function criticCards(part: DraftPart, problem: DraftProblem, camps: reado
     if (lines.length === 2) return { camp, ...noted, kind: 'lost', lines: [`Some of the ${label}’s answers on this passage could not be used, so it is not known whether it raised this or agrees.`] };
     if (lines.length > 0) return { camp, ...noted, kind: 'lost', lines };
     if (noted.noted) return { camp, kind: 'unasked', lines: [`The ${label} noted this in the wording. It was not asked for its reasons.`] };
-    return { camp, kind: 'unasked', lines: [`The ${label} did not raise this, so it was not asked for its reasons.`] };
+    return { camp, kind: 'unasked', lines: [`The ${label} did not raise this, and has not been asked about it.`] };
   });
   return [...raised, ...others].sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind));
 }

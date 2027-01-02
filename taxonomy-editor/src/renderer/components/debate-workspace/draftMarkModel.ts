@@ -3,9 +3,9 @@
 
 // t/4007 (Design t/3998, part 9): where each problem sits on the author's draft, paragraph by paragraph. No rendering.
 
-import { wordsIn } from '@lib/debate/draftTest/quote';
 import type { DraftPart, DraftProblem, DraftTest } from '@lib/debate/draftTest/types';
 import { numberedProblems } from './draftDebateModel';
+import { placesIn } from './draftJoinedModel';
 import { wordingNotes } from './draftListModel';
 
 export interface PlacedProblem {
@@ -47,11 +47,8 @@ function paragraphsOf(text: string): Span[] {
  *  the passage no longer holds has no mark, and its card stands by the last paragraph. */
 export function markedPassage(part: DraftPart, placed: readonly PlacedProblem[]): MarkedParagraph[] {
   const mine = placed.filter(p => p.part.id === part.id);
-  const found = mine.flatMap(p => {
-    const held = wordsIn(part.text, p.problem.quote);
-    const from = held ? part.text.indexOf(held) : -1;
-    return held && from >= 0 ? [{ ...p, from, to: from + held.length }] : [];
-  });
+  // A problem joined from several is marked at each place; its card stands once, by the first.
+  const found = mine.flatMap(p => placesIn(part.text, p.problem).map((place, nth) => ({ ...p, ...place, first: nth === 0 })));
   const spans = paragraphsOf(part.text);
   return spans.map((span, i) => {
     const here = found.filter(f => f.from < span.to && f.to > span.from);
@@ -61,7 +58,7 @@ export function markedPassage(part: DraftPart, placed: readonly PlacedProblem[])
       const to = cuts[k + 1];
       return { text: part.text.slice(from, to), covering: here.filter(f => f.from < to && f.to > from), ending: here.filter(f => f.to > from && f.to <= to) };
     });
-    const starting = found.filter(f => f.from >= span.from && f.from < (spans[i + 1]?.from ?? Infinity));
+    const starting = found.filter(f => f.first && f.from >= span.from && f.from < (spans[i + 1]?.from ?? Infinity));
     const lost = i === spans.length - 1 ? mine.filter(p => !found.some(f => f.at === p.at)) : [];
     return { segments, cards: [...starting, ...lost].sort((a, b) => a.at - b.at) };
   });

@@ -54,7 +54,7 @@ function CannotWork({ draft, rows, notes, camps, transcript, label, onOpen, onOp
   return (
     <section className="dr-group dr-cannot">
       <h3>Can’t work as written ({count})</h3>
-      <p className="dr-foot">{count === 1 ? CANNOT_ONE : CANNOT_SEVERAL}</p>
+      <p className="dr-foot">{new Set([...rows, ...notes].map(r => r.part.id)).size === 1 ? CANNOT_ONE : CANNOT_SEVERAL}</p>
       {rows.length > 0 && <DraftProblemRows draft={draft} rows={rows} camps={camps} transcript={transcript} label={label} onOpen={onOpen} />}
       {notes.length > 0 && <DraftWordingRows draft={draft} notes={notes} label={label} onOpen={onOpenNote} />}
     </section>
@@ -102,7 +102,7 @@ function Notices({ draft, transcript, retested, label, onRetest, onChanged, onRe
 }
 
 /** How many there are, where to start, and how far the author has got. */
-function Heading({ problems, cannotWork, onOpen }: { problems: ReturnType<typeof numberedProblems>; cannotWork: number; onOpen: (problemAt: number) => void }) {
+function Heading({ problems, cannotWork, first, onOpen }: { problems: ReturnType<typeof numberedProblems>; cannotWork: number; first: number; onOpen: (problemAt: number) => void }) {
   if (problems.length === 0) return <h2>No problem is listed now</h2>;
   const start = startLine(problems, cannotWork);
   return (
@@ -110,7 +110,7 @@ function Heading({ problems, cannotWork, onOpen }: { problems: ReturnType<typeof
       <h2>{`${problems.length} ${problems.length === 1 ? 'problem' : 'problems'} to look at`}</h2>
       {start && <p>{start}</p>}
       <p className="dr-state" role="status">{progressLine(problems)}</p>
-      <button type="button" className="btn btn-primary dr-own" onClick={() => onOpen(0)}>Open the first one</button>
+      <button type="button" className="btn btn-primary dr-own" onClick={() => onOpen(first)}>Open the first one</button>
     </>
   );
 }
@@ -131,7 +131,7 @@ export function DraftProblemList({ draft, transcript, camps, notPeople, onOpen, 
 
   return (
     <div className="dr-page">
-      <Heading problems={problems} cannotWork={flagged.length + flaggedNotes.length} onOpen={onOpen} />
+      <Heading problems={problems} cannotWork={flagged.length + flaggedNotes.length} first={flagged.length === 0 && flaggedNotes.length > 0 ? problems.length + flaggedNotes[0].at : 0} onOpen={onOpen} />
       {(problems.length > 0 || notes.length > 0) && <button type="button" className="dp-link dr-back" onClick={onShowDraft}>Show them on my draft instead</button>}
       <Notices draft={draft} transcript={transcript} retested={retested} label={label} onRetest={onRetest} onChanged={onChanged} onReadDebate={onReadDebate} />
       {nothing && <p>That is not the same as no objection: not every critic said it had none. Read the debate to see what each said.</p>}

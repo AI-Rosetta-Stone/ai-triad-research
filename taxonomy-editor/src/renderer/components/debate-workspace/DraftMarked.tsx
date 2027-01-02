@@ -82,6 +82,14 @@ function Passage({ part, placed, draft, transcript, camps, label, onOpen }: Pick
   );
 }
 
+/** "6 problems and 1 wording note": a note is not counted as a problem (D-333). */
+function counted(placed: readonly PlacedProblem[]): string {
+  const notes = placed.filter(p => p.problem.from_wording).length;
+  const problems = placed.length - notes;
+  const say = (n: number, one: string) => (n > 0 ? `${n} ${one}${n === 1 ? '' : 's'}` : '');
+  return [say(problems, 'problem'), say(notes, 'wording note')].filter(Boolean).join(' and ') || '0 problems';
+}
+
 export function DraftMarked({ draft, transcript, camps, onOpen, onList, onReadDebate }: DraftMarkedProps) {
   const placed = placedProblems(draft);
   const label = (id: string) => camps.find(c => c.id === id)?.label ?? id;
@@ -89,7 +97,7 @@ export function DraftMarked({ draft, transcript, camps, onOpen, onList, onReadDe
     <div className="dr-page">
       <button type="button" className="dp-link dr-back" onClick={onList}>Show them as a list instead</button>
       <h2>Your draft, with each problem marked</h2>
-      <p>{placed.length} {placed.length === 1 ? 'problem' : 'problems'}. Marked words are the ones objected to; the problem is beside them.</p>
+      <p>{counted(placed)}. Marked words are the ones objected to; the problem is beside them.</p>
       <button type="button" className="dp-link dr-back" onClick={onReadDebate}>How the critics got there</button>
       {draft.parts.map(part => <Passage key={part.id} part={part} placed={placed} draft={draft} transcript={transcript} camps={camps} label={label} onOpen={onOpen} />)}
       <p className="dr-foot">The critics are AI, not people.</p>

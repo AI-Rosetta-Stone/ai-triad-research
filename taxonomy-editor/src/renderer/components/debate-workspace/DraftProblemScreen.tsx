@@ -53,6 +53,8 @@ export interface DraftProblemScreenProps {
   runNote?: (buttons: ReactNode) => ReactNode;
   actions: ProblemScreenActions;
   notPeople: string;
+  /** Why an answer was not saved, when it is not the usual reason. */
+  refusal?: string;
 }
 
 /** The description after the title, which is its first sentence (t/3971). */
@@ -88,15 +90,24 @@ function Before({ problem, earlier }: { problem: DraftProblem; earlier: EarlierW
   );
 }
 
+/** A mark means objected to, so the author's new wording is shown unmarked. */
+const unmarked = ({ before, quote, after }: Excerpt): Excerpt => ({ before: before + quote + after, quote: '', after: '' });
+
+/** The paragraph holding the words, or the whole passage around them. */
+function excerptOf(text: string, words: string, whole: boolean): Excerpt {
+  const short = paragraphOf(text, words);
+  const at = short.quote ? text.indexOf(short.quote) : -1;
+  return whole && at >= 0 ? { before: text.slice(0, at), quote: short.quote, after: text.slice(at + short.quote.length) } : short;
+}
+
 /** The paragraph holding the marked words, and on request the whole passage. Once the passage has changed, as it reads
  *  now, with what it said before under it. */
 function InDraft({ part, problem, passage, earlier }: { part: DraftPart; problem: DraftProblem; passage: string; earlier?: EarlierWording }) {
   const [whole, setWhole] = useState(false);
   const typed = problem.answer?.text;
   const words = earlier && typed && wordsIn(part.text, typed) ? typed : problem.quote;
-  const short = paragraphOf(part.text, words);
-  const at = short.quote ? part.text.indexOf(short.quote) : -1;
-  const shown = whole && at >= 0 ? { before: part.text.slice(0, at), quote: short.quote, after: part.text.slice(at + short.quote.length) } : short;
+  const found = excerptOf(part.text, words, whole);
+  const shown = words === problem.quote ? found : unmarked(found);
   // Once the author has rewritten the passage, their own words are what is marked.
   const joined = !!problem.also_quotes?.length && words === problem.quote && placesIn(part.text, problem).length > 0;
   return (
@@ -194,11 +205,15 @@ function Critics({ cards, fixes, label, asking, runOff, actions }: DraftProblemS
   );
 }
 
+const Refused = ({ refused, why = NOT_SAVED }: { refused: boolean; why?: string }) => <p className="dp-error" role="alert">{refused ? why : ''}</p>;
+
 const Where = ({ where, hasPrevious, hasNext, actions }: Pick<DraftProblemScreenProps, 'where' | 'hasPrevious' | 'hasNext' | 'actions'>) => (
   <div className="dr-where">
     <p className="dr-state">{where}</p>
-    {hasPrevious && <button type="button" className="dp-link" aria-label="Previous problem" onClick={() => actions.onGo(-1)}>Previous</button>}
-    {hasNext && <button type="button" className="dp-link" aria-label="Next problem" onClick={() => actions.onGo(1)}>Next</button>}
+    <span className="dr-where-nav">
+      {hasPrevious && <button type="button" className="dp-link" aria-label="Previous problem" onClick={() => actions.onGo(-1)}>Previous</button>}
+      {hasNext && <button type="button" className="dp-link" aria-label="Next problem" onClick={() => actions.onGo(1)}>Next</button>}
+    </span>
   </div>
 );
 
@@ -228,7 +243,7 @@ export function DraftProblemScreen(props: DraftProblemScreenProps) {
       {rest && <><h3>What can go wrong</h3><p>{rest}</p></>}
       {runOff && (untested || canAsk) && <div className="dr-next">{runOff}</div>}
       {untested && runNote ? runNote(buttons) : buttons}
-      <p className="dp-error" role="alert">{refused ? NOT_SAVED : ''}</p>
+      <Refused refused={refused} why={props.refusal} />
       {!problem.from_wording && <Critics {...props} />}
       {!hasNext && <button type="button" className="btn dr-own" onClick={actions.onFinish}>Finish: see my draft and what is open</button>}
       <button type="button" className="dp-link dr-back" onClick={actions.onReadDebate}>How the critics got there</button>

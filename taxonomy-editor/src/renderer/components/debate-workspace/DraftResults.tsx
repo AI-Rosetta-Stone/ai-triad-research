@@ -5,7 +5,7 @@
 // answer to it. Presentational: everything that saves or runs comes in as a callback.
 
 import { useState, type ReactNode } from 'react';
-import type { DraftAnswer, DraftTest } from '@lib/debate/draftTest/types';
+import type { DraftAnswer, DraftPart, DraftProblem, DraftTest } from '@lib/debate/draftTest/types';
 import type { TranscriptEntry } from '@lib/debate/types';
 import { countWord, numberedProblems } from './draftDebateModel';
 import { NOT_SAVED } from './ProblemCard';
@@ -13,6 +13,7 @@ import { DraftProblemScreen, Fixes } from './DraftProblemScreen';
 import { criticCards, needsOf } from './draftCardsModel';
 import { quotesOf, samePointAt } from './draftJoinedModel';
 import { passageName, wordingNotes, earlierWording } from './draftListModel';
+import { wordsIn } from '@lib/debate/draftTest/quote';
 import { DraftRetest } from './DraftRetest';
 import { DraftFinish } from './DraftFinish';
 import { DraftMarked } from './DraftMarked';
@@ -68,14 +69,25 @@ const capital = (word: string): string => word.charAt(0).toUpperCase() + word.sl
 export const stateLine = (readers: number): string =>
   `Finished. ${capital(countWord(readers))} AI ${readers === 1 ? 'critic' : 'critics'} read your draft and argued about it.`;
 
+export const NOT_PUT_IN = 'The quoted words are no longer in your text, so the suggestion was not put in. It is still below.';
+
 /** r3: the author's own words in place of the sentence, with what each reader asked of any change beside them. */
 function Answer({ draft, transcript, camps, view, onView, runNote, runOff, actions }: DraftResultsProps & { view: { name: 'answer'; at: number; start?: string } }) {
   const problems = numberedProblems(draft);
   const { part, problem } = [...problems, ...wordingNotes(draft)][view.at];
   // A suggested change is put in place of the quoted words; everything else is the author's passage as it stands.
-  const withChange = (revised: string) => part.text.replace(problem.quote, () => revised);
-  const [text, setText] = useState(view.start ? withChange(view.start) : part.text);
+  const withChange = (into: string, revised: string): string | undefined => {
+    const held = wordsIn(into, problem.quote);
+    return held === undefined ? undefined : into.replace(held, () => revised);
+  };
+  const [text, setText] = useState(() => (view.start && withChange(part.text, view.start)) || part.text);
+  const [missed, setMissed] = useState(() => !!view.start && withChange(part.text, view.start) === undefined);
   const [refused, setRefused] = useState(false);
+  const use = (revised: string) => {
+    const next = withChange(text, revised);
+    setMissed(next === undefined);
+    if (next !== undefined) { setText(next); setRefused(false); }
+  };
   const label = (id: string) => camps.find(c => c.id === id)?.label ?? id;
   const asked = problem.from_wording ? [] : needsOf(criticCards(part, problem, camps, transcript));
   const fixes = problem.from_wording ? [] : offeredChanges(problem, transcript);
@@ -99,8 +111,9 @@ function Answer({ draft, transcript, camps, view, onView, runNote, runOff, actio
         {quotesOf(problem).map(quote => <blockquote key={quote}><InDraft text={part.debated_text ?? part.text} quote={quote} shown={`“${quote}”`} /></blockquote>)}
         <label className="dr-edit">
           <span className="dr-label">{passageName(draft, part)}, your words</span>
-          <textarea rows={10} value={text} onChange={e => { setText(e.target.value); setRefused(false); }} />
+          <textarea rows={10} value={text} onChange={e => { setText(e.target.value); setRefused(false); setMissed(false); }} />
         </label>
+        <p className="dr-warning-line" role="status">{missed ? NOT_PUT_IN : ''}</p>
         {asked.length > 0 && (
           <>
             <p className="dr-label">What your new words need to do</p>
@@ -118,7 +131,7 @@ function Answer({ draft, transcript, camps, view, onView, runNote, runOff, actio
         <p className="dp-error" role="alert">{refused ? NOT_SAVED : ''}</p>
         <p className="dr-foot">We have not checked whether other passages need the same change.</p>
       </div>
-      {fixes.length > 0 && <Fixes fixes={fixes} label={label} onWrite={start => start && setText(withChange(start))} />}
+      {fixes.length > 0 && <Fixes fixes={fixes} label={label} onWrite={start => start && use(start)} />}
     </div>
   );
 }
@@ -193,6 +206,15 @@ function changedAt(draft: DraftTest, partId: string): ResultsView {
   return at >= 0 ? { name: 'problem', at } : { name: 'section', partId };
 }
 
+/** Why this problem's rewrite can't be taken back yet: a later change to the same passage stands on top of it. */
+function undoBlocked(draft: DraftTest, part: DraftPart, problem: DraftProblem): string | undefined {
+  if (problem.answer?.kind !== 'changed' || problem.answer.text !== undefined) return undefined;
+  const newest = [...(draft.changes ?? [])].reverse().find(c => c.part_id === part.id);
+  if (!newest || newest.problem_id === problem.id) return undefined;
+  const at = numberedProblems(draft).findIndex(p => p.part.id === part.id && p.problem.id === newest.problem_id);
+  return `A later change to this passage has to be undone first${at >= 0 ? `: the one for problem ${at + 1}` : ''}.`;
+}
+
 /** What the results open on: what is left to read, that nobody objected, or the problems. */
 function Home(props: DraftResultsProps) {
   const { draft, title, transcript, camps, onView, runNote, runOff, actions } = props;
@@ -248,6 +270,7 @@ export function DraftResults(props: DraftResultsProps) {
         passage: passageName(draft, screens[at].part),
       }))}
       cards={problem.from_wording ? [] : criticCards(part, problem, camps, transcript)} fixes={problem.from_wording ? [] : offeredChanges(problem, transcript)}
+      refusal={undoBlocked(draft, part, problem)}
       asking={asking} runOff={runOff} runNote={buttons => props.runNote(draft, [part.id], buttons)}
       actions={{
         onAnswer: answer => {

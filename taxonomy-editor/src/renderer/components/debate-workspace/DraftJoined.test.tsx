@@ -70,7 +70,7 @@ describe("what can't work as written (t/4005)", () => {
     expect(within(top).getByText('1. Nobody must act')).toBeTruthy();
     expect(within(top).getByText('W1. Lent and returned clash')).toBeTruthy();
     expect(within(top).getByText('Noted by Skeptic')).toBeTruthy();
-    expect(within(top).getByText(/^An AI check found that these passages/)).toBeTruthy();
+    expect(within(top).getByText(/^An AI check found that this passage/)).toBeTruthy();
     expect(screen.getAllByText('1. Nobody must act')).toHaveLength(1);
     expect(screen.queryByRole('heading', { name: /^Found in the wording/ })).toBeNull();
     expect(screen.getByText('1 of them was raised by more than one critic. 2 can’t work as written. Start with those.')).toBeTruthy();

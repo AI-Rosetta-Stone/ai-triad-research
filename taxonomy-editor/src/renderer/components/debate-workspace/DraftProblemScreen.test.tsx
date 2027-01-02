@@ -54,7 +54,7 @@ describe('the critic cards (t/3996)', () => {
     ]);
     expect(card('Safetyist').textContent).not.toMatch(/Not a problem|Asked|Raised it/);
     // A run from before critics were asked.
-    expect(card('Accelerationist').textContent).toBe('AccelerationistThe Accelerationist did not raise this, so it was not asked for its reasons.');
+    expect(card('Accelerationist').textContent).toBe('AccelerationistThe Accelerationist did not raise this, and has not been asked about it.');
   });
 
   it('names each reason’s related idea with its id, a line of the critic’s values, or neither (t/3996#11)', () => {

@@ -443,8 +443,8 @@ describe('what Design changed after seeing it built (t/3964#18)', () => {
   it('names the section to finish when it is one the author changed', () => {
     const before = { text: 'Was.', problems: [problem()], result: { positions: {}, entry_ids: [] } };
     open({ agenda: ['P1'], parts: [part([], { state: 'stopped', problems: undefined, text: 'New.', debated_text: 'New.', earlier: [before], entry_ids: clear.map(e => e.id) })] });
-    expect(screen.getByRole('button', { name: 'Test section 1' })).toBeTruthy();
-    expect(screen.getByText(/have the critics finish section 1\./)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Test passage 1' })).toBeTruthy();
+    expect(screen.getByText(/have the critics finish passage 1\./)).toBeTruthy();
   });
 
   it('does not speak of differing results when one critic has a card of reasons', () => {
@@ -468,7 +468,7 @@ describe('the problem screen says what is unread and who has no column (t/3982)'
 
   it('says a critic that was never asked did not raise it, and nothing of no objection', () => {
     show(draftOf(problem()));
-    expect(screen.getByText('The Safetyist did not raise this, so it was not asked for its reasons.')).toBeTruthy();
+    expect(screen.getByText('The Safetyist did not raise this, and has not been asked about it.')).toBeTruthy();
     expect(screen.queryByText(/no objection/i)).toBeNull();
   });
 
