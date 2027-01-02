@@ -463,7 +463,7 @@ describe('the problem screen says what is unread and who has no column (t/3982)'
 
   it('says a reader with no column did not raise it, and nothing of no objection', () => {
     show(draftOf(problem()));
-    expect(screen.getByText('The Safetyist did not raise this and was not asked about it.')).toBeTruthy();
+    expect(screen.getByText('The Safetyist did not raise this.')).toBeTruthy();
     expect(screen.queryByText(/no objection/i)).toBeNull();
   });
 

@@ -110,7 +110,8 @@ export function repeatedIdea(problems: readonly { number: number; problem: Draft
   const seen = new Map<string, RepeatedIdea>();
   for (const { number, problem } of problems) {
     for (const [camp, why] of Object.entries(problem.why ?? {})) {
-      if (why === 'dropped' || why === 'unread') continue;
+      // Only readers who raised the problem: one that agreed when asked did not bring the idea to it (t/3995).
+      if (!problem.raised_by.includes(camp) || why === 'dropped' || why === 'unread') continue;
       for (const slot of REASON_SLOTS) {
         const reason = why[slot];
         if (!reason?.idea) continue;
@@ -150,7 +151,7 @@ export function retestOf(part: DraftPart, camps: readonly string[], transcript: 
   const readers = camps.map((camp): ReaderNow => {
     const was = before.result!.positions[camp];
     const asked = before.problems.flatMap(p => {
-      const why = p.why?.[camp];
+      const why = p.raised_by.includes(camp) ? p.why?.[camp] : undefined;
       return why && why !== 'dropped' && why !== 'unread' && why.must_achieve ? [why.must_achieve] : [];
     });
     return { camp, now: positions[camp] ?? 'unheard', objectedBefore: !!was && was !== 'none', asked };

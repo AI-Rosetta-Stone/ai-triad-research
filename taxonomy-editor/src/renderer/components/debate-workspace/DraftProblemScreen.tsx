@@ -22,7 +22,7 @@ export interface ProblemScreenActions {
 
 export interface MissingReader { camp: string; lost: boolean }
 
-/** t/3982: why a reader has no column. Never "no objection": it was not asked about this problem. t/3987 replaces this. */
+/** t/3982: why a reader has no column. Never "no objection": the reader may have agreed when asked (t/3995); t/4002 shows that. */
 function MissingReaders({ missing, label }: { missing: readonly MissingReader[]; label: (id: string) => string }) {
   return (
     <>
@@ -30,7 +30,7 @@ function MissingReaders({ missing, label }: { missing: readonly MissingReader[];
         <p key={m.camp} className="dr-foot">
           {m.lost
             ? `Some of the ${label(m.camp)}’s answers on this section could not be used, so it may have raised this too.`
-            : `The ${label(m.camp)} did not raise this and was not asked about it.`}
+            : `The ${label(m.camp)} did not raise this.`}
         </p>
       ))}
     </>

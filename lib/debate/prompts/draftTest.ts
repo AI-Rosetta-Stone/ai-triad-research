@@ -106,7 +106,7 @@ ${FIELDS[p.kind]}`;
 
 // Why a reader holds the problems the list credits to it (t/3962). The block is the measured one (t/3952#14); the frame
 // is the one checked on saved runs (t/3962#7 and #9). Do not reword either without measuring again.
-const WHY_BLOCK = `WHY. For each problem you raised, say why you hold it. Use plain words, one sentence for each item.
+const WHY_BLOCK = `WHY. For each problem you answer "objection" or "condition", say why you hold it. Use plain words, one sentence for each item.
 - belief: what you take to be true that these words deny or leave unshown.
 - desire: what you want that these words put at risk.
 - intention: what you would do instead.
@@ -114,22 +114,26 @@ Each of the three must rest on one idea listed in the taxonomy context above (a 
 - words_take_for_granted: what the quoted words take for granted that you do not. Describe the words, not the author: you do not know what the author believes or wants.
 - must_achieve: what any change to these words has to achieve for you to drop the problem. Name the result, not a wording or a mechanism.`;
 
-const WHY_TASK = (n: string): string => `PURPOSE: TEST A DRAFT, YOUR REASONS. You examined part ${n} of this draft, quoted below, and discussed it with the other debaters. Your own statements are under YOUR STATEMENTS. Under LISTED PROBLEMS are the problems the summary of that discussion lists as raised by you, in the summary's words. Give one entry in "why" for each listed problem, under its label. Do not add, merge or reword a problem. If you no longer hold a problem, return it with all fields empty. Give the same reasons you would give if the author were not reading.`;
+const WHY_TASK = (n: string): string => `PURPOSE: TEST A DRAFT, YOUR REASONS. You examined part ${n} of this draft, quoted below, and discussed it with the other debaters. Your own statements are under YOUR STATEMENTS. Under LISTED PROBLEMS are all the problems the summary of that discussion lists for this part, in the summary's words. Those marked (yours) the summary lists as raised by you. The others were raised by other debaters; you may never have addressed them. Give one entry in "why" for each listed problem, under its label, with one answer in "stand":
+- "objection": holding your position, you would argue against these words as written, for this reason;
+- "condition": you would accept them only with a change;
+- "none": this is not a problem for you. Another debater's problem is often not yours, and a gap you would not press is not an objection.
+For "none", leave every other field empty. If you no longer hold a problem marked (yours), answer "none". Do not add, merge or reword a problem. Do not object for the sake of objecting, and do not join a problem to be agreeable. Give the same answers and reasons you would give if the author were not reading.`;
 
-const WHY_SHAPE = `{"why":[{"problem":"L1","belief":{"text":"","id":""},"desire":{"text":"","id":""},"intention":{"text":"","id":""},"words_take_for_granted":"","must_achieve":""}]}`;
+const WHY_SHAPE = `{"why":[{"problem":"L1","stand":"","belief":{"text":"","id":""},"desire":{"text":"","id":""},"intention":{"text":"","id":""},"words_take_for_granted":"","must_achieve":""}]}`;
 
 export interface DraftWhyPrompt extends Pick<DraftTurnPrompt, 'partId' | 'viewpoint' | 'soul' | 'grounding' | 'draft' | 'part'> {
   /** This reader's own statements on the part, in order, as saved. */
   statements: { round: number; text: string }[];
-  /** The listed problems credited to this reader. Their labels are L1 up, in this order. */
-  listed: { quote: string; what: string }[];
+  /** Every debated problem of the part, marked where the list credits this reader (t/3995). Labels are L1 up, in this order. */
+  listed: { quote: string; what: string; yours: boolean }[];
 }
 
 export function draftWhyPrompt(p: DraftWhyPrompt): string {
   const section = (title: string, body: string): string => (body.trim() ? `\n\n=== ${title} ===\n${body}\n=== END ${title} ===` : '');
   // Round 0 is a change the reader was asked for after its first reading (the command's planted change, t/3854).
   const statements = p.statements.map(s => `${s.round ? `Round ${s.round}:` : 'After round 1, a change you proposed:'}\n${s.text.trim()}`).join('\n\n');
-  const listed = p.listed.map((l, i) => `L${i + 1}. On "${l.quote}": ${l.what}`).join('\n');
+  const listed = p.listed.map((l, i) => `L${i + 1}${l.yours ? ' (yours)' : ''}. On "${l.quote}": ${l.what}`).join('\n');
   return `${p.viewpoint}
 ${NO_ANECDOTE_RULE}
 

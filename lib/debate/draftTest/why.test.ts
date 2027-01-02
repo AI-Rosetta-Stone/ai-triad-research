@@ -22,7 +22,7 @@ const entry = (id: string, camp: string, round: number, content: string): Transc
 const TRANSCRIPT = [entry('e1', 'skeptic', 1, 'ZZFIRST'), entry('e2', 'safetyist', 1, 'ZZOTHER')];
 
 const slot = (text = '', id = '') => ({ text, id });
-const answer = (label: string, over: object = {}) => ({ problem: label, belief: slot('b', 'skp-beliefs-001'), desire: slot(), intention: slot(), words_take_for_granted: 'w', must_achieve: 'm', ...over });
+const answer = (label: string, over: object = {}) => ({ problem: label, stand: 'objection', belief: slot('b', 'skp-beliefs-001'), desire: slot(), intention: slot(), words_take_for_granted: 'w', must_achieve: 'm', ...over });
 const reply = (...why: object[]) => JSON.stringify({ why });
 
 function setup(answers: string[], camps: string[] = ['skeptic'], signal?: AbortSignal) {
@@ -73,16 +73,16 @@ describe('askReasons', () => {
     expect(asked).toEqual(debated);
   });
 
-  it('shows the reader the debated words, its own statements and the problems credited to it, and nothing of others', async () => {
-    const s = setup([reply(answer('L1'))]);
+  it('shows the reader the debated words, its own statements and every debated problem, its own marked', async () => {
+    const s = setup([reply(answer('L1'), answer('L2'))]);
     await s.run(draft([problem('P1-1', { fixes: [{ id: 'f', text: 'ZZFIX', ai_drafted: false, entry_ids: [] }], answer: { kind: 'kept', reply: 'ZZAUTHOR' } }), problem('P1-2', { raised_by: ['safetyist'] }), problem('P1-3', { from_wording: true, quote: 'ZZNOTE' })]));
     expect(s.prompts).toHaveLength(1);
     const [prompt] = s.prompts;
     expect(prompt).toContain('=== THE PART ===\nThe old words.\n=== END THE PART ===');
     expect(prompt).not.toContain('The new words.');
     expect(prompt).toContain('Round 1:\nZZFIRST');
-    expect(prompt).toContain('L1. On "ZZQUOTE P1-1": ZZWHAT\n=== END LISTED PROBLEMS ===');
-    for (const not of ['ZZOTHER', 'ZZFIX', 'ZZAUTHOR', 'ZZNOTE', 'ZZQUOTE P1-2', 'EARLIER PARTS']) expect(prompt).not.toContain(not);
+    expect(prompt).toContain('L1 (yours). On "ZZQUOTE P1-1": ZZWHAT\nL2. On "ZZQUOTE P1-2": ZZWHAT\n=== END LISTED PROBLEMS ===');
+    for (const not of ['ZZOTHER', 'ZZFIX', 'ZZAUTHOR', 'ZZNOTE', 'EARLIER PARTS']) expect(prompt).not.toContain(not);
   });
 
   it('keeps a reason only when it rests on an offered idea of its kind or a copied line', async () => {
@@ -101,8 +101,8 @@ describe('askReasons', () => {
 
   it('tells a dropped problem from one with no usable reason', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const empty = { belief: slot(), desire: slot(), intention: slot(), words_take_for_granted: '', must_achieve: '' };
-    const s = setup([reply(answer('L1', empty), answer('L2', { ...empty, belief: slot('b', 'nonsense') }))]);
+    const empty = { stand: 'none', belief: slot(), desire: slot(), intention: slot(), words_take_for_granted: '', must_achieve: '' };
+    const s = setup([reply(answer('L1', empty), answer('L2', { ...empty, stand: 'condition', belief: slot('b', 'nonsense') }))]);
     const test = await s.run(draft([problem('P1-1'), problem('P1-2')]));
     expect(whyOf(test)).toBe('dropped');
     expect(whyOf(test, 1)).toEqual({});
@@ -121,7 +121,7 @@ describe('askReasons', () => {
   it('asks only where there is no answer or it was unreadable, and not at all for a list that is out of date', async () => {
     const s = setup([reply(answer('L1'))]);
     const test = await s.run(draft([problem('P1-1', { why: { skeptic: 'dropped' } }), problem('P1-2', { why: { skeptic: 'unread' } })]));
-    expect(s.prompts[0]).toContain('L1. On "ZZQUOTE P1-2"');
+    expect(s.prompts[0]).toContain('L1 (yours). On "ZZQUOTE P1-2"');
     expect(s.prompts[0]).not.toContain('ZZQUOTE P1-1');
     expect(whyOf(test)).toBe('dropped');
     const stale = draft([problem('P1-1')]);
@@ -143,6 +143,55 @@ describe('askReasons', () => {
     s.deps.again = true;
     const later = await s.run(draft([problem('P1-1')]));
     expect(later.parts[0].problems![0].why_asked_again).toEqual(['skeptic']);
+  });
+
+  it.each(['objection', 'condition'] as const)('saves a reader who joins a problem it did not raise as %s, apart from raised_by', async stand => {
+    const s = setup([reply(answer('L1', { stand }))]);
+    const [saved] = (await s.run(draft([problem('P1-1', { raised_by: ['safetyist'] })]))).parts[0].problems!;
+    expect(s.prompts[0]).toContain('L1. On "ZZQUOTE P1-1"');
+    expect(saved.raised_by).toEqual(['safetyist']);
+    expect(saved.stand).toEqual({ skeptic: stand });
+    expect(saved.why!.skeptic).toMatchObject({ must_achieve: 'm' });
+  });
+
+  it('saves a none, and a joiner with no reason, as none without reasons, and does not ask again', async () => {
+    const bare = { belief: slot(), desire: slot(), intention: slot(), words_take_for_granted: '', must_achieve: '' };
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const s = setup([reply(answer('L1', { ...bare, stand: 'none' }), answer('L2', bare))]);
+    const other = { raised_by: ['safetyist'] };
+    const test = await s.run(draft([problem('P1-1', other), problem('P1-2', other)]));
+    for (const saved of test.parts[0].problems!) {
+      expect(saved.stand).toEqual({ skeptic: 'none' });
+      expect(saved.why).toEqual({});
+    }
+    await s.run(test);
+    expect(s.prompts).toHaveLength(1);
+    // Only the agreement with nothing behind it is counted, and no draft words are logged.
+    expect(warn.mock.calls.join(' ')).toContain('1 agreement(s)');
+    expect(warn.mock.calls.join(' ')).not.toContain('ZZ');
+  });
+
+  it('saves a reader whose reply was lost twice as unread, never as none', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const s = setup(['not json', reply({ ...answer('L1'), stand: 'maybe' })]);
+    const [saved] = (await s.run(draft([problem('P1-1', { raised_by: ['safetyist'] })]))).parts[0].problems!;
+    expect(s.prompts).toHaveLength(2);
+    expect(saved.why!.skeptic).toBe('unread');
+    expect(saved.stand).toBeUndefined();
+  });
+
+  it('drops the lost mark when the reader is asked again and answers none', async () => {
+    const s = setup([reply(answer('L1', { stand: 'none' }))]);
+    const [saved] = (await s.run(draft([problem('P1-1', { raised_by: ['safetyist'], why: { skeptic: 'unread' } })]))).parts[0].problems!;
+    expect(saved.stand).toEqual({ skeptic: 'none' });
+    expect(saved.why).toEqual({});
+  });
+
+  it('leaves a run saved without stand as it is', async () => {
+    const s = setup([]);
+    const old = draft([problem('P1-1', { why: { skeptic: { must_achieve: 'then' } } })]);
+    expect(await s.run(old)).toBe(old);
+    expect(s.prompts).toHaveLength(0);
   });
 
   it('keeps what the author did during the call', async () => {
