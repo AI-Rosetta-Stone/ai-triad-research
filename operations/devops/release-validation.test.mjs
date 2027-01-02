@@ -3,7 +3,7 @@
 
 // t/870: release-validation.yml never passed. Its validate-powershell job ran the whole tests/ tree in ONE Pester process (29
 // typed-class-collision failures, then an OOM kill with exit 137), checked out the data repo with continue-on-error (a rate limit
-// left the tests running blind: ~16 failures) and had no node/tsx (4 failures). These pins keep it on ci.yml's setup. Each rule is a
+// left the tests running blind: ~16 failures; since t/2811 no job reads the data at all) and had no node/tsx (4 failures). These pins keep it on ci.yml's setup. Each rule is a
 // pure function over workflow text, so every rule has a clean arm (the real file) and a failing arm (a mutated copy).
 
 import { test } from 'node:test';
@@ -74,7 +74,7 @@ test('t/870 commit 1: each shard rule fails on a mutated copy', () => {
     ['whole tree again', (t) => t.replace('$config.Run.Path = $mine', "$config.Run.Path = './tests/'")],
     ['no coverage check', (t) => t.replace(/Test-ShardAssignmentCoverage/g, 'Skip-Coverage')],
     ['balancer not sourced', (t) => t.replace('. ./operations/devops/ShardBalancer.ps1', '')],
-    ['no exclude paths', (t) => t.replace('$config.Run.ExcludePath = Get-PesterExcludePaths\n          $config.Output.Verbosity', '$config.Output.Verbosity')],
+    ['no exclude paths', (t) => t.replace('$config.Run.ExcludePath = Get-PesterExcludePaths\n', '')],
     ['single-backslash regex', (t) => t.split("-replace '\\\\', '/'").join("-replace '\\', '/'")],
     ['no verdict', (t) => t.replace("if ($r.Result -eq 'Passed') { exit 0 }", '')],
     ['null result passes', (t) => t.replace('$null -eq $r', '$false')],
@@ -98,38 +98,40 @@ test('t/870 commit 1: the ci.yml pieces it reuses still exist', () => {
   }
 });
 
-/** t/870 commit 2: every job gets the data repo through ci.yml's composite, and a failed fetch fails the job. */
-export function dataCheckoutViolations(text) {
+/** t/2811 (replaces t/870 commit 2): no job reads the AI data. Each points at the sample topic and skips the 'ai-pack' tag. */
+export function sampleDataViolations(text) {
   const t = stripComments(text);
   const out = [];
   const jobs = ['validate-powershell', 'validate-slow-and-build', 'validate-electron'];
   for (const name of jobs) {
     const job = jobText(t, name);
     if (!job) { out.push(`no ${name} job`); continue; }
-    const m = job.match(/uses:\s*\.\/\.github\/actions\/checkout-ai-triad-data\s*\n\s*with:\s*\n\s*continue-on-error:\s*'(\w+)'/);
-    if (!m) out.push(`${name}: the data repo is not checked out with the checkout-ai-triad-data composite`);
-    else if (m[1] !== 'false') out.push(`${name}: the data checkout tolerates failure (continue-on-error '${m[1]}')`);
+    if (!/AI_TRIAD_DATA_ROOT:\s*\$\{\{ github\.workspace \}\}\/lib\/topic\/__fixtures__\/two-pack\/pack-b\n/.test(job)) out.push(`${name}: AI_TRIAD_DATA_ROOT is not the sample topic`);
+    if (name !== 'validate-electron' && !/\.Filter\.ExcludeTag\s*=\s*'ai-pack'/.test(job)) out.push(`${name}: the Pester run does not exclude the 'ai-pack' tag`);
   }
-  if (/repository:\s*AI-Rosetta-Stone\/ai-triad-data/.test(t)) out.push('a plain actions/checkout of the data repo is back');
+  if (/checkout-ai-triad-data|repository:\s*AI-Rosetta-Stone\/ai-triad-data/.test(t)) out.push('a data repo checkout is back');
   if (/continue-on-error:\s*true/.test(t)) out.push('a step has continue-on-error: true (it hid the 2026-11-30 data failure)');
-  if (/ln -s "\$GITHUB_WORKSPACE\/ai-triad-data"/.test(t)) out.push('a hand-made data symlink is back (the composite makes it)');
   return out;
 }
 
-test('t/870 commit 2: the real file checks the data repo out through the composite and fails loudly', () => {
-  assert.deepEqual(dataCheckoutViolations(RV), []);
-  assert.ok(fs.existsSync(path.join(ROOT, '.github/actions/checkout-ai-triad-data/action.yml')));
+test('t/2811: the real file runs on the sample topic and reads no AI data', () => {
+  assert.deepEqual(sampleDataViolations(RV), []);
+  assert.ok(fs.existsSync(path.join(ROOT, 'lib/topic/__fixtures__/two-pack/pack-b')));
 });
 
-test('t/870 commit 2: each data-checkout rule fails on a mutated copy', () => {
-  const tolerant = RV.replace("continue-on-error: 'false'", "continue-on-error: 'true'");
-  assert.ok(dataCheckoutViolations(tolerant).some((v) => v.includes('tolerates failure')), 'continue-on-error true on a data checkout was not caught');
-  const plain = RV.split('uses: ./.github/actions/checkout-ai-triad-data').join('uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1');
-  assert.ok(dataCheckoutViolations(plain).length >= 3, 'the plain checkout was not caught in every job');
-  const stepHidden = RV.replace('      - name: Build module\n', '      - name: Build module\n        continue-on-error: true\n');
-  assert.ok(dataCheckoutViolations(stepHidden).some((v) => v.includes('continue-on-error: true')), 'a continue-on-error step was not caught');
-  const old = RV.replace(/uses: \.\/\.github\/actions\/checkout-ai-triad-data\n {8}with:\n {10}continue-on-error: 'false'\n/, 'uses: actions/checkout@x\n        with:\n          repository: AI-Rosetta-Stone/ai-triad-data\n          path: ai-triad-data\n');
-  assert.ok(dataCheckoutViolations(old).some((v) => v.includes('plain actions/checkout')), 'the old plain data checkout was not caught');
+test('t/2811: each sample-data rule fails on a mutated copy', () => {
+  const cases = [
+    ['other data root', (t) => t.replace('two-pack/pack-b\n', 'two-pack/other\n'), 'not the sample topic'],
+    ['no tag exclusion', (t) => t.replace("$config.Filter.ExcludeTag = 'ai-pack'\n", ''), 'does not exclude'],
+    ['data checkout back', (t) => t.replace('      - name: Build module\n', '      - uses: ./.github/actions/checkout-ai-triad-data\n      - name: Build module\n'), 'checkout is back'],
+    ['plain data checkout back', (t) => t.replace('      - name: Build module\n', '      - uses: actions/checkout@x\n        with:\n          repository: AI-Rosetta-Stone/ai-triad-data\n      - name: Build module\n'), 'checkout is back'],
+    ['hidden failure', (t) => t.replace('      - name: Build module\n', '      - name: Build module\n        continue-on-error: true\n'), 'continue-on-error: true'],
+  ];
+  for (const [name, mutate, want] of cases) {
+    const mutated = mutate(RV);
+    assert.notEqual(mutated, RV, `mutation '${name}' did not change the file`);
+    assert.ok(sampleDataViolations(mutated).some((v) => v.includes(want)), `mutation '${name}' was not caught`);
+  }
 });
 
 /** t/870 commit 3: the PowerShell jobs have pnpm, node and the tsx install, at ci.yml's versions (they cannot drift apart). */

@@ -22,6 +22,9 @@ env:
 jobs:
   validate-powershell:
     runs-on: ubuntu-latest
+    # t/2811: platform tests read the sample topic, never the AI data. Data checks: ci.yml's 'AI pack compatibility'.
+    env:
+      AI_TRIAD_DATA_ROOT: ${{ github.workspace }}/lib/topic/__fixtures__/two-pack/pack-b
     timeout-minutes: 35
     strategy:
       fail-fast: false
@@ -29,14 +32,6 @@ jobs:
         shard: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
-
-      # t/870: the plain actions/checkout + continue-on-error hid a rate-limit failure on 2026-11-30 and the tests then ran with no data
-      # (~16 failures: organization_edges.json not found, 0 / 0 situations). The composite is ci.yml's (cached, unauthenticated SHA
-      # resolve, fresh-checkout fallback) and continue-on-error is 'false', so a data repo that cannot be fetched FAILS the job loudly.
-      - name: Checkout data repo (cached; a failure fails the job)
-        uses: ./.github/actions/checkout-ai-triad-data
-        with:
-          continue-on-error: 'false'
 
       # t/870: tsx and node were absent, so the parity and emitter tests failed (4). Copied from ci.yml's test-powershell, version for version.
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115  # v6.1.1
@@ -113,6 +108,7 @@ jobs:
           $config = New-PesterConfiguration
           $config.Run.Path = $mine
           $config.Run.ExcludePath = Get-PesterExcludePaths
+          $config.Filter.ExcludeTag = 'ai-pack'
           $config.Output.Verbosity = 'Detailed'
           $config.Run.Exit = $false
           $config.Run.PassThru = $true
@@ -125,17 +121,12 @@ jobs:
   # t/870: the @slow tests and the module build ran once per matrix shard when they sat in validate-powershell; they are one job.
   validate-slow-and-build:
     runs-on: ubuntu-latest
+    # t/2811: platform tests read the sample topic, never the AI data. Data checks: ci.yml's 'AI pack compatibility'.
+    env:
+      AI_TRIAD_DATA_ROOT: ${{ github.workspace }}/lib/topic/__fixtures__/two-pack/pack-b
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
-
-      # t/870: the plain actions/checkout + continue-on-error hid a rate-limit failure on 2026-11-30 and the tests then ran with no data
-      # (~16 failures: organization_edges.json not found, 0 / 0 situations). The composite is ci.yml's (cached, unauthenticated SHA
-      # resolve, fresh-checkout fallback) and continue-on-error is 'false', so a data repo that cannot be fetched FAILS the job loudly.
-      - name: Checkout data repo (cached; a failure fails the job)
-        uses: ./.github/actions/checkout-ai-triad-data
-        with:
-          continue-on-error: 'false'
 
       # t/870: tsx and node were absent, so the parity and emitter tests failed (4). Copied from ci.yml's test-powershell, version for version.
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115  # v6.1.1
@@ -180,6 +171,7 @@ jobs:
           $config = New-PesterConfiguration
           $config.Run.Path = './tests/'
           $config.Run.ExcludePath = Get-PesterExcludePaths
+          $config.Filter.ExcludeTag = 'ai-pack'
           $config.Filter.Tag = @('slow')
           $config.Output.Verbosity = 'Detailed'
           $config.Run.Exit = $true
@@ -195,16 +187,11 @@ jobs:
 
   validate-electron:
     runs-on: ubuntu-latest
+    # t/2811: platform tests read the sample topic, never the AI data. Data checks: ci.yml's 'AI pack compatibility'.
+    env:
+      AI_TRIAD_DATA_ROOT: ${{ github.workspace }}/lib/topic/__fixtures__/two-pack/pack-b
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
-
-      # t/870: the plain actions/checkout + continue-on-error hid a rate-limit failure on 2026-11-30 and the tests then ran with no data
-      # (~16 failures: organization_edges.json not found, 0 / 0 situations). The composite is ci.yml's (cached, unauthenticated SHA
-      # resolve, fresh-checkout fallback) and continue-on-error is 'false', so a data repo that cannot be fetched FAILS the job loudly.
-      - name: Checkout data repo (cached; a failure fails the job)
-        uses: ./.github/actions/checkout-ai-triad-data
-        with:
-          continue-on-error: 'false'
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115  # v6.1.1
         with:
