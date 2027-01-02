@@ -10,7 +10,7 @@ import type { StoredDraftCall } from '@lib/debate/types/diagnostics';
 import type { TranscriptEntry } from '@lib/debate/types';
 import { CampGlyph } from '../shared/CampGlyph';
 import { StatementTierPills } from './StatementTierPills';
-import { BdiGroundingView } from './TaxonomyRefs';
+import { DraftWhy } from './DraftWhy';
 import { modeOfTier, type DisplayMode } from './utils';
 import type { CallGroup } from './draftStepsModel';
 import './StatementCard.css';
@@ -95,14 +95,6 @@ function How({ log, groups, label, company, partly }: Pick<DraftStepCardProps, '
   ));
 }
 
-function Why({ entry }: { entry: TranscriptEntry }) {
-  return (
-    <div className="debate-statement-content">
-      <BdiGroundingView refs={entry.taxonomy_refs} policyRefs={entry.policy_refs} collapsibleGroups emptyText="This answer cited none of the reader’s ideas." />
-    </div>
-  );
-}
-
 export function DraftStepCard({ id, name, kind, camp, tier, onTier, children, why, log, groups, label, company, partly = false }: DraftStepCardProps) {
   const modes: DisplayMode[] = why ? ['text', 'why', 'analysis'] : ['text', 'analysis'];
   const chosen = modeOfTier(tier);
@@ -119,7 +111,7 @@ export function DraftStepCard({ id, name, kind, camp, tier, onTier, children, wh
       </div>
       <div className="debate-statement-body">
         {mode === 'text' && children}
-        {mode === 'why' && why && <Why entry={why} />}
+        {mode === 'why' && why && <DraftWhy entry={why} />}
         {mode === 'analysis' && <How log={log} groups={groups} label={label} company={company} partly={partly} />}
       </div>
     </article>

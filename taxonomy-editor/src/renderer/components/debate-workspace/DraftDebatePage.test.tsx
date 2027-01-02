@@ -121,6 +121,15 @@ describe('DraftDebatePage', () => {
     expect(card('List of problems').getByText('list them')).toBeTruthy();
   });
 
+  it('groups the ideas a turn cited, and names one that has left the taxonomy', () => {
+    const cited = transcript.map(e => (e.id === 's1' ? { ...e, taxonomy_refs: [{ node_id: 'saf-desires-901' }, { node_id: 'saf-beliefs-901' }] } as unknown as TranscriptEntry : e));
+    page({ transcript: cited });
+    view('Safetyist, Opening', /^Why \(2\)/);
+    const why = card('Safetyist, Opening');
+    expect(why.getAllByRole('region').map(r => r.getAttribute('aria-label'))).toEqual(['Beliefs', 'Desires']);
+    expect(why.getByText('An idea no longer in the taxonomy (saf-beliefs-901).')).toBeTruthy();
+  });
+
   it('says plainly that a test run before calls were saved has no prompts', () => {
     page({ log: {} });
     view('Safetyist, Opening', /^How/);

@@ -49,6 +49,7 @@
 .ds-card.debate-speaker-safetyist .debate-statement-speaker { color: var(--color-saf); }
 .ds-card.debate-speaker-skeptic .debate-statement-speaker { color: var(--color-skp); }
 .ds-said { white-space: pre-wrap; overflow-wrap: anywhere; }
+.ds-card p.ds-note { max-width: none; }
 .ds-aside { color: var(--text-secondary); font-size: var(--text-sm); }
 .ds-model { margin: var(--sp-2) 0; color: var(--text-secondary); font-size: var(--text-sm); }
 .ds-note { margin: var(--sp-2) 0; padding: var(--sp-2) var(--sp-3); border: 1px solid var(--border-color); border-radius: var(--radius-md); font-size: var(--text-sm); overflow-wrap: anywhere; }
