@@ -43,7 +43,7 @@ describe('what a spending limit counts for one reply (t/3912)', () => {
   });
 
   it('the draft ledger prices by the model that answered', () => {
-    const ledger = spendLedger(path.join(dir, 'ledger.jsonl'), 10, (model, tokensIn, tokensOut, served) => limitCost(registry, model, served, { promptTokens: tokensIn, completionTokens: tokensOut }));
+    const ledger = spendLedger(path.join(dir, 'ledger.jsonl'), 10, (model, used, served) => limitCost(registry, model, served, used));
     ledger.record({}, 'old-model', 'p', { inputTokens: 1_000_000, outputTokens: 0, served: 'new-model' });
     expect(ledger.spent()).toBeCloseTo(5);
   });
