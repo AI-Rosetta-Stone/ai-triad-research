@@ -73,6 +73,16 @@ describe('a record of each try (t/3990)', () => {
     }
   });
 
+  it('keeps a summary that was accepted as it is', async () => {
+    const said = '{"position":"objection","problems":[{"quote":"records","what_goes_wrong":"Nobody reads them.","critic":""}],"fixes":[],"notes":[],"taxonomy_ids":[]}';
+    const ran = await runPart({ parts: splitDraft(TEXT), agenda: ['P1'] }, 'P1', [], { ...deps([said], undefined), rounds: 1 });
+    const test = { ...ran.test, parts: ran.test.parts.map(p => ({ ...p, state: 'done' as const, debated_text: p.text })) };
+    const good = JSON.stringify({ problems: [{ draft_words: 'records', what_goes_wrong: 'Nobody reads them.', critic: '', to_find_out: '', sources: [{ statement: 'S1', sentence: 'Nobody reads them.' }], changes: [] }] });
+    const calls: Omit<DraftCallRecord, 'model'>[] = [];
+    await summarizePart(test, 'P1', ran.added, { ask: async () => good, save: async () => {}, record: c => { calls.push(c); } });
+    expect(calls.map(c => [c.step, c.answer, c.unused])).toEqual([['summary', good, undefined]]);
+  });
+
   it('warns, without the record, and goes on when it cannot be saved', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const added = await debate([NONE], () => { throw new RangeError(TEXT); });
