@@ -1,12 +1,10 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-// t/3964 (Design t/3951, s03 and s16): the debate on a draft, by section and round. The running screen shows it growing; the debate page shows
-// it whole. Presentational.
+// t/3964 (Design t/3951, s03): the debate on a draft, by section and round, as the running screen shows it growing. The page that shows it
+// afterwards is DraftDebatePage.tsx. Presentational.
 
-import { useId, type ReactNode } from 'react';
-import { scrollWithin } from '../../utils/scrollWithin';
-import { countWord, type DraftSection, type DraftTurn } from './draftDebateModel';
+import type { DraftSection, DraftTurn } from './draftDebateModel';
 import { DraftWords, InDraft } from './DraftWords';
 import './DraftDebate.css';
 
@@ -28,7 +26,7 @@ function Turn({ turn, label, beside, partId, text, onOpenProblem }: {
           ))}
         </div>
       )}
-      <div className={turn.failed ? 'dd-turn dd-failed' : 'dd-turn'}>
+      <div className={`dd-turn dd-camp-${turn.camp}${turn.failed ? ' dd-failed' : ''}`}>
         <strong>{label}</strong>
         <p><DraftWords said={turn.text} text={text} /></p>
       </div>
@@ -72,34 +70,6 @@ export function DraftDebate({ sections, campLabel, numbered, onOpenProblem, head
             : <Rounds section={section} campLabel={campLabel} onOpenProblem={onOpenProblem} />}
         </section>
       ))}
-    </div>
-  );
-}
-
-/** s16: the whole debate, with a way back and jumps to each section. */
-export function DraftDebatePage({ sections, campLabel, readers, numbered, onBack, onOpenProblem }: Omit<DraftDebateProps, 'headingId'> & {
-  readers: number; onBack: () => void; onOpenProblem?: OpenProblem;
-}) {
-  const base = useId();
-  const headingId = (partId: string) => `${base}-${partId}`;
-  const jump = (partId: string) => {
-    const heading = document.getElementById(headingId(partId));
-    scrollWithin(heading, { block: 'start' });
-    heading?.focus({ preventScroll: true });
-  };
-  const shown = sections.filter(s => s.turns.length > 0);
-  let links: ReactNode = null;
-  if (numbered) links = shown.map(s => <button key={s.part.id} type="button" className="dp-link" onClick={() => jump(s.part.id)}>Section {s.number}</button>);
-  return (
-    <div className="dd-page">
-      <h2>What the {countWord(readers)} readers said about your draft</h2>
-      <p className="dd-lead">By section and round. Each objection sits beside the sentence it is about. No suggested change is in your draft unless you choose it.</p>
-      <div className="dd-actions">
-        <button type="button" className="btn btn-primary" onClick={onBack}>Back to the problems</button>
-        {links}
-      </div>
-      {shown.length === 0 && <p>Nothing has been debated yet.</p>}
-      <DraftDebate sections={sections} campLabel={campLabel} numbered={numbered} onOpenProblem={onOpenProblem} headingId={headingId} />
     </div>
   );
 }

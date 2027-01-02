@@ -1,0 +1,152 @@
+// @vitest-environment jsdom
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// t/3991: "Read the debate": one section at a time, each step a card with Statement, Why and How.
+
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { addDraftCall, type DraftCallLog } from '@lib/debate/draftTest/callLog';
+import type { DraftPart, DraftProblem, DraftTest } from '@lib/debate/draftTest/types';
+import type { DraftCallRecord } from '@lib/debate/types/diagnostics';
+import type { TranscriptEntry } from '@lib/debate/types';
+import { renderWithTopic } from '../../topic/testing';
+import { DraftDebatePage } from './DraftDebatePage';
+import { OLD_TEST } from './DraftStepCard';
+import { StatementTierPills } from './StatementTierPills';
+import { draftSections } from './draftDebateModel';
+
+const turn = (id: string, part: string, camp: string, round: number, content: string, position?: string, failed?: string) => ({
+  id, timestamp: '', type: failed ? 'system' : 'statement', speaker: failed ? 'system' : camp, content, taxonomy_refs: [],
+  metadata: { draft: { part, round, camp, ...(failed ? { failed } : { reply: { position, problems: [], notes: [] } }) } },
+} as unknown as TranscriptEntry);
+
+const problem = (id: string, entries: string[], over: Partial<DraftProblem> = {}): DraftProblem =>
+  ({ id, title: id, quote: 'Applicants will not see their score.', what: '', raised_by: ['safetyist'], entry_ids: entries, fixes: [], ...over });
+const part = (id: string, over: Partial<DraftPart> = {}): DraftPart =>
+  ({ id, title: `Title ${id}`, text: 'Applicants will not see their score.', after: '', state: 'done', entry_ids: [], ...over });
+
+const transcript = [
+  turn('s1', 'P1', 'safetyist', 1, 'I object to this part.\n\n<b>hidden</b>', 'objection'),
+  turn('f1', 'P1', 'skeptic', 1, 'skeptic gave no usable reply in round 1.', undefined, 'no quote'),
+  turn('q2', 'P2', 'safetyist', 1, 'No objection to this part.', 'none'),
+];
+const draft: DraftTest = {
+  agenda: ['P1', 'P2'],
+  parts: [
+    part('P1', {
+      entry_ids: ['s1', 'f1'], sort: { safetyist: 'objection' }, sort_needs: { safetyist: 'show the score' },
+      problems: [problem('p', ['s1']), problem('w', ['s1'], { from_wording: true })], checked_by: { model: 'm', same_family: false, dropped: { fix: 2 } },
+    }),
+    part('P2', { entry_ids: ['q2'] }),
+  ],
+};
+const call = (over: Partial<DraftCallRecord>): DraftCallRecord =>
+  ({ step: 'turn', part_id: 'P1', run: 0, round: 1, try: 1, model: 'model-a', started_at: '', ms: 1200, prompt: 'the prompt', ...over });
+const log = [
+  call({ camp: 'safetyist', answer: '<script>answer one</script>', unused: 'its quote was not in your draft' }),
+  call({ camp: 'safetyist', try: 2, prompt: '**second** prompt', answer: 'answer two', entry_id: 's1', ms: 2000 }),
+  call({ camp: 'skeptic', answer: 'nonsense', unused: 'not JSON' }),
+  call({ camp: 'skeptic', try: 2, unused: 'the AI call failed (Error)' }),
+  // An older run of the same section: not part of what is shown.
+  call({ camp: 'safetyist', run: 7, prompt: 'an older run' }),
+  call({ step: 'summary', round: undefined, prompt: 'list them', answer: 'listed' }),
+].reduce<DraftCallLog>(addDraftCall, {});
+
+const page = (over: Partial<Parameters<typeof DraftDebatePage>[0]> = {}) => renderWithTopic(
+  <DraftDebatePage
+    draft={draft} sections={draftSections(draft, transcript)} transcript={transcript} log={log}
+    campLabel={id => id[0].toUpperCase() + id.slice(1)} company={() => 'Acme'} onBack={() => {}} {...over}
+  />,
+);
+const card = (name: string) => within(screen.getByRole('article', { name }));
+const view = (name: string, mode: RegExp) => fireEvent.click(card(name).getByRole('radio', { name: mode }));
+
+afterEach(cleanup);
+
+describe('DraftDebatePage', () => {
+  it('shows one section at a time, each reader’s answer in section words, and what the app did', () => {
+    page();
+    expect(screen.getByRole('heading', { name: 'Section 1 of 2: Title P1' })).toBeTruthy();
+    expect(card('Safetyist, Opening').getByText(/I object to this section\./)).toBeTruthy();
+    expect(card('First look, Before the debate').getByText('The Safetyist objects: show the score')).toBeTruthy();
+    expect(card('List of problems').getByText('1 problem listed from the readers’ objections.')).toBeTruthy();
+    expect(card('Second check').getByText('A second model read the list and removed 2 items that the answers did not support.')).toBeTruthy();
+    expect(screen.queryByRole('article', { name: 'Why each reader objects' })).toBeNull();
+    expect(screen.queryByText(/No objection to this section/)).toBeNull();
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Next section' })[0]);
+    expect(screen.getByRole('heading', { name: 'Section 2 of 2: Title P2' })).toBeTruthy();
+    expect(screen.getByText('No reader objected, so there was no debate.')).toBeTruthy();
+    expect(screen.queryByRole('article', { name: 'First look, Before the debate' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Next section' })).toBeNull();
+  });
+
+  it('shows in How the exact prompt and answer as plain text, and each unused try with its reason', () => {
+    const { container } = page();
+    view('Safetyist, Opening', /^How/);
+    const how = card('Safetyist, Opening');
+    expect(how.getByText('Model: model-a (Acme) · 2 tries · 3 seconds')).toBeTruthy();
+    expect(how.getByText('**second** prompt')).toBeTruthy();
+    expect(how.getByText('answer two')).toBeTruthy();
+    expect(how.getByText(/its quote was not in your draft/)).toBeTruthy();
+    expect(how.queryByText('the prompt')).toBeNull();
+    fireEvent.click(how.getByRole('button', { name: 'Show its prompt and answer' }));
+    expect(how.getByText('<script>answer one</script>')).toBeTruthy();
+    expect(how.getByText('the prompt')).toBeTruthy();
+    expect(container.querySelector('script, pre b, pre strong')).toBeNull();
+    expect(how.queryByText('an older run')).toBeNull();
+    // The other cards keep their own view.
+    expect(card('Skeptic, Opening').queryByText(/Model:/)).toBeNull();
+  });
+
+  it('takes a reader with no usable answer from Statement to what it was asked', () => {
+    page();
+    const skeptic = card('Skeptic, Opening');
+    expect(skeptic.getByText(/Gave no usable answer in 2 tries\./)).toBeTruthy();
+    expect(skeptic.queryByRole('radio', { name: /^Why/ })).toBeNull();
+    fireEvent.click(skeptic.getByRole('button', { name: 'See what it was asked and what it said' }));
+    expect(skeptic.getByText('No answer came back.')).toBeTruthy();
+    expect(skeptic.getByText(/the AI call failed \(Error\)/)).toBeTruthy();
+  });
+
+  it('sets every step at once, and keeps a step with no Why on Statement', () => {
+    page();
+    const every = within(screen.getByRole('group', { name: 'Every step' }));
+    fireEvent.click(every.getByRole('radio', { name: /^Why/ }));
+    expect(card('Safetyist, Opening').getByText('This answer cited none of the reader’s ideas.')).toBeTruthy();
+    expect(card('List of problems').queryByRole('radio', { name: /^Why/ })).toBeNull();
+    expect(card('List of problems').getByRole('radio', { name: 'Statement' }).getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(every.getByRole('radio', { name: /^How/ }));
+    expect(card('List of problems').getByText('list them')).toBeTruthy();
+  });
+
+  it('says plainly that a test run before calls were saved has no prompts', () => {
+    page({ log: {} });
+    view('Safetyist, Opening', /^How/);
+    expect(card('Safetyist, Opening').getByText(OLD_TEST)).toBeTruthy();
+  });
+
+  it('shows the whole section on request, and the way to the problem a turn raised', () => {
+    const open = vi.fn();
+    const { container } = page({ onOpenProblem: open });
+    expect(container.querySelector('.ds-whole blockquote')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Show the whole section' }));
+    expect(container.querySelector('.ds-whole blockquote')!.textContent).toBe('Applicants will not see their score.');
+    fireEvent.click(screen.getByRole('button', { name: 'Open problem 1' }));
+    expect(open).toHaveBeenCalledWith('P1', 'p');
+  });
+});
+
+describe('StatementTierPills', () => {
+  it('keeps all three views for the normal debate, and moves by arrow among the views a card has', () => {
+    const set = vi.fn();
+    const pills = render(<StatementTierPills entry={{ id: 'e' }} activeTier="brief" setEntryDisplayTier={set} />);
+    expect(pills.getAllByRole('radio').map(r => r.textContent)).toEqual(['Statement', 'Why', 'How']);
+    cleanup();
+    render(<StatementTierPills entry={{ id: 'e' }} activeTier="brief" setEntryDisplayTier={set} modes={['text', 'analysis']} />);
+    expect(screen.getAllByRole('radio').map(r => r.textContent)).toEqual(['Statement', 'How']);
+    fireEvent.keyDown(screen.getByRole('radio', { name: 'Statement' }), { key: 'ArrowRight' });
+    expect(set).toHaveBeenLastCalledWith('e', 'reasoning');
+  });
+});

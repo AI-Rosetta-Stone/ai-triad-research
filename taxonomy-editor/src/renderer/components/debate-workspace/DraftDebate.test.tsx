@@ -2,13 +2,12 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-// t/3964: what the running screen and the debate page show, read from saved turns.
+// t/3964: what the running screen shows, read from saved turns. The debate page has DraftDebatePage.test.tsx.
 
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DraftPart, DraftProblem, DraftTest } from '@lib/debate/draftTest/types';
 import type { TranscriptEntry } from '@lib/debate/types';
-import { DraftDebatePage } from './DraftDebate';
 import { DraftRunning } from './DraftRunning';
 import { draftSections, numberedProblems, runProgress } from './draftDebateModel';
 
@@ -51,30 +50,6 @@ describe('draftDebateModel', () => {
       round: 1, status: { accelerationist: 'answered', safetyist: 'answered', skeptic: 'answering' }, section: { number: 2, at: 2, of: 2 },
     });
     expect(runProgress(running, sections, ['accelerationist', 'safetyist'], 'accelerationist')).toMatchObject({ round: 2, status: { safetyist: 'waiting' } });
-  });
-});
-
-describe('DraftDebatePage', () => {
-  const page = (onOpenProblem?: () => void) => render(
-    <DraftDebatePage sections={draftSections(draft, transcript)} campLabel={label} readers={3} numbered onBack={() => {}} onOpenProblem={onOpenProblem} />,
-  );
-
-  it('shows each section by round, in section words, with the sentence beside the objection', () => {
-    page();
-    expect(screen.getByRole('heading', { name: 'What the three readers said about your draft' })).toBeTruthy();
-    expect(screen.getByText('No reader objected, so there was no debate.')).toBeTruthy();
-    expect(screen.getByRole('heading', { name: 'Round 2 · they answer each other' })).toBeTruthy();
-    expect(screen.getByText(/^I object to this section\./)).toBeTruthy();
-    expect(screen.getByText('“Applicants will not see their score.”')).toBeTruthy();
-    expect(screen.getByText('Became problem 1')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /Open problem/ })).toBeNull();
-  });
-
-  it('opens the problem where the host can', () => {
-    const open = vi.fn();
-    page(open);
-    fireEvent.click(screen.getByRole('button', { name: 'Open problem 1' }));
-    expect(open).toHaveBeenCalledWith('P2', 'p');
   });
 });
 

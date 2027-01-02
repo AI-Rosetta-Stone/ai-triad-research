@@ -94,7 +94,7 @@ describe('DraftTestHost wiring (t/3871, #9235 review)', () => {
 
   it('opens a problem from the turn that raised it', () => {
     spies();
-    const said = { id: 'e1', content: 'I object to this part.', metadata: { draft: { part: 'P1', round: 1, camp: 'skeptic', reply: { position: 'objection' } } } };
+    const said = { id: 'e1', content: 'I object to this part.', taxonomy_refs: [], metadata: { draft: { part: 'P1', round: 1, camp: 'skeptic', reply: { position: 'objection' } } } };
     const draft = draftOf(done({ entry_ids: ['e1'], problems: [{ ...problem, raised_by: ['skeptic'], entry_ids: ['e1'] }] }));
     renderWithTopic(<DraftTestHost debate={{ ...debate, transcript: [said] } as unknown as DebateSession} draft={draft} />);
     fireEvent.click(screen.getByRole('button', { name: 'Read the debate' }));
