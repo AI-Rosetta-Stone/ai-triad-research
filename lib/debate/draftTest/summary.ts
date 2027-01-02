@@ -74,11 +74,12 @@ function notesOf(turns: ReturnType<typeof turnsOf>): DraftNote[] {
 
 /**
  * A contradiction, something impossible or nobody named goes with the problems, marked as found in the wording
- * (t/3776#18). One problem for the same words (t/3866): a note quoting words a debated problem quotes is left to that
- * problem, and a note quoting all or part of another note's words joins it. Every note stays in the part's `notes`.
+ * (t/3776#18). A note quoting all or part of another note's words joins it. A note on words a debated problem also
+ * quotes is listed too (t/4020#13): the same words need not be the same matter, so the joining call decides (t/4009),
+ * and until it does both are shown. Every note stays in the part's `notes`.
  */
-export function fromWording(notes: readonly DraftNote[], debated: readonly { quote: string }[]): Omit<DraftProblem, 'id'>[] {
-  const faults = notes.filter(n => n.kind !== 'unclear' && !debated.some(p => p.quote.includes(n.quote)));
+export function fromWording(notes: readonly DraftNote[]): Omit<DraftProblem, 'id'>[] {
+  const faults = notes.filter(n => n.kind !== 'unclear');
   const kept: Omit<DraftProblem, 'id'>[] = [];
   // Longest quote first, so a shorter one finds the problem it joins.
   for (const n of [...faults].sort((a, b) => b.quote.length - a.quote.length)) {
@@ -266,7 +267,7 @@ export async function summarizePart(test: DraftTest, partId: string, transcript:
   }
 
   const notes = notesOf(turns);
-  const part = withUnlisted({ ...carryOver(found, [...summary.problems, ...fromWording(notes, summary.problems)]), notes }, statements);
+  const part = withUnlisted({ ...carryOver(found, [...summary.problems, ...fromWording(notes)]), notes }, statements);
   delete part.checked_by;
   delete part.joined_by;
   delete part.marked_by;

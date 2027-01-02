@@ -179,6 +179,7 @@ const SUMMARY_CHANGES = `- each change a debater proposed or condition a debater
 const SUMMARY_REPLIES = `- each reply a debater offered to the objection: the reply, what the debater said it leaves unanswered, and the statements these come from. The author has said this part cannot change, so list no change to the text. If no reply was offered, leave that list empty;`;
 const SUMMARY_FIND_OUT = `- what a debater said still has to be found out, if anything.`;
 const summaryRules = (thing: string): string => `Every statement that objects or sets a condition must appear under some problem. Put two statements under one problem only if they object to the same thing for the same reason; an objection that the part goes too far and one that it does not go far enough are two problems even when they quote the same words. Do not rank the problems or score how serious they are. Do not add a problem, ${thing} or a detail of your own. If no debater raised a problem with this part, return an empty list. The author reads what you write without the statements. In what goes wrong, a change, its cost, an objection or a reply, never refer to a statement or to a numbered item in one by its label (such as S1, F1, N1 or X1); say what it says instead. Give a label only where the reply shape asks for a statement.`;
+const WORDS_ELSEWHERE = `A statement may object to words that are in the draft but not in this part. In what goes wrong, say where the statement says those words are and what it says they do, so that the author can find them; do not point at them with "this", "these" or "those" alone, and say nothing about them that the statement does not say. For the words of the draft, copy the whole phrase of this part that the problem acts on: the words that go wrong, or the words that the words elsewhere undo. Do not copy only the opening words of the part or of a sentence, and do not cut the phrase a statement quotes down to a piece that no longer shows what is wrong.`;
 const ONE_OBJECTION = `One objection is one problem, however many sentences state it.`;
 
 export interface DraftSummaryStatement { view: string; answer: string; text: string }
@@ -198,6 +199,7 @@ export function draftSummaryPrompt(p: DraftSummaryPrompt): string {
     p.fixed ? SUMMARY_REPLIES : SUMMARY_CHANGES,
     SUMMARY_FIND_OUT,
     summaryRules(p.fixed ? 'a reply' : 'a change'),
+    WORDS_ELSEWHERE,
     ...(p.fixed ? [ONE_OBJECTION] : []),
   ].join('\n');
   const offered = p.fixed
