@@ -30,9 +30,25 @@ export interface DraftSection {
   instead?: string;
 }
 
-interface SavedTurn { round: number; camp: string; failed?: string; reply?: { position?: string; problems?: unknown[]; notes?: unknown[] } }
+interface SavedTurn { part?: string; round: number; camp: string; failed?: string; reply?: { position?: string; problems?: unknown[]; notes?: unknown[] } }
 
 const savedTurn = (entry: TranscriptEntry): SavedTurn | undefined => entry.metadata?.draft as SavedTurn | undefined;
+
+/** t/3982: a finished section kept a turn nothing could be used from, so its list may be short. A round nobody answered
+ *  is taken off the section and asked again, so it is not counted. */
+export const answersLost = (part: DraftPart, transcript: readonly TranscriptEntry[]): boolean =>
+  part.state === 'done' && transcript.some(e => part.entry_ids.includes(e.id) && savedTurn(e)?.failed !== undefined);
+
+/** t/3982: this reader gave a turn on this section that nothing could be used from, so it may have more to say. */
+export const readerAnswerLost = (part: DraftPart, camp: string, transcript: readonly TranscriptEntry[]): boolean =>
+  transcript.some(e => part.entry_ids.includes(e.id) && savedTurn(e)?.camp === camp && savedTurn(e)?.failed !== undefined);
+
+/** t/3982: the section stopped because no reader's answer could be used, not because the author stopped it: its last turn
+ *  failed and the run took that round off the section. */
+export function stoppedUnanswered(part: DraftPart, transcript: readonly TranscriptEntry[]): boolean {
+  const last = [...transcript].reverse().find(e => savedTurn(e)?.part === part.id);
+  return part.state === 'stopped' && !!last && savedTurn(last)?.failed !== undefined && !part.entry_ids.includes(last.id);
+}
 
 /** Parts in agenda order, then the ones taken off it that were debated earlier. */
 export function inReadingOrder(draft: DraftTest): DraftPart[] {

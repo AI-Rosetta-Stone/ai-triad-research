@@ -12,7 +12,8 @@ import type { TranscriptEntry } from '@lib/debate/types';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { DraftExportButtons } from './DraftExportButtons';
 import { DraftOldResults } from './DraftOldResult';
-import { countWord, draftSections, numberedProblems } from './draftDebateModel';
+import { DraftProblemRows } from './DraftProblemRows';
+import { answersLost, countWord, draftSections, numberedProblems, stoppedUnanswered } from './draftDebateModel';
 import { joinNames, changedSinceRead } from './draftProblemScreenModel';
 import { lastResult, needsRun } from '../../hooks/useDebateStore/shared/draftList';
 import { draftingNotesOf } from './draftProblemsModel';
@@ -35,6 +36,15 @@ function useCopy(draft: DraftTest) {
 
 const SAVED = 'This test is saved. You can open it again from the Debate list.';
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
+
+const MISSING = 'ome answers could not be used, so problems may be missing.';
+
+/** t/3982: said wherever a finished section's result reads as complete. */
+export function DraftLostAnswers({ draft, transcript }: { draft: DraftTest; transcript: readonly TranscriptEntry[] }) {
+  return draft.parts.map((part, i) => answersLost(part, transcript) && (
+    <p key={part.id} className="dr-idea">{draft.parts.length === 1 ? `S${MISSING}` : `Section ${i + 1}: s${MISSING}`}</p>
+  ));
+}
 
 /** Design's words (t/3964#14): the results below are about wording the draft no longer has, with the way to test what it has. */
 export function DraftChangedSections({ draft, runNote, runOff, onTest }: { draft: DraftTest; runNote: RunNoteFor; runOff?: ReactNode; onTest: (partId: string) => void }) {
@@ -75,6 +85,8 @@ type RunNoteFor = (draft: DraftTest, partIds: readonly string[], buttons: ReactN
 
 export interface UnfinishedProps {
   draft: DraftTest;
+  transcript: readonly TranscriptEntry[];
+  camps: readonly ReaderInfo[];
   runNote: RunNoteFor;
   /** Why this reader may not run the draft. Set = the run button is off. */
   runOff?: ReactNode;
@@ -86,10 +98,21 @@ export interface UnfinishedProps {
   onClose: () => void;
 }
 
+export const NOT_FINISHED = 'The test is not finished.';
+
+/** How much of a test with an unread section has been read; undefined once every section on the agenda is read. */
+export function readSoFar(draft: DraftTest): string | undefined {
+  const onAgenda = draft.agenda.map(id => draft.parts.find(p => p.id === id)).filter((p): p is DraftPart => !!p);
+  const read = onAgenda.filter(p => p.state === 'done').length;
+  if (read === onAgenda.length) return undefined;
+  return `${read} of ${plural(onAgenda.length, 'section')} ${read === 1 ? 'was' : 'were'} read.`;
+}
+
 /** s14: what has been read so far, and the button that reads the rest. */
-export function DraftUnfinished({ draft, runNote, runOff, onOpen, onTest, onTestRest, onReadDebate, onShowTable, onClose }: UnfinishedProps) {
+export function DraftUnfinished({ draft, transcript, camps, runNote, runOff, onOpen, onTest, onTestRest, onReadDebate, onShowTable, onClose }: UnfinishedProps) {
   const { said, copy } = useCopy(draft);
   const problems = numberedProblems(draft);
+  const label = (id: string) => camps.find(c => c.id === id)?.label ?? id;
   const onAgenda = draft.agenda.map(id => draft.parts.find(p => p.id === id)).filter((p): p is DraftPart => !!p);
   const rest = onAgenda.filter(p => p.state !== 'done');
   const read = onAgenda.length - rest.length;
@@ -100,27 +123,27 @@ export function DraftUnfinished({ draft, runNote, runOff, onOpen, onTest, onTest
   const kept = changed === 0 ? 'What has been read is kept and not asked again.'
     : `What has been read is kept, except that the ${changed === 1 ? 'section you changed is' : 'sections you changed are'} read again.`;
   const status = (part: DraftPart): string => {
-    if (part.state === 'stopped') return 'Stopped part way through';
+    if (part.state === 'stopped') return stoppedUnanswered(part, transcript) ? 'Stopped: the app could not use the readers’ answers' : 'Stopped part way through';
     if (part.state !== 'done') return 'Not read';
     const mine = problems.filter(p => p.part.id === part.id).length;
-    return mine > 0 ? `Read: ${plural(mine, 'problem')}` : 'Read: no problem listed';
+    const read = mine > 0 ? `Read: ${plural(mine, 'problem')}` : 'Read: no problem listed';
+    return answersLost(part, transcript) ? `${read}. S${MISSING}` : read;
   };
   return (
     <div className="dr-page">
-      <p className="dr-idea" role="status"><strong>The test is not finished.</strong> {read} of {plural(onAgenda.length, 'section')} {read === 1 ? 'was' : 'were'} read.</p>
+      <p className="dr-idea" role="status"><strong>{NOT_FINISHED}</strong> {readSoFar(draft)}</p>
       <h2>{problems.length === 0 ? 'No problem listed so far' : `${plural(problems.length, 'problem')} so far`}, with {plural(rest.length, 'section')} still unread</h2>
-      <ol className="dr-list">
+      <ul className="dr-sections">
         {onAgenda.map(part => {
-          const at = problems.findIndex(p => p.part.id === part.id);
-          const number = draft.parts.indexOf(part) + 1;
+          const mine = problems.filter(p => p.part.id === part.id);
           return (
             <li key={part.id}>
-              <div><strong>Section {number}, {part.title}</strong><span>{status(part)}</span></div>
-              {part.state === 'done' && at >= 0 && <button type="button" className="dp-link" aria-label={`Open section ${number}`} onClick={() => onOpen(at)}>Open it</button>}
+              <p><strong>Section {draft.parts.indexOf(part) + 1}, {part.title}</strong> <span>{status(part)}</span></p>
+              {mine.length > 0 && <DraftProblemRows rows={mine} transcript={transcript} label={label} onOpen={onOpen} />}
             </li>
           );
         })}
-      </ol>
+      </ul>
       <DraftChangedSections draft={draft} onTest={onTest} runNote={runNote} runOff={runOff} />
       <DraftOldResults draft={draft} />
       <p className="dr-next"><strong>What to do now:</strong> have the readers {next.todo}. {kept}</p>
@@ -173,6 +196,7 @@ export function DraftNoObjection({ draft, title, transcript, camps, onEdit, onCl
       <p className="dr-state">Finished. {count.replace(/^./, c => c.toUpperCase())} AI readers read your draft.</p>
       <h2>None of the {count} readers objected to {left > 0 ? 'the sections they read' : 'your draft'}</h2>
       <p>No reader objected, so there was no debate.</p>
+      <DraftLostAnswers draft={draft} transcript={transcript} />
       {left > 0 && <p className="dr-idea">{plural(left, 'section')} {left === 1 ? 'was' : 'were'} left out of the test and not read.</p>}
       <h3>Who read your draft</h3>
       <ul className="dr-readers">

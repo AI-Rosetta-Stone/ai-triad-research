@@ -8,13 +8,14 @@ import { useState, type ReactNode } from 'react';
 import { joinDraft } from '@lib/debate/draftTest/parts';
 import type { DraftAnswer, DraftTest } from '@lib/debate/draftTest/types';
 import type { TranscriptEntry } from '@lib/debate/types';
-import { countWord, numberedProblems } from './draftDebateModel';
+import { countWord, numberedProblems, readerAnswerLost } from './draftDebateModel';
 import { NOT_SAVED } from './ProblemCard';
 import { DraftProblemScreen } from './DraftProblemScreen';
 import { DraftRetest } from './DraftRetest';
-import { DraftChangedSections, DraftNoObjection, DraftUnfinished, type ReaderInfo } from './DraftOutcome';
+import { DraftProblemRows } from './DraftProblemRows';
+import { DraftChangedSections, DraftLostAnswers, DraftNoObjection, DraftUnfinished, NOT_FINISHED, readSoFar, type ReaderInfo } from './DraftOutcome';
 import { unlistedLine } from './draftProblemsModel';
-import { joinNames, offeredChange, readerColumns, changedSinceRead, noObjection, repeatedIdea, retestOf, verdictLine, type ReaderColumn } from './draftProblemScreenModel';
+import { joinNames, offeredChange, readerColumns, changedSinceRead, noObjection, repeatedIdea, retestOf, type ReaderColumn } from './draftProblemScreenModel';
 import './DraftResults.css';
 
 export type ResultsView = { name: 'overview' } | { name: 'problem'; at: number } | { name: 'answer'; at: number; start?: string }
@@ -102,23 +103,14 @@ function Overview({ draft, transcript, camps, onView, runNote, runOff, actions }
         const line = unlistedLine(part, label, 'it');
         return line && <p key={part.id} className="dr-next">Section {i + 1}: {line}</p>;
       })}
+      <DraftLostAnswers draft={draft} transcript={transcript} />
       {idea && (
         <div className="dr-idea">
           <strong>The {label(idea.camp)}’s reasons on problems {joinNames(idea.numbers.map(String))} rest on the same idea.</strong>
           {idea.sentences.slice(0, 3).map((sentence, i) => <p key={idea.numbers[i]}>On {idea.numbers[i]}: “{sentence}”</p>)}
         </div>
       )}
-      <ol className="dr-list">
-        {rows.map((row, at) => (
-          <li key={`${row.part.id}/${row.problem.id}`}>
-            <div>
-              <strong>{row.number}. {row.problem.title}</strong>
-              <span>{verdictLine(row.columns, label)}</span>
-            </div>
-            <button type="button" className="dp-link" aria-label={`Open problem ${row.number}`} onClick={() => onView({ name: 'problem', at })}>Open</button>
-          </li>
-        ))}
-      </ol>
+      <DraftProblemRows rows={problems} transcript={transcript} label={label} onOpen={at => onView({ name: 'problem', at })} />
       {problems.length > 0 && <p className="dr-next"><strong>What to do now:</strong> open problem 1. Your draft changes only when you choose.</p>}
       <div className="dr-actions">
         {problems.length > 0 && <button type="button" className="btn btn-primary" onClick={() => onView({ name: 'problem', at: 0 })}>Open problem 1</button>}
@@ -251,7 +243,7 @@ function Home(props: DraftResultsProps) {
   if (draft.agenda.some(id => draft.parts.find(p => p.id === id)?.state !== 'done')) {
     return (
       <DraftUnfinished
-        draft={draft} runNote={runNote} runOff={runOff}
+        draft={draft} transcript={transcript} camps={camps} runNote={runNote} runOff={runOff}
         onOpen={at => onView({ name: 'problem', at })} onTestRest={actions.onTestRest}
         onTest={partId => { onView({ name: 'retest', partId }); actions.onTest(partId); }}
         onReadDebate={draft.parts.some(p => p.entry_ids.length > 0) ? actions.onReadDebate : undefined}
@@ -277,8 +269,9 @@ export function DraftResults(props: DraftResultsProps) {
   if (view.name === 'answer') return <Answer key={key} {...props} view={view} />;
   return (
     <DraftProblemScreen
-      key={key} part={part} problem={problem} at={view.at + 1} of={problems.length} camps={camps}
-      state={stateLine(camps.length)} columns={readerColumns(part, problem, transcript)} offered={offeredChange(problem, transcript)}
+      key={key} part={part} problem={problem} at={view.at + 1} of={problems.length} camps={camps} section={{ number: draft.parts.indexOf(part) + 1, of: draft.parts.length }}
+      state={readSoFar(draft) ? `${NOT_FINISHED} ${readSoFar(draft)}` : stateLine(camps.length)} columns={readerColumns(part, problem, transcript)}
+      missing={camps.filter(c => !problem.raised_by.includes(c.id)).map(c => ({ camp: c.id, lost: readerAnswerLost(part, c.id, transcript) }))} offered={offeredChange(problem, transcript)}
       asking={asking} runOff={runOff} runNote={buttons => props.runNote(draft, [part.id], buttons)}
       actions={{
         onAnswer: answer => actions.onAnswer(part.id, problem.id, answer),

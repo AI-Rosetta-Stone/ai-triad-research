@@ -110,6 +110,30 @@ describe('the problem screen (t/3964, r1)', () => {
     expect(screen.queryByRole('button', { name: 'Use this change' })).toBeNull();
   });
 
+  it('shows the whole section with the quoted words marked, and closes it again (t/3986)', () => {
+    show(draftOf(problem()));
+    const link = screen.getByRole('button', { name: 'Show the whole section' });
+    expect(link.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(link);
+    expect(screen.getByText('Your draft, where it says this')).toBeTruthy();
+    expect(screen.queryByText('Your draft says')).toBeNull(); // the label replaces it
+    const mark = document.querySelector('mark')!;
+    expect(mark.textContent).toBe('You are responsible.');
+    expect(mark.parentElement!.textContent).toBe('Use it. You are responsible.');
+    fireEvent.click(screen.getByRole('button', { name: 'Hide the section' }));
+    expect(document.querySelector('mark')).toBeNull();
+    expect(screen.getByText('“You are responsible.”')).toBeTruthy();
+  });
+
+  it('shows the section without a mark when the quote is not in it, as the readers read it once changed (t/3986)', () => {
+    const changed = problem({ quote: 'Not in the section.', answer: { kind: 'changed', text: 'Mine.' } });
+    show({ agenda: ['P1', 'P2'], parts: [part([changed], { text: 'Mine.' }), part([], { id: 'P2' })] });
+    fireEvent.click(screen.getByRole('button', { name: 'Show the whole section' }));
+    expect(screen.getByText('Section 1 as the readers read it')).toBeTruthy();
+    expect(screen.getByText('Use it. You are responsible.')).toBeTruthy();
+    expect(document.querySelector('mark')).toBeNull();
+  });
+
   it('saves without testing, and stays on the editor when nothing could be saved', () => {
     const actions = { ...spies(), onAnswer: vi.fn(() => false) };
     show(draftOf(problem()), { name: 'answer', at: 0 }, actions);
@@ -191,6 +215,60 @@ describe('a test not finished, and a draft nobody objected to (t/3964, s05, s06 
     expect(screen.queryByText(/No reader objected|None of the/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Test the other section' }));
     expect(actions.onTestRest).toHaveBeenCalled();
+  });
+
+  it('lists every problem under its section, numbered as the problem screen numbers them (t/3982)', () => {
+    const mine = (section: string, count: number) => Array.from({ length: count }, (_, i) => problem({ id: `${section}-${i}`, title: `${section} problem ${i + 1}` }));
+    const three: DraftPart = { id: 'P3', title: 'Penalties', text: 'They pay.', after: '', state: 'not_started', entry_ids: [] };
+    const draft: DraftTest = { agenda: ['P1', 'P2', 'P3'], parts: [part(mine('First', 2)), part(mine('Second', 5), { id: 'P2', title: 'Inspectors' }), three] };
+    function Screen() {
+      const [view, setView] = useState<ResultsView>({ name: 'overview' });
+      return <DraftResults title="My draft" draft={draft} transcript={transcript} camps={camps} view={view} onView={setView} asking={false} runNote={noteFor(null, { fewest: 3, most: 14, ceiling: 28 })} actions={spies()} />;
+    }
+    render(<Screen />);
+    expect(screen.getAllByRole('button', { name: /^Open problem / })).toHaveLength(7);
+    expect(screen.getByText('5. Second problem 3')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Open section/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Open problem 5' }));
+    expect(screen.getByRole('heading', { name: 'Second problem 3' })).toBeTruthy();
+    const top = screen.getByText(/Problem 5 of 7/).parentElement!;
+    fireEvent.click(within(top).getByRole('button', { name: 'Next problem' }));
+    expect(screen.getByRole('heading', { name: 'Second problem 4' })).toBeTruthy();
+    fireEvent.click(within(screen.getByText(/Problem 6 of 7/).parentElement!).getByRole('button', { name: 'Previous problem' }));
+    expect(screen.getByRole('heading', { name: 'Second problem 3' })).toBeTruthy();
+  });
+
+  const lost = (id: string, round: number, section = 'P1') => ({ id, content: '', metadata: { draft: { part: section, round, camp: 'safetyist', failed: 'x' } } } as unknown as TranscriptEntry);
+  const stopped: DraftPart = { id: 'P2', title: 'Inspectors', text: 'They may.', debated_text: 'They may.', after: '', state: 'stopped', entry_ids: ['ok'] };
+  const ok = { id: 'ok', content: '', metadata: { draft: { part: 'P2', round: 1, camp: 'skeptic', reply: { position: 'none' } } } } as unknown as TranscriptEntry;
+
+  it('says a section stopped because no answer could be used, apart from one the author stopped (t/3982)', () => {
+    const draft: DraftTest = { agenda: ['P1', 'P2'], parts: [part([problem()]), stopped] };
+    open(draft, [...transcript, ok, lost('gone', 2, 'P2')]);
+    expect(screen.getByText('Stopped: the app could not use the readers’ answers')).toBeTruthy();
+    cleanup();
+    // The failed turn is still on the section: the author stopped it part way through that round.
+    open({ ...draft, parts: [draft.parts[0], { ...stopped, entry_ids: ['ok', 'gone'] }] }, [...transcript, ok, lost('gone', 2, 'P2')]);
+    expect(screen.getByText('Stopped part way through')).toBeTruthy();
+    cleanup();
+    // An earlier round failed and a later one answered.
+    open(draft, [...transcript, lost('gone', 1, 'P2'), ok]);
+    expect(screen.getByText('Stopped part way through')).toBeTruthy();
+  });
+
+  it('says a finished section that lost answers may be missing problems, on every screen that calls it read (t/3982)', () => {
+    const short = part([problem()], { entry_ids: ['t1', 't2', 'gone'] });
+    const entries = [...transcript, lost('gone', 1)];
+    open({ agenda: ['P1', 'P2'], parts: [short, stopped] }, [...entries, ok]);
+    expect(screen.getByText('Read: 1 problem. Some answers could not be used, so problems may be missing.')).toBeTruthy();
+    cleanup();
+    render(<DraftResults title="My draft" draft={{ agenda: ['P1'], parts: [short] }} transcript={entries} camps={camps} view={{ name: 'overview' }} onView={vi.fn()} asking={false} runNote={noteFor(null, { fewest: 3, most: 14, ceiling: 28 })} actions={spies()} />);
+    expect(screen.getByText('Some answers could not be used, so problems may be missing.')).toBeTruthy();
+    cleanup();
+    const quietEntries = [...clear, lost('gone', 2)];
+    open(quiet({ entry_ids: quietEntries.map(e => e.id) }), quietEntries);
+    expect(screen.getByRole('heading', { name: 'None of the three readers objected to your draft' })).toBeTruthy();
+    expect(screen.getByText('Some answers could not be used, so problems may be missing.')).toBeTruthy();
   });
 
   it('counts the changed section in what the button runs, and says it is read again', () => {
@@ -371,5 +449,69 @@ describe('what Design changed after seeing it built (t/3964#18)', () => {
     open(draftOf(problem({ raised_by: ['skeptic'], why: { skeptic: why({ belief: undefined }) } })), { name: 'problem', at: 0 });
     expect(within(screen.getByRole('table')).getByText('It stated no belief about this.')).toBeTruthy();
     expect(screen.queryByText(/No reader stated/)).toBeNull();
+  });
+});
+
+describe('the problem screen says what is unread and who has no column (t/3982)', () => {
+  const rest: DraftPart = { id: 'P2', title: 'Inspectors', text: 'They may.', after: '', state: 'not_started', entry_ids: [] };
+
+  it('does not say Finished while a section is unread', () => {
+    show({ agenda: ['P1', 'P2'], parts: [part([problem()]), rest] });
+    expect(screen.getByText('The test is not finished. 1 of 2 sections was read. · Problem 1 of 1')).toBeTruthy();
+    expect(screen.queryByText(/^Finished\./)).toBeNull();
+  });
+
+  it('says a reader with no column did not raise it, and nothing of no objection', () => {
+    show(draftOf(problem()));
+    expect(screen.getByText('The Safetyist did not raise this and was not asked about it.')).toBeTruthy();
+    expect(screen.queryByText(/no objection/i)).toBeNull();
+  });
+
+  it('says so when some of that reader’s answers on the section were lost', () => {
+    const lost = { id: 'tx', content: '', metadata: { draft: { part: 'P1', round: 1, camp: 'safetyist', failed: 'x' } } } as unknown as TranscriptEntry;
+    const draft: DraftTest = { agenda: ['P1'], parts: [part([problem()], { entry_ids: ['t1', 't2', 'tx'] })] };
+    render(<DraftResults title="My draft" draft={draft} transcript={[...transcript, lost]} camps={camps} view={{ name: 'problem', at: 0 }} onView={vi.fn()} asking={false} runNote={noteFor('Google', { fewest: 3, most: 14, ceiling: 28 })} actions={spies()} />);
+    expect(screen.getByText('Some of the Safetyist’s answers on this section could not be used, so it may have raised this too.')).toBeTruthy();
+    expect(screen.queryByText(/did not raise this/)).toBeNull();
+  });
+});
+
+describe('what Quality found untested on #9312 (t/3982, t/3986)', () => {
+  const lostTurn = (id: string, part: string, camp: string) => ({ id, content: '', metadata: { draft: { part, round: 1, camp, failed: 'x' } } }) as unknown as TranscriptEntry;
+  const open = (draft: DraftTest, entries: TranscriptEntry[], view: ResultsView) => render(
+    <DraftResults title="My draft" draft={draft} transcript={entries} camps={camps} view={view} onView={vi.fn()} asking={false} runNote={noteFor('Google', { fewest: 3, most: 14, ceiling: 28 })} actions={spies()} />);
+  const second = (over: Partial<DraftPart> = {}) => part([problem({ id: 'p2', title: 'Second' })], { id: 'P2', title: 'Other', ...over });
+
+  it('says only the section with a lost turn lost answers, by its number', () => {
+    const draft: DraftTest = { agenda: ['P1', 'P2'], parts: [part([problem()]), second({ entry_ids: ['t3'] })] };
+    open(draft, [...transcript, lostTurn('t3', 'P2', 'skeptic')], { name: 'overview' });
+    expect(screen.getByText('Section 2: some answers could not be used, so problems may be missing.')).toBeTruthy();
+    expect(screen.queryByText(/^Section 1:/)).toBeNull();
+  });
+
+  it('keeps one reader\u2019s lost turn from speaking for another', () => {
+    const draft: DraftTest = { agenda: ['P1'], parts: [part([problem({ raised_by: ['accelerationist'] })], { entry_ids: ['t1', 't3'] })] };
+    open(draft, [...transcript, lostTurn('t3', 'P1', 'safetyist')], { name: 'problem', at: 0 });
+    expect(screen.getByText(/Some of the Safetyist\u2019s answers/)).toBeTruthy();
+    expect(screen.getByText(/The Skeptic did not raise this/)).toBeTruthy();
+  });
+
+  it('offers no top Previous on the first problem and no top Next on the last', () => {
+    const draft = draftOf(problem(), problem({ id: 'p2', title: 'Second' }));
+    const top = () => within(document.querySelector('.dr-where') as HTMLElement);
+    open(draft, transcript, { name: 'problem', at: 0 });
+    expect(top().queryByRole('button', { name: 'Previous problem' })).toBeNull();
+    expect(top().getByRole('button', { name: 'Next problem' })).toBeTruthy();
+    cleanup();
+    open(draft, transcript, { name: 'problem', at: 1 });
+    expect(top().getByRole('button', { name: 'Previous problem' })).toBeTruthy();
+    expect(top().queryByRole('button', { name: 'Next problem' })).toBeNull();
+  });
+
+  it('heads the old words as the readers read them when the section\u2019s wording changed with no answer', () => {
+    open({ agenda: ['P1'], parts: [part([problem()], { text: 'Rewritten.' })] }, transcript, { name: 'problem', at: 0 });
+    fireEvent.click(screen.getByRole('button', { name: 'Show the whole section' }));
+    expect(screen.getByText('Your draft as the readers read it')).toBeTruthy();
+    expect(screen.queryByText(/where (it|your draft) says this/)).toBeNull();
   });
 });

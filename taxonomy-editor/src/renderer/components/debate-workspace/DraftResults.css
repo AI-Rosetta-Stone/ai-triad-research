@@ -37,6 +37,10 @@
 .dr-list li { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-3); padding: var(--sp-3); border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--bg-secondary); }
 .dr-list li > div { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; }
 .dr-list span { color: var(--text-secondary); font-size: var(--text-sm); }
+.dr-sections { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-3); }
+.dr-sections > li { display: flex; flex-direction: column; gap: var(--sp-2); }
+.dr-sections span { color: var(--text-secondary); font-size: var(--text-sm); }
+.dr-where { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); }
 .dr-idea, .dr-next { padding: var(--sp-3); border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--bg-secondary); }
 .dr-draft { white-space: pre-wrap; overflow-wrap: anywhere; }
 .dr-edit { display: flex; flex-direction: column; gap: var(--sp-1); }
@@ -46,7 +50,7 @@
   .dr-table { display: none; }
   .dr-cards { display: flex; }
 }
-@media (max-width: 639px) { .dr-actions button, .dr-list button, .dr-offered button, .dr-muted button, .dr-own, .dr-back { min-height: 44px; } }
+@media (max-width: 639px) { .dr-actions button, .dr-list button, .dr-offered button, .dr-muted button, .dr-own, .dr-back, .dr-where button { min-height: 44px; } }
 /* On a phone only the main button is pinned, on one line; the rest sit at the end of the card (t/3964#18). It reaches into the
    scroller's 16px bottom padding so no text shows under it. */
 @media (max-width: 639px) {
@@ -56,6 +60,20 @@
   .dr-main button, .dr-rest button { min-height: 44px; }
 }
 .dr-own, .dr-back { align-self: flex-start; }
+
+/* t/3986: the problem screen's title is a sentence and its quote is the author's own text. */
+.dr-problem h2 { font-size: var(--text-lg); font-weight: 600; line-height: 1.35; }
+.dr-problem blockquote { font-size: var(--text-md); font-family: var(--font-prose); }
+.dr-problem mark { background: var(--hl-mark-bg); color: inherit; }
+.dr-problem .dr-table th, .dr-problem .dr-table td, .dr-problem .dr-cards { font-size: var(--text-md); }
+.dr-problem .dr-table tbody th, .dr-problem .dr-table .dr-verdict, .dr-problem .dr-cards .dr-verdict, .dr-problem .dr-cards dt { font-size: var(--text-sm); }
+.dr-problem .dr-cards h3 { font-size: var(--text-md); }
+.dr-problem .dr-offered p { font-size: var(--text-md); }
+.dr-problem .dr-offered .dr-label { font-size: var(--text-sm); margin-bottom: var(--sp-1); }
+.dr-problem .dr-offered .dr-foot { font-size: var(--text-sm); }
+.dr-problem .dr-table small { font-size: var(--text-xs); }
+.dr-problem .dr-first td { font-weight: 400; }
+.dr-problem .dr-actions .dp-link { font-size: var(--text-sm); }
 
 .dr-readers { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: var(--sp-2); list-style: none; margin: 0; padding: 0; }
 .dr-readers li { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3); border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--bg-secondary); }
