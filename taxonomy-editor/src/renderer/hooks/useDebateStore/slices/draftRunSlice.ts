@@ -126,7 +126,7 @@ export const createDraftRunSlice: StateCreator<DebateStore, [], [], DraftRunSlic
     return {
       camps: draftCamps(topic, camp => seatSouls(debate, camp as Parameters<typeof seatSouls>[1]).soul)
         .filter(c => debate.active_povers.includes(c.id)),
-      grounding: draftGrounding(topic, (camp, matchText) => getRelevantTaxonomyContext(camp, matchText, '', undefined, { localOnly: true })),
+      grounding: draftGrounding(topic, (camp, matchText) => getRelevantTaxonomyContext(camp, matchText, '', undefined, { localOnly: true, draftText: true })),
       matchAgainst: 'part',
       taxonomy: draftUsesTaxonomy(useModel, getModelRegistry()),
       knownTaxonomyId: id => known.has(id),

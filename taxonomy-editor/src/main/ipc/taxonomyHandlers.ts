@@ -64,6 +64,8 @@ import {
   type ANClaimInput,
   type SelectRelevantTaxonomyInput,
 } from '../../../../lib/debate/relevanceSelection.js';
+import { queryPieces } from '../../../../lib/debate/draftTest/pieces.js';
+import { countTokens, MAX_SEQ_LENGTH } from '../../../../lib/embeddings/onnxEmbedding.js';
 import { getPovDoctrinalBoundaries } from '../../../../lib/debate/poverInfo.js';
 import { resolvePoverInfo } from '../../../../lib/debate/soulDocLoader.js';
 import type { TagSelection } from '../../../../lib/debate/types/session.js';
@@ -281,6 +283,11 @@ function warnOnLabelDedup(injectionManifest: Record<string, unknown> | undefined
     message: `fetch-relevant-nodes: ${labelDedup.length} label-duplicate node(s) skipped (t/4369)`,
     data: { labelDedup },
   });
+}
+
+/** t/3983: a draft's text is matched whole, in pieces when long, rather than cut as a topic query is. */
+async function draftPieces(draftText: boolean | undefined, topic: string): Promise<string[] | undefined> {
+  return draftText ? queryPieces(topic, { count: countTokens, limit: MAX_SEQ_LENGTH }) : undefined;
 }
 
 /** The `.json` entries of one dictionary folder. A malformed file is skipped; a refused link throws, it is not malformed. */
@@ -852,6 +859,7 @@ export function registerTaxonomyHandlers(ctx: TopicContext): void {
       };
       tagSelection?: TagSelection;
       localOnly?: boolean; // t/3817
+      draftText?: boolean; // t/3983
     };
     const { pov, topic, recentTranscript } = b;
     // t/424: a provided pool size must be a positive integer; absent keeps the lib defaults (3 / 35).
@@ -909,7 +917,7 @@ export function registerTaxonomyHandlers(ctx: TopicContext): void {
       povNodes, situationNodes, policyRegistry, nodeEmbeddings, lineageMapping, doctrinalBoundaries,
       camps: ctx,   // t/3339: the per-camp minimum follows the open topic
       session,
-      params: { pov, topic, recentTranscript, threshold: b.threshold, tagSelection: b.tagSelection, minPerCategory: b.minPerCategory, maxTotal: b.maxTotal },
+      params: { pov, topic, recentTranscript, pieces: await draftPieces(b.draftText, topic), threshold: b.threshold, tagSelection: b.tagSelection, minPerCategory: b.minPerCategory, maxTotal: b.maxTotal },
       embed: queryEmbed,
     });
     warnOnLabelDedup(result.injectionManifest);
