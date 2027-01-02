@@ -159,6 +159,44 @@ describe('the wording of a change (t/4030)', () => {
     expect(changes.map(c => c.critics.map(k => k.camp))).toEqual([['skeptic']]);
   });
 
+  it('makes no second call after a Stop', async () => {
+    const stop = new AbortController();
+    const ask = vi.fn(async () => { stop.abort(); return 'not json'; });
+    await wordPart(one(), 'P1', transcript, { model: 'm', save: async () => {}, ask, signal: stop.signal });
+    expect(ask).toHaveBeenCalledTimes(1);
+  });
+
+  it('quotes the change of a critic\u2019s latest reply that is closest to the listed one', () => {
+    const both = [said('e1', 'skeptic', ['Cap the fines.', 'Require agencies to report quarterly.'])];
+    const { changes } = wordingRequest(draft([problem('P1-1', 'Agencies shall report annually.', [fix('P1-1-F1', 'Require agencies to report quarterly.', ['e1'])])]).parts[0], both);
+    expect(changes[0].critics).toEqual([{ camp: 'skeptic', words: 'Require agencies to report quarterly.' }]);
+  });
+
+  /** The wording kept for one change to `marked`. */
+  const kept = async (marked: string, row: object): Promise<DraftFix> => {
+    const test = draft([problem('P1-1', marked, [quarterly])]);
+    test.parts[0].text = marked;
+    return (await worded(test, reply({ n: 1, ...row }))).fix;
+  };
+
+  it('keeps a label that is already in the marked words', async () => {
+    expect((await kept('Report under form S1.', { revised: 'Report yearly under form S1.' })).revised).toBe('Report yearly under form S1.');
+  });
+
+  it('drops wording that only redraws the quote marks', async () => {
+    expect(await kept('Pay a "civil" fine to the agency\'s fund.', { revised: 'Pay a \u201ccivil\u201d fine to the agency\u2019s fund.' })).toEqual(quarterly);
+  });
+
+  it('saves only the listed blanks that are in the wording', async () => {
+    const out = await kept('Agencies shall report annually.', { revised: 'Report every [n] months.', blanks: [{ blank: '[n]', decide: 'how often' }, { blank: '[office]', decide: 'to whom' }] });
+    expect(out.blanks).toEqual([{ blank: '[n]', decide: 'how often' }]);
+  });
+
+  it('accepts a blank of five words', async () => {
+    const blank = '[months between one report and]';
+    expect((await kept('Agencies shall report annually.', { revised: `Report every ${blank}.`, blanks: [{ blank, decide: 'how often' }] })).revised).toBe(`Report every ${blank}.`);
+  });
+
   it('makes no call for a list waiting for its second check', async () => {
     const test = one();
     test.parts[0].list_stale = true;
