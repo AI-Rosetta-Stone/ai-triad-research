@@ -18,7 +18,9 @@ describe('the estimate before a test', () => {
     expect(usd!.low).toBeLessThan(0.5);
     expect(usd!.high).toBeGreaterThan(2.52);
     expect(usd!.high).toBeLessThan(2.52 * 1.5);
-    expect(usd!.high / 4).toBeCloseTo(0.81, 1);
+    // One passage's top covers the dearest passage of that run ($0.83), so a retest is not under-quoted.
+    expect(usd!.high / 4).toBeGreaterThan(0.83);
+    expect(usd!.high / 4).toBeLessThan(0.83 * 1.25);
     expect(usd!.low / 4).toBeCloseTo(0.09, 1);
     expect(seconds!.high).toBeGreaterThan(600);
     expect(seconds!.high).toBeLessThan(1_200);

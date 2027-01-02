@@ -14,6 +14,9 @@ import type { DraftPart, DraftTest } from './types.js';
 
 const TIMED_MODEL = 'claude-sonnet-5-6';
 
+/** The top of each range is raised by this much: it rests on one run, and a retest must not cost more than was said. */
+const TOP_MARGIN = 1.15;
+
 interface Size { tokensIn: number; tokensOut: number; seconds: number }
 
 const size = (tokensIn: number, tokensOut: number, seconds: number): Size => ({ tokensIn, tokensOut, seconds });
@@ -95,7 +98,7 @@ export function draftEstimate(test: DraftTest, partIds: readonly string[], optio
   const highUsd = dollars(high, options.price);
   return {
     calls: draftCallCounts(test, partIds, options.debaters),
-    ...(lowUsd === undefined || highUsd === undefined ? {} : { usd: { low: lowUsd, high: highUsd } }),
-    ...(options.model === TIMED_MODEL ? { seconds: { low: seconds(low), high: seconds(high) } } : {}),
+    ...(lowUsd === undefined || highUsd === undefined ? {} : { usd: { low: lowUsd, high: highUsd * TOP_MARGIN } }),
+    ...(options.model === TIMED_MODEL ? { seconds: { low: seconds(low), high: seconds(high) * TOP_MARGIN } } : {}),
   };
 }
