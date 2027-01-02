@@ -12,6 +12,7 @@ import type { StateCreator } from 'zustand';
 import { api } from '@bridge';
 import { ActionableError } from '@lib/debate/errors';
 import { addDraftCall, type RecordCall } from '@lib/debate/draftTest/callLog';
+import { draftCacheMarks } from '@lib/debate/draftTest/cacheMarks';
 import { checkPart } from '@lib/debate/draftTest/check';
 import { draftFirstLook } from '@lib/debate/draftTest/firstLook';
 import { debateFurther } from '@lib/debate/draftTest/further';
@@ -171,7 +172,7 @@ export const createDraftRunSlice: StateCreator<DebateStore, [], [], DraftRunSlic
   async function askModel(run: Run, useModel: string, prompt: string, purpose: string, maxTokens?: number, timeoutMs?: number): Promise<string> {
     assertRunsDebateOpen(run);
     const { signal } = run;
-    const reply = await api.generateText(prompt, useModel, timeoutMs, DRAFT_TEMPERATURE, { signal, noFallback: true, purpose, maxTokens });
+    const reply = await api.generateText(prompt, useModel, timeoutMs, DRAFT_TEMPERATURE, { signal, noFallback: true, purpose, maxTokens, cachePrefixEnds: draftCacheMarks(prompt) });
     return reply.text;
   }
 

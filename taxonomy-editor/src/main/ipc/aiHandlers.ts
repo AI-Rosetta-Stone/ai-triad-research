@@ -71,6 +71,8 @@ interface GenerateTextIpcPayload {
   maxTokens?: number;
   /** t/3434: ask the provider for a JSON reply. The renderer sets it for Ollama models only (t/3433). */
   jsonMode?: boolean;
+  /** t/4017: where the text that is sent again ends, as character offsets into `prompt`. */
+  cachePrefixEnds?: number[];
 }
 
 // t/3524: maxTokens crosses an IPC trust boundary (renderer → main → provider) and directly
@@ -101,6 +103,22 @@ function clampMaxTokens(raw: number | undefined): number | undefined {
     return MAX_TOKENS_CEILING;
   }
   return raw;
+}
+
+/** t/4017: up to two ascending offsets inside the prompt. Anything else is dropped, which only costs the lower price.
+ *  The warning holds no prompt text. */
+function validCachePrefixEnds(raw: unknown, prompt: string): number[] | undefined {
+  if (raw === undefined) return undefined;
+  const ok = Array.isArray(raw) && raw.length >= 1 && raw.length <= 2
+    && raw.every((end, i) => Number.isInteger(end) && end > (i === 0 ? 0 : raw[i - 1]) && end < prompt.length);
+  if (ok) return raw as number[];
+  getGlobalRecorder()?.record({
+    type: 'system.info',
+    component: 'ipc-handlers',
+    level: 'warn',
+    message: 'generate-text: ignoring invalid cachePrefixEnds (expected one or two ascending offsets inside the prompt); the call is sent without them',
+  });
+  return undefined;
 }
 
 // ── Per-request AbortController map (t/2509) ──────────────────────────────
@@ -288,7 +306,7 @@ export function registerAiHandlers(): void {
   });
 
   trustedHandle('generate-text', async (event, payload: GenerateTextIpcPayload) => {
-    const { prompt, model, timeoutMs, temperature, requestId, maxTokens, jsonMode } = payload;
+    const { prompt, model, timeoutMs, temperature, requestId, maxTokens, jsonMode, cachePrefixEnds } = payload;
     const t0 = Date.now();
     const { controller, listing } = startGeneration(requestId, model);
     if (listing) await listing;
@@ -301,7 +319,7 @@ export function registerAiHandlers(): void {
       const { text, stopReason, diagnostics, servedModel } = await generateText(prompt, model, (progress) => {
         retryCount = progress.attempt;
         event.sender.send('generate-text-progress', progress);
-      }, { timeoutMs, temperature, signal: controller?.signal, maxTokens: clampedMaxTokens, jsonMode });
+      }, { timeoutMs, temperature, signal: controller?.signal, maxTokens: clampedMaxTokens, jsonMode, cachePrefixEnds: validCachePrefixEnds(cachePrefixEnds, prompt) });
       writeAICallLogEntry({ scenario: 'Debate', promptId: '', promptStart: prompt, retryCount, status: '200', model: logModel, backend, keySource });
       return { text, stopReason, diagnostics, servedModel };
     } catch (err) {
