@@ -165,10 +165,10 @@ export function raisedLine(part: DraftPart, problem: DraftProblem, camps: readon
 /** What follows the names of who raised it. "Nobody else" and "did not agree" only when they are true. */
 function restOf(problem: DraftProblem, others: readonly string[], agreed: readonly string[], allHeard: boolean, label: (id: string) => string): string {
   if (agreed.length > 0) return `, and ${joinNames(agreed.map(label))} agreed`;
-  if (others.length === 0 || !allHeard) return '';
-  if (problem.raised_by.length === 1) return ', but nobody else agreed';
+  // With every other answer lost, nobody was heard, so neither can be said.
   const declined = others.filter(id => problem.stand?.[id] === 'none');
-  return declined.length > 0 ? `, but ${joinNames(declined.map(label))} did not agree` : '';
+  if (!allHeard || declined.length === 0) return '';
+  return problem.raised_by.length === 1 ? ', but nobody else agreed' : `, but ${joinNames(declined.map(label))} did not agree`;
 }
 
 /** Every critic read this passage as it is now and said it has no objection, and nothing is listed for it. */

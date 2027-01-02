@@ -295,6 +295,12 @@ describe('why a critic has no objection, in the debate (t/4024)', () => {
     expect(container.querySelector('.ds-reason')).toBeNull();
   });
 
+  it('shows no reason for a critic that objects, whatever it saved', () => {
+    const objects = turn('s9', 'P2', 'skeptic', 1, 'I object to this part.', 'objection');
+    (objects.metadata as unknown as { draft: { reply: Record<string, unknown> } }).draft.reply.why_none = reason;
+    expect(open([objects, quiet('safetyist')]).querySelector('.ds-reason')).toBeNull();
+  });
+
   it('puts the reason in the card, under its no-objection statement', () => {
     const entries = [turn('s9', 'P2', 'skeptic', 1, 'I object to this part.', 'objection'), quiet('safetyist', reason)];
     const container = open(entries);

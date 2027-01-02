@@ -65,6 +65,9 @@ describe('the one list of problems (t/4005)', () => {
     [1, 2, 3, 4, 5].forEach(n => expect(row(n).querySelector('div')?.firstElementChild?.className).toBe('dr-row-state'));
     expect([1, 2, 3, 4, 5].map(n => row(n).querySelector('[aria-hidden]')?.textContent?.trim())).toEqual(['●', '✓', '✓', '✓', '✎']);
     expect([2, 3].map(n => row(n).querySelector('.dr-excerpt, b'))).toEqual([null, null]);
+    // A closed wording note is one line too.
+    const note = screen.getByRole('button', { name: 'Open wording note 1' }).closest('li')!;
+    expect([...note.querySelector('div')!.children].map(c => c.tagName)).toEqual(['SPAN', 'STRONG']);
   });
 
   it('says the same after the test is saved and loaded again', () => {

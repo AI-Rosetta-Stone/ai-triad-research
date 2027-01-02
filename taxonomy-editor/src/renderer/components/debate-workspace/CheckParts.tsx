@@ -168,7 +168,6 @@ export function CheckParts({ draft, sentBefore, fixedNote, readers, recipients, 
   estimate?: DraftEstimate;
   /** t/3871: why this reader may not run the draft. Set = Start is off and this line says why. */
   runOff?: ReactNode;
-  /** t/3858: what the author must be told about who receives the draft, shown again above Start. */
   actions: CheckPartsActions;
 }) {
   const [splitting, setSplitting] = useState<string | null>(null);

@@ -103,9 +103,15 @@ describe('who raised it and who agreed, in one sentence (t/4033)', () => {
     ['saved before critics were asked', { raised_by: skeptic, stand: undefined, why: undefined }, 'Raised by Skeptic.'],
     ['another critic never heard', { raised_by: skeptic, stand: { safetyist: 'none' }, why: undefined }, 'Raised by Skeptic.'],
     ['an answer lost, the other said no', { raised_by: skeptic, stand: { safetyist: 'none' }, why: { accelerationist: 'unread' } }, 'Raised by Skeptic, but nobody else agreed. One answer lost.'],
+    ['both other answers lost', { raised_by: skeptic, stand: {}, why: { accelerationist: 'unread', safetyist: 'unread' } }, 'Raised by Skeptic. Two answers lost.'],
     ['two raised it, the third lost', { raised_by: two, stand: {}, why: { safetyist: 'unread' } }, 'Raised by Accelerationist and Skeptic. One answer lost.'],
   ])('%s', (_case, over, words) => {
     expect(line(over)).toBe(words);
+  });
+
+  it('does not say "all" when there are only two critics', () => {
+    const p = problem({ raised_by: two });
+    expect(raisedLine(part([p]), p, camps.filter(c => two.includes(c.id)), [], id => id[0].toUpperCase() + id.slice(1))).toBe('Raised by Accelerationist and Skeptic.');
   });
 });
 
