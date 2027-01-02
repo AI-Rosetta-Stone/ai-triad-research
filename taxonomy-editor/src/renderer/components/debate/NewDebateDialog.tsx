@@ -1030,13 +1030,13 @@ function DebateStartHint({ show, modelMissingLine, hasKey, tier }: { show: boole
   return <p className="ndd-start-hint" role="status">No API key for this model — <button type="button" className="ndd-start-hint-link" onClick={() => useSettingsDialog.getState().open('apiKeys')}>add one in Settings</button></p>;
 }
 
-/** Why Start is off, on hover. */
 /** t/4002 (Design): for a draft nothing starts here; the passages are checked next. */
 const startLabel = (drafting: boolean, busy: boolean): string => {
   if (drafting) return 'Next: check the passages';
   return busy ? 'Starting…' : 'Start debate';
 };
 
+/** Why Start is off, on hover. */
 function startTitle(hasSource: boolean, blockedLine: string | null, hasKey: boolean, drafting: boolean): string | undefined {
   if (!hasSource) return drafting ? 'Add your draft to start' : 'Enter a topic to start';
   return blockedLine ?? (hasKey ? undefined : 'No API key configured');
