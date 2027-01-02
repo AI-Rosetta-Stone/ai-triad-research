@@ -57,8 +57,9 @@ function Update-GitRepository {
 
         $PullOutput = git pull --ff-only 2>&1
         if ($LASTEXITCODE -ne 0) {
-            Write-Warn "The $Label cannot be fast-forwarded (local changes or diverged history) — continuing with the local copy"
-            Write-Info "Reconcile manually in ${Path}: commit or stash local work, then run 'git pull'"
+            # t/3999: the reader may have unpublished edits, so no git command is suggested; one run on them can lose them.
+            Write-Warn "The $Label could not be updated. Your local edits are safe: nothing in your files was changed."
+            Write-Info "The app is running on the older copy in $Path. Ask DevOps to bring it up to date."
             Write-Verbose ('git pull --ff-only: ' + (($PullOutput | Out-String).Trim()))
             return $false
         }
