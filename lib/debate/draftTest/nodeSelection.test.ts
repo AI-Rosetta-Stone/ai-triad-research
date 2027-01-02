@@ -5,7 +5,7 @@
 import { describe, it, expect, vi } from 'vitest';
 
 const computeEmbeddings = vi.hoisted(() => vi.fn(async (texts: string[]) => texts.map(() => [0, 1])));
-vi.mock('../../embeddings/onnxEmbedding.js', () => ({ computeEmbeddings }));
+vi.mock('../../embeddings/onnxEmbedding.js', () => ({ computeEmbeddings, countTokens: vi.fn(async () => 1), MAX_SEQ_LENGTH: 256 }));
 const selectRelevantTaxonomy = vi.hoisted(() => vi.fn(async () => ({ povNodes: [], situationNodes: [], policyRegistry: [], anchoring: [] })));
 vi.mock('../relevanceSelection.js', async orig => ({ ...await orig<object>(), selectRelevantTaxonomy }));
 
@@ -15,6 +15,21 @@ import { POVER_INFO } from '../poverInfo.js';
 import { localNodeSelection } from './nodeSelection.js';
 
 describe('localNodeSelection', () => {
+  it('matches a text over 500 characters in pieces, and a shorter one as a topic (t/3983)', async () => {
+    const taxonomy = {
+      accelerationist: { nodes: [] }, safetyist: { nodes: [] }, skeptic: { nodes: [] }, situations: { nodes: [] },
+      embeddings: {}, policyRegistry: [],
+    } as unknown as TopicTaxonomy;
+    const select = localNodeSelection(topic, taxonomy, camp => POVER_INFO[camp as keyof typeof POVER_INFO]);
+    const long = 'word '.repeat(150).trim();
+
+    await select('accelerationist', long);
+    await select('accelerationist', 'a part');
+
+    const pieces = selectRelevantTaxonomy.mock.calls.slice(-2).map(c => (c as unknown as [{ params: { pieces?: string[] } }])[0].params.pieces);
+    expect(pieces).toEqual([[long], undefined]);
+  });
+
   it('uses a node\u2019s stored vector and embeds only a node that has none', async () => {
     const node = (id: string) => ({ id, label: id, description: `about ${id}` });
     const taxonomy = {

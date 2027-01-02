@@ -64,6 +64,8 @@ import {
   type ANClaimInput,
   type SelectRelevantTaxonomyInput,
 } from '../../../../lib/debate/relevanceSelection.js';
+import { queryPieces } from '../../../../lib/debate/draftTest/pieces.js';
+import { countTokens, MAX_SEQ_LENGTH } from '../../../../lib/embeddings/onnxEmbedding.js';
 import { getPovDoctrinalBoundaries } from '../../../../lib/debate/poverInfo.js';
 import { resolvePoverInfo } from '../../../../lib/debate/soulDocLoader.js';
 import type { TagSelection } from '../../../../lib/debate/types/session.js';
@@ -281,6 +283,33 @@ function warnOnLabelDedup(injectionManifest: Record<string, unknown> | undefined
     message: `fetch-relevant-nodes: ${labelDedup.length} label-duplicate node(s) skipped (t/4369)`,
     data: { labelDedup },
   });
+}
+
+/** t/3983: a draft's text is matched whole, in pieces when long, rather than cut as a topic query is. */
+async function draftPieces(draftText: boolean | undefined, topic: string): Promise<string[] | undefined> {
+  return draftText ? queryPieces(topic, { count: tokenCounter(), limit: MAX_SEQ_LENGTH }) : undefined;
+}
+
+/**
+ * The embedder's own token count. When this computer's model files can't load, an estimate that errs high, so the pieces
+ * still reach the embedder and its local Python fallback. Logs names only: an error's message can repeat the draft.
+ */
+function tokenCounter(): (text: string) => Promise<number> {
+  let estimating = false;
+  return async text => {
+    if (!estimating) {
+      try { return await countTokens(text); } catch (err) {
+        estimating = true;
+        const names = { errorName: (err as { name?: string }).name ?? 'Error', code: (err as { code?: unknown }).code };
+        getGlobalRecorder()?.record({
+          type: 'system.error', component: 'ipc-handlers', level: 'warn',
+          message: 'fetch-relevant-nodes: the model could not count tokens, estimating', data: names,
+        });
+        console.warn('[fetch-relevant-nodes] the model could not count tokens, estimating', names);
+      }
+    }
+    return Math.max(Math.ceil(text.length / 3), text.match(/\w+|[^\w\s]/g)?.length ?? 0);
+  };
 }
 
 /** The `.json` entries of one dictionary folder. A malformed file is skipped; a refused link throws, it is not malformed. */
@@ -852,6 +881,7 @@ export function registerTaxonomyHandlers(ctx: TopicContext): void {
       };
       tagSelection?: TagSelection;
       localOnly?: boolean; // t/3817
+      draftText?: boolean; // t/3983
     };
     const { pov, topic, recentTranscript } = b;
     // t/424: a provided pool size must be a positive integer; absent keeps the lib defaults (3 / 35).
@@ -909,7 +939,7 @@ export function registerTaxonomyHandlers(ctx: TopicContext): void {
       povNodes, situationNodes, policyRegistry, nodeEmbeddings, lineageMapping, doctrinalBoundaries,
       camps: ctx,   // t/3339: the per-camp minimum follows the open topic
       session,
-      params: { pov, topic, recentTranscript, threshold: b.threshold, tagSelection: b.tagSelection, minPerCategory: b.minPerCategory, maxTotal: b.maxTotal },
+      params: { pov, topic, recentTranscript, pieces: await draftPieces(b.draftText, topic), threshold: b.threshold, tagSelection: b.tagSelection, minPerCategory: b.minPerCategory, maxTotal: b.maxTotal },
       embed: queryEmbed,
     });
     warnOnLabelDedup(result.injectionManifest);

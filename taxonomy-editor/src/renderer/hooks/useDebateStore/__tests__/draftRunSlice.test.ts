@@ -87,7 +87,7 @@ describe('debateDraftPart and debateDraftAgenda', () => {
     // Two parts: two replies, the summary, the second reading and both readers' reasons each (t/3995).
     expect(mockApi.generateText).toHaveBeenCalledTimes(12);
     expect(mockApi.generateText.mock.calls.every(c => c[4].noFallback === true)).toBe(true);
-    expect(ground).toHaveBeenCalledWith('accelerationist', 'First part.', '', undefined, { localOnly: true });
+    expect(ground).toHaveBeenCalledWith('accelerationist', 'First part.', '', undefined, { localOnly: true, draftText: true });
     expect(store().activeDebate!.transcript).toHaveLength(4);
     expect(store().debateGenerating).toBeNull();
   });
