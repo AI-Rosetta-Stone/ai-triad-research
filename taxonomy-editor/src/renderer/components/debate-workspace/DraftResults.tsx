@@ -13,7 +13,7 @@ import { NOT_SAVED } from './ProblemCard';
 import { DraftProblemScreen } from './DraftProblemScreen';
 import { DraftRetest } from './DraftRetest';
 import { DraftProblemRows } from './DraftProblemRows';
-import { DraftChangedSections, DraftNoObjection, DraftUnfinished, type ReaderInfo } from './DraftOutcome';
+import { DraftChangedSections, DraftLostAnswers, DraftNoObjection, DraftUnfinished, type ReaderInfo } from './DraftOutcome';
 import { unlistedLine } from './draftProblemsModel';
 import { joinNames, offeredChange, readerColumns, changedSinceRead, noObjection, repeatedIdea, retestOf, type ReaderColumn } from './draftProblemScreenModel';
 import './DraftResults.css';
@@ -103,6 +103,7 @@ function Overview({ draft, transcript, camps, onView, runNote, runOff, actions }
         const line = unlistedLine(part, label, 'it');
         return line && <p key={part.id} className="dr-next">Section {i + 1}: {line}</p>;
       })}
+      <DraftLostAnswers draft={draft} transcript={transcript} />
       {idea && (
         <div className="dr-idea">
           <strong>The {label(idea.camp)}’s reasons on problems {joinNames(idea.numbers.map(String))} rest on the same idea.</strong>

@@ -13,7 +13,7 @@ import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { DraftExportButtons } from './DraftExportButtons';
 import { DraftOldResults } from './DraftOldResult';
 import { DraftProblemRows } from './DraftProblemRows';
-import { countWord, draftSections, numberedProblems } from './draftDebateModel';
+import { answersLost, countWord, draftSections, numberedProblems, stoppedUnanswered } from './draftDebateModel';
 import { joinNames, changedSinceRead } from './draftProblemScreenModel';
 import { lastResult, needsRun } from '../../hooks/useDebateStore/shared/draftList';
 import { draftingNotesOf } from './draftProblemsModel';
@@ -36,6 +36,15 @@ function useCopy(draft: DraftTest) {
 
 const SAVED = 'This test is saved. You can open it again from the Debate list.';
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
+
+const MISSING = 'ome answers could not be used, so problems may be missing.';
+
+/** t/3982: said wherever a finished section's result reads as complete. */
+export function DraftLostAnswers({ draft, transcript }: { draft: DraftTest; transcript: readonly TranscriptEntry[] }) {
+  return draft.parts.map((part, i) => answersLost(part, transcript) && (
+    <p key={part.id} className="dr-idea">{draft.parts.length === 1 ? `S${MISSING}` : `Section ${i + 1}: s${MISSING}`}</p>
+  ));
+}
 
 /** Design's words (t/3964#14): the results below are about wording the draft no longer has, with the way to test what it has. */
 export function DraftChangedSections({ draft, runNote, runOff, onTest }: { draft: DraftTest; runNote: RunNoteFor; runOff?: ReactNode; onTest: (partId: string) => void }) {
@@ -104,10 +113,11 @@ export function DraftUnfinished({ draft, transcript, camps, runNote, runOff, onO
   const kept = changed === 0 ? 'What has been read is kept and not asked again.'
     : `What has been read is kept, except that the ${changed === 1 ? 'section you changed is' : 'sections you changed are'} read again.`;
   const status = (part: DraftPart): string => {
-    if (part.state === 'stopped') return 'Stopped part way through';
+    if (part.state === 'stopped') return stoppedUnanswered(part, transcript) ? 'Stopped: the app could not use the readers’ answers' : 'Stopped part way through';
     if (part.state !== 'done') return 'Not read';
     const mine = problems.filter(p => p.part.id === part.id).length;
-    return mine > 0 ? `Read: ${plural(mine, 'problem')}` : 'Read: no problem listed';
+    const read = mine > 0 ? `Read: ${plural(mine, 'problem')}` : 'Read: no problem listed';
+    return answersLost(part, transcript) ? `${read}. S${MISSING}` : read;
   };
   return (
     <div className="dr-page">
@@ -176,6 +186,7 @@ export function DraftNoObjection({ draft, title, transcript, camps, onEdit, onCl
       <p className="dr-state">Finished. {count.replace(/^./, c => c.toUpperCase())} AI readers read your draft.</p>
       <h2>None of the {count} readers objected to {left > 0 ? 'the sections they read' : 'your draft'}</h2>
       <p>No reader objected, so there was no debate.</p>
+      <DraftLostAnswers draft={draft} transcript={transcript} />
       {left > 0 && <p className="dr-idea">{plural(left, 'section')} {left === 1 ? 'was' : 'were'} left out of the test and not read.</p>}
       <h3>Who read your draft</h3>
       <ul className="dr-readers">

@@ -214,6 +214,39 @@ describe('a test not finished, and a draft nobody objected to (t/3964, s05, s06 
     expect(screen.getByRole('heading', { name: 'Second problem 3' })).toBeTruthy();
   });
 
+  const lost = (id: string, round: number, section = 'P1') => ({ id, content: '', metadata: { draft: { part: section, round, camp: 'safetyist', failed: 'x' } } } as unknown as TranscriptEntry);
+  const stopped: DraftPart = { id: 'P2', title: 'Inspectors', text: 'They may.', debated_text: 'They may.', after: '', state: 'stopped', entry_ids: ['ok'] };
+  const ok = { id: 'ok', content: '', metadata: { draft: { part: 'P2', round: 1, camp: 'skeptic', reply: { position: 'none' } } } } as unknown as TranscriptEntry;
+
+  it('says a section stopped because no answer could be used, apart from one the author stopped (t/3982)', () => {
+    const draft: DraftTest = { agenda: ['P1', 'P2'], parts: [part([problem()]), stopped] };
+    open(draft, [...transcript, ok, lost('gone', 2, 'P2')]);
+    expect(screen.getByText('Stopped: the app could not use the readers’ answers')).toBeTruthy();
+    cleanup();
+    // The failed turn is still on the section: the author stopped it part way through that round.
+    open({ ...draft, parts: [draft.parts[0], { ...stopped, entry_ids: ['ok', 'gone'] }] }, [...transcript, ok, lost('gone', 2, 'P2')]);
+    expect(screen.getByText('Stopped part way through')).toBeTruthy();
+    cleanup();
+    // An earlier round failed and a later one answered.
+    open(draft, [...transcript, lost('gone', 1, 'P2'), ok]);
+    expect(screen.getByText('Stopped part way through')).toBeTruthy();
+  });
+
+  it('says a finished section that lost answers may be missing problems, on every screen that calls it read (t/3982)', () => {
+    const short = part([problem()], { entry_ids: ['t1', 't2', 'gone'] });
+    const entries = [...transcript, lost('gone', 1)];
+    open({ agenda: ['P1', 'P2'], parts: [short, stopped] }, [...entries, ok]);
+    expect(screen.getByText('Read: 1 problem. Some answers could not be used, so problems may be missing.')).toBeTruthy();
+    cleanup();
+    render(<DraftResults title="My draft" draft={{ agenda: ['P1'], parts: [short] }} transcript={entries} camps={camps} view={{ name: 'overview' }} onView={vi.fn()} asking={false} runNote={noteFor(null, { fewest: 3, most: 14, ceiling: 28 })} actions={spies()} />);
+    expect(screen.getByText('Some answers could not be used, so problems may be missing.')).toBeTruthy();
+    cleanup();
+    const quietEntries = [...clear, lost('gone', 2)];
+    open(quiet({ entry_ids: quietEntries.map(e => e.id) }), quietEntries);
+    expect(screen.getByRole('heading', { name: 'None of the three readers objected to your draft' })).toBeTruthy();
+    expect(screen.getByText('Some answers could not be used, so problems may be missing.')).toBeTruthy();
+  });
+
   it('counts the changed section in what the button runs, and says it is read again', () => {
     const rest: DraftPart = { id: 'P2', title: 'Inspectors', text: 'They may.', after: '', state: 'not_started', entry_ids: [] };
     open({ agenda: ['P1', 'P2'], parts: [part([problem()], { text: 'Rewritten.' }), rest] });
