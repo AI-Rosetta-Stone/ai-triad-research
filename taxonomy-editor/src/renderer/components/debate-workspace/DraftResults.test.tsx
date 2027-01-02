@@ -153,6 +153,15 @@ describe('a section tested again (t/3964, r4 and r6)', () => {
     expect(actions.onUndo).toHaveBeenCalledWith('c1');
   });
 
+  it('says no listed problem explains a reader only when none does (t/3995)', () => {
+    now({ accelerationist: 'none', skeptic: 'none', safetyist: 'condition' }, [problem({ raised_by: ['skeptic'], stand: { safetyist: 'condition' } })], { checked_by: { model: 'm', same_family: false } });
+    expect(screen.getByRole('heading', { name: 'Two critics ask for a change' })).toBeTruthy();
+    expect(screen.queryByText('No listed problem says why.')).toBeNull();
+    cleanup();
+    now({ accelerationist: 'none', skeptic: 'none', safetyist: 'condition' }, [problem({ raised_by: ['skeptic'], stand: { safetyist: 'none' } })], { checked_by: { model: 'm', same_family: false } });
+    expect(screen.getByText('No listed problem says why.')).toBeTruthy();
+  });
+
   it('never reads a reader that gave no answer as having no objection', () => {
     now({ accelerationist: 'none', safetyist: 'none' }, []);
     expect(screen.getByRole('heading', { name: 'Not every critic answered' })).toBeTruthy();

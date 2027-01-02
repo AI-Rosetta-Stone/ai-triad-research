@@ -73,7 +73,8 @@ export function DraftRetest({ retest, camps, transcript, label, asking, runOff, 
   const [refused, setRefused] = useState(false);
   const { part, before, readers } = retest;
   const problems = (part.problems ?? []).filter(p => !p.from_wording);
-  const listed = new Set(problems.flatMap(p => p.raised_by));
+  // One that agreed when asked has its card and reasons under that problem too (t/3995).
+  const listed = new Set(problems.flatMap(p => [...p.raised_by, ...Object.keys(p.stand ?? {}).filter(id => p.stand?.[id] !== 'none')]));
   return (
     <div className="dr-page">
       <p className="dr-state">Tested again. {countWord(readers.length).replace(/^./, c => c.toUpperCase())} AI critics read this passage with your new wording.</p>

@@ -4,6 +4,7 @@
 // t/4007 (Design t/3998, part 9): the author's own draft with each problem marked where it sits. The same state as the
 // list, and no editing here. Presentational.
 
+import type { KeyboardEvent } from 'react';
 import type { DraftPart, DraftTest } from '@lib/debate/draftTest/types';
 import type { TranscriptEntry } from '@lib/debate/types';
 import { joinNames } from './draftProblemScreenModel';
@@ -22,13 +23,21 @@ export interface DraftMarkedProps {
 const named = (p: PlacedProblem): string => `${p.problem.from_wording ? 'Wording note' : 'Problem'} ${p.mark}: ${p.problem.title}`;
 
 /** One problem's words are the link themselves. Words two problems share get a numbered link for each, after them. */
+/** Enter and Space, as on a button. */
+function pressed(e: KeyboardEvent, open: () => void): void {
+  if (e.key !== 'Enter' && e.key !== ' ') return;
+  e.preventDefault();
+  open();
+}
+
 function Words({ segment, onOpen }: { segment: Segment; onOpen: (at: number) => void }) {
   const { text, covering, ending } = segment;
   if (covering.length === 0) return <>{text}</>;
   if (covering.length === 1) {
     return (
       <>
-        <button type="button" className="dm-words" aria-label={`${named(covering[0])}. ${text}`} onClick={() => onOpen(covering[0].at)}><mark>{text}</mark></button>
+        {/* A <button> is one unbreakable box, which throws long marked words onto a line of their own. */}
+        <span role="button" tabIndex={0} className="dm-words" aria-label={`${named(covering[0])}. ${text}`} onClick={() => onOpen(covering[0].at)} onKeyDown={e => pressed(e, () => onOpen(covering[0].at))}><mark>{text}</mark></span>
         {ending.length > 0 && <sup>{ending[0].mark}</sup>}
       </>
     );

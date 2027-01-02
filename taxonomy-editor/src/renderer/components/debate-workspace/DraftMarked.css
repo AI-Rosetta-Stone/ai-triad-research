@@ -3,7 +3,7 @@
 .dm-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: var(--sp-3); align-items: start; }
 .dm-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .dm-text mark { background: var(--hl-mark-bg); color: inherit; }
-.dm-words { display: inline; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; text-decoration: underline; cursor: pointer; }
+.dm-words { text-decoration: underline; cursor: pointer; }
 .dm-number { padding: 0 var(--sp-1); }
 .dm-cards { display: flex; flex-direction: column; gap: var(--sp-2); }
 .dm-card { display: flex; flex-direction: column; gap: var(--sp-1); min-height: 44px; padding: var(--sp-2); text-align: left; font: inherit; font-size: var(--text-sm); color: var(--text-primary); background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: var(--radius-md); cursor: pointer; }
