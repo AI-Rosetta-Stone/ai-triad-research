@@ -179,3 +179,14 @@ describe('t/616: op-ed adapter on the free pool', () => {
     expect(h.ledger).toEqual([]);
   });
 });
+
+describe('t/4018: a Claude op-ed call with stored input', () => {
+  it('settles and books every input token', async () => {
+    const book = vi.fn();
+    h.generateText.mockResolvedValue({ text: 'ok', servedModel: 'claude-haiku-5-5', tokenUsage: { inputTokens: 7000, outputTokens: 200, totalTokens: 7200, priced: { promptTokens: 1000, completionTokens: 200, cachedTokens: 4000, cacheWriteTokens: 2000 } } });
+    const a = runWithUser(ALICE, () => createWebOpEdAdapter(poolOpts({ bookUserTokens: book })));
+    await runWithUser(ALICE, () => a.generateText('p', 'claude-haiku-5-5', { maxTokens: 2000 }));
+    expect(h.store!.drawDown).toHaveBeenLastCalledWith('adm-1', { calls: 0, tokens: 7200 - FREE_POOL_CALL_TOKEN_ESTIMATE });
+    expect(book).toHaveBeenCalledWith(7000, 200);
+  });
+});

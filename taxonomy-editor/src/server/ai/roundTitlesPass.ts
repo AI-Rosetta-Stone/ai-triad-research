@@ -15,6 +15,7 @@ import { getUsage } from '../../../../lib/ai-client/usageRegistry.js';
 import { getProjectRoot } from '../config.js';
 import { log } from '../logger.js';
 import { generateText, getModelRegistry } from './aiBackends.js';
+import { addTokenUsage, type CountedTokens } from './tokenUsage.js';
 
 export interface RoundTitlesPlan {
   /** The model the usage resolves to; undefined when it does not resolve (the pass then records 'disabled' and calls nothing). */
@@ -29,7 +30,7 @@ export interface RoundTitlesPlan {
   estimateMicroUsd: number | null;
 }
 
-export interface RoundTitlesTokens { inputTokens: number; outputTokens: number }
+export type RoundTitlesTokens = CountedTokens;
 export interface RoundTitlesPassOutput { result: RoundTitlesResult; usage: RoundTitlesTokens; servedModel: string | undefined }
 
 const FALLBACK_MAX_TOKENS = 2048;
@@ -63,7 +64,9 @@ export function planRoundTitles(input: { topic: string; transcript: readonly Rou
 /** What a run really cost, in micro-dollars: USD per 1M tokens times tokens is exactly micro-dollars. Null when the prices or the counts are missing. */
 export function actualMicroUsd(plan: RoundTitlesPlan, usage: RoundTitlesTokens): number | null {
   if (!plan.pricing || (usage.inputTokens === 0 && usage.outputTokens === 0)) return null;
-  return Math.max(1, Math.round(usage.inputTokens * plan.pricing.inputPer1M + usage.outputTokens * plan.pricing.outputPer1M));
+  // t/4018: stored and re-read input have their own rates
+  const split = usage.priced && plan.model ? estimateCost(getModelRegistry(), plan.model, usage.priced) : undefined;
+  return Math.max(1, Math.round(split !== undefined ? split * 1_000_000 : usage.inputTokens * plan.pricing.inputPer1M + usage.outputTokens * plan.pricing.outputPer1M));
 }
 
 /** Run the pass for one debate. Never throws (runRoundTitles does not). `apiKey` is the caller's own key, or undefined for the server's. */
@@ -84,8 +87,7 @@ export async function runRoundTitlesPass(
         maxTokens: plan.maxTokens,
         noFallback: true, // only the usage's own model may serve this call (TL t/2252#2)
       });
-      usage.inputTokens += out.tokenUsage?.inputTokens ?? 0;
-      usage.outputTokens += out.tokenUsage?.outputTokens ?? 0;
+      addTokenUsage(usage, out.tokenUsage);
       servedModel = out.servedModel;
       return { text: out.text, model: out.servedModel };
     },

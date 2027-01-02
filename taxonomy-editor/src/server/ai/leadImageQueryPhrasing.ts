@@ -13,6 +13,7 @@ import { getProjectRoot } from '../config.js';
 import { log } from '../logger.js';
 import { scrubReason } from '../reasonScrub.js'; // a model reply head can reach this text: never raw (Security p/93, t/2364#11 item 3)
 import { generateText, getModelRegistry } from './aiBackends.js';
+import { addTokenUsage } from './tokenUsage.js';
 import type { PhraseQueryPlan, PhraseTokens } from './leadImageQueryPick.js';
 
 const FALLBACK_MAX_TOKENS = 256;
@@ -33,7 +34,7 @@ export function planLeadImageQuery(title: string): PhraseQueryPlan {
   if (!pricing) return { model, pricing: undefined, maxTokens, timeoutMs, temperature, estimateMicroUsd: null };
   const usd = estimateLeadImagePhrasesCost(leadImagePhrasesPrompt(title).length, maxTokens, pricing);
   const estimateMicroUsd = Number.isFinite(usd) && usd >= 0 ? Math.max(1, Math.ceil(usd * 1_000_000)) : null;
-  return { model, pricing, maxTokens, timeoutMs, temperature, estimateMicroUsd };
+  return { model, pricing, registry, maxTokens, timeoutMs, temperature, estimateMicroUsd };
 }
 
 /** The phrase call's deps for an ADMITTED reservation: `generate` adds the tokens the provider reports into `tokens`. */
@@ -48,8 +49,7 @@ export function buildPhraseCallDeps(plan: PhraseQueryPlan, tokens: PhraseTokens)
         maxTokens: plan.maxTokens,
         noFallback: true, // only the usage's own model may serve this call
       });
-      tokens.inputTokens += out.tokenUsage?.inputTokens ?? 0;
-      tokens.outputTokens += out.tokenUsage?.outputTokens ?? 0;
+      addTokenUsage(tokens, out.tokenUsage);
       return { text: out.text, model: out.servedModel };
     },
     warn: (operation, error, recovery) => log.api.warn({ component: 'lead-image', operation, err: scrubReason(String(error)), recovery }, 'Lead image phrases'),

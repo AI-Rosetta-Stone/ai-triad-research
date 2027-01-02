@@ -17,11 +17,15 @@
  */
 
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
+import { estimateCost, type ModelRegistry } from '../../../../lib/ai-client/registry.js';
+import type { CountedTokens } from './tokenUsage.js';
 import type { PickDeps } from '../../../../lib/debate/leadImagePick.js';
 import type { PhraseCallDeps, PickWithPhrasesOutcome } from '../../../../lib/debate/leadImagePickWithPhrases.js';
 import type { DailyBudgetAdmission, DailyBudgetLimits, DailyBudgetReservation } from './dailyAiBudget.js';
 
 export interface PhraseQueryPlan {
+  /** Set with `pricing`; prices stored and re-read input (t/4018). */
+  registry?: ModelRegistry;
   model: string | undefined;
   pricing: { inputPer1M: number; outputPer1M: number } | undefined;
   maxTokens: number;
@@ -30,7 +34,7 @@ export interface PhraseQueryPlan {
   /** The cost assumed BEFORE the call, in micro-dollars; null when it cannot be priced. */
   estimateMicroUsd: number | null;
 }
-export interface PhraseTokens { inputTokens: number; outputTokens: number }
+export type PhraseTokens = CountedTokens;
 
 export interface PhraseBudgetDeps {
   userId: () => string;
@@ -51,7 +55,9 @@ const usableEstimate = (n: number | null): n is number => typeof n === 'number' 
 /** What the call really cost, in micro-dollars (USD per 1M tokens times tokens), or null when the prices or the counts are missing. */
 export function actualPhraseMicroUsd(plan: PhraseQueryPlan, tokens: PhraseTokens): number | null {
   if (!plan.pricing || (tokens.inputTokens === 0 && tokens.outputTokens === 0)) return null;
-  const v = Math.round(tokens.inputTokens * plan.pricing.inputPer1M + tokens.outputTokens * plan.pricing.outputPer1M);
+  // t/4018: stored and re-read input have their own rates
+  const split = tokens.priced && plan.model && plan.registry ? estimateCost(plan.registry, plan.model, tokens.priced) : undefined;
+  const v = Math.round(split !== undefined ? split * 1_000_000 : tokens.inputTokens * plan.pricing.inputPer1M + tokens.outputTokens * plan.pricing.outputPer1M);
   return Number.isFinite(v) ? Math.max(1, v) : null;
 }
 

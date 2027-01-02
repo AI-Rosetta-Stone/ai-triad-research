@@ -144,3 +144,16 @@ describe('runRoundTitlesPass', () => {
     expect(logged.length).toBeLessThan(900);
   });
 });
+
+describe('t/4018: a Claude run with stored input', () => {
+  it('adds up the split and prices each part at its own rate', async () => {
+    h.usage = { model: 'claude-x', maxTokens: 2048 };
+    h.registry = { backends: [], models: [{ id: 'claude-x', apiModelId: 'claude-x', label: 'C', backend: 'claude' }], pricing: { 'claude-x': { inputPer1M: 10, outputPer1M: 50, cachedInputPer1M: 1 } } };
+    h.generateImpl = async () => ({ text: '[]', servedModel: 'claude-x', tokenUsage: { inputTokens: 7000, outputTokens: 200, totalTokens: 7200, priced: { promptTokens: 1000, completionTokens: 200, cachedTokens: 4000, cacheWriteTokens: 2000 } } });
+    h.callsInRun = 2;
+    const plan = planRoundTitles(INPUT);
+    const out = await runRoundTitlesPass(INPUT, plan);
+    expect(out.usage.inputTokens).toBe(14_000);
+    expect(actualMicroUsd(plan, out.usage)).toBe(2 * (10_000 + 4_000 + 25_000 + 10_000));
+  });
+});

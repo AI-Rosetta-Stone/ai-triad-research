@@ -9,6 +9,7 @@
 import { draftGlossaryTerm } from '../../../../lib/debate/glossaryPass.js';
 import type { TranscriptEntry } from '../../../../lib/debate/types/session.js';
 import { generateTextByUsage } from './aiBackends.js';
+import { addTokenUsage } from './tokenUsage.js';
 import { GLOSSARY_USAGE_ID, type GlossaryTokenUsage } from './glossaryDraftPrice.js';
 import * as fileIO from '../storage/fileIO.js';
 import { log } from '../logger.js';
@@ -34,8 +35,7 @@ export async function draftViaSharedPass(args: DraftPassArgs): Promise<DraftPass
     model: GLOSSARY_USAGE_ID,
     generate: async (prompt) => {
       const result = await generateTextByUsage(GLOSSARY_USAGE_ID, { prompt }, undefined, undefined, args.apiKey);
-      usage.inputTokens += result.tokenUsage?.inputTokens ?? 0;
-      usage.outputTokens += result.tokenUsage?.outputTokens ?? 0;
+      addTokenUsage(usage, result.tokenUsage);
       servedModel = result.servedModel;
       return result.text;
     },
