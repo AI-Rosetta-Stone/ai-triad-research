@@ -28,11 +28,29 @@ import type { ServerCtx } from '../routes/context.js';
 import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/builtinContext.js';
 import type { TopicContext } from '../../../../lib/topic/context.js';
 import { nonAiTopicContext } from './nonAiTopicContext.js';
+import { DATA_RIGS, runDataRoute, AI, OTHER } from './topicRouteRigs.js';
 
 // t/3154: the default topic reads through fileIO's process-wide backend, so that backend is faked here: an index that knows of citations, and one camp node with no link.
+vi.mock('../organizations.js', async (orig) => ({
+  ...(await orig<typeof import('../organizations.js')>()),
+  getOrganizationById: async () => ({ id: 'org-1', name: 'accelerationist' }),
+  organizationsByTopic: async () => [{ id: 'accelerationist' }],
+  organizationEdges: async () => [{ source: 'org-1', target: 'accelerationist' }],
+}));
 vi.mock('../storage/fileIO.js', async (orig) => ({
   ...(await orig<typeof import('../storage/fileIO.js')>()),
+  isDataAvailable: async () => true,
+  loadSyntheticCorpus: async () => ({ from: 'accelerationist' }),
+  readContainerMentions: async () => ({ from: 'accelerationist' }),
+  readLineageCategories: async () => ({ from: 'accelerationist' }),
+  readLineageEnrichments: async () => ({ accelerationist: { category: 'c' } }),
+  readEdgesFileWithVersion: async () => ({ data: { edges: [{ id: 'accelerationist' }] }, version: 'dv' }),
+  readAllConflictFilesWithVersion: async () => ({ conflicts: [{ id: 'accelerationist' }], version: 'dv' }),
+  readConflictClustersWithVersion: async () => ({ data: { from: 'accelerationist' }, version: 'dv' }),
+  readAggregatedCruxesWithVersion: async () => ({ data: { from: 'accelerationist' }, version: 'dv' }),
+  readPolicyRegistry: async () => ({ from: 'accelerationist' }),
   getBackend: () => ({
+    readBinaryFile: async () => Buffer.from(JSON.stringify({ from: 'accelerationist' })),
     readFile: async (p: string) => (p.endsWith('source_index.json') ? JSON.stringify({ totals: { byLinkSource: { citation: 0 } }, index: { 'accelerationist-node': [] } })
       : JSON.stringify({ nodes: p.endsWith('accelerationist.json') ? [{ id: 'accelerationist-node' }] : [] })),
   }),
@@ -55,27 +73,27 @@ const TABLE: Readonly<Record<string, Row>> = {
   'GET /api/topic/personas': { kind: 'executed', url: '/api/topic/personas' },
   'GET /api/topic/source-marks': { kind: 'executed', url: '/api/topic/source-marks', markers: { ai: 'accelerationist-node', other: 'utl-beliefs-001' } },
   'GET /api/config/client': { kind: 'covered', url: '/api/config/client', file: 'clientConfigTopic.test.ts' },
-  'GET /api/data/available': { kind: 'covered', url: '/api/data/available', file: 'topicRoutesGroup1.test.ts' },
-  'GET /api/taxonomy/synthetic/:pov': { kind: 'covered', url: '/api/taxonomy/synthetic/acc', file: 'topicRoutesGroup1.test.ts' },
-  'GET /api/container-mentions/:containerId': { kind: 'covered', url: '/api/container-mentions/c1', file: 'topicRoutesGroup3a.test.ts' },
-  'GET /api/lineage-categories': { kind: 'covered', url: '/api/lineage-categories', file: 'topicRoutesGroup3a.test.ts' },
-  'GET /api/lineage-info': { kind: 'covered', url: '/api/lineage-info', file: 'topicRoutesGroup3a.test.ts' },
+  'GET /api/data/available': { kind: 'executed', url: '/api/data/available' },
+  'GET /api/taxonomy/synthetic/:pov': { kind: 'executed', url: '/api/taxonomy/synthetic/acc' },
+  'GET /api/container-mentions/:containerId': { kind: 'executed', url: '/api/container-mentions/c1' },
+  'GET /api/lineage-categories': { kind: 'executed', url: '/api/lineage-categories' },
+  'GET /api/lineage-info': { kind: 'executed', url: '/api/lineage-info' },
   'GET /api/node-source-index/:nodeId': { kind: 'covered', url: '/api/node-source-index/acc-beliefs-001', file: 'topicRoutesGroup3b.test.ts' },
-  'GET /api/source-evidence-index': { kind: 'covered', url: '/api/source-evidence-index', file: 'topicRoutesGroup3b.test.ts' },
+  'GET /api/source-evidence-index': { kind: 'executed', url: '/api/source-evidence-index' },
   'GET /api/nodes/:id/aligned': { kind: 'covered', url: '/api/nodes/acc-beliefs-001/aligned', file: 'alignedRoute.test.ts' },
   'GET /api/source-documents/:docId': { kind: 'covered', url: '/api/source-documents/doc-1', file: 'topicRoutesGroup3c.test.ts' },
   'GET /api/source-documents/:docId/file': { kind: 'covered', url: '/api/source-documents/doc-1/file', file: 'topicRoutesGroup3c.test.ts' },
-  'GET /api/entity/:ref': { kind: 'covered', url: '/api/entity/ref-1', file: 'entity.test.ts' },
+  'GET /api/entity/:ref': { kind: 'executed', url: '/api/entity/ref-1' },
   'POST /api/analytics/event': { kind: 'covered', url: '/api/analytics/event', file: 'internalTesterRoute.test.ts' }, // t/3094: the store is asked with the request topic
   'POST /api/embeddings/compute': { kind: 'covered', url: '/api/embeddings/compute', file: 'embeddingsComputeRoute.test.ts' },
-  'GET /api/edges': { kind: 'covered', url: '/api/edges', file: 'topicRoutesGroup4.test.ts' },
-  'GET /api/edges/:index': { kind: 'covered', url: '/api/edges/0', file: 'topicRoutesGroup4.test.ts' },
-  'GET /api/organizations/by-topic/:topicRef': { kind: 'covered', url: '/api/organizations/by-topic/t1', file: 'topicRoutesGroup4b.test.ts' },
-  'GET /api/organizations/:id/edges': { kind: 'covered', url: '/api/organizations/org-1/edges', file: 'topicRoutesGroup4b.test.ts' },
-  'GET /api/conflicts': { kind: 'covered', url: '/api/conflicts', file: 'topicRoutesGroup2.test.ts' },
-  'GET /api/conflicts/clusters': { kind: 'covered', url: '/api/conflicts/clusters', file: 'topicRoutesGroup2.test.ts' },
-  'GET /api/cruxes': { kind: 'covered', url: '/api/cruxes', file: 'topicRoutesGroup2.test.ts' },
-  'GET /api/policy-registry': { kind: 'covered', url: '/api/policy-registry', file: 'topicRoutesGroup2.test.ts' },
+  'GET /api/edges': { kind: 'executed', url: '/api/edges' },
+  'GET /api/edges/:index': { kind: 'executed', url: '/api/edges/0' },
+  'GET /api/organizations/by-topic/:topicRef': { kind: 'executed', url: '/api/organizations/by-topic/t1' },
+  'GET /api/organizations/:id/edges': { kind: 'executed', url: '/api/organizations/org-1/edges' },
+  'GET /api/conflicts': { kind: 'executed', url: '/api/conflicts' },
+  'GET /api/conflicts/clusters': { kind: 'executed', url: '/api/conflicts/clusters' },
+  'GET /api/cruxes': { kind: 'executed', url: '/api/cruxes' },
+  'GET /api/policy-registry': { kind: 'executed', url: '/api/policy-registry' },
   'GET /api/taxonomy/:pov': { kind: 'covered', url: '/api/taxonomy/acc', file: 'taxonomyGetGzipEtag.test.ts' },
 };
 
@@ -167,7 +185,7 @@ async function runTopicRoute(pattern: string, topic: TopicContext, open: boolean
 }
 
 describe('executed rows: two fixture topics, each answer holds its own marker and never the other pack\'s', () => {
-  const executed = Object.entries(TABLE).filter(([, r]) => r.kind === 'executed').map(([k]) => k);
+  const executed = Object.entries(TABLE).filter(([k, r]) => r.kind === 'executed' && !(k in DATA_RIGS)).map(([k]) => k);
   const AI_MARKER = 'accelerationist';
   const OTHER_MARKER = 'utilities';
 
@@ -186,6 +204,27 @@ describe('executed rows: two fixture topics, each answer holds its own marker an
     const pattern = key.slice(key.indexOf(' ') + 1);
     expect((await runTopicRoute(pattern, nonAiTopicContext(), true)).headers['cache-control']).toBe('public, max-age=60');
     expect((await runTopicRoute(pattern, nonAiTopicContext(), false)).headers['cache-control']).toBe('private, no-store');
+  });
+});
+
+describe('executed data rows (t/2907): each topic reads its own data', () => {
+  const rigged = Object.keys(DATA_RIGS);
+
+  it('every rig is for a row marked executed', () => { expect(rigged.filter((k) => TABLE[k]?.kind !== 'executed')).toEqual([]); });
+
+  it.each(rigged)('%s', async (key) => {
+    const { ai: aiMarker, other: otherMarker } = DATA_RIGS[key].markers ?? { ai: AI, other: OTHER };
+    const ai = await runDataRoute(key, BUILTIN_AI_CONTEXT, true);
+    const other = await runDataRoute(key, nonAiTopicContext(), true);
+    expect(ai.status).toBe(200); expect(other.status).toBe(200);
+    expect(ai.body).toContain(aiMarker); expect(ai.body).not.toContain(otherMarker);
+    expect(other.body).toContain(otherMarker); expect(other.body).not.toContain(aiMarker);
+  });
+
+  it.each(rigged)('%s: a closed topic\'s answer is never marked for a shared cache', async (key) => {
+    const cache = (await runDataRoute(key, nonAiTopicContext(), false)).headers['cache-control'] ?? '';
+    expect(cache).not.toContain('public');
+    expect(cache).not.toContain('s-maxage');
   });
 });
 
