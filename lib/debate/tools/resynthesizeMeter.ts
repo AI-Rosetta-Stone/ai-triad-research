@@ -18,7 +18,7 @@ type Warn = (message: string) => void;
 
 /** What the tool reads from a provider result. */
 export interface MeterableResult {
-  usage?: { promptTokens?: number; completionTokens?: number; cachedTokens?: number };
+  usage?: { promptTokens?: number; completionTokens?: number; cachedTokens?: number; cacheWriteTokens?: number };
   diagnostics?: { thoughtsTokenCount?: number };
   providerReportedModel?: string;
 }
@@ -33,6 +33,8 @@ export interface CallUsage {
   /** The part of `completionTokens` that was Gemini's thinking; null when the provider did not report them. */
   thinkingTokens: number | null;
   cachedTokens: number | null;
+  /** Claude only: the input it stored for re-use, which its prompt count leaves out (t/4017). */
+  cacheWriteTokens: number | null;
   costUsd: number;
   source: 'metered' | 'worst-case';
 }
@@ -50,9 +52,10 @@ export function meterCall(registry: ModelRegistry, model: string, label: string,
   const completionTokens = count(res.usage?.completionTokens);
   const thinkingTokens = count(res.diagnostics?.thoughtsTokenCount);
   const cachedTokens = count(res.usage?.cachedTokens);
-  const base = { phase: phaseOf(label), label, promptTokens, completionTokens, thinkingTokens, cachedTokens };
+  const cacheWriteTokens = count(res.usage?.cacheWriteTokens);
+  const base = { phase: phaseOf(label), label, promptTokens, completionTokens, thinkingTokens, cachedTokens, cacheWriteTokens };
   const priced = promptTokens !== null && completionTokens !== null
-    ? replyCost(registry, model, res.providerReportedModel, { promptTokens, completionTokens, ...(cachedTokens !== null ? { cachedTokens } : {}) })
+    ? replyCost(registry, model, res.providerReportedModel, { promptTokens, completionTokens, ...(cachedTokens !== null ? { cachedTokens } : {}), ...(cacheWriteTokens !== null ? { cacheWriteTokens } : {}) })
     : undefined;
   const metered = priced?.estimatedUsd;
   // An Azure reply from a model with no price (t/3912): not metered, and counted at the highest Azure price.

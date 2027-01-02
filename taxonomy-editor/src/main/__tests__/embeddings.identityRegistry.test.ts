@@ -122,3 +122,13 @@ describe('identityRegistry flows through to callProvider (t/4018)', () => {
     expect(opts?.identityRegistry).toEqual(FAKE_REGISTRY);
   });
 });
+
+describe('cachePrefixEnds flows through to callProvider (t/4017)', () => {
+  it('generateText passes the offsets, and sends none when there are none', async () => {
+    await generateText('test prompt', 'groq-plain', undefined, { cachePrefixEnds: [4] });
+    expect(captureOpts()?.cachePrefixEnds).toEqual([4]);
+    mockCallProvider.mockClear();
+    await generateText('test prompt', 'groq-plain');
+    expect(captureOpts()?.cachePrefixEnds).toBeUndefined();
+  });
+});

@@ -853,6 +853,16 @@ describe('aiAdapter', () => {
       expect(onUsage.mock.calls).toEqual([[{ inputTokens: 10, outputTokens: 5, model: 'claude-sonnet-4-5' }]]);
     });
 
+    // t/4017: a spending limit fed by these counts would see almost nothing of a stored prompt without them.
+    it('hands onUsage what Claude stored and re-read', async () => {
+      process.env.ANTHROPIC_API_KEY = 'claude-key';
+      mockFetch.mockImplementation(async () => freshResponse({ ...claudeOkBody(), usage: { input_tokens: 10, output_tokens: 5, cache_read_input_tokens: 700, cache_creation_input_tokens: 900 } }, 200));
+      const mod = await getModule();
+      const onUsage = vi.fn();
+      await runWithTimers(mod.createCLIAdapter('/fake/root').generateText('test', 'claude-sonnet-4-5', { onUsage }));
+      expect(onUsage.mock.calls[0][0]).toMatchObject({ inputTokens: 10, outputTokens: 5, cachedTokens: 700, cacheWriteTokens: 900 });
+    });
+
     it('cascades to second fallback when first fallback also fails', async () => {
       process.env.GEMINI_API_KEY = 'gemini-key';
       process.env.ANTHROPIC_API_KEY = 'claude-key';

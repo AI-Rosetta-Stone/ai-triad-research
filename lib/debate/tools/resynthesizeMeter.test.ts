@@ -35,6 +35,13 @@ describe('meterCall', () => {
     expect(u.thinkingTokens).toBeNull();
     expect(u.costUsd).toBeCloseTo((100 / 1e6) * 1 + (50 / 1e6) * 4, 9);
   });
+  // t/4017: Claude leaves stored text out of its prompt count, so a meter that drops it counts too little against the cap.
+  it('prices what Claude stored, and records the count', () => {
+    const claude = { models: [{ id: 'c1', apiModelId: 'c1-api', backend: 'claude' }], pricing: { c1: { inputPer1M: 2, outputPer1M: 10, cacheWritePer1M: 2.5 } } } as unknown as ModelRegistry;
+    const u = meterCall(claude, 'c1', 'Synthesis Phase 1: Extract', { usage: { promptTokens: 0, completionTokens: 0, cacheWriteTokens: 1_000_000 } }, worst, vi.fn());
+    expect(u).toMatchObject({ cacheWriteTokens: 1_000_000, source: 'metered' });
+    expect(u.costUsd).toBeCloseTo(2.5, 6);
+  });
   it.each([
     ['no usage at all', {}],
     ['usage without completion tokens', { usage: { promptTokens: 10 } }],

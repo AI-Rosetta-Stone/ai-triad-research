@@ -16,6 +16,8 @@ import { localNodeSelection } from './nodeSelection.js';
 import { splitDraft, withSectionHeading } from './parts.js';
 import { getModelCapabilities, loadModelRegistry } from '../../ai-client/index.js';
 import { paidReply, spendLedger } from './spendLedger.js';
+import type { TokenUsage } from '../../ai-client/types.js';
+import { draftCacheMarks } from './cacheMarks.js';
 
 const soulFor = (camp: string) => POVER_INFO[camp as keyof typeof POVER_INFO];
 const node = (id: string, label: string) => ({ id, label, category: 'Beliefs', description: `About ${label}.`, parent_id: null, children: [] });
@@ -72,7 +74,7 @@ describe('draft host', () => {
 
   it('keeps a ledger and refuses a call that could pass the cap', () => {
     const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'draft-ledger-')), 'ledger.jsonl');
-    const price = (_model: string, tokensIn: number, tokensOut: number) => (tokensIn + tokensOut) / 20_000;
+    const price = (_model: string, u: TokenUsage) => ((u.promptTokens ?? 0) + (u.completionTokens ?? 0)) / 20_000;
     const first = spendLedger(file, 1, price);
     expect(first.refuses('m', 'x'.repeat(2500))).toBeUndefined(); // 1000 in + 16384 worst out = $0.87
     first.record({}, 'm', 'x', { inputTokens: 5000, outputTokens: 1000 });
@@ -86,8 +88,41 @@ describe('draft host', () => {
     expect(spendLedger(path.join(path.dirname(file), 'long.jsonl'), 1, price).refuses('m', 'x', 100_000)).toMatch(/past the cap/);
   });
 
+  // A price in the shape of Claude's: stored text above the input price, re-read text far below it.
+  const claudeLike = (_model: string, u: TokenUsage) => ((u.promptTokens ?? 0) + (u.cachedTokens ?? 0) / 20 + (u.cacheWriteTokens ?? 0) * 1.25 + (u.completionTokens ?? 0)) / 100_000;
+  const MARKED = '=== THE WHOLE DRAFT (background) ===\nd\n=== END THE WHOLE DRAFT (background) ===\n\nPURPOSE: TEST A DRAFT, a task';
+
+  it('counts the stored and re-read input of a reply (t/4017)', () => {
+    const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'draft-ledger-')), 'ledger.jsonl');
+    const ledger = spendLedger(file, 9, claudeLike);
+    ledger.record({}, 'm', MARKED, { inputTokens: 1000, outputTokens: 2000, cachedTokens: 40_000, cacheWriteTokens: 8000 });
+    expect(ledger.spent()).toBeCloseTo((1000 + 40_000 / 20 + 8000 * 1.25 + 2000) / 100_000);
+    expect(JSON.parse(fs.readFileSync(file, 'utf8'))).toMatchObject({ inputTokens: 1000, cachedTokens: 40_000, cacheWriteTokens: 8000 });
+  });
+
+  it('weighs a marked prompt against the cap at the price of storing it (t/4017)', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'draft-ledger-'));
+    const prompt = MARKED + 'x'.repeat(250_000);
+    const input = Math.ceil(prompt.length / 2.5);
+    const ledger = spendLedger(path.join(dir, 'a.jsonl'), 1.3, claudeLike);
+    // As plain input it would be about $1.16; stored it is about $1.41.
+    expect(ledger.refuses('m', 'x'.repeat(prompt.length))).toBeUndefined();
+    expect(ledger.refuses('m', prompt)).toMatch(/past the cap/);
+    ledger.record({}, 'm', prompt, undefined);
+    expect(ledger.spent()).toBeCloseTo((input * 1.25 + 16_384) / 100_000);
+  });
+
+  it('sends the marks with a prompt that carries the draft, and none with another (t/4017)', async () => {
+    const seen: (number[] | undefined)[] = [];
+    const adapter = { generateText: async (_p: string, _m: string, o?: { cachePrefixEnds?: number[] }) => { seen.push(o?.cachePrefixEnds); return 'ok'; } };
+    const ledger = spendLedger(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'draft-ledger-')), 'l.jsonl'), 9, claudeLike);
+    for (const prompt of [MARKED, 'no draft here']) await paidReply(prompt, 'm', adapter, ledger, new AbortController(), {});
+    expect(seen).toEqual([draftCacheMarks(MARKED), []]);
+    expect(seen[0]).toHaveLength(1);
+  });
+
   const newLedgerFile = () => path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'draft-ledger-')), 'ledger.jsonl');
-  const perModel = (model: string, tokensIn: number, tokensOut: number) => (tokensIn + tokensOut) / (model === 'cheap' ? 200_000 : 20_000);
+  const perModel = (model: string, u: TokenUsage) => ((u.promptTokens ?? 0) + (u.completionTokens ?? 0)) / (model === 'cheap' ? 200_000 : 20_000);
   const sends = (reply: () => Promise<string>, sent = true) => {
     let calls = 0;
     return {

@@ -56,6 +56,16 @@ beforeEach(() => {
 });
 
 describe('debateDraftPart and debateDraftAgenda', () => {
+  it('says where the whole draft ends in every prompt that holds it, so Claude can store it (t/4017)', async () => {
+    await store().debateDraftAgenda();
+    const end = '=== END THE WHOLE DRAFT (background) ===';
+    const calls = mockApi.generateText.mock.calls;
+    const holding = calls.filter(c => (c[0] as string).includes(end));
+    expect(holding.length).toBeGreaterThan(0);
+    for (const [prompt, , , , opts] of holding) expect(opts.cachePrefixEnds[0]).toBe((prompt as string).indexOf(end) + end.length);
+    expect(calls.filter(c => !(c[0] as string).includes(end)).every(c => c[4].cachePrefixEnds.length === 0)).toBe(true);
+  });
+
   it('keeps each try with the debate\u2019s diagnostics and in no log (t/3990)', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     mockApi.generateText.mockReset().mockRejectedValue(new Error('down'));

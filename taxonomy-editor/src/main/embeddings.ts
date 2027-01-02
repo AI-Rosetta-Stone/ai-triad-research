@@ -742,6 +742,8 @@ export interface GenerateTextCallOptions {
   responseSchema?: Record<string, unknown>;
   maxTokens?: number;
   jsonMode?: boolean;
+  /** t/4017: see lib/ai-client's GenerateOptions.cachePrefixEnds. */
+  cachePrefixEnds?: number[];
 }
 
 /** Every AI call, and whatever looks a model up before one, waits here first (t/3760, ollamaOnDemand.ts). */
@@ -753,7 +755,7 @@ export async function generateText(
   onRetry?: (progress: GenerateTextProgress) => void,
   opts?: GenerateTextCallOptions,
 ): Promise<{ text: string; stopReason?: StopReason; diagnostics?: ProviderCallDiagnostics; servedModel?: string }> {
-  const { timeoutMs, temperature, signal, responseSchema, maxTokens, jsonMode } = opts ?? {};
+  const { timeoutMs, temperature, signal, responseSchema, maxTokens, jsonMode, cachePrefixEnds } = opts ?? {};
   const friendlyModel = model || DEFAULT_MODEL;
   await ensureModelListed(friendlyModel);
   // registry passed explicitly (t/4141): resolveBackend's registry param is optional and falls
@@ -797,6 +799,7 @@ export async function generateText(
     ...(responseSchema ? { responseSchema } : {}),
     jsonMode, // t/3434: providers act only when true
     ...(maxTokens !== undefined ? { maxTokens } : {}),
+    cachePrefixEnds, // t/4017: providers act only when set
     ...(ollamaBaseUrl ? { baseUrl: ollamaBaseUrl } : {}),
     identityRegistry: resolveRegistry(), // t/4018: lets callProvider's served-identity classifier warn on divergence
   };

@@ -407,6 +407,9 @@ export interface GenerateTextOptions {
   jsonMode?: boolean;
   /** t/3818: answer with the named model's company or fail; no other company, the free pool included. The desktop never falls back. */
   noFallback?: boolean;
+  /** t/4017: where the text that is sent again ends (up to two ascending character offsets into the prompt), so that
+   * Claude stores it and charges less to read it. Other companies ignore it. The website bridge does not send it. */
+  cachePrefixEnds?: number[];
 }
 
 /**
@@ -425,6 +428,8 @@ export interface GenerateTextIpcPayload {
   maxTokens?: number;
   /** t/3433: see {@link GenerateTextOptions.jsonMode}. Absent for every non-Ollama call. */
   jsonMode?: boolean;
+  /** t/4017: see {@link GenerateTextOptions.cachePrefixEnds}. */
+  cachePrefixEnds?: number[];
 }
 
 // Re-exported from the shared schema (t/3534) — single source of truth for both

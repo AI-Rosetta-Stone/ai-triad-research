@@ -126,8 +126,8 @@ async function main(): Promise<void> {
   const camps = draftCamps(topic, soulFor);
   const grounding = draftGrounding(topic, localNodeSelection(topic, taxonomy, soulFor));
   const adapter = model ? createCLIAdapter(repoRoot) : undefined;
-  const ledger = spendLedger(arg('ledger') ?? path.join(out, 'ledger.jsonl'), cap, (called, tokensIn, tokensOut, served) =>
-    limitCost(loadModelRegistry(repoRoot), called, served, { promptTokens: tokensIn, completionTokens: tokensOut }));
+  const ledger = spendLedger(arg('ledger') ?? path.join(out, 'ledger.jsonl'), cap, (called, usage, served) =>
+    limitCost(loadModelRegistry(repoRoot), called, served, usage));
   const stop = new AbortController();
 
   const named = arg('model');

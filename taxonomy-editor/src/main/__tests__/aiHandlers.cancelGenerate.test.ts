@@ -51,6 +51,7 @@ vi.mock('../../../../lib/debate/constants.js', () => ({ DEFAULT_RELEVANCE_THRESH
 vi.mock('../../../../lib/url-fetch/fetchUrlForPrompt.js', () => ({ fetchUrlForPrompt: vi.fn() }));
 
 import { registerAiHandlers } from '../ipc/aiHandlers.js';
+import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 
 function getHandler(channel: string): (event: unknown, ...args: unknown[]) => Promise<unknown> {
   const calls = (ipcMain.handle as ReturnType<typeof vi.fn>).mock.calls;
@@ -72,6 +73,36 @@ describe('ai:cancel-generate — unknown requestId is silent no-op', () => {
   it('does not throw on unknown id', async () => {
     const cancel = getHandler('ai:cancel-generate');
     expect(cancel({}, 'nonexistent-id')).toBeUndefined();
+  });
+});
+
+describe('generate-text — cachePrefixEnds (t/4017)', () => {
+  const prompt = 'draft text, then the task';
+  const sent = async (cachePrefixEnds: unknown) => {
+    mockGenerateText.mockResolvedValue({ text: 'ok' });
+    const { sender } = makeSender();
+    await getHandler('generate-text')({ sender }, { prompt, cachePrefixEnds });
+    return (mockGenerateText.mock.calls.at(-1)![3] as { cachePrefixEnds?: number[] }).cachePrefixEnds;
+  };
+
+  it('passes one or two ascending offsets inside the prompt', async () => {
+    expect(await sent([10])).toEqual([10]);
+    expect(await sent([10, 16])).toEqual([10, 16]);
+    expect(await sent(undefined)).toBeUndefined();
+  });
+
+  it.each([[[]], [[0]], [[16, 10]], [[10, 10]], [[1.5]], [[prompt.length]], [[1, 2, 3]], ['10'], [10]])('drops %j and still makes the call', async bad => {
+    expect(await sent(bad)).toBeUndefined();
+    expect(mockGenerateText).toHaveBeenCalledTimes(1);
+  });
+
+  it('warns without the prompt text', async () => {
+    const record = vi.fn();
+    vi.mocked(getGlobalRecorder).mockReturnValue({ record } as never);
+    await sent([999]);
+    expect(record).toHaveBeenCalledWith(expect.objectContaining({ level: 'warn' }));
+    expect(JSON.stringify(record.mock.calls)).not.toContain('draft text');
+    vi.mocked(getGlobalRecorder).mockReturnValue(null as never);
   });
 });
 

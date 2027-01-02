@@ -4,12 +4,17 @@
 
 import { cleanup, fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { estimateCost } from '@lib/ai-client/registry';
+import { draftEstimate } from '@lib/debate/draftTest/estimate';
+import { draftCheckModel } from '@lib/debate/draftTest/host';
 import type { DraftPart, DraftTest } from '@lib/debate/draftTest/types';
 import type { DebateSession } from '@lib/debate/types';
 import { useDebateStore } from '../../hooks/useDebateStore';
+import { getModelRegistry } from '../../hooks/useDebateStore/shared/modelConfig';
 import { registerRun } from '../../navigation/runningSignal';
 import { renderWithTopic } from '../../topic/testing';
 import { OWN_GOOGLE_KEY_NOTE } from '../debate/draftRecipients';
+import { costLine } from './draftEstimateWords';
 import { DraftTestHost } from './DraftTestHost';
 import { MISSING_PART, STALE_PART, UNCHECKED_PART } from './draftProblemsModel';
 
@@ -37,6 +42,22 @@ describe('DraftTestHost', () => {
     expect(s.debateDraftAgenda).toHaveBeenCalledTimes(1);
     expect(s.lookAtDraft).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'Test the other passage' })).toBeTruthy();
+  });
+
+  // t/4017: only Claude stores the draft and charges less to re-read it, so only its estimate may count that.
+  it.each([['claude-sonnet-5-6', 'claude', true], ['gemini-3.8-flash', 'gemini', false]] as const)('quotes the cost for %s by what its company charges', (model, company, stores) => {
+    spies();
+    useDebateStore.setState({ debateModel: model });
+    const draft = draftOf(part({ text: 'A person has 30 days to appeal. '.repeat(200) }), { ai_companies: { run: company } });
+    const registry = getModelRegistry();
+    const line = (storing: boolean) => costLine(draftEstimate(draft, ['P1'], {
+      debaters: 3, model, stores: storing, price: (id, usage) => estimateCost(registry, id, usage),
+      checkModel: draftCheckModel({ model, backend: company }, undefined, registry)?.model ?? model,
+    }));
+    expect(line(true)).not.toBe(line(false));
+    renderWithTopic(<DraftTestHost debate={debate} draft={draft} />);
+    expect(document.body.textContent).toContain(line(stores));
+    useDebateStore.setState({ debateModel: null });
   });
 
   it('calls a local model the author’s own Ollama server', () => {

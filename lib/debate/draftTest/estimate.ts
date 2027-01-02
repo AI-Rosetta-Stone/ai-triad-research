@@ -8,7 +8,10 @@
 // passage's own length hardly matters. Sizes and times come from two runs on claude-sonnet-5-6, 2027-01-01: S. 2691,
 // four passages ($2.52, t/4009#7), and five passages of S. 3312, a bill six times as long ($6.37, t/4013#3). The idea
 // list was measured as it is sent since t/3983. Other models are priced with the same sizes; no time is given for them.
+//
+// On Claude a critic's draft is stored once per passage and re-read after that (t/4017), measured on one passage of S. 3312.
 
+import type { TokenUsage } from '../../ai-client/types.js';
 import { draftCallCounts, type DraftCallCounts } from './callCount.js';
 import { MAX_ROUNDS, MAX_ROUNDS_FIXED } from './runPart.js';
 import type { DraftPart, DraftTest } from './types.js';
@@ -25,6 +28,11 @@ const READER_CHARS = { low: 28_000, high: 36_000 } as const;
 
 /** The most of the EARLIER PARTS text a reader is sent; none is sent for the first passage. */
 const EARLIER_CHARS = 6_000;
+
+/** For a model that stores (t/4017): what a reader's prompt holds besides the draft in the stored text, and after it
+ *  besides the passage and the earlier parts. */
+const STORED_CHARS = { low: 22_000, high: 30_000 } as const;
+const NEW_CHARS = { low: 2_000, high: 8_000 } as const;
 
 /** One step of a passage: tokens out and seconds, and for a step that does not read the draft, tokens in. */
 interface Step { tokensOut: number; seconds: number }
@@ -47,7 +55,9 @@ export interface DraftEstimateOptions {
   model: string;
   checkModel: string;
   /** Dollars for one call; undefined when the model has no price. */
-  price: (model: string, tokensIn: number, tokensOut: number) => number | undefined;
+  price: (model: string, usage: TokenUsage) => number | undefined;
+  /** Whether the debate's model stores the text it is told to and charges less to read it again: Claude (t/4017). */
+  stores?: boolean;
 }
 
 export interface DraftRange { low: number; high: number }
@@ -60,7 +70,8 @@ export interface DraftEstimate {
   seconds?: DraftRange;
 }
 
-interface Call extends Step { tokensIn: number; model: string }
+/** `tokensIn` is the input paid at the usual price; `stored` and `reread` are the draft's, on a model that stores. */
+interface Call extends Step { tokensIn: number; model: string; stored?: number; reread?: number }
 
 /** The calls for one passage: the fewest (one round, no objection) and the most (every round, then the whole list). */
 function passageCalls(part: DraftPart, draftChars: number, o: DraftEstimateOptions): { low: Call[]; high: Call[] } {
@@ -70,16 +81,24 @@ function passageCalls(part: DraftPart, draftChars: number, o: DraftEstimateOptio
   const listing = (step: Step & { tokensIn: number }, model?: string): Call => call(step, step.tokensIn + Math.ceil(passage / CHARS_PER_TOKEN), model);
   const each = (n: number, c: Call): Call[] => Array.from({ length: n }, () => c);
   const rounds = part.fixed ? MAX_ROUNDS_FIXED : MAX_ROUNDS;
+  const tokens = (chars: number): number => Math.ceil(chars / CHARS_PER_TOKEN);
   const full = reading(READER_CHARS.high + EARLIER_CHARS);
+  // Each critic's first call on a passage stores its draft; its later rounds and its reasons re-read it.
+  const readers = (step: Step, count: number, size: 'low' | 'high', uses: 'stored' | 'reread'): Call[] => {
+    if (!o.stores) return each(count, call(step, size === 'low' ? reading(READER_CHARS.low) : full));
+    const after = passage + NEW_CHARS[size] + (size === 'high' ? EARLIER_CHARS : 0);
+    return each(count, { ...call(step, tokens(after)), [uses]: tokens(draftChars + STORED_CHARS[size]) });
+  };
   return {
-    low: each(o.debaters, call(MEASURED.quietTurn, reading(READER_CHARS.low))),
+    low: readers(MEASURED.quietTurn, o.debaters, 'low', 'stored'),
     high: [
-      ...each(o.debaters * rounds, call(MEASURED.turn, full)),
+      ...readers(MEASURED.turn, o.debaters, 'high', 'stored'),
+      ...readers(MEASURED.turn, o.debaters * (rounds - 1), 'high', 'reread'),
       listing(MEASURED.summary),
       listing(MEASURED.check, o.checkModel),
       listing(MEASURED.join),
       listing(MEASURED.mark),
-      ...each(o.debaters, call(MEASURED.why, full)),
+      ...readers(MEASURED.why, o.debaters, 'high', 'reread'),
     ],
   };
 }
@@ -87,7 +106,12 @@ function passageCalls(part: DraftPart, draftChars: number, o: DraftEstimateOptio
 function dollars(calls: readonly Call[], price: DraftEstimateOptions['price']): number | undefined {
   let sum = 0;
   for (const c of calls) {
-    const usd = price(c.model, c.tokensIn, c.tokensOut);
+    const usd = price(c.model, {
+      promptTokens: c.tokensIn,
+      completionTokens: c.tokensOut,
+      ...(c.stored ? { cacheWriteTokens: c.stored } : {}),
+      ...(c.reread ? { cachedTokens: c.reread } : {}),
+    });
     if (usd === undefined) return undefined;
     sum += usd;
   }
