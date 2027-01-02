@@ -399,12 +399,12 @@ describe('a part debated again', () => {
 describe('draft call counts', () => {
   it('gives the fewest, the most and the ceiling for the named parts, from the number of debaters', () => {
     const test = test_();
-    expect(draftCallCounts(test, ['P1'], 3)).toEqual({ fewest: 3, most: 14, ceiling: 28 });
-    expect(draftCallCounts(test, ['P1'], 5)).toEqual({ fewest: 5, most: 22, ceiling: 44 });
+    expect(draftCallCounts(test, ['P1'], 3)).toEqual({ fewest: 3, most: 16, ceiling: 32 });
+    expect(draftCallCounts(test, ['P1'], 5)).toEqual({ fewest: 5, most: 24, ceiling: 48 });
     test.parts[1].fixed = true;
-    expect(draftCallCounts(test, ['P2'], 5)).toEqual({ fewest: 5, most: 17, ceiling: 34 });
-    expect(draftCallCounts(test, ['P1', 'P2', 'P9'], 3)).toEqual({ fewest: 6, most: 25, ceiling: 50 });
-    expect(draftRelistCounts(3)).toEqual({ fewest: 1, most: 5, ceiling: 10 });
+    expect(draftCallCounts(test, ['P2'], 5)).toEqual({ fewest: 5, most: 19, ceiling: 38 });
+    expect(draftCallCounts(test, ['P1', 'P2', 'P9'], 3)).toEqual({ fewest: 6, most: 29, ceiling: 58 });
+    expect(draftRelistCounts(3)).toEqual({ fewest: 1, most: 7, ceiling: 14 });
     expect(draftReasonsCounts(2)).toEqual({ fewest: 1, most: 2, ceiling: 4 });
     expect(draftReasonsCounts(0)).toEqual({ fewest: 0, most: 0, ceiling: 0 });
     expect(draftFirstLookCounts(4)).toEqual({ fewest: 4, most: 4, ceiling: 8 });

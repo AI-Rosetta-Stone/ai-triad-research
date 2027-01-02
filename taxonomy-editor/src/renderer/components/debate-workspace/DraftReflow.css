@@ -1,0 +1,16 @@
+/* t/4002: a reflowed passage is indented by its markers' levels, about 1.25em a step. */
+.dr-page blockquote.dr-reflow { display: flex; flex-direction: column; gap: var(--sp-1); white-space: normal; }
+.dr-level-1 { padding-left: 1.25em; }
+.dr-level-2 { padding-left: 2.5em; }
+.dr-level-3 { padding-left: 3.75em; }
+.dr-level-4 { padding-left: 5em; }
+.dr-level-5 { padding-left: 6.25em; }
+
+/* On a narrow screen a deep item would be a thin column (Design). */
+@media (max-width: 599px) {
+  .dr-level-1 { padding-left: 0.5em; }
+  .dr-level-2 { padding-left: 1em; }
+  .dr-level-3 { padding-left: 1.5em; }
+  .dr-level-4 { padding-left: 2em; }
+  .dr-level-5 { padding-left: 2.5em; }
+}

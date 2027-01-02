@@ -4,7 +4,7 @@
 // t/3991 (Design t/3989): "Read the debate", one section at a time. Each step of the test is a card: what the readers
 // said round by round, then what the app did with it. Presentational.
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { DraftTest } from '@lib/debate/draftTest/types';
 import type { DraftCallLog } from '@lib/debate/draftTest/callLog';
 import type { TranscriptEntry } from '@lib/debate/types';
@@ -16,6 +16,7 @@ import { DraftWords, InDraft } from './DraftWords';
 import { RoundHeading } from './RoundHeading';
 import { StatementTierPills } from './StatementTierPills';
 import { countWord, turnsOf, type DraftSection, type DraftTurn } from './draftDebateModel';
+import { shortName } from './draftListModel';
 import { joinNames } from './draftProblemScreenModel';
 import { askedWhy, checkStatement, debatedSections, firstLookCalls, firstLookLines, listStatement, runOf, splitOpening, stepCalls, turnCalls } from './draftStepsModel';
 import './DraftDebate.css';
@@ -34,7 +35,7 @@ const card = (shared: CardShared, id: string) => ({
 /** The sentence an objection is about, and the way to the problem it became. */
 function Raised({ turn, partId, text, onOpenProblem }: { turn: DraftTurn; partId: string; text: string; onOpenProblem?: OpenProblem }) {
   return turn.raised.map(({ number, problem }) => (
-    <div key={problem.id} className="ds-raised">
+    <div key={problem.id} className="ds-raised" data-problem={problem.id}>
       <blockquote><InDraft text={text} quote={problem.quote} shown={`“${problem.quote}”`} /></blockquote>
       <span>Became problem {number}</span>
       {onOpenProblem && <button type="button" className="dp-link" aria-label={`Open problem ${number}`} onClick={() => onOpenProblem(partId, problem.id)}>Open the problem</button>}
@@ -205,9 +206,11 @@ export interface DraftDebatePageProps {
   onOpenProblem?: OpenProblem;
   /** The section to open on, when the author came from one of its problems. */
   startPartId?: string;
+  /** That problem: the page opens at the answer it came from. */
+  startProblemId?: string;
 }
 
-export function DraftDebatePage({ startPartId, draft, sections, transcript, log, campLabel, company, onBack, onOpenProblem }: DraftDebatePageProps) {
+export function DraftDebatePage({ startPartId, startProblemId, draft, sections, transcript, log, campLabel, company, onBack, onOpenProblem }: DraftDebatePageProps) {
   // The section the author came from, else the first with an objection.
   const [at, setAt] = useState(() => {
     const debated = debatedSections(sections);
@@ -216,6 +219,15 @@ export function DraftDebatePage({ startPartId, draft, sections, transcript, log,
   });
   const [views, setViews] = useState<Views>({ every: 'detailed', own: {} });
   const top = useRef<HTMLHeadingElement>(null);
+  const page = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const raised = [...page.current?.querySelectorAll<HTMLElement>('[data-problem]') ?? []].find(el => el.dataset.problem === startProblemId);
+    // Centred on the sentence that became the problem, with the end of the critic's answer above it. Starting at the
+    // answer would leave the sentence off screen under a long one, and a second problem from it further down still.
+    // With no problem to open at, the page starts at its top like any other (t/4019).
+    if (raised) scrollWithin(raised, { block: 'center' });
+    else scrollWithin(page.current, { block: 'start', behavior: 'auto' });
+  }, [startProblemId]);
   const shown = debatedSections(sections);
   const index = Math.min(at, shown.length - 1);
   const section = shown[index];
@@ -237,7 +249,7 @@ export function DraftDebatePage({ startPartId, draft, sections, transcript, log,
     </div>
   );
   return (
-    <div className="dd-page">
+    <div className="dd-page" ref={page}>
       <div className="ds-top">
         <button type="button" className="dp-link" onClick={onBack}>‹ All problems</button>
         <div className="ds-every" role="group" aria-label="Every step">
@@ -248,7 +260,7 @@ export function DraftDebatePage({ startPartId, draft, sections, transcript, log,
       {shown.length > 1 && (
         <nav className="ds-tabs" aria-label="Passages">
           {shown.map((s, i) => (
-            <button key={s.part.id} type="button" className="btn" aria-current={i === index ? 'true' : undefined} title={s.part.title} onClick={() => go(i)}>Passage {s.number}</button>
+            <button key={s.part.id} type="button" className="btn" aria-current={i === index ? 'true' : undefined} title={s.part.title} onClick={() => go(i)}>{shortName(s.name)}</button>
           ))}
         </nav>
       )}

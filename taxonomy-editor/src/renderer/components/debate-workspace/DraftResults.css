@@ -17,47 +17,62 @@
 /* Keeps the focused element clear of the pinned row. */
 .dr-card button, .dr-card textarea { scroll-margin-bottom: 6rem; }
 
-.dr-table { width: 100%; table-layout: fixed; border-collapse: collapse; }
-.dr-table th, .dr-table td { padding: var(--sp-2); border-bottom: 1px solid var(--border-color); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
-.dr-table thead td, .dr-table tbody th { width: 8rem; }
-.dr-table tbody th { font-size: var(--text-sm); color: var(--text-secondary); }
-.dr-table small { display: block; font-weight: 400; font-size: var(--text-xs); }
-.dr-first td { font-weight: 600; background: var(--bg-primary); }
-.dr-verdict { display: block; font-size: var(--text-sm); font-weight: 400; color: var(--text-secondary); }
-.dr-verdict-objection { color: var(--text-primary); font-weight: 600; }
-
-.dr-cards { display: none; flex-direction: column; gap: var(--sp-3); }
-.dr-cards ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
-.dr-cards .dr-verdict { display: inline; }
-.dr-cards dl { margin: var(--sp-1) 0 0; }
-.dr-cards dt { font-size: var(--text-sm); font-weight: 600; color: var(--text-secondary); }
-.dr-cards dd { margin: 0 0 var(--sp-2); overflow-wrap: anywhere; }
-
+.dr-critics { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: var(--sp-2); list-style: none; margin: 0; padding: 0; }
+.dr-critic { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; padding: var(--sp-3); border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--bg-secondary); overflow-wrap: anywhere; }
+.dr-critic-lost, .dr-critic-unasked { border-style: dashed; color: var(--text-secondary); }
+.dr-of-accelerationist { --camp: var(--color-acc); }
+.dr-of-safetyist { --camp: var(--color-saf); }
+.dr-of-skeptic { --camp: var(--color-skp); }
+.dr-critic { border-left: 3px solid var(--camp, var(--border-color)); }
+/* A lost or unasked answer is dashed on every side and quiet. */
+.dr-critic.dr-critic-lost, .dr-critic.dr-critic-unasked { border-width: 1px; border-style: dashed; background: transparent; }
+.dr-critic-lost .dr-critic-head strong, .dr-critic-unasked .dr-critic-head strong { font-weight: 400; color: var(--text-secondary); }
+.dr-critic-head strong { color: var(--camp, var(--text-primary)); }
+.dr-actions .btn:not(.btn-primary) { background: transparent; border-color: var(--text-secondary); }
+.dr-scroll { max-height: 320px; overflow-y: auto; }
+.dr-critic-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+/* How a critic came to the problem: words first, then solid or dashed; never colour alone. */
+.dr-mark { padding: 0 var(--sp-2); border: 1px solid var(--text-secondary); border-radius: var(--radius-md); font-size: var(--text-xs); }
+.dr-mark-raised { font-weight: 600; color: var(--bg-secondary); background: var(--text-primary); border-color: var(--text-primary); }
+.dr-mark-agreed, .dr-mark-not { border-style: dashed; }
+.dr-stance { font-size: var(--text-sm); color: var(--text-secondary); }
+.dr-must { font-weight: 600; }
+.dr-critic dl { margin: 0; }
+.dr-critic dt { font-size: var(--text-sm); font-weight: 600; color: var(--text-secondary); }
+.dr-critic dd { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-1); margin: 0 0 var(--sp-2); }
+.dr-source { font-size: var(--text-sm); color: var(--text-secondary); }
+.dr-idea-open { font-size: var(--text-sm); text-align: left; }
 .dr-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
 .dr-list li { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-3); padding: var(--sp-3); border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--bg-secondary); }
 .dr-list li > div { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; }
 .dr-list span { color: var(--text-secondary); font-size: var(--text-sm); }
+.dr-list b { font-size: var(--text-sm); }
+.dr-list .dr-excerpt { font-size: var(--text-sm); font-family: var(--font-prose); overflow-wrap: anywhere; }
+.dr-list mark { background: var(--hl-mark-bg); color: inherit; }
+.dr-list .dr-row-state { align-self: flex-start; padding: 0 var(--sp-2); border: 1px solid currentColor; border-radius: 999px; color: var(--text-primary); }
+.dr-list li { cursor: pointer; }
+/* Quieter by colour and border, never by opacity, so the contrast holds. */
+.dr-list .dr-closed { background: transparent; border-style: dashed; color: var(--text-secondary); }
+.dr-list .dr-closed .dr-row-state { color: var(--text-secondary); }
+.dr-group { display: flex; flex-direction: column; gap: var(--sp-2); }
 .dr-sections { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-3); }
 .dr-sections > li { display: flex; flex-direction: column; gap: var(--sp-2); }
 .dr-sections span { color: var(--text-secondary); font-size: var(--text-sm); }
 .dr-where { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); }
+.dr-where-nav { display: flex; align-items: center; gap: var(--sp-3); white-space: nowrap; }
 .dr-idea, .dr-next { padding: var(--sp-3); border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--bg-secondary); }
 .dr-draft { white-space: pre-wrap; overflow-wrap: anywhere; }
 .dr-edit { display: flex; flex-direction: column; gap: var(--sp-1); }
-.dr-edit textarea { width: 100%; box-sizing: border-box; padding: var(--sp-2); font: inherit; }
+/* Grows with the passage, then scrolls. */
+.dr-edit textarea { width: 100%; box-sizing: border-box; padding: var(--sp-2); font: inherit; field-sizing: content; min-height: 10rem; max-height: 60vh; }
 
-@container (max-width: 639px) {
-  .dr-table { display: none; }
-  .dr-cards { display: flex; }
-}
-@media (max-width: 639px) { .dr-actions button, .dr-list button, .dr-offered button, .dr-muted button, .dr-own, .dr-back, .dr-where button { min-height: 44px; } }
-/* On a phone only the main button is pinned, on one line; the rest sit at the end of the card (t/3964#18). It reaches into the
-   scroller's 16px bottom padding so no text shows under it. */
+@media (max-width: 639px) { .dr-actions button, .dr-list button, .dr-offered button, .dr-muted button, .dr-own, .dr-back, .dr-where button, .dr-idea-open { min-height: 44px; } }
+/* On a phone the decisions sit together under "What can go wrong", stacked, not pinned (t/4002, Design). */
 @media (max-width: 639px) {
-  .dr-actions.dr-pinned { display: contents; }
-  .dr-main { display: flex; position: sticky; bottom: -16px; z-index: 1; padding: var(--sp-2) 0 calc(var(--sp-2) + 16px); background: var(--bg-secondary); }
-  .dr-rest { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); order: 1; }
-  .dr-main button, .dr-rest button { min-height: 44px; }
+  /* nowrap and an auto basis: in a column, a 100% basis is a height and wraps the line off the side. */
+  .dr-actions.dr-pinned { position: static; flex-direction: column; flex-wrap: nowrap; align-items: stretch; }
+  .dr-pinned .dr-both { flex-basis: auto; }
+  .dr-pinned button { min-height: 44px; }
 }
 .dr-own, .dr-back { align-self: flex-start; }
 
@@ -65,16 +80,22 @@
 .dr-problem h2 { font-size: var(--text-lg); font-weight: 600; line-height: 1.35; }
 .dr-problem blockquote { font-size: var(--text-md); font-family: var(--font-prose); }
 .dr-problem mark { background: var(--hl-mark-bg); color: inherit; }
-.dr-problem .dr-table th, .dr-problem .dr-table td, .dr-problem .dr-cards { font-size: var(--text-md); }
-.dr-problem .dr-table tbody th, .dr-problem .dr-table .dr-verdict, .dr-problem .dr-cards .dr-verdict, .dr-problem .dr-cards dt { font-size: var(--text-sm); }
-.dr-problem .dr-cards h3 { font-size: var(--text-md); }
+/* t/4019: the author's new words. Underlined, not highlighted: a highlight means objected to. */
+.dr-problem ins { text-decoration: underline solid 2px; text-underline-offset: 3px; font-weight: 600; }
+.dr-removed { color: var(--text-secondary); font-style: italic; font-family: var(--font-ui, inherit); }
+.dr-answered { display: flex; flex-direction: column; gap: var(--sp-1); }
+.dr-both { flex-basis: 100%; }
+.dr-problem .dr-critics, .dr-critics { font-size: var(--text-md); }
 .dr-problem .dr-offered p { font-size: var(--text-md); }
 .dr-problem .dr-offered .dr-label { font-size: var(--text-sm); margin-bottom: var(--sp-1); }
 .dr-problem .dr-offered .dr-foot { font-size: var(--text-sm); }
-.dr-problem .dr-table small { font-size: var(--text-xs); }
-.dr-problem .dr-first td { font-weight: 400; }
 .dr-problem .dr-actions .dp-link { font-size: var(--text-sm); }
 
 .dr-readers { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: var(--sp-2); list-style: none; margin: 0; padding: 0; }
 .dr-readers li { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-3); border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--bg-secondary); }
 .dr-readers span { font-size: var(--text-sm); color: var(--text-secondary); }
+
+/* t/4005: what can't work as written. */
+.dr-cannot > h3, .dr-cannot-line { color: var(--warning-text); }
+.dr-warning-line { color: var(--warning-text); }
+.dr-warning-line:empty { display: none; }

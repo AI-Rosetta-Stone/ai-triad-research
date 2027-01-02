@@ -30,7 +30,7 @@ const ENACTING = /^(?:be it (?:further )?enacted\b|the people of [^\n]{0,80}do e
 const FRONT_MATTER_MAX_WORDS = 300;
 
 /** A bill's heading (t/3980): all capitals, with or without a closing period, on one line or several. */
-const isCapitalHeading = (text: string): boolean => CAPITAL_HEADING.test(text) && !/[a-z]/.test(text);
+export const isCapitalHeading = (text: string): boolean => CAPITAL_HEADING.test(text) && !/[a-z]/.test(text);
 
 /**
  * Which units always stand with what follows them (t/3980): a bill's capital headings, its enacting line, and the title
@@ -43,7 +43,7 @@ function billLeads(units: readonly string[]): boolean[] {
 }
 
 /** One short line that ends no sentence: what a heading looks like, and also what an unpunctuated list item looks like. */
-function isShortLine(unit: string): boolean {
+export function isShortLine(unit: string): boolean {
   const line = unit.trim();
   return !line.includes('\n') && line.length <= HEADING_MAX_CHARS && !/[.;:!?]["'”’)]?$/.test(line);
 }
@@ -191,7 +191,7 @@ export function splitDraft(draft: string): DraftPart[] {
 }
 
 /** A line that names a section: Markdown, "Section 4", "§ 6", or a short numbered line. */
-const SECTION_LINE = new RegExp(String.raw`^(?:#{1,6}[ \t]|(?:Section|SECTION|Sec\.|SEC\.|Article|ARTICLE)[ \t]+\d|§[ \t]*\d|\d+(?:\.\d+)*\.?[ \t]+[A-Z])`);
+export const SECTION_LINE = new RegExp(String.raw`^(?:#{1,6}[ \t]|(?:Section|SECTION|Sec\.|SEC\.|Article|ARTICLE)[ \t]+\d|§[ \t]*\d|\d+(?:\.\d+)*\.?[ \t]+[A-Z])`);
 
 /** An item in capitals, "(A) SCOPE" or "(IV) SCOPE", which {@link LIST_ITEM} does not take. "(AI) SYSTEMS" is not one. */
 const CAPITAL_ITEM = /^\((?:[A-Z]|[IVX]+)\)[ \t]/;
@@ -217,7 +217,7 @@ function wholeHeading(lines: readonly string[], i: number): { heading: string; l
 }
 
 /** The section headings of a text, in order. A bill's capital heading is taken whole, though it may run over lines. */
-function sectionHeadings(text: string): string[] {
+export function sectionHeadings(text: string): string[] {
   const lines = text.split('\n').map(l => l.trim());
   const found: string[] = [];
   // Once a bill has shown a capital heading, a short numbered line is a wrapped line with its printed number (t/3984).

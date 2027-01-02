@@ -44,6 +44,7 @@ import { splitDraft } from './parts.js';
 import { runPart } from './runPart.js';
 import { checkPart } from './check.js';
 import { askReasons } from './why.js';
+import { groupProblems } from './join.js';
 import { summarizePart } from './summary.js';
 import { paidReply, spendLedger } from './spendLedger.js';
 import { addDraftCall, type DraftCallLog, type RecordCall } from './callLog.js';
@@ -238,7 +239,7 @@ async function summarize(
   test: DraftTest, partId: string, transcript: TranscriptEntry[], saveAs: Summarising, s: Setup,
 ): Promise<void> {
   const { dir, model, name, planted, calledBy } = saveAs;
-  const call = (step: 'summary' | 'check', stepModel: string) => {
+  const call = (step: 'summary' | 'check' | 'join' | 'mark', stepModel: string) => {
     let n = 0;
     return async (prompt: string): Promise<string> => {
       n += 1;
@@ -266,7 +267,9 @@ async function summarize(
   await checkPart({ ...summarised, ai_companies: kept }, partId, transcript, {
     signal: s.stop.signal, ask: call('check', checkModel), save, model: checkModel, backend, sameFamily: backend === runBackend, record: calledBy(checkModel),
   });
-  await reasons(latest, partId, transcript, saveAs, save, s);
+  const asking = { join: call('join', model), mark: call('mark', model) };
+  const grouped = await groupProblems(latest, partId, { signal: s.stop.signal, ask: (prompt, step) => asking[step](prompt), model, save, record: calledBy(model) });
+  await reasons(grouped, partId, transcript, saveAs, save, s);
 }
 
 interface Summarising { dir: string; model: string; name: string; ideas: boolean; planted?: object; calledBy: (model: string) => RecordCall }

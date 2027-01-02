@@ -7,6 +7,7 @@ import type { BackendId } from '@lib/ai-client/types';
 import { renderWithTopic } from '../../topic/testing';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, screen, fireEvent } from '@testing-library/react';
+import { DEFAULT_AUDIENCE } from '@lib/debate/types';
 
 const { record } = vi.hoisted(() => ({ record: vi.fn() }));
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record, setEventContext: vi.fn() }) }));
@@ -83,14 +84,14 @@ const { DraftRecipientsNotice } = await import('./DraftRecipientsNotice');
 const { api } = await import('@bridge');
 
 const DRAFT = '## Section 1\n\nRequire audits.\n\nPublish the results.\n';
-const AFTER = 'Nothing goes to an AI company until you have checked the parts.';
+const AFTER = 'Nothing goes to an AI company until you have checked the passages.';
 const keys = (claude: boolean) => vi.mocked(api.hasApiKey).mockImplementation(async (b: string) => b === 'gemini' || (claude && b === 'claude'));
 const open = () => {
   renderWithTopic(<NewDebateDialog onClose={() => {}} initialUse="test_draft" />);
   fireEvent.change(screen.getByLabelText(/Your draft or proposal/), { target: { value: DRAFT } });
 };
 async function started() {
-  fireEvent.click(screen.getByRole('button', { name: 'Start debate' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Next: check the passages' }));
   await vi.waitFor(() => expect(mockCreateDebate).toHaveBeenCalled());
   const call = mockCreateDebate.mock.calls[0];
   return { model: call[6] as string, draft: (call[10] as { draftTest: { parts: { id: string; text: string; after: string }[]; agenda: string[]; ai_companies: unknown } }).draftTest };
@@ -202,5 +203,34 @@ describe('Temperature in the settings (t/3936)', () => {
     await vi.waitFor(() => expect(api.hasApiKey).toHaveBeenCalled());
     modelSettings();
     expect(screen.getAllByLabelText(/temperature/i).length).toBeGreaterThan(0);
+  });
+});
+
+describe('depth and audience on the start form (t/4002, Design)', () => {
+  beforeEach(() => { vi.clearAllMocks(); mockCreateDebate.mockResolvedValue('deb-1'); keys(true); });
+  const presets = () => screen.queryByRole('radiogroup', { name: 'Debate preset' });
+  const audience = () => screen.queryByLabelText('Written for');
+
+  it.each(['explore', 'teach_argument'] as const)('%s still offers both', use => {
+    renderWithTopic(<NewDebateDialog onClose={() => {}} initialUse={use} />);
+    expect(presets()).toBeTruthy();
+    expect(audience()).toBeTruthy();
+  });
+
+  it('Test my draft offers neither, and saves none of what was chosen before switching to it', async () => {
+    renderWithTopic(<NewDebateDialog onClose={() => {}} initialUse="explore" />);
+    fireEvent.click(screen.getByRole('radio', { name: /Socratic/ }));
+    fireEvent.change(screen.getByLabelText('Written for'), { target: { value: 'industry_leaders' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Test my draft' }));
+    fireEvent.change(screen.getByLabelText(/Your draft or proposal/), { target: { value: DRAFT } });
+    expect(presets()).toBeNull();
+    expect(audience()).toBeNull();
+    await started();
+    const call = mockCreateDebate.mock.calls[0];
+    expect((call[1] as string[]).length).toBe(3);
+    expect(call[7]).toBeUndefined();
+    expect(call[9]).toBe(DEFAULT_AUDIENCE);
+    expect(Object.keys(call[10] as object)).not.toContain('phaseBoundsOverride');
+    expect(Object.keys(call[10] as object)).not.toContain('stepMode');
   });
 });

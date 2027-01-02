@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-import type { SeatTag } from '@lib/debate/types';
+import { DEFAULT_AUDIENCE, type DebateAudience, type SeatTag } from '@lib/debate/types';
 import type { SpeakerId } from '../../types/debate';
 
 /** Options bag passed as the trailing argument of `createDebate()` — assembled from the
@@ -70,4 +70,12 @@ export function buildDebateOptions(p: {
       : undefined,
     seatTags: normalizeSeatTags(p.seatTags),
   };
+}
+
+/** t/4002: a draft test reads none of the format, depth or audience choices, so none is saved on its debate. */
+export function savedChoices(drafting: boolean, protocolId: string, audience: DebateAudience, p: Parameters<typeof buildDebateOptions>[0]) {
+  if (!drafting) return { protocolId, audience, options: buildDebateOptions(p) };
+  // Excluding the greatest hits is kept: the draft run's grounding reads it (t/4002, Rosetta Stone).
+  const options: CreateDebateOptions = { title: p.debateTitle || undefined, background: p.background.trim() || undefined, seatTags: normalizeSeatTags(p.seatTags), excludeGreatestHits: p.excludeGreatestHits || undefined };
+  return { protocolId: undefined, audience: DEFAULT_AUDIENCE, options };
 }

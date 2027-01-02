@@ -87,7 +87,7 @@ const openDraft = () => {
   renderWithTopic(<NewDebateDialog onClose={() => {}} initialUse="test_draft" />);
   fireEvent.change(screen.getByLabelText(/Your draft or proposal/), { target: { value: 'Require audits.' } });
 };
-const start = () => screen.getByRole('button', { name: 'Start debate' });
+const start = () => screen.getByRole('button', { name: 'Next: check the passages' });
 const choice = () => screen.getByRole('button', { name: 'Test my draft' });
 
 beforeEach(() => {

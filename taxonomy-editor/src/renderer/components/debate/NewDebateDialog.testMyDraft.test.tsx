@@ -79,7 +79,7 @@ const press = (name: string) => fireEvent.click(screen.getByRole('button', { nam
 const type = (label: RegExp, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 
 async function started() {
-  press('Start debate');
+  fireEvent.click(screen.getByRole('button', { name: /^(Start debate|Next: check the passages)$/ }));
   await vi.waitFor(() => expect(mockCreateDebate).toHaveBeenCalled());
   const call = mockCreateDebate.mock.calls[0];
   return { topic: call[0] as string, sourceType: call[3] as string, content: call[5] as string, options: call[10] as Record<string, unknown> };
@@ -107,7 +107,7 @@ describe('NewDebateDialog, what the debate is for (t/3772)', () => {
     renderWithTopic(<NewDebateDialog onClose={() => {}} initialUse={use} />);
     press(button);
     if (use === 'explore') press('Pick file\u2026');
-    await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Start debate' })).toBeEnabled());
+    await vi.waitFor(() => expect(screen.getByRole('button', { name: /^(Start debate|Next: check the passages)$/ })).toBeEnabled());
     expect((await started()).topic).toBe(use === 'explore' ? 'Discuss: plan' : 'Discuss: plan.md');
   });
 
@@ -131,7 +131,7 @@ describe('NewDebateDialog, what the debate is for (t/3772)', () => {
     renderWithTopic(<NewDebateDialog onClose={() => {}} />);
     press('Attach a document');
     press('Pick file\u2026');
-    await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Start debate' })).toBeEnabled());
+    await vi.waitFor(() => expect(screen.getByRole('button', { name: /^(Start debate|Next: check the passages)$/ })).toBeEnabled());
     await started();
     expect(mockCreateDebate.mock.calls[0][4]).toBe('plan.md');
   });
@@ -145,6 +145,25 @@ describe('NewDebateDialog, what the debate is for (t/3772)', () => {
     expect(options.draftTest).toBeUndefined();
   });
 
+  it('says what comes next on a draft, refused or busy too, and Start debate on every other use (t/4002)', async () => {
+    mockCreateDebate.mockReturnValue(new Promise(() => {}));
+    renderWithTopic(<NewDebateDialog onClose={() => {}} initialTopic="Does X cause Y?" />);
+    for (const use of ['Explore a question', 'Teach an argument']) {
+      press(use);
+      expect(screen.getByRole('button', { name: 'Start debate' })).toBeInTheDocument();
+    }
+    press('Test my draft');
+    const next = () => screen.getByRole('button', { name: 'Next: check the passages' });
+    type(/Your draft or proposal/, '');
+    expect(next()).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Start debate' })).toBeNull();
+    type(/Your draft or proposal/, 'Require audits.');
+    fireEvent.click(next());
+    await vi.waitFor(() => expect(mockCreateDebate).toHaveBeenCalled());
+    expect(next()).toBeDisabled();
+    expect(screen.queryByRole('button', { name: /Start/ })).toBeNull();
+  });
+
   it('saves the use the reader picks', async () => {
     renderWithTopic(<NewDebateDialog onClose={() => {}} initialTopic="Does X cause Y?" />);
     press('Teach an argument');
@@ -153,7 +172,7 @@ describe('NewDebateDialog, what the debate is for (t/3772)', () => {
 
   it('opened for Test my draft: the pasted draft is the source, and the private answers reach createDebate and no log', async () => {
     renderWithTopic(<NewDebateDialog onClose={() => {}} initialUse="test_draft" />);
-    expect(screen.getByRole('button', { name: 'Start debate' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Next: check the passages' })).toBeDisabled();
     type(/Your draft or proposal/, 'Require audits of frontier models.\nMore detail.');
     type(/Who decides on it/, 'ZZPRIVATE-WHO');
     type(/What is fixed/, 'ZZPRIVATE-FIXED');

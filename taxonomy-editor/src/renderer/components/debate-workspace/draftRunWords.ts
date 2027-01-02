@@ -9,7 +9,7 @@ import type { CallCounts } from './callCounts';
 export interface DraftRecipients { run: string | null; check?: string }
 
 export const keyLine = ({ run, check }: DraftRecipients): string =>
-  `${run === null ? 'Runs on your Ollama server' : `Uses your ${run} key`}${check ? `, and your ${check} key to double-check what the readers find` : ''}.`;
+  `${run === null ? 'Runs on your Ollama server' : `Uses your ${run} key`}${check ? `, and your ${check} key to double-check what the critics find` : ''}.`;
 
 export const usually = ({ fewest, most, ceiling }: CallCounts): string =>
   `Usually ${fewest === most ? most : `${fewest} to ${most}`} AI calls, never more than ${ceiling}.`;

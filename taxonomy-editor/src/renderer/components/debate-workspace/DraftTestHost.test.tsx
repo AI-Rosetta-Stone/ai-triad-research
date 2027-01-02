@@ -36,7 +36,7 @@ describe('DraftTestHost', () => {
     fireEvent.click(screen.getByRole('button', { name: /Start the test/ }));
     expect(s.debateDraftAgenda).toHaveBeenCalledTimes(1);
     expect(s.lookAtDraft).not.toHaveBeenCalled();
-    expect(screen.getByRole('button', { name: 'Test the other section' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Test the other passage' })).toBeTruthy();
   });
 
   it('calls a local model the author’s own Ollama server', () => {
@@ -48,7 +48,7 @@ describe('DraftTestHost', () => {
   it('opens on the results once something was read, and going back there never says nothing was sent', () => {
     const s = spies();
     renderWithTopic(<DraftTestHost debate={debate} draft={draftOf(part({ sort: {} }))} />);
-    expect(screen.getByRole('button', { name: 'Test the other section' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Test the other passage' })).toBeTruthy();
     cleanup();
     renderWithTopic(<DraftTestHost debate={debate} draft={draftOf(part({ state: 'stopped' }))} />);
     expect(screen.queryByRole('button', { name: /Start the test/ })).toBeNull();
@@ -80,7 +80,7 @@ describe('DraftTestHost wiring (t/3871, #9235 review)', () => {
     spies();
     renderWithTopic(<DraftTestHost debate={debate} draft={draftOf(part({ sort: {} }))} runOff="Not on this plan." />);
     expect(screen.getByText('Not on this plan.')).toBeTruthy();
-    off(/^Test the other section/);
+    off(/^Test the other passage/);
   });
 
   it('takes it to the agenda’s run buttons', () => {
@@ -97,23 +97,23 @@ describe('DraftTestHost wiring (t/3871, #9235 review)', () => {
     const said = { id: 'e1', content: 'I object to this part.', taxonomy_refs: [], metadata: { draft: { part: 'P1', round: 1, camp: 'skeptic', reply: { position: 'objection' } } } };
     const draft = draftOf(done({ entry_ids: ['e1'], problems: [{ ...problem, raised_by: ['skeptic'], entry_ids: ['e1'] }] }));
     renderWithTopic(<DraftTestHost debate={{ ...debate, transcript: [said] } as unknown as DebateSession} draft={draft} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Read the debate' }));
+    fireEvent.click(screen.getByRole('button', { name: 'How the critics got there' }));
     fireEvent.click(screen.getByRole('button', { name: 'Open problem 1' }));
     expect(screen.getByRole('heading', { name: 'T' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Keep mine as it is' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Keep my wording' })).toBeTruthy();
   });
 
   it('debates a finished part further, not again from the start', () => {
     const s = spies();
     renderWithTopic(<DraftTestHost debate={debate} draft={draftOf(done())} />);
     // t/3964: a finished draft opens on what the readers raised; the agenda is a click away.
-    expect(screen.getByRole('heading', { name: '1 problem the readers raised' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: '1 problem to look at' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Agenda, table and export' }));
     fireEvent.click(screen.getByRole('button', { name: 'Debate this further: Part 1' }));
     expect(s.debateDraftFurther).toHaveBeenCalledWith('P1');
     expect(s.debateDraftPart).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Back to what the readers raised' }));
-    expect(screen.getByRole('heading', { name: '1 problem the readers raised' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Back to what the critics raised' }));
+    expect(screen.getByRole('heading', { name: '1 problem to look at' })).toBeTruthy();
   });
 
   it.each([
@@ -139,7 +139,7 @@ describe('DraftTestHost wiring (t/3871, #9235 review)', () => {
     const settle = registerRun('debate', 'd1', 'My draft');
     renderWithTopic(<DraftTestHost debate={debate} draft={draftOf(done({ problems: undefined }))} />);
     expect(screen.queryByText(MISSING_PART)).toBeNull();
-    expect(screen.getByText(/^Running/)).toBeTruthy();
+    expect(screen.getByRole('list', { name: 'Your passages' }).textContent).toBe('Passage 1: their objections are being collected');
     settle('done');
   });
 });
@@ -154,11 +154,11 @@ describe('DraftTestHost and the debate page (#9316 review)', () => {
   it('goes back to the passage of the problem the author was on, not the first', () => {
     spies();
     renderWithTopic(<DraftTestHost debate={{ ...debate, transcript } as unknown as DebateSession} draft={two} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Read the debate' }));
+    fireEvent.click(screen.getByRole('button', { name: 'How the critics got there' }));
     fireEvent.click(screen.getByRole('button', { name: 'Next passage' }));
     fireEvent.click(screen.getByRole('button', { name: /^Open problem/ }));
     expect(screen.getByRole('heading', { name: 'T P2' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Read the debate' }));
+    fireEvent.click(screen.getByRole('button', { name: 'How the critics got there' }));
     expect(screen.getByRole('heading', { name: /^Passage 2 of 2/ })).toBeTruthy();
   });
 
@@ -167,7 +167,7 @@ describe('DraftTestHost and the debate page (#9316 review)', () => {
     const model = 'ollama-gemma4-e4b-it-q4-k-m';
     const diagnostics = { draft_calls: [{ step: 'turn', part_id: 'P1', run: 0, round: 1, camp: 'skeptic', try: 1, model, started_at: '', ms: 1000, prompt: [0], entry_id: 'e1' }], draft_prompt_blocks: ['p'] };
     renderWithTopic(<DraftTestHost debate={{ ...debate, transcript, diagnostics } as unknown as DebateSession} draft={two} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Read the debate' }));
+    fireEvent.click(screen.getByRole('button', { name: 'How the critics got there' }));
     fireEvent.click(within(screen.getByRole('article', { name: /^Skeptic/ })).getByRole('radio', { name: /^How/ }));
     expect(screen.getByText(new RegExp(`${model} \\(your Ollama server\\)`))).toBeTruthy();
   });

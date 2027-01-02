@@ -40,26 +40,26 @@ describe('the start of a test', () => {
   it('splits at a chosen boundary and joins, focusing the result and saying so', () => {
     const actions = spies();
     render(<Live actions={actions} />);
-    expect(screen.getByRole('heading', { name: 'Your draft is long, so it will be read in 2 sections' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Split section 1 in two' })).toBeNull(); // one sentence: nothing to split
-    fireEvent.click(screen.getByRole('button', { name: 'Split section 2 in two' }));
+    expect(screen.getByRole('heading', { name: 'Check what will be read' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Split passage 1 in two' })).toBeNull(); // one sentence: nothing to split
+    fireEvent.click(screen.getByRole('button', { name: 'Split passage 2 in two' }));
     fireEvent.click(screen.getByRole('button', { name: 'Split here, before: The agency answers within 60 days;' }));
-    expect(screen.getByRole('status').textContent).toBe('Section 2 split into sections 2 and 3.');
-    expect(document.activeElement?.getAttribute('aria-label')).toBe('Section 3');
-    fireEvent.click(screen.getByRole('button', { name: 'Join section 2 with the next' }));
-    expect(screen.getByRole('status').textContent).toBe('Sections 2 and 3 joined.');
+    expect(screen.getByRole('status').textContent).toBe('Passage 2 split into passages 2 and 3.');
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Passage 3');
+    fireEvent.click(screen.getByRole('button', { name: 'Join passage 2 with the next' }));
+    expect(screen.getByRole('status').textContent).toBe('Passages 2 and 3 joined.');
     expect(screen.getAllByRole('article')).toHaveLength(2);
   });
   it('leaves Escape as cancel, says the cost, and nothing sends before Start', () => {
     const actions = spies();
     render(<Live actions={actions} fixedNote="Seven years." />);
-    fireEvent.click(screen.getByRole('button', { name: 'Split section 2 in two' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Split passage 2 in two' }));
     fireEvent.keyDown(screen.getByRole('button', { name: 'Cancel' }), { key: 'Escape' });
     fireEvent.click(screen.getAllByRole('checkbox', { name: FIXED_LABEL })[0]);
     expect(actions.onFixed).toHaveBeenCalledWith('P1', true);
-    fireEvent.click(screen.getByRole('button', { name: 'Leave section 1 out of the test' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Test passage 1: Passage 1' }));
     expect(screen.getByText('Left out of the test')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Put section 1 back in the test' })).toBeTruthy();
+    expect(screen.getByRole('checkbox', { name: 'Test passage 1: Passage 1' })).toHaveProperty('checked', false);
     expect(screen.getByText('What you said is fixed')).toBeTruthy();
     expect(actions.onStart).not.toHaveBeenCalled();
     expect(screen.getByText('Uses your Google key. Usually 5 AI calls, never more than 10.')).toBeTruthy();
@@ -69,19 +69,19 @@ describe('the start of a test', () => {
   it('is shorter for a draft of one section, which cannot be left out', () => {
     render(<CheckParts readers={2} draft={{ agenda: ['P1'], parts: [part('P1', 'One. Two.', { fixed: true })] }} sentBefore={false} recipients={{ run: 'Google', check: 'Anthropic' }} calls={{ fewest: 3, most: 11, ceiling: 22 }} actions={spies()} />);
     expect(screen.getByRole('heading', { name: 'Ready to test your draft' })).toBeTruthy();
-    expect(screen.getByText('Two AI readers are ready.')).toBeTruthy();
+    expect(screen.getByText('Two AI critics are ready.')).toBeTruthy();
     expect(screen.getByText(FIXED_NOTE)).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /out of the test/ })).toBeNull();
+    expect(screen.queryByRole('checkbox', { name: /^Test passage/ })).toBeNull();
     expect(screen.getByRole('button', { name: 'Split in two' })).toBeTruthy();
-    expect(screen.getByText('Uses your Google key, and your Anthropic key to double-check what the readers find. Usually 3 to 11 AI calls, never more than 22.')).toBeTruthy();
+    expect(screen.getByText('Uses your Google key, and your Anthropic key to double-check what the critics find. Usually 3 to 11 AI calls, never more than 22.')).toBeTruthy();
   });
   it('offers no join or split for a debated section, and no Start with everything left out', () => {
     render(<CheckParts readers={3} draft={{ agenda: [], parts: [part('P1', 'A. B.', { state: 'done' }), part('P2', 'C. D.')] }} sentBefore recipients={{ run: 'X' }} calls={{ fewest: 1, most: 1, ceiling: 1 }} actions={spies()} />);
-    expect(screen.queryByRole('button', { name: /Join section/ })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Split section 1 in two' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Join passage/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Split passage 1 in two' })).toBeNull();
     expect(screen.getByText('Already debated, so it can’t be joined or split.')).toBeTruthy();
     expect(screen.queryByText('Step 2 of 2 · nothing has been sent yet')).toBeNull();
-    expect(screen.getByText('Keep at least one section.')).toBeTruthy();
+    expect(screen.getByText('Keep at least one passage.')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Start the test' })).toHaveProperty('disabled', true);
   });
 });
@@ -96,27 +96,39 @@ describe('each section in full (t/3979)', () => {
       actions={{ onJoin: noop, onSplit: noop, onFixed: noop, onSetAgenda: noop, onStart: noop, onBack: noop }} />);
   };
 
-  it('shows a long section to its last words, under a plain number', () => {
+  it('folds a long passage behind its word count, whole, with the tick outside the fold', () => {
     show(2);
-    const card = screen.getByRole('article', { name: 'Section 1' });
+    const card = screen.getByRole('article', { name: 'Passage 1' });
     expect(card.querySelector('.cp-text')!.textContent).toBe(long);
-    expect(card.querySelector('h4')!.textContent).toBe('Section 1');
+    const fold = card.querySelector('details')!;
+    expect(fold.open).toBe(false);
+    expect(fold.querySelector('summary')!.textContent).toMatch(/^\d+ words · show the text$/);
+    expect(fold.querySelector('summary input')).toBeNull();
     expect(card.textContent).not.toContain('Cut title');
     expect(screen.queryByRole('button', { name: 'Skip to Start' })).toBeNull();
   });
 
-  it('says the AI calls before the first section, for the sections kept', () => {
+  it('opens and hides the text of every passage with one button (t/4004)', () => {
+    show(3);
+    const folds = () => [...document.querySelectorAll('details')].map(d => d.open);
+    fireEvent.click(screen.getByRole('button', { name: 'Show the text of every passage' }));
+    expect(folds()).toEqual([true, true, true]);
+    fireEvent.click(screen.getByRole('button', { name: 'Hide the text of every passage' }));
+    expect(folds()).toEqual([false, false, false]);
+  });
+
+  it('says the AI calls before the first section, for the passages kept', () => {
     show(2);
-    const line = screen.getByText(/^Testing 2 sections takes: /);
+    const line = screen.getByText(/^Testing 2 passages usually takes /);
     expect(line.textContent).toMatch(/3 to 9 AI calls, never more than 18/);
     expect(line.className).toBe('');
-    expect(line.compareDocumentPosition(screen.getByRole('article', { name: 'Section 1' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(line.compareDocumentPosition(screen.getByRole('article', { name: 'Passage 1' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     cleanup();
     show(1);
-    expect(screen.getByText(/^Testing your draft takes: /)).toBeTruthy();
+    expect(screen.getByText(/^Testing your draft usually takes /)).toBeTruthy();
     cleanup();
     show(3, ['P2']);
-    expect(screen.getByText(/^Testing 1 section takes: /)).toBeTruthy();
+    expect(screen.getByText(/^Testing 1 passage usually takes /)).toBeTruthy();
   });
 
   it('offers a way past a long list to Start', () => {
@@ -169,5 +181,29 @@ describe('above Start (t/3871)', () => {
     expect(screen.getByText('Google may read it.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Add a key' }));
     expect(add).toHaveBeenCalled();
+  });
+});
+
+describe('what a test will cost (t/4004)', () => {
+  const show = (estimate?: Parameters<typeof CheckParts>[0]['estimate']) =>
+    render(<CheckParts readers={3} draft={DRAFT} sentBefore={false} recipients={{ run: 'Google' }} calls={{ fewest: 3, most: 14, ceiling: 28 }} estimate={estimate} actions={spies()} />);
+  const calls = { fewest: 3, most: 14, ceiling: 28 };
+
+  it('says dollars as a range only when the model has a price', () => {
+    show({ calls, usd: { low: 0.4, high: 2.3 } });
+    expect(screen.getByText(/It would cost about \$0\.40 to \$2\.30\./)).toBeTruthy();
+    cleanup();
+    show({ calls });
+    expect(document.body.textContent).not.toContain('$');
+    cleanup();
+    show();
+    expect(document.body.textContent).not.toContain('$');
+  });
+
+  it('names a passage by the draft\u2019s own heading where it has one', () => {
+    const headed = { agenda: ['P1', 'P2'], parts: [part('P1', 'Appeals\n\nA person has 30 days.'), part('P2', 'The agency answers.')] };
+    render(<CheckParts readers={3} draft={headed} sentBefore={false} recipients={{ run: 'Google' }} calls={calls} actions={spies()} />);
+    expect(screen.getByRole('checkbox', { name: 'Test passage 1: Appeals' })).toBeTruthy();
+    expect(screen.getByRole('checkbox', { name: 'Test passage 2: Passage 2' })).toBeTruthy();
   });
 });

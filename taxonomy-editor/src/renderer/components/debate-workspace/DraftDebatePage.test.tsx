@@ -16,6 +16,9 @@ import { OLD_TEST } from './DraftStepCard';
 import { StatementTierPills } from './StatementTierPills';
 import { draftSections } from './draftDebateModel';
 
+const { scrolled } = vi.hoisted(() => ({ scrolled: vi.fn() }));
+vi.mock('../../utils/scrollWithin', () => ({ scrollWithin: scrolled }));
+
 const turn = (id: string, part: string, camp: string, round: number, content: string, position?: string, failed?: string) => ({
   id, timestamp: '', type: failed ? 'system' : 'statement', speaker: failed ? 'system' : camp, content, taxonomy_refs: [],
   metadata: { draft: { part, round, camp, ...(failed ? { failed } : { reply: { position, problems: [], notes: [] } }) } },
@@ -62,14 +65,28 @@ const page = (over: Partial<Parameters<typeof DraftDebatePage>[0]> = {}) => rend
 const card = (name: string) => within(screen.getByRole('article', { name }));
 const view = (name: string, mode: RegExp) => fireEvent.click(card(name).getByRole('radio', { name: mode }));
 
-afterEach(cleanup);
+afterEach(() => { cleanup(); scrolled.mockClear(); });
 
 describe('DraftDebatePage', () => {
+  it('opens with the sentence that became the problem in view, also a second one from the same answer', () => {
+    const two: DraftTest = { ...draft, parts: [{ ...draft.parts[0], problems: [problem('p', ['s1']), problem('later', ['s1'])] }, draft.parts[1]] };
+    page({ draft: two, sections: draftSections(two, transcript), startPartId: 'P1', startProblemId: 'later' });
+    expect(scrolled).toHaveBeenCalledTimes(1);
+    const [target, how] = scrolled.mock.calls[0] as [HTMLElement, { block: string }];
+    expect(target.dataset.problem).toBe('later');
+    expect(how).toEqual({ block: 'center' });
+    cleanup();
+    scrolled.mockClear();
+    page();
+    // With no problem to go to, the page opens at its top.
+    expect(scrolled.mock.calls.map(c => c[1])).toEqual([{ block: 'start', behavior: 'auto' }]);
+  });
+
   it('shows one section at a time, each reader’s answer in section words, and what the app did', () => {
     page();
     expect(screen.getByRole('heading', { name: 'Passage 1 of 2: Title P1' })).toBeTruthy();
     expect(card('Safetyist, Opening · Objects').getByText('<b>hidden</b>')).toBeTruthy();
-    expect(screen.queryByText(/I object to this section/)).toBeNull();
+    expect(screen.queryByText(/I object to this passage/)).toBeNull();
     expect(card('First look, Before the debate').getByText('The Safetyist objects: show the score')).toBeTruthy();
     expect(card('List of problems').getByText('1 problem listed from the critics’ objections.')).toBeTruthy();
     expect(card('Second check').getByText('A second model read the list and removed 2 items that the answers did not support.')).toBeTruthy();
