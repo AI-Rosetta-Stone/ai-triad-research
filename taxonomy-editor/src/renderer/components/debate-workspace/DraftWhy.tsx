@@ -15,7 +15,7 @@ const GROUPS = ['Beliefs', 'Desires', 'Intentions', 'Other ideas'] as const;
 const groupOf = (nodeId: string): (typeof GROUPS)[number] =>
   GROUPS.find(g => nodeId.split('-')[1] === g.toLowerCase()) ?? 'Other ideas';
 
-export const NO_IDEAS = 'This answer cited none of the reader’s ideas.';
+export const NO_IDEAS = 'This answer cited none of the critic’s ideas.';
 
 export function DraftWhy({ entry }: { entry: TranscriptEntry }) {
   const nodes = loadedNodes();

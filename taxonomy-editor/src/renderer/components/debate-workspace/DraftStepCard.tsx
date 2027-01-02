@@ -88,7 +88,7 @@ const countOf = (entry: TranscriptEntry | undefined): number => (entry ? entry.t
 
 const TIER_OF: Record<DisplayMode, string> = { text: 'detailed', why: 'why', analysis: 'reasoning' };
 
-function How({ log, groups, label, company, partly }: Pick<DraftStepCardProps, 'log' | 'groups' | 'label' | 'company'> & { partly: boolean }) {
+export function How({ log, groups, label, company, partly }: Pick<DraftStepCardProps, 'log' | 'groups' | 'label' | 'company'> & { partly: boolean }) {
   if (groups.length === 0) return <p className="ds-note">{OLD_TEST}</p>;
   return groups.map(group => (
     <Tries key={group.camp ?? ''} log={log} group={group} who={groups.length > 1 && group.camp ? label(group.camp) : undefined} company={company} partly={partly} />

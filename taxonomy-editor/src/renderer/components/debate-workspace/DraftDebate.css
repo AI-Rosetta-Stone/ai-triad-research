@@ -67,3 +67,8 @@
 .ds-idea-id { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-2); font-size: var(--text-sm); }
 .ds-idea-open { text-align: left; }
 @media (max-width: 639px) { .ds-idea-open { min-height: 44px; } }
+.ds-tabs { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--sp-2); }
+.ds-tabs [aria-current] { border-color: var(--text-primary); font-weight: 700; text-decoration: underline; }
+.ds-fold { margin: var(--sp-2) 0; }
+.ds-fold summary { cursor: pointer; }
+@media (max-width: 639px) { .ds-tabs button, .ds-fold summary { min-height: 44px; } }

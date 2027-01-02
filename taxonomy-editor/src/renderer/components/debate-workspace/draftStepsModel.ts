@@ -59,9 +59,9 @@ const plural = (n: number, one: string): string => `${n} ${one}${n === 1 ? '' : 
 
 /** What the list step made: the problems the readers raised. A wording note is not one (D-333). */
 export function listStatement(part: DraftPart): string {
-  if (!part.problems) return 'No list was saved for this section.';
+  if (!part.problems) return 'No list was saved for this passage.';
   const n = part.problems.filter(p => !p.from_wording).length;
-  return n === 0 ? 'No problem was listed from the readers’ answers.' : `${plural(n, 'problem')} listed from the readers’ objections.`;
+  return n === 0 ? 'No problem was listed from the critics’ answers.' : `${plural(n, 'problem')} listed from the critics’ objections.`;
 }
 
 export function checkStatement(part: DraftPart): string {

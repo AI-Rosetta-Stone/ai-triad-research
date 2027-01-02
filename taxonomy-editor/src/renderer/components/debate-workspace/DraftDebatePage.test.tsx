@@ -67,19 +67,19 @@ afterEach(cleanup);
 describe('DraftDebatePage', () => {
   it('shows one section at a time, each reader’s answer in section words, and what the app did', () => {
     page();
-    expect(screen.getByRole('heading', { name: 'Section 1 of 2: Title P1' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Passage 1 of 2: Title P1' })).toBeTruthy();
     expect(card('Safetyist, Opening · Objects').getByText('<b>hidden</b>')).toBeTruthy();
     expect(screen.queryByText(/I object to this section/)).toBeNull();
     expect(card('First look, Before the debate').getByText('The Safetyist objects: show the score')).toBeTruthy();
-    expect(card('List of problems').getByText('1 problem listed from the readers’ objections.')).toBeTruthy();
+    expect(card('List of problems').getByText('1 problem listed from the critics’ objections.')).toBeTruthy();
     expect(card('Second check').getByText('A second model read the list and removed 2 items that the answers did not support.')).toBeTruthy();
-    expect(screen.queryByRole('article', { name: 'Why each reader objects' })).toBeNull();
+    expect(screen.queryByRole('article', { name: 'Why each critic objects' })).toBeNull();
 
-    fireEvent.click(screen.getAllByRole('button', { name: 'Next section' })[0]);
-    expect(screen.getByRole('heading', { name: 'Section 2 of 2: Title P2' })).toBeTruthy();
-    expect(screen.getByText('The reader read this section and had no objection.')).toBeTruthy();
+    fireEvent.click(screen.getAllByRole('button', { name: 'Next passage' })[0]);
+    expect(screen.getByRole('heading', { name: 'Passage 2 of 2: Title P2' })).toBeTruthy();
+    expect(screen.getByText('The critic read this passage and had no objection.')).toBeTruthy();
     expect(screen.queryByRole('article', { name: 'First look, Before the debate' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Next section' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Next passage' })).toBeNull();
   });
 
   it('shows in How the exact prompt and answer as plain text, and each unused try with its reason', () => {
@@ -114,7 +114,7 @@ describe('DraftDebatePage', () => {
     page();
     const every = within(screen.getByRole('group', { name: 'Every step' }));
     fireEvent.click(every.getByRole('radio', { name: /^Why/ }));
-    expect(card('Safetyist, Opening · Objects').getByText('This answer cited none of the reader’s ideas.')).toBeTruthy();
+    expect(card('Safetyist, Opening · Objects').getByText('This answer cited none of the critic’s ideas.')).toBeTruthy();
     expect(card('List of problems').queryByRole('radio', { name: /^Why/ })).toBeNull();
     expect(card('List of problems').getByRole('radio', { name: 'Statement' }).getAttribute('aria-checked')).toBe('true');
     fireEvent.click(every.getByRole('radio', { name: /^How/ }));
@@ -143,7 +143,7 @@ describe('DraftDebatePage', () => {
     const open = vi.fn();
     const { container } = page({ onOpenProblem: open });
     expect(container.querySelector('.ds-whole blockquote')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Show the whole section' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Show the whole passage' }));
     expect(container.querySelector('.ds-whole blockquote')!.textContent).toBe('Applicants will not see their score.');
     fireEvent.click(screen.getByRole('button', { name: 'Open problem 1' }));
     expect(open).toHaveBeenCalledWith('P1', 'p');
@@ -160,25 +160,29 @@ describe('DraftDebatePage, Design t/3991#8', () => {
     expect(cap.textContent!.startsWith('On ')).toBe(true);
   });
 
-  it('says once that a section had no objection, and keeps each answer a press away', () => {
+  it('says once that no critic objected, with the prompt and answer in a fold and no cards', () => {
     page({ startPartId: 'P2' });
-    expect(screen.queryByRole('article', { name: 'Safetyist, Opening' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Show each reader\u2019s answer' }));
-    expect(card('Safetyist, Opening').getByText('No objection to this section.')).toBeTruthy();
-    // Nothing to explain, so no Why; what was asked and answered stays reachable.
-    expect(card('Safetyist, Opening').queryByRole('radio', { name: /^Why/ })).toBeNull();
-    expect(card('Safetyist, Opening').getByRole('radio', { name: /^How/ })).toBeTruthy();
+    expect(screen.getByText('The critic read this passage and had no objection.')).toBeTruthy();
+    expect(screen.queryByRole('article', { name: /^Safetyist/ })).toBeNull();
+    expect(screen.getByText('What the Safetyist was asked and what it said').closest('details')!.textContent).toContain(OLD_TEST);
+  });
+
+  it('names a lost answer and does not say all the critics had no objection', () => {
+    const lost = [...transcript, turn('f2', 'P2', 'skeptic', 1, 'x', undefined, 'no quote')];
+    const both: DraftTest = { ...draft, parts: [draft.parts[0], part('P2', { entry_ids: ['q2', 'f2'] })] };
+    page({ draft: both, transcript: lost, sections: draftSections(both, lost), startPartId: 'P2' });
+    expect(screen.getByText('The Safetyist read this passage and had no objection. The Skeptic’s answer could not be used.')).toBeTruthy();
   });
 
   it('opens on the first section with an objection when the author came from no problem', () => {
     const quietFirst: DraftTest = { ...draft, parts: [draft.parts[1], draft.parts[0]] };
     page({ draft: quietFirst, sections: draftSections(quietFirst, transcript) });
-    expect(screen.getByRole('heading', { name: 'Section 2 of 2: Title P1' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Passage 2 of 2: Title P1' })).toBeTruthy();
   });
 
   it('opens on the section the author came from', () => {
     page({ startPartId: 'P2' });
-    expect(screen.getByRole('heading', { name: 'Section 2 of 2: Title P2' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Passage 2 of 2: Title P2' })).toBeTruthy();
   });
 
   it('keeps an earlier debate of a section folded below, with its own calls', () => {
@@ -187,7 +191,7 @@ describe('DraftDebatePage, Design t/3991#8', () => {
     const calls = [call({ camp: 'safetyist', run: 0, prompt: 'the old prompt', entry_id: 'o1' }), call({ camp: 'safetyist', run: 1, prompt: 'the new prompt', entry_id: 's1' })].reduce<DraftCallLog>(addDraftCall, {});
     page({ draft: retested, sections: draftSections(retested, [...transcript, old]), transcript: [...transcript, old], log: calls });
     expect(screen.queryByText('Old words.')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Earlier debate of this section' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Earlier debate of this passage' }));
     expect(screen.getByText('The old text.')).toBeTruthy();
     const before = within(screen.getByText('Old words.').closest('article')!);
     fireEvent.click(before.getByRole('radio', { name: /^How/ }));

@@ -11,10 +11,12 @@ import type { TranscriptEntry } from '@lib/debate/types';
 import { scrollWithin } from '../../utils/scrollWithin';
 import { hasDropCap } from './dropCap';
 import { DraftStepCard, type DraftStepCardProps } from './DraftStepCard';
+import { How } from './DraftStepCard';
 import { DraftWords, InDraft } from './DraftWords';
 import { RoundHeading } from './RoundHeading';
 import { StatementTierPills } from './StatementTierPills';
 import { countWord, turnsOf, type DraftSection, type DraftTurn } from './draftDebateModel';
+import { joinNames } from './draftProblemScreenModel';
 import { askedWhy, checkStatement, debatedSections, firstLookCalls, firstLookLines, listStatement, runOf, splitOpening, stepCalls, turnCalls } from './draftStepsModel';
 import './DraftDebate.css';
 
@@ -80,24 +82,38 @@ function FirstLook({ section, shared }: { section: DraftSection; shared: CardSha
   return (
     <DraftStepCard {...card(shared, `first-${section.part.id}`)} name="First look" kind="Before the debate" groups={groups} partly>
       <div className="debate-statement-content prose">
-        {lines.length === 0 ? <p>Nothing was saved for this section.</p> : lines.map(line => <p key={line}>{line}</p>)}
-        {groups.length > 0 && <p className="ds-aside">Each reader read your whole draft in one call, so How covers every section.</p>}
+        {lines.length === 0 ? <p>Nothing was saved for this passage.</p> : lines.map(line => <p key={line}>{line}</p>)}
+        {groups.length > 0 && <p className="ds-aside">Each critic read your whole draft in one call, so How covers every passage.</p>}
       </div>
     </DraftStepCard>
   );
 }
 
-/** A section nobody objected to says so once; each answer, and what was asked to get it, stays a press away. */
-function Quiet({ section, entries, shared }: { section: DraftSection; entries: Map<string, TranscriptEntry>; shared: CardShared }) {
-  const [open, setOpen] = useState(false);
-  const count = section.turns.filter(t => t.round === 1).length;
+/** Every answer that came back was no objection. A lost answer is named, never counted in. */
+const noneObjected = ({ part, turns }: DraftSection): boolean =>
+  part.state === 'done' && turns.some(t => t.silent) && turns.every(t => t.silent || t.failed);
+
+/** Says so once, with no cards; what each critic was asked and answered is a fold away (t/3998 part 6). */
+function Quiet({ section, shared }: { section: DraftSection; shared: CardShared }) {
+  const { turns, part } = section;
+  const heard = turns.filter(t => t.silent);
+  const lost = turns.filter(t => t.failed);
+  const names = (list: readonly DraftTurn[]) => joinNames(list.map(t => `the ${shared.label(t.camp)}`)).replace(/^t/, 'T');
+  const said = lost.length > 0
+    ? `${names(heard)} read this passage and had no objection. ${names(lost)}’s answer could not be used.`
+    : heard.length === 1 ? 'The critic read this passage and had no objection.' : `All ${countWord(heard.length)} critics read this passage and had no objection.`;
   return (
     <>
-      <div className="ds-note">
-        <p>{count === 1 ? 'The reader read this section and had no objection.' : `All ${countWord(count)} readers read this section and had no objection.`}</p>
-        <button type="button" className="dp-link" aria-expanded={open} onClick={() => setOpen(v => !v)}>{open ? 'Hide each reader’s answer' : 'Show each reader’s answer'}</button>
-      </div>
-      {open && <Rounds section={section} entries={entries} shared={shared} />}
+      <p className="ds-note">{said}</p>
+      {turns.map(turn => {
+        const calls = turnCalls(shared.log.draft_calls ?? [], part, turn);
+        return (
+          <details key={turn.id} className="ds-fold">
+            <summary>What the {shared.label(turn.camp)} was asked and what it said</summary>
+            <How log={shared.log} groups={calls.length > 0 ? [{ camp: turn.camp, calls }] : []} label={shared.label} company={shared.company} partly={false} />
+          </details>
+        );
+      })}
     </>
   );
 }
@@ -108,7 +124,7 @@ function AfterRounds({ section, shared }: { section: DraftSection; shared: CardS
   const steps = [
     { step: 'summary' as const, name: 'List of problems', shown: part.problems !== undefined, said: listStatement(part) },
     { step: 'check' as const, name: 'Second check', shown: !!part.checked_by, said: checkStatement(part) },
-    { step: 'why' as const, name: 'Why each reader objects', shown: askedWhy(part, calls), said: 'Each reader was asked why it objects. The answers are on each problem.' },
+    { step: 'why' as const, name: 'Why each critic objects', shown: askedWhy(part, calls), said: 'Each critic was asked why it objects. The answers are on each problem.' },
   ].map(s => ({ ...s, groups: stepCalls(calls, s.step, part) })).filter(s => s.shown || s.groups.length > 0);
   if (steps.length === 0) return null;
   return (
@@ -133,8 +149,8 @@ function WholeSection({ section }: { section: DraftSection }) {
   const changed = part.debated_text !== undefined && part.debated_text !== part.text;
   return (
     <div className="ds-whole">
-      {changed && <p className="ds-note">You have changed this section since the readers read it.</p>}
-      <button type="button" className="dp-link" aria-expanded={open} onClick={() => setOpen(v => !v)}>{open ? 'Hide the section' : 'Show the whole section'}</button>
+      {changed && <p className="ds-note">You have changed this passage since the critics read it.</p>}
+      <button type="button" className="dp-link" aria-expanded={open} onClick={() => setOpen(v => !v)}>{open ? 'Hide the passage' : 'Show the whole passage'}</button>
       {open && <blockquote>{part.debated_text ?? part.text}</blockquote>}
     </div>
   );
@@ -153,7 +169,7 @@ function Earlier({ section, transcript, entries, shared }: {
   if (before.length === 0) return null;
   return (
     <div className="ds-earlier">
-      <button type="button" className="dp-link" aria-expanded={open} onClick={() => setOpen(v => !v)}>Earlier debate of this section</button>
+      <button type="button" className="dp-link" aria-expanded={open} onClick={() => setOpen(v => !v)}>Earlier debate of this passage</button>
       {open && before.map(s => (
         <div key={s.turns[0].id}>
           <blockquote className="ds-then">{s.part.text}</blockquote>
@@ -169,7 +185,7 @@ function Rounds({ section, entries, shared, onOpenProblem }: {
 }) {
   return [...new Set(section.turns.map(t => t.round))].map(round => (
     <div key={round}>
-      <RoundHeading entryId={`${section.part.id}-${round}`} text={`Round ${round}: ${round === 1 ? 'What each reader says first' : 'They answer each other'}`} />
+      <RoundHeading entryId={`${section.part.id}-${round}`} text={`Round ${round}: ${round === 1 ? 'What each critic says first' : 'They answer each other'}`} />
       {section.turns.filter(t => t.round === round).map(turn => (
         <TurnCard key={turn.id} turn={turn} entry={entries.get(turn.id)!} section={section} shared={shared} onOpenProblem={onOpenProblem} />
       ))}
@@ -196,7 +212,7 @@ export function DraftDebatePage({ startPartId, draft, sections, transcript, log,
   const [at, setAt] = useState(() => {
     const debated = debatedSections(sections);
     const from = debated.findIndex(s => s.part.id === startPartId);
-    return from >= 0 ? from : Math.max(0, debated.findIndex(s => !s.quiet));
+    return from >= 0 ? from : Math.max(0, debated.findIndex(s => !noneObjected(s)));
   });
   const [views, setViews] = useState<Views>({ every: 'detailed', own: {} });
   const top = useRef<HTMLHeadingElement>(null);
@@ -216,8 +232,8 @@ export function DraftDebatePage({ startPartId, draft, sections, transcript, log,
   };
   const pager = shown.length > 1 && (
     <div className="ds-pager">
-      {index > 0 && <button type="button" className="dp-link" onClick={() => go(index - 1)}>Previous section</button>}
-      {index < shown.length - 1 && <button type="button" className="dp-link" onClick={() => go(index + 1)}>Next section</button>}
+      {index > 0 && <button type="button" className="dp-link" onClick={() => go(index - 1)}>Previous passage</button>}
+      {index < shown.length - 1 && <button type="button" className="dp-link" onClick={() => go(index + 1)}>Next passage</button>}
     </div>
   );
   return (
@@ -229,14 +245,20 @@ export function DraftDebatePage({ startPartId, draft, sections, transcript, log,
           <StatementTierPills entry={{ id: 'every' }} activeTier={views.every} setEntryDisplayTier={(_, tier) => setViews({ every: tier ?? 'detailed', own: {} })} />
         </div>
       </div>
+      {shown.length > 1 && (
+        <nav className="ds-tabs" aria-label="Passages">
+          {shown.map((s, i) => (
+            <button key={s.part.id} type="button" className="btn" aria-current={i === index ? 'true' : undefined} title={s.part.title} onClick={() => go(i)}>Passage {s.number}</button>
+          ))}
+        </nav>
+      )}
       {!section ? <p>Nothing has been debated yet.</p> : (
         <div key={section.part.id} className="ds-section">
-          <h2 ref={top} tabIndex={-1}>{draft.parts.length > 1 ? `Section ${section.number} of ${draft.parts.length}: ${section.part.title}` : 'The debate on your draft'}</h2>
-          {pager}
+          <h2 ref={top} tabIndex={-1}>{draft.parts.length > 1 ? `Passage ${section.number} of ${draft.parts.length}: ${section.part.title}` : 'The debate on your draft'}</h2>
           <WholeSection section={section} />
           <FirstLook section={section} shared={shared} />
-          {section.quiet
-            ? <Quiet section={section} entries={entries} shared={shared} />
+          {noneObjected(section)
+            ? <Quiet section={section} shared={shared} />
             : <Rounds section={section} entries={entries} shared={shared} onOpenProblem={onOpenProblem} />}
           <AfterRounds section={section} shared={shared} />
           <Earlier section={section} transcript={transcript} entries={entries} shared={shared} />
