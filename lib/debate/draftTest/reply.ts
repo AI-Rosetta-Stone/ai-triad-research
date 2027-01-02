@@ -20,6 +20,8 @@ export interface ReplyOwn { problem: string; removed_by?: string; missing?: stri
 export interface DraftReply {
   /** First round only. */
   position?: DraftSortAnswer;
+  /** Why there is no objection (t/4008). For the screens only: it is not in the statement, so no other call reads it. */
+  why_none?: string;
   problems: ReplyProblem[];
   fixes: ReplyFix[];
   verdicts: ReplyVerdict[];
@@ -126,6 +128,9 @@ function fault(reply: DraftReply, ctx: ReplyContext): string | undefined {
   return undefined;
 }
 
+/** Kept only on a first reading that does not object (t/4008). */
+const reasonForNone = (first: boolean, position: string, v: unknown): { why_none?: string } => (first && position === 'none' ? optional('why_none', v) : {});
+
 export function parseDraftReply(raw: string, ctx: ReplyContext): { reply: DraftReply } | { fault: string } {
   const json = parseAIJson<Row>(raw, { privatePayload: true });
   if (!json || typeof json !== 'object') return { fault: 'not a JSON object' };
@@ -134,6 +139,7 @@ export function parseDraftReply(raw: string, ctx: ReplyContext): { reply: DraftR
   const position = text(json.position) as DraftSortAnswer;
   const reply: DraftReply = {
     ...(first && ['objection', 'condition', 'none'].includes(position) ? { position } : {}),
+    ...reasonForNone(first, position, json.why_none),
     problems: readProblems(first ? json.problems : json.new_problems),
     fixes: fixedPart ? [] : rows(first ? json.fixes : json.new_fixes).map(r => ({ problem: text(r.problem), change: text(r.change), ...optional('cost', r.cost) })),
     verdicts: first ? [] : readVerdicts(json.verdicts, fixedPart).filter(v => ctx.toJudge.includes(v.on)),
