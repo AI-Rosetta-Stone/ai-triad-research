@@ -365,10 +365,10 @@ describe('the overview (t/3964, r5)', () => {
     problem({ id: 'p2', title: 'Checks slow services', raised_by: ['accelerationist'], why: idea('Delay is harm.') }),
   );
 
-  it('lists each problem with who objects, and quotes a repeated idea once', () => {
+  it('lists each problem with who raised it, and quotes a repeated idea once', () => {
     show(two, { name: 'overview' });
-    expect(screen.getByRole('heading', { name: '2 problems the readers raised' })).toBeTruthy();
-    expect(screen.getByText('Skeptic objects · Accelerationist accepts only with a change')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: '2 problems to look at' })).toBeTruthy();
+    expect(screen.getByText('Raised by Accelerationist and Skeptic')).toBeTruthy();
     const box = screen.getByText('The Accelerationist’s reasons on problems 1 and 2 rest on the same idea.').parentElement!;
     expect([...box.querySelectorAll('p')].map(p => p.textContent)).toEqual(['On 1: “Waiting has a cost.”', 'On 2: “Delay is harm.”']);
     fireEvent.click(screen.getByRole('button', { name: 'Open problem 2' }));
@@ -425,17 +425,6 @@ describe('what Design changed after seeing it built (t/3964#18)', () => {
     expect(screen.getByText('First old')).toBeTruthy();
     expect(screen.getByText('Second old')).toBeTruthy();
     for (const write of screen.getAllByRole('button', { name: 'Write my own answer' })) expect(write.className).not.toContain('btn-primary');
-  });
-
-  it('says in the overview only what is true of the readers', () => {
-    open(draftOf(problem({ raised_by: ['skeptic'] })));
-    expect(screen.getByText('The Skeptic objects.')).toBeTruthy();
-    cleanup();
-    open(draftOf(problem({ raised_by: ['accelerationist'] })));
-    expect(screen.getByText('The Accelerationist accepts only with a change.')).toBeTruthy();
-    cleanup();
-    open(draftOf(problem({ raised_by: ['accelerationist', 'skeptic'] })));
-    expect(screen.getByText('Accelerationist and Skeptic object, or accept only with a change.')).toBeTruthy();
   });
 
   it('names the section to finish when it is one the author changed', () => {

@@ -57,10 +57,12 @@ export function inReadingOrder(draft: DraftTest): DraftPart[] {
   return [...onAgenda, ...draft.parts.filter(p => !draft.agenda.includes(p.id) && p.entry_ids.length > 0)];
 }
 
-/** The problems the readers raised, numbered across the draft. Wording notes are not objections (D-333), so they have no number. */
+/** The problems the critics raised, numbered across the draft in the list's order: the most raised first, then reading order
+ *  (t/4005). Wording notes are not objections (D-333), so they have no number. */
 export function numberedProblems(draft: DraftTest): { number: number; part: DraftPart; problem: DraftProblem }[] {
   return inReadingOrder(draft)
     .flatMap(part => (part.problems ?? []).filter(p => !p.from_wording).map(problem => ({ part, problem })))
+    .sort((a, b) => b.problem.raised_by.length - a.problem.raised_by.length)
     .map((entry, i) => ({ number: i + 1, ...entry }));
 }
 

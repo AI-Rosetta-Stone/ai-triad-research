@@ -97,7 +97,7 @@ describe('DraftTestHost wiring (t/3871, #9235 review)', () => {
     const said = { id: 'e1', content: 'I object to this part.', metadata: { draft: { part: 'P1', round: 1, camp: 'skeptic', reply: { position: 'objection' } } } };
     const draft = draftOf(done({ entry_ids: ['e1'], problems: [{ ...problem, raised_by: ['skeptic'], entry_ids: ['e1'] }] }));
     renderWithTopic(<DraftTestHost debate={{ ...debate, transcript: [said] } as unknown as DebateSession} draft={draft} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Read the debate' }));
+    fireEvent.click(screen.getByRole('button', { name: 'How the critics got there' }));
     fireEvent.click(screen.getByRole('button', { name: 'Open problem 1' }));
     expect(screen.getByRole('heading', { name: 'T' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Keep mine as it is' })).toBeTruthy();
@@ -107,13 +107,13 @@ describe('DraftTestHost wiring (t/3871, #9235 review)', () => {
     const s = spies();
     renderWithTopic(<DraftTestHost debate={debate} draft={draftOf(done())} />);
     // t/3964: a finished draft opens on what the readers raised; the agenda is a click away.
-    expect(screen.getByRole('heading', { name: '1 problem the readers raised' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: '1 problem to look at' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Agenda, table and export' }));
     fireEvent.click(screen.getByRole('button', { name: 'Debate this further: Part 1' }));
     expect(s.debateDraftFurther).toHaveBeenCalledWith('P1');
     expect(s.debateDraftPart).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Back to what the readers raised' }));
-    expect(screen.getByRole('heading', { name: '1 problem the readers raised' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: '1 problem to look at' })).toBeTruthy();
   });
 
   it.each([

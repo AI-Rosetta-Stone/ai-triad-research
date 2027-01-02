@@ -1,27 +1,62 @@
 // Copyright (c) 2027 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-// t/3964, t/3982: one row for each listed problem, the same on the finished overview and the unfinished screen.
+// t/3964, t/3982, t/4005: one row for each listed problem, the same on the list and the unfinished screen.
 
+import type { DraftPart, DraftProblem, DraftTest } from '@lib/debate/draftTest/types';
 import type { TranscriptEntry } from '@lib/debate/types';
-import type { numberedProblems } from './draftDebateModel';
-import { readerColumns, verdictLine } from './draftProblemScreenModel';
+import { askedLine, excerptOf, isClosed, passageName, problemState, STATE_WORDS, type Numbered, type WordingNote } from './draftListModel';
+import { joinNames } from './draftProblemScreenModel';
 
-type Numbered = ReturnType<typeof numberedProblems>[number];
+interface Common { draft: DraftTest; label: (id: string) => string }
+
+function Where({ draft, part, problem }: { draft: DraftTest; part: DraftPart; problem: DraftProblem }) {
+  const { before, quote, after } = excerptOf(part.text, problem.quote);
+  return (
+    <>
+      <p className="dr-excerpt">{before}<mark>{quote}</mark>{after}</p>
+      <span>{passageName(draft, part)}</span>
+    </>
+  );
+}
 
 /** `rows` keep the numbers of the whole list, which are the ones the problem screen uses. */
-export function DraftProblemRows({ rows, transcript, label, onOpen }: { rows: readonly Numbered[]; transcript: readonly TranscriptEntry[]; label: (id: string) => string; onOpen: (problemAt: number) => void }) {
+export function DraftProblemRows({ draft, rows, camps, transcript, label, onOpen }: Common & { rows: readonly Numbered[]; camps: readonly { id: string }[]; transcript: readonly TranscriptEntry[]; onOpen: (problemAt: number) => void }) {
   return (
     <ol className="dr-list">
-      {rows.map(row => (
-        <li key={`${row.part.id}/${row.problem.id}`}>
+      {rows.map(({ number, part, problem }) => {
+        const state = problemState(part, problem);
+        const asked = askedLine(part, problem, camps, transcript, label);
+        return (
+          <li key={`${part.id}/${problem.id}`} className={isClosed(state) ? 'dr-closed' : undefined}>
+            <div>
+              <strong>{number}. {problem.title}</strong>
+              <Where draft={draft} part={part} problem={problem} />
+              <span className="dr-row-state">{STATE_WORDS[state]}</span>
+              <b>Raised by {joinNames(problem.raised_by.map(label))}</b>
+              {asked && <span>{asked}</span>}
+            </div>
+            <button type="button" className="dp-link" aria-label={`Open problem ${number}`} onClick={() => onOpen(number - 1)}>Open</button>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+/** Wording notes have no number and no state: they are not objections (D-333). */
+export function DraftWordingRows({ draft, notes, label }: Common & { notes: readonly WordingNote[] }) {
+  return (
+    <ul className="dr-list">
+      {notes.map(({ label: number, part, problem }) => (
+        <li key={`${part.id}/${problem.id}`}>
           <div>
-            <strong>{row.number}. {row.problem.title}</strong>
-            <span>{verdictLine(readerColumns(row.part, row.problem, transcript), label)}</span>
+            <strong>{number}. {problem.title}</strong>
+            <Where draft={draft} part={part} problem={problem} />
+            <b>Noted by {joinNames(problem.raised_by.map(label))}</b>
           </div>
-          <button type="button" className="dp-link" aria-label={`Open problem ${row.number}`} onClick={() => onOpen(row.number - 1)}>Open</button>
         </li>
       ))}
-    </ol>
+    </ul>
   );
 }

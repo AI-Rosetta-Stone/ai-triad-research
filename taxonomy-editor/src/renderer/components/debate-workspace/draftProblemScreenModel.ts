@@ -84,17 +84,6 @@ export function offeredChange(problem: DraftProblem, transcript: readonly Transc
 export const joinNames = (names: readonly string[]): string =>
   names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 
-/** The overview's line under a problem: who objects, then who accepts only with a change. */
-export function verdictLine(columns: readonly ReaderColumn[], campLabel: (id: string) => string): string {
-  const of = (verdict: Verdict) => columns.flatMap(c => (c.state !== 'dropped' && c.verdict === verdict ? [campLabel(c.camp)] : []));
-  const objects = of('objection');
-  const accepts = of('condition');
-  return [
-    objects.length > 0 ? `${joinNames(objects)} ${objects.length === 1 ? 'objects' : 'object'}` : '',
-    accepts.length > 0 ? `${joinNames(accepts)} ${accepts.length === 1 ? 'accepts' : 'accept'} only with a change` : '',
-  ].filter(Boolean).join(' · ') || 'Asked for its reasons, no reader said it holds this problem.';
-}
-
 export interface RepeatedIdea {
   camp: string;
   /** The problems' numbers, in order. */

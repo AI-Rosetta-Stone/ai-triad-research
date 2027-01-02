@@ -1,0 +1,119 @@
+// @vitest-environment jsdom
+// Copyright (c) 2027 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { DraftAnswer, DraftPart, DraftProblem, DraftTest } from '@lib/debate/draftTest/types';
+import type { TranscriptEntry } from '@lib/debate/types';
+import { DraftProblemList, type DraftProblemListProps } from './DraftProblemList';
+import { excerptOf, passageName } from './draftListModel';
+
+const camps = [{ id: 'accelerationist', label: 'Accelerationist' }, { id: 'safetyist', label: 'Safetyist' }, { id: 'skeptic', label: 'Skeptic' }];
+const problem = (id: string, raised_by: string[], over: Partial<DraftProblem> = {}): DraftProblem =>
+  ({ id, title: `Title ${id}`, quote: 'You are responsible.', what: 'x', raised_by, entry_ids: [], fixes: [], ...over });
+const part = (problems: DraftProblem[], over: Partial<DraftPart> = {}): DraftPart =>
+  ({ id: 'P1', title: 'Use it.', text: 'Use it. You are responsible.', debated_text: 'Use it. You are responsible.', after: '', state: 'done', entry_ids: [], problems, ...over });
+const draftOf = (...parts: DraftPart[]): DraftTest => ({ agenda: parts.map(p => p.id), parts });
+const answered = (id: string, kind: DraftAnswer['kind'] | undefined, over: Partial<DraftProblem> = {}) => problem(id, ['skeptic'], { ...(kind ? { answer: { kind } } : {}), ...over });
+
+function show(draft: DraftTest, transcript: TranscriptEntry[] = [], over: Partial<DraftProblemListProps> = {}) {
+  const onOpen = vi.fn();
+  const view = render(<DraftProblemList draft={draft} transcript={transcript} camps={camps} runNote={(_d, _ids, buttons) => buttons} notPeople="AI critics."
+    onOpen={onOpen} onRetest={vi.fn()} onTest={vi.fn()} onReadDebate={vi.fn()} onShowTable={vi.fn()} onClose={vi.fn()} {...over} />);
+  return { ...view, onOpen };
+}
+const row = (number: number) => screen.getByRole('button', { name: `Open problem ${number}` }).closest('li')!;
+
+afterEach(cleanup);
+
+describe('the one list of problems (t/4005)', () => {
+  const groups = draftOf(
+    part([problem('a', ['skeptic']), problem('b', ['accelerationist', 'safetyist', 'skeptic']), problem('note', ['safetyist'], { from_wording: true })]),
+    part([problem('c', ['accelerationist', 'skeptic']), problem('d', ['safetyist'])], { id: 'P2', title: 'Sec. 2 Appeals', text: 'Sec. 2 Appeals\nYou are responsible.', debated_text: 'Sec. 2 Appeals\nYou are responsible.' }),
+  );
+
+  it('groups by how many raised each and numbers in list order, wording notes apart', () => {
+    const { onOpen } = show(groups);
+    expect(screen.getByRole('heading', { level: 2, name: '4 problems to look at' })).toBeTruthy();
+    expect(screen.getByText('2 of them were raised by more than one critic. Start with those.')).toBeTruthy();
+    expect(screen.getAllByRole('heading', { level: 3 }).map(h => h.textContent)).toEqual(['Raised by all three (1)', 'Raised by two (1)', 'Raised by one (2)', 'Found in the wording (1)']);
+    expect([...document.querySelectorAll('.dr-list strong')].map(s => s.textContent)).toEqual(['1. Title b', '2. Title c', '3. Title a', '4. Title d', 'W1. Title note']);
+    expect(screen.getByRole('status').textContent).toBe('0 of 4 problems decided · 0 closed · 0 changed, not tested');
+    expect(row(1).textContent).toContain('Raised by Accelerationist, Safetyist and Skeptic');
+    expect(row(1).textContent).toContain('Passage 1');
+    expect(row(2).textContent).toContain('Sec. 2 Appeals');
+    expect(row(1).querySelector('mark')?.textContent).toBe('You are responsible.');
+    expect(screen.getByText('Noted by Safetyist')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Open the first one' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Open problem 3' }));
+    expect(onOpen.mock.calls).toEqual([[0], [2]]);
+  });
+
+  const states = draftOf(
+    part([answered('open', undefined), answered('kept', 'kept'), answered('aside', 'not_a_problem'), answered('retested', 'changed'), problem('note', ['skeptic'], { from_wording: true, answer: { kind: 'kept' } })]),
+    part([answered('untested', 'changed')], { id: 'P2', text: 'New words.' }),
+  );
+  const WORDS = ['Not decided', '✓ Closed: you kept your wording', '✓ Closed: set aside, not a problem', 'Changed and retested', 'Changed, not tested yet'];
+
+  it('says each of the five states and counts them without the wording notes', () => {
+    show(states);
+    WORDS.forEach((words, i) => expect(within(row(i + 1)).getByText(words)).toBeTruthy());
+    expect(screen.getByRole('status').textContent).toBe('4 of 5 problems decided · 2 closed · 1 changed, not tested');
+    expect([1, 2, 3, 4, 5].map(n => row(n).className)).toEqual(['', 'dr-closed', 'dr-closed', '', '']);
+  });
+
+  it('says the same after the test is saved and loaded again', () => {
+    const first = show(states).container.innerHTML;
+    cleanup();
+    expect(show(JSON.parse(JSON.stringify(states)) as DraftTest).container.innerHTML).toBe(first);
+  });
+
+  it('follows the saved answer when a problem is reopened or its passage is tested again', () => {
+    show(draftOf(part([answered('a', 'changed')], { text: 'New words.' })));
+    expect(within(row(1)).getByText('Changed, not tested yet')).toBeTruthy();
+    cleanup();
+    show(draftOf(part([answered('a', 'changed')], { text: 'New words.', debated_text: 'New words.' })));
+    expect(within(row(1)).getByText('Changed and retested')).toBeTruthy();
+    // The quote is no longer in the passage, so it stands alone.
+    expect(row(1).querySelector('.dr-excerpt')?.textContent).toBe('You are responsible.');
+    cleanup();
+    show(draftOf(part([answered('a', undefined)])));
+    expect(within(row(1)).getByText('Not decided')).toBeTruthy();
+    expect(screen.getByRole('status').textContent).toBe('0 of 1 problem decided · 0 closed · 0 changed, not tested');
+  });
+
+  it('says who agreed when asked and how many answers were lost, and nothing on an older list', () => {
+    show(draftOf(part([problem('a', ['skeptic'], { stand: { accelerationist: 'condition' }, why: { safetyist: 'unread' } }), problem('b', ['skeptic'])])));
+    expect(row(1).textContent).toContain('Agreed when asked: Accelerationist · one answer lost');
+    expect(row(2).textContent).not.toContain('agreed');
+    expect(row(2).textContent).not.toContain('Agreed');
+  });
+
+  it('names the passages every critic read and none objected to', () => {
+    const clear = camps.map(c => ({ id: c.id, content: '', metadata: { draft: { part: 'P1', round: 1, camp: c.id, reply: { position: 'none' } } } } as unknown as TranscriptEntry));
+    const quiet = part([], { entry_ids: camps.map(c => c.id) });
+    const other = part([problem('a', ['skeptic'])], { id: 'P2' });
+    show(draftOf(quiet, other), clear);
+    expect(screen.getByText(/not how serious it is\. Passage 1 had no objections\./)).toBeTruthy();
+    cleanup();
+    show(draftOf(quiet, other), clear.slice(0, 2));
+    expect(screen.queryByText(/had no objections/)).toBeNull();
+    cleanup();
+    show(draftOf({ ...quiet, text: 'New words.' }, other), clear);
+    expect(screen.queryByText(/had no objections/)).toBeNull();
+  });
+
+  it('keeps the quote in the words around it, cut at a word', () => {
+    const long = `${'before '.repeat(30)}You are responsible. ${'after '.repeat(30)}`;
+    const { before, quote, after } = excerptOf(long, 'You are responsible.');
+    expect([before.startsWith('… before'), quote, after.endsWith('after …'), before.length < 100, after.length < 100]).toEqual([true, 'You are responsible.', true, true, true]);
+  });
+
+  it('uses the draft’s own label only where the passage opens with one', () => {
+    const named = part([], { title: 'Section 4 Appeals', text: 'Section 4 Appeals\nText.' });
+    const plain = part([], { id: 'P2', title: 'Inspectors may enter', text: 'Inspectors may enter.' });
+    const draft = draftOf(named, plain);
+    expect([passageName(draft, named), passageName(draft, plain)]).toEqual(['Section 4 Appeals', 'Passage 2']);
+  });
+});

@@ -139,7 +139,7 @@ export function DraftUnfinished({ draft, transcript, camps, runNote, runOff, onO
           return (
             <li key={part.id}>
               <p><strong>Section {draft.parts.indexOf(part) + 1}, {part.title}</strong> <span>{status(part)}</span></p>
-              {mine.length > 0 && <DraftProblemRows rows={mine} transcript={transcript} label={label} onOpen={onOpen} />}
+              {mine.length > 0 && <DraftProblemRows draft={draft} rows={mine} camps={camps} transcript={transcript} label={label} onOpen={onOpen} />}
             </li>
           );
         })}

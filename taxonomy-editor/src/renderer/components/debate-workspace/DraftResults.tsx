@@ -5,17 +5,15 @@
 // answer to it. Presentational: everything that saves or runs comes in as a callback.
 
 import { useState, type ReactNode } from 'react';
-import { joinDraft } from '@lib/debate/draftTest/parts';
 import type { DraftAnswer, DraftTest } from '@lib/debate/draftTest/types';
 import type { TranscriptEntry } from '@lib/debate/types';
 import { countWord, numberedProblems, readerAnswerLost } from './draftDebateModel';
 import { NOT_SAVED } from './ProblemCard';
 import { DraftProblemScreen } from './DraftProblemScreen';
 import { DraftRetest } from './DraftRetest';
-import { DraftProblemRows } from './DraftProblemRows';
-import { DraftChangedSections, DraftLostAnswers, DraftNoObjection, DraftUnfinished, NOT_FINISHED, readSoFar, type ReaderInfo } from './DraftOutcome';
-import { unlistedLine } from './draftProblemsModel';
-import { joinNames, offeredChange, readerColumns, changedSinceRead, noObjection, repeatedIdea, retestOf, type ReaderColumn } from './draftProblemScreenModel';
+import { DraftProblemList } from './DraftProblemList';
+import { DraftNoObjection, DraftUnfinished, NOT_FINISHED, readSoFar, type ReaderInfo } from './DraftOutcome';
+import { offeredChange, readerColumns, noObjection, retestOf } from './draftProblemScreenModel';
 import './DraftResults.css';
 
 export type ResultsView = { name: 'overview' } | { name: 'problem'; at: number } | { name: 'answer'; at: number; start?: string }
@@ -55,75 +53,12 @@ export interface DraftResultsProps {
   actions: ResultsActions;
 }
 
-const NOT_PEOPLE = 'These are AI readers, not people. Their reasons are what they say, and may not be why a person would object.';
+const NOT_PEOPLE = 'These are AI critics, not people. Their reasons are what they say, and may not be why a person would object.';
 
 const capital = (word: string): string => word.charAt(0).toUpperCase() + word.slice(1);
 
 export const stateLine = (readers: number): string =>
   `Finished. ${capital(countWord(readers))} AI ${readers === 1 ? 'reader' : 'readers'} read your draft and argued about it.`;
-
-/** Says only what is true of these readers (t/3964#18). */
-function summaryLine(against: readonly ReaderInfo[], readers: number, columns: readonly ReaderColumn[]): string {
-  if (against.length === 0) return '';
-  const names = new Set(against.map(c => c.id));
-  const verdicts = new Set(columns.flatMap(c => (c.state !== 'dropped' && names.has(c.camp) ? [c.verdict] : [])));
-  const all = against.length === readers && readers > 1;
-  const one = against.length === 1;
-  const who = all ? `All ${countWord(readers)} readers` : one ? `The ${against[0].label}` : joinNames(against.map(c => c.label));
-  const objects = one ? 'objects' : 'object';
-  const accepts = one ? 'accepts' : 'accept';
-  if (!verdicts.has('condition')) return `${who} ${objects}.`;
-  return verdicts.has('objection') ? `${who} ${objects}, or ${accepts} only with a change.` : `${who} ${accepts} only with a change.`;
-}
-
-function Overview({ draft, transcript, camps, onView, runNote, runOff, actions }: Pick<DraftResultsProps, 'draft' | 'transcript' | 'camps' | 'onView' | 'runNote' | 'runOff' | 'actions'>) {
-  const [whole, setWhole] = useState(false);
-  const problems = numberedProblems(draft);
-  const label = (id: string) => camps.find(c => c.id === id)?.label ?? id;
-  const rows = problems.map(p => ({ ...p, columns: readerColumns(p.part, p.problem, transcript) }));
-  const against = camps.filter(c => rows.some(r => r.columns.some(col => col.camp === c.id && col.state !== 'dropped')));
-  const idea = repeatedIdea(problems);
-  const summary = summaryLine(against, camps.length, rows.flatMap(r => r.columns));
-
-  const retested = draft.parts.flatMap((part, i) => (retestOf(part, camps.map(c => c.id), transcript) ? [{ id: part.id, number: i + 1 }] : []));
-
-  return (
-    <div className="dr-page">
-      <p className="dr-state">{stateLine(camps.length)}</p>
-      <h2>{problems.length === 0 ? 'No problem is listed now' : `${problems.length} ${problems.length === 1 ? 'problem' : 'problems'} the readers raised`}</h2>
-      {summary && <p>{summary}</p>}
-      {retested.map(r => (
-        <p key={r.id} className="dr-next">
-          Section {r.number} was tested again. <button type="button" className="dp-link" onClick={() => onView({ name: 'retest', partId: r.id })}>See what the readers say now</button>
-        </p>
-      ))}
-      <DraftChangedSections draft={draft} runNote={runNote} runOff={runOff} onTest={partId => { onView({ name: 'retest', partId }); actions.onTest(partId); }} />
-      {problems.length === 0 && retested.length === 0 && changedSinceRead(draft).length === 0 && <p>That is not the same as no objection: not every reader said it had none. Read the debate to see what each said.</p>}
-      {draft.parts.map((part, i) => {
-        const line = unlistedLine(part, label, 'it');
-        return line && <p key={part.id} className="dr-next">Section {i + 1}: {line}</p>;
-      })}
-      <DraftLostAnswers draft={draft} transcript={transcript} />
-      {idea && (
-        <div className="dr-idea">
-          <strong>The {label(idea.camp)}’s reasons on problems {joinNames(idea.numbers.map(String))} rest on the same idea.</strong>
-          {idea.sentences.slice(0, 3).map((sentence, i) => <p key={idea.numbers[i]}>On {idea.numbers[i]}: “{sentence}”</p>)}
-        </div>
-      )}
-      <DraftProblemRows rows={problems} transcript={transcript} label={label} onOpen={at => onView({ name: 'problem', at })} />
-      {problems.length > 0 && <p className="dr-next"><strong>What to do now:</strong> open problem 1. Your draft changes only when you choose.</p>}
-      <div className="dr-actions">
-        {problems.length > 0 && <button type="button" className="btn btn-primary" onClick={() => onView({ name: 'problem', at: 0 })}>Open problem 1</button>}
-        <button type="button" className="dp-link" onClick={actions.onReadDebate}>Read the debate</button>
-        <button type="button" className="dp-link" aria-expanded={whole} onClick={() => setWhole(v => !v)}>Show my whole draft</button>
-        <button type="button" className="dp-link" onClick={actions.onShowTable}>Agenda, table and export</button>
-        <button type="button" className="dp-link" onClick={actions.onClose}>Close</button>
-      </div>
-      {whole && <p className="dr-draft">{joinDraft(draft.parts)}</p>}
-      <p className="dr-foot">{NOT_PEOPLE}</p>
-    </div>
-  );
-}
 
 /** r3: the author's own words in place of the sentence, with what each reader asked of any change beside them. */
 function Answer({ draft, transcript, camps, view, onView, runNote, runOff, actions }: DraftResultsProps & { view: { name: 'answer'; at: number; start?: string } }) {
@@ -254,7 +189,14 @@ function Home(props: DraftResultsProps) {
   if (numberedProblems(draft).length === 0 && noObjection(draft, camps.map(c => c.id), transcript)) {
     return <DraftNoObjection draft={draft} title={title} transcript={transcript} camps={camps} onEdit={partId => onView({ name: 'section', partId })} onClose={actions.onClose} />;
   }
-  return <Overview {...props} />;
+  return (
+    <DraftProblemList
+      draft={draft} transcript={transcript} camps={camps} runNote={runNote} runOff={runOff} notPeople={NOT_PEOPLE}
+      onOpen={at => onView({ name: 'problem', at })} onRetest={partId => onView({ name: 'retest', partId })}
+      onTest={partId => { onView({ name: 'retest', partId }); actions.onTest(partId); }}
+      onReadDebate={actions.onReadDebate} onShowTable={actions.onShowTable} onClose={actions.onClose}
+    />
+  );
 }
 
 export function DraftResults(props: DraftResultsProps) {
