@@ -14,13 +14,33 @@ const BLANK_LINES = /\n[ \t\r]*\n\s*/g;
 /** A number or letter that opens a list item: "1.", "2)", "3.1", "(a)", "b)", "c.", "(iv)", "B.". */
 const MARKER = String.raw`(?:\d+(?:\.\d+)*[.)]|\d+(?:\.\d+)+|\((?:\d+|[a-z]|[ivx]+)\)|(?:[a-zA-Z]|[ivx]+)\)|(?:[a-z]|[A-H]|[ivx]+)\.)`;
 /** A line that opens an item or a section ("Section 4 Appeals", "Article 5", "§ 6"). "section 4 of the Act" wrapped onto a new line is not one. */
-const NUMBERED_LINE = new RegExp(String.raw`\n(?=[ \t]*(?:${MARKER}[ \t]|(?:Section|Sec\.|Article)[ \t]+\d+(?:\.\d+)*[.:)]?(?=[ \t]*(?:\r?\n|$|[—–A-Z-]))|§[ \t]*\d))`, 'g');
+const NUMBERED_LINE = new RegExp(String.raw`\n(?=[ \t]*(?:${MARKER}[ \t]|(?:Section|SECTION|Sec\.|SEC\.|Article)[ \t]+\d+(?:\.\d+)*[.:)]?(?=[ \t]*(?:\r?\n|$|[—–A-Z-]))|§[ \t]*\d))`, 'g');
 /** A numbered, lettered or bulleted item. */
 const LIST_ITEM = new RegExp(String.raw`^(?:${MARKER}|[-*•])[ \t]`);
 /** A numbered or lettered item; the group is its number. */
 const NUMBERED_ITEM = new RegExp(String.raw`^(${MARKER})[ \t]`);
 /** This many unmarked short lines in a row are a list, not headings stacked on one body. */
 const LIST_RUN = 3;
+
+/** The start of a bill's heading in capitals ("SECTION 1.", "SEC. 2.", "TITLE I"). */
+const CAPITAL_HEADING = /^(?:SECTION|SEC\.|TITLE|SUBTITLE|CHAPTER|PART)[ \t]+(?:\d+[A-Z]?|[IVXLC]+)(?![A-Za-z0-9])/;
+/** The clause that ends a bill's front matter. */
+const ENACTING = /^(?:be it (?:further )?enacted\b|the people of [^\n]{0,80}do enact)/i;
+/** A bill's title block is shorter than this. A longer run of text above an enacting line is a preamble, cut as usual. */
+const FRONT_MATTER_MAX_WORDS = 300;
+
+/** A bill's heading (t/3980): all capitals, with or without a closing period, on one line or several. */
+const isCapitalHeading = (text: string): boolean => CAPITAL_HEADING.test(text) && !/[a-z]/.test(text);
+
+/**
+ * Which units always stand with what follows them (t/3980): a bill's capital headings, its enacting line, and the title
+ * block above that line.
+ */
+function billLeads(units: readonly string[]): boolean[] {
+  const enacting = units.findIndex(u => ENACTING.test(u.trim()));
+  const front = enacting > 0 && units.slice(0, enacting).join(' ').split(/\s+/).length <= FRONT_MATTER_MAX_WORDS;
+  return units.map((u, i) => i === enacting || (front && i < enacting) || isCapitalHeading(u.trim()));
+}
 
 /** One short line that ends no sentence: what a heading looks like, and also what an unpunctuated list item looks like. */
 function isShortLine(unit: string): boolean {
@@ -69,13 +89,18 @@ function units(draft: string): string[] {
   if (starts.length > 0 && starts[0] === 0 && slices.length > 1 && slices[0].trim() === '') slices.splice(0, 2, slices[0] + slices[1]);
   const out: string[] = [];
   let held: string[] = [];
-  const isList = (): boolean => held.length >= LIST_RUN && held.every(s => !s.trim().startsWith('#') && !LIST_ITEM.test(s.trim()));
+  // A bill's title block is several short lines, not a list.
+  const leads = billLeads(slices);
+  let bill = false;
+  const isList = (): boolean => !bill && held.length >= LIST_RUN && held.every(s => !s.trim().startsWith('#') && !LIST_ITEM.test(s.trim()));
   slices.forEach((slice, i) => {
-    if (isHeading(slices, i)) { held.push(slice); return; }
+    bill ||= leads[i];
+    if (leads[i] || isHeading(slices, i)) { held.push(slice); return; }
     // Text after a run of short lines keeps the last of them: it is the text's heading (a title block, then "Scope").
     if (isList()) out.push(...held.slice(0, -1), held[held.length - 1] + slice);
     else out.push(held.join('') + slice);
     held = [];
+    bill = false;
   });
   if (isList()) out.push(...held);
   else if (held.length > 0) out.push(held.join(''));   // a heading with nothing after it
@@ -109,7 +134,21 @@ export function splitDraft(draft: string): DraftPart[] {
 }
 
 /** A line that names a section: Markdown, "Section 4", "§ 6", or a short numbered line. */
-const SECTION_LINE = new RegExp(String.raw`^(?:#{1,6}[ \t]|(?:Section|SECTION|Sec\.|Article|ARTICLE)[ \t]+\d|§[ \t]*\d|\d+(?:\.\d+)*\.?[ \t]+[A-Z])`);
+const SECTION_LINE = new RegExp(String.raw`^(?:#{1,6}[ \t]|(?:Section|SECTION|Sec\.|SEC\.|Article|ARTICLE)[ \t]+\d|§[ \t]*\d|\d+(?:\.\d+)*\.?[ \t]+[A-Z])`);
+
+/** The section headings of a text, in order. A bill's capital heading is taken whole, though it may run over lines. */
+function sectionHeadings(text: string): string[] {
+  const lines = text.split('\n').map(l => l.trim());
+  const found: string[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    if (isCapitalHeading(lines[i])) {
+      const whole = [lines[i]];
+      while (lines[i + 1] && !/[a-z]/.test(lines[i + 1]) && !LIST_ITEM.test(lines[i + 1]) && !CAPITAL_HEADING.test(lines[i + 1])) whole.push(lines[++i]);
+      found.push(whole.join(' '));
+    } else if (SECTION_LINE.test(lines[i]) && isShortLine(lines[i])) found.push(lines[i]);
+  }
+  return found;
+}
 
 /**
  * What a part's nodes are matched against (t/3770#9 point 8): the part, under the nearest section heading before it when
@@ -117,11 +156,11 @@ const SECTION_LINE = new RegExp(String.raw`^(?:#{1,6}[ \t]|(?:Section|SECTION|Se
  */
 export function withSectionHeading(parts: readonly DraftPart[], id: string): string {
   const i = indexOfPart(parts, id, 'Match a part to the taxonomy');
-  const isSection = (line: string): boolean => SECTION_LINE.test(line.trim()) && isShortLine(line);
   const { text } = parts[i];
-  if (isSection(text.trim().split('\n')[0])) return text;
-  const heading = joinDraft(parts.slice(0, i)).split('\n').reverse().find(isSection);
-  return heading ? `${heading.trim()}\n${text}` : text;
+  const first = text.trim().split('\n')[0].trim();
+  if (isCapitalHeading(first) || (SECTION_LINE.test(first) && isShortLine(first))) return text;
+  const heading = sectionHeadings(joinDraft(parts.slice(0, i))).pop();
+  return heading ? `${heading}\n${text}` : text;
 }
 
 export function joinDraft(parts: readonly DraftPart[]): string {

@@ -2,7 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { describe, it, expect } from 'vitest';
-import { splitDraft, joinDraft, mergeWithNext, splitPartAt, partTitle, problemTitle } from './parts.js';
+import { splitDraft, joinDraft, mergeWithNext, splitPartAt, partTitle, problemTitle, withSectionHeading } from './parts.js';
 import { initialAgenda } from './agenda.js';
 import { withoutAuthorWords } from './authorWords.js';
 import type { DraftPart, DraftSortAnswer, DraftTest } from './types.js';
@@ -180,5 +180,42 @@ describe('withoutAuthorWords', () => {
     expect(problem.answer.reply).toBe('ZZ-REPLY');
     const plain: { draft_test?: undefined } = {};
     expect(withoutAuthorWords(plain)).toBe(plain);
+  });
+});
+
+// t/3980: a made-up bill in the layout a pasted PDF gives.
+describe('a pasted bill (t/3980)', () => {
+  const FRONT = ['120th CONGRESS', '1st Session', 'S. 0000', 'A BILL', 'To require the testing of automated systems used by the lighthouse service, and for other purposes.',
+    'Be it enacted by the Senate and House of Representatives of the United States of America in Congress assembled,'];
+  const BILL = [...FRONT, 'SECTION 1. SHORT TITLE.', 'This Act may be cited as the ``Lighthouse Testing Act\'\'.',
+    'SEC. 2. TESTING OF AUTOMATED SYSTEMS USED BY THE LIGHTHOUSE SERVICE AND BY ITS\nCONTRACTORS.', '(a) In General.--The Service shall test each system before use.',
+    '(b) Reports.--The Service shall report each year.', 'TITLE II--GENERAL PROVISIONS', 'SEC. 3. EFFECTIVE DATE.\nThis Act takes effect in one year.'].join('\n\n') + '\n';
+
+  it('keeps headings, the title block and the enacting line with the text after them', () => {
+    const parts = splitDraft(BILL);
+    expect(joinDraft(parts)).toBe(BILL);
+    expect(parts.map(p => p.text.split('\n\n').pop()!.split('\n').pop())).toEqual([
+      'This Act may be cited as the ``Lighthouse Testing Act\'\'.', '(a) In General.--The Service shall test each system before use.',
+      '(b) Reports.--The Service shall report each year.', 'This Act takes effect in one year.',
+    ]);
+    expect(parts[0].text.startsWith('120th CONGRESS')).toBe(true);
+    expect(parts[1].text.startsWith('SEC. 2.')).toBe(true);
+    expect(parts[3].text.startsWith('TITLE II')).toBe(true);
+  });
+
+  it('matches a subsection under its whole capital heading', () => {
+    const parts = splitDraft(BILL);
+    expect(withSectionHeading(parts, 'P3')).toBe('SEC. 2. TESTING OF AUTOMATED SYSTEMS USED BY THE LIGHTHOUSE SERVICE AND BY ITS CONTRACTORS.\n(b) Reports.--The Service shall report each year.');
+    expect(withSectionHeading(parts, 'P2')).toBe(parts[1].text);
+  });
+
+  it('holds a title block with whole sentences in it, up to the enacting line', () => {
+    const draft = ['[Printed by the Office]', 'Mr. Example introduced the following bill; which was referred to the committee.', 'Be it enacted by the Senate,', 'SECTION 1. SHORT TITLE.', 'This Act may be cited so.'].join('\n\n');
+    expect(splitDraft(draft)).toHaveLength(1);
+  });
+
+  it('cuts a long preamble above an enacting line as before', () => {
+    const preamble = `Whereas ${'the lamps must stay lit '.repeat(70)}today.`;
+    expect(splitDraft(`${preamble}\n\n${preamble}\n\nBe it enacted by the council,\n\nEach lamp is tested.`)).toHaveLength(3);
   });
 });
