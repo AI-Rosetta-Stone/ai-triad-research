@@ -13,6 +13,7 @@ import { draftTurnPrompt, type DraftTurnKind, type SoulValues } from '../prompts
 import type { SpeakerId } from '../types/phase.js';
 import type { TranscriptEntry } from '../types/session.js';
 import { joinDraft, withSectionHeading } from './parts.js';
+import { startCall, type RecordCall } from './callLog.js';
 import { parseDraftReply, renderStatement, type DraftReply } from './reply.js';
 import { listing, type Listing, type PartTurn } from './listing.js';
 import { draftPositions } from './positions.js';
@@ -42,6 +43,8 @@ export interface RunPartDeps {
   /** Called after each reply, so stopping loses nothing already said. */
   save: (test: DraftTest, added?: TranscriptEntry) => Promise<void>;
   signal?: AbortSignal;
+  /** Saves each try of each call, for the author (t/3990). */
+  record?: RecordCall;
   /** Stop after this many rounds, leaving an unfinished part `stopped`. The trial runs the first reading only (t/3810). */
   rounds?: number;
 }
@@ -175,21 +178,29 @@ async function takeTurn(test: DraftTest, part: DraftPart, camp: RunPartDeps['cam
   let why = '';
   for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
     let raw: string;
+    const ended = startCall(deps.record, { step: 'turn', part_id: part.id, run: part.run ?? 0, round, camp: camp.id, try: attempt, prompt });
     try {
       raw = await deps.ask(prompt, camp.id);
     } catch (err) {
       if (deps.signal?.aborted) {
+        await ended({ unused: 'stopped during the call' });
         console.warn(`[draftTest] WARN: ${part.id} round ${round} ${camp.id}: stopped during the call; no reply saved.`);
         return undefined;
       }
       // The error's name only: its message can quote the request, which holds the draft.
       why = `the AI call failed (${err instanceof Error ? err.name : 'unknown error'})`;
       console.warn(`[draftTest] WARN: ${part.id} round ${round} ${camp.id}, attempt ${attempt}: ${why}`);
+      await ended({ unused: why });
       continue;
     }
     const parsed = parseDraftReply(raw, context);
-    if ('reply' in parsed) return replyEntry(part.id, round, camp.id, parsed.reply, list, [draft, grounding], deps);
+    if ('reply' in parsed) {
+      const entry = replyEntry(part.id, round, camp.id, parsed.reply, list, [draft, grounding], deps);
+      await ended({ answer: raw, entry_id: entry.id });
+      return entry;
+    }
     why = parsed.fault;
+    await ended({ answer: raw, unused: why });
     console.warn(`[draftTest] WARN: ${part.id} round ${round} ${camp.id}, attempt ${attempt}: reply not used: ${why} (${raw.length} characters)`);
   }
   return {

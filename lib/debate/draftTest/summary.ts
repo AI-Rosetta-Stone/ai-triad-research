@@ -16,12 +16,15 @@ import { renderStatement } from './reply.js';
 import { ATTEMPTS } from './runPart.js';
 import type { DraftFix, DraftNote, DraftPart, DraftProblem, DraftTest } from './types.js';
 import { wordsIn } from './quote.js';
+import { startCall, type RecordCall } from './callLog.js';
 
 export interface SummaryDeps {
   /** One AI call, to the model that runs the debate. Throws on a failed call. */
   ask: (prompt: string) => Promise<string>;
   save: (test: DraftTest) => Promise<void>;
   signal?: AbortSignal;
+  /** Saves each try of each call, for the author (t/3990). */
+  record?: RecordCall;
 }
 
 /** One statement of the part's debate, as the summary is shown it. */
@@ -218,11 +221,17 @@ async function askSummary(part: DraftPart, statements: Statement[], deps: Summar
   let best: Parsed | undefined;
   for (let attempt = 1; attempt <= ATTEMPTS && !deps.signal?.aborted; attempt++) {
     let why = 'not a JSON object with a list of problems';
+    let raw: string | undefined;
+    const ended = startCall(deps.record, { step: 'summary', part_id: part.id, run: part.run ?? 0, try: attempt, prompt });
     try {
-      const parsed = parseSummary(await deps.ask(prompt), part, statements);
+      raw = await deps.ask(prompt);
+      const parsed = parseSummary(raw, part, statements);
       if (parsed) {
         best = better(best, parsed);
-        if (!parsed.fault) return best;
+        if (!parsed.fault) {
+          await ended({ answer: raw });
+          return best;
+        }
         why = parsed.fault;
       }
     } catch (err) {
@@ -230,6 +239,7 @@ async function askSummary(part: DraftPart, statements: Statement[], deps: Summar
       why = `the AI call failed (${err instanceof Error ? err.name : 'unknown error'})`;
     }
     console.warn(`[draftTest] WARN: ${part.id} summary, attempt ${attempt}: ${why}`);
+    await ended({ ...(raw === undefined ? {} : { answer: raw }), unused: why });
   }
   return best;
 }
