@@ -67,6 +67,12 @@ describe('merging', () => {
     expect(merged([kept, problem('P1-2', { raised_by: ['skeptic'] })]).stand).toEqual({ accelerationist: 'objection', safetyist: 'condition' });
   });
 
+  it('counts a reader that both raised and noted a problem as raising it only', () => {
+    const joined = merged([problem('P1-1', { raised_by: ['skeptic'] }), note('P1-2')]);
+    expect(joined.raised_by).toEqual(['skeptic']);
+    expect(joined.noted_by).toBeUndefined();
+  });
+
   it('keeps the debated problem more readers raised, and drops only identical changes', () => {
     const fix = problem('x').fixes[0];
     const one = merged([problem('P1-1', { fixes: [fix] }), problem('P1-2', { raised_by: ['safetyist', 'skeptic'], fixes: [fix, { ...fix, id: 'g', text: 'another' }] })]);
@@ -96,6 +102,16 @@ describe('groupProblems', () => {
     const d = deps({ join: ['{"same":[[1,2,3]]}'], mark: [UNMARKED] });
     const out = await groupProblems(test(earlier, part('P2', [problem('P2-1')])), 'P2', d);
     expect(out.parts[1].problems).toEqual([{ ...problem('P2-1'), same_point_as: ['P1-1', 'P1-2'] }]);
+  });
+
+  it('leaves apart two problems the author has answered, rather than lose an answer', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const answered = (id: string) => problem(id, { priority: 'high' as never });
+    const d = deps({ join: ['{"same":[[1,2]]}'], mark: [UNMARKED] });
+    const out = await groupProblems(test(part('P1', [answered('P1-1'), answered('P1-2')], { checked_by: { model: 'm', same_family: true } })), 'P1', d);
+    expect(out.parts[0].problems!.map(p => p.id)).toEqual(['P1-1', 'P1-2']);
+    expect(warn.mock.calls.flat().join(' ')).toContain('not joined');
+    warn.mockRestore();
   });
 
   it('asks an unreadable reply once more, then leaves the list and says nothing was done', async () => {
