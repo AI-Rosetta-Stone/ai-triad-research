@@ -12,25 +12,49 @@ const sonnet = (_model: string, tokensIn: number, tokensOut: number) => (tokensI
 const options: DraftEstimateOptions = { debaters: 3, model: 'claude-sonnet-5-6', checkModel: 'claude-sonnet-5-6', price: sonnet };
 
 describe('the estimate before a test', () => {
-  it('gives a range that holds what the S. 2691 run cost and took', () => {
-    const { usd, seconds, calls } = draftEstimate(test, ['P1', 'P2', 'P3', 'P4'], options);
-    // The run: $2.52, $0.09 for the passage with nothing to object to and about $0.81 for each of the other three.
-    expect(usd!.low).toBeLessThan(0.5);
-    expect(usd!.high).toBeGreaterThan(2.52);
-    expect(usd!.high).toBeLessThan(2.52 * 1.5);
-    // One passage's top covers the dearest passage of that run ($0.83), so a retest is not under-quoted.
-    expect(usd!.high / 4).toBeGreaterThan(0.83);
-    expect(usd!.high / 4).toBeLessThan(0.83 * 1.25);
-    expect(usd!.low / 4).toBeCloseTo(0.09, 1);
-    expect(seconds!.high).toBeGreaterThan(600);
-    expect(seconds!.high).toBeLessThan(1_200);
-    expect(calls).toMatchObject({ fewest: 12, most: 64 });
+  // The two paid runs (t/4009#7, t/4013#3): each passage's length, cost and call seconds, and the whole draft's length.
+  const runs = [
+    { bill: 'S. 2691', draftChars: 12_405, passages: [[1_109, 0.09, 7], [5_704, 0.825, 219], [2_466, 0.798, 192], [3_126, 0.807, 199]] },
+    { bill: 'S. 3312', draftChars: 75_956, passages: [[1_605, 1.12, 164], [2_936, 1.28, 226], [3_046, 1.33, 247], [1_397, 1.35, 202], [3_312, 1.29, 212]] },
+  ] as const;
+
+  /** The run's passages, and one more holding the rest of the draft, which every reader is sent too. */
+  const asRun = (run: (typeof runs)[number]): { test: DraftTest; ids: string[] } => {
+    const ids = run.passages.map((_, i) => `P${i + 1}`);
+    const rest = run.draftChars - run.passages.reduce((sum, [chars]) => sum + chars, 0);
+    const parts = [...run.passages.map(([chars], i) => ({ ...part(ids[i]), text: 'x'.repeat(chars) })), { ...part('rest'), text: 'x'.repeat(Math.max(0, rest)) }];
+    return { test: { agenda: parts.map(p => p.id), parts } as unknown as DraftTest, ids };
+  };
+
+  it.each(runs)('holds what each passage of $bill cost and took, and the whole run', run => {
+    const { test: bill, ids } = asRun(run);
+    run.passages.forEach(([, cost, took], i) => {
+      const one = draftEstimate(bill, [ids[i]], options);
+      expect(one.usd!.low).toBeLessThan(cost);
+      expect(one.usd!.high).toBeGreaterThan(cost);
+      expect(one.seconds!.low).toBeLessThanOrEqual(took);
+      expect(one.seconds!.high).toBeGreaterThan(took);
+    });
+    const all = draftEstimate(bill, ids, options);
+    const total = (column: 1 | 2): number => run.passages.reduce((sum, p) => sum + p[column], 0);
+    expect(all.usd!.low).toBeLessThan(total(1));
+    expect(all.usd!.high).toBeGreaterThan(total(1));
+    expect(all.usd!.high).toBeLessThan(total(1) * 1.6);
+    expect(all.seconds!.high).toBeGreaterThan(total(2));
+    expect(all.seconds!.high).toBeLessThan(total(2) * 2);
+  });
+
+  it('quotes more for the same passage in a longer draft', () => {
+    const [short, long] = runs.map(run => draftEstimate(asRun(run).test, ['P2'], options).usd!.high);
+    expect(long).toBeGreaterThan(short * 1.3);
+    expect(draftEstimate(test, ['P1', 'P2', 'P3', 'P4'], options).calls).toMatchObject({ fewest: 12, most: 64 });
   });
 
   it('is smaller for one passage, and for a passage the author has fixed', () => {
     const one = draftEstimate(test, ['P1'], options);
     const four = draftEstimate(test, ['P1', 'P2', 'P3', 'P4'], options);
     expect(one.usd!.high).toBeCloseTo(four.usd!.high / 4, 6);
+    expect(one.seconds!.high).toBeLessThan(four.seconds!.high);
     const fixed = { ...test, parts: [part('P1', true)] } as unknown as DraftTest;
     expect(draftEstimate(fixed, ['P1'], options).usd!.high).toBeLessThan(one.usd!.high);
   });
