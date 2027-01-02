@@ -60,14 +60,15 @@ const STANDS: readonly string[] = ['objection', 'condition', 'none'];
 const notHeld = (yours: boolean): Answered => ({ stand: 'none', ...(yours ? { why: 'dropped' as const } : {}) });
 
 /** One entry of the reply, or nothing when it gives no usable answer. */
-function readEntry(row: Row, offered: Offered, yours: boolean): { answered: Answered; untraceable: number } | undefined {
+function readEntry(row: Row, offered: Offered, yours: boolean): { answered: Answered; untraceable: number; bare?: true } | undefined {
   const stand = text(row.stand).toLowerCase();
   if (!STANDS.includes(stand)) return undefined;
   const raw = (v: unknown): string => (v && typeof v === 'object' ? `${text((v as Row).text)}${text((v as Row).id)}` : '');
   const free = [text(row.words_take_for_granted), text(row.must_achieve)];
   const blank = ![...KINDS.map(([slot]) => raw(row[slot])), ...free].some(Boolean);
   // Joining a problem with no reason at all is not shown as agreement.
-  if (stand === 'none' || (blank && !yours)) return { answered: notHeld(yours), untraceable: 0 };
+  if (stand === 'none') return { answered: notHeld(yours), untraceable: 0 };
+  if (blank && !yours) return { answered: notHeld(yours), untraceable: 0, bare: true };
   const why: DraftWhy = {};
   let untraceable = 0;
   for (const [slot, kind] of KINDS) {
@@ -125,6 +126,22 @@ async function sendWhy(prompt: string, part: DraftPart, camp: SpeakerId, attempt
   }
 }
 
+/** Fills the answers still open from one reply, and counts what was left out of them. */
+function takeRows(raw: string, answers: (Answered | undefined)[], offered: Offered, yours: readonly boolean[]): { untraceable: number; bare: number } {
+  let untraceable = 0;
+  let bare = 0;
+  for (const row of rows(parseAIJson<Row>(raw, { privatePayload: true })?.why)) {
+    const at = Number(/^L(\d+)$/i.exec(text(row.problem))?.[1]) - 1;
+    if (!(at >= 0 && at < answers.length) || answers[at] !== undefined) continue;
+    const entry = readEntry(row, offered, yours[at]);
+    if (!entry) continue;
+    answers[at] = entry.answered;
+    untraceable += entry.untraceable;
+    if (entry.bare) bare += 1;
+  }
+  return { untraceable, bare };
+}
+
 /** The answers to L1 up, by position; `yours` says which the reader raised. Nothing when the run was stopped during a call. */
 async function askReader(prompt: string, offered: Offered, yours: readonly boolean[], part: DraftPart, camp: SpeakerId, deps: ReasonsDeps): Promise<(Answered | undefined)[] | undefined> {
   const label = `${part.id} ${camp}`;
@@ -135,18 +152,11 @@ async function askReader(prompt: string, offered: Offered, yours: readonly boole
     if (sent === 'stopped') return undefined;
     if (!sent) continue;
     const { raw, ended } = sent;
-    let untraceable = 0;
-    for (const row of rows(parseAIJson<Row>(raw, { privatePayload: true })?.why)) {
-      const at = Number(/^L(\d+)$/i.exec(text(row.problem))?.[1]) - 1;
-      if (!(at >= 0 && at < count) || answers[at] !== undefined) continue;
-      const entry = readEntry(row, offered, yours[at]);
-      if (!entry) continue;
-      answers[at] = entry.answered;
-      untraceable += entry.untraceable;
-    }
+    const { untraceable, bare } = takeRows(raw, answers, offered, yours);
     const missing = answers.filter(a => a === undefined).length;
     if (missing > 0) console.warn(`[draftTest] WARN: ${label} reasons, attempt ${attempt}: ${missing} of ${count} problem(s) not answered`);
     await ended({ answer: raw, ...(missing > 0 ? { unused: `${missing} of ${count} problem(s) not answered` } : {}) });
+    if (bare > 0) console.warn(`[draftTest] WARN: ${label} reasons: ${bare} agreement(s) with another reader's problem gave no reason; saved as none`);
     if (untraceable > 0) console.warn(`[draftTest] WARN: ${label} reasons: ${untraceable} reason(s) left empty, resting on nothing the prompt offered`);
   }
   return answers;
