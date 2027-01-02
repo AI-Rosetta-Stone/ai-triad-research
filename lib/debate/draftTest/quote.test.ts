@@ -36,6 +36,23 @@ describe('a quote found in wrapped, indented text (t/3985)', () => {
   });
 });
 
+describe('a word split by a hyphen at a line end (t/3985)', () => {
+  const TEXT = 'a decision-\r\n        making system under the regula-\n  tion, with pre- and post-sale\nduties for each harbor-master, and pre-\nand post-trial review';
+
+  it.each([
+    ['a real hyphen at the break', 'a decision-making system', 'a decision-\r\n        making system'],
+    ['a word split in two', 'the regulation', 'the regula-\n  tion'],
+    ['a hyphen followed by a space', 'pre- and post-sale duties', 'pre- and post-sale\nduties'],
+    ['a hanging hyphen at a break', 'pre- and post-trial', 'pre-\nand post-trial'],
+  ])('%s', (_, quote, exact) => {
+    expect(wordsIn(TEXT, quote)).toBe(exact);
+  });
+
+  it.each(['harbor master', 'preand post-sale'])('refuses %j', quote => {
+    expect(wordsIn(TEXT, quote)).toBeUndefined();
+  });
+});
+
 describe('a reply that quotes wrapped text (t/3985)', () => {
   const ctx: ReplyContext = { kind: 'first', part: BILL, toJudge: [], problemIds: [], ownIds: [], knownTaxonomyId: () => true };
   const raw = (quote: string, what = 'No hour is set') => JSON.stringify({ position: 'objection', problems: [{ quote, what_goes_wrong: what }], notes: [{ quote: 'a written log', note: 'Which log', kind: 'unclear' }] });
@@ -47,6 +64,7 @@ describe('a reply that quotes wrapped text (t/3985)', () => {
     expect(BILL.replace(problem.quote, 'by six')).toContain("bell'' by six, and shall keep");
     expect(out.reply.notes[0].quote).toBe('a written\r\n        log');
     expect(renderStatement(out.reply, () => '')).toContain('On "before the first vessel leaves": No hour is set');
+    expect(renderStatement(out.reply, () => '')).toContain('Drafting note on "a written log": Which log');
   });
 
   it('tells a quote that is not there from a problem that says nothing', () => {

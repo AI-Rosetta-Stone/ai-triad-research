@@ -8,18 +8,22 @@
 interface Mark { c: string; from: number; to: number }
 
 // A run of quotation marks or apostrophes, a dash (two hyphens, en or em), a run of space, or any one other character.
-const TOKEN = /(["'`“”‘’„‚]+)|(--+|[–—])|(\s+)|([\s\S])/g;
+const TOKEN = /(["'`“”‘’„‚]+)|(--+|[–—])|(\s+)|([\s\S])/gu;
+// The same, with a single hyphen inside a word, and a line break and indent after it, found first, to be passed over.
+const JOINING = new RegExp(`((?<=\\p{L})-(?:[^\\S\\n]*\\n\\s*)?(?=\\p{L}))|${TOKEN.source}`, 'gu');
 const QUOTE = '"';
 const DASH = '—';
 
 /** The text as compared: one style of mark and dash, one space between words and none beside a dash. */
-function fold(text: string): Mark[] {
+function fold(text: string, join: boolean): Mark[] {
   const out: Mark[] = [];
   let space: Mark | undefined;
-  for (const m of text.matchAll(TOKEN)) {
+  for (const m of text.matchAll(join ? JOINING : TOKEN)) {
+    const [marks, dash, blank, other] = m.slice(join ? 2 : 1);
+    if (join && m[1]) continue;
     const at = { from: m.index, to: m.index + m[0].length };
-    if (m[3]) { space = { c: ' ', ...at }; continue; }
-    const c = m[1] ? QUOTE : m[2] ? DASH : m[4];
+    if (blank) { space = { c: ' ', ...at }; continue; }
+    const c = marks ? QUOTE : dash ? DASH : other;
     if (space && out.length > 0 && c !== DASH && out[out.length - 1].c !== DASH) out.push(space);
     space = undefined;
     // One entry for each UTF-16 unit, so a position in the joined string is a position in `out`.
@@ -28,13 +32,20 @@ function fold(text: string): Mark[] {
   return out;
 }
 
-/** The words of `text` that `quote` quotes, exactly as `text` has them, or nothing when it does not hold them. */
-export function wordsIn(text: string, quote: string): string | undefined {
-  if (!quote.trim()) return undefined;
-  if (text.includes(quote)) return quote;
-  const held = fold(text);
-  const sought = fold(quote).map(m => m.c).join('');
+function find(text: string, quote: string, join: boolean): string | undefined {
+  const held = fold(text, join);
+  const sought = fold(quote, join).map(m => m.c).join('');
   if (!sought) return undefined;
   const at = held.map(m => m.c).join('').indexOf(sought);
   return at < 0 ? undefined : text.slice(held[at].from, held[at + sought.length - 1].to);
+}
+
+/**
+ * The words of `text` that `quote` quotes, exactly as `text` has them, or nothing when it does not hold them. A word
+ * split by a hyphen at a line end is looked for last, without its hyphen.
+ */
+export function wordsIn(text: string, quote: string): string | undefined {
+  if (!quote.trim()) return undefined;
+  if (text.includes(quote)) return quote;
+  return find(text, quote, false) ?? find(text, quote, true);
 }
