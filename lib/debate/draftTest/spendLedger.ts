@@ -7,6 +7,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { ActionableError } from '../errors.js';
 import type { ExtendedAIAdapter, GenerateOptions } from '../aiAdapter.js';
+import type { TokenUsage } from '../../ai-client/types.js';
+import { draftCacheMarks } from './cacheMarks.js';
 import { DRAFT_TEMPERATURE } from './host.js';
 
 /** A token is taken as this many characters, fewer than measured (3.1), so an estimate is high. */
@@ -15,14 +17,23 @@ const CHARS_PER_TOKEN = 2.5;
 const WORST_OUTPUT_TOKENS = 16_384;
 
 /** A reply's token counts and, when the provider says, the model that answered. */
-type Used = { inputTokens: number; outputTokens: number; served?: string };
+type Used = { inputTokens: number; outputTokens: number; cachedTokens?: number; cacheWriteTokens?: number; served?: string };
 
-export function spendLedger(file: string, cap: number | undefined, price: (model: string, tokensIn: number, tokensOut: number, served?: string) => number | undefined) {
+/** What a reply cost, from all its counts: Claude's input count leaves the stored and re-read text out (t/4017). */
+const counts = (u: Used): TokenUsage => ({ promptTokens: u.inputTokens, completionTokens: u.outputTokens, cachedTokens: u.cachedTokens, cacheWriteTokens: u.cacheWriteTokens });
+
+export function spendLedger(file: string, cap: number | undefined, price: (model: string, usage: TokenUsage, served?: string) => number | undefined) {
   let total = fs.existsSync(file)
     ? fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).reduce((sum, line) => sum + (JSON.parse(line) as { usd: number }).usd, 0)
     : 0;
-  const worst = (model: string, prompt: string, maxTokens = 0): number | undefined =>
-    price(model, Math.ceil(prompt.length / CHARS_PER_TOKEN), Math.max(WORST_OUTPUT_TOKENS, maxTokens));
+  const worst = (model: string, prompt: string, maxTokens = 0): number | undefined => {
+    const input = Math.ceil(prompt.length / CHARS_PER_TOKEN);
+    const completionTokens = Math.max(WORST_OUTPUT_TOKENS, maxTokens);
+    const plain = price(model, { promptTokens: input, completionTokens });
+    // A marked prompt may be stored whole, which Claude charges above the input price (t/4017).
+    if (plain === undefined || draftCacheMarks(prompt).length === 0) return plain;
+    return Math.max(plain, price(model, { promptTokens: 0, cacheWriteTokens: input, completionTokens }) ?? 0);
+  };
 
   return {
     spent: (): number => total,
@@ -42,7 +53,7 @@ export function spendLedger(file: string, cap: number | undefined, price: (model
       call: object, model: string, prompt: string, used: Used | undefined,
       { maxTokens, sent = true }: { maxTokens?: number; sent?: boolean } = {},
     ): void {
-      const usd = (used ? price(model, used.inputTokens, used.outputTokens, used.served) : sent ? worst(model, prompt, maxTokens) : 0) ?? 0;
+      const usd = (used ? price(model, counts(used), used.served) : sent ? worst(model, prompt, maxTokens) : 0) ?? 0;
       total += usd;
       fs.mkdirSync(path.dirname(file), { recursive: true });
       fs.appendFileSync(file, `${JSON.stringify({ ...call, model, ...used, usd, failed: used ? undefined : true, sent: sent ? undefined : false, at: new Date().toISOString() })}\n`);
@@ -68,7 +79,7 @@ export async function paidReply(
   let used: Used | undefined;
   try {
     // Only the named model: a fallback model may belong to a company the author did not keep.
-    return await adapter.generateText(prompt, model, { noFallback: true, temperature: DRAFT_TEMPERATURE, maxTokens, ...limits, onUsage: u => { used = u; } });
+    return await adapter.generateText(prompt, model, { noFallback: true, temperature: DRAFT_TEMPERATURE, maxTokens, ...limits, cachePrefixEnds: draftCacheMarks(prompt), onUsage: u => { used = u; } });
   } finally {
     ledger.record(call, model, prompt, used, { maxTokens, sent: before === undefined || requests() !== before });
   }

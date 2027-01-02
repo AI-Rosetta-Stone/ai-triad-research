@@ -61,7 +61,8 @@ import type {
 export interface GenerateOptions extends SharedGenerateOptions {
   /** Called with the provider's token counts of a successful `generateText` call (t/3176: a setup step records what it spent). */
   /** `served` is the model the provider says answered, when it says: what an Azure call is priced by (t/3912). */
-  onUsage?: (usage: { inputTokens: number; outputTokens: number; model: string; served?: string }) => void;
+  /** Claude's `inputTokens` leaves out what it stored or re-read (t/4017): a cost needs `cachedTokens` and `cacheWriteTokens` too. */
+  onUsage?: (usage: { inputTokens: number; outputTokens: number; cachedTokens?: number; cacheWriteTokens?: number; model: string; served?: string }) => void;
   /** Only the named model may answer: `generateText` does not try the registry's fallback chain (t/3563). */
   noFallback?: boolean;
   // Re-declare commonly used fields for resilience against resolution failures
@@ -187,7 +188,11 @@ function resolveApiKey(backend: string, explicitKey?: string): string {
 /** Hand a caller that asked for them the provider's token counts (t/3176). */
 function reportUsage(options: GenerateOptions | undefined, result: ProviderResult, model: string): void {
   const { usage, providerReportedModel: served } = result;
-  options?.onUsage?.({ inputTokens: usage?.promptTokens ?? 0, outputTokens: usage?.completionTokens ?? 0, model, served });
+  const { cachedTokens, cacheWriteTokens } = usage ?? {};
+  options?.onUsage?.({
+    inputTokens: usage?.promptTokens ?? 0, outputTokens: usage?.completionTokens ?? 0, model, served,
+    ...(cachedTokens ? { cachedTokens } : {}), ...(cacheWriteTokens ? { cacheWriteTokens } : {}),
+  });
 }
 
 function emitUsageTelemetry(
