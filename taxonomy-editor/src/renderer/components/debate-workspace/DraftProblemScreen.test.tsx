@@ -69,12 +69,70 @@ describe('the critic cards (t/3996)', () => {
     expect(idea.textContent).toBe('skp-beliefs-999 (unknown node)');
     fireEvent.click(idea);
     expect(screen.getByRole('dialog')).toBeTruthy();
+    const values = skeptic.getByRole('button', { name: 'From its values: Skeptic, Wants' });
+    expect(values.getAttribute('aria-expanded')).toBe('false');
+    expect(card('Skeptic').textContent).not.toContain('Somebody must answer for it.');
+    fireEvent.click(values);
+    expect(values.getAttribute('aria-expanded')).toBe('true');
     expect(skeptic.getByText('From the Skeptic’s own values: “Somebody must answer for it.”')).toBeTruthy();
     expect(skeptic.getByText('No idea or value was named for this reason.')).toBeTruthy();
     expect(idea.parentElement?.textContent).toBe('Related idea: skp-beliefs-999 (unknown node)');
     expect(card('Skeptic').textContent).not.toMatch(/rests on/i);
     expect(card('Skeptic').className).toContain('dr-of-skeptic');
     expect([...card('Skeptic').querySelectorAll('dt')].map(t => t.textContent)).toEqual(['Believes', 'Wants', 'Would do instead', 'Your draft assumes']);
+  });
+});
+
+describe('the critics’ table (t/4044)', () => {
+  const width = (px: number) => vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(px);
+  afterEach(() => { vi.restoreAllMocks(); });
+  const two = draftOf(problem({
+    stand: { accelerationist: 'none', safetyist: 'condition' },
+    why: {
+      skeptic: { must_achieve: 'A named authority answers.', belief: { text: 'Terms go unread.' }, desire: { text: 'Named owners.', line: 'Somebody must answer for it.' } },
+      safetyist: { belief: { text: 'Checks are skipped.', line: 'Check before use.' } },
+    },
+  }));
+  const table = () => screen.getByRole('table', { name: 'The critics’ reasons' });
+  const cells = (name: string) => [...(within(table()).getByRole('rowheader', { name }).parentElement?.querySelectorAll('td') ?? [])];
+
+  it('lines the same question up on one row for every critic', () => {
+    width(1200);
+    show(two);
+    expect(screen.queryByRole('listitem', { name: 'Skeptic' })).toBeNull();
+    expect(within(table()).getAllByRole('columnheader').map(th => th.querySelector('strong')?.textContent)).toEqual(['Skeptic', 'Safetyist', 'Accelerationist']);
+    // A row nobody has anything for is left out.
+    expect(within(table()).getAllByRole('rowheader').map(th => th.textContent)).toEqual(['What would satisfy it', 'Believes', 'Wants']);
+    expect(cells('Believes').map(td => td.firstChild?.textContent)).toEqual(['Terms go unread.', 'Checks are skipped.']);
+    expect(cells('Wants')[1]?.textContent).toBe('Not given');
+  });
+
+  it('gives a critic with no reasons one cell down all the rows', () => {
+    width(1200);
+    show(two);
+    const last = cells('What would satisfy it')[2];
+    expect(last?.getAttribute('rowspan')).toBe('3');
+    expect(last?.textContent).toBe('Not a problem for it');
+    // It spans down, so the rows under the first have only the other two.
+    expect(cells('What would satisfy it')).toHaveLength(3);
+    expect(cells('Believes')).toHaveLength(2);
+  });
+
+  it('opens a values line in its own cell only', () => {
+    width(1200);
+    show(two);
+    expect(table().textContent).not.toMatch(/Somebody must answer|Check before use/);
+    fireEvent.click(within(table()).getByRole('button', { name: 'From its values: Skeptic, Wants' }));
+    expect(cells('Wants')[0]?.textContent).toContain('“Somebody must answer for it.”');
+    expect(table().textContent).not.toContain('Check before use.');
+  });
+
+  it('keeps the cards when there is not room for a table', () => {
+    width(899);
+    show(two);
+    expect(screen.queryByRole('table')).toBeNull();
+    expect(card('Skeptic').textContent).toContain('Terms go unread.');
+    expect(card('Skeptic').textContent).not.toContain('Somebody must answer for it.');
   });
 });
 
