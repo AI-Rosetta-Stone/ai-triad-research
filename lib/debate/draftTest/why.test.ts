@@ -156,6 +156,7 @@ describe('askReasons', () => {
 
   it('saves a none, and a joiner with no reason, as none without reasons, and does not ask again', async () => {
     const bare = { belief: slot(), desire: slot(), intention: slot(), words_take_for_granted: '', must_achieve: '' };
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const s = setup([reply(answer('L1', { ...bare, stand: 'none' }), answer('L2', bare))]);
     const other = { raised_by: ['safetyist'] };
     const test = await s.run(draft([problem('P1-1', other), problem('P1-2', other)]));
@@ -165,6 +166,9 @@ describe('askReasons', () => {
     }
     await s.run(test);
     expect(s.prompts).toHaveLength(1);
+    // Only the agreement with nothing behind it is counted, and no draft words are logged.
+    expect(warn.mock.calls.join(' ')).toContain('1 agreement(s)');
+    expect(warn.mock.calls.join(' ')).not.toContain('ZZ');
   });
 
   it('saves a reader whose reply was lost twice as unread, never as none', async () => {
