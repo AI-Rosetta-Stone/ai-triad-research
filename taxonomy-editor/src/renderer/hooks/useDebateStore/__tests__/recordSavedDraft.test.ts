@@ -22,11 +22,25 @@ function saved(debate: object): DebateStore['sessions'] {
   return state.sessions;
 }
 
+const listed = (answer?: string) => ({ id: 'L1', raised_by: ['safetyist'], ...(answer ? { answer: { kind: answer } } : {}) });
+const draftOf = (extra: object) => ({ draft_test: { agenda: ['P1'], parts: [{ id: 'P1', state: 'done', entry_ids: [], text: 'new', debated_text: 'new', ...extra }] } });
+
 describe('recordSaved and a draft test’s row (t/4021)', () => {
-  it('counts a finished draft over a not-started row', () => {
-    const part = { id: 'P1', state: 'done', entry_ids: [], problems: [{ id: 'L1', raised_by: ['safetyist'], answer: { kind: 'kept' } }] };
-    const rows = saved({ draft_test: { agenda: ['P1'], parts: [part] } });
-    expect(rows[0].draft).toMatchObject({ read: 1, started: true, problems: 1, decided: 1 });
+  it.each([
+    ['a run that finishes', { problems: [listed()] }, { read: 1, started: true, problems: 1, decided: 0 }],
+    ['a problem decided', { problems: [listed('kept')] }, { problems: 1, decided: 1 }],
+    ['a changed passage not yet tested', { debated_text: 'old', problems: [listed('changed')] }, { decided: 1, untested: 1 }],
+    ['a changed passage tested again', { problems: [listed('changed')] }, { decided: 1, untested: 0 }],
+  ])('recounts after %s', (_name, part, counts) => {
+    const rows = saved(draftOf(part));
+    expect(rows[0].draft).toMatchObject(counts);
     expect(rows[1]).toEqual({ id: 'd2', title: 'Other' });
+  });
+
+  it('gives an ordinary debate no draft field', () => {
+    let state = { sessions: [{ id: 'd1', title: 'Old' }] } as unknown as DebateStore;
+    recordSaved(change => { state = { ...state, ...(typeof change === 'function' ? change(state) : change) }; },
+      { id: 'd1', title: 'New', transcript: [] } as unknown as DebateSession, { caller: 'test' }, 'full');
+    expect(state.sessions[0]).not.toHaveProperty('draft');
   });
 });

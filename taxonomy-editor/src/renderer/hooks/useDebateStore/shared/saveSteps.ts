@@ -20,11 +20,13 @@ type SaveDiag = { caller: string } & Record<string, unknown>;
 
 /** What every save path does once the server has the debate: refresh this debate's row in the sessions list and record the save. */
 export function recordSaved(set: StoreSet, activeDebate: DebateSession, saveDiag: SaveDiag, mode: string, saveVersion?: number): void {
+  // The same function the list index uses; an ordinary debate gets no field at all.
+  const draft = draftListSummary(activeDebate as unknown as Record<string, unknown>);
   set((state) => ({
     sessions: state.sessions.map((s) =>
       s.id === activeDebate.id
         // t/4021: a draft test's row is counted again too, or a finished run still reads as it did when the list loaded.
-        ? { ...s, title: activeDebate.title, updated_at: activeDebate.updated_at, phase: activeDebate.phase, draft: draftListSummary(activeDebate as unknown as Record<string, unknown>) }
+        ? { ...s, title: activeDebate.title, updated_at: activeDebate.updated_at, phase: activeDebate.phase, ...(draft ? { draft } : {}) }
         : s,
     ),
   }));
