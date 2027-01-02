@@ -49,7 +49,7 @@ afterEach(cleanup);
 describe('the problem screen (t/3964, r1)', () => {
   it('names each critic and its stance over its own reasons', () => {
     show(draftOf(problem()));
-    expect(card('Accelerationist').textContent).toContain('Wants a change');
+    expect(card('Accelerationist').textContent).toContain('Would accept it with a change');
     expect(card('Skeptic').textContent).toContain('Objects');
     expect(within(card('Skeptic')).getByText('What would satisfy the Skeptic')).toBeTruthy();
     expect(within(card('Skeptic')).getByText('A named authority answers.')).toBeTruthy();

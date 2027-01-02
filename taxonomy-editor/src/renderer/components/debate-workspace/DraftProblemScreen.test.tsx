@@ -42,7 +42,7 @@ describe('the critic cards (t/3996)', () => {
     expect(screen.getAllByRole('listitem').map(li => li.getAttribute('aria-label'))).toEqual(['Skeptic', 'Safetyist', 'Accelerationist']);
     expect(card('Skeptic').querySelector('.dr-mark')?.textContent).toBe('Raised it');
     expect(card('Safetyist').querySelector('.dr-mark')?.textContent).toBe('Agreed when asked');
-    expect(card('Safetyist').textContent).toContain('Wants a change');
+    expect(card('Safetyist').textContent).toContain('Would accept it with a change');
     expect(card('Safetyist').textContent).toContain('A person checks it.');
     expect(card('Accelerationist').textContent).toBe('AccelerationistAskedNot a problem for it');
   });
@@ -74,7 +74,7 @@ describe('the critic cards (t/3996)', () => {
     expect(idea.parentElement?.textContent).toBe('Related idea: skp-beliefs-999 (unknown node)');
     expect(card('Skeptic').textContent).not.toMatch(/rests on/i);
     expect(card('Skeptic').className).toContain('dr-of-skeptic');
-    expect([...card('Skeptic').querySelectorAll('dt')].map(t => t.textContent)).toEqual(['Believes', 'Wants', 'Would do', 'Says your words take for granted']);
+    expect([...card('Skeptic').querySelectorAll('dt')].map(t => t.textContent)).toEqual(['Believes', 'Wants', 'Would do instead', 'Your draft assumes']);
   });
 });
 
