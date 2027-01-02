@@ -41,7 +41,7 @@ afterAll(() => {
 describe('listDebateSessions draft counts (t/4021)', () => {
   it('rebuilds an older index, counts the draft, and writes no draft text into it', async () => {
     await listDebateSessions();
-    const part = { id: 'P1', title: 'SECRET TITLE', text: 'SECRET TEXT', state: 'done', entry_ids: [], problems: [{ id: 'L1', statement: 'SECRET PROBLEM' }] };
+    const part = { id: 'P1', title: 'SECRET TITLE', text: 'SECRET TEXT', state: 'done', entry_ids: [], problems: [{ id: 'L1', statement: 'SECRET PROBLEM', raised_by: [] }] };
     writeDebate('d1', { active_povers: [], draft_test: { agenda: ['P1'], parts: [part] } });
     const index = path.join(h.root, 'debates', '.debate-index.json');
     const mtimeMs = fs.statSync(path.join(h.root, 'debates', 'debate-d1.json')).mtimeMs;

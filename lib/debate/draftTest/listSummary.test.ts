@@ -6,7 +6,7 @@ import { draftListSummary } from './listSummary';
 
 const part = (id: string, state: string, extra: object = {}) =>
   ({ id, title: 'SECRET TITLE', text: 'SECRET TEXT', debated_text: 'SECRET TEXT', state, entry_ids: [], ...extra });
-const problem = (extra: object = {}) => ({ id: 'L1', statement: 'SECRET PROBLEM', ...extra });
+const problem = (extra: object = {}) => ({ id: 'L1', statement: 'SECRET PROBLEM', raised_by: [], ...extra });
 const CAMPS = ['accelerationist', 'safetyist'];
 const said = (camp: string, position: string) => ({ id: `E-${camp}`, metadata: { draft: { camp, round: 1, reply: { position } } } });
 const summed = (draft: unknown, transcript: unknown[] = []) => draftListSummary({ draft_test: draft, active_povers: [...CAMPS, 'user'], transcript });
