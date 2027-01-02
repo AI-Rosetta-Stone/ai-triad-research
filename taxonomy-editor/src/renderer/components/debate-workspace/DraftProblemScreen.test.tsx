@@ -74,6 +74,8 @@ describe('the critic cards (t/3996)', () => {
     expect(card('Skeptic').textContent).not.toContain('Somebody must answer for it.');
     fireEvent.click(values);
     expect(values.getAttribute('aria-expanded')).toBe('true');
+    expect(values.textContent).toBe('Hide its values');
+    expect(values.getAttribute('aria-label')).toBe('Hide its values: Skeptic, Wants');
     expect(skeptic.getByText('From the Skeptic’s own values: “Somebody must answer for it.”')).toBeTruthy();
     expect(skeptic.getByText('No idea or value was named for this reason.')).toBeTruthy();
     expect(idea.parentElement?.textContent).toBe('Related idea: skp-beliefs-999 (unknown node)');

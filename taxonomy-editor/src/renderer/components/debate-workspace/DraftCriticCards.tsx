@@ -24,9 +24,10 @@ function Source({ reason, label, of }: { reason: DraftReason; label: string; of:
   const [open, setOpen] = useState(false);
   if (reason.idea) return <span className="dr-source">Related idea: <NodePopupButton nodeId={reason.idea} className="dp-link dr-idea-open" detailed /></span>;
   if (!reason.line) return <span className="dr-source">No idea or value was named for this reason.</span>;
+  const does = open ? 'Hide its values' : 'From its values';
   return (
     <>
-      <button type="button" className="dp-link dr-values" aria-expanded={open} aria-label={`From its values: ${label}, ${of}`} onClick={() => setOpen(v => !v)}>From its values</button>
+      <button type="button" className="dp-link dr-values" aria-expanded={open} aria-label={`${does}: ${label}, ${of}`} onClick={() => setOpen(v => !v)}>{does}</button>
       {open && <span className="dr-source">From the {label}’s own values: “{reason.line.replace(/^\d{1,2}[.)]\s+/, '')}”</span>}
     </>
   );
