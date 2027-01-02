@@ -73,7 +73,7 @@ describe('DraftDebatePage', () => {
     expect(card('First look, Before the debate').getByText('The Safetyist objects: show the score')).toBeTruthy();
     expect(card('List of problems').getByText('1 problem listed from the critics’ objections.')).toBeTruthy();
     expect(card('Second check').getByText('A second model read the list and removed 2 items that the answers did not support.')).toBeTruthy();
-    expect(screen.queryByRole('article', { name: 'Why each critic objects' })).toBeNull();
+    expect(screen.queryByRole('article', { name: 'The critics’ reasons' })).toBeNull();
 
     fireEvent.click(screen.getAllByRole('button', { name: 'Next passage' })[0]);
     expect(screen.getByRole('heading', { name: 'Passage 2 of 2: Title P2' })).toBeTruthy();
@@ -210,5 +210,45 @@ describe('StatementTierPills', () => {
     expect(screen.getAllByRole('radio').map(r => r.textContent)).toEqual(['Statement', 'How']);
     fireEvent.keyDown(screen.getByRole('radio', { name: 'Statement' }), { key: 'ArrowRight' });
     expect(set).toHaveBeenLastCalledWith('e', 'reasoning');
+  });
+});
+
+describe('DraftDebatePage, what may not be said (#9316 review)', () => {
+  const withP2 = (over: Partial<DraftPart>, turns: TranscriptEntry[]) => {
+    const both: DraftTest = { ...draft, parts: [draft.parts[0], part('P2', { entry_ids: turns.map(t => t.id), ...over })] };
+    const all = [...transcript.slice(0, 2), ...turns];
+    page({ draft: both, transcript: all, sections: draftSections(both, all), startPartId: 'P2' });
+  };
+
+  it('never calls a passage quiet when every answer was lost', () => {
+    withP2({}, [turn('f3', 'P2', 'safetyist', 1, 'x', undefined, 'no quote'), turn('f4', 'P2', 'skeptic', 1, 'x', undefined, 'no quote')]);
+    expect(screen.queryByText(/had no objection/)).toBeNull();
+    expect(screen.getByRole('article', { name: 'Safetyist, Opening' })).toBeTruthy();
+  });
+
+  it('never calls an unfinished passage quiet', () => {
+    withP2({ state: 'stopped' }, [turn('q2', 'P2', 'safetyist', 1, 'No objection to this part.', 'none')]);
+    expect(screen.queryByText(/had no objection/)).toBeNull();
+    expect(screen.getByRole('article', { name: /^Safetyist, Opening/ })).toBeTruthy();
+  });
+
+  it('says a passage was changed only when its words differ from what the critics read', () => {
+    const line = 'You have changed this passage since the critics read it.';
+    page();
+    expect(screen.queryByText(line)).toBeNull();
+    cleanup();
+    const changed: DraftTest = { ...draft, parts: [{ ...draft.parts[0], debated_text: draft.parts[0].text, text: 'New words.' }, draft.parts[1]] };
+    page({ draft: changed, sections: draftSections(changed, transcript) });
+    expect(screen.getByText(line)).toBeTruthy();
+  });
+
+  it('lists earlier debates newest first', () => {
+    const olds = [turn('o1', 'P1', 'safetyist', 1, 'First words.', 'objection'), turn('o2', 'P1', 'safetyist', 1, 'Second words.', 'objection')];
+    const before = (text: string, id: string) => ({ text, problems: [], result: { positions: {}, entry_ids: [id] } });
+    const twice: DraftTest = { ...draft, parts: [{ ...draft.parts[0], run: 2, earlier: [before('Oldest text.', 'o1'), before('Newer text.', 'o2')] }, draft.parts[1]] };
+    const all = [...transcript, ...olds];
+    const { container } = page({ draft: twice, transcript: all, sections: draftSections(twice, all) });
+    fireEvent.click(screen.getByRole('button', { name: 'Earlier debate of this passage' }));
+    expect([...container.querySelectorAll('.ds-then')].map(e => e.textContent)).toEqual(['Newer text.', 'Oldest text.']);
   });
 });

@@ -124,7 +124,7 @@ function AfterRounds({ section, shared }: { section: DraftSection; shared: CardS
   const steps = [
     { step: 'summary' as const, name: 'List of problems', shown: part.problems !== undefined, said: listStatement(part) },
     { step: 'check' as const, name: 'Second check', shown: !!part.checked_by, said: checkStatement(part) },
-    { step: 'why' as const, name: 'Why each critic objects', shown: askedWhy(part, calls), said: 'Each critic was asked why it objects. The answers are on each problem.' },
+    { step: 'why' as const, name: 'The critics’ reasons', shown: askedWhy(part, calls), said: 'The app asked the critics for their answers and reasons on the listed problems. Each problem shows the reasons of the critics who raised it.' },
   ].map(s => ({ ...s, groups: stepCalls(calls, s.step, part) })).filter(s => s.shown || s.groups.length > 0);
   if (steps.length === 0) return null;
   return (
