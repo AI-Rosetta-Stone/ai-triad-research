@@ -86,6 +86,44 @@ describe('the start of a test', () => {
   });
 });
 
+describe('each section in full (t/3979)', () => {
+  const long = `First line about the terms. ${'More detail follows here. '.repeat(12)}\nThe very last words.`;
+  const part = (n: number) => ({ id: `P${n}`, title: `Cut title ${n}`, text: long, after: '', state: 'not_started' as const, entry_ids: [] });
+  const show = (count: number) => {
+    const parts = Array.from({ length: count }, (_, i) => part(i + 1));
+    const noop = vi.fn();
+    render(<CheckParts draft={{ agenda: parts.map(p => p.id), parts }} sentBefore={false} readers={3} recipients={{ run: 'Anthropic', check: null }} calls={{ fewest: 3, most: 9, ceiling: 18 }}
+      actions={{ onJoin: noop, onSplit: noop, onFixed: noop, onSetAgenda: noop, onStart: noop, onBack: noop }} />);
+  };
+
+  it('shows a long section to its last words, under a plain number', () => {
+    show(2);
+    const card = screen.getByRole('article', { name: 'Section 1' });
+    expect(card.querySelector('.cp-text')!.textContent).toBe(long);
+    expect(card.querySelector('h4')!.textContent).toBe('Section 1');
+    expect(card.textContent).not.toContain('Cut title');
+    expect(screen.queryByRole('button', { name: 'Skip to Start' })).toBeNull();
+  });
+
+  it('says the AI calls before the first section, for the sections kept', () => {
+    show(2);
+    const line = screen.getByText(/^Testing 2 sections takes: /);
+    expect(line.textContent).toMatch(/3 to 9 AI calls, never more than 18/);
+    expect(line.className).toBe('');
+    expect(line.compareDocumentPosition(screen.getByRole('article', { name: 'Section 1' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    cleanup();
+    show(1);
+    expect(screen.getByText(/^Testing your draft takes: /)).toBeTruthy();
+  });
+
+  it('offers a way past a long list to Start', () => {
+    show(9);
+    fireEvent.click(screen.getByRole('button', { name: 'Skip to Start' }));
+    expect(document.activeElement?.contains(screen.getByRole('button', { name: 'Start the test' }))).toBe(true);
+    expect(document.activeElement?.classList.contains('cp-footer')).toBe(true);
+  });
+});
+
 describe('who receives the draft (t/3809)', () => {
   it.each([
     [{ run: 'Google', check: 'Anthropic' }, 'Starting sends your draft to Google and Anthropic, under their terms.'],

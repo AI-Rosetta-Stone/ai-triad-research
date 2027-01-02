@@ -4,7 +4,7 @@
 // t/3814, t/3964 (Design t/3951, s02 and s02b): the start of a test. The author checks how the draft was cut into sections before any AI reads it.
 // Presentational: every change and "Start the test" go out as callbacks, so nothing is sent from here.
 
-import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import type { DraftPart, DraftTest } from '@lib/debate/draftTest/types';
 import { scrollWithin } from '../../utils/scrollWithin';
 import { backOnAgenda, splitPieces } from './checkPartsModel';
@@ -29,8 +29,6 @@ const DEBATED = 'Already debated, so it can’t be joined or split.';
 export const NOT_CHANGED = 'That section could not be changed.';
 export const FIXED_LABEL = 'I can’t change this section';
 export const FIXED_NOTE = 'The readers can object, but won’t suggest new wording.';
-/** How much of a section's text its row shows. */
-const SNIPPET = 60;
 
 interface CardProps {
   part: DraftPart;
@@ -85,24 +83,24 @@ function Fixed({ part, onFixed }: { part: DraftPart; onFixed: (fixed: boolean) =
   );
 }
 
-const snippet = (text: string): string => (text.length > SNIPPET ? `${text.slice(0, SNIPPET).trimEnd()}…` : text);
-
 function PartCard(props: CardProps) {
   const { part, number, only, leftOff, splitting } = props;
   return (
     <article className={`cp-card${leftOff ? ' cp-off' : ''}${splitting ? ' cp-splitting' : ''}`} aria-label={`Section ${number}`} tabIndex={-1} data-part={number}>
-      <div className="cp-head">
-        <div className="cp-title">
-          {!only && <h4>{number}. {part.title}</h4>}
-          {!splitting && !only && <p className="cp-note">{snippet(part.text)}</p>}
+      {(!only || leftOff) && (
+        <div className="cp-head">
+          {!only && <h4>Section {number}</h4>}
+          {leftOff && <span className="cp-chip">Left out of the test</span>}
         </div>
-        {leftOff && <span className="cp-chip">Left out of the test</span>}
-        {!splitting && <Controls {...props} />}
-      </div>
+      )}
       {splitting
         ? <Splitter part={part} onSplit={props.onSplit} onCancel={() => props.onSplitting(false)} />
         : <>
-            <Fixed part={part} onFixed={props.onFixed} />
+            <p className="cp-text">{part.text}</p>
+            <div className="cp-row">
+              <Fixed part={part} onFixed={props.onFixed} />
+              <Controls {...props} />
+            </div>
             {part.state !== 'not_started' && <p className="cp-note">{DEBATED}</p>}
           </>}
     </article>
@@ -121,9 +119,9 @@ function sentTo({ run, check }: DraftRecipients): string {
 }
 
 /** Whose keys pay, as far as the run says (t/3951#9). */
-function Footer({ sections, kept, recipients, sentBefore, calls, warnings = [], runOff, onBack, onStart }: { warnings?: readonly string[]; runOff?: ReactNode; sections: number; kept: number; sentBefore: boolean; recipients: DraftRecipients; calls: CallCounts; onBack: () => void; onStart: () => void }) {
+function Footer({ anchor, sections, kept, recipients, sentBefore, calls, warnings = [], runOff, onBack, onStart }: { anchor: RefObject<HTMLDivElement | null>; warnings?: readonly string[]; runOff?: ReactNode; sections: number; kept: number; sentBefore: boolean; recipients: DraftRecipients; calls: CallCounts; onBack: () => void; onStart: () => void }) {
   return (
-    <div className="cp-footer">
+    <div className="cp-footer" ref={anchor} tabIndex={-1}>
       <p className="cp-todo"><strong>What to do now:</strong> start the test. You can stop it at any time.</p>
       {sections > MANY_PARTS && <p className="cp-note">Each section you keep is debated separately. Joining short ones means fewer AI calls.</p>}
       {kept === 0 && <p className="cp-note">Keep at least one section.</p>}
@@ -162,6 +160,7 @@ export function CheckParts({ draft, sentBefore, fixedNote, readers, recipients, 
   const [splitting, setSplitting] = useState<string | null>(null);
   const [said, setSaid] = useState('');
   const root = useRef<HTMLDivElement>(null);
+  const footer = useRef<HTMLDivElement>(null);
   const focusNext = useRef<number | null>(null);
   const { parts, agenda } = draft;
   const only = parts.length === 1;
@@ -178,6 +177,11 @@ export function CheckParts({ draft, sentBefore, fixedNote, readers, recipients, 
     focusNext.current = focus;
     setSaid(done);
   };
+  const skipToStart = () => {
+    scrollWithin(footer.current, { block: 'nearest' });
+    footer.current?.focus({ preventScroll: true });
+  };
+  const kept = parts.filter(p => agenda.includes(p.id)).length;
   const joinable = (i: number) => i + 1 < parts.length && parts[i].state === 'not_started' && parts[i + 1].state === 'not_started';
   return (
     <div className="cp-screen" ref={root}>
@@ -186,6 +190,7 @@ export function CheckParts({ draft, sentBefore, fixedNote, readers, recipients, 
       <p>{only
         ? `${capital(countWord(readers))} AI readers are ready.`
         : 'You can leave the sections as they are. Leaving a section out of the test does not remove it from your draft.'}</p>
+      {kept > 0 && <p>Testing {kept === 1 ? 'your draft' : `${kept} sections`} takes: {usually(calls)}</p>}
       <div>
         <h3>What happens when you start</h3>
         <ol className="cp-steps">
@@ -204,6 +209,7 @@ export function CheckParts({ draft, sentBefore, fixedNote, readers, recipients, 
           </aside>
         )}
         <div className="cp-list">
+          {parts.length > MANY_PARTS && <p><button type="button" className="dp-link" onClick={skipToStart}>Skip to Start</button></p>}
           {parts.map((part, i) => (
             <PartCard key={part.id} part={part} number={i + 1} only={only} leftOff={!agenda.includes(part.id)} splitting={splitting === part.id}
               onSplitting={on => setSplitting(on ? part.id : null)}
@@ -214,7 +220,7 @@ export function CheckParts({ draft, sentBefore, fixedNote, readers, recipients, 
           ))}
         </div>
       </div>
-      <Footer sections={parts.length} kept={parts.filter(p => agenda.includes(p.id)).length} sentBefore={sentBefore} recipients={recipients} calls={calls} warnings={warnings} runOff={runOff} onBack={actions.onBack} onStart={actions.onStart} />
+      <Footer anchor={footer} sections={parts.length} kept={kept} sentBefore={sentBefore} recipients={recipients} calls={calls} warnings={warnings} runOff={runOff} onBack={actions.onBack} onStart={actions.onStart} />
     </div>
   );
 }

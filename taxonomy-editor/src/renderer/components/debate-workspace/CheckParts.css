@@ -3,7 +3,6 @@
 .cp-screen h2, .cp-screen h3, .cp-screen h4, .cp-screen p { margin: 0; }
 .cp-screen h3 { font-size: var(--text-md); }
 .cp-steps { margin: var(--sp-1) 0 0; padding: var(--sp-3) var(--sp-3) var(--sp-3) var(--sp-6); background: var(--bg-secondary); border-radius: var(--radius-md); }
-.cp-title { min-width: 0; flex: 1 1 14rem; }
 .cp-fix { display: inline-flex; align-items: center; gap: var(--sp-1); min-height: 28px; font-size: var(--text-sm); }
 .cp-todo { padding: var(--sp-3); background: var(--bg-secondary); border-radius: var(--radius-md); }
 .cp-said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -14,6 +13,8 @@
 .cp-off { border-style: dashed; }
 .cp-splitting { border: 2px solid var(--focus-ring); }
 .cp-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2); }
+.cp-row { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--sp-2) var(--sp-3); }
+.cp-off .cp-text { color: var(--text-secondary); }
 .cp-chip { padding: 0 var(--sp-2); border: 1px solid var(--border-color); border-radius: 999px; font-size: var(--text-sm); color: var(--text-secondary); white-space: nowrap; }
 .cp-text { font-family: var(--font-prose); white-space: pre-wrap; overflow-wrap: anywhere; }
 .cp-note { font-size: var(--text-sm); color: var(--text-secondary); }
