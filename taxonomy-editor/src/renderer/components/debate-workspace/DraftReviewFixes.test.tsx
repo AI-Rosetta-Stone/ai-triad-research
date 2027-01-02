@@ -179,3 +179,11 @@ describe('the button that finishes what was left (#9318, Tech Lead)', () => {
     expect(screen.getByRole('button', { name })).toBeTruthy();
   });
 });
+
+describe('a list row of a hard-wrapped passage (t/4002)', () => {
+  it('joins a word broken at its hyphen', () => {
+    const text = 'A library may lend to a non-\n    resident card holder.';
+    show(draftOf(part([problem({ quote: 'non-\n    resident' })], { text, debated_text: text })), { name: 'overview' });
+    expect(document.querySelector('.dr-excerpt mark')?.textContent).toBe('non-resident');
+  });
+});

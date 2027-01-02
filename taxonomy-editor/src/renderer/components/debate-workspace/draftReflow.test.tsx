@@ -51,6 +51,20 @@ describe('a hard-wrapped passage', () => {
     expect(itemsOf(text).map(i => i.level)).toEqual([1, 1, 2, 1]);
   });
 
+  it('forgets an earlier list\u2019s numbers at the next subsection', () => {
+    const text = ['(a) Duties.--', '(A) By--', '(i) sale;', '(iv) gift.', '(u) Loans.', '(v) Returns.'].join('\n');
+    expect(itemsOf(text).map(i => i.level)).toEqual([1, 3, 4, 4, 1, 1]);
+  });
+
+  it('keeps a roman list that runs through (v) under subsection (u) roman', () => {
+    const text = ['(u) Duties.--', '(A) By--', '(iv) sale;', '(v) loan.'].join('\n');
+    expect(itemsOf(text).map(i => i.level)).toEqual([1, 3, 4, 4]);
+  });
+
+  it('forgets the letter before at a new section', () => {
+    expect(itemsOf('(h) Duties.\nSEC. 2. RECORDS.\n(i) of loans.').map(i => i.level)).toEqual([1, 0, 4]);
+  });
+
   it('reads (i) under a subparagraph as a roman numeral, even after subsection (h)', () => {
     const text = ['(h) Duties.--', '(1) A firm shall--', '(A) keep records, including--', '(i) of sales; and', '(ii) of loans.'].join('\n');
     expect(itemsOf(text).map(i => i.level)).toEqual([1, 2, 3, 4, 4]);

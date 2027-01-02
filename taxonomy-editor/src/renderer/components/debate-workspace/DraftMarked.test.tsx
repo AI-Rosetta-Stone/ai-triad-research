@@ -114,6 +114,13 @@ describe('the marked draft\u2019s way to the debate (t/4002#7)', () => {
 });
 
 describe('a passage that was not in the test (t/4013)', () => {
+  it('is not folded away when it has a problem', () => {
+    const partly: DraftTest = { agenda: ['P1'], parts: [draft.parts[0], part('P2', 'A fee may be asked.', [problem('fee', 'A fee')], { state: 'not_started', entry_ids: ['n1'] })] };
+    render(<DraftMarked draft={partly} transcript={[]} camps={camps} onReadDebate={() => {}} onOpen={() => {}} onList={() => {}} />);
+    expect(screen.queryByRole('button', { name: /^Show (it|them)$/ })).toBeNull();
+    expect(screen.getByText(/Title fee/)).toBeTruthy();
+  });
+
   it('is said to be left out, not unfinished, and folded until asked for', () => {
     const left = (id: string, words: string) => part(id, words, [], { state: 'not_started', debated_text: undefined, problems: undefined });
     const partly: DraftTest = { agenda: ['P1', 'P3'], parts: [draft.parts[0], left('P2', 'A fee may be asked.'), part('P3', 'Fees are low.', []), left('P4', 'Seeds are free.'), left('P5', 'Loans end in May.')] };

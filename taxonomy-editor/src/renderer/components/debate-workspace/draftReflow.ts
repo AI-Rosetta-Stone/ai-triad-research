@@ -59,6 +59,7 @@ function levelled(items: readonly (Span & { body: string })[]): Item[] {
       level = name === name.toLowerCase() ? 1 : 3;
     }
     if (level === 0) { delete last[1]; delete last[3]; }
+    if (level <= 1) roman = ''; // a roman list does not run past its subsection
     if (level === 1 || level === 3) last[level] = name;
     if (level >= 4) roman = name;
     return { from, to, level };
