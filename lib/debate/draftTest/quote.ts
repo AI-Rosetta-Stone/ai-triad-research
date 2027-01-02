@@ -7,10 +7,14 @@
 /** One compared character, and where it stands in the original text. */
 interface Mark { c: string; from: number; to: number }
 
-// A run of quotation marks or apostrophes, a dash (two hyphens, en or em), a run of space, or any one other character.
-const TOKEN = /(["'`“”‘’„‚]+)|(--+|[–—])|(\s+)|([\s\S])/gu;
-// The same, with a single hyphen inside a word, and a line break and indent after it, found first, to be passed over.
-const JOINING = new RegExp(`((?<=\\p{L})-(?:[^\\S\\n]*\\n\\s*)?(?=\\p{L}))|${TOKEN.source}`, 'gu');
+// The foot of a printed bill's page, which text taken from its PDF carries in the middle of a sentence or a word
+// (t/4011): from "VerDate" to the file's path and bill number, with the bill's short name above and the press line below.
+const PAGE_FOOT = String.raw`(?:•[^\n]*\n\s*)?VerDate [\s\S]{0,600}?E:\\BILLS\\[^\n]*\n\s*[A-Z]+\d+[^\S\n]*(?:\n\s*[^\n]*\bwith BILLS[^\S\n]*)?`;
+
+// A run of quotation marks or apostrophes, a dash (two hyphens, en or em), a run of space or page feet, or any one other character.
+const TOKEN = new RegExp(String.raw`(["'\x60“”‘’„‚]+)|(--+|[–—])|((?:\s*${PAGE_FOOT})+\s*|\s+)|([\s\S])`, 'gu');
+// The same, with a single hyphen inside a word, and a line break, page foot and indent after it, found first, to be passed over.
+const JOINING = new RegExp(String.raw`((?<=\p{L})-(?:[^\S\n]*\n(?:\s*${PAGE_FOOT})*\s*)?(?=\p{L}))|${TOKEN.source}`, 'gu');
 const QUOTE = '"';
 const DASH = '—';
 

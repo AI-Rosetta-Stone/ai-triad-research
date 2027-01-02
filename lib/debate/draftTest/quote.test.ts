@@ -53,6 +53,23 @@ describe('a word split by a hyphen at a line end (t/3985)', () => {
   });
 });
 
+describe("a page foot from a printed bill's PDF (t/4011)", () => {
+  // Made up, in the shape a PDF of a printed bill gives.
+  const FOOT = '\n\n•S 99 IS\nVerDate Sep 11 2014\n\n09:00 Jan 02, 2026\n\nJkt 000000\n\nPO 00000\n\nFrm 00002\n\nFmt 6652\n\nSfmt 6201\n\nE:\\BILLS\\S99.IS\n\nS99\n\n\fpress on HOST with BILLS\n\n';
+  const TEXT = `the same harb-${FOOT}or bell, rung at each${FOOT}high tide`;
+
+  it.each([
+    ['a word it splits', 'the same harbor bell', `the same harb-${FOOT}or bell`],
+    ['words on either side of it', 'at each high tide', `at each${FOOT}high tide`],
+  ])('passes over it in %s', (_, quote, exact) => {
+    expect(wordsIn(TEXT, quote)).toBe(exact);
+  });
+
+  it('passes over no other text between the halves of a word', () => {
+    expect(wordsIn('the same harb-\n\nVerDate Sep 11 2014\n\nor bell', 'the same harbor bell')).toBeUndefined();
+  });
+});
+
 describe('a reply that quotes wrapped text (t/3985)', () => {
   const ctx: ReplyContext = { kind: 'first', part: BILL, toJudge: [], problemIds: [], ownIds: [], knownTaxonomyId: () => true };
   const raw = (quote: string, what = 'No hour is set') => JSON.stringify({ position: 'objection', problems: [{ quote, what_goes_wrong: what }], notes: [{ quote: 'a written log', note: 'Which log', kind: 'unclear' }] });
