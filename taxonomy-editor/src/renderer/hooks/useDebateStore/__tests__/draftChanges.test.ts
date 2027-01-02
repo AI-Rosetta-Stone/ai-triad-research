@@ -155,3 +155,48 @@ describe('what a run picks up', () => {
     __resetRunLeasesForTests();
   });
 });
+
+describe('answerDraftWithPassage (t/3996)', () => {
+  const rewrite = (text: string) => store().answerDraftWithPassage('P1', 'f1', text);
+
+  it('saves the whole passage as the answer, and undo restores the text and the earlier answer', () => {
+    store().setDraftAnswer('P1', 'f1', { kind: 'kept' });
+    expect(rewrite('All new.')).toBe(true);
+    expect(part().text).toBe('All new.');
+    expect(answer()).toEqual({ kind: 'changed' });
+    expect(changes()).toMatchObject([{ problem_id: 'f1', before: TEXT, after: 'All new.', answer_before: { kind: 'kept' } }]);
+    expect(store().undoDraftChange(changes()[0].id)).toEqual({ undone: true });
+    expect(part().text).toBe(TEXT);
+    expect(answer()).toEqual({ kind: 'kept' });
+  });
+
+  it('removing the answer leaves the text as it is', () => {
+    rewrite('All new.');
+    expect(store().setDraftAnswer('P1', 'f1', undefined)).toBe(true);
+    expect(answer()).toBeUndefined();
+    expect(part().text).toBe('All new.');
+    expect(changes()).toHaveLength(1);
+  });
+
+  it('keeps the text of an earlier sentence answer in what the author rewrites', () => {
+    say('Audits are required.');
+    expect(rewrite('Intro. Audits are required. A new end.')).toBe(true);
+    expect(changes()).toHaveLength(2);
+    expect(store().undoDraftChange(changes()[1].id)).toEqual({ undone: true });
+    expect(answer()).toEqual({ kind: 'changed', text: 'Audits are required.' });
+  });
+
+  it('typing the passage back takes the change and the answer back', () => {
+    rewrite('All new.');
+    expect(rewrite(TEXT)).toBe(true);
+    expect(answer()).toBeUndefined();
+    expect(changes()).toEqual([]);
+  });
+
+  it('refuses blank text, unchanged text and an unknown problem', () => {
+    expect(rewrite('  ')).toBe(false);
+    expect(rewrite(TEXT)).toBe(false);
+    expect(store().answerDraftWithPassage('P1', 'f9', 'x')).toBe(false);
+    expect(mockApi.saveDebateSession).not.toHaveBeenCalled();
+  });
+});

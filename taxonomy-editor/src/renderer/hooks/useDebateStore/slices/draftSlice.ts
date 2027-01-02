@@ -28,6 +28,10 @@ export interface DraftSlice {
    *  the part's text in place of the quoted sentence; removing or replacing it puts the quote back. False = nothing was
    *  saved, because that sentence is no longer in the part's text (or appears more than once, so which one is unknown). */
   setDraftAnswer: (partId: string, problemId: string, answer: DraftAnswer | undefined) => boolean;
+  /** t/3996: saves a section's whole text, as the author rewrote it, as the answer to one problem. The answer is
+   *  `changed` with no sentence of its own, so there is nothing to swap back: Undo restores the text and the earlier
+   *  answer. False = nothing was saved (no such problem, blank text, or the text as it already is). */
+  answerDraftWithPassage: (partId: string, problemId: string, passageText: string) => boolean;
   /** The whole new order. A part left out is taken off; an unknown or repeated id is dropped. */
   setDraftAgenda: (partIds: string[]) => void;
   /** Merges the given keys into the problem; a key given as `undefined` is cleared. */
@@ -171,6 +175,22 @@ export const createDraftSlice: StateCreator<DebateStore, [], [], DraftSlice> = (
       const part = { ...found.part, text, problems: found.part.problems!.map(p => (p.id === problemId ? problem : p)) };
       const next = withPart(found.draft, part);
       save(text === found.part.text ? next : { ...next, changes: recorded(found.draft, found.part, text, found.problem) }, 'setDraftAnswer');
+      return true;
+    },
+
+    answerDraftWithPassage: (partId, problemId, passageText) => {
+      const found = find(partId, problemId);
+      if (!found || !passageText.trim() || passageText === found.part.text) return refuse('answerDraftWithPassage', partId, problemId);
+      const { draft, part, problem } = found;
+      // Typing the passage back to what it was is an undo: the record goes and the earlier answer returns.
+      const newest = newestChange(draft, partId);
+      if (newest && newest.problem_id === problemId && newest.after === part.text && newest.before === passageText && restoresAnswer(part, newest)) {
+        save(withoutChange(draft, part, newest), 'answerDraftWithPassage');
+        return true;
+      }
+      const answered = withAnswer(problem, { kind: 'changed' });
+      const next = { ...part, text: passageText, problems: part.problems!.map(p => (p.id === problemId ? answered : p)) };
+      save({ ...withPart(draft, next), changes: recorded(draft, part, passageText, problem) }, 'answerDraftWithPassage');
       return true;
     },
 
