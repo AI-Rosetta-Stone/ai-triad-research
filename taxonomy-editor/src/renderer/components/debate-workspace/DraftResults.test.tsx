@@ -542,3 +542,43 @@ describe('the no-objection screen quotes the draft in the draft\u2019s look (t/3
     expect(container.querySelectorAll('.draft-words')).toHaveLength(3);
   });
 });
+
+describe('why a critic has no objection, on the no-objection screen (t/4024)', () => {
+  const reason = 'It already says \u201cYou are responsible.\u201d';
+  const withReason = (t: ReturnType<typeof turn>, why_none?: string) => {
+    const meta = t.metadata as unknown as { draft: { reply: Record<string, unknown> } };
+    if (why_none) meta.draft.reply.why_none = why_none;
+    return t;
+  };
+  const screenFor = (parts: DraftPart[], entries: ReturnType<typeof turn>[]) => {
+    const draft: DraftTest = { agenda: parts.map(p => p.id), parts };
+    return render(<DraftResults title="My draft" draft={draft} transcript={entries} camps={camps} view={{ name: 'overview' }} onView={vi.fn()} asking={false} runNote={noteFor(null, { fewest: 3, most: 14, ceiling: 28 })} actions={spies()} />).container;
+  };
+  const reasons = (c: HTMLElement) => [...c.querySelectorAll('.dr-why')];
+
+  it('puts each reason under its critic when one passage was tested, and nothing for a critic with none', () => {
+    const entries = camps.map((c, i) => withReason(turn(`t-${c.id}`, c.id, 'none'), i === 0 ? reason : i === 1 ? '  ' : undefined));
+    const container = screenFor([part([], { entry_ids: entries.map(e => e.id) })], entries);
+    expect(reasons(container)).toHaveLength(1);
+    expect(container.querySelector('.dr-readers li .dr-why')?.textContent).toBe(reason);
+    expect(container.querySelector('.dr-why .draft-words')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Read why no critic objected' }));
+    expect(reasons(container)).toHaveLength(1);
+  });
+
+  it('puts the reasons in the fold when several passages were tested', () => {
+    const entries = ['P1', 'P2'].flatMap(p => camps.map(c => withReason(turn(`${p}-${c.id}`, c.id, 'none', p), `${p} is fine.`)));
+    const container = screenFor(['P1', 'P2'].map(id => part([], { id, entry_ids: entries.filter(e => e.id.startsWith(id)).map(e => e.id) })), entries);
+    expect(reasons(container)).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Read why no critic objected' }));
+    expect(reasons(container).map(r => r.textContent)).toEqual([...camps.map(() => 'P1 is fine.'), ...camps.map(() => 'P2 is fine.')]);
+  });
+
+  it('reads as before when no reason was saved', () => {
+    const entries = camps.map(c => turn(`t-${c.id}`, c.id, 'none'));
+    const container = screenFor([part([], { entry_ids: entries.map(e => e.id) })], entries);
+    fireEvent.click(screen.getByRole('button', { name: 'Read what each critic said' }));
+    expect(screen.queryByRole('button', { name: 'Read why no critic objected' })).toBeNull();
+    expect(reasons(container)).toHaveLength(0);
+  });
+});
