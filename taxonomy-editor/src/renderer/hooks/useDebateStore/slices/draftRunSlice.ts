@@ -11,6 +11,7 @@
 import type { StateCreator } from 'zustand';
 import { api } from '@bridge';
 import { ActionableError } from '@lib/debate/errors';
+import { addDraftCall, type RecordCall } from '@lib/debate/draftTest/callLog';
 import { checkPart } from '@lib/debate/draftTest/check';
 import { draftFirstLook } from '@lib/debate/draftTest/firstLook';
 import { debateFurther } from '@lib/debate/draftTest/further';
@@ -31,7 +32,7 @@ import { seatSouls } from '../shared/seatSouls';
 import { storeTopic } from '../shared/storeTopic';
 import { getAllKnownNodeIds, getRelevantTaxonomyContext } from '../shared/taxonomyContext';
 import type { DebateStore } from '../types';
-import type { TranscriptEntry } from '@lib/debate/types';
+import type { DebateSession, TranscriptEntry } from '@lib/debate/types';
 
 export interface DraftRunSlice {
   /** Debates one part, or carries on a stopped one. Stop is `stopDebateRun()`; `isRunning('debate', id)` says it is running. */
@@ -89,10 +90,27 @@ function withRunResult(latest: DraftPart, ran: DraftPart): DraftPart {
 }
 
 /** What one run keeps from its start: the debate it was started on, and the model every one of its calls uses. */
-interface Run { debateId: string; lease: RunLease; signal: AbortSignal; useModel: string; end: () => void }
+interface Run { debateId: string; lease: RunLease; signal: AbortSignal; useModel: string; end: () => void; unsavedCalls?: boolean }
+
+/** A debate that has recorded nothing yet, for the calls of a run to be added to. */
+const NO_DIAGNOSTICS: NonNullable<DebateSession['diagnostics']> = {
+  enabled: false,
+  entries: {},
+  overview: { total_ai_calls: 0, total_response_time_ms: 0, claims_accepted: 0, claims_rejected: 0, move_type_counts: {}, disagreement_type_counts: {} },
+};
 
 export const createDraftRunSlice: StateCreator<DebateStore, [], [], DraftRunSlice> = (set, get) => {
   const model = (): string => get().debateModel || useTaxonomyStore.getState().geminiModel;
+
+  /** Keeps each try of each call with the debate (t/3990). A new object each time, so the website's save sees it. */
+  function recordCalls(run: Run, useModel: string): RecordCall {
+    return call => {
+      const latest = get().activeDebate;
+      if (latest?.id !== run.debateId || !run.lease.isValid()) return;
+      set({ activeDebate: { ...latest, diagnostics: addDraftCall(latest.diagnostics ?? NO_DIAGNOSTICS, { ...call, model: useModel }) } });
+      run.unsavedCalls = true;
+    };
+  }
 
   /** One run of one part's AI call, grounding and save, for the debate that was open when it started. */
   function depsFor(run: Run, partId?: string): RunPartDeps {
@@ -110,6 +128,7 @@ export const createDraftRunSlice: StateCreator<DebateStore, [], [], DraftRunSlic
       newId: generateId,
       now: nowISO,
       signal,
+      record: recordCalls(run, useModel),
       ask: async (prompt, camp, maxTokens) => {
         assertRunsDebateOpen(run);
         set({ debateGenerating: camp, debateGeneratingStartedAt: Date.now() });
@@ -171,9 +190,9 @@ export const createDraftRunSlice: StateCreator<DebateStore, [], [], DraftRunSlic
   async function askWhy(run: Run, partId: string, again: boolean): Promise<void> {
     const test = openTest(run);
     if (!test || run.signal.aborted) return;
-    const { camps, grounding, taxonomy, matchAgainst, signal } = depsFor(run, partId);
+    const { camps, grounding, taxonomy, matchAgainst, signal, record } = depsFor(run, partId);
     await askReasons(test, partId, get().activeDebate!.transcript, {
-      camps, grounding, taxonomy, matchAgainst, signal, again,
+      camps, grounding, taxonomy, matchAgainst, signal, record, again,
       ask: async (prompt, camp) => {
         assertRunsDebateOpen(run);
         set({ debateGenerating: camp, debateGeneratingStartedAt: Date.now(), debateActivity: `Asking why, part ${partId}` });
@@ -205,6 +224,7 @@ export const createDraftRunSlice: StateCreator<DebateStore, [], [], DraftRunSlic
         ask: prompt => askModel(run, useModel, prompt, 'draft-summary', readRoom(useModel)),
         save: test => saveRun(run, partId, test, undefined, listed),
         signal,
+        record: recordCalls(run, useModel),
       });
     }
     const before = open();
@@ -224,6 +244,7 @@ export const createDraftRunSlice: StateCreator<DebateStore, [], [], DraftRunSlic
       ask: prompt => askModel(run, reader.model, prompt, 'draft-check', readRoom(reader.model), DRAFT_CHECK_TIMEOUT_MS),
       save: test => saveRun(run, partId, test, undefined, before),
       signal,
+      record: recordCalls(run, reader.model),
     });
   }
 
@@ -236,16 +257,19 @@ export const createDraftRunSlice: StateCreator<DebateStore, [], [], DraftRunSlic
       const controller = newAbortController();
       // Read once: switching the model during a run changes the next run, not this one.
       const useModel = model();
+      const run: Run = { debateId, lease, signal: controller.signal, useModel, end: () => controller.abort() };
       try {
         // Before anything is selected or sent.
         assertDraftCompany(debate.draft_test!, backendForModelWithFallback(useModel));
         set({ debateError: null });
-        await work({ debateId, lease, signal: controller.signal, useModel, end: () => controller.abort() });
+        await work(run);
       } catch (err) {
         // The message, not the text of the draft: the refusals and the matching errors name no draft words.
         getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-store', level: 'error', debate_id: debateId, message: `${caller} stopped`, error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
         if (get().activeDebate?.id === debateId) set({ debateError: err instanceof ActionableError ? err.problem : (err as Error).message });
       } finally {
+        // A failed try may be followed by no other save, and it is the one the author most needs to see.
+        if (run.unsavedCalls && get().activeDebate?.id === debateId && lease.isValid()) await get().saveDebate(caller);
         if (get().activeDebate?.id === debateId) set({ debateGenerating: null, debateActivity: null, debateGeneratingStartedAt: null });
       }
     });

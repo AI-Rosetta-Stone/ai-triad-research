@@ -55,6 +55,18 @@ beforeEach(() => {
 });
 
 describe('debateDraftPart and debateDraftAgenda', () => {
+  it('keeps each try with the debate\u2019s diagnostics and in no log (t/3990)', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    mockApi.generateText.mockReset().mockRejectedValue(new Error('down'));
+    await store().debateDraftPart('P1');
+    const { draft_calls: calls, draft_prompt_blocks: blocks } = store().activeDebate!.diagnostics!;
+    expect(calls!.length).toBeGreaterThanOrEqual(4);
+    expect(calls!.every(c => c.step === 'turn' && c.model === 'gemini-test' && c.unused === 'the AI call failed (Error)' && c.answer === undefined)).toBe(true);
+    expect(blocks!.join('')).toContain('First part.');
+    expect(JSON.stringify([record.mock.calls, warn.mock.calls])).not.toContain('First part.');
+    warn.mockRestore();
+  });
+
   it('debates the agenda with the debate\u2019s own debaters, matching on this computer only and with no fallback model', async () => {
     await store().debateDraftAgenda();
     expect(parts().map(p => p.state)).toEqual(['done', 'done']);
