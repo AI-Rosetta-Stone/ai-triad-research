@@ -6,6 +6,7 @@
 // production contract for a My-tab debate row, consumed by DebateTab.tsx / debateLibraryConfig.tsx.
 
 import type { DebateCamp } from '@lib/debate/debateCamps';
+import type { DraftListSummary } from '@lib/debate/draftTest/listSummary';
 
 /** Shape of a My-debate row — matches DebateSessionSummary from main/debateIO.ts. */
 export interface SessionRowData {
@@ -28,4 +29,6 @@ export interface SessionRowData {
   inquiry_id?: string;
   /** t/1306: the camps that spoke, in the fixed order acc, saf, skp (DebateSessionSummary.camps). Absent = unknown (stale index entry): no tags. */
   camps?: DebateCamp[];
+  /** t/4021: set for a draft test; the row then says where the test stands instead of the phase and turn count. */
+  draft?: DraftListSummary;
 }

@@ -22,6 +22,7 @@ import { getGlobalRecorder } from '../../../lib/flight-recorder/index.js';
 import { loadGlossaryFile, saveGlossaryFile } from './debateGlossaryIO.js';
 import type { LoadedDebateGlossary, SavedDebateGlossary } from './debateGlossaryTypes.js';
 import type { CampSlice } from '../../../lib/debate/campSlice.js';
+import { draftListSummary, type DraftListSummary } from '../../../lib/debate/draftTest/listSummary.js';
 
 const DEBATES_DIR = resolveDataPath('debates');
 const INDEX_PATH = path.join(DEBATES_DIR, '.debate-index.json');
@@ -77,6 +78,8 @@ export interface DebateSessionSummary {
   origin_mode?: 'inquiry';
   /** inquiry-only: the inquiry job/result id, for the back-link to the question. */
   inquiry_id?: string;
+  /** Set only for a draft test (t/4021): counts for its list row, never draft text. */
+  draft?: DraftListSummary;
 }
 
 interface IndexEntry {
@@ -85,7 +88,7 @@ interface IndexEntry {
 }
 
 interface DebateIndex {
-  v: 2; // t/1311: 1 -> 2 so cached summaries rebuild with `camps`
+  v: 3; // t/1311: 1 -> 2 so cached summaries rebuild with `camps`; t/4021: 3 so draft tests get their counts
   entries: Record<string, IndexEntry>;
 }
 
@@ -98,11 +101,11 @@ function loadIndex(): DebateIndex {
   try {
     const raw = files.read(INDEX_PATH).toString('utf-8');
     const parsed = JSON.parse(raw);
-    if (parsed?.v === 2) return parsed;
+    if (parsed?.v === 3) return parsed;
   } catch (err) {
     getGlobalRecorder()?.record({ type: 'system.error', component: 'debateIO', level: 'warn', message: 'Debate index missing or corrupt — rebuilding', error: { name: (err as Error).name ?? 'Error', message: String(err) } });
   }
-  return { v: 2, entries: {} };
+  return { v: 3, entries: {} };
 }
 
 function saveIndex(index: DebateIndex): void {
@@ -148,6 +151,7 @@ function extractSummary(data: Record<string, unknown>): DebateSessionSummary {
     turn_count: transcript.filter((t: { type?: string }) => t.type === 'statement' || t.type === 'opening').length,
     camps: campsFromTranscriptIn(servedTopic().ctx, transcript) as DebateCamp[], // t/3265: a topic's own prefixes; DebateCamp names only the AI topic's
     ...extractInquiryFields(data),
+    draft: draftListSummary(data),
   };
 }
 
@@ -268,7 +272,7 @@ export async function listDebateSessions(): Promise<DebateSessionSummary[]> {
   copyCliRunsDebates();
 
   const index = loadIndex();
-  const nextIndex: DebateIndex = { v: 2, entries: {} };
+  const nextIndex: DebateIndex = { v: 3, entries: {} };
   const summaries: DebateSessionSummary[] = [];
   let indexDirty = false;
 

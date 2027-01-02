@@ -25,6 +25,10 @@ import { matchesDebateId } from './debateIdMatch';
 import { OpEdCampTags } from '../opeds/OpEdCampTags';
 import { useDesktopOrWebAdmin } from '../../hooks/useDesktopOrWebAdmin';
 import './debateLibraryConfig.css';
+import { useSyncExternalStore } from 'react';
+import { isRunning, subscribeRunning } from '../../navigation/runningSignal';
+import type { DraftListSummary } from '@lib/debate/draftTest/listSummary';
+import { draftListStatus } from './draftListStatus';
 
 type DebateRow = SessionRowData | CommunityDebate;
 
@@ -69,6 +73,7 @@ function isInquiryRow(row: DebateRow): boolean {
  *  badge in the Motion cell, and a cancelled one a quiet 'Cancelled' badge. A closed debate shows nothing. The 'Question' pill
  *  (t/4683, TL ruling p/501#62) now sits here too, before the run badge, for rows from Ask a Question. Real text, never colour alone. */
 export function renderDebateBadges(row: DebateRow): import('react').ReactNode {
+  if ('draft' in row && row.draft) return <DraftBadge id={row.id} draft={row.draft} phase={row.phase} />;
   const token = debatePhaseToStatusToken(row.phase);
   const question = isInquiryRow(row) ? <span className="debate-lib-question-badge">Question</span> : null;
   const running = token === 'setup' || token === 'opening' || token === 'active';
@@ -85,6 +90,31 @@ export function renderDebateBadges(row: DebateRow): import('react').ReactNode {
       )}
     </>
   );
+}
+
+/** Whether a run of this debate is going on now, kept current while the list is on screen. */
+function useRunLive(id: string): boolean {
+  const live = () => isRunning('debate', id);
+  return useSyncExternalStore(subscribeRunning, live, live);
+}
+
+/** t/4021: a draft test's own status, from what has been read and decided rather than the debate's phase. */
+function DraftBadge({ id, draft, phase }: { id: string; draft: DraftListSummary; phase: string }) {
+  const live = useRunLive(id);
+  const cancelled = debatePhaseToStatusToken(phase) === 'cancelled';
+  const { tone, label } = draftListStatus(draft, live);
+  const look = { live: 'active', finished: 'closed', neutral: 'neutral' }[tone];
+  return (
+    <span className={`debate-lib-status debate-lib-status--${cancelled ? 'cancelled' : look}`}>
+      <span className="debate-lib-status-dot" aria-hidden="true" />
+      {cancelled ? STATUS_LABEL.cancelled : label}
+    </span>
+  );
+}
+
+function DraftDetail({ id, draft }: { id: string; draft: DraftListSummary }) {
+  const { detail } = draftListStatus(draft, useRunLive(id));
+  return detail ? <span className="debate-lib-draft-detail">{detail}</span> : <span className="lib-empty-value">—</span>;
 }
 
 // ──────────────────────────────────────────────
@@ -207,7 +237,11 @@ export const DEBATE_COLUMNS: LibraryColumn<SessionRowData, CommunityDebate>[] = 
     sortable: true,
     phone: 'meta',
     compare: (a, b) => (a.turn_count ?? 0) - (b.turn_count ?? 0),
-    render: (row) => (row.turn_count != null ? row.turn_count : <span className="lib-empty-value">—</span>),
+    render: (row) => {
+      const mine = row as DebateRow;
+      if ('draft' in mine && mine.draft) return <DraftDetail id={mine.id} draft={mine.draft} />;
+      return row.turn_count != null ? row.turn_count : <span className="lib-empty-value">—</span>;
+    },
   },
   {
     key: 'model',
