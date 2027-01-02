@@ -166,6 +166,9 @@ export async function groupProblems(test: DraftTest, partId: string, deps: Group
     const part = current.parts.find(p => p.id === partId);
     if (!part) throw new ActionableError({ goal: 'Join the problems of a part', problem: `There is no part ${partId}.`, location: 'lib/debate/draftTest/join.ts', nextSteps: ['Use an id from draft_test.parts.'] });
     if (!part.problems?.length || part.list_stale || deps.signal?.aborted) break;
+    // A list still waiting for its second reading is not joined: the reading judges each problem as listed.
+    // Wording notes alone have nothing to read.
+    if (!part.checked_by && part.problems.some(p => !p.from_wording)) break;
     if (!part[done]) current = await run(current, part, deps);
   }
   return current;

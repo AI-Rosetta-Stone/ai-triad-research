@@ -18,6 +18,7 @@ import { debateFurther } from '@lib/debate/draftTest/further';
 import { assertDraftCompany, DRAFT_CHECK_TIMEOUT_MS, DRAFT_TEMPERATURE, draftCamps, draftCheckModel, draftGrounding, draftReadTokens, draftUsesTaxonomy } from '@lib/debate/draftTest/host';
 import { runPart, type RunPartDeps } from '@lib/debate/draftTest/runPart';
 import { summarizePart } from '@lib/debate/draftTest/summary';
+import { groupProblems } from '@lib/debate/draftTest/join';
 import { askReasons } from '@lib/debate/draftTest/why';
 import type { DraftPart, DraftProblem, DraftTest } from '@lib/debate/draftTest/types';
 import { generateId, nowISO } from '@lib/debate/helpers';
@@ -214,6 +215,20 @@ export const createDraftRunSlice: StateCreator<DebateStore, [], [], DraftRunSlic
     });
   }
 
+  /** Joins problems that say the same thing and marks where the part cannot work (t/4009), with the debaters' model. */
+  async function joinList(run: Run, partId: string): Promise<void> {
+    const before = openTest(run);
+    if (!before || run.signal.aborted) return;
+    const { signal, useModel } = run;
+    await groupProblems(before, partId, {
+      ask: (prompt, step) => askModel(run, useModel, prompt, `draft-${step}`, readRoom(useModel)),
+      model: useModel,
+      save: test => saveRun(run, partId, test, undefined, before),
+      signal,
+      record: recordCalls(run, useModel),
+    });
+  }
+
   /** After a part's debate ends: list its problems, have them read a second time, then ask each reader why. A step
    *  already done is skipped. */
   async function listProblems(run: Run, partId: string, again: boolean): Promise<void> {
@@ -235,6 +250,7 @@ export const createDraftRunSlice: StateCreator<DebateStore, [], [], DraftRunSlic
     const before = open();
     if (!before || signal.aborted || !part()?.problems) return;
     if (!part()!.checked_by) await checkList(run, partId, before);
+    await joinList(run, partId);
     await askWhy(run, partId, again);
   }
 

@@ -7,7 +7,7 @@ const problem = (id: string, more: Partial<DraftProblem> = {}): DraftProblem => 
   fixes: [{ id: `${id}-f`, text: `change ${id}`, ai_drafted: false, entry_ids: [`e-${id}`] }], ...more,
 });
 const part = (id: string, problems: DraftProblem[] | undefined, more: Partial<DraftPart> = {}): DraftPart =>
-  ({ id, title: id, text: `text of ${id}`, after: '', state: 'done', entry_ids: [], ...(problems ? { problems } : {}), ...more });
+  ({ id, title: id, text: `text of ${id}`, after: '', state: 'done', entry_ids: [], checked_by: { model: 'm', same_family: true }, ...(problems ? { problems } : {}), ...more });
 const test = (...parts: DraftPart[]): DraftTest => ({ parts } as DraftTest);
 const note = (id: string): DraftProblem => problem(id, { from_wording: true, raised_by: ['skeptic'], fixes: [] });
 
@@ -84,6 +84,15 @@ describe('groupProblems', () => {
     expect(out).toBe(current);
     expect(warn).toHaveBeenCalledTimes(4);
     warn.mockRestore();
+  });
+
+  it('waits for the second reading, which wording notes alone do not need', async () => {
+    const d = deps({ join: [NONE], mark: [UNMARKED] });
+    const unread = test(part('P1', [problem('P1-1'), note('P1-2')], { checked_by: undefined }));
+    expect(await groupProblems(unread, 'P1', d)).toBe(unread);
+    expect(d.prompts).toHaveLength(0);
+    await groupProblems(test(part('P1', [note('P1-1'), note('P1-2')], { checked_by: undefined })), 'P1', d);
+    expect(d.prompts).toHaveLength(2);
   });
 
   it('does not repeat a call that succeeded', async () => {

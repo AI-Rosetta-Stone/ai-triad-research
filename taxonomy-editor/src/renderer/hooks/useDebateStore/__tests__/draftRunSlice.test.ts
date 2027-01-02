@@ -17,8 +17,8 @@ vi.mock('@lib/debate/draftTest/check', () => ({ checkPart }));
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record, setEventContext: vi.fn() }) }));
 vi.mock('../shared/taxonomyContext', async orig => ({ ...await orig<object>(), getRelevantTaxonomyContext: ground, getAllKnownNodeIds: () => new Set<string>() }));
 
-// Read as a turn that raises nothing, and as a reasons reply that holds no listed problem.
-const NONE = '{"position":"none","problems":[],"taxonomy_ids":[],"why":[{"problem":"L1","stand":"none"}]}';
+// Read as a turn that raises nothing, as a reasons reply that holds no listed problem, and as no two problems the same.
+const NONE = '{"position":"none","problems":[],"taxonomy_ids":[],"same":[],"why":[{"problem":"L1","stand":"none"}]}';
 const session = (extra: Record<string, unknown> = {}) => ({
   id: 'd1', title: 'T', use: 'test_draft', phase: 'clarification', transcript: [], updated_at: 'x',
   active_povers: ['accelerationist', 'safetyist'], topic: { original: 'q', refined: null, final: 'q' },
@@ -84,8 +84,9 @@ describe('debateDraftPart and debateDraftAgenda', () => {
   it('debates the agenda with the debate\u2019s own debaters, matching on this computer only and with no fallback model', async () => {
     await store().debateDraftAgenda();
     expect(parts().map(p => p.state)).toEqual(['done', 'done']);
-    // Two parts: two replies, the summary, the second reading and both readers' reasons each (t/3995).
-    expect(mockApi.generateText).toHaveBeenCalledTimes(12);
+    // Two parts: two replies, the summary, the second reading, the mark and both readers' reasons each (t/3995,
+    // t/4009), and a join once the second part's problem can be compared with the first's.
+    expect(mockApi.generateText).toHaveBeenCalledTimes(15);
     expect(mockApi.generateText.mock.calls.every(c => c[4].noFallback === true)).toBe(true);
     expect(ground).toHaveBeenCalledWith('accelerationist', 'First part.', '', undefined, { localOnly: true });
     expect(store().activeDebate!.transcript).toHaveLength(4);
@@ -100,8 +101,8 @@ describe('debateDraftPart and debateDraftAgenda', () => {
     mockApi.generateText.mockReset().mockResolvedValue({ text: NONE });
     await store().debateDraftPart('P1');
     expect(parts()[0].state).toBe('done');
-    // The one reply that was missing, then the summary, the second reading and both readers' reasons.
-    expect(mockApi.generateText).toHaveBeenCalledTimes(5);
+    // The one reply that was missing, then the summary, the second reading, the mark and both readers' reasons.
+    expect(mockApi.generateText).toHaveBeenCalledTimes(6);
   });
 
   it('sends nothing to a company the author did not keep, and says why', async () => {
@@ -181,6 +182,20 @@ describe('debateDraftPart and debateDraftAgenda', () => {
     expect(parts()[0].checked_by).toBeUndefined();
   });
 
+  it('marks where a part cannot work only once the list has had its second reading (t/4009)', async () => {
+    mockApi.generateText.mockImplementation(async (_prompt: string, _model: string, _timeout: unknown, _temperature: unknown, o: { purpose: string }) =>
+      ({ text: o.purpose === 'draft-mark' ? '{"problems":[{"n":1,"effect":"cannot work"}]}' : NONE }));
+    checkPart.mockImplementationOnce(async () => undefined);
+    await store().debateDraftPart('P1');
+    const marks = () => mockApi.generateText.mock.calls.filter(c => c[4].purpose === 'draft-mark').length;
+    expect(marks()).toBe(0);
+    await store().debateDraftPart('P1');
+    expect(marks()).toBe(1);
+    expect(parts()[0].problems![0].cannot_work).toBe(true);
+    expect(parts()[0].marked_by).toBe('gemini-test');
+    expect(store().activeDebate!.diagnostics!.draft_calls!.filter(c => c.step === 'mark')).toHaveLength(1);
+  });
+
   it('a part that is done but has no list yet gets one, without being debated again', async () => {
     summarizePart.mockImplementationOnce(async test => test);
     await store().debateDraftPart('P1');
@@ -192,8 +207,9 @@ describe('debateDraftPart and debateDraftAgenda', () => {
     expect(parts()[0].entry_ids).toEqual(said);
     const sent = mockApi.generateText.mock.calls.map(c => c[0]);
     expect(sent.slice(0, 2)).toEqual(['summary prompt', 'check prompt']);
-    // Then every reader is asked about the listed problem, whoever raised it.
-    expect(sent.slice(2)).toHaveLength(2);
+    // Then the mark, and every reader is asked about the listed problem, whoever raised it.
+    expect(sent[2]).toContain('WHAT EACH PROBLEM DOES TO ITS PART');
+    expect(sent.slice(3)).toHaveLength(2);
   });
 
   it('a list whose second reading did not finish is checked by "debate all", without a new debate', async () => {
@@ -205,8 +221,9 @@ describe('debateDraftPart and debateDraftAgenda', () => {
     await store().debateDraftAgenda();
     expect(parts()[0].checked_by).toBeDefined();
     expect(parts()[0].entry_ids).toEqual(said);
-    // P1 needs its second reading only (its reasons were asked); P2 is debated, listed, read and asked about.
-    expect(mockApi.generateText).toHaveBeenCalledTimes(7);
+    // P1 needs its second reading and then the mark (its reasons were asked); P2 is debated, listed, read, joined,
+    // marked and asked about.
+    expect(mockApi.generateText).toHaveBeenCalledTimes(10);
   });
 
   it('a list with nothing to check is not taken for unfinished work', async () => {
