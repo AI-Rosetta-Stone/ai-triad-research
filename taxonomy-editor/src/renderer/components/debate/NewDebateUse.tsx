@@ -3,6 +3,7 @@
 
 // t/3772: the switch at the top of New debate, and the Test my draft fields that replace the topic box.
 
+import { DraftTestIntro } from '../debate-workspace/DraftTestIntro';
 import { AutoGrowTextarea } from './AutoGrowTextarea';
 import { DRAFT_PARTS_ENABLED } from './draftParts.flag';
 import type { DraftCompanies } from './draftRecipients';
@@ -41,6 +42,7 @@ export function DebateUseSwitch({ use, onChange, draftAccess = 'open' }: { use: 
 export function DraftFields({ draft, isAnonymous, companies }: { draft: NewDebateDraft; isAnonymous: boolean; companies: DraftCompanies | null }) {
   return (
     <div className="ndd-draft-fields">
+      <DraftTestIntro />
       {draft.linking ? (
         <>
           <label className="ndd-field-label" htmlFor="ndd-draft-link">Link to your draft <span className="ndd-required-mark" aria-hidden="true">*</span></label>
@@ -69,6 +71,7 @@ export function DraftFields({ draft, isAnonymous, companies }: { draft: NewDebat
       <p className="ndd-settings-field-hint">AI debaters argue from their own viewpoints. None is assigned to defend your draft.</p>
       <p className="ndd-settings-field-hint">A Test my draft debate can&rsquo;t be shared to the community.</p>
       {companies && <DraftRecipientsNotice companies={companies} useBoth={draft.useBoth} onUseBoth={draft.setUseBoth} />}
+      <p className="ndd-settings-field-hint">Nothing is sent yet.</p>
     </div>
   );
 }

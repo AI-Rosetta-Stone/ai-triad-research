@@ -1,0 +1,7 @@
+/* t/4004: the intro above the Test my draft fields. */
+.di-intro { display: flex; flex-direction: column; gap: var(--sp-2); }
+.di-intro h3, .di-intro p, .di-intro ul { margin: 0; }
+.di-intro h3 { font-size: var(--text-md); }
+.di-intro ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: var(--sp-2); padding: 0; list-style: none; }
+.di-intro li { display: flex; flex-direction: column; gap: var(--sp-1); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--border-color); border-left-width: 3px; border-radius: var(--radius-md); font-size: var(--text-sm); }
+.di-note { font-size: var(--text-sm); color: var(--text-secondary); }
