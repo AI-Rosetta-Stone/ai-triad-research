@@ -46,6 +46,17 @@ describe('a hard-wrapped passage', () => {
     expect(itemsOf('(A) It meets the rule of\nsubparagraph\n(B) and the rule after it.')).toHaveLength(1);
   });
 
+  it.each([['h', 'i', 'j'], ['u', 'v', 'w'], ['w', 'x', 'y']])('reads (%s) then (%s) as subsections, not a roman numeral', (before, letter, after) => {
+    const text = [`(${before}) Definitions.--In this Act.`, `(${letter}) Reports.--The report shall include the following:`, '(1) The number.', `(${after}) Rules.`].join('\n');
+    expect(itemsOf(text).map(i => i.level)).toEqual([1, 1, 2, 1]);
+  });
+
+  it('reads (i) under a subparagraph as a roman numeral, even after subsection (h)', () => {
+    const text = ['(h) Duties.--', '(1) A firm shall--', '(A) keep records, including--', '(i) of sales; and', '(ii) of loans.'].join('\n');
+    expect(itemsOf(text).map(i => i.level)).toEqual([1, 2, 3, 4, 4]);
+    expect(itemsOf('(A) By--\n(iv) sale;\n(v) loan.').map(i => i.level)).toEqual([3, 4, 4]);
+  });
+
   it('takes one very long line as a sign the text was not wrapped', () => {
     expect(isHardWrapped(`${bill}\n\n${'word '.repeat(30)}`)).toBe(false);
   });

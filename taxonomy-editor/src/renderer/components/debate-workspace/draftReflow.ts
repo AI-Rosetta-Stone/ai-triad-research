@@ -5,7 +5,8 @@
 // display only, wrapped lines are joined and each item is indented by its marker's level. Every place is an offset into
 // the stored text, so the marked words stay the same words.
 
-export interface Item { from: number; to: number; level: number }
+interface Span { from: number; to: number }
+export interface Item extends Span { level: number }
 
 /** List markers and the level each indents to. Roman numerals come before letters, which they would also match. */
 const MARKERS: readonly (readonly [RegExp, number])[] = [
@@ -30,9 +31,43 @@ export function isHardWrapped(text: string): boolean {
   return lines.filter((l, i) => l.length >= 45 && !!lines[i + 1]?.trim() && !markerOf(lines[i + 1].trim())).length >= 3;
 }
 
+/** (i), (v) and (x), and their capitals, are a roman numeral or the letter after (h), (u) or (w). */
+const AMBIGUOUS: Record<string, string> = { i: 'h', v: 'u', x: 'w', I: 'H', V: 'U', X: 'W' };
+const ROMAN_BEFORE: Record<string, string> = { v: 'iv', x: 'ix', V: 'IV', X: 'IX' };
+
+const nameOf = (body: string) => /^\(([A-Za-z]{1,6})\)/.exec(body)?.[1] ?? '';
+
+/** The letter reading: it follows its predecessor at that depth, and no roman list runs through it. A first "(i)" is
+ *  roman when "(ii)" comes next. */
+function isLetter(name: string, later: readonly string[], letter: string, roman: string): boolean {
+  if (AMBIGUOUS[name] !== letter) return false;
+  if (ROMAN_BEFORE[name]) return roman !== ROMAN_BEFORE[name];
+  const second = name + name;
+  // Its own children are in the other case, so the next marker in the same case is its sibling or its child.
+  return later.find(n => n !== '' && (n === n.toLowerCase()) === (name === name.toLowerCase())) !== second;
+}
+
+/** Each item's depth, reading the ambiguous markers by what came before them. */
+function levelled(items: readonly (Span & { body: string })[]): Item[] {
+  const names = items.map(i => nameOf(i.body));
+  const last: Record<number, string> = {};
+  let roman = '';
+  return items.map(({ from, to, body }, k) => {
+    const name = names[k];
+    let level = markerOf(body)?.[1] ?? 0;
+    if (AMBIGUOUS[name] && isLetter(name, names.slice(k + 1), last[name === name.toLowerCase() ? 1 : 3] ?? '', roman)) {
+      level = name === name.toLowerCase() ? 1 : 3;
+    }
+    if (level === 0) { delete last[1]; delete last[3]; }
+    if (level === 1 || level === 3) last[level] = name;
+    if (level >= 4) roman = name;
+    return { from, to, level };
+  });
+}
+
 /** The passage as display items: a new one only at a blank line or a list marker. */
 export function itemsOf(text: string): Item[] {
-  const items: Item[] = [];
+  const items: (Span & { body: string })[] = [];
   let gap = true;
   let previous = '';
   let offset = 0;
@@ -42,14 +77,14 @@ export function itemsOf(text: string): Item[] {
       const from = offset + line.length - line.trimStart().length;
       const to = offset + line.trimEnd().length;
       const marker = markerOf(body);
-      if (gap || (marker && ENDS_ITEM.test(previous))) items.push({ from, to, level: marker?.[1] ?? 0 });
+      if (gap || (marker && ENDS_ITEM.test(previous))) items.push({ from, to, body });
       else items[items.length - 1].to = to;
       previous = body;
     }
     gap = !body;
     offset += line.length + 1;
   }
-  return items;
+  return levelled(items);
 }
 
 export const unbroken = (text: string): string => text.replace(/([A-Za-z])-[ \t\r]*\n\s*/g, '$1-');
@@ -57,7 +92,7 @@ export const unbroken = (text: string): string => text.replace(/([A-Za-z])-[ \t\
 export const joinWrapped = (text: string): string => unbroken(text).replace(/[ \t\r]*\n\s*/g, ' ');
 
 /** The items holding any of the places, with the lead-in items above each. All of them when no place is found. */
-export function itemsAround(items: readonly Item[], places: readonly { from: number; to: number }[]): Item[] {
+export function itemsAround(items: readonly Item[], places: readonly Span[]): Item[] {
   const keep = new Set<number>();
   items.forEach((item, i) => {
     if (!places.some(p => p.from < item.to && p.to > item.from)) return;
