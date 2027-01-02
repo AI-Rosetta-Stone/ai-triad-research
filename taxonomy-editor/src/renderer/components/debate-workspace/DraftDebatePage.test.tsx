@@ -69,7 +69,7 @@ describe('DraftDebatePage', () => {
     page();
     expect(screen.getByRole('heading', { name: 'Passage 1 of 2: Title P1' })).toBeTruthy();
     expect(card('Safetyist, Opening · Objects').getByText('<b>hidden</b>')).toBeTruthy();
-    expect(screen.queryByText(/I object to this section/)).toBeNull();
+    expect(screen.queryByText(/I object to this passage/)).toBeNull();
     expect(card('First look, Before the debate').getByText('The Safetyist objects: show the score')).toBeTruthy();
     expect(card('List of problems').getByText('1 problem listed from the critics’ objections.')).toBeTruthy();
     expect(card('Second check').getByText('A second model read the list and removed 2 items that the answers did not support.')).toBeTruthy();

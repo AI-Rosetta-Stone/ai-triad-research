@@ -139,7 +139,7 @@ describe('DraftTestHost wiring (t/3871, #9235 review)', () => {
     const settle = registerRun('debate', 'd1', 'My draft');
     renderWithTopic(<DraftTestHost debate={debate} draft={draftOf(done({ problems: undefined }))} />);
     expect(screen.queryByText(MISSING_PART)).toBeNull();
-    expect(screen.getByText(/^Running/)).toBeTruthy();
+    expect(screen.getByRole('list', { name: 'Your passages' }).textContent).toBe('Passage 1: their objections are being collected');
     settle('done');
   });
 });

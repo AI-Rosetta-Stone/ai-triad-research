@@ -5,11 +5,14 @@
 // Presentational: every change and "Start the test" go out as callbacks, so nothing is sent from here.
 
 import { Fragment, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import type { DraftEstimate } from '@lib/debate/draftTest/estimate';
+import { passageName } from '@lib/debate/draftTest/passageName';
 import type { DraftPart, DraftTest } from '@lib/debate/draftTest/types';
 import { scrollWithin } from '../../utils/scrollWithin';
 import { backOnAgenda, splitPieces } from './checkPartsModel';
 import type { CallCounts } from './callCounts';
 import { countWord } from './draftDebateModel';
+import { costLine } from './draftEstimateWords';
 import { keyLine, usually, type DraftRecipients } from './draftRunWords';
 import './CheckParts.css';
 
@@ -23,17 +26,18 @@ export interface CheckPartsActions {
   onBack: () => void;
 }
 
-/** Above this many sections the screen says what joining saves. */
+/** Above this many passages the screen says what joining saves. */
 const MANY_PARTS = 8;
 const DEBATED = 'Already debated, so it can’t be joined or split.';
-export const NOT_CHANGED = 'That section could not be changed.';
-export const FIXED_LABEL = 'I can’t change this section';
-export const FIXED_NOTE = 'The readers can object, but won’t suggest new wording.';
+export const NOT_CHANGED = 'That passage could not be changed.';
+export const FIXED_LABEL = 'I can’t change this passage';
+export const FIXED_NOTE = 'The critics can object, but won’t suggest new wording.';
 
 interface CardProps {
   part: DraftPart;
   number: number;
-  /** The only section: no number, no joining, and it can't be left out. */
+  name: string;
+  /** The only passage: no number, no joining, and it can't be left out. */
   only: boolean;
   leftOff: boolean;
   splitting: boolean;
@@ -63,13 +67,12 @@ function Splitter({ part, onSplit, onCancel }: { part: DraftPart; onSplit: (offs
   );
 }
 
-function Controls({ part, number, only, leftOff, onSplitting, onLeftOff, onJoin }: CardProps) {
+function Controls({ part, number, only, onSplitting, onJoin }: CardProps) {
   const canSplit = part.state === 'not_started' && splitPieces(part.text).length > 1;
   return (
     <div className="cp-controls">
-      {canSplit && <button type="button" className="dp-link" aria-label={only ? 'Split in two' : `Split section ${number} in two`} onClick={() => onSplitting(true)}>Split in two</button>}
-      {onJoin && <button type="button" className="dp-link" aria-label={`Join section ${number} with the next`} onClick={onJoin}>Join with next</button>}
-      {!only && <button type="button" className="dp-link" aria-label={leftOff ? `Put section ${number} back in the test` : `Leave section ${number} out of the test`} onClick={() => onLeftOff(!leftOff)}>{leftOff ? 'Put back in the test' : 'Leave out of the test'}</button>}
+      {canSplit && <button type="button" className="dp-link" aria-label={only ? 'Split in two' : `Split passage ${number} in two`} onClick={() => onSplitting(true)}>Split in two</button>}
+      {onJoin && <button type="button" className="dp-link" aria-label={`Join passage ${number} with the next`} onClick={onJoin}>Join with next</button>}
     </div>
   );
 }
@@ -83,20 +86,29 @@ function Fixed({ part, onFixed }: { part: DraftPart; onFixed: (fixed: boolean) =
   );
 }
 
+const words = (text: string): string => {
+  const n = text.split(/\s+/).filter(Boolean).length;
+  return `${n} ${n === 1 ? 'word' : 'words'}`;
+};
+
+/** The tick says whether the passage is tested. It is beside the fold, not inside its summary, so each is pressed on its own. */
 function PartCard(props: CardProps) {
-  const { part, number, only, leftOff, splitting } = props;
+  const { part, number, name, only, leftOff, splitting } = props;
   return (
-    <article className={`cp-card${leftOff ? ' cp-off' : ''}${splitting ? ' cp-splitting' : ''}`} aria-label={`Section ${number}`} tabIndex={-1} data-part={number}>
+    <article className={`cp-card${leftOff ? ' cp-off' : ''}${splitting ? ' cp-splitting' : ''}`} aria-label={`Passage ${number}`} tabIndex={-1} data-part={number}>
       {(!only || leftOff) && (
         <div className="cp-head">
-          {!only && <h4>Section {number}</h4>}
+          {!only && <label className="cp-tick"><input type="checkbox" checked={!leftOff} aria-label={`Test passage ${number}: ${name}`} onChange={e => props.onLeftOff(!e.target.checked)} /> <strong>{name}</strong></label>}
           {leftOff && <span className="cp-chip">Left out of the test</span>}
         </div>
       )}
       {splitting
         ? <Splitter part={part} onSplit={props.onSplit} onCancel={() => props.onSplitting(false)} />
         : <>
-            <p className="cp-text">{part.text}</p>
+            <details>
+              <summary>{words(part.text)} · show the text</summary>
+              <p className="cp-text">{part.text}</p>
+            </details>
             <div className="cp-row">
               <Fixed part={part} onFixed={props.onFixed} />
               <Controls {...props} />
@@ -119,12 +131,12 @@ function sentTo({ run, check }: DraftRecipients): string {
 }
 
 /** Whose keys pay, as far as the run says (t/3951#9). */
-function Footer({ anchor, sections, kept, recipients, sentBefore, calls, warnings = [], runOff, onBack, onStart }: { anchor: RefObject<HTMLDivElement | null>; warnings?: readonly string[]; runOff?: ReactNode; sections: number; kept: number; sentBefore: boolean; recipients: DraftRecipients; calls: CallCounts; onBack: () => void; onStart: () => void }) {
+function Footer({ anchor, passages, kept, recipients, sentBefore, calls, warnings = [], runOff, onBack, onStart }: { anchor: RefObject<HTMLDivElement | null>; warnings?: readonly string[]; runOff?: ReactNode; passages: number; kept: number; sentBefore: boolean; recipients: DraftRecipients; calls: CallCounts; onBack: () => void; onStart: () => void }) {
   return (
     <div className="cp-footer" ref={anchor} tabIndex={-1}>
       <p className="cp-todo"><strong>What to do now:</strong> start the test. You can stop it at any time.</p>
-      {sections > MANY_PARTS && <p className="cp-note">Each section you keep is debated separately. Joining short ones means fewer AI calls.</p>}
-      {kept === 0 && <p className="cp-note">Keep at least one section.</p>}
+      {passages > MANY_PARTS && <p className="cp-note">Each passage you keep is debated separately. Joining short ones means fewer AI calls.</p>}
+      {kept === 0 && <p className="cp-note">Keep at least one passage.</p>}
       {warnings.map(note => <p key={note} className="cp-note cp-warning"><span aria-hidden="true">⚠ </span>{note}</p>)}
       {runOff && <div className="cp-note">{runOff}</div>}
       <div className="cp-footer-buttons">
@@ -139,7 +151,7 @@ function Footer({ anchor, sections, kept, recipients, sentBefore, calls, warning
 
 const capital = (word: string): string => word.charAt(0).toUpperCase() + word.slice(1);
 
-export function CheckParts({ draft, sentBefore, fixedNote, readers, recipients, calls, warnings, runOff, actions }: {
+export function CheckParts({ draft, sentBefore, fixedNote, readers, recipients, calls, estimate, warnings, runOff, actions }: {
   draft: DraftTest;
   /** The author is back from the results, so the draft has already gone to the AI. */
   sentBefore: boolean;
@@ -149,8 +161,10 @@ export function CheckParts({ draft, sentBefore, fixedNote, readers, recipients, 
   readers: number;
   /** Who receives the draft on Start. */
   recipients: DraftRecipients;
-  /** AI calls to test the sections kept (t/3795). */
+  /** AI calls to test the passages kept (t/3795). */
   calls: CallCounts;
+  /** t/4003: what those passages will cost. Absent, or without a price: no dollars are said. */
+  estimate?: DraftEstimate;
   /** t/3871: why this reader may not run the draft. Set = Start is off and this line says why. */
   runOff?: ReactNode;
   /** t/3858: what the author must be told about who receives the draft, shown again above Start. */
@@ -164,7 +178,7 @@ export function CheckParts({ draft, sentBefore, fixedNote, readers, recipients, 
   const focusNext = useRef<number | null>(null);
   const { parts, agenda } = draft;
   const only = parts.length === 1;
-  // After a join or split the sections are new: focus the resulting one.
+  // After a join or split the passages are new: focus the resulting one.
   useEffect(() => {
     if (focusNext.current === null) return;
     const card = root.current?.querySelector<HTMLElement>(`[data-part="${focusNext.current}"]`);
@@ -186,17 +200,17 @@ export function CheckParts({ draft, sentBefore, fixedNote, readers, recipients, 
   return (
     <div className="cp-screen" ref={root}>
       {!sentBefore && <p className="cp-note">Step 2 of 2 · nothing has been sent yet</p>}
-      <h2>{only ? 'Ready to test your draft' : `Your draft is long, so it will be read in ${parts.length} sections`}</h2>
+      <h2>{only ? 'Ready to test your draft' : 'Check what will be read'}</h2>
       <p>{only
-        ? `${capital(countWord(readers))} AI readers are ready.`
-        : 'You can leave the sections as they are. Leaving a section out of the test does not remove it from your draft.'}</p>
-      {kept > 0 && <p>Testing {only ? 'your draft' : `${kept} ${kept === 1 ? 'section' : 'sections'}`} takes: {usually(calls)}</p>}
+        ? `${capital(countWord(readers))} AI critics are ready.`
+        : `Your draft will be read in ${parts.length} passages, one at a time. A passage follows the draft’s own numbering where it has one. Unticking a passage leaves it out of the test, not out of your draft.`}</p>
+      {kept > 0 && <p>Testing {only ? 'your draft' : `${kept} ${kept === 1 ? 'passage' : 'passages'}`} takes: {usually(calls)} {costLine(estimate)}</p>}
       <div>
         <h3>What happens when you start</h3>
         <ol className="cp-steps">
-          <li>Each reader reads {only ? 'your draft' : 'each section'} on its own and says what it would object to.</li>
-          <li>Where a reader objects, they debate it, for up to three rounds. You can watch.</li>
-          <li>You get the problems, why each reader objects, and can read the whole debate.</li>
+          <li>Each critic reads {only ? 'your draft' : 'each passage'} on its own and says what it would object to.</li>
+          <li>Where a critic objects, they debate it, for up to three rounds. You can watch.</li>
+          <li>You get the problems, why each critic objects, and can read the whole debate.</li>
         </ol>
       </div>
       <p className="cp-said" role="status">{said}</p>
@@ -205,22 +219,22 @@ export function CheckParts({ draft, sentBefore, fixedNote, readers, recipients, 
           <aside className="cp-fixed">
             <h4>What you said is fixed</h4>
             <p className="cp-text">{fixedNote}</p>
-            <p className="cp-note">Tick “{FIXED_LABEL}” on the sections this covers.</p>
+            <p className="cp-note">Tick “{FIXED_LABEL}” on the passages this covers.</p>
           </aside>
         )}
         <div className="cp-list">
           {parts.length > MANY_PARTS && <p><button type="button" className="dp-link" onClick={skipToStart}>Skip to Start</button></p>}
           {parts.map((part, i) => (
-            <PartCard key={part.id} part={part} number={i + 1} only={only} leftOff={!agenda.includes(part.id)} splitting={splitting === part.id}
+            <PartCard key={part.id} part={part} number={i + 1} name={passageName(parts, i)} only={only} leftOff={!agenda.includes(part.id)} splitting={splitting === part.id}
               onSplitting={on => setSplitting(on ? part.id : null)}
-              onSplit={offset => { setSplitting(null); changed(actions.onSplit(part.id, offset), i + 2, `Section ${i + 1} split into sections ${i + 1} and ${i + 2}.`); }}
-              onJoin={joinable(i) ? () => changed(actions.onJoin(part.id), i + 1, `Sections ${i + 1} and ${i + 2} joined.`) : undefined}
+              onSplit={offset => { setSplitting(null); changed(actions.onSplit(part.id, offset), i + 2, `Passage ${i + 1} split into passages ${i + 1} and ${i + 2}.`); }}
+              onJoin={joinable(i) ? () => changed(actions.onJoin(part.id), i + 1, `Passages ${i + 1} and ${i + 2} joined.`) : undefined}
               onFixed={fixed => actions.onFixed(part.id, fixed)}
               onLeftOff={off => actions.onSetAgenda(off ? agenda.filter(id => id !== part.id) : backOnAgenda(agenda, parts.map(p => p.id), part.id))} />
           ))}
         </div>
       </div>
-      <Footer anchor={footer} sections={parts.length} kept={kept} sentBefore={sentBefore} recipients={recipients} calls={calls} warnings={warnings} runOff={runOff} onBack={actions.onBack} onStart={actions.onStart} />
+      <Footer anchor={footer} passages={parts.length} kept={kept} sentBefore={sentBefore} recipients={recipients} calls={calls} warnings={warnings} runOff={runOff} onBack={actions.onBack} onStart={actions.onStart} />
     </div>
   );
 }

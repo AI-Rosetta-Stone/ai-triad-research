@@ -5,6 +5,7 @@
 
 import type { DraftPart, DraftProblem, DraftTest } from '@lib/debate/draftTest/types';
 import type { TranscriptEntry } from '@lib/debate/types';
+import { passageName } from '@lib/debate/draftTest/passageName';
 
 export interface DraftTurn {
   id: string;
@@ -23,6 +24,8 @@ export interface DraftSection {
   part: DraftPart;
   /** The part's place in the draft (1-based): what every screen calls it. */
   number: number;
+  /** What the screens call the passage (t/4003). */
+  name: string;
   turns: DraftTurn[];
   /** Finished, and every reader's first answer was no objection: there was no debate to show. */
   quiet: boolean;
@@ -67,7 +70,7 @@ export function numberedProblems(draft: DraftTest): { number: number; part: Draf
 }
 
 // The saved statement says "part"; the screens say "section".
-const inSectionWords = (text: string): string => text.replace(/^(No objection to|I object to|I would accept) this part/, '$1 this section');
+const inSectionWords = (text: string): string => text.replace(/^(No objection to|I object to|I would accept) this part/, '$1 this passage');
 
 function turnOf(entry: TranscriptEntry, saved: SavedTurn): DraftTurn {
   const failed = saved.failed !== undefined;
@@ -92,7 +95,7 @@ export function runningSections(draft: DraftTest, transcript: readonly Transcrip
     const restarted = part.state === 'running' && turns.length === 0 && !!part.earlier?.length;
     if (!changed && !restarted) return section;
     const coming = part.id === on || part.state === 'running';
-    return { ...section, turns: [], quiet: false, instead: coming ? 'Waiting for the first answer.' : 'Changed since the readers read it.' };
+    return { ...section, turns: [], quiet: false, instead: coming ? 'Waiting for the first answer.' : 'Changed since the critics read it.' };
   });
 }
 
@@ -113,29 +116,29 @@ export function draftSections(draft: DraftTest, transcript: readonly TranscriptE
     for (const { number, part: of, problem } of numbered) {
       if (of.id === part.id) turns.find(t => problem.entry_ids.includes(t.id))?.raised.push({ number, problem });
     }
-    return { part, number: draft.parts.indexOf(part) + 1, turns, quiet: part.state === 'done' && turns.length > 0 && turns.every(t => t.silent) };
+    return { part, number: draft.parts.indexOf(part) + 1, name: passageName(draft.parts, draft.parts.indexOf(part)), turns, quiet: part.state === 'done' && turns.length > 0 && turns.every(t => t.silent) };
   });
 }
 
 const WORDS = ['no', 'one', 'two', 'three', 'four', 'five'];
 export const countWord = (n: number): string => WORDS[n] ?? String(n);
 
-export interface RunProgress {
-  /** The section being debated, and its place among those on the agenda. Absent while the draft is first read. */
-  section?: { number: number; at: number; of: number };
-  round: number;
-  status: Record<string, 'answered' | 'answering' | 'waiting'>;
+export interface PassageLine { id: string; name: string; words: string }
+
+function progressWords({ part, turns, quiet }: DraftSection, activity: string | null): string {
+  if (activity === `Listing the problems in part ${part.id}`) return 'their objections are being collected';
+  if (part.state === 'running' || activity === `Debating part ${part.id}`) {
+    return turns.some(t => t.round > 1) ? 'the critics are answering each other' : 'the critics are reading';
+  }
+  if (part.state === 'stopped') return 'stopped before the end';
+  if (part.state !== 'done' || (part.debated_text !== undefined && part.debated_text !== part.text)) return 'waiting';
+  return quiet ? 'read, no objections' : 'done';
 }
 
-/** Where a run is: `asking` is the reader being asked now, if any. */
-export function runProgress(draft: DraftTest, sections: readonly DraftSection[], camps: readonly string[], asking: string | null): RunProgress {
-  const current = sections.find(s => s.part.state === 'running');
-  const last = Math.max(1, ...(current?.turns.map(t => t.round) ?? []));
-  const answeredIn = (round: number) => new Set(current?.turns.filter(t => t.round === round).map(t => t.camp));
-  // Asked again after answering in the latest round: a new round has begun.
-  const round = asking && answeredIn(last).has(asking) ? last + 1 : last;
-  const answered = answeredIn(round);
-  const status = Object.fromEntries(camps.map(c => [c, c === asking ? 'answering' : answered.has(c) ? 'answered' : 'waiting'] as const));
-  const at = current ? draft.agenda.indexOf(current.part.id) + 1 : 0;
-  return { round, status, ...(current ? { section: { number: current.number, at, of: draft.agenda.length } } : {}) };
+/** t/4004: one line for each passage in the test, in the order they are read. */
+export function passageProgress(draft: DraftTest, sections: readonly DraftSection[], activity: string | null): PassageLine[] {
+  return draft.agenda.flatMap(id => {
+    const section = sections.find(s => s.part.id === id);
+    return section ? [{ id, name: section.name, words: progressWords(section, activity) }] : [];
+  });
 }

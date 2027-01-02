@@ -41,9 +41,9 @@ export const debatedSections = <T extends { turns: readonly unknown[] }>(section
 
 // The three lines the app writes at the head of a first answer (reply.ts), in section words, and what each says.
 const OPENINGS: readonly [string, string][] = [
-  ['I object to this section.', 'Objects'],
-  ['I would accept this section only on a condition.', 'Accepts on a condition'],
-  ['No objection to this section.', 'No objection'],
+  ['I object to this passage.', 'Objects'],
+  ['I would accept this passage only on a condition.', 'Accepts on a condition'],
+  ['No objection to this passage.', 'No objection'],
 ];
 
 /** The app's opening line goes to the card's header, so the text starts at the reader's own words. It stays where

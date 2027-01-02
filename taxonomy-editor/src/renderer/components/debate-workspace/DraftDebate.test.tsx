@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DraftPart, DraftProblem, DraftTest } from '@lib/debate/draftTest/types';
 import type { TranscriptEntry } from '@lib/debate/types';
 import { DraftRunning } from './DraftRunning';
-import { draftSections, numberedProblems, runProgress } from './draftDebateModel';
+import { draftSections, numberedProblems, passageProgress } from './draftDebateModel';
 
 const turn = (id: string, camp: string, round: number, content: string, position?: string, failed?: string) => ({
   id, timestamp: '', type: failed ? 'system' : 'statement', speaker: camp, content, taxonomy_refs: [],
@@ -43,13 +43,20 @@ describe('draftDebateModel', () => {
     expect(second.turns.map(t => t.raised.map(r => r.number))).toEqual([[], [1], []]);
   });
 
-  it('says who has answered, and starts a new round when a reader is asked again', () => {
-    const running: DraftTest = { ...draft, parts: [draft.parts[0], { ...draft.parts[1], state: 'running', entry_ids: ['a1', 's1'] }] };
-    const sections = draftSections(running, transcript);
-    expect(runProgress(running, sections, ['accelerationist', 'safetyist', 'skeptic'], 'skeptic')).toEqual({
-      round: 1, status: { accelerationist: 'answered', safetyist: 'answered', skeptic: 'answering' }, section: { number: 2, at: 2, of: 2 },
-    });
-    expect(runProgress(running, sections, ['accelerationist', 'safetyist'], 'accelerationist')).toMatchObject({ round: 2, status: { safetyist: 'waiting' } });
+  it('says where each passage has got to (t/4004)', () => {
+    const words = (parts: DraftPart[], activity: string | null) => {
+      const now = { ...draft, parts };
+      return passageProgress(now, draftSections(now, transcript), activity).map(l => l.words);
+    };
+    const [first, second] = draft.parts;
+    const waiting = { ...second, state: 'not_started' as const, entry_ids: [] };
+    expect(words([first, waiting], null)).toEqual(['read, no objections', 'waiting']);
+    const running = { ...second, state: 'running' as const, entry_ids: ['a1'] };
+    expect(words([first, running], `Debating part ${second.id}`)[1]).toBe('the critics are reading');
+    expect(words([first, second], `Listing the problems in part ${second.id}`)[1]).toBe('their objections are being collected');
+    expect(words([first, second], null)[1]).toBe('done');
+    expect(words([first, { ...second, state: 'stopped' }], null)[1]).toBe('stopped before the end');
+    expect(words([first, { ...second, text: 'New.', debated_text: 'Old.' }], null)[1]).toBe('waiting');
   });
 });
 
@@ -74,7 +81,7 @@ describe('DraftRunning', () => {
     const other = { ...draft.parts[1], state: 'running' as const, entry_ids: ['a1'] };
     const view = render(<DraftRunning draft={{ ...draft, parts: [changed, other] }} transcript={transcript} camps={camps} asking="safetyist" activity={`Debating part ${other.id}`} onStop={vi.fn()} />);
     const [first] = [...view.container.querySelectorAll('.dd-debate section')];
-    expect(first.textContent).toContain('Changed since the readers read it.');
+    expect(first.textContent).toContain('Changed since the critics read it.');
     expect(first.textContent).not.toContain('Waiting for the first answer.');
     expect(first.querySelector('.dd-turn:not(.dd-quiet)')).toBeNull();
   });
@@ -90,12 +97,21 @@ describe('DraftRunning', () => {
     const stop = vi.fn();
     const running: DraftTest = { ...draft, parts: [draft.parts[0], { ...draft.parts[1], state: 'running', entry_ids: ['a1'] }] };
     render(<DraftRunning draft={running} transcript={transcript} camps={camps} asking="safetyist" activity="Debating part P2" onStop={stop} />);
-    expect(screen.getByText('Running now · section 2 of 2, round 1')).toBeTruthy();
+    expect([...screen.getByRole('list', { name: 'Your passages' }).children].map(li => li.textContent)).toEqual(['Passage 1: read, no objections', 'Passage 2: the critics are reading']);
+    expect(screen.getByText(/Opening another debate, going back to your debates or closing the app stops the test\./)).toBeTruthy();
+    expect(document.body.textContent).not.toContain('minute');
     expect(screen.getByRole('status').textContent).toBe('The Safetyist is answering…');
-    expect(screen.getByText('Has answered')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Stop the test' }));
     expect(stop).toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Show my whole draft' }));
     expect(screen.getByText(/Text of P1\./)).toBeTruthy();
+  });
+});
+
+describe('the time a running test may take (t/4004)', () => {
+  it('says it only when the engine gives a time', () => {
+    const calls = { fewest: 3, most: 14, ceiling: 28 };
+    render(<DraftRunning draft={draft} transcript={transcript} camps={camps} asking={null} activity={null} estimate={{ calls, seconds: { low: 50, high: 560 } }} onStop={vi.fn()} />);
+    expect(screen.getByText(/^The passages not finished yet usually take 1 to 9 minutes\./)).toBeTruthy();
   });
 });

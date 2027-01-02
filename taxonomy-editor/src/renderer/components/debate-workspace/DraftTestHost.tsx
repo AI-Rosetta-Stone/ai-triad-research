@@ -6,7 +6,11 @@
 
 import { useState, useSyncExternalStore, type ReactNode } from 'react';
 import { draftCallCounts, draftFurtherCounts } from '@lib/debate/draftTest/callCount';
+import { draftEstimate } from '@lib/debate/draftTest/estimate';
 import { canDebateFurther } from '@lib/debate/draftTest/further';
+import { draftCheckModel } from '@lib/debate/draftTest/host';
+import { estimateCost } from '@lib/ai-client/registry';
+import type { BackendId } from '@lib/ai-client/types';
 import type { DraftTest } from '@lib/debate/draftTest/types';
 import { POVER_INFO } from '@lib/debate/poverInfo';
 import type { DebateSession } from '@lib/debate/types';
@@ -32,6 +36,21 @@ function companyName(backend: string): string | null {
 }
 
 const modelCompany = (model: string): string => companyName(backendForModelWithFallback(model)) ?? 'your Ollama server';
+
+/** t/4003: what testing these passages will cost and take, by the models the run would use. */
+function estimateOf(draft: DraftTest, partIds: readonly string[], model: string, debaters: number) {
+  const registry = getModelRegistry();
+  const backend = backendForModelWithFallback(model) as BackendId;
+  const checkModel = draftCheckModel({ model, backend }, draft.ai_companies?.check, registry)?.model ?? model;
+  const price = (id: string, tokensIn: number, tokensOut: number) => estimateCost(registry, id, { promptTokens: tokensIn, completionTokens: tokensOut });
+  return draftEstimate(draft, partIds, { debaters, model, checkModel, price });
+}
+
+/** The passages a run still has to finish: not read, or changed since. */
+const unread = (draft: DraftTest): string[] => draft.agenda.filter(id => {
+  const part = draft.parts.find(p => p.id === id);
+  return !!part && (part.state !== 'done' || (part.debated_text !== undefined && part.debated_text !== part.text));
+});
 
 /** The section behind the screen the author is on, if it is about one. */
 function partOfView(draft: DraftTest, view: ResultsView): string | undefined {
@@ -115,13 +134,13 @@ export function DraftTestHost({ debate, draft, runOff }: {
     <>
       {error && <p className="dp-error" role="alert">{error}</p>}
       {busy && !askingWhy ? (
-        <DraftRunning draft={shown} transcript={debate.transcript} camps={camps} asking={asking} activity={activity} onStop={() => store().stopDebateRun()} />
+        <DraftRunning draft={shown} transcript={debate.transcript} camps={camps} asking={asking} activity={activity} estimate={estimateOf(draft, unread(draft), model, camps.length)} onStop={() => store().stopDebateRun()} />
       ) : reading ? (
         <DraftDebatePage startPartId={partOfView(draft, view)} draft={draft} sections={draftSections(draft, debate.transcript)} transcript={debate.transcript} log={debate.diagnostics ?? {}} campLabel={campLabel} company={modelCompany} onBack={() => setReading(false)} onOpenProblem={openProblem} />
       ) : checking ? (
         <CheckParts
           draft={draft} sentBefore={sent} fixedNote={debate.author_private?.fixed} readers={camps.length}
-          recipients={recipientsOf(draft, model)} calls={callsFor(draft.agenda)} warnings={warningsOf(draft, model)} runOff={runOff}
+          recipients={recipientsOf(draft, model)} calls={callsFor(draft.agenda)} estimate={estimateOf(draft, draft.agenda, model, camps.length)} warnings={warningsOf(draft, model)} runOff={runOff}
           actions={{
             onJoin: id => store().mergeDraftPart(id),
             onSplit: (id, at) => store().splitDraftPart(id, at),
