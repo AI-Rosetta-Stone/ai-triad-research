@@ -91,7 +91,7 @@ const open = () => {
   fireEvent.change(screen.getByLabelText(/Your draft or proposal/), { target: { value: DRAFT } });
 };
 async function started() {
-  fireEvent.click(screen.getByRole('button', { name: 'Start debate' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Next: check the passages' }));
   await vi.waitFor(() => expect(mockCreateDebate).toHaveBeenCalled());
   const call = mockCreateDebate.mock.calls[0];
   return { model: call[6] as string, draft: (call[10] as { draftTest: { parts: { id: string; text: string; after: string }[]; agenda: string[]; ai_companies: unknown } }).draftTest };

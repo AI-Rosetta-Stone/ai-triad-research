@@ -73,7 +73,7 @@ Object.defineProperty(window, 'matchMedia', {
 
 const { NewDebateDialog } = await import('./NewDebateDialog');
 
-const start = () => screen.getByRole('button', { name: 'Start debate' });
+const start = () => screen.getByRole('button', { name: 'Next: check the passages' });
 const openDraft = () => {
   renderWithTopic(<NewDebateDialog onClose={() => {}} initialUse="test_draft" />);
   fireEvent.change(screen.getByLabelText(/Your draft or proposal/), { target: { value: 'My plan.' } });
@@ -136,7 +136,7 @@ describe('NewDebateDialog and the model rule (t/3868)', () => {
 
   it('leaves other debates alone', () => {
     renderWithTopic(<NewDebateDialog onClose={() => {}} initialTopic="Does X cause Y?" />);
-    expect(start()).not.toHaveAttribute('aria-disabled');
+    expect(screen.getByRole('button', { name: 'Start debate' })).not.toHaveAttribute('aria-disabled');
     expect(screen.queryByText(/Test my draft is turned off/)).not.toBeInTheDocument();
   });
 });

@@ -1031,6 +1031,12 @@ function DebateStartHint({ show, modelMissingLine, hasKey, tier }: { show: boole
 }
 
 /** Why Start is off, on hover. */
+/** t/4002 (Design): for a draft nothing starts here; the passages are checked next. */
+const startLabel = (drafting: boolean, busy: boolean): string => {
+  if (drafting) return 'Next: check the passages';
+  return busy ? 'Starting…' : 'Start debate';
+};
+
 function startTitle(hasSource: boolean, blockedLine: string | null, hasKey: boolean, drafting: boolean): string | undefined {
   if (!hasSource) return drafting ? 'Add your draft to start' : 'Enter a topic to start';
   return blockedLine ?? (hasKey ? undefined : 'No API key configured');
@@ -1389,7 +1395,7 @@ export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialA
                   {...modelGate.aria}
                   title={startTitle(hasSource, ollamaGate.missing ? ollamaGate.line : freeKeyBlocked, activeModelHasKey, draft.drafting)}
                 >
-                  {creating ? 'Starting…' : 'Start debate'}
+                  {startLabel(draft.drafting, creating)}
                 </button>
                 <button
                   type="button"

@@ -18,6 +18,11 @@ describe('savedChoices', () => {
     expect(chosen.options).toEqual({ title: 'My bill', background: 'For a council.', excludeGreatestHits: true });
   });
 
+  it('keeps the seats chosen on the form, which decide who reads', () => {
+    const seatTags = { accelerationist: { pov_tag: 'made-up-tag', tag_mode: 'prioritize' as const } };
+    expect(savedChoices(true, 'structured', 'general_public', { ...form, seatTags }).options.seatTags).toEqual(seatTags);
+  });
+
   it('leaves the other uses as they were', () => {
     const chosen = savedChoices(false, 'socratic', 'industry_leaders', form);
     expect(chosen).toMatchObject({ protocolId: 'socratic', audience: 'industry_leaders', options: { stepMode: true, excludeGreatestHits: true } });
