@@ -16,6 +16,7 @@ Waits-on: pr#7492 merged, t/2300 done
 - The newest comment that has a `Waits-on:` line wins, and the last such line in that comment. Earlier lines are ignored.
 - `Waits-on: none` clears the wait.
 - A condition the app cannot parse is a WARN in its log and **never** counts as met.
+- A time is written with its date, for example `at 2026-12-31 3:00 PM EST` or `at 2026-12-31 15:00 EST`. Nothing else may follow it except a note in parentheses. A time the app cannot read is never met.
 
 ## The conditions
 
