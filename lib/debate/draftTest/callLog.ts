@@ -11,6 +11,12 @@ export type DraftCallLog = Pick<DebateDiagnostics, 'draft_calls' | 'draft_prompt
 
 const BETWEEN = '\n\n';
 
+/** Saved calls past this size are warned of once; there is no limit (ruling on t/3990). */
+export const CALLS_WARN_BYTES = 5_000_000;
+
+const savedBytes = (log: DraftCallLog): number =>
+  new TextEncoder().encode(JSON.stringify([log.draft_calls ?? [], log.draft_prompt_blocks ?? []])).length;
+
 /** `log` with one more call. The app adds it to the debate's `diagnostics`, the command to the part's calls.json. */
 export function addDraftCall<T extends DraftCallLog>(log: T, call: DraftCallRecord): T {
   const blocks = [...(log.draft_prompt_blocks ?? [])];
@@ -21,7 +27,12 @@ export function addDraftCall<T extends DraftCallLog>(log: T, call: DraftCallReco
     at.set(block, blocks.length);
     return blocks.push(block) - 1;
   });
-  return { ...log, draft_calls: [...(log.draft_calls ?? []), { ...call, prompt }], draft_prompt_blocks: blocks };
+  const added = { ...log, draft_calls: [...(log.draft_calls ?? []), { ...call, prompt }], draft_prompt_blocks: blocks };
+  const bytes = savedBytes(added);
+  if (bytes > CALLS_WARN_BYTES && savedBytes(log) <= CALLS_WARN_BYTES) {
+    console.warn(`[draftTest] WARN: the saved AI calls of this draft test now take ${(bytes / 1_000_000).toFixed(1)} MB of the debate (${added.draft_calls.length} calls)`);
+  }
+  return added;
 }
 
 /** The prompt of a saved call, word for word as it was sent. */

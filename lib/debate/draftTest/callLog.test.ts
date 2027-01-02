@@ -6,7 +6,7 @@ import type { TranscriptEntry } from '../types/session.js';
 import type { DraftCallRecord } from '../types/diagnostics.js';
 import { splitDraft } from './parts.js';
 import { runPart, type RunPartDeps } from './runPart.js';
-import { addDraftCall, draftCallPrompt, startCall, type DraftCallLog } from './callLog.js';
+import { CALLS_WARN_BYTES, addDraftCall, draftCallPrompt, startCall, type DraftCallLog } from './callLog.js';
 
 const TEXT = 'The vendor keeps records. Fines apply.';
 const NONE = '{"position":"none","problems":[],"taxonomy_ids":[]}';
@@ -53,6 +53,16 @@ describe('a record of each try (t/3990)', () => {
     const log = prompts.reduce<DraftCallLog>((made, p) => addDraftCall(made, call(p)), {});
     expect(log.draft_calls!.map(c => draftCallPrompt(log, c))).toEqual(prompts);
     expect(log.draft_prompt_blocks!.filter(b => b === 'DRAFT')).toHaveLength(1);
+  });
+
+  it('warns once, without the text, when the saved calls pass the size', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const call: DraftCallRecord = { step: 'turn', try: 1, model: 'm', started_at: 't', ms: 1, prompt: 'p', answer: 'ZZ'.repeat(CALLS_WARN_BYTES / 4) };
+    const one = addDraftCall<DraftCallLog>({}, call);
+    expect(warn).not.toHaveBeenCalled();
+    addDraftCall(addDraftCall(addDraftCall(one, call), call), call);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0])).not.toContain('ZZ');
   });
 
   it('times the try', async () => {
