@@ -477,7 +477,7 @@ Describe 'The weekly report' -Tag 'enrichment' {
         # The run's own copy still holds the claim that was taken out before publishing.
         Set-Content $Summary (@{ unmapped_concepts = @(); fidelity = $Block; factual_claims = @(@{ claim = 'kept' }, @{ claim = 'left out' }) } | ConvertTo-Json -Depth 5)
         $Page = Get-Page 3>$null
-        $Page.Contains('**Published.** The 1 summaries are on main in the data repository (data pull request #246), after the check against their papers.') | Should -BeTrue
+        $Page.Contains('**Published.** The 1 summary is on main in the data repository (data pull request #246), after the check against their papers.') | Should -BeTrue
         $Page | Should -Match '1 claim\(s\) in these summaries were left out by hand before publishing\.'
         $Page | Should -Not -Match 'Nothing from this week is published'
         $Page | Should -Match 'Evidence index: it names 0 of the 1 published documents\. It has not been rebuilt'
@@ -485,6 +485,47 @@ Describe 'The weekly report' -Tag 'enrichment' {
         Set-Content (Join-Path $Index 'source_evidence_index.json') '{ "a": { "facts": [ { "doc_id": "doc-a" } ] } }'
         Script:Save-Main 'index' 'taxonomy'
         (Get-Page 3>$null) | Should -Match 'Evidence index: it names 1 of the 1 published documents\.\r?\n'
+    }
+
+    It 'says partly published when only some of the week''s summaries are on main' {
+        $RunFile = Join-Path $RunDir '2026-W53.json'
+        $Record = Get-Content -Raw $RunFile | ConvertFrom-Json
+        $Record.documents += [pscustomobject]@{ url = 'https://a.example/two'; pov = 'skeptic'; state = 'summarized'; docId = 'doc-b'; reason = ''; missing = @(); costUsd = 0 }
+        Set-Content $RunFile ($Record | ConvertTo-Json -Depth 4)
+        $Block = @{ status = 'checked'; sentences = 1; not_checked = 0; removed = @() }
+        foreach ($Id in 'doc-a', 'doc-b') { Set-Content (Join-Path $Data 'summaries' "$Id.json") (@{ unmapped_concepts = @(); fidelity = $Block } | ConvertTo-Json -Depth 5) }
+        Script:New-DataRepo -Add 'summaries/doc-a.json'
+        $Page = Get-Page 3>$null
+        $Page.Contains('**Partly published.** 1 of 2 summaries are on main in the data repository, after the check against their papers.') | Should -BeTrue
+    }
+
+    It 'does not say a published summary was checked when its check is <Name>' -ForEach @(
+        @{ Name = 'missing'; Block = $null }
+        @{ Name = 'partial'; Block = @{ status = 'partial'; sentences = 2; not_checked = 1; removed = @() } }
+    ) {
+        $Summary = @{ unmapped_concepts = @() }
+        if ($Block) { $Summary.fidelity = $Block }
+        Set-Content (Join-Path $Data 'summaries' 'doc-a.json') ($Summary | ConvertTo-Json -Depth 5)
+        Script:New-DataRepo -Add 'summaries/doc-a.json'
+        $Page = Get-Page 3>$null
+        $Page.Contains('**Published.** The 1 summary is on main in the data repository.') | Should -BeTrue
+        $Page | Should -Not -Match 'after the check'
+    }
+
+    It 'fetches, so a summary merged from another clone is reported as published' {
+        $Remote = Join-Path $Dir 'remote.git'; $Other = Join-Path $Dir 'other'
+        git init -q --bare -b main $Remote
+        Script:New-DataRepo
+        git -C $Data remote add origin $Remote
+        git -C $Data push -q origin HEAD:main
+        git clone -q $Remote $Other 2>$null
+        $null = New-Item -ItemType Directory -Force (Join-Path $Other 'summaries')
+        Copy-Item (Join-Path $Data 'summaries' 'doc-a.json') (Join-Path $Other 'summaries' 'doc-a.json')
+        git -C $Other add -- summaries/doc-a.json
+        git -C $Other -c user.name=t -c user.email=t@t -c commit.gpgsign=false -c core.hooksPath=none commit -q -m 'Week (#7)'
+        git -C $Other -c core.hooksPath=none push -q origin HEAD:main
+        $Page = Get-Page 3>$null
+        $Page.Contains('**Published.** The 1 summary is on main in the data repository (data pull request #7).') | Should -BeTrue
     }
 
     It 'puts each source in its own section' {

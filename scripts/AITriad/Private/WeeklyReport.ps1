@@ -119,7 +119,7 @@ function Get-WeeklyPublishLine {
     if ($Published.Documents -eq 0) { return "**Nothing from this week is published.** $NoPr" }
     $Where = if ($Published.PullRequests.Count) { " (data pull request $(($Published.PullRequests | ForEach-Object { "#$_" }) -join ', '))" } else { '' }
     $After = if ($Published.Checked -eq $Published.Documents) { ', after the check against their papers' } else { '' }
-    $Head = if ($Published.Documents -eq $Summaries) { "**Published.** The $Summaries summaries are" }
+    $Head = if ($Published.Documents -eq $Summaries) { "**Published.** $(if ($Summaries -eq 1) { 'The 1 summary is' } else { "The $Summaries summaries are" })" }
     else { "**Partly published.** $($Published.Documents) of $Summaries summaries are" }
     "$Head on main in the data repository$Where$After."
     if ($Published.LeftOut) { "$($Published.LeftOut) claim(s) in these summaries were left out by hand before publishing." }
