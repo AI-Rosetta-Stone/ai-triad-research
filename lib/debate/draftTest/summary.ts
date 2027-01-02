@@ -15,6 +15,7 @@ import { problemTitle } from './parts.js';
 import { renderStatement } from './reply.js';
 import { ATTEMPTS } from './runPart.js';
 import type { DraftFix, DraftNote, DraftPart, DraftProblem, DraftTest } from './types.js';
+import { wordsIn } from './quote.js';
 
 export interface SummaryDeps {
   /** One AI call, to the model that runs the debate. Throws on a failed call. */
@@ -159,10 +160,10 @@ function readReplyDraft(replies: unknown, statements: readonly Statement[]): Dra
 
 /** One listed problem, or nothing: it must quote the part and at least one statement word for word. */
 function readProblem(row: Row, part: DraftPart, statements: readonly Statement[]): Omit<DraftProblem, 'id'> | undefined {
-  const quote = text(row.draft_words);
+  const quote = wordsIn(part.text, text(row.draft_words));
   const what = text(row.what_goes_wrong);
-  const sources = rows(row.sources).flatMap(src => cited([src.statement], statements).filter(s => text(src.sentence) && s.text.includes(text(src.sentence))));
-  if (!what || !quote || !part.text.includes(quote) || sources.length === 0) return undefined;
+  const sources = rows(row.sources).flatMap(src => cited([src.statement], statements).filter(s => wordsIn(s.text, text(src.sentence))));
+  if (!what || !quote || sources.length === 0) return undefined;
   const fixes = part.fixed ? [] : rows(row.changes).flatMap(c => readFix(c, statements) ?? []);
   const reply = part.fixed ? readReplyDraft(row.replies, statements) : undefined;
   return {
