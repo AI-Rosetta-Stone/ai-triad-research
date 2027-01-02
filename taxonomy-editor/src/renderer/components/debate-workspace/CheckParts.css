@@ -32,4 +32,3 @@
   .cp-fixed { grid-column: 2; grid-row: 1; }
 }
 @media (max-width: 639px) { .cp-fix, .cp-tick, .cp-screen summary, .cp-screen button { min-height: 44px; } }
-.cp-warning { color: var(--warning-text); background: var(--warning-bg); border-left: 3px solid var(--warning-border); padding: var(--sp-1) var(--sp-2); }

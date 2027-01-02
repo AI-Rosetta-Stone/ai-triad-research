@@ -133,13 +133,12 @@ function sentTo({ run, check }: DraftRecipients): string {
 }
 
 /** Whose keys pay, as far as the run says (t/3951#9). */
-function Footer({ anchor, passages, kept, recipients, sentBefore, calls, warnings = [], runOff, onBack, onStart }: { anchor: RefObject<HTMLDivElement | null>; warnings?: readonly string[]; runOff?: ReactNode; passages: number; kept: number; sentBefore: boolean; recipients: DraftRecipients; calls: CallCounts; onBack: () => void; onStart: () => void }) {
+function Footer({ anchor, passages, kept, recipients, sentBefore, calls, runOff, onBack, onStart }: { anchor: RefObject<HTMLDivElement | null>; runOff?: ReactNode; passages: number; kept: number; sentBefore: boolean; recipients: DraftRecipients; calls: CallCounts; onBack: () => void; onStart: () => void }) {
   return (
     <div className="cp-footer" ref={anchor} tabIndex={-1}>
       <p className="cp-todo"><strong>What to do now:</strong> start the test. You can stop it at any time.</p>
       {passages > MANY_PARTS && <p className="cp-note">Each passage you keep is debated separately. Joining short ones means fewer AI calls.</p>}
       {kept === 0 && <p className="cp-note">Keep at least one passage.</p>}
-      {warnings.map(note => <p key={note} className="cp-note cp-warning"><span aria-hidden="true">⚠ </span>{note}</p>)}
       {runOff && <div className="cp-note">{runOff}</div>}
       <div className="cp-footer-buttons">
         <button type="button" className="btn btn-primary" disabled={kept === 0 || !!runOff} onClick={onStart}>Start the test</button>
@@ -153,7 +152,7 @@ function Footer({ anchor, passages, kept, recipients, sentBefore, calls, warning
 
 const capital = (word: string): string => word.charAt(0).toUpperCase() + word.slice(1);
 
-export function CheckParts({ draft, sentBefore, fixedNote, readers, recipients, calls, estimate, warnings, runOff, actions }: {
+export function CheckParts({ draft, sentBefore, fixedNote, readers, recipients, calls, estimate, runOff, actions }: {
   draft: DraftTest;
   /** The author is back from the results, so the draft has already gone to the AI. */
   sentBefore: boolean;
@@ -170,7 +169,6 @@ export function CheckParts({ draft, sentBefore, fixedNote, readers, recipients, 
   /** t/3871: why this reader may not run the draft. Set = Start is off and this line says why. */
   runOff?: ReactNode;
   /** t/3858: what the author must be told about who receives the draft, shown again above Start. */
-  warnings?: readonly string[];
   actions: CheckPartsActions;
 }) {
   const [splitting, setSplitting] = useState<string | null>(null);
@@ -238,7 +236,7 @@ export function CheckParts({ draft, sentBefore, fixedNote, readers, recipients, 
           ))}
         </div>
       </div>
-      <Footer anchor={footer} passages={parts.length} kept={kept} sentBefore={sentBefore} recipients={recipients} calls={calls} warnings={warnings} runOff={runOff} onBack={actions.onBack} onStart={actions.onStart} />
+      <Footer anchor={footer} passages={parts.length} kept={kept} sentBefore={sentBefore} recipients={recipients} calls={calls} runOff={runOff} onBack={actions.onBack} onStart={actions.onStart} />
     </div>
   );
 }

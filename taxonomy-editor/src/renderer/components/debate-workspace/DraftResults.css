@@ -7,7 +7,6 @@
 /* A reader with no reasons is said quietly, not as the card's headline (t/3964#18). */
 .dr-unheard { color: var(--text-secondary); font-weight: 400; }
 .dr-unheard .dp-link { font: inherit; }
-.dr-warning { padding: var(--sp-1) var(--sp-2); border-left: 3px solid var(--warning-border); color: var(--warning-text); background: var(--warning-bg); }
 .dr-main, .dr-rest { display: contents; }
 .dr-card { display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-3); border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--bg-secondary); }
 .dr-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); }

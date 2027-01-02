@@ -28,9 +28,8 @@ const transcript = [turn('t1', 'accelerationist', 'condition'), turn('t2', 'skep
 const spies = (): ResultsActions => ({ onAnswer: vi.fn(() => true), onTest: vi.fn(), onEditSection: vi.fn(() => true), onAnswerPassage: vi.fn(() => true), onTestRest: vi.fn(), onUndo: vi.fn(() => true), onAskReasons: vi.fn(), onReadDebate: vi.fn(), onShowTable: vi.fn(), onClose: vi.fn() });
 
 const noteFor = (company: string | null, calls: CallCounts) => (_d: DraftTest, _ids: readonly string[], buttons: ReactNode, lead?: string) => (
-  <DraftRunNote recipients={{ run: company, check: 'Google Gemini' }} warnings={['Google may read it.']} calls={calls} lead={lead}>{buttons}</DraftRunNote>
+  <DraftRunNote recipients={{ run: company, check: 'Google Gemini' }} calls={calls} lead={lead}>{buttons}</DraftRunNote>
 );
-const readBefore = (button: HTMLElement) => !!(screen.getByText('Google may read it.').compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING);
 
 function show(draft: DraftTest, start: ResultsView = { name: 'problem', at: 0 }, actions = spies()) {
   function Screen() {
@@ -396,22 +395,21 @@ describe('what Design changed after seeing it built (t/3964#18)', () => {
       runNote={noteFor('Anthropic Claude', { fewest: 3, most: 14, ceiling: 28 })} actions={spies()} />,
   );
 
-  it('names both companies and gives the warning wherever a run starts', () => {
+  it('names both companies wherever a run starts', () => {
     open(draftOf(problem()), { name: 'answer', at: 0 });
     expect(screen.getByText(/Uses your Anthropic Claude key, and your Google Gemini key to double-check what the critics find\./)).toBeTruthy();
-    expect(screen.getByText('Google may read it.')).toBeTruthy();
   });
 
-  it('puts the warning above every button that sends the draft (t/3964#31)', () => {
+  it('gives every screen that sends the draft its button (t/3964#31)', () => {
     open(draftOf(problem()), { name: 'answer', at: 0 });
-    expect(readBefore(screen.getByRole('button', { name: 'Test my new wording' }))).toBe(true);
+    expect(screen.getByRole('button', { name: 'Test my new wording' })).toBeTruthy();
     cleanup();
     // The list itself has no button that sends: its link leads to the passage, which has one (t/4002#7).
     open({ agenda: ['P1'], parts: [part([problem()], { text: 'Rewritten.' })] });
     expect(screen.queryByRole('button', { name: /^Test (this|my|\d)/ })).toBeNull();
     cleanup();
     open({ agenda: ['P1'], parts: [part([problem()], { text: 'Rewritten.' })] }, { name: 'section', partId: 'P1' });
-    expect(readBefore(screen.getByRole('button', { name: 'Test this passage' }))).toBe(true);
+    expect(screen.getByRole('button', { name: 'Test this passage' })).toBeTruthy();
     cleanup();
     const sent = show({ agenda: ['P1'], parts: [part([problem()], { text: 'Rewritten.' })] }, { name: 'section', partId: 'P1' });
     const send = screen.getByRole('button', { name: 'Test this passage' });
@@ -421,10 +419,10 @@ describe('what Design changed after seeing it built (t/3964#18)', () => {
     expect(sent.onEditSection).not.toHaveBeenCalled();
     cleanup();
     open({ agenda: ['P1'], parts: [part([], { state: 'stopped', problems: undefined, entry_ids: [] })] });
-    expect(readBefore(screen.getByRole('button', { name: /^Test / }))).toBe(true);
+    expect(screen.getByRole('button', { name: /^Test / })).toBeTruthy();
     cleanup();
     open({ agenda: ['P1'], parts: [part([problem({ answer: { kind: 'changed', text: 'Mine.' } })], { text: 'Mine.' })] }, { name: 'problem', at: 0 });
-    expect(readBefore(screen.getByRole('button', { name: 'Test my new wording' }))).toBe(true);
+    expect(screen.getByRole('button', { name: 'Test my new wording' })).toBeTruthy();
   });
 
   it('folds each earlier problem to its title, and keeps one main button off the cards (t/3964#31)', () => {
