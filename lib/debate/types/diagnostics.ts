@@ -258,6 +258,35 @@ export interface DebateDiagnostics {
   enabled: boolean;
   entries: Record<string, EntryDiagnostics>;
   overview: DebateOverviewDiagnostics;
+  /** Test my draft: every try of every AI call, in order (t/3990). Each prompt holds the author's draft. */
+  draft_calls?: StoredDraftCall[];
+  /** The blocks of those prompts, each kept once; read a prompt with `draftCallPrompt`. */
+  draft_prompt_blocks?: string[];
+}
+
+/** A record as it is saved: the prompt is the numbers of its blocks. Prompts repeat the draft, so this saves most of it. */
+export type StoredDraftCall = Omit<DraftCallRecord, 'prompt'> & { prompt: number[] };
+
+/** One try of one AI call in Test my draft (t/3990). */
+export interface DraftCallRecord {
+  step: 'first_look' | 'turn' | 'summary' | 'check' | 'why';
+  /** Absent for the first look, which reads the whole draft. */
+  part_id?: string;
+  /** The part's `run` when the call was made, so a round that was started again stays apart from this one. */
+  run?: number;
+  round?: number;
+  camp?: string;
+  try: number;
+  model: string;
+  started_at: string;
+  ms: number;
+  prompt: string;
+  /** Absent when the call failed or was stopped. */
+  answer?: string;
+  /** Why the answer, or part of it, was not used. Never from an error's message. */
+  unused?: string;
+  /** The transcript entry this answer became. */
+  entry_id?: string;
 }
 
 // ── Context-rot instrumentation ─────────────────────────

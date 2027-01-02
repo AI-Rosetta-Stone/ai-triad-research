@@ -27,8 +27,12 @@ A caseworker reviews every refusal.
 The vendor keeps records.
 === END THE WHOLE DRAFT (background) ===
 
-PURPOSE: TEST A DRAFT, YOUR REASONS. You examined part 2 of this draft, quoted below, and discussed it with the other debaters. Your own statements are under YOUR STATEMENTS. Under LISTED PROBLEMS are the problems the summary of that discussion lists as raised by you, in the summary's words. Give one entry in "why" for each listed problem, under its label. Do not add, merge or reword a problem. If you no longer hold a problem, return it with all fields empty. Give the same reasons you would give if the author were not reading.
-WHY. For each problem you raised, say why you hold it. Use plain words, one sentence for each item.
+PURPOSE: TEST A DRAFT, YOUR REASONS. You examined part 2 of this draft, quoted below, and discussed it with the other debaters. Your own statements are under YOUR STATEMENTS. Under LISTED PROBLEMS are all the problems the summary of that discussion lists for this part, in the summary's words. Those marked (yours) the summary lists as raised by you. The others were raised by other debaters; you may never have addressed them. Give one entry in "why" for each listed problem, under its label, with one answer in "stand":
+- "objection": holding your position, you would argue against these words as written, for this reason;
+- "condition": you would accept them only with a change;
+- "none": this is not a problem for you. Another debater's problem is often not yours, and a gap you would not press is not an objection.
+For "none", leave every other field empty. If you no longer hold a problem marked (yours), answer "none". Do not add, merge or reword a problem. Do not object for the sake of objecting, and do not join a problem to be agreeable. Give the same answers and reasons you would give if the author were not reading.
+WHY. For each problem you answer "objection" or "condition", say why you hold it. Use plain words, one sentence for each item.
 - belief: what you take to be true that these words deny or leave unshown.
 - desire: what you want that these words put at risk.
 - intention: what you would do instead.
@@ -52,9 +56,9 @@ Nothing to add.
 === END YOUR STATEMENTS ===
 
 === LISTED PROBLEMS ===
-L1. On "keeps records": No one reads them.
+L1 (yours). On "keeps records": No one reads them.
 L2. On "The vendor": No one checks the vendor.
 === END LISTED PROBLEMS ===
 
 Reply with one JSON object and nothing else, in this shape. An id is one shown in the taxonomy context above; do not invent one.
-{"why":[{"problem":"L1","belief":{"text":"","id":""},"desire":{"text":"","id":""},"intention":{"text":"","id":""},"words_take_for_granted":"","must_achieve":""}]}
+{"why":[{"problem":"L1","stand":"","belief":{"text":"","id":""},"desire":{"text":"","id":""},"intention":{"text":"","id":""},"words_take_for_granted":"","must_achieve":""}]}

@@ -153,6 +153,18 @@ async function runApp(files: Record<string, unknown>): Promise<{ agenda: string[
   return { agenda, look };
 }
 
+/** What the app kept of its calls (t/3990). */
+const kept = async (): Promise<{ step: string; model: string; prompt: string; answer?: string }[]> => {
+  const { draftCallPrompt } = await import('@lib/debate/draftTest/callLog');
+  const log = (h.debate.activeDebate as { diagnostics: Parameters<typeof draftCallPrompt>[0] }).diagnostics;
+  return log.draft_calls!.map(c => ({ step: c.step, model: c.model, prompt: draftCallPrompt(log, c), answer: c.answer }));
+};
+
+/** Every call in every calls.json the command wrote. */
+const written = (dir: string): { step: string; answer?: string }[] => h.fs.readdirSync(dir, { recursive: true, encoding: 'utf8' })
+  .filter(name => name.endsWith('calls.json'))
+  .flatMap(name => JSON.parse(h.fs.readFileSync(h.path.join(dir, name), 'utf8')).draft_calls);
+
 /** The same parts through the command, one run each, later ones given the earlier parts' saved lists. */
 async function runCommand(runs: string[][]): Promise<void> {
   const draftFile = h.path.join(h.root, 'draft.md');
@@ -206,12 +218,26 @@ describe('Test my draft: the app and the command (t/3932)', () => {
     // The command's adapter re-sends a timed-out call unless told not to: told so for the second readings alone.
     expect(h.once).toEqual(h.sent.cmd.filter(c => c.timeoutMs === 300_000).map(() => 300_000));
 
+    // Both keep every call of the parts, each under the model it went to (t/3990).
+    const app = await kept();
+    expect(app.map(c => [c.prompt, c.model])).toEqual(h.sent.app.map(c => [c.prompt, c.model]));
+    expect(app.every(c => c.answer === h.reply(c.prompt))).toBe(true);
+    expect(app.filter(c => c.step === 'check').every(c => c.model === reader)).toBe(true);
+    const out = h.path.join(h.root, 'out');
+    expect(new Set(app.map(c => c.step))).toEqual(new Set(['turn', 'summary', 'check', 'why']));
+    expect(written(out).map(c => c.step).sort()).toEqual(app.map(c => c.step).sort());
+
     h.sent.app.length = 0;
     h.sent.cmd.length = 0;
     await look();
     await runCommand([['--first-look']]);
     expect(h.sent.app.length).toBeGreaterThan(0);
     expect(h.sent.cmd).toEqual(h.sent.app);
+    for (const calls of [await kept(), written(out)]) {
+      const first = calls.filter(c => c.step === 'first_look');
+      expect(first).toHaveLength(h.sent.app.length);
+      expect(first.every(c => c.answer !== undefined)).toBe(true);
+    }
     expect(new Set(h.sent.app.map(c => c.temperature))).toEqual(new Set([DEFAULT_TEMPERATURE]));
   });
 });

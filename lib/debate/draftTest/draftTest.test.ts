@@ -166,6 +166,14 @@ describe('initialAgenda', () => {
 });
 
 describe('withoutAuthorWords', () => {
+  it('drops the saved calls, whose prompts hold the draft and what the author changed in it (t/3990)', () => {
+    const diagnostics = { enabled: false, entries: {}, overview: {} as never, draft_calls: [{ step: 'turn' as const, try: 1, model: 'm', started_at: 't', ms: 1, prompt: [0] }], draft_prompt_blocks: ['ZZ-DRAFT'] };
+    const out = withoutAuthorWords({ draft_test: { agenda: [], parts: [] }, diagnostics });
+    expect(JSON.stringify(out)).not.toContain('ZZ-');
+    expect(out.diagnostics).toEqual({ enabled: false, entries: {}, overview: {} });
+    expect(diagnostics.draft_calls).toHaveLength(1);
+  });
+
   it('drops what the author typed and keeps the rest, without changing the saved debate', () => {
     const problem = {
       id: 'X1', title: 't', quote: 'q', what: 'w', raised_by: ['safetyist'], entry_ids: ['e1'], fixes: [],

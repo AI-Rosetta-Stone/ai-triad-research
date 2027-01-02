@@ -45,6 +45,9 @@ export interface DraftWhy {
 /** 'dropped': asked, the reader no longer holds the problem. 'unread': asked, no usable reply. */
 export type DraftReaderWhy = DraftWhy | 'dropped' | 'unread';
 
+/** What a reader answers about one listed problem, whether or not it raised it (t/3995). */
+export type DraftStand = 'objection' | 'condition' | 'none';
+
 export interface DraftProblem {
   id: string;
   /** Agenda and table line. */
@@ -65,8 +68,16 @@ export interface DraftProblem {
   reply_draft?: { text: string; does_not_answer: string; entry_ids: string[] };
   /** Added by code from a drafting note, not raised by the summary: 'found in the wording' (t/3776#18). */
   from_wording?: true;
-  /** By camp id (t/3962). A camp with no entry was never asked. A rebuilt list starts without any. */
+  /**
+   * By camp id (t/3962): reasons, for readers in `raised_by` and for those who agreed when asked. A rebuilt list starts
+   * without any. A reader not in `raised_by` that answered none has no entry here, only in `stand`.
+   */
   why?: Record<string, DraftReaderWhy>;
+  /**
+   * By camp id (t/3995): the answer when asked. No entry and `why` 'unread' means the reply was lost, which is never
+   * 'none'. Runs saved before t/3995 have no `stand`.
+   */
+  stand?: Record<string, DraftStand>;
   /** Camps whose entry in `why` came from asking again, not from the call that follows the debate (t/3962#17). */
   why_asked_again?: string[];
   answer?: DraftAnswer;

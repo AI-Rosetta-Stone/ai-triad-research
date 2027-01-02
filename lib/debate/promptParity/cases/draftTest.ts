@@ -28,7 +28,7 @@ export const cases: CaseMap = {
     partId: 'P2', viewpoint: 'You argue as the safetyist.', soul: SOUL, grounding: '[saf-beliefs-001] Oversight decays.',
     draft: 'A caseworker reviews every refusal.\n\nThe vendor keeps records.', part: 'The vendor keeps records.',
     statements: [{ round: 1, text: 'I object to this part.' }, { round: 0, text: 'Change: Name a reader.' }, { round: 2, text: 'Nothing to add.' }],
-    listed: [{ quote: 'keeps records', what: 'No one reads them.' }, { quote: 'The vendor', what: 'No one checks the vendor.' }],
+    listed: [{ quote: 'keeps records', what: 'No one reads them.', yours: true }, { quote: 'The vendor', what: 'No one checks the vendor.', yours: false }],
   }),
   'draftTest.draftSummaryPrompt': () => summary(false),
   'draftTest.draftSummaryPrompt@fixed': () => summary(true),

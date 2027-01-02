@@ -17,7 +17,8 @@ vi.mock('@lib/debate/draftTest/check', () => ({ checkPart }));
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record, setEventContext: vi.fn() }) }));
 vi.mock('../shared/taxonomyContext', async orig => ({ ...await orig<object>(), getRelevantTaxonomyContext: ground, getAllKnownNodeIds: () => new Set<string>() }));
 
-const NONE = '{"position":"none","problems":[],"taxonomy_ids":[]}';
+// Read as a turn that raises nothing, and as a reasons reply that holds no listed problem.
+const NONE = '{"position":"none","problems":[],"taxonomy_ids":[],"why":[{"problem":"L1","stand":"none"}]}';
 const session = (extra: Record<string, unknown> = {}) => ({
   id: 'd1', title: 'T', use: 'test_draft', phase: 'clarification', transcript: [], updated_at: 'x',
   active_povers: ['accelerationist', 'safetyist'], topic: { original: 'q', refined: null, final: 'q' },
@@ -55,11 +56,36 @@ beforeEach(() => {
 });
 
 describe('debateDraftPart and debateDraftAgenda', () => {
+  it('keeps each try with the debate\u2019s diagnostics and in no log (t/3990)', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    mockApi.generateText.mockReset().mockRejectedValue(new Error('down'));
+    await store().debateDraftPart('P1');
+    const { draft_calls: calls, draft_prompt_blocks: blocks } = store().activeDebate!.diagnostics!;
+    expect(calls!.length).toBeGreaterThanOrEqual(4);
+    expect(calls!.every(c => c.step === 'turn' && c.model === 'gemini-test' && c.unused === 'the AI call failed (Error)' && c.answer === undefined)).toBe(true);
+    expect(blocks!.join('')).toContain('First part.');
+    expect(JSON.stringify([record.mock.calls, warn.mock.calls])).not.toContain('First part.');
+    warn.mockRestore();
+  });
+
+  it('saves the debate after a cut-off try that nothing else would save (t/3990)', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const real = store().saveDebate;
+    let saved = 0;
+    useDebateStore.setState({ saveDebate: async () => { saved = store().activeDebate!.diagnostics?.draft_calls?.length ?? 0; } });
+    // A stopped first look changes nothing, so no save but the one for the calls follows it.
+    mockApi.generateText.mockReset().mockImplementation(async () => { store().stopDebateRun(); throw new Error('aborted'); });
+    await store().lookAtDraft();
+    expect(mockApi.generateText).toHaveBeenCalled();
+    expect(saved).toBe(mockApi.generateText.mock.calls.length);
+    useDebateStore.setState({ saveDebate: real });
+  });
+
   it('debates the agenda with the debate\u2019s own debaters, matching on this computer only and with no fallback model', async () => {
     await store().debateDraftAgenda();
     expect(parts().map(p => p.state)).toEqual(['done', 'done']);
-    // Two parts: two replies, the summary and the second reading each.
-    expect(mockApi.generateText).toHaveBeenCalledTimes(8);
+    // Two parts: two replies, the summary, the second reading and both readers' reasons each (t/3995).
+    expect(mockApi.generateText).toHaveBeenCalledTimes(12);
     expect(mockApi.generateText.mock.calls.every(c => c[4].noFallback === true)).toBe(true);
     expect(ground).toHaveBeenCalledWith('accelerationist', 'First part.', '', undefined, { localOnly: true });
     expect(store().activeDebate!.transcript).toHaveLength(4);
@@ -74,8 +100,8 @@ describe('debateDraftPart and debateDraftAgenda', () => {
     mockApi.generateText.mockReset().mockResolvedValue({ text: NONE });
     await store().debateDraftPart('P1');
     expect(parts()[0].state).toBe('done');
-    // The one reply that was missing, then the summary and the second reading.
-    expect(mockApi.generateText).toHaveBeenCalledTimes(3);
+    // The one reply that was missing, then the summary, the second reading and both readers' reasons.
+    expect(mockApi.generateText).toHaveBeenCalledTimes(5);
   });
 
   it('sends nothing to a company the author did not keep, and says why', async () => {
@@ -164,7 +190,10 @@ describe('debateDraftPart and debateDraftAgenda', () => {
     await store().debateDraftPart('P1');
     expect(parts()[0].problems).toHaveLength(1);
     expect(parts()[0].entry_ids).toEqual(said);
-    expect(mockApi.generateText.mock.calls.map(c => c[0])).toEqual(['summary prompt', 'check prompt']);
+    const sent = mockApi.generateText.mock.calls.map(c => c[0]);
+    expect(sent.slice(0, 2)).toEqual(['summary prompt', 'check prompt']);
+    // Then every reader is asked about the listed problem, whoever raised it.
+    expect(sent.slice(2)).toHaveLength(2);
   });
 
   it('a list whose second reading did not finish is checked by "debate all", without a new debate', async () => {
@@ -176,8 +205,8 @@ describe('debateDraftPart and debateDraftAgenda', () => {
     await store().debateDraftAgenda();
     expect(parts()[0].checked_by).toBeDefined();
     expect(parts()[0].entry_ids).toEqual(said);
-    // P1 needs its second reading only; P2 is debated, listed and read.
-    expect(mockApi.generateText).toHaveBeenCalledTimes(5);
+    // P1 needs its second reading only (its reasons were asked); P2 is debated, listed, read and asked about.
+    expect(mockApi.generateText).toHaveBeenCalledTimes(7);
   });
 
   it('a list with nothing to check is not taken for unfinished work', async () => {
@@ -255,7 +284,9 @@ describe('debateDraftPart and debateDraftAgenda', () => {
     });
     mockApi.saveDebateSession.mockClear();
     await store().lookAtDraft();
-    expect(mockApi.saveDebateSession).not.toHaveBeenCalled();
+    // The one save is for the calls that were made (t/3990).
+    expect(mockApi.saveDebateSession).toHaveBeenCalledTimes(1);
+    expect(store().activeDebate!.diagnostics!.draft_calls).toHaveLength(2);
     expect(parts()[0].sort).toBeUndefined();
     expect(store().activeDebate!.draft_test!.agenda).toEqual(['P1', 'P2']);
   });
@@ -360,7 +391,7 @@ describe('debateDraftFurther and a list older than its debate (t/3808)', () => {
 });
 
 describe('each reader\u2019s reasons (t/3962)', () => {
-  const WHY = '{"why":[{"problem":"L1","words_take_for_granted":"x"}]}';
+  const WHY = '{"why":[{"problem":"L1","stand":"objection","words_take_for_granted":"x"}]}';
   const isWhy = (prompt: string) => prompt.includes('YOUR REASONS');
   const asked = () => mockApi.generateText.mock.calls.filter(c => isWhy(c[0])).length;
   const problem = () => parts()[0].problems![0];

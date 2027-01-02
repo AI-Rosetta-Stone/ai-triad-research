@@ -24,11 +24,18 @@ function partForAi(part: DraftPart): DraftPart {
   };
 }
 
+/** The saved calls are left out: their prompts hold the draft as it was each time, with what the author changed (t/3990). */
+function withoutCalls<T extends Pick<DebateSession, 'diagnostics'>>(session: T): T {
+  if (!session.diagnostics) return session;
+  const { draft_calls: _calls, draft_prompt_blocks: _blocks, ...diagnostics } = session.diagnostics;
+  return { ...session, diagnostics };
+}
+
 /** The session as an AI may read it: a copy when it holds a draft test, the same object otherwise. */
-export function withoutAuthorWords<T extends Pick<DebateSession, 'draft_test'>>(session: T): T {
+export function withoutAuthorWords<T extends Pick<DebateSession, 'draft_test' | 'diagnostics'>>(session: T): T {
   const draft = session.draft_test;
   if (!draft) return session;
   // The change record is the author's own sentences, before and after: none of it goes (t/3962#5).
   const { changes: _changes, ...test } = draft;
-  return { ...session, draft_test: { ...test, parts: draft.parts.map(partForAi) } };
+  return { ...withoutCalls(session), draft_test: { ...test, parts: draft.parts.map(partForAi) } };
 }
