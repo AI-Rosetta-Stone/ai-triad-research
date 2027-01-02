@@ -196,6 +196,26 @@ describe('debateDraftPart and debateDraftAgenda', () => {
     expect(store().activeDebate!.diagnostics!.draft_calls!.filter(c => c.step === 'mark')).toHaveLength(1);
   });
 
+  it('keeps the list unjoined when the author answers a problem while it is being joined (t/4009)', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const problem = (id: string) => ({ id, title: 'x', what: 'x', quote: 'x', raised_by: [], entry_ids: [], fixes: [] });
+    summarizePart.mockImplementationOnce(async (test, partId, _transcript, deps) => {
+      const next = { ...test, parts: test.parts.map((p: { id: string }) => (p.id === partId ? { ...p, problems: [problem('P1-1'), problem('P1-2')] } : p)) };
+      await deps.save(next);
+      return next;
+    });
+    mockApi.generateText.mockImplementation(async (_prompt: string, _model: string, _timeout: unknown, _temperature: unknown, o: { purpose: string }) => {
+      if (o.purpose === 'draft-join') store().setDraftProblemFields('P1', 'P1-2', { priority: 'high' as never });
+      return { text: o.purpose === 'draft-join' ? '{"same":[[1,2]]}' : NONE };
+    });
+    await store().debateDraftPart('P1');
+    expect(parts()[0].problems!.map(p => p.id)).toEqual(['P1-1', 'P1-2']);
+    expect(parts()[0].problems![1].priority).toBe('high');
+    expect(parts()[0].joined_by).toBeUndefined();
+    expect(warn.mock.calls.flat().join(' ')).toContain('left as it was');
+    warn.mockRestore();
+  });
+
   it('a second reading that never works leaves the list unjoined with a warning, and nothing waiting (t/4009)', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     checkPart.mockImplementation(async () => undefined);

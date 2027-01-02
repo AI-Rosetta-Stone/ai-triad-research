@@ -19,6 +19,7 @@ import { assertDraftCompany, DRAFT_CHECK_TIMEOUT_MS, DRAFT_TEMPERATURE, draftCam
 import { runPart, type RunPartDeps } from '@lib/debate/draftTest/runPart';
 import { summarizePart } from '@lib/debate/draftTest/summary';
 import { groupProblems } from '@lib/debate/draftTest/join';
+import { hasAuthorWork } from '@lib/debate/draftTest/carryOver';
 import { askReasons } from '@lib/debate/draftTest/why';
 import type { DraftPart, DraftProblem, DraftTest } from '@lib/debate/draftTest/types';
 import { generateId, nowISO } from '@lib/debate/helpers';
@@ -72,6 +73,14 @@ function keepAuthorEdits(latest: DraftProblem[] | undefined, before: DraftProble
     const edited = Object.keys(now).filter(k => now[k as keyof DraftProblem] !== was[k as keyof DraftProblem]);
     return { ...problem, ...Object.fromEntries(edited.map(k => [k, now[k as keyof DraftProblem]])) };
   });
+}
+
+/** Whether `next` drops a problem of this part that the author has worked on in the list as it is now. */
+function dropsAuthorWork(current: DraftTest, before: DraftTest, next: DraftTest, partId: string): boolean {
+  const ids = (test: DraftTest) => new Set(test.parts.find(p => p.id === partId)?.problems?.map(p => p.id));
+  const listedBefore = ids(before);
+  const kept = ids(next);
+  return !!current.parts.find(p => p.id === partId)?.problems?.some(p => listedBefore.has(p.id) && !kept.has(p.id) && hasAuthorWork(p));
 }
 
 /** The reply limit the engine asks for, kept within what the model can write. */
@@ -223,7 +232,16 @@ export const createDraftRunSlice: StateCreator<DebateStore, [], [], DraftRunSlic
     await groupProblems(before, partId, {
       ask: (prompt, step) => askModel(run, useModel, prompt, `draft-${step}`, readRoom(useModel)),
       model: useModel,
-      save: test => saveRun(run, partId, test, undefined, before),
+      // The author can answer a problem while the call runs. Then the list stays as it is, and the next try joins it
+      // with that problem as the one kept.
+      save: async test => {
+        const now = openTest(run);
+        if (now && dropsAuthorWork(now, before, test, partId)) {
+          console.warn(`[draftTest] WARN: ${partId} was worked on while its problems were being joined, so its list is left as it was`);
+          return;
+        }
+        await saveRun(run, partId, test, undefined, before);
+      },
       signal,
       record: recordCalls(run, useModel),
     });
