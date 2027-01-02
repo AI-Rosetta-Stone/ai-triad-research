@@ -80,7 +80,7 @@ export function DraftWordingRows({ draft, notes, label, onOpen }: Common & { not
               {!isClosed(state) && (
                 <>
                   <Where draft={draft} part={part} problem={problem} />
-                  <b>Noted by {joinNames(problem.raised_by.map(label))}</b>
+                  <span>Noted by {joinNames(problem.raised_by.map(label))}</span>
                 </>
               )}
             </div>

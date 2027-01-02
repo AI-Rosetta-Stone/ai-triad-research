@@ -54,7 +54,7 @@
 .dr-list .dr-row-state { align-self: flex-start; padding: 0 var(--sp-2); border: 1px solid transparent; border-radius: var(--radius-md); font-weight: 600; color: var(--state-text, var(--text-primary)); background: var(--state-bg, transparent); }
 .dr-list .dr-row-state span { color: inherit; font-size: inherit; }
 .dr-list .dr-s-open { --state-bar: var(--warning-text); --state-text: var(--warning-text); --state-bg: var(--warning-bg); }
-.dr-list .dr-s-untested { --state-bar: var(--accent-text); --state-text: var(--accent-text); --state-bg: var(--accent-bg); border-left-style: double; }
+.dr-list .dr-s-untested { --state-bar: var(--info-text); --state-text: var(--info-text); --state-bg: var(--info-bg); border-left-style: double; }
 .dr-list .dr-s-retested { --state-bar: var(--success-text); --state-text: var(--success-text); --state-bg: var(--success-bg); }
 /* Both closed states: a grey row on one line. Quieter by colour, never by opacity, so the contrast holds. */
 .dr-list .dr-closed { --state-bar: var(--text-secondary); --state-text: var(--text-secondary); background: var(--bg-tertiary); color: var(--text-secondary); }
