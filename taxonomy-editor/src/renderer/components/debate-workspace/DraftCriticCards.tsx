@@ -174,14 +174,14 @@ function Grid({ cards, ...common }: Common & { cards: readonly CriticCard[] }) {
 const TABLE_FROM = 900;
 const TABLE_MOST = 1100;
 
-/** t/4044: the table may be wider than the text column, so the room is that of what holds the page. It is measured, and the
- *  block stays the column's width while the table reaches out evenly on both sides. */
+/** t/4044: the table may be wider than the text column, which is itself capped (880px), so the room is that of the area that
+ *  scrolls. It is measured, and the block stays the column's width while the table reaches out evenly on both sides. */
 function useTableRoom() {
   const block = useRef<HTMLDivElement>(null);
   const [room, setRoom] = useState<{ width: number; out: number } | null>(null);
   useLayoutEffect(() => {
     const el = block.current;
-    const holder = el?.closest('.dr-page')?.parentElement;
+    const holder = el?.closest('.debate-scroll-content') ?? el?.closest('.dr-page')?.parentElement;
     if (!el || !holder) return;
     const measure = () => {
       const style = getComputedStyle(holder);

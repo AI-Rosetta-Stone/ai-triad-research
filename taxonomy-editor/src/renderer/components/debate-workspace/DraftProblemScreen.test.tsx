@@ -127,6 +127,16 @@ describe('the critics’ table (t/4044)', () => {
     expect(table().textContent).not.toContain('Check before use.');
   });
 
+  // The text column is capped under the table's width, so the room has to be read from the area that scrolls.
+  it('takes its room from the scrolling area, not the text column', () => {
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains('debate-scroll-content') ? 1200 : 880;
+    });
+    renderWithTopic(<div className="debate-scroll-content"><DraftResults title="My draft" draft={two} transcript={[]} camps={camps} view={{ name: 'problem', at: 0 }} onView={vi.fn()} asking={false} runNote={(_d, _ids, buttons) => buttons} actions={spies()} /></div>);
+    expect(table().parentElement?.style.width).toBe('1100px');
+    expect(table().parentElement?.style.marginLeft).toBe('-110px');
+  });
+
   it('keeps the cards when there is not room for a table', () => {
     width(899);
     show(two);
